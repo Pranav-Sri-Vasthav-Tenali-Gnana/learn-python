@@ -233,228 +233,6 @@ CMD ["uvicorn", "rides.app:app", "--host", "0.0.0.0", "--port", "8000"]
   cheat: ["Each `RUN`/`COPY` = one layer, for ever. Deleting later only hides.","Order: base → apt → `pyproject.toml` + lock → packages → code. One new step rebuilds all below it.","`python:3.14-slim-trixie` is the normal case. Alpine = musl = other wheels.","Two stages: `COPY --from=build /app/.venv /app/.venv`, same path, same Python.","uv: `--locked --no-dev --no-install-project`, then code, then `--no-editable`; cache mount.","`.dockerignore`: `*`, then allow. Secrets: `RUN --mount=type=secret`, never `ARG` or `COPY`.","`USER 10001`, `PYTHONUNBUFFERED=1`, `CMD [\"…\"]` in brackets, `--host 0.0.0.0`.","Digest + lock file + bot. Tag = commit hash, never `latest`. Build once for all stages."],
 }),
 /* == end python-docker-images == */
-/* == python-in-containers == */
-'python-in-containers': lesson({
-  min: 36,
-  learn: ["Explain what happens when a container is stopped","Say why process number 1 is special and how signals get lost","Let a Python service end without losing work","Find out how much CPU and memory you really have","Choose the number of workers in a container","Read exit codes 137 and 143"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["plat","The platform","server","starts and stops"],["pid","Process 1","gear","your program"],["work","The work","clock","rides that are open"],["lim","The limits","shield","CPU and memory"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "Twenty rides", h: "Who pays for the bicycle in the cellar?", 
-      p: ["The bike rental company puts a new version into operation four times a day. Each time about twenty customers complain: they locked their bicycle, but the ride goes on and costs money. In the log of the old container the entry `ride 812: end requested` is the last one. No error, no traceback, simply nothing more. Whoever tests on the laptop finds nothing, since there nobody stops the program in the middle of its work.",
-          "At a deployment the platform starts the new version and stops the old one. For your program that is an ordinary event which happens every day, and not an accident: a server is being emptied, the load falls, a version is replaced. So a service needs not only a good start but also a good **end**. In addition the container has less than it seems: Python sees 64 processors although it may use only one, and it gets no warning before the memory runs out. This lesson is about both."],
-      c: ["key","To be stopped is normal operation. Whoever does not deal with it loses work at every deployment."], on: ["work"], o: {"mem":{"l":"Twenty rides","c":["ride 812: end requested","the container is stopped","the end is never stored"],"hl":[2]}},
-      f: [["work","mem","good","the container is stopped"]], note: "four deployments a day × 20 open rides = 80 complaints", m: ["ride 812: end requested","the container is stopped","the end is never stored"] },
-    { tag: "THEORY", n: "The stop", h: "What exactly happens when it is stopped?", 
-      p: ["The platform sends the signal **SIGTERM** to the first process in the container. It means: please finish. Then it waits, Docker 10 seconds, Kubernetes 30. If the process is still there afterwards, **SIGKILL** follows. This one cannot be caught, the kernel removes the process at once: no `finally`, no `atexit`, no closing of files. So all depends on what your program does in the time between the two.",
-          "Without a handler, SIGTERM ends a Python process immediately, and `finally` blocks do not run then either, because no exception is raised. Only for SIGINT, that is Ctrl+C, does Python have a handler of its own, which raises `KeyboardInterrupt`. This explains why the end works on the laptop and not on the server: you press Ctrl+C, the platform sends SIGTERM. Web servers such as Uvicorn and Gunicorn install handlers for both. Your own worker does not, until you write it."],
-      c: ["key","SIGTERM = please finish. After 10 or 30 seconds SIGKILL follows, which nobody survives."], on: ["plat"], o: {"mem":{"l":"The stop","c":["docker stop rides","SIGTERM … 10 s … SIGKILL","whatever is not stored by then is lost"],"hl":[2]}},
-      f: [["plat","mem","good","SIGTERM … 10 s … SIGKILL"]], note: "signal.signal(signal.SIGTERM, handler)", m: ["docker stop rides","SIGTERM … 10 s … SIGKILL","whatever is not stored by then is lost"] },
-    { tag: "PROBLEM", n: "Process number 1", h: "Why does the signal not arrive at all?", 
-      p: ["In the container your program has the process number **1**, and this one is special in Linux. For all others the default action applies when they have no handler: SIGTERM ends them. The kernel protects number 1 from that, because a normal system would fall down without it. So a signal without a handler is simply **ignored** there. A small Python script as process 1 therefore does not react to `docker stop`, waits ten seconds, and is then killed hard. If each stop takes exactly ten seconds, this is the reason.",
-          "The second case is the shell. `CMD uvicorn rides.app:app` without brackets makes `/bin/sh` number 1 and Uvicorn its child. The signal goes to the shell, which does not pass it on, and your handler is never called. The same happens with a start script whose last line is `uvicorn …`; write `exec uvicorn …`, so that the program takes the place of the shell. And always write CMD in square brackets."],
-      c: ["warn","PID 1 ignores signals without a handler, and a shell in between swallows them."], bad: ["pid"], o: {"mem":{"l":"Process number 1","c":["CMD uvicorn app:app","sh is PID 1, uvicorn PID 7","SIGTERM ends at the shell, SIGKILL after 10 s"],"hl":[2]}},
-      f: [["pid","mem","bad","sh is PID 1, uvicorn PID 7"]], note: "CMD [\"uvicorn\", \"rides.app:app\"]   ·   entrypoint.sh: exec uvicorn rides.app:app", m: ["CMD uvicorn app:app","sh is PID 1, uvicorn PID 7","SIGTERM ends at the shell, SIGKILL after 10 s"], hub: [["java","jvm-in-containers"],["docker","container-lifecycle"]] },
-    { tag: "CONCEPT", n: "A small init", h: "Do you need tini?", 
-      p: ["Number 1 has a second duty. If a process ends whose parent is gone already, number 1 inherits it and has to fetch its exit code with `wait`. If it does not, an entry remains in the process table, a **zombie**. Python does not do that by itself for foreign children. If your service starts other programs, such as `ffmpeg` or a browser that has helpers of its own, hundreds of zombies may gather in a week, until no new process can be started.",
-          "A tiny program solves both: **tini**. It is number 1, passes on every signal, and clears away zombies. `docker run --init` puts it in, or you install it in the image and write `ENTRYPOINT [\"tini\", \"--\"]`. A web service that starts no other programs does not need it if CMD is in brackets and the server treats the signals. Gunicorn as number 1 looks after its own workers. With several processes in one container tini is worth it always; better still is one process per container."],
-      c: ["key","tini passes on signals and buries zombies. Useful when your service starts other programs."], on: ["pid"], o: {"mem":{"l":"A small init","c":["ffmpeg has started a helper, ffmpeg ends","the helper goes to PID 1","without wait(): a zombie"],"hl":[2]}},
-      f: [["pid","mem","good","the helper goes to PID 1"]], note: "ENTRYPOINT [\"tini\", \"--\"]  CMD [\"python\", \"-m\", \"rides.worker\"]", m: ["ffmpeg has started a helper, ffmpeg ends","the helper goes to PID 1","without wait(): a zombie"] },
-    { tag: "SOLUTION", n: "A good end", h: "What does the program do with the time?", 
-      p: ["Four steps, always in this order. **First** accept nothing new: the server stops listening, the worker fetches no further message. **Second** finish what is running, but with a limit: `asyncio.wait(tasks, timeout=20)`. **Third** give back what does not get finished: put the job back into the queue, so that another worker does it. **Fourth** clean up: write out logs and spans, close the pool, leave with code 0. All together must be shorter than the time of the platform, 20 or 25 of 30 seconds.",
-          "The handler itself does almost nothing. It may be called between any two instructions of your program, perhaps in the middle of a lock, so it only sets a flag or an event. In asyncio use `loop.add_signal_handler(signal.SIGTERM, stop.set)`; it runs as a normal callback within the loop. In a thread worker it is a `threading.Event`. A loop with `time.sleep(60)` would notice it too late; `stop.wait(60)` waits just as long, but wakes up at once."],
-      c: ["key","Take nothing new → finish with a limit → give back the rest → clean up. The handler only sets an event."], on: ["work"], o: {"mem":{"l":"A good end","c":["SIGTERM with 3 open rides","2 finish within 20 s, 1 goes back into the queue","exit code 0, nothing lost"],"hl":[2]}},
-      f: [["work","mem","good","2 finish within 20 s, 1 goes back into the queue"]], note: "loop.add_signal_handler(signal.SIGTERM, stop.set)", m: ["SIGTERM with 3 open rides","2 finish within 20 s, 1 goes back into the queue","exit code 0, nothing lost"] },
-    { tag: "CONCEPT", n: "Web servers", h: "What do Uvicorn and Gunicorn do for you?", 
-      p: ["Uvicorn handles SIGTERM: it stops accepting connections, waits for running requests, and then runs the end of your *lifespan* function, the part after `yield`. It waits without a limit, unless you set `--timeout-graceful-shutdown 20`; a single open WebSocket or a long download would otherwise hold everything up until SIGKILL. Gunicorn tells its workers to finish and waits for `--graceful-timeout`, 30 seconds by default. That is as long as the time of Kubernetes, so make it shorter.",
-          "What no server knows are your background tasks. `BackgroundTasks` of FastAPI belong to the request and are waited for. A task that you started with `asyncio.create_task` is cancelled when the loop ends, in the middle of the work. This was the mistake with the bicycles: the end of the ride was answered with 202, and the storing ran in such a task. Put it into a queue that survives the process, or keep the tasks in a set and wait for them after the `yield`. A `TaskGroup` in the lifespan does this by itself."],
-      c: ["key","The server waits for requests, not for your tasks. After `yield` in lifespan you have to wait for them."], on: ["plat"], o: {"mem":{"l":"Web servers","c":["create_task(store(ride)), then SIGTERM","the loop ends","CancelledError in the middle of storing"],"hl":[2]}},
-      f: [["plat","mem","good","the loop ends"]], note: "uvicorn rides.app:app --timeout-graceful-shutdown 20", m: ["create_task(store(ride)), then SIGTERM","the loop ends","CancelledError in the middle of storing"] },
-    { tag: "PROBLEM", n: "The last lines", h: "Why is the log empty after a crash?", 
-      p: ["In a terminal Python writes each line at once. If stdout is a pipe, as in a container, it collects some 8 kilobytes first, because this is faster. When the process ends normally, the rest is written. When it is killed, by SIGKILL, by the memory limit or by a crash in a C library, the buffer is gone, and with it exactly the lines that would explain the death. In addition the lines seem to arrive in bursts, minutes after they were written.",
-          "`PYTHONUNBUFFERED=1` or `python -u` writes each line immediately. The `logging` module is not affected: its `StreamHandler` calls `flush()` after each record and writes to stderr by default, so mostly only `print` is concerned. The price is small, a system call per line. For crashes in C code there is `PYTHONFAULTHANDLER=1`: on a segmentation fault Python writes the traceback of all threads before it dies. Both belong into the image as `ENV`."],
-      c: ["warn","What lies in the buffer when the process is killed was never written."], bad: ["pid"], o: {"mem":{"l":"The last lines","c":["print(\"booked 812\"), then SIGKILL","8 KB buffer not full","the line is missing in the log"],"hl":[2]}},
-      f: [["pid","mem","bad","8 KB buffer not full"]], note: "ENV PYTHONUNBUFFERED=1 PYTHONFAULTHANDLER=1", m: ["print(\"booked 812\"), then SIGKILL","8 KB buffer not full","the line is missing in the log"] },
-    { tag: "THEORY", n: "How many CPUs?", h: "Why does Python believe it has 64?", 
-      p: ["A container is not a small computer but a group of processes with limits, **cgroups**. A limit of *half a CPU* does not mean that the others are hidden. It says: 50 milliseconds of computing time in each period of 100, on all processors together. `os.cpu_count()` therefore goes on reporting the 64 of the server. `os.process_cpu_count()`, new in 3.13, knows which processors the process may use (*affinity*), but not the quota either. Python reads the cgroup nowhere.",
-          "This has consequences, since many libraries take this number as a default: `ProcessPoolExecutor()` starts 64 processes, NumPy 64 threads, a build with `-j` 64 compilers. They share half a CPU and as many times the memory. So since 3.13 you can set it from outside: `PYTHON_CPU_COUNT=2` or `python -X cpu_count=2` changes what both functions return. For NumPy it is `OMP_NUM_THREADS`. The real limit stands in the file `/sys/fs/cgroup/cpu.max`, for example `50000 100000`."],
-      c: ["key","cpu_count sees the server, not your quota. Set PYTHON_CPU_COUNT, or calculate from cpu.max."], on: ["lim"], o: {"mem":{"l":"How many CPUs?","c":["limit 0.5 CPU on a server with 64","os.cpu_count()","64, so 64 processes for half a CPU"],"hl":[2]}},
-      f: [["lim","mem","good","os.cpu_count()"]], note: "PYTHON_CPU_COUNT=2 python -c \"import os; print(os.cpu_count())\"   # 2", m: ["limit 0.5 CPU on a server with 64","os.cpu_count()","64, so 64 processes for half a CPU"] },
-    { tag: "PROBLEM", n: "Throttling", h: "Why is a service slow at 30 % CPU?", 
-      p: ["The limit is counted in short periods. With one CPU you have 100 ms in each period of 100 ms. If four threads calculate at the same time, they have used up these 100 ms after 25, and then **everything** in the container stands still for the other 75 ms, the event loop and the answer to the health check as well. This is called *throttling*. In the picture of the average over a minute it looks harmless, 30 %, while single requests take three times as long.",
-          "You see it in `/sys/fs/cgroup/cpu.stat`: `nr_throttled` counts the periods in which this happened. Remedies: not more threads and processes than CPUs that you may use, calculation outside of the web process, and a higher limit, or none at all. Many teams on Kubernetes set only a *request* for the CPU and no limit; the next lesson weighs this up. For Python with its GIL one process uses at most one CPU anyway, so for a web process a limit below 1 hurts directly."],
-      c: ["warn","Used up is used up: until the next period everything stands still, although the average looks low."], bad: ["lim"], o: {"mem":{"l":"Throttling","c":["limit 1 CPU, four threads calculate","100 ms used up after 25 ms","75 ms standstill, in each period"],"hl":[2]}},
-      f: [["lim","mem","bad","100 ms used up after 25 ms"]], note: "cat /sys/fs/cgroup/cpu.stat   # nr_periods 6000 · nr_throttled 1840", m: ["limit 1 CPU, four threads calculate","100 ms used up after 25 ms","75 ms standstill, in each period"] },
-    { tag: "PROBLEM", n: "Memory", h: "Who shot my process?", 
-      p: ["Memory cannot be throttled. If the group exceeds its limit, `memory.max`, the kernel looks for a process in it and kills it with SIGKILL, the *OOM killer*. Your program gets no `MemoryError`, no signal and no chance to log anything. All you see is the exit code **137** and, on Kubernetes, `OOMKilled`. If only a Gunicorn worker is hit, the container goes on and there is a line `Worker (pid:23) was sent SIGKILL! Perhaps out of memory?`.",
-          "Python returns memory to the system reluctantly. After a peak, for example a report with 200,000 rows, the process stays large, because each arena may still contain a living object. So avoid the peak: read in pieces, generators instead of lists, large work in a separate process that ends afterwards. `--max-requests 1000 --max-requests-jitter 100` lets Gunicorn replace its workers regularly, an honest plaster for small leaks. And set the limit about a third above the usual peak, measured under load and not guessed."],
-      c: ["warn","Over the limit means SIGKILL without a traceback. Code 137 and an empty log: think of memory first."], bad: ["lim"], o: {"mem":{"l":"Memory","c":["4 workers × 180 MB, limit 512 MB","720 MB are needed","OOMKilled, exit code 137"],"hl":[2]}},
-      f: [["lim","mem","bad","720 MB are needed"]], note: "137 = 128 + 9 (SIGKILL)   ·   143 = 128 + 15 (SIGTERM)", m: ["4 workers × 180 MB, limit 512 MB","720 MB are needed","OOMKilled, exit code 137"] },
-    { tag: "TRADE-OFF", n: "How many workers?", h: "What do you start in the container?", 
-      p: ["The old rule `2 × CPU + 1` comes from the time of whole servers and gives 129 workers for 64 processors. In a container start from what you may use. An **async** service: one process per CPU that you have been given. With one CPU that is one process, and Gunicorn is not needed at all. A **synchronous** one that waits for the database: one or two processes with some threads each, for while waiting they need no CPU. Then multiply by the memory of a worker, for that is mostly the narrower limit.",
-          "Better one container with four processes or four containers with one? With an orchestrator mostly the second: the platform sees each process, restarts only the broken one, distributes the load, and scales in small steps. Metrics need no multiprocess mode. The first saves memory, since `--preload` lets the workers share loaded modules, and it is right on a single server with Docker Compose. In any case the number belongs into the settings: Uvicorn and Gunicorn read `WEB_CONCURRENCY`."],
-      c: ["key","Workers = CPUs you may use, checked against memory. With an orchestrator: one process per container."], on: ["lim"], o: {"mem":{"l":"How many workers?","c":["2 CPUs, 1 GB, worker 180 MB","min(2, 1024 × 0.75 // 180 = 4)","2 workers"],"hl":[2]}},
-      f: [["lim","mem","good","min(2, 1024 × 0.75 // 180 = 4)"]], note: "WEB_CONCURRENCY=2", m: ["2 CPUs, 1 GB, worker 180 MB","min(2, 1024 × 0.75 // 180 = 4)","2 workers"] },
-    { tag: "CONCEPT", n: "More traps", h: "What else is different in there?", 
-      p: ["The file system is temporary: what you write is gone after the restart, and many run with a read-only one. Python needs `/tmp`, so mount a small `tmpfs` there; it counts as memory. `/dev/shm` has only 64 MB with Docker, and `multiprocessing.shared_memory` or PyTorch with several loaders fail there with a *Bus error*; `--shm-size=1g` helps. Gunicorn, on the other hand, should have its heartbeat file there, `--worker-tmp-dir /dev/shm`, because a slow disk otherwise lets healthy workers seem dead.",
-          "The time zone is UTC, and slim images contain no zone data at all: `ZoneInfo(\"Europe/Oslo\")` raises `ZoneInfoNotFoundError` until you install the package `tzdata`. The language setting is C.UTF-8, sorting by `locale` does not work as at home. `localhost` is the container itself, the database on your laptop is reached by `host.docker.internal`. And settings come as environment variables, all of them text: `bool(\"false\")` is `True`. Read them once at the start, check them, and stop with a clear message if one is missing."],
-      c: ["key","Files disappear, /dev/shm is small, zone data is missing, localhost is yourself, settings are text."], on: ["plat"], o: {"mem":{"l":"More traps","c":["ZoneInfo(\"Europe/Oslo\") in a slim image","no zone data","ZoneInfoNotFoundError until tzdata is installed"],"hl":[2]}},
-      f: [["plat","mem","good","no zone data"]], note: "docker run --read-only --tmpfs /tmp --shm-size=256m rides:4f2a91c", m: ["ZoneInfo(\"Europe/Oslo\") in a slim image","no zone data","ZoneInfoNotFoundError until tzdata is installed"] },
-    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
-      p: ["Being stopped is daily business. Your program is process 1, CMD stands in brackets, a start script ends with `exec`. At SIGTERM: nothing new, finish with a limit, give back the rest, clean up, all of it in less than the time the platform gives. Output without a buffer. Python sees neither CPU quota nor memory limit, so tell it: number of workers, `PYTHON_CPU_COUNT`, a limit with a reserve. 137 means killed, mostly by memory, 143 means ended by SIGTERM without a handler.",
-          "At the bike rental company it took two changes. The Dockerfile had `CMD uvicorn …` without brackets, so the signal never arrived. And the end of a ride was stored in a loose task; now it is stored within the request, and the invoice goes into a queue. Since then forty deployments have been made without a complaint. On sunny Saturdays, though, ten times as many people ride. One container is not enough for that, and somebody has to start more of them and distribute the load. This somebody is Kubernetes."],
-      c: ["key","PID 1 · SIGTERM · finish within the time · know your limits."], on: ["work"], o: {"mem":{"l":"The rules","c":["CMD in brackets + storing before the answer","40 deployments","0 rides lost"],"hl":[2]}},
-      f: [["work","mem","good","40 deployments"]], note: "SIGTERM → stop listening → drain → give back → close → exit 0", m: ["CMD in brackets + storing before the answer","40 deployments","0 rides lost"] },
-  ],
-  code: { title: 'PYTHON', name: "graceful.py", local: "signals", src: `import asyncio, signal
-from collections import deque
-
-async def worker(queue, stop, log, patience):
-    """Fetches jobs until SIGTERM, then finishes what is running and gives back the rest."""
-    running = {}
-    async def job(name, gate):
-        await gate.wait()                                          # the work: here we decide when it is done
-        log.append(f"{name} stored")
-
-    while not stop.is_set():
-        if queue:
-            name, gate = queue.popleft()
-            running[asyncio.create_task(job(name, gate))] = (name, gate)
-        await asyncio.sleep(0)
-    log.append(f"SIGTERM: {sum(not t.done() for t in running)} jobs are running, {len(queue)} wait, nothing new any more")
-
-    done, late = await asyncio.wait(running, timeout=patience)     # less than the time of the platform
-    for task in late:
-        task.cancel(); queue.appendleft(running[task])             # another worker will do it
-        log.append(f"{running[task][0]} given back")
-    await asyncio.gather(*late, return_exceptions=True)
-    log.append("pool closed, exit code 0")
-
-async def main():
-    loop, stop, log = asyncio.get_running_loop(), asyncio.Event(), []
-    old = signal.signal(signal.SIGTERM, lambda number, frame: loop.call_soon_threadsafe(stop.set))    # Linux: loop.add_signal_handler
-    try:
-        gates = {f"ride {n}": asyncio.Event() for n in (811, 812, 813)}
-        queue = deque(gates.items())
-        task = asyncio.create_task(worker(queue, stop, log, patience=0.3))
-        while queue: await asyncio.sleep(0)
-        gates["ride 811"].set(); await asyncio.sleep(0.05)
-        signal.raise_signal(signal.SIGTERM)                        # what docker stop does
-        while not stop.is_set(): await asyncio.sleep(0)
-        gates["ride 812"].set()                                    # finishes in time, 813 hangs
-        await task
-    finally: signal.signal(signal.SIGTERM, old)
-    print(*log, sep="\\n"); print("still in the queue:", [name for name, _ in queue])
-
-await main()`, out: `ride 811 stored
-SIGTERM: 2 jobs are running, 0 wait, nothing new any more
-ride 812 stored
-ride 813 given back
-pool closed, exit code 0
-still in the queue: ['ride 813']
-` },
-  codes: [{ title: 'PYTHON', name: "know_your_limits.py", src: `import tempfile
-from pathlib import Path
-
-def cpus(root, host):
-    """CPUs you may use: quota divided by period, or those of the server if there is no limit."""
-    quota, period = (Path(root) / "cpu.max").read_text().split()
-    return host if quota == "max" else min(host, int(quota) / int(period))
-
-def memory(root, host):
-    text = (Path(root) / "memory.max").read_text().strip()
-    return host if text == "max" else min(host, int(text))
-
-def workers(root, worker_mb, host_cpus=64, host_mb=256 * 1024):
-    by_cpu = max(1, int(cpus(root, host_cpus)))
-    by_memory = max(1, int(memory(root, host_mb * 2**20) / 2**20 * 0.75 // worker_mb))       # a quarter as reserve
-    return by_cpu, by_memory, min(by_cpu, by_memory)
-
-print("limits             CPUs   by CPU, by memory, workers     old rule 2n+1")
-for name, cpu, mem in [("half a CPU, 512M", "50000 100000", 512 * 2**20), ("2 CPUs, 1G", "200000 100000", 2**30),
-                       ("4 CPUs, 512M", "400000 100000", 512 * 2**20), ("no limit, 2G", "max 100000", 2 * 2**30)]:
-    with tempfile.TemporaryDirectory() as root:                    # in a container: /sys/fs/cgroup
-        (Path(root) / "cpu.max").write_text(cpu + "\\n"); (Path(root) / "memory.max").write_text(f"{mem}\\n")
-        print(f"{name:18} {cpus(root, 64):4}   {workers(root, 180)}                      {2 * 64 + 1}")
-
-def duration(work_ms, threads, limit, period=100):
-    """How long does calculating take under a quota? Each thread wants a CPU of its own."""
-    clock = 0
-    while work_ms > 0:
-        used = min(work_ms, limit * period, threads * period)      # what this period permits
-        work_ms -= used
-        clock += used / threads if work_ms <= 0 else period        # used up: wait for the next period
-    return clock
-
-print("\\n200 ms of work with a limit of 1 CPU:")
-for threads in (1, 4): print(f"  {threads} threads: {duration(200, threads, 1):.0f} ms, standstill per full period {100 - 100 / threads:.0f} ms")`, out: `limits             CPUs   by CPU, by memory, workers     old rule 2n+1
-half a CPU, 512M    0.5   (1, 2, 1)                      129
-2 CPUs, 1G          2.0   (2, 4, 2)                      129
-4 CPUs, 512M        4.0   (4, 2, 2)                      129
-no limit, 2G         64   (64, 8, 8)                      129
-
-200 ms of work with a limit of 1 CPU:
-  1 threads: 200 ms, standstill per full period 0 ms
-  4 threads: 125 ms, standstill per full period 75 ms
-` }, { title: 'PYTHON', name: "two_surprises.py", local: "starts processes", src: `import os, signal, subprocess, sys
-
-def run(*args, code, **env):
-    return subprocess.run([sys.executable, *args, "-c", code], capture_output=True, text=True, env=os.environ | env)
-
-if __name__ == "__main__":
-    crash = "import os; print('ride 811 stored'); print('ride 812 stored'); os._exit(137)"      # killed, nothing is flushed
-    print("with a buffer:   ", run(code=crash).stdout.split("\\n")[:-1])
-    print("PYTHONUNBUFFERED:", run(code=crash, PYTHONUNBUFFERED="1").stdout.split("\\n")[:-1])
-
-    ask = """import os; from concurrent.futures import ProcessPoolExecutor as P
-print(os.cpu_count() == int(os.environ['REAL']), P()._max_workers == os.process_cpu_count(), os.process_cpu_count())"""
-    print("-X cpu_count=2:  ", run("-X", "cpu_count=2", code=ask, REAL="2").stdout.strip())
-    print("PYTHON_CPU_COUNT:", run(code=ask, REAL="3", PYTHON_CPU_COUNT="3").stdout.strip())
-    for code in (137, 143, 139): print(code, "=", 128, "+", code - 128, {9: "SIGKILL", 15: "SIGTERM", 11: "SIGSEGV"}[code - 128])`, out: `with a buffer:    []
-PYTHONUNBUFFERED: ['ride 811 stored', 'ride 812 stored']
--X cpu_count=2:   True True 2
-PYTHON_CPU_COUNT: True True 3
-137 = 128 + 9 SIGKILL
-143 = 128 + 15 SIGTERM
-139 = 128 + 11 SIGSEGV
-` }, { title: 'PYTHON', name: "service.py", norun: true, src: `# ---- rides/app.py ----
-from contextlib import asynccontextmanager
-
-@asynccontextmanager
-async def lifespan(app):
-    app.state.pool = await asyncpg.create_pool(settings.database_url, max_size=5)
-    app.state.tasks = set()                                        # what still has to be finished
-    yield
-    # SIGTERM has arrived, no new requests, running ones are done
-    if app.state.tasks: await asyncio.wait(app.state.tasks, timeout=10)
-    await app.state.pool.close()
-    tracer_provider.shutdown()                                     # the last spans
-
-app = FastAPI(lifespan=lifespan)
-
-@app.post("/rides/{id}/end")
-async def end(id: int, request: Request):
-    async with request.app.state.pool.acquire() as db, db.transaction():      # first store …
-        await db.execute("UPDATE ride SET ended = now() WHERE id = $1 AND ended IS NULL", id)
-        await db.execute("INSERT INTO outbox (type, ride) VALUES ('invoice', $1)", id)
-    return {"ended": id}                                           # … then answer
-
-# ---- a worker without asyncio ----
-stop = threading.Event()
-signal.signal(signal.SIGTERM, lambda *_: stop.set())
-while not stop.is_set():
-    if job := fetch_job(): handle(job)
-    else: stop.wait(5)                                             # not time.sleep: wakes up at once
-
-# ---- Dockerfile ----
-# ENV PYTHONUNBUFFERED=1 PYTHONFAULTHANDLER=1
-# CMD ["uvicorn", "rides.app:app", "--host", "0.0.0.0", "--timeout-graceful-shutdown", "20"]
-# try it:  docker run --rm --cpus 0.5 --memory 512m --read-only --tmpfs /tmp rides    and in a second window:  time docker stop …` }],
-  quiz: [["`docker stop` takes exactly ten seconds each time. What is the most likely reason?",["The image is too large","The program never gets or never handles SIGTERM, so SIGKILL follows","The database is slow"],1,"CMD without brackets, a script without exec, or process 1 without a handler."],["Your container may use half a CPU on a server with 64. What does os.cpu_count() return?",["64","1","0.5"],0,"Python does not read the quota. Set PYTHON_CPU_COUNT or the number of workers."],["Exit code 137, no traceback in the log. Where do you look first?",["In the network","At the version of Python","At the memory limit"],2,"137 = 128 + 9: SIGKILL, mostly from the OOM killer."]],
-  cheat: ["Stop = SIGTERM, 10 s (Docker) or 30 s (Kubernetes), then SIGKILL.","PID 1 ignores signals without a handler. `CMD [\"…\"]` in brackets, start script with `exec`.","At the end: nothing new → finish with a limit → give back the rest → close → exit 0.","Handler only sets an event: `loop.add_signal_handler(SIGTERM, stop.set)`; `stop.wait(5)` instead of `sleep(5)`.","Uvicorn `--timeout-graceful-shutdown 20`, Gunicorn `--graceful-timeout 25`. Own tasks: wait after `yield`.","`os.cpu_count()` does not know the quota: `PYTHON_CPU_COUNT`, `WEB_CONCURRENCY`, `OMP_NUM_THREADS`.","137 = SIGKILL (memory), 143 = SIGTERM, 139 = segmentation fault (`PYTHONFAULTHANDLER=1`).","`PYTHONUNBUFFERED=1`, `/tmp` as tmpfs, `tzdata` installed, one process per container."],
-}),
-/* == end python-in-containers == */
 /* == kubernetes-python == */
 'kubernetes-python': lesson({
   min: 37,
@@ -940,4 +718,226 @@ spec:
   cheat: ["Worker (Deployment without port), Job (once), CronJob (on time). One image, different commands.","Job: exit code decides. `backoffLimit`, `activeDeadlineSeconds`, `ttlSecondsAfterFinished`, `podFailurePolicy`.","CronJob: `timeZone`, `concurrencyPolicy: Forbid`, `startingDeadlineSeconds`. Alarm if the last success is too old.","Idempotent: fixed key per piece of work, `ON CONFLICT DO NOTHING`, day as an argument instead of `today()`.","Sharing: `completionMode: Indexed` + `crc32(key) % n`, or a queue with `SKIP LOCKED`.","Celery: one Deployment per queue, set `--concurrency`, beat once with `Recreate`, `acks_late`, long grace period.","Processes = jobs/s × seconds per job × reserve. KEDA scales by queue length, down to 0.","Controller: read wanted, read actual, one step. Repeating does no harm."],
 }),
 /* == end kubernetes-jobs-workers == */
+/* == python-in-containers == */
+'python-in-containers': lesson({
+  min: 36,
+  learn: ["Explain what happens when a container is stopped","Say why process number 1 is special and how signals get lost","Let a Python service end without losing work","Find out how much CPU and memory you really have","Choose the number of workers in a container","Read exit codes 137 and 143"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["plat","The platform","server","starts and stops"],["pid","Process 1","gear","your program"],["work","The work","clock","rides that are open"],["lim","The limits","shield","CPU and memory"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Twenty rides", h: "Who pays for the bicycle in the cellar?", 
+      p: ["The bike rental company puts a new version into operation four times a day. Each time about twenty customers complain: they locked their bicycle, but the ride goes on and costs money. In the log of the old container the entry `ride 812: end requested` is the last one. No error, no traceback, simply nothing more. Whoever tests on the laptop finds nothing, since there nobody stops the program in the middle of its work.",
+          "At a deployment the platform starts the new version and stops the old one. For your program that is an ordinary event which happens every day, and not an accident: a server is being emptied, the load falls, a version is replaced. So a service needs not only a good start but also a good **end**. In addition the container has less than it seems: Python sees 64 processors although it may use only one, and it gets no warning before the memory runs out. This lesson is about both."],
+      c: ["key","To be stopped is normal operation. Whoever does not deal with it loses work at every deployment."], on: ["work"], o: {"mem":{"l":"Twenty rides","c":["ride 812: end requested","the container is stopped","the end is never stored"],"hl":[2]}},
+      f: [["work","mem","good","the container is stopped"]], note: "four deployments a day × 20 open rides = 80 complaints", m: ["ride 812: end requested","the container is stopped","the end is never stored"] },
+    { tag: "THEORY", n: "The stop", h: "What exactly happens when it is stopped?", 
+      p: ["The platform sends the signal **SIGTERM** to the first process in the container. It means: please finish. Then it waits, Docker 10 seconds, Kubernetes 30. If the process is still there afterwards, **SIGKILL** follows. This one cannot be caught, the kernel removes the process at once: no `finally`, no `atexit`, no closing of files. So all depends on what your program does in the time between the two.",
+          "Without a handler, SIGTERM ends a Python process immediately, and `finally` blocks do not run then either, because no exception is raised. Only for SIGINT, that is Ctrl+C, does Python have a handler of its own, which raises `KeyboardInterrupt`. This explains why the end works on the laptop and not on the server: you press Ctrl+C, the platform sends SIGTERM. Web servers such as Uvicorn and Gunicorn install handlers for both. Your own worker does not, until you write it."],
+      c: ["key","SIGTERM = please finish. After 10 or 30 seconds SIGKILL follows, which nobody survives."], on: ["plat"], o: {"mem":{"l":"The stop","c":["docker stop rides","SIGTERM … 10 s … SIGKILL","whatever is not stored by then is lost"],"hl":[2]}},
+      f: [["plat","mem","good","SIGTERM … 10 s … SIGKILL"]], note: "signal.signal(signal.SIGTERM, handler)", m: ["docker stop rides","SIGTERM … 10 s … SIGKILL","whatever is not stored by then is lost"] },
+    { tag: "PROBLEM", n: "Process number 1", h: "Why does the signal not arrive at all?", 
+      p: ["In the container your program has the process number **1**, and this one is special in Linux. For all others the default action applies when they have no handler: SIGTERM ends them. The kernel protects number 1 from that, because a normal system would fall down without it. So a signal without a handler is simply **ignored** there. A small Python script as process 1 therefore does not react to `docker stop`, waits ten seconds, and is then killed hard. If each stop takes exactly ten seconds, this is the reason.",
+          "The second case is the shell. `CMD uvicorn rides.app:app` without brackets makes `/bin/sh` number 1 and Uvicorn its child. The signal goes to the shell, which does not pass it on, and your handler is never called. The same happens with a start script whose last line is `uvicorn …`; write `exec uvicorn …`, so that the program takes the place of the shell. And always write CMD in square brackets."],
+      c: ["warn","PID 1 ignores signals without a handler, and a shell in between swallows them."], bad: ["pid"], o: {"mem":{"l":"Process number 1","c":["CMD uvicorn app:app","sh is PID 1, uvicorn PID 7","SIGTERM ends at the shell, SIGKILL after 10 s"],"hl":[2]}},
+      f: [["pid","mem","bad","sh is PID 1, uvicorn PID 7"]], note: "CMD [\"uvicorn\", \"rides.app:app\"]   ·   entrypoint.sh: exec uvicorn rides.app:app", m: ["CMD uvicorn app:app","sh is PID 1, uvicorn PID 7","SIGTERM ends at the shell, SIGKILL after 10 s"], hub: [["java","jvm-in-containers"],["docker","container-lifecycle"]] },
+    { tag: "CONCEPT", n: "A small init", h: "Do you need tini?", 
+      p: ["Number 1 has a second duty. If a process ends whose parent is gone already, number 1 inherits it and has to fetch its exit code with `wait`. If it does not, an entry remains in the process table, a **zombie**. Python does not do that by itself for foreign children. If your service starts other programs, such as `ffmpeg` or a browser that has helpers of its own, hundreds of zombies may gather in a week, until no new process can be started.",
+          "A tiny program solves both: **tini**. It is number 1, passes on every signal, and clears away zombies. `docker run --init` puts it in, or you install it in the image and write `ENTRYPOINT [\"tini\", \"--\"]`. A web service that starts no other programs does not need it if CMD is in brackets and the server treats the signals. Gunicorn as number 1 looks after its own workers. With several processes in one container tini is worth it always; better still is one process per container."],
+      c: ["key","tini passes on signals and buries zombies. Useful when your service starts other programs."], on: ["pid"], o: {"mem":{"l":"A small init","c":["ffmpeg has started a helper, ffmpeg ends","the helper goes to PID 1","without wait(): a zombie"],"hl":[2]}},
+      f: [["pid","mem","good","the helper goes to PID 1"]], note: "ENTRYPOINT [\"tini\", \"--\"]  CMD [\"python\", \"-m\", \"rides.worker\"]", m: ["ffmpeg has started a helper, ffmpeg ends","the helper goes to PID 1","without wait(): a zombie"] },
+    { tag: "SOLUTION", n: "A good end", h: "What does the program do with the time?", 
+      p: ["Four steps, always in this order. **First** accept nothing new: the server stops listening, the worker fetches no further message. **Second** finish what is running, but with a limit: `asyncio.wait(tasks, timeout=20)`. **Third** give back what does not get finished: put the job back into the queue, so that another worker does it. **Fourth** clean up: write out logs and spans, close the pool, leave with code 0. All together must be shorter than the time of the platform, 20 or 25 of 30 seconds.",
+          "The handler itself does almost nothing. It may be called between any two instructions of your program, perhaps in the middle of a lock, so it only sets a flag or an event. In asyncio use `loop.add_signal_handler(signal.SIGTERM, stop.set)`; it runs as a normal callback within the loop. In a thread worker it is a `threading.Event`. A loop with `time.sleep(60)` would notice it too late; `stop.wait(60)` waits just as long, but wakes up at once."],
+      c: ["key","Take nothing new → finish with a limit → give back the rest → clean up. The handler only sets an event."], on: ["work"], o: {"mem":{"l":"A good end","c":["SIGTERM with 3 open rides","2 finish within 20 s, 1 goes back into the queue","exit code 0, nothing lost"],"hl":[2]}},
+      f: [["work","mem","good","2 finish within 20 s, 1 goes back into the queue"]], note: "loop.add_signal_handler(signal.SIGTERM, stop.set)", m: ["SIGTERM with 3 open rides","2 finish within 20 s, 1 goes back into the queue","exit code 0, nothing lost"] },
+    { tag: "CONCEPT", n: "Web servers", h: "What do Uvicorn and Gunicorn do for you?", 
+      p: ["Uvicorn handles SIGTERM: it stops accepting connections, waits for running requests, and then runs the end of your *lifespan* function, the part after `yield`. It waits without a limit, unless you set `--timeout-graceful-shutdown 20`; a single open WebSocket or a long download would otherwise hold everything up until SIGKILL. Gunicorn tells its workers to finish and waits for `--graceful-timeout`, 30 seconds by default. That is as long as the time of Kubernetes, so make it shorter.",
+          "What no server knows are your background tasks. `BackgroundTasks` of FastAPI belong to the request and are waited for. A task that you started with `asyncio.create_task` is cancelled when the loop ends, in the middle of the work. This was the mistake with the bicycles: the end of the ride was answered with 202, and the storing ran in such a task. Put it into a queue that survives the process, or keep the tasks in a set and wait for them after the `yield`. A `TaskGroup` in the lifespan does this by itself."],
+      c: ["key","The server waits for requests, not for your tasks. After `yield` in lifespan you have to wait for them."], on: ["plat"], o: {"mem":{"l":"Web servers","c":["create_task(store(ride)), then SIGTERM","the loop ends","CancelledError in the middle of storing"],"hl":[2]}},
+      f: [["plat","mem","good","the loop ends"]], note: "uvicorn rides.app:app --timeout-graceful-shutdown 20", m: ["create_task(store(ride)), then SIGTERM","the loop ends","CancelledError in the middle of storing"] },
+    { tag: "PROBLEM", n: "The last lines", h: "Why is the log empty after a crash?", 
+      p: ["In a terminal Python writes each line at once. If stdout is a pipe, as in a container, it collects some 8 kilobytes first, because this is faster. When the process ends normally, the rest is written. When it is killed, by SIGKILL, by the memory limit or by a crash in a C library, the buffer is gone, and with it exactly the lines that would explain the death. In addition the lines seem to arrive in bursts, minutes after they were written.",
+          "`PYTHONUNBUFFERED=1` or `python -u` writes each line immediately. The `logging` module is not affected: its `StreamHandler` calls `flush()` after each record and writes to stderr by default, so mostly only `print` is concerned. The price is small, a system call per line. For crashes in C code there is `PYTHONFAULTHANDLER=1`: on a segmentation fault Python writes the traceback of all threads before it dies. Both belong into the image as `ENV`."],
+      c: ["warn","What lies in the buffer when the process is killed was never written."], bad: ["pid"], o: {"mem":{"l":"The last lines","c":["print(\"booked 812\"), then SIGKILL","8 KB buffer not full","the line is missing in the log"],"hl":[2]}},
+      f: [["pid","mem","bad","8 KB buffer not full"]], note: "ENV PYTHONUNBUFFERED=1 PYTHONFAULTHANDLER=1", m: ["print(\"booked 812\"), then SIGKILL","8 KB buffer not full","the line is missing in the log"] },
+    { tag: "THEORY", n: "How many CPUs?", h: "Why does Python believe it has 64?", 
+      p: ["A container is not a small computer but a group of processes with limits, **cgroups**. A limit of *half a CPU* does not mean that the others are hidden. It says: 50 milliseconds of computing time in each period of 100, on all processors together. `os.cpu_count()` therefore goes on reporting the 64 of the server. `os.process_cpu_count()`, new in 3.13, knows which processors the process may use (*affinity*), but not the quota either. Python reads the cgroup nowhere.",
+          "This has consequences, since many libraries take this number as a default: `ProcessPoolExecutor()` starts 64 processes, NumPy 64 threads, a build with `-j` 64 compilers. They share half a CPU and as many times the memory. So since 3.13 you can set it from outside: `PYTHON_CPU_COUNT=2` or `python -X cpu_count=2` changes what both functions return. For NumPy it is `OMP_NUM_THREADS`. The real limit stands in the file `/sys/fs/cgroup/cpu.max`, for example `50000 100000`."],
+      c: ["key","cpu_count sees the server, not your quota. Set PYTHON_CPU_COUNT, or calculate from cpu.max."], on: ["lim"], o: {"mem":{"l":"How many CPUs?","c":["limit 0.5 CPU on a server with 64","os.cpu_count()","64, so 64 processes for half a CPU"],"hl":[2]}},
+      f: [["lim","mem","good","os.cpu_count()"]], note: "PYTHON_CPU_COUNT=2 python -c \"import os; print(os.cpu_count())\"   # 2", m: ["limit 0.5 CPU on a server with 64","os.cpu_count()","64, so 64 processes for half a CPU"] },
+    { tag: "PROBLEM", n: "Throttling", h: "Why is a service slow at 30 % CPU?", 
+      p: ["The limit is counted in short periods. With one CPU you have 100 ms in each period of 100 ms. If four threads calculate at the same time, they have used up these 100 ms after 25, and then **everything** in the container stands still for the other 75 ms, the event loop and the answer to the health check as well. This is called *throttling*. In the picture of the average over a minute it looks harmless, 30 %, while single requests take three times as long.",
+          "You see it in `/sys/fs/cgroup/cpu.stat`: `nr_throttled` counts the periods in which this happened. Remedies: not more threads and processes than CPUs that you may use, calculation outside of the web process, and a higher limit, or none at all. Many teams on Kubernetes set only a *request* for the CPU and no limit; the next lesson weighs this up. For Python with its GIL one process uses at most one CPU anyway, so for a web process a limit below 1 hurts directly."],
+      c: ["warn","Used up is used up: until the next period everything stands still, although the average looks low."], bad: ["lim"], o: {"mem":{"l":"Throttling","c":["limit 1 CPU, four threads calculate","100 ms used up after 25 ms","75 ms standstill, in each period"],"hl":[2]}},
+      f: [["lim","mem","bad","100 ms used up after 25 ms"]], note: "cat /sys/fs/cgroup/cpu.stat   # nr_periods 6000 · nr_throttled 1840", m: ["limit 1 CPU, four threads calculate","100 ms used up after 25 ms","75 ms standstill, in each period"] },
+    { tag: "PROBLEM", n: "Memory", h: "Who shot my process?", 
+      p: ["Memory cannot be throttled. If the group exceeds its limit, `memory.max`, the kernel looks for a process in it and kills it with SIGKILL, the *OOM killer*. Your program gets no `MemoryError`, no signal and no chance to log anything. All you see is the exit code **137** and, on Kubernetes, `OOMKilled`. If only a Gunicorn worker is hit, the container goes on and there is a line `Worker (pid:23) was sent SIGKILL! Perhaps out of memory?`.",
+          "Python returns memory to the system reluctantly. After a peak, for example a report with 200,000 rows, the process stays large, because each arena may still contain a living object. So avoid the peak: read in pieces, generators instead of lists, large work in a separate process that ends afterwards. `--max-requests 1000 --max-requests-jitter 100` lets Gunicorn replace its workers regularly, an honest plaster for small leaks. And set the limit about a third above the usual peak, measured under load and not guessed."],
+      c: ["warn","Over the limit means SIGKILL without a traceback. Code 137 and an empty log: think of memory first."], bad: ["lim"], o: {"mem":{"l":"Memory","c":["4 workers × 180 MB, limit 512 MB","720 MB are needed","OOMKilled, exit code 137"],"hl":[2]}},
+      f: [["lim","mem","bad","720 MB are needed"]], note: "137 = 128 + 9 (SIGKILL)   ·   143 = 128 + 15 (SIGTERM)", m: ["4 workers × 180 MB, limit 512 MB","720 MB are needed","OOMKilled, exit code 137"] },
+    { tag: "TRADE-OFF", n: "How many workers?", h: "What do you start in the container?", 
+      p: ["The old rule `2 × CPU + 1` comes from the time of whole servers and gives 129 workers for 64 processors. In a container start from what you may use. An **async** service: one process per CPU that you have been given. With one CPU that is one process, and Gunicorn is not needed at all. A **synchronous** one that waits for the database: one or two processes with some threads each, for while waiting they need no CPU. Then multiply by the memory of a worker, for that is mostly the narrower limit.",
+          "Better one container with four processes or four containers with one? With an orchestrator mostly the second: the platform sees each process, restarts only the broken one, distributes the load, and scales in small steps. Metrics need no multiprocess mode. The first saves memory, since `--preload` lets the workers share loaded modules, and it is right on a single server with Docker Compose. In any case the number belongs into the settings: Uvicorn and Gunicorn read `WEB_CONCURRENCY`."],
+      c: ["key","Workers = CPUs you may use, checked against memory. With an orchestrator: one process per container."], on: ["lim"], o: {"mem":{"l":"How many workers?","c":["2 CPUs, 1 GB, worker 180 MB","min(2, 1024 × 0.75 // 180 = 4)","2 workers"],"hl":[2]}},
+      f: [["lim","mem","good","min(2, 1024 × 0.75 // 180 = 4)"]], note: "WEB_CONCURRENCY=2", m: ["2 CPUs, 1 GB, worker 180 MB","min(2, 1024 × 0.75 // 180 = 4)","2 workers"] },
+    { tag: "CONCEPT", n: "More traps", h: "What else is different in there?", 
+      p: ["The file system is temporary: what you write is gone after the restart, and many run with a read-only one. Python needs `/tmp`, so mount a small `tmpfs` there; it counts as memory. `/dev/shm` has only 64 MB with Docker, and `multiprocessing.shared_memory` or PyTorch with several loaders fail there with a *Bus error*; `--shm-size=1g` helps. Gunicorn, on the other hand, should have its heartbeat file there, `--worker-tmp-dir /dev/shm`, because a slow disk otherwise lets healthy workers seem dead.",
+          "The time zone is UTC, and slim images contain no zone data at all: `ZoneInfo(\"Europe/Oslo\")` raises `ZoneInfoNotFoundError` until you install the package `tzdata`. The language setting is C.UTF-8, sorting by `locale` does not work as at home. `localhost` is the container itself, the database on your laptop is reached by `host.docker.internal`. And settings come as environment variables, all of them text: `bool(\"false\")` is `True`. Read them once at the start, check them, and stop with a clear message if one is missing."],
+      c: ["key","Files disappear, /dev/shm is small, zone data is missing, localhost is yourself, settings are text."], on: ["plat"], o: {"mem":{"l":"More traps","c":["ZoneInfo(\"Europe/Oslo\") in a slim image","no zone data","ZoneInfoNotFoundError until tzdata is installed"],"hl":[2]}},
+      f: [["plat","mem","good","no zone data"]], note: "docker run --read-only --tmpfs /tmp --shm-size=256m rides:4f2a91c", m: ["ZoneInfo(\"Europe/Oslo\") in a slim image","no zone data","ZoneInfoNotFoundError until tzdata is installed"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Being stopped is daily business. Your program is process 1, CMD stands in brackets, a start script ends with `exec`. At SIGTERM: nothing new, finish with a limit, give back the rest, clean up, all of it in less than the time the platform gives. Output without a buffer. Python sees neither CPU quota nor memory limit, so tell it: number of workers, `PYTHON_CPU_COUNT`, a limit with a reserve. 137 means killed, mostly by memory, 143 means ended by SIGTERM without a handler.",
+          "At the bike rental company it took two changes. The Dockerfile had `CMD uvicorn …` without brackets, so the signal never arrived. And the end of a ride was stored in a loose task; now it is stored within the request, and the invoice goes into a queue. Since then forty deployments have been made without a complaint. On sunny Saturdays, though, ten times as many people ride. One container is not enough for that, and somebody has to start more of them and distribute the load. This somebody is Kubernetes."],
+      c: ["key","PID 1 · SIGTERM · finish within the time · know your limits."], on: ["work"], o: {"mem":{"l":"The rules","c":["CMD in brackets + storing before the answer","40 deployments","0 rides lost"],"hl":[2]}},
+      f: [["work","mem","good","40 deployments"]], note: "SIGTERM → stop listening → drain → give back → close → exit 0", m: ["CMD in brackets + storing before the answer","40 deployments","0 rides lost"] },
+  ],
+  code: { title: 'PYTHON', name: "graceful.py", local: "signals", src: `import asyncio, signal
+from collections import deque
+
+async def worker(queue, stop, log, patience):
+    """Fetches jobs until SIGTERM, then finishes what is running and gives back the rest."""
+    running = {}
+    async def job(name, gate):
+        await gate.wait()                                          # the work: here we decide when it is done
+        log.append(f"{name} stored")
+
+    while not stop.is_set():
+        if queue:
+            name, gate = queue.popleft()
+            running[asyncio.create_task(job(name, gate))] = (name, gate)
+        await asyncio.sleep(0)
+    log.append(f"SIGTERM: {sum(not t.done() for t in running)} jobs are running, {len(queue)} wait, nothing new any more")
+
+    done, late = await asyncio.wait(running, timeout=patience)     # less than the time of the platform
+    for task in late:
+        task.cancel(); queue.appendleft(running[task])             # another worker will do it
+        log.append(f"{running[task][0]} given back")
+    await asyncio.gather(*late, return_exceptions=True)
+    log.append("pool closed, exit code 0")
+
+async def main():
+    loop, stop, log = asyncio.get_running_loop(), asyncio.Event(), []
+    old = signal.signal(signal.SIGTERM, lambda number, frame: loop.call_soon_threadsafe(stop.set))    # Linux: loop.add_signal_handler
+    try:
+        gates = {f"ride {n}": asyncio.Event() for n in (811, 812, 813)}
+        queue = deque(gates.items())
+        task = asyncio.create_task(worker(queue, stop, log, patience=0.3))
+        while queue: await asyncio.sleep(0)
+        gates["ride 811"].set(); await asyncio.sleep(0.05)
+        signal.raise_signal(signal.SIGTERM)                        # what docker stop does
+        while not stop.is_set(): await asyncio.sleep(0)
+        gates["ride 812"].set()                                    # finishes in time, 813 hangs
+        await task
+    finally: signal.signal(signal.SIGTERM, old)
+    print(*log, sep="\\n"); print("still in the queue:", [name for name, _ in queue])
+
+await main()`, out: `ride 811 stored
+SIGTERM: 2 jobs are running, 0 wait, nothing new any more
+ride 812 stored
+ride 813 given back
+pool closed, exit code 0
+still in the queue: ['ride 813']
+` },
+  codes: [{ title: 'PYTHON', name: "know_your_limits.py", src: `import tempfile
+from pathlib import Path
+
+def cpus(root, host):
+    """CPUs you may use: quota divided by period, or those of the server if there is no limit."""
+    quota, period = (Path(root) / "cpu.max").read_text().split()
+    return host if quota == "max" else min(host, int(quota) / int(period))
+
+def memory(root, host):
+    text = (Path(root) / "memory.max").read_text().strip()
+    return host if text == "max" else min(host, int(text))
+
+def workers(root, worker_mb, host_cpus=64, host_mb=256 * 1024):
+    by_cpu = max(1, int(cpus(root, host_cpus)))
+    by_memory = max(1, int(memory(root, host_mb * 2**20) / 2**20 * 0.75 // worker_mb))       # a quarter as reserve
+    return by_cpu, by_memory, min(by_cpu, by_memory)
+
+print("limits             CPUs   by CPU, by memory, workers     old rule 2n+1")
+for name, cpu, mem in [("half a CPU, 512M", "50000 100000", 512 * 2**20), ("2 CPUs, 1G", "200000 100000", 2**30),
+                       ("4 CPUs, 512M", "400000 100000", 512 * 2**20), ("no limit, 2G", "max 100000", 2 * 2**30)]:
+    with tempfile.TemporaryDirectory() as root:                    # in a container: /sys/fs/cgroup
+        (Path(root) / "cpu.max").write_text(cpu + "\\n"); (Path(root) / "memory.max").write_text(f"{mem}\\n")
+        print(f"{name:18} {cpus(root, 64):4}   {workers(root, 180)}                      {2 * 64 + 1}")
+
+def duration(work_ms, threads, limit, period=100):
+    """How long does calculating take under a quota? Each thread wants a CPU of its own."""
+    clock = 0
+    while work_ms > 0:
+        used = min(work_ms, limit * period, threads * period)      # what this period permits
+        work_ms -= used
+        clock += used / threads if work_ms <= 0 else period        # used up: wait for the next period
+    return clock
+
+print("\\n200 ms of work with a limit of 1 CPU:")
+for threads in (1, 4): print(f"  {threads} threads: {duration(200, threads, 1):.0f} ms, standstill per full period {100 - 100 / threads:.0f} ms")`, out: `limits             CPUs   by CPU, by memory, workers     old rule 2n+1
+half a CPU, 512M    0.5   (1, 2, 1)                      129
+2 CPUs, 1G          2.0   (2, 4, 2)                      129
+4 CPUs, 512M        4.0   (4, 2, 2)                      129
+no limit, 2G         64   (64, 8, 8)                      129
+
+200 ms of work with a limit of 1 CPU:
+  1 threads: 200 ms, standstill per full period 0 ms
+  4 threads: 125 ms, standstill per full period 75 ms
+` }, { title: 'PYTHON', name: "two_surprises.py", local: "starts processes", src: `import os, signal, subprocess, sys
+
+def run(*args, code, **env):
+    return subprocess.run([sys.executable, *args, "-c", code], capture_output=True, text=True, env=os.environ | env)
+
+if __name__ == "__main__":
+    crash = "import os; print('ride 811 stored'); print('ride 812 stored'); os._exit(137)"      # killed, nothing is flushed
+    print("with a buffer:   ", run(code=crash).stdout.split("\\n")[:-1])
+    print("PYTHONUNBUFFERED:", run(code=crash, PYTHONUNBUFFERED="1").stdout.split("\\n")[:-1])
+
+    ask = """import os; from concurrent.futures import ProcessPoolExecutor as P
+print(os.cpu_count() == int(os.environ['REAL']), P()._max_workers == os.process_cpu_count(), os.process_cpu_count())"""
+    print("-X cpu_count=2:  ", run("-X", "cpu_count=2", code=ask, REAL="2").stdout.strip())
+    print("PYTHON_CPU_COUNT:", run(code=ask, REAL="3", PYTHON_CPU_COUNT="3").stdout.strip())
+    for code in (137, 143, 139): print(code, "=", 128, "+", code - 128, {9: "SIGKILL", 15: "SIGTERM", 11: "SIGSEGV"}[code - 128])`, out: `with a buffer:    []
+PYTHONUNBUFFERED: ['ride 811 stored', 'ride 812 stored']
+-X cpu_count=2:   True True 2
+PYTHON_CPU_COUNT: True True 3
+137 = 128 + 9 SIGKILL
+143 = 128 + 15 SIGTERM
+139 = 128 + 11 SIGSEGV
+` }, { title: 'PYTHON', name: "service.py", norun: true, src: `# ---- rides/app.py ----
+from contextlib import asynccontextmanager
+
+@asynccontextmanager
+async def lifespan(app):
+    app.state.pool = await asyncpg.create_pool(settings.database_url, max_size=5)
+    app.state.tasks = set()                                        # what still has to be finished
+    yield
+    # SIGTERM has arrived, no new requests, running ones are done
+    if app.state.tasks: await asyncio.wait(app.state.tasks, timeout=10)
+    await app.state.pool.close()
+    tracer_provider.shutdown()                                     # the last spans
+
+app = FastAPI(lifespan=lifespan)
+
+@app.post("/rides/{id}/end")
+async def end(id: int, request: Request):
+    async with request.app.state.pool.acquire() as db, db.transaction():      # first store …
+        await db.execute("UPDATE ride SET ended = now() WHERE id = $1 AND ended IS NULL", id)
+        await db.execute("INSERT INTO outbox (type, ride) VALUES ('invoice', $1)", id)
+    return {"ended": id}                                           # … then answer
+
+# ---- a worker without asyncio ----
+stop = threading.Event()
+signal.signal(signal.SIGTERM, lambda *_: stop.set())
+while not stop.is_set():
+    if job := fetch_job(): handle(job)
+    else: stop.wait(5)                                             # not time.sleep: wakes up at once
+
+# ---- Dockerfile ----
+# ENV PYTHONUNBUFFERED=1 PYTHONFAULTHANDLER=1
+# CMD ["uvicorn", "rides.app:app", "--host", "0.0.0.0", "--timeout-graceful-shutdown", "20"]
+# try it:  docker run --rm --cpus 0.5 --memory 512m --read-only --tmpfs /tmp rides    and in a second window:  time docker stop …` }],
+  quiz: [["`docker stop` takes exactly ten seconds each time. What is the most likely reason?",["The image is too large","The program never gets or never handles SIGTERM, so SIGKILL follows","The database is slow"],1,"CMD without brackets, a script without exec, or process 1 without a handler."],["Your container may use half a CPU on a server with 64. What does os.cpu_count() return?",["64","1","0.5"],0,"Python does not read the quota. Set PYTHON_CPU_COUNT or the number of workers."],["Exit code 137, no traceback in the log. Where do you look first?",["In the network","At the version of Python","At the memory limit"],2,"137 = 128 + 9: SIGKILL, mostly from the OOM killer."]],
+  cheat: ["Stop = SIGTERM, 10 s (Docker) or 30 s (Kubernetes), then SIGKILL.","PID 1 ignores signals without a handler. `CMD [\"…\"]` in brackets, start script with `exec`.","At the end: nothing new → finish with a limit → give back the rest → close → exit 0.","Handler only sets an event: `loop.add_signal_handler(SIGTERM, stop.set)`; `stop.wait(5)` instead of `sleep(5)`.","Uvicorn `--timeout-graceful-shutdown 20`, Gunicorn `--graceful-timeout 25`. Own tasks: wait after `yield`.","`os.cpu_count()` does not know the quota: `PYTHON_CPU_COUNT`, `WEB_CONCURRENCY`, `OMP_NUM_THREADS`.","137 = SIGKILL (memory), 143 = SIGTERM, 139 = segmentation fault (`PYTHONFAULTHANDLER=1`).","`PYTHONUNBUFFERED=1`, `/tmp` as tmpfs, `tzdata` installed, one process per container."],
+}),
+/* == end python-in-containers == */
 };
