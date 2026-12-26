@@ -1539,4 +1539,245 @@ print(result.output, result.usage)` }],
   cheat: ["Loop: ask → run tools → append answer + results → again, until text comes.","Brakes: steps, tokens/money, `asyncio.timeout`, same call more than twice. Each ending has a name.","State after each step in the DB: `state`, `next`, `version`. Only JSON, new fields with defaults.","Effects with a key `run:step`. Doing it twice does it once.","Person: save, end; the click changes the state and starts the run again.","LangGraph: nodes, edges, reducers, checkpointer, `interrupt` / `Command(resume=…)`; the node starts from the top. Set `recursion_limit`.","Pydantic AI: `Agent(model, deps_type, output_type)`, `@agent.tool`, `UsageLimits`.","First one call, then a workflow, only then an agent."],
 }),
 /* == end agents-python == */
+/* == llm-testing-evals == */
+'llm-testing-evals': lesson({
+  min: 44,
+  learn: ["Separate what can be tested exactly from what must be measured","Write a fake model that also checks the calls","Use recordings, and know what they do not tell you","Build a set of cases and grade the answers","Set up a gate in CI that looks at each kind of case","Trace a request and turn failures into new cases"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["code","Your code","code","tested exactly"],["fake","The fake","play","prepared answers"],["cases","The cases","grid","real questions"],["grade","The grader","scale","right or wrong"],["trace","The trace","route","what happened"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "assert fails", h: "How do you test something that is never the same?", 
+      p: ["`assert reply(\"Broken vase?\") == \"You get at most 500 euros.\"` On Monday the test is green. On Tuesday the model writes: “We refund up to 500 euros.” That is just as right, and the test is red. So many teams conclude that LLM features cannot be tested, and they try out three questions by hand before each release. Then somebody improves the prompt for refunds, and nobody notices that since then the assistant invents opening hours.",
+          "The way out is a cut. Around the model there is a lot of **ordinary code**: building the prompt, retrying, checking, limits, tools. It behaves the same each time if the model is replaced by a fake. You test it exactly, in milliseconds. What is left is the **behaviour** of the model with your prompt. You do not test that with a yes or no, but you measure it on many cases, like the quality of a model in machine learning: 85 % right, and before the change it was 80 %."],
+      c: ["key","Code around the model: exact tests with a fake. The model’s behaviour: measure on many cases."], on: ["code"], o: {"mem":{"l":"assert fails","c":["“at most 500 euros” ≠ “up to 500 euros”","== is the wrong question","51 of 60 cases right"],"hl":[2]}},
+      f: [["code","mem","good","== is the wrong question"]], note: "tests: each push, seconds, free   ·   evals: when prompt or model change, minutes, cost money", m: ["“at most 500 euros” ≠ “up to 500 euros”","== is the wrong question","51 of 60 cases right"], hub: [["ai","why-evals"]] },
+    { tag: "SOLUTION", n: "The fake", h: "What replaces the model in a test?", 
+      p: ["A class with the same method that plays back prepared answers. In `te_fake.py` it has ten lines. It gets a **script**: `[Busy(), \"ok\"]` means that the first call fails and the second one answers. So you can produce in a millisecond what you may wait weeks for in reality: overload, a cut-off answer, a refusal, invalid JSON. These paths are the ones that nobody has ever tried out, and with a fake each of them is a test of one line.",
+          "The fake also **remembers** what it was asked. Then you can check what you send: does rule 7 stand in the prompt, is the customer’s question unchanged, does somebody else’s data perhaps appear in it? And if there is one call more than prepared, it fails with a clear message instead of giving any answer. That way you find loops, and double calls that cost money. A mock that answers everything with “ok” is comfortable, and it finds nothing."],
+      c: ["key","Prepared answers in order, errors included. It keeps what was asked and refuses surprises."], on: ["fake"], o: {"mem":{"l":"The fake","c":["FakeLLM([Busy(), \"ok\"])","first call fails, second answers","the retry is tested, without waiting"],"hl":[2]}},
+      f: [["fake","mem","good","first call fails, second answers"]], note: "assert \"RULE 7\" in llm.asked[0].system", m: ["FakeLLM([Busy(), \"ok\"])","first call fails, second answers","the retry is tested, without waiting"] },
+    { tag: "PROBLEM", n: "By accident real", h: "Why did the tests cost 80 dollars?", 
+      p: ["Somebody writes a new test and forgets the fake. The key is in the environment of the developer’s computer, so the real client simply works. The test is green, only a little slow. In CI it runs with each push, for each version of Python, and at some time in a loop. Nobody notices until the bill comes. Worse still is a test with a tool: it has really sent a mail to a customer. A test that can reach the real world will reach it one day.",
+          "So make it **impossible**, not merely unusual. In CI there is no key, except in the one job that is supposed to have it. In `conftest.py` stands a fixture that applies to all tests and blocks the network or the client. Pydantic AI has a switch for this, `models.ALLOW_MODEL_REQUESTS = False`. And give the key of the evaluation job a small monthly limit of its own at the provider. If something goes wrong after all, it costs five dollars, and not five hundred."],
+      c: ["warn","A test that can reach the real model will do so one day. Block it for all, centrally."], bad: ["fake"], o: {"mem":{"l":"By accident real","c":["fake forgotten, key in the environment","the test is green","40 pushes a day, 3 versions, a bill"],"hl":[2]}},
+      f: [["fake","mem","bad","the test is green"]], note: "models.ALLOW_MODEL_REQUESTS = False   # in conftest.py, for all tests", m: ["fake forgotten, key in the environment","the test is green","40 pushes a day, 3 versions, a bill"] },
+    { tag: "CONCEPT", n: "Recordings", h: "When does a real answer help in a test?", 
+      p: ["Your parser for streams must cope with what the provider really sends, and not with what you believe it does. For this there are **recordings**: ask the real API once, store request and answer in a file, and play it back from then on. Tools such as `vcrpy` do this at the HTTP level. Our `te_record.py` shows the idea: the key of the file is a hash of the request. If the prompt changes, there is no fitting recording, and the test says so clearly instead of using an old answer.",
+          "Know what a recording proves: that your code can deal with **this** answer. It does not prove that the prompt is good, nor that the model would answer like that today. So keep few of them, for the special forms: a tool call, a stream, a refusal. Before you commit them, remove keys from headers and all data of customers. And let a small job run once a week against the real API, a handful of questions; it tells you when the interface or the model has changed."],
+      c: ["key","Recordings show that your code copes with real answers. They say nothing about quality."], on: ["fake"], o: {"mem":{"l":"Recordings","c":["prompt changed","hash changed, no file","LookupError: “Record again.”"],"hl":[2]}},
+      f: [["fake","mem","good","hash changed, no file"]], note: "key = sha256(model + system + question)   →   recordings/3fa9….json", m: ["prompt changed","hash changed, no file","LookupError: “Record again.”"] },
+    { tag: "CONCEPT", n: "The cases", h: "Where do good test questions come from?", 
+      p: ["An **evaluation** consists of three parts: cases, a system that is to be judged, and a grader. The cases are the most valuable part, and the most neglected one. Begin with thirty to sixty, taken from **real** questions, with the personal data removed, and not thought up at your desk. Customers write “wheres my stuff”, not “Could you kindly tell me the location of my parcel?”. For each case note what a right answer must contain, and let somebody from customer service look at it.",
+          "Sort them into **kinds**. The frequent ones. The difficult ones. Those **without an answer**, where the right reaction is “I do not know”. Those that must be refused, such as a question about someone else’s parcel. And attacks with instructions in the text. Then each mistake from operation comes in as a new case; that way the set becomes better each week by itself. Keep it in the repository as a JSONL file, one line per case, so that you can see in the diff what was added."],
+      c: ["key","Thirty to sixty real cases, sorted by kind, also ones without an answer. Each mistake becomes a new one."], on: ["cases"], o: {"mem":{"l":"The cases","c":["a customer complains about a wrong answer","the case goes into the file","this mistake never comes back unnoticed"],"hl":[2]}},
+      f: [["cases","mem","good","the case goes into the file"]], note: "{\"id\": \"r17\", \"kind\": \"no rule\", \"question\": \"wheres my stuff??\", \"must_contain\": [\"NO ANSWER\"]}", m: ["a customer complains about a wrong answer","the case goes into the file","this mistake never comes back unnoticed"] },
+    { tag: "CONCEPT", n: "The grader", h: "Who decides whether an answer is right?", 
+      p: ["As much as possible by **code**. Does the answer contain “500”? Was the right tool called with P-81? Is the JSON valid, does the source exist, is the sum right? Such checks are quick, free, and always give the same result. Often a feature can be cut so that this works: not “write a good answer”, but “choose the rule” first, and that can be compared exactly. For an agent do not check the way but the **end state**: does the refund stand in the test database, exactly once?",
+          "What remains are questions such as: is it polite, does it follow from the source? A second model can judge that, an **LLM judge**. Give it one clear question and yes or no, rather than marks from 1 to 10. And judge the judge: let two people grade fifty answers, and compare. If it agrees with them in only 70 %, it measures something else than you think. Known weaknesses: it prefers long answers, and with comparisons the one that stands first. So swap the order."],
+      c: ["key","Code first. A model as a judge only for what remains, with a yes or no question, compared with people."], on: ["grade"], o: {"mem":{"l":"The grader","c":["judge says yes, two people say no, in 15 of 50 cases","agreement 70 %","first repair the judge"],"hl":[2]}},
+      f: [["grade","mem","good","agreement 70 %"]], note: "ok = \"500\" in answer and calls == [(\"parcel_status\", {\"parcel_id\": \"P-81\"})]", m: ["judge says yes, two people say no, in 15 of 50 cases","agreement 70 %","first repair the judge"],
+      table: [["grader","cost","good for"],["code","none","facts, tools, format"],["LLM judge","a little","tone, support by the source"],["people","a lot","the measure for both"]] },
+    { tag: "PROBLEM", n: "80 % to 85 %", h: "Is the new prompt better?", 
+      p: ["The new prompt brings 85 % instead of 80 %. That sounds good, so off with it. Our program `te_eval.py` looks closer, with invented numbers. For refunds it goes from 78 % to 98 %. For questions **without a rule** it falls from 85 % to 60 %: the assistant has become so eager to help that it now invents rules. The average has hidden this. And for the company this kind is the more expensive one, since an invented promise may have to be kept.",
+          "Then there is chance. With 60 cases 80 % means: with 95 % certainty somewhere between 68 % and 88 %. The new one lies between 74 % and 92 %. The two overlap widely. So look at the **pairs**: 12 cases were repaired and 9 broken, and that is hardly a clear victory. Read these 21 answers; that takes ten minutes and tells you more than each average. If a small difference is to count, you need several hundred cases, or several runs per case."],
+      c: ["warn","The average rises, and one kind of case collapses. And with 60 cases 5 points are mostly chance."], bad: ["grade"], o: {"mem":{"l":"80 % to 85 %","c":["all 80 → 85 %","refund 78 → 98 % · no rule 85 → 60 %","the assistant now invents rules"],"hl":[2]}},
+      f: [["grade","mem","bad","refund 78 → 98 % · no rule 85 → 60 %"]], note: "80 % of 60 cases: between 68 % and 88 %   ·   repaired 12, broken 9", m: ["all 80 → 85 %","refund 78 → 98 % · no rule 85 → 60 %","the assistant now invents rules"] },
+    { tag: "SOLUTION", n: "The gate", h: "How does it get into CI?", 
+      p: ["Two pipelines. With **each push** run the exact tests with fakes: seconds, without a key. If a prompt, a model name, a tool description or the search has changed, the **evaluation** runs in addition: a few minutes, some cents or dollars. Write the result as a table into the pull request, with old and new per kind and links to the changed answers. For whoever approves it wants to see examples and not only numbers. And at night it can run with more cases.",
+          "The gate itself is simple: it stops if **any kind** gets clearly worse, not only the average. In our program it says `['no rule']`, and that is reason enough. Certain cases must always be right: no refund above the limit, no data of others. Here a single failure counts, so run them several times. And do not set the gate so sharp that it fails by chance every other day, or people will press “run again” until it is green, and then you no longer have one."],
+      c: ["key","Fakes with each push, evals when prompt or model change. The gate looks at each kind of case."], on: ["cases"], o: {"mem":{"l":"The gate","c":["prompt changed in the pull request","60 cases, 2 minutes","“no rule” 85 → 60 %: stop"],"hl":[2]}},
+      f: [["cases","mem","good","60 cases, 2 minutes"]], note: "return [k for k in kinds if rate(new, k) < rate(old, k) - 0.05]", m: ["prompt changed in the pull request","60 cases, 2 minutes","“no rule” 85 → 60 %: stop"] },
+    { tag: "CASE", n: "A new model", h: "How do you change the model without fear?", 
+      p: ["The provider announces that your model will be switched off in three months. Without an evaluation this is a week of trying out and bad nerves. With it, it is a table: old model, new model, perhaps a small one as well, and for each the rate per kind, cost and time. Then you often see that the small one is just as good for four of five kinds. And you see that your prompt, tuned to the old model for a year, no longer fits in two places. That is normal, so plan for it.",
+          "Prompts belong into **version control** like code, with a name and a version, `answer@v12`, and each stored answer notes which one it came from. Introduce the change like any risky one: first in the **shadow**, where the new one answers but nobody sees it, then for 5 % of the customers, then for all, with a switch to go back. You know this from serving models. And always give the model name exactly, not an alias that points to something else tomorrow. Otherwise your evaluation holds for a model that you no longer use."],
+      c: ["key","A table instead of nerves. Prompt and model have versions, and a change begins small."], on: ["grade"], o: {"mem":{"l":"A new model","c":["old model, new model, small model","the same 60 cases","rate per kind, dollars, seconds"],"hl":[2]}},
+      f: [["grade","mem","good","the same 60 cases"]], note: "answer@v12 + claude-opus-5-6   →   shadow → 5 % → all", m: ["old model, new model, small model","the same 60 cases","rate per kind, dollars, seconds"] },
+    { tag: "CONCEPT", n: "The trace", h: "What happened in this one request?", 
+      p: ["A customer sends a screenshot with a wrong answer. Now you want to know what happened. A **trace** is the record of one request as a tree: rewrite the question, search, tool, answer, each with its duration, tokens and errors. Our `te_trace.py` builds it with a `ContextVar` and a context manager. In its output you see at once what went wrong: the tool ran into a timeout, and the model answered all the same. Without the trace you would have changed the prompt.",
+          "In practice take **OpenTelemetry**, as for the rest of the service; it has its own conventions for calls of models, and tools such as Langfuse, Logfire or Phoenix can show them. Note for each call the model, the prompt version, tokens, cost, stop reason. Texts are a matter of their own: you need them for finding errors, but they contain personal data. So keep them separately, with access control and a deadline for deletion, and put only an **id** into the ordinary log."],
+      c: ["key","A request as a tree of steps. It shows whether search, tool or model was to blame."], on: ["trace"], o: {"mem":{"l":"The trace","c":["wrong answer","trace: tool → TimeoutError, answer all the same","the tool is to blame, not the prompt"],"hl":[2]}},
+      f: [["trace","mem","good","trace: tool → TimeoutError, answer all the same"]], note: "chat 900 ms ├ llm rewrite ├ search ├ tool TimeoutError └ llm answer 3,400 tokens", m: ["wrong answer","trace: tool → TimeoutError, answer all the same","the tool is to blame, not the prompt"] },
+    { tag: "TRADE-OFF", n: "In operation", h: "How do you notice that it is getting worse?", 
+      p: ["No set of cases contains everything that customers think up. So measure in operation as well. **Cheap signals** for all requests: share of “no answer”, of errors, of step limits, tokens, time to the first word. **Behaviour** of the customers: do they ask the same thing again, do they want a person, do they press the thumb down? Few people press it, and mostly those who are annoyed, so it is a hint for finding cases, and not a measure of quality. And a judge looks at a random sample, one per cent for example.",
+          "The circle closes like this: something strange in the signals, look at the traces, understand the mistake, put it into the cases, change something, run the evaluation, release. Once a week, an hour, twenty randomly chosen conversations read by a **person**. That sounds old-fashioned, and it is the most effective thing in this whole lesson. No number shows you that the assistant is polite, correct and nevertheless of no help. Reading does."],
+      c: ["key","Signals for all, a judge for a sample, and a person who reads twenty conversations a week."], on: ["trace"], o: {"mem":{"l":"In operation","c":["“no answer” rises from 4 to 11 %","traces: a new kind of question","new cases, new paragraph in the rules"],"hl":[2]}},
+      f: [["trace","mem","good","traces: a new kind of question"]], note: "signal → trace → understand → case → change → eval → release", m: ["“no answer” rises from 4 to 11 %","traces: a new kind of question","new cases, new paragraph in the rules"] },
+    { tag: "CONCEPT", n: "Five tools", h: "Where do you begin if there is nothing yet?", 
+      p: ["Fake, recording, evaluation, trace, reading: each answers a **different question**, and none replaces another. Does my retry work? That is for the fake. Can my parser read what the provider sends? A recording. Is the answer right? The evaluation. What went wrong here? The trace. Does it help people? Read. Many teams buy a large platform for all of it and use none of it. Each of the five can be begun in one afternoon, with a file and a few lines of Python.",
+          "The order for a feature that already runs: **first the trace**, for without it you are blind, and it gives you the real questions as well. Then thirty cases from it, graded by code; now you have a number. Then the fakes for the paths that nobody has tried out. Then the gate. Recordings come last, and only if you have an adapter of your own. With a new feature you write the cases **before** the prompt. That is test-driven development, only with a rate instead of green and red."],
+      c: ["key","Each tool answers one question. With a running feature begin with the trace, with a new one with the cases."], on: ["code"], o: {"mem":{"l":"Five tools","c":["nothing there yet","one afternoon: trace, 30 cases, a script","tomorrow you have a number"],"hl":[2]}},
+      f: [["code","mem","good","one afternoon: trace, 30 cases, a script"]], note: "running feature: trace → cases → fakes → gate   ·   new feature: cases → prompt", m: ["nothing there yet","one afternoon: trace, 30 cases, a script","tomorrow you have a number"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Cut the feature in two. The code around the model gets exact tests with a fake that also plays errors and refuses surprises. No test can reach the real model by accident. Recordings show that your code copes with real answers. The behaviour is measured on real cases, sorted by kind, graded by code where possible. The gate looks at each kind, and you look at the cases that changed. Traces explain the single case, and each mistake becomes a new case.",
+          "With this the module is complete. You can call a model, get data from it, give it tools, knowledge and a protocol, let it work in a loop, and prove how good that is. Look back: hardly anything of it was new Python. Timeouts, schemas, transactions, idempotency, rights, tests, all this you had before. LLM applications are **ordinary software with one unreliable part**, and what holds them together is good engineering around it. That is exactly what you have learned."],
+      c: ["key","Exact tests for the code, measurements for the behaviour, reading for the rest."], on: ["cases"], o: {"mem":{"l":"The rules","c":["“How do you know that it works?”","60 cases, rate per kind, a gate, traces","not: “I have tried it”"],"hl":[2]}},
+      f: [["cases","mem","good","60 cases, rate per kind, a gate, traces"]], note: "fake → recordings → cases → grader → gate → trace → new case", m: ["“How do you know that it works?”","60 cases, rate per kind, a gate, traces","not: “I have tried it”"] },
+  ],
+  code: { title: 'PYTHON', name: "te_fake.py", src: `import asyncio
+from dataclasses import dataclass, field
+
+@dataclass
+class Answer: text: str; stop: str = "end_turn"
+class Busy(Exception): pass
+
+@dataclass
+class FakeLLM:
+    """Prepared answers in order. Exceptions are raised. What was asked is kept."""
+    script: list
+    asked: list = field(default_factory=list)
+    async def ask(self, system, question):
+        self.asked.append((system, question))
+        if not self.script: raise AssertionError(f"unexpected call no. {len(self.asked)}: {question!r}")
+        step = self.script.pop(0)
+        if isinstance(step, Exception): raise step
+        return step if isinstance(step, Answer) else Answer(step)
+
+async def reply(llm, question, rules):
+    """The code under test: what does the customer see?"""
+    if not rules: return "I found no rule for this. A colleague will write to you."
+    for _ in range(2):
+        try: a = await llm.ask(f"Answer only from: {rules}", question)
+        except Busy: continue
+        if a.stop == "max_tokens": return a.text + " […]"
+        return a.text if a.stop == "end_turn" else "I cannot help with this."
+    return "I am overloaded just now. Please try again."
+
+async def test_normal():
+    llm = FakeLLM(["At most 500 euros."])
+    assert await reply(llm, "Broken vase?", "RULE 7") == "At most 500 euros."
+    system, question = llm.asked[0]
+    assert "RULE 7" in system and question == "Broken vase?"      # what went into the prompt is testable, too
+async def test_no_rule_no_call():
+    llm = FakeLLM([]); assert "colleague" in await reply(llm, "?", ""); assert llm.asked == []
+async def test_busy_once(): assert await reply(FakeLLM([Busy(), "ok"]), "?", "r") == "ok"
+async def test_always_busy(): assert "overloaded" in await reply(FakeLLM([Busy(), Busy()]), "?", "r")
+async def test_cut_off(): assert (await reply(FakeLLM([Answer("At most", "max_tokens")]), "?", "r")).endswith("[…]")
+async def test_refusal(): assert "cannot" in await reply(FakeLLM([Answer("", "refusal")]), "?", "r")
+
+async def main():
+    tests = [f for n, f in list(globals().items()) if n.startswith("test_")]
+    for t in tests: await t()
+    print(len(tests), "tests passed, 0 cents")
+    try: await reply(FakeLLM([Busy()]), "Where is P-81?", "r")
+    except AssertionError as e: print("AssertionError:", e)
+await main()`, out: `6 tests passed, 0 cents
+AssertionError: unexpected call no. 2: 'Where is P-81?'
+` },
+  codes: [{ title: 'PYTHON', name: "te_record.py", src: `import hashlib, json, tempfile
+from pathlib import Path
+
+class Recorder:
+    """mode 'replay': only from files (CI). mode 'record': ask the real one once and keep the answer."""
+    def __init__(self, folder, real=None): self.folder, self.real, self.calls = Path(folder), real, 0
+    def ask(self, **request):
+        key = hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()[:12]
+        file = self.folder / f"{key}.json"
+        if file.exists(): return json.loads(file.read_text("utf-8"))["answer"]
+        if self.real is None: raise LookupError(f"no recording for {request['question']!r}. The prompt has changed? Record again.")
+        self.calls += 1
+        answer = self.real(**request)
+        file.write_text(json.dumps({"request": request, "answer": answer}, ensure_ascii=False, indent=1), "utf-8")      # no keys, no customers
+        return answer
+
+def pretend_real(model, system, question): return f"({model}) an answer to: {question}"
+
+with tempfile.TemporaryDirectory() as d:
+    r = Recorder(d, real=pretend_real)
+    q = dict(model="m1", system="Be short.", question="Where is P-81?")
+    print(r.ask(**q)); r.ask(**q); print("real calls:", r.calls)
+    ci = Recorder(d)
+    print(ci.ask(question="Where is P-81?", model="m1", system="Be short.") == r.ask(**q), len(list(Path(d).iterdir())), "file")
+    try: ci.ask(model="m1", system="Be very short.", question="Where is P-81?")
+    except LookupError as e: print("LookupError:", e)`, out: `(m1) an answer to: Where is P-81?
+real calls: 1
+True 1 file
+LookupError: no recording for 'Where is P-81?'. The prompt has changed? Record again.
+` }, { title: 'PYTHON', name: "te_eval.py", src: `import math, random
+
+CASES = [{"id": i, "kind": "refund" if i % 3 else "no rule", "want": "500" if i % 3 else "NO ANSWER"} for i in range(1, 61)]
+
+def old_prompt(case, rng): return case["want"] if rng.random() < 0.80 else "something else"
+def new_prompt(case, rng):                                        # better at refunds, but it invents rules
+    good = 0.98 if case["kind"] == "refund" else 0.60
+    return case["want"] if rng.random() < good else "something else"
+
+def evaluate(system, seed):
+    rng = random.Random(seed)
+    return {c["id"]: system(c, rng) == c["want"] for c in CASES}
+def rate(results, kind=None):
+    r = [ok for c in CASES if kind in (None, c["kind"]) for ok in [results[c["id"]]]]
+    return sum(r) / len(r)
+def interval(p, n, z=1.96):                                       # Wilson: how sure is this number?
+    mid, half = p + z * z / (2 * n), z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
+    return round((mid - half) / (1 + z * z / n), 2), round((mid + half) / (1 + z * z / n), 2)
+
+old, new = evaluate(old_prompt, 1), evaluate(new_prompt, 5)
+for name, r in (("old", old), ("new", new)):
+    print(f"{name}: all {rate(r):.0%} {interval(rate(r), len(CASES))}  refund {rate(r, 'refund'):.0%}  no rule {rate(r, 'no rule'):.0%}")
+print("repaired:", sum(new[i] and not old[i] for i in old), " broken:", sum(old[i] and not new[i] for i in old))
+
+def gate(old, new, kinds, drop=0.05):
+    """The build fails if any KIND of case has become clearly worse, not only the average."""
+    return [k for k in kinds if rate(new, k) < rate(old, k) - drop]
+print("gate:", gate(old, new, ["refund", "no rule"]) or "ok")`, out: `old: all 80% (0.68, 0.88)  refund 78%  no rule 85%
+new: all 85% (0.74, 0.92)  refund 98%  no rule 60%
+repaired: 12  broken: 9
+gate: ['no rule']
+` }, { title: 'PYTHON', name: "te_trace.py", src: `import contextvars, itertools
+from contextlib import contextmanager
+
+SPANS, clock, ids = [], itertools.count(step=100), itertools.count(1)
+current = contextvars.ContextVar("span", default=None)
+
+@contextmanager
+def span(name, **attrs):
+    s = {"id": next(ids), "parent": current.get(), "name": name, "start": next(clock)} | attrs
+    SPANS.append(s); token = current.set(s["id"])
+    try: yield s
+    except Exception as e: s["error"] = type(e).__name__; raise
+    finally: current.reset(token); s["ms"] = next(clock) - s["start"]
+
+def llm(purpose, tokens):
+    with span("llm", purpose=purpose, prompt="answer@v12", model="small") as s: s["tokens"] = tokens
+def answer(question):
+    with span("chat", question_id=17) as root:                    # an id, not the customer's text
+        llm("rewrite", 200)
+        with span("search", hits=3): pass
+        try:
+            with span("tool", tool="parcel_status"): raise TimeoutError
+        except TimeoutError: pass
+        llm("answer", 3_400)
+        root["tokens"] = sum(s.get("tokens", 0) for s in SPANS if s["parent"] == root["id"])
+
+answer("Where is P-81?")
+def show(parent=None, depth=0):
+    for s in (s for s in SPANS if s["parent"] == parent):
+        extra = {k: v for k, v in s.items() if k not in ("id", "parent", "name", "start", "ms", "prompt", "model")}
+        print("  " * depth + f"{s['name']:7} {s['ms']:4} ms", extra); show(s["id"], depth + 1)
+show()`, out: `chat     900 ms {'question_id': 17, 'tokens': 3600}
+  llm      100 ms {'purpose': 'rewrite', 'tokens': 200}
+  search   100 ms {'hits': 3}
+  tool     100 ms {'tool': 'parcel_status', 'error': 'TimeoutError'}
+  llm      100 ms {'purpose': 'answer', 'tokens': 3400}
+` }, { title: 'PYTHON', name: "te_real.py", norun: true, src: `# conftest.py: no test may talk to a real model by accident
+import pytest
+from pydantic_ai import models
+from pydantic_ai.models.test import TestModel
+models.ALLOW_MODEL_REQUESTS = False
+
+async def test_agent():
+    with agent.override(model=TestModel()):                       # calls every tool once, with values that fit the schema
+        result = await agent.run("Where is P-81?", deps=Deps(FakeDb(), customer=7))
+    assert result.output
+
+@pytest.mark.eval                                                 # pytest -m eval: at night and when prompts change, with a real model
+@pytest.mark.parametrize("case", load_cases("evals/refunds.jsonl"), ids=lambda c: c["id"])
+async def test_refund_rules(case, results):
+    answer = await reply(real_llm, case["question"], case["rules"])
+    results.add(case, ok=all(x in answer for x in case["must_contain"]))      # collected; the gate decides at the end` }],
+  quiz: [["The average rises from 80 to 85 %, but “no rule” falls from 85 to 60 %. What do you do?",["Release, the average counts","Delete these cases","Stop, and read the cases that broke"],2,"The average hides that the assistant now invents rules."],["What does a test with a recorded answer prove?",["That your code copes with this answer","That the prompt is good","That the model still answers like this"],0,"The answer is old and fixed. Quality is measured by an evaluation."],["How do you test the retry after an overload?",["Wait until the provider is overloaded","With a fake whose script begins with an error","With an LLM judge"],1,"A script such as [Busy(), 'ok'] produces this in a millisecond."]],
+  cheat: ["Fake: script of answers and exceptions, keeps `asked`, fails with an unexpected call.","Block real calls for all tests: `models.ALLOW_MODEL_REQUESTS = False`, no key in CI.","Recording: key = hash of the request; no keys, no customers in the file.","Cases: 30–60 real ones with `kind`, also “no answer”, refusals, attacks. JSONL in the repo.","Grader: code first; LLM judge with yes/no, compared with two people.","80 % of 60 cases = 68–88 %. Look at pairs: repaired / broken.","Gate per kind, not only the average. Critical cases must always pass.","Trace: tree of steps with duration, tokens, prompt version, error. Texts separately."],
+}),
+/* == end llm-testing-evals == */
 };

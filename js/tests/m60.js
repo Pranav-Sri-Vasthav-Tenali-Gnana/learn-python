@@ -1289,4 +1289,222 @@ else: assert False`, `class Graph:
         return state`],
 ],
 /* == end agents-python == */
+/* == llm-testing-evals == */
+'llm-testing-evals': [
+  ["m", "Which part of an LLM feature can be tested exactly?", ["The code around the model, with a fake in place of the model","The wording of the answers","The knowledge of the model","Nothing"], 0, "Prompt building, retries, checks and limits behave the same each time."],
+  ["m", "Why is `assert answer == \"…\"` against a real model a bad test?", ["pytest forbids it","The same right answer can be worded differently","assert is slow","Models return bytes"], 1, "Check properties instead, on many cases."],
+  ["m", "What should a good fake do besides answering?", ["Give random answers","Wait as long as the real model","Answer everything with “ok”","Keep what it was asked, and fail with an unexpected call"], 3, "So you can check prompts and find calls that are too many."],
+  ["m", "How do you test the behaviour when the provider is overloaded?", ["Send very many requests to the provider","Wait for an outage","The script of the fake begins with an exception","It cannot be tested"], 2, "One line, one millisecond."],
+  ["m", "What reliably prevents tests from reaching the real model?", ["A note in the README","Careful colleagues","A small model","A central block for all tests, and no key in CI"], 3, "Impossible is better than unusual."],
+  ["m", "What does a recorded answer prove?", ["That the costs are low","That the prompt is good","That your code copes with exactly this answer","That the model answers like this today"], 2, "Quality is measured by evaluations."],
+  ["m", "The prompt was changed, and the recording has the hash of the request as its key. What happens?", ["No fitting file: it has to be recorded again","The old answer is used","The hash is adapted","The test is skipped silently"], 0, "A clear message is better than an answer to another question."],
+  ["m", "Where do the best cases for an evaluation come from?", ["From the developer's imagination","From real questions, with personal data removed","From the marketing department","From the documentation of the model"], 1, "Real customers write differently from what you imagine."],
+  ["m", "Which kind of case is forgotten most often?", ["Frequent questions","Questions with numbers","Short questions","Questions for which “I do not know” is the right answer"], 3, "Without them an assistant that invents things looks good."],
+  ["m", "Which grader do you use first?", ["The customers","An LLM judge with marks from 1 to 10","Code that checks facts, tools and format","The length of the answer"], 2, "It is free, quick, and always gives the same result."],
+  ["m", "What do you check for an agent?", ["The number of words","The end state, for example the refund in the test database","The order of the tokens","That it takes exactly the same steps each time"], 1, "Several ways can lead to the right result."],
+  ["m", "How do you find out whether an LLM judge is any good?", ["Compare its verdicts with those of people","Ask it whether it is sure","Use a larger model","Let it run twice"], 0, "With little agreement it measures something else."],
+  ["m", "Which weakness do LLM judges often have?", ["They always say no","They prefer long answers, and with comparisons a certain position","They need labels","They cannot read English"], 1, "Swap the order, and ask a clear yes or no question."],
+  ["m", "The average rises, one kind of case falls clearly. What should the gate do?", ["Remove this kind","Calculate the average differently","Let it pass","Stop"], 3, "Look at each kind, for an average hides much."],
+  ["m", "80 % of 60 cases are right. How sure is this number?", ["Roughly between 68 % and 88 %","Between 0 % and 100 %","Between 79 % and 81 %","Exactly 80 %"], 0, "With few cases a difference of five points is often chance."],
+  ["m", "What does a comparison in pairs show?", ["How long the prompt is","Which model is cheaper","Which cases were repaired and which were broken","Which cases are double"], 2, "These are the answers you should read."],
+  ["m", "When does the evaluation with a real model run?", ["With each push on each branch","Once a year","When prompt, model, tools or search change, and at night","Only after complaints"], 2, "The quick tests with fakes run with each push."],
+  ["m", "What is a trace?", ["A backup of the prompt","The record of one request as a tree of steps with duration and data","The text of an exception","A list of all users"], 1, "It shows which step was to blame."],
+  ["m", "Why do you not put the customers' texts into the ordinary log?", ["They contain personal data and need access control and a deadline","Logs can only hold numbers","They are too short","The model would read them"], 0, "Put an id in the log, and keep the texts separately."],
+  ["m", "What do you do with a mistake from operation?", ["Delete the trace","Only apologise","Raise the temperature","It becomes a new case in the evaluation"], 3, "So it cannot return unnoticed."],
+  ["o", `class Fake:
+    def __init__(self, *script): self.script, self.asked = list(script), []
+    def ask(self, q):
+        self.asked.append(q); step = self.script.pop(0)
+        if isinstance(step, Exception): raise step
+        return step
+f = Fake(ValueError("busy"), "ok")
+def reply(llm, q):
+    for _ in range(2):
+        try: return llm.ask(q)
+        except ValueError: pass
+print(reply(f, "hi"), len(f.asked), f.script)`, ["ok 2 ['ok']","ok 2 []","ok 1 []","None 2 ['ok']"], 1, "Two calls: the first fails, the second answers."],
+  ["o", `from unittest.mock import Mock
+llm = Mock(); llm.ask.return_value = "ok"
+llm.ask("a"); llm.ask("b"); llm.aks("c")
+print(llm.ask.call_count, llm.ask.call_args.args, llm.aks.called)`, ["2 ('a',) False","3 ('c',) True","(AttributeError)","2 ('b',) True"], 3, "A Mock without a spec accepts even a misspelt method."],
+  ["o", `import hashlib, json
+def key(**r): return hashlib.sha256(json.dumps(r, sort_keys=True).encode()).hexdigest()[:8]
+print(key(a=1, b=2) == key(b=2, a=1), key(a=1) == key(a=1.0), key(a="x") == key(a="x "))`, ["True True False","False False False","True False False","True False True"], 2, "sort_keys makes the order harmless; 1 and 1.0 are different texts."],
+  ["o", `old = {1: True, 2: False, 3: True, 4: False}
+new = {1: True, 2: True, 3: False, 4: True}
+fixed = [i for i in old if new[i] and not old[i]]
+broke = [i for i in old if old[i] and not new[i]]
+print(sum(old.values()), sum(new.values()), fixed, broke)`, ["2 3 [2, 4] [3]","2 3 [4] [3]","3 2 [3] [2, 4]","2 3 [2, 4] []"], 0, "One more in sum, but case 3 is worse than before."],
+  ["o", `cases = [("refund", 1), ("refund", 1), ("refund", 1), ("none", 0), ("none", 1)]
+def rate(kind=None):
+    r = [ok for k, ok in cases if kind in (None, k)]
+    return sum(r) / len(r)
+print(rate(), rate("refund"), rate("none"))`, ["0.8 1.0 0.5","0.75 1.0 0.5","0.8 1.0 0.8","0.8 0.6 0.2"], 0, "The average of 80 % hides a kind with 50 %."],
+  ["o", `def gate(old, new, drop=0.05): return [k for k in old if new[k] < old[k] - drop]
+print(gate({"a": .80, "b": .90}, {"a": .95, "b": .70}), gate({"a": .80}, {"a": .78}))`, ["['b'] ['a']","['b'] []","[] []","['a', 'b'] ['a']"], 1, "Two points less are within what is allowed."],
+  ["o", `import math
+def half(p, n): return round(1.96 * math.sqrt(p * (1 - p) / n), 2)
+print(half(.8, 100), half(.8, 400), half(.8, 1600))`, ["0.08 0.02 0.01","0.8 0.4 0.2","0.04 0.02 0.01","0.08 0.04 0.02"], 3, "Four times as many cases halve the uncertainty."],
+  ["o", `people = [1, 1, 0, 0, 1, 0, 1, 1, 0, 1]
+judge  = [1, 1, 1, 0, 1, 1, 1, 1, 0, 1]
+same = sum(a == b for a, b in zip(people, judge)) / 10
+wrong_yes = sum(j and not p for p, j in zip(people, judge))
+print(same, wrong_yes)`, ["0.8 4","0.8 0","0.8 2","0.6 2"], 2, "Both mistakes lie on the same side: the judge is too kind."],
+  ["o", `from contextvars import ContextVar
+from contextlib import contextmanager
+cur, out = ContextVar("c", default=None), []
+@contextmanager
+def span(n):
+    out.append((n, cur.get())); t = cur.set(n)
+    try: yield
+    finally: cur.reset(t)
+with span("chat"):
+    with span("search"): pass
+    with span("llm"):
+        with span("tool"): pass
+print(out)`, ["[('chat', None), ('search', 'chat'), ('llm', 'chat'), ('tool', 'llm')]","[('chat', None), ('search', 'chat'), ('llm', 'chat'), ('tool', 'chat')]","[('chat', None), ('search', 'chat'), ('llm', 'search'), ('tool', 'llm')]","[('chat', None), ('search', None), ('llm', None), ('tool', None)]"], 0, "reset gives back the parent when a step ends."],
+  ["o", `import json
+lines = '{"id": "a", "kind": "x"}\\n{"id": "b", "kind": "y"}\\n'
+cases = [json.loads(l) for l in lines.splitlines()]
+print(len(cases), [c["id"] for c in cases if c["kind"] == "y"], len(lines.split("\\n")))`, ["2 ['b'] 2","2 ['b'] 3","1 [] 3","3 ['b'] 3"], 1, "split leaves an empty text at the end, splitlines does not."],
+  ["o", `import re
+def clean(t): return re.sub(r"\\b[\\w.]+@[\\w.]+\\b", "<mail>", re.sub(r"\\bP-\\d+\\b", "<parcel>", t))
+print(clean("P-81 for kim@example.com, not P-X"))`, ["P-81 for <mail>, not P-X","<parcel> for kim@<mail>, not P-X","<parcel> for <mail>, not P-X","<parcel> for <mail>, not <parcel>"], 2, "P-X has no digits and therefore stays."],
+  ["o", `import random
+def run(p, n, seed):
+    rng = random.Random(seed); return [rng.random() < p for _ in range(n)]
+print(run(.8, 50, 1) == run(.8, 50, 1), run(.8, 50, 1) == run(.8, 50, 2), abs(sum(run(.8, 20000, 3)) / 20000 - .8) < .02)`, ["True False False","True True True","False False True","True False True"], 3, "The same seed gives the same run. With many cases the rate comes close to the true one."],
+  ["t", "How do you test an application that uses an LLM?", "I separate code and behaviour. The code around the model, that is, prompt building, retries, parsing, limits, tools and rights, gets exact tests with a fake that plays back prepared answers and errors. These run with each push, without a key. The behaviour of the model with my prompt I measure by an evaluation: real cases sorted by kind, graded by code where possible, compared with the previous version. It runs when prompt, model, tools or search change. In operation I use traces, signals and samples, and each mistake becomes a new case."],
+  ["t", "What makes a good fake for an LLM?", "It fulfils the same small interface as the real adapter and plays back a script, one entry per call, including exceptions, cut-off answers and refusals. It keeps all requests, so that a test can check what stood in the prompt and which data did not. With an unexpected call it fails with a clear message instead of giving some answer, because then loops and double calls are found. It is simple, without logic of its own that would imitate a model. A mock without a specification I avoid, since it accepts misspelt methods."],
+  ["t", "How do you build up a set of cases for an evaluation?", "I start with thirty to sixty real questions, anonymised, and write down for each what a right answer must contain or which tool must be called. Experts from the department check that. I sort by kind: frequent, difficult, without an answer, to be refused, attacks. The set lies as a file in the repository and has a version. Mistakes from operation are added, and doubles removed. A part I do not look at while tuning the prompt, so that I notice when I have only adapted to the known cases. Rare but dangerous cases stay in, however seldom they are."],
+  ["t", "When do you use an LLM as a judge, and what do you watch out for?", "Only for what code cannot check, such as tone or whether a statement follows from the source. The judge gets one clear question with yes or no, the necessary context and examples, and gives a short reason. Before I trust it, I compare it with the verdicts of two people on about fifty answers and look at the direction of its errors. In comparisons I swap the order, since judges prefer positions and long texts. Model and prompt of the judge are fixed and versioned, because otherwise the measure changes. A sample continues to be read by people."],
+  ["t", "An evaluation shows 85 % instead of 80 %. How do you decide?", "First I look at the rates per kind, because a rise in frequent cases can hide a fall in dangerous ones. Then at the uncertainty: with sixty cases the ranges overlap, so five points can be chance. A comparison in pairs is more meaningful: how many cases were repaired, how many broken? I read these answers. If it is important, I run each case several times or add cases. Critical cases must not have got worse at all. In addition I compare cost and time. Then I introduce the change in steps, with a way back."],
+  ["t", "How do you integrate evaluations into CI without making it slow and expensive?", "With each push only the tests with fakes run. The evaluation starts if files that influence behaviour have changed: prompts, model configuration, tool descriptions, search. A small set runs in the pull request within minutes, a large one at night. The calls run in parallel with a limit, a separate key has a budget, and unchanged answers can come from a cache. The result appears as a table with the changed cases in the pull request. The gate stops if a kind gets clearly worse or a critical case fails, with a tolerance so that chance does not block it."],
+  ["t", "What do you record in a trace of an LLM request?", "A tree of steps under one id: rewriting, search with the hits and their scores, each model call with model, prompt version, tokens, cache, cost, duration, time to the first token and stop reason, each tool with name, result or error, and the reason for the ending. I use OpenTelemetry so that it fits the rest of the service. Contents such as questions and answers I store separately with access rights and a deadline, or masked. With this I can say for a wrong answer whether search, tool, prompt or model was the cause, and play the case again."],
+  ["t", "How do you change to a new model safely?", "I run my evaluation with the old and the new model, per kind of case, with cost and latency, and also try a smaller one. Then I adapt the prompt where the new one behaves differently, and check special features such as parameters, tools and stop reasons. The model name stands exactly in the configuration, not as an alias. After that it answers in the shadow for real requests without being shown, then for a small share of customers, with a switch to go back. I watch the signals and read samples. Only after some time do I remove the old one."],
+  ["t", "How do you notice in operation that quality is falling?", "I watch signals over all requests: the share without an answer, errors, step limits, tokens, latency, handing over to people and repeated questions. Sudden changes give an alarm. A judge assesses a random sample, and feedback from customers serves for finding cases, not as a measure, since few people give it. A small evaluation runs regularly against the real API, in order to notice changes at the provider. And somebody reads some conversations every week. From noticeable cases I go through the trace to the cause, and from there to a new case."],
+  ["t", "What are recordings of API answers good for, and what are their limits?", "They let tests run with real formats, without network and cost: streams, tool calls, errors. The key is a hash of the request, so that a changed prompt does not get an old answer. They prove only that my code copes with these answers, not that the prompt is good or that the provider still answers so. They become outdated, and may contain secrets and personal data, so I clean and check them before committing. I keep few, for special forms, use simple fakes for the logic, and have a small regular check against the real API."],
+  ["c", "A fake with a script", "Write `class FakeLLM(*script)` with the async method `ask(system, question)`. Each call uses the next entry: an exception (object) is raised, a function is called with `(system, question)` and its result returned, everything else returned directly. `asked` is a list of `(system, question)`, also for calls that fail. If the script is empty, raise `AssertionError` with the question in the text. `done()` raises `AssertionError` if entries are left over. The script handed over must not be changed.", `class FakeLLM:
+    def __init__(self, *script): self.script = script
+    async def ask(self, system, question): return self.script[0]`, `f = FakeLLM("one", ValueError("busy"), lambda s, q: f"{q}!{len(s)}", None)
+assert await f.ask("sys", "a") == "one"
+try: await f.ask("sys", "b")
+except ValueError as e: assert str(e) == "busy"
+else: assert False
+try: f.done()
+except AssertionError: pass
+else: assert False, "two entries are left"
+assert await f.ask("sys", "c") == "c!3"
+assert await f.ask("sys", "d") is None
+f.done()
+assert f.asked == [("sys", "a"), ("sys", "b"), ("sys", "c"), ("sys", "d")]
+try: await f.ask("sys", "Where is P-81?")
+except AssertionError as e: assert "Where is P-81?" in str(e)
+else: assert False
+steps = ["x", "y"]; g, h = FakeLLM(*steps), FakeLLM(*steps)
+assert await g.ask("", "") == "x" and await h.ask("", "") == "x" and steps == ["x", "y"]`, `class FakeLLM:
+    def __init__(self, *script):
+        self.script = list(script)
+        self.asked = []
+
+    async def ask(self, system, question):
+        self.asked.append((system, question))
+        if not self.script:
+            raise AssertionError(f"unexpected call: {question!r}")
+        step = self.script.pop(0)
+        if isinstance(step, BaseException):
+            raise step
+        if callable(step):
+            return step(system, question)
+        return step
+
+    def done(self):
+        if self.script:
+            raise AssertionError(f"{len(self.script)} answers were not used")`],
+  ["c", "Compare two runs", "Write `compare(cases, old, new, drop=0.05)`. `cases` is a list of dictionaries with `id`, `kind` and optionally `critical: True`; `old` and `new` are dictionaries id → bool. Return a dictionary: `rates` = kind → `(old rate, new rate)`, in the order in which the kinds first occur; `fixed` and `broken` = lists of ids in the order of `cases`; `stop` = list of reasons: first the kinds whose rate has fallen by **more than** `drop` (tolerance 1e-9), then the ids of critical cases that are wrong in `new`. If results for a case are missing raise `KeyError`.", `def compare(cases, old, new, drop=0.05):
+    a, b = sum(old.values()) / len(old), sum(new.values()) / len(new)
+    return {"rates": {"all": (a, b)}, "fixed": [], "broken": [], "stop": ["all"] if b < a - drop else []}`, `C = [{"id": i, "kind": "refund"} for i in range(4)] + [{"id": i, "kind": "none"} for i in (4, 5)] + [{"id": 9, "kind": "refund", "critical": True}]
+old = {0: True, 1: False, 2: False, 3: False, 4: True, 5: True, 9: True}
+new = {0: True, 1: True, 2: True, 3: True, 4: True, 5: False, 9: True}
+r = compare(C, old, new)
+assert r["rates"] == {"refund": (0.4, 1.0), "none": (1.0, 0.5)} and list(r["rates"]) == ["refund", "none"]
+assert r["fixed"] == [1, 2, 3] and r["broken"] == [5] and r["stop"] == ["none"]
+r = compare(C, old, new | {9: False})
+assert r["stop"] == ["none", 9] and r["broken"] == [5, 9]
+assert compare(C, old, new, drop=0.5)["stop"] == [], "exactly the drop is still allowed"
+r = compare(C, old | {9: False}, old | {9: False})
+assert r["stop"] == [9], "critical is critical, even if it was wrong before"
+many = [{"id": i, "kind": "k"} for i in range(20)]
+a = {i: i < 16 for i in range(20)}; b = {i: i < 15 for i in range(20)}
+assert compare(many, a, b)["stop"] == [], "0.8 -> 0.75 is exactly 0.05"
+try: compare(C, old, {0: True})
+except KeyError: pass
+else: assert False`, `def compare(cases, old, new, drop=0.05):
+    groups = {}
+    for c in cases:
+        groups.setdefault(c["kind"], []).append(c["id"])
+    rates = {k: tuple(sum(run[i] for i in ids) / len(ids) for run in (old, new)) for k, ids in groups.items()}
+    stop = [k for k, (a, b) in rates.items() if a - b > drop + 1e-9]
+    stop += [c["id"] for c in cases if c.get("critical") and not new[c["id"]]]
+    return {"rates": rates,
+            "fixed": [c["id"] for c in cases if new[c["id"]] and not old[c["id"]]],
+            "broken": [c["id"] for c in cases if old[c["id"]] and not new[c["id"]]],
+            "stop": stop}`],
+  ["c", "A small tracer", "Write `class Tracer(clock)` with the context manager `span(name, **attrs)`. `clock()` returns a number. Each span is a dictionary with `name`, `ms` (end minus start), `attrs`, `children` (list) and `error` (name of the exception class or `None`). An exception is noted and passed on. `with ... as s` gives the dictionary, so that `s[\"attrs\"][\"tokens\"] = 5` is possible. `tracer.roots` contains the outermost spans. Nesting must also be right with several asyncio tasks at the same time (`ContextVar`). `total(span, key)` adds up `attrs[key]` in the span and all below it (missing = 0).", `from contextlib import contextmanager
+
+class Tracer:
+    def __init__(self, clock): self.clock, self.roots = clock, []
+    @contextmanager
+    def span(self, name, **attrs):
+        s = {"name": name, "attrs": attrs, "children": []}
+        self.roots.append(s)
+        yield s`, `import asyncio, itertools
+t = Tracer(itertools.count(step=10).__next__)
+with t.span("chat", user=7) as root:
+    with t.span("llm", tokens=5): pass
+    try:
+        with t.span("tool"): raise TimeoutError("slow")
+    except TimeoutError: pass
+    with t.span("llm") as s:
+        s["attrs"]["tokens"] = 30
+        with t.span("inner", tokens=1): pass
+assert t.roots == [root] and root["attrs"] == {"user": 7} and root["error"] is None
+assert [c["name"] for c in root["children"]] == ["llm", "tool", "llm"] and root["children"][1]["error"] == "TimeoutError"
+assert root["children"][0]["ms"] == 10 and root["ms"] == 90
+assert t.total(root, "tokens") == 36 and t.total(root["children"][0], "tokens") == 5
+u = Tracer(itertools.count().__next__)
+async def job(n):
+    with u.span(f"job{n}"):
+        await asyncio.sleep(0)
+        with u.span(f"in{n}"): await asyncio.sleep(0)
+await asyncio.gather(job(1), job(2))
+assert [r["name"] for r in u.roots] == ["job1", "job2"], [r["name"] for r in u.roots]
+assert [[c["name"] for c in r["children"]] for r in u.roots] == [["in1"], ["in2"]]`, `from contextlib import contextmanager
+from contextvars import ContextVar
+
+class Tracer:
+    def __init__(self, clock):
+        self.clock, self.roots = clock, []
+        self.current = ContextVar("span", default=None)
+
+    @contextmanager
+    def span(self, name, **attrs):
+        s = {"name": name, "ms": None, "attrs": attrs, "children": [], "error": None}
+        parent = self.current.get()
+        (self.roots if parent is None else parent["children"]).append(s)
+        token = self.current.set(s)
+        start = self.clock()
+        try:
+            yield s
+        except BaseException as e:
+            s["error"] = type(e).__name__
+            raise
+        finally:
+            s["ms"] = self.clock() - start
+            self.current.reset(token)
+
+    def total(self, span, key):
+        return span["attrs"].get(key, 0) + sum(self.total(c, key) for c in span["children"])`],
+],
+/* == end llm-testing-evals == */
 };
