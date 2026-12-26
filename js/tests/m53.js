@@ -339,4 +339,215 @@ assert abs(avg - 500 / span * stay) < 0.02, "L = λ × W"`, `def little(log):
     return (round(area / span, 2) if span else 0.0, most, round(sum(stays) / len(stays), 2) if stays else 0.0)`],
 ],
 /* == end capacity-workers == */
+/* == gc-memory-services == */
+'gc-memory-services': [
+  ["m", "What does exit code 137 with the reason OOMKilled mean?", ["The program raised a MemoryError","The kernel ended the process with signal 9 because the memory limit was exceeded","The program ended normally","A health check failed"], 1, "Signal 9 cannot be caught, so the log of the application contains nothing."],
+  ["m", "You add the RSS of eight workers. What is wrong with the sum?", ["RSS does not contain the heap","RSS is measured in pages","Shared pages are counted eight times","RSS falls while measuring"], 2, "PSS divides them fairly, USS shows only what belongs to one process."],
+  ["m", "Which number decides about the kill of a container?", ["The memory of all its processes together in the cgroup","What `tracemalloc` shows","The RSS of the first process","The number of objects"], 0, "That includes `/dev/shm` and in-memory folders. Kubernetes shows the working set."],
+  ["m", "Memory rises during the first hours and then remains level. What is it?", ["A leak","Cycles","A broken metric","Warming up: imports, pools and caches fill up"], 3, "Harmless, if you have reserved for it."],
+  ["m", "Why draw memory over the number of requests instead of over time?", ["Because time is inexact","Because the slope then is the growth per request, equal for all containers","Because requests are easier to count","Because Kubernetes demands it"], 1, "If it also rises without traffic, look for something that runs on a clock."],
+  ["m", "A service builds ZIP files of 400 MB in memory. What is the best remedy?", ["A larger container","`gc.collect()` after each request","To stream: read a part, write it out, forget it","`max_requests = 1`"], 2, "Then the peak is one photo and not an album."],
+  ["m", "Why does a process stay large although many small objects have been freed?", ["An arena goes back only when it is completely empty","Python never gives memory back","The collector is switched off","The objects are still in the log"], 0, "A few survivors, spread out, hold everything. That is no leak."],
+  ["m", "A cache holds 10,000 entries of 100 KB in each of 10 processes. How much memory?", ["1 GB","100 MB","1 MB","10 GB"], 3, "10,000 × 100 KB = 1 GB, times ten processes."],
+  ["m", "How should a cache be limited whose entries are of very different size?", ["By the number of entries","By the number of bytes","By time only","Not at all"], 1, "For example `cachetools.LRUCache(maxsize=…, getsizeof=len)`."],
+  ["m", "How do you find a good value for `--max-requests`?", ["Always 1,000","As many as there are users","The room for growth divided by the growth per request, with a reserve","The number of cores times 1,000"], 2, "With 1,000 a busy process may restart every minute."],
+  ["m", "What is `--max-requests-jitter` for?", ["So that not all processes restart at the same moment","It makes requests random","It measures fluctuations","It limits the waiting time"], 0, "They all start together and count equally fast."],
+  ["m", "Why is an orderly end at 75 % better than the kill at 100 %?", ["It is quicker","It saves CPU","It repairs the leak","Running requests are finished, and none is lost"], 3, "Signal 9 cuts off everything at once."],
+  ["m", "On what does the duration of a full pass of the garbage collector depend?", ["On the amount of garbage","On the number of living containers it has to look at","On the number of requests","On the size of the texts"], 1, "A large price list costs time in every pass although it never becomes garbage."],
+  ["m", "What does `gc.freeze()` do at the end of the start?", ["It stops the program","It forbids new objects","It moves everything loaded so far to a generation that is never examined","It compresses the memory"], 2, "Before that a `gc.collect()`, so that no garbage is frozen."],
+  ["m", "Why do pages shared after a fork get copied although Python only reads?", ["Because the reference count lies in the object and changes","Because Linux copies all pages after a while","Because of `print`","Because reading locks the page"], 0, "And the collector writes into the head of each container, too."],
+  ["m", "Which data stay shared well after a fork?", ["A million dicts","A list of strings that everybody goes through","Instances of dataclasses","A large NumPy array or a file opened with mmap"], 3, "One counter for hundreds of megabytes instead of one per value."],
+  ["m", "What must not be done before the fork with preload?", ["Import modules","Open connections and start threads","Read the configuration","Call `gc.freeze()`"], 1, "Connections would belong to two processes at once, and threads do not exist in the child."],
+  ["m", "Which label of a metric is a leak?", ["`status`","`method`","`path` with the id of the album","`route=\"/albums/{id}\"`"], 2, "Each new value creates a series that lives for ever."],
+  ["m", "When is a regular restart enough as an answer to growth?", ["If it is small, known and cannot be influenced by strangers","Always","Never","If the service has only one process"], 0, "And with an alarm on the slope, so that the net does not hide a new leak."],
+  ["m", "Only one of six containers grows. What do you ask first?", ["Whether the others are broken","Whether the collector is faster there","Whether the metric is in MB","What is special about the requests it gets"], 3, "For example long connections or a customer with huge exports."],
+  ["o", `start, limit, growth = 200, 400, 80          # MB, MB, bytes per request
+room = (limit - start) * 1_000_000 // growth
+print(room, round(1000 / 15), round(100_000 / 15 / 3600, 1))`, ["2500 67 1.9","2500000 67 1.9","2500000 15 6.7","200000000 1000 100"], 1, "Room for 2.5 million requests. 1,000 last 67 seconds, 100,000 nearly two hours."],
+  ["o", `processes = [dict(own=130, shared=90), dict(own=130, shared=90)]
+rss = sum(p["own"] + p["shared"] for p in processes)
+pss = sum(p["own"] + p["shared"] / len(processes) for p in processes)
+print(rss, pss)`, ["440 350.0","350 440.0","440 440.0","260 180.0"], 0, "The shared part exists only once. RSS counts it twice."],
+  ["o", `import gc
+class Node:
+    def __init__(self): self.me = self
+def alive(): return sum(type(o) is Node for o in gc.get_objects())
+
+gc.collect(); gc.disable()
+for _ in range(5): Node()
+before = alive(); gc.enable(); gc.collect()
+print(before, alive())`, ["0 0","5 5","5 0","1 0"], 2, "The reference counts never fall to zero, so only the collector clears them away."],
+  ["o", `from functools import lru_cache
+@lru_cache(maxsize=2)
+def preview(n): return bytes(n)
+
+for n in (10, 20, 10, 30, 20): preview(n)
+info = preview.cache_info()
+print(info.hits, info.misses, info.currsize)`, ["2 3 2","0 5 2","1 4 3","1 4 2"], 3, "20 was pushed out by 30, since 10 had been used later. The limit counts entries, not bytes."],
+  ["o", `series = {}
+def inc(**labels):
+    key = tuple(sorted(labels.items()))
+    series[key] = series.get(key, 0) + 1
+
+for n in range(1000): inc(path=f"/albums/{n}")
+a = len(series); series.clear()
+for n in range(1000): inc(route="/albums/{id}")
+print(a, len(series), sum(series.values()))`, ["1000 1000 1000","1000 1 1000","1 1 1000","1000 1 1"], 1, "Counted just as much, but one entry instead of a thousand."],
+  ["o", `values = [200, 201, 199, 320, 321, 319, 320, 410, 411]
+jumps = [b - a for a, b in zip(values, values[1:]) if b - a > 50]
+print(len(jumps), sum(jumps))`, ["2 211","3 211","2 210","8 211"], 0, "Two jumps of 121 and 90, in between level: stairs."],
+  ["o", `def slope(ys):
+    n = len(ys); mx, my = (n - 1) / 2, sum(ys) / n
+    return sum((x - mx) * (y - my) for x, y in enumerate(ys)) / sum((x - mx) ** 2 for x in range(n))
+
+print(slope([10, 12, 14, 16]), slope([5, 5, 5]), slope([3, 0]))`, ["2.0 5.0 3.0","6.0 0.0 -3.0","2.0 0.0 -3.0","2.0 0.0 3.0"], 2, "MB per hour of the best straight line. For a forecast you need no more."],
+  ["o", `import gc
+gc.collect(); gc.freeze()
+n = gc.get_freeze_count() > 0
+inside = [[]]
+found = any(o is inside for o in gc.get_objects())
+gc.unfreeze()
+print(n, found, gc.get_freeze_count())`, ["False True 0","True False 0","True True 1","True True 0"], 3, "Only what existed before is frozen. New objects are looked at as usual."],
+  ["o", `import gc
+seen = []
+gc.callbacks.append(lambda phase, info: seen.append(phase))
+gc.collect()
+gc.callbacks.clear()
+print(seen)`, ["['stop']","['start', 'stop']","[]","['start']"], 1, "Called before and after each pass: subtract the times and write them into a metric."],
+  ["o", `from itertools import batched
+album = [bytes(5)] * 9                       # nine photos of 5 bytes
+
+in_memory = len(b"".join(album))
+streamed = max(sum(map(len, part)) for part in batched(album, 2))
+print(in_memory, streamed)`, ["45 10","45 45","10 45","9 2"], 0, "The peak depends on the size of a part and not on that of the album."],
+  ["o", `import random
+rng = random.Random(1)
+without = {1000 for _ in range(12)}
+withj = {1000 + rng.randrange(200) for _ in range(12)}
+print(len(without), len(withj) > 6)`, ["12 True","1 False","1 True","12 False"], 2, "Without a jitter all twelve end at the same request number."],
+  ["o", `import tracemalloc
+tracemalloc.start()
+keep = [bytes(1000) for _ in range(1000)]
+size, peak = tracemalloc.get_traced_memory()
+del keep
+after, peak2 = tracemalloc.get_traced_memory()
+tracemalloc.stop()
+print(size > 1_000_000, after < 100_000, peak2 >= size)`, ["True False True","False True True","True True False","True True True"], 3, "Python knows that it is free. What the operating system sees is another number."],
+  ["t", "A container of your Python service is killed every few days with OOMKilled. How do you proceed?", "First I protect the customers: a restart after a calculated number of requests or at a memory threshold, orderly and with jitter, and an alarm at 80 percent. Then I look at the curve, over time and over requests. If it flattens out, the limit was simply too small; stairs point to large requests, a straight line to a leak. With PSS per process I find out which one grows. For a leak I count the objects by type twice at an interval or compare two snapshots of tracemalloc, and look for who holds them; if Python sees nothing, a native library may be to blame, and memray helps. After the repair I write a test that repeats the request a thousand times and checks that nothing grows."],
+  ["t", "What is the difference between RSS, USS, PSS and the working set?", "RSS is all memory of a process that is in RAM, including pages shared with other processes, so the sum over several processes is too high. USS counts only the pages that belong to the process alone, and is what would become free if it ended. PSS adds to that the shared pages divided by the number of users, so the sum over all processes is right. The working set is a number of the container: the usage of the cgroup without the inactive file cache, and it is what Kubernetes looks at when memory is short. For alarms I use the working set in relation to the limit, for attributing memory to processes PSS or USS, and for Python objects tracemalloc."],
+  ["t", "How do you choose max-requests, and what are the disadvantages?", "I calculate how much a process may grow, that is its share of the limit minus its size after warming up, and divide it by the measured growth per request. From this I take a fraction, so that there is room for peaks, and a jitter of about 20 percent, so that processes do not restart together. A value that is too small means permanent restarts with imports, empty caches and new connections, which can be seen in the latency. The main disadvantage is that the leak gets hidden. So I record the slope and the interval between restarts as metrics. With only one process per container the restart leaves a gap, and then the orchestrator should replace the container."],
+  ["t", "Why does memory often not go down after a large request?", "Python takes small objects from arenas and can return an arena only when no object in it is alive any more; a few survivors distributed over all arenas are enough to keep them. The C library also keeps freed memory for reuse, and with many threads it uses several memory areas. So the process stays at its high-water mark, although the memory is free for new objects. It is not a leak if the next request of the same size does not raise the mark again. Remedies are streaming instead of loading, limiting the number of large jobs at the same time, moving them to a separate worker that ends afterwards, and for native buffers fewer arenas or another allocator such as jemalloc."],
+  ["t", "When and how do you tune the garbage collector in a service?", "Only when measurements show that it matters. With gc.callbacks I record how often full passes run and how long they take, and compare that with the slow requests. If a large stock of long-lived objects is the reason, I call gc.collect and gc.freeze at the end of the start, so that these objects are not examined any more. If passes are too frequent during allocation, I raise the thresholds. Switching the collector off altogether is only possible if there are no cycles or processes restart regularly, and I would then monitor memory closely. The best measure is often to have fewer containers: slots, arrays, or keeping the data outside of the process. After each change I measure p99 and memory again."],
+  ["t", "Explain copy-on-write and why it works badly with Python objects.", "After a fork parent and child share all memory pages, and the kernel copies a page only when one of them writes to it. For data that are only read this saves a lot. In CPython, however, the reference count is stored in the object itself, so even assigning an object to a variable is a write, and the garbage collector also writes to the header of containers. So the pages are copied little by little. Freezing before the fork prevents the writes of the collector, immortal objects such as None or small integers have had a fixed count since Python 3.12, and large blocks of data such as arrays have only one counter. So I keep large tables in NumPy arrays or memory-mapped files."],
+  ["t", "What are typical leaks in long-running web services?", "Dicts used as a cache without a limit, for example with an entry per user, address or token. Labels in metrics that contain ids or complete paths, since each combination creates a series for ever. lru_cache on methods, which keeps every instance. Lists at module level for the last errors or events. Listeners and callbacks that are never signed off, background tasks that never end, and stored exceptions that keep all local variables through their traceback. WebSocket connections whose entry in a register is not removed after a break. They have in common that the lifetime of the entries is that of the process. I prevent them with limited structures, weak references, tests that repeat a request many times, and by watching the growth per request."],
+  ["t", "How do you size the memory limit of a container with several workers?", "I measure the size of a process after warming up under realistic load, not directly after the start. From that comes the base: processes times own memory plus the shared part once. I add the largest requests that can occur at the same time, and the room for growth until the planned restart, plus about a quarter of reserve. For memory I set request and limit equal, so that the machine is not overbooked and behaviour can be predicted. An alarm at 80 percent and a forecast from the slope give time to react. If the largest requests dominate the result, I would rather stream them or move them to a worker of their own than give all containers the memory."],
+  ["t", "What does preload bring, and which traps does it have?", "With preload the master imports the application once and then forks the workers, so the start is faster and pages that nobody writes to are shared. With gc.freeze directly before the fork more of it stays shared. The saving grows with the number of workers per container. The traps: everything opened during import is inherited, so database connections and sockets would be used by several processes at once; they have to be opened after the fork. Threads do not exist in the child, but their locks may remain locked. Random generators that were seeded before start in the same state. And a reload signal does not load new code, because the master already has the old one in memory."],
+  ["t", "A colleague wants to call gc.collect() after every request. What do you say?", "That is mostly expensive and hardly useful. Objects without cycles disappear at once through reference counting, so there is nothing to do for the collector. A full pass examines all living containers, and with a large application that takes tens or hundreds of milliseconds, in which no other request is processed. It does not help against a real leak either, since objects that are still referenced are not collected. If memory is really reduced by it, there are many cycles, and it is better to find and break them, for example with weak references. If the process stays large in spite of collecting, it is the high-water mark or a leak. I would measure first with gc.callbacks and draw the curve over requests."],
+  ["c", "A cache with a byte limit", "Write `ByteCache(limit)` with `get(key)` (value or None), `put(key, value)` and the attribute `used` (sum of `len(value)`). If the limit is exceeded, the entry that has not been used for the longest time goes, until it fits. `get` and `put` count as use. A value larger than the whole limit is not stored; if the key existed, the old value goes. Overwriting must not count the size twice.", `class ByteCache:
+    def __init__(self, limit):
+        self.limit, self.used, self.data = limit, 0, {}
+    def get(self, key):
+        return self.data.get(key)
+    def put(self, key, value):
+        self.data[key] = value
+        self.used += len(value)`, `c = ByteCache(10)
+c.put("a", b"1234"); c.put("b", b"1234")
+assert c.used == 8 and c.get("a") == b"1234"
+c.put("c", b"123")
+assert c.get("b") is None and c.get("a") and c.get("c") and c.used == 7, "b had not been used for the longest time"
+c.put("a", b"12"); assert c.used == 5, "do not count twice"
+c.put("d", b"12345"); assert c.used == 10 and c.get("c") and c.get("a")
+c.put("e", b"x" * 11); assert c.get("e") is None and c.used == 10, "too large for everybody"
+c.put("d", b"x" * 11); assert c.get("d") is None and c.used == 5, "the old value goes too"
+c.put("f", b"x" * 10); assert c.used == 10 and c.get("a") is None and c.get("f")
+z = ByteCache(3); z.put("empty", b""); assert z.get("empty") == b"" and z.used == 0`, `from collections import OrderedDict
+
+class ByteCache:
+    def __init__(self, limit):
+        self.limit, self.used, self.data = limit, 0, OrderedDict()
+
+    def get(self, key):
+        if key not in self.data:
+            return None
+        self.data.move_to_end(key)
+        return self.data[key]
+
+    def put(self, key, value):
+        if key in self.data:
+            self.used -= len(self.data.pop(key))
+        if len(value) > self.limit:
+            return
+        self.data[key] = value
+        self.used += len(value)
+        while self.used > self.limit:
+            self.used -= len(self.data.popitem(last=False)[1])`],
+  ["c", "What does the curve say?", "Write `diagnose(points)`. `points` is a list of `(requests, MB)`, sorted by requests, with at least 4 points. Look only at the second half (from index `len // 2`). Fit the best straight line (least squares) there. If a single step in the whole curve is larger than 50 MB, return `(\"stairs\", 0)`. If the line grows by less than 1 byte per request, return `(\"ok\", 0)`, otherwise `(\"leak\", growth)` with the growth in bytes per request as a rounded int. 1 MB = 1,000,000 bytes.", `def diagnose(points):
+    growth = (points[-1][1] - points[0][1]) * 1_000_000 / (points[-1][0] - points[0][0])
+    return ("leak", round(growth))`, `line = [(n * 100_000, 200 + 8 * n) for n in range(12)]
+assert diagnose(line) == ("leak", 80), diagnose(line)
+warm = [(n * 100_000, 200 + min(n, 4) * 30) for n in range(12)]
+assert diagnose(warm) == ("ok", 0), "warming up is no leak"
+stairs = [(n * 100_000, 200 + (120 if n > 7 else 0)) for n in range(12)]
+assert diagnose(stairs) == ("stairs", 0)
+zig = [(n * 100_000, 200 + 8 * n + (3 if n % 2 else -3)) for n in range(40)]
+kind, growth = diagnose(zig); assert kind == "leak" and 75 <= growth <= 85, growth
+uneven = [(0, 100), (10_000, 101), (500_000, 150), (1_000_000, 200)]
+assert diagnose(uneven) == ("leak", 100), "the distance in requests counts, not the number of points"
+assert diagnose([(n * 1000, 300 - n) for n in range(10)]) == ("ok", 0), "falling is fine"`, `def diagnose(points):
+    if any(b[1] - a[1] > 50 for a, b in zip(points, points[1:])):
+        return ("stairs", 0)
+    half = points[len(points) // 2:]
+    mx = sum(x for x, _ in half) / len(half)
+    my = sum(y for _, y in half) / len(half)
+    slope = sum((x - mx) * (y - my) for x, y in half) / sum((x - mx) ** 2 for x, _ in half)
+    growth = slope * 1_000_000
+    return ("leak", round(growth)) if growth >= 1 else ("ok", 0)`],
+  ["c", "Who becomes more?", "Write the class `Watch(classes)` for finding leaks. `snapshot()` counts the living instances of exactly these classes with `gc.get_objects()` after a `gc.collect()`, and stores the result. `growing(times)` returns the names of those classes whose number has risen in each of the last `times` steps between snapshots, sorted by total growth over these steps, largest first (ties by name). With too few snapshots the result is `[]`. The watch must not keep the objects alive.", `import gc
+class Watch:
+    def __init__(self, classes):
+        self.classes, self.shots = classes, []
+    def snapshot(self):
+        self.shots.append([o for o in gc.get_objects() if type(o) in self.classes])
+    def growing(self, times):
+        return [c.__name__ for c in self.classes]`, `import weakref
+class Visit: pass
+class Order: pass
+class Album: pass
+class Special(Visit): pass
+w = Watch([Album, Order, Visit])
+visits, orders, albums = [], [], []
+assert w.growing(1) == []
+w.snapshot()
+for i in range(3):
+    visits += [Visit() for _ in range(5)]; orders += [Order() for _ in range(2)]
+    albums = [Album() for _ in range(3 if i != 1 else 1)]
+    extra = Special()
+    v = Visit(); v.me = v; del v
+    w.snapshot()
+assert w.growing(3) == ["Visit", "Order"], w.growing(3)
+assert w.growing(1) == ["Visit", "Album", "Order"], w.growing(1)
+assert w.growing(4) == [], "too few snapshots"
+ref = weakref.ref(visits[0]); visits.clear(); w.snapshot()
+assert ref() is None, "the watch keeps objects alive"
+assert w.growing(1) == []`, `import gc
+from collections import Counter
+
+class Watch:
+    def __init__(self, classes):
+        self.classes, self.shots = list(classes), []
+
+    def snapshot(self):
+        gc.collect()
+        wanted = set(self.classes)
+        self.shots.append(Counter(type(o) for o in gc.get_objects() if type(o) in wanted))
+
+    def growing(self, times):
+        if len(self.shots) < times + 1:
+            return []
+        last = self.shots[-times - 1:]
+        found = [(last[-1][c] - last[0][c], c.__name__) for c in self.classes
+                 if all(b[c] > a[c] for a, b in zip(last, last[1:]))]
+        return [name for _, name in sorted(found, key=lambda f: (-f[0], f[1]))]`],
+],
+/* == end gc-memory-services == */
 };
