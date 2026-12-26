@@ -289,3 +289,14 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - DRF 3.18: errors of `many=True` are a dict by position. Django: a user model in a one-file program needs `AppConfig.import_models`.
 - FastAPI 0.168: `Depends` has `scope="function" | "request" | "lifespan"` and `max_concurrency`; `app.openapi()` is built again when routes were added; a handler added after the first request has no effect; JSON sent as `text/plain` gives 422; the starlette TestClient warns about httpx.
 - Pydantic 2.14: `model_construct` is slower than `validate_json`; computed fields come along with `exclude_unset`; instances of the response model are not checked again.
+
+## Gotchas from S24 (m57, m58)
+- `verify-python --lib` with pandas, matplotlib, plotly or streamlit: at most two lessons at a time. Four at once overload the computer, and the 20 s limit reports `timeout`.
+- The contact sheet (`tools/sheet.js`) needs the app page `http://localhost:5181/`; on a page under tools/ the CSS is missing.
+- In a session that was started in a worktree the Write tool refuses the main checkout: write the sources to the worktree's `drafts/src`, and let a script copy them to the main `drafts/src` before building.
+- A new `js/plays/<module>.js` imports only some helpers: add `tour, flow, dot, belt, chain` to its import line (`tour is not defined`). The colour is `GREEN`, not `GRN`; `rows(r, heads, data, intro, caps)` takes the data as rows.
+- Explanations in a bank need more than 15 characters. An `=o` answer over two lines is compared only by its first line: print on one line.
+- Testable without a window: Streamlit by `AppTest`, Plotly by `to_dict()`, Matplotlib with Agg.
+- Not installed, shown as `norun` beside a small version of our own: polars, dash, airflow, dagster, prefect, dbt, pyspark, pandera, pyiceberg, deltalake.
+- `hash()` of a text differs in each process: a shuffle in a lesson uses `zlib.crc32`.
+- Dated facts to look at again: Airflow 3 (a cron string is a moment, `CronDataIntervalTimetable` for intervals; DagBag in `airflow.dag_processing.dagbag`), Spark 4.2 (Arrow for Python UDFs by default), Prefect's purchase of Dagster Labs (announced July 2026, closing not confirmed), dbt Core 2.0 (alpha).
