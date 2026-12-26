@@ -489,4 +489,184 @@ assert best_limit([1, 1, 1], [.5, .5, .5], 0, 1) == (.5, 0)`, `def best_limit(tr
     return best, cost(best)`],
 ],
 /* == end model-evaluation == */
+/* == trees-boosting == */
+'trees-boosting': [
+  ["m", "How does a decision tree choose its next question?", ["It asks the column with the largest values","It takes the columns in their order","It tries columns and limits and takes the one that makes the purest groups","It takes a random column"], 2, "Greedy: the best question now, without looking ahead."],
+  ["m", "What is the Gini impurity of a group in which half are late?", ["1","0","0.25","0.5"], 3, "2 · 0.5 · 0.5. A pure group has 0."],
+  ["m", "What does a leaf of a classification tree predict?", ["The shares of the classes among its training rows","Always 0 or 1","A weighted sum of the features","The answer of the nearest row"], 0, "7 of 10 late means 70 %. Only pure leaves say 0 or 1."],
+  ["m", "You change a column from kilometres to metres. What happens to a tree?", ["It becomes deeper","The predictions stay the same","It must be scaled first","The column becomes more important"], 1, "Only the order of the values counts; the limit is multiplied too."],
+  ["m", "Training range up to 760 km. What does a tree say for 9,000 km?", ["A much higher value by continuing the trend","NaN","It raises an error","The same as for the largest values it knows"], 3, "Trees do not extrapolate."],
+  ["m", "What does `DecisionTreeClassifier()` do without settings?", ["It grows until the leaves are pure","It prunes itself","It uses early stopping","It stops at depth 3"], 0, "So it usually learns the training data by heart."],
+  ["m", "What is the main weakness of a single tree?", ["It cannot find combinations","It needs scaled data","It is unstable: small changes in the data give a completely different tree","It is slow to predict"], 2, "Averaging many of them turns this weakness into a strength."],
+  ["m", "What makes the trees of a random forest different from each other?", ["Different learning rates","Random samples of rows and random columns at each question","Different targets","Different algorithms"], 1, "Without differences the average would bring nothing."],
+  ["m", "You double the number of trees in a random forest. What happens to the quality?", ["It stays about the same or gets slightly better","The trees become smaller","It halves","It overfits"], 0, "More trees only cost time and memory. For boosting it is different."],
+  ["m", "What is the out-of-bag score?", ["The share of rows without a leaf","The score on the test set","An estimate from the trees that have not seen the row","The score of the best tree"], 2, "About 37 % of the rows are missing from each bootstrap sample."],
+  ["m", "On what is the second tree of gradient boosting for regression trained?", ["On another half of the rows only","On the predictions of the first tree","On the original target","On the errors that are left after the first one"], 3, "Each tree learns what the sum so far gets wrong."],
+  ["m", "What is the learning rate in boosting?", ["The speed of the CPU","The part of each tree’s answer that is added","The share of rows used","The depth of the trees"], 1, "Smaller steps need more trees and often give a slightly better result."],
+  ["m", "The validation error of boosting has been rising for some rounds. What does that mean?", ["The new trees learn noise, so stop","The learning rate is too small","The validation part is too large","More trees are needed"], 0, "Early stopping takes the best round."],
+  ["m", "What does “Hist” in HistGradientBoosting stand for?", ["The history of training is stored","It uses historical data only","Values are sorted into bins, so few limits have to be tried","It draws histograms"], 2, "At most 255 bins per column."],
+  ["m", "Which model would you try first on a table with 50,000 rows and mixed columns, after baseline and linear model?", ["A large language model","k-means","A convolutional network","Gradient boosting with early stopping"], 3, "For tables boosted trees are the strongest standard method."],
+  ["m", "Why is `feature_importances_` of a forest misleading?", ["It is negative","It prefers columns with many different values and is calculated on training data","It needs scaled columns","It shows only the first tree"], 1, "A random number gets a considerable share."],
+  ["m", "How does permutation importance work?", ["Count the questions about the column","Sort the columns by name","Train without the column each time","Shuffle one column and measure how much worse the model gets"], 3, "Best on test data. Nothing is trained anew."],
+  ["m", "Two columns are nearly the same. What does permutation importance show?", ["The first one gets everything","An error","Both seem less important than they are together","Both get the full importance"], 2, "If one is shuffled, the model uses the other one."],
+  ["m", "What do SHAP values tell you?", ["How calibrated the model is","How much each column contributed to this single prediction compared with the average","Which rows are wrong","What would happen if you changed the column in reality"], 1, "They explain the model, not the world."],
+  ["m", "Forest or boosting: which sentence is right?", ["The forest mainly reduces variance, boosting mainly reduces bias","Forests add up small trees with a learning rate","Forests need early stopping","Boosting trains its trees independently"], 0, "Averages of independent trees against sums of dependent ones."],
+  ["o", `def gini(a): p = sum(a) / len(a); return 2 * p * (1 - p)
+print(gini([0, 0, 0]), gini([1, 0]), gini([1, 1, 1, 0]))`, ["1.0 0.5 0.25","0.0 0.5 0.75","0.0 1.0 0.375","0.0 0.5 0.375"], 3, "2 · 0.75 · 0.25 = 0.375."],
+  ["o", `def gini(a): p = sum(a) / len(a); return 2 * p * (1 - p)
+left, right = [0, 0], [1, 1, 0, 1]
+print(round((len(left) * gini(left) + len(right) * gini(right)) / 6, 3), round(gini(left + right), 3))`, ["0.25 0.5","0.188 0.5","0.5 0.25","0.375 0.5"], 0, "(2 · 0 + 4 · 0.375) / 6. The question lowers the impurity by half."],
+  ["o", `tree = ("km", 500, 0.1, ("hour", 14, 0.2, 0.8))
+def predict(t, row):
+    while isinstance(t, tuple):
+        t = t[2] if row[t[0]] <= t[1] else t[3]
+    return t
+
+print(predict(tree, {"km": 600, "hour": 9}), predict(tree, {"km": 500, "hour": 23}), predict(tree, {"km": 9000, "hour": 15}))`, ["0.8 0.1 0.8","0.2 0.1 0.8","0.2 0.8 0.8","0.2 0.1 7.2"], 1, "500 <= 500 goes left. 9,000 km gives the same as 501 km."],
+  ["o", `import random
+rng = random.Random(1)
+n = 10_000
+sample = {rng.randrange(n) for _ in range(n)}
+print(round(1 - len(sample) / n, 1))`, ["0.5","0.6","0.4","0.0"], 2, "Drawing with replacement misses about 1/e = 37 % of the rows."],
+  ["o", `votes = [0.9, 0.4, 0.8, 0.7, 0.2]
+hard = sum(v >= .5 for v in votes) / 5
+print(round(sum(votes) / 5, 2), hard)`, ["0.6 0.6","3.0 3","0.7 0.6","0.6 1.0"], 0, "scikit-learn averages the probabilities. Here counting votes happens to give the same."],
+  ["o", `y, p, rate = [10, 20], [15.0, 15.0], 0.5
+for _ in range(3):
+    residuals = [a - b for a, b in zip(y, p)]
+    p = [b + rate * r for b, r in zip(p, residuals)]
+print(p)`, ["[15.0, 15.0]","[10.625, 19.375]","[12.5, 17.5]","[10.0, 20.0]"], 1, "Each round halves the remaining error: 5, 2.5, 1.25, 0.625."],
+  ["o", `valid = [9.0, 7.0, 6.0, 6.1, 5.9, 6.2, 6.3, 6.4, 5.0]
+best, waited = 0, 0
+for i, v in enumerate(valid):
+    if v < valid[best]: best, waited = i, 0
+    elif i: waited += 1
+    if waited == 3: break
+print(best, i)`, ["2 5","4 8","4 7","8 8"], 2, "Three rounds without progress after round 4: stop at 7. The 5.0 at the end is never seen."],
+  ["o", `def bins(values, n):
+    s = sorted(values)
+    return [s[len(s) * i // n] for i in range(1, n)]
+limits = bins(range(1000), 4)
+print(limits, sum(777 >= l for l in limits))`, ["[250, 500, 750] 2","[333, 666, 999] 2","[0, 250, 500, 750] 4","[250, 500, 750] 3"], 3, "Instead of 999 limits only three have to be tried. 777 falls into the last bin."],
+  ["o", `rows = [(1, 5), (2, 6), (3, 7)]
+y = [10, 20, 30]
+model = lambda r: 10 * r[0]
+def error(rows): return sum(abs(model(r) - t) for r, t in zip(rows, y)) / 3
+a = [(v, r[1]) for v, r in zip([3, 1, 2], rows)]
+b = [(r[0], v) for v, r in zip([7, 5, 6], rows)]
+print(round(error(a), 1), error(b))`, ["6.7 0.0","13.3 13.3","0.0 13.3","13.3 0.0"], 3, "Shuffling the first column hurts: 20 + 10 + 10. The second one is not used by the model."],
+  ["o", `base, parts = 17, {"rain": 12, "km": 20, "tuesday": -3}
+print(base + sum(parts.values()), max(parts, key=lambda k: abs(parts[k])))`, ["46 tuesday","29 rain","46 km","52 km"], 2, "SHAP values add up from the average to the prediction."],
+  ["o", `km = [3, 1, 2]
+order = sorted(range(3), key=lambda i: km[i])
+metres = sorted(range(3), key=lambda i: km[i] * 1000)
+minus = sorted(range(3), key=lambda i: -km[i])
+print(order == metres, order == minus, order)`, ["True False [1, 2, 0]","False False [1, 2, 0]","True True [1, 2, 0]","True False [0, 2, 1]"], 0, "A tree only sees the order, so the unit does not matter."],
+  ["o", `errors = [4, -4, 2, -2]
+same = [4, 4, 4, 4]
+print(abs(sum(errors) / 4), sum(same) / 4)`, ["3.0 4.0","0.0 4.0","12 16","0.0 1.0"], 1, "Different errors cancel out in the average, equal ones do not. That is why trees must differ."],
+  ["t", "How does a decision tree learn?", "It begins with all rows and tries questions of the form column less than or equal to a limit. For each question it calculates how pure the two groups would be, by Gini or entropy for classes and by the squared error for numbers, weighted by the size of the groups. It takes the best question and repeats this in both groups until a limit is reached: depth, rows per leaf or purity. The leaf predicts the shares or the mean of its rows. It is greedy, so not necessarily the best tree, but quick, and it finds combinations of columns by itself."],
+  ["t", "Why does a random forest work better than a single tree?", "A deep tree fits its data very closely and therefore depends on accidents: low bias, high variance. The forest trains many of them on bootstrap samples and allows only a random part of the columns at each question, so that their errors are not all the same. In the average these errors cancel out, while what all of them have seen remains. The less the trees are correlated, the greater the gain. More trees do not lead to overfitting. The price is size, a slower prediction and that nobody can read the model any more."],
+  ["t", "Explain gradient boosting to a developer.", "You begin with a constant, for example the mean. Then you calculate for each row what is missing, the residual, train a small tree on it and add a fraction of its answer. With the new prediction you calculate residuals again, and so on for some hundred rounds. In general the residual is the negative gradient of a loss function, so the method also works for classes, ranking or quantiles. The learning rate makes the steps small. Since each tree chases the remaining errors, at some point it learns noise, and early stopping on a validation part ends the training."],
+  ["t", "Random forest or gradient boosting: how do you decide?", "Forests train independent large trees in parallel and average them; they reduce variance, hardly need tuning, and more trees never harm. Boosting adds small trees one after the other and reduces bias; it is mostly somewhat better and gives smaller and faster models, but it needs a learning rate, a size of trees and early stopping, and it reacts more to wrong labels. I often take a forest as a quick second baseline and boosting as the candidate for production. If both are equal, size, response time and the team’s experience decide."],
+  ["t", "Which hyperparameters of gradient boosting do you tune, and how?", "I fix a learning rate of about 0.05 and let early stopping find the number of trees. Then I search the size of the trees, by leaves or depth, and the minimum number of rows per leaf, afterwards regularisation and random shares of rows and columns. I use random search or Optuna with about thirty to a hundred attempts and logarithmic ranges, with the whole pipeline inside the cross-validation. At the end I halve the rate and double the rounds. I expect a few per cent; if nothing moves, better features are the next step."],
+  ["t", "What is wrong with the importance that a forest reports, and what do you use instead?", "It adds up how much each column lowered the impurity in training. So it is calculated on data the trees have learned by heart, and it prefers columns with many different values, because these offer many limits. A random number can get a high rank. I use permutation importance on test data: shuffle a column and measure how much worse the metric becomes. Related columns I shuffle together, otherwise they hide each other. For single predictions I use SHAP values. None of them proves a cause."],
+  ["t", "When are trees the wrong tool?", "For pictures, sound and text, where neighbouring values mean something together, neural networks are far better. For extrapolation trees fail, because beyond the known range they repeat the last value; for growing time series I predict differences or use another model. If the relation is really linear and there are few rows, a linear model is better and easier to explain. If a decision has to be justified step by step, a small tree or a line may be required. And very high-dimensional sparse data, such as word counts, are often handled better by linear models."],
+  ["t", "How do you explain a single decision of a boosted model to a customer?", "With SHAP values: they divide the difference between this prediction and the average among the columns, and they add up exactly. From the two or three largest I make a sentence in plain words, for example that the long distance and the storm raise the risk. I only name features that a person understands, and I group related ones. I say that this describes the calculation of the model and not a proven cause. For rejections, for instance of a credit, the law may demand reasons, so I keep features and version of the model for each decision."],
+  ["t", "How do tree models handle missing values and categories?", "HistGradientBoosting, XGBoost and LightGBM learn for each question to which side missing values go, so filling is unnecessary; since a few versions scikit-learn’s trees and forests can do it too. Categories can be numbered for trees, since they only cut, but the order is artificial and needs more questions. Native support is better: it groups categories by their effect in one question. One-hot with thousands of values makes trees weak, because each column splits off only a few rows. Unknown categories in production are usually treated as missing, and I count them."],
+  ["t", "What do bias and variance mean, and how do forests and boosting relate to them?", "Bias is the systematic error of a model that is too simple: a line through a curve is wrong, however many data there are. Variance is the dependence on the accidental training sample: a full tree looks different with each sample. Forests take trees with low bias and high variance and lower the variance by averaging. Boosting takes small trees with high bias and lowers it step by step by adding; with too many steps the variance grows, and then it overfits. So for forests one lets trees grow, and for boosting one keeps them small."],
+  ["c", "Best split", "Write `best_split(rows, answers)`: `rows` is a list of equally long tuples of numbers, `answers` of 0 and 1. For each column try each value that occurs, except the largest, as the limit (`row[column] <= limit` goes left). Return `(column, limit)` with the lowest weighted Gini impurity `2p(1-p)`. With ties the smallest column, then the smallest limit wins. If no split lowers the impurity (by more than 1e-12) return `None`.", `def best_split(rows, answers):
+    column = 0
+    values = sorted(r[column] for r in rows)
+    return column, values[len(values) // 2]`, `assert best_split([(1,), (2,), (3,), (4,)], [0, 0, 1, 1]) == (0, 2)
+assert best_split([(5, 1), (5, 2), (5, 9)], [0, 0, 1]) == (1, 2), "a constant column cannot be split"
+assert best_split([(1, 1), (2, 2)], [0, 1]) == (0, 1), "tie: the smaller column"
+assert best_split([(1,), (2,)], [1, 1]) is None, "already pure"
+assert best_split([(3,), (3,)], [0, 1]) is None
+rows = [(40, 0), (90, 1), (150, 0), (180, 1), (260, 1), (300, 0), (420, 1), (480, 0), (560, 0), (610, 1), (700, 0), (760, 1)]
+assert best_split(rows, [0, 0, 0, 0, 1, 0, 1, 0, 1, 1, 1, 1]) in ((0, 180), (0, 480))`, `def best_split(rows, answers):
+    def weighted(group):
+        if not group:
+            return 0.0
+        p = sum(group) / len(group)
+        return len(group) * 2 * p * (1 - p)
+
+    best, found = weighted(answers), None
+    for column in range(len(rows[0])):
+        for limit in sorted({r[column] for r in rows})[:-1]:
+            left = [a for r, a in zip(rows, answers) if r[column] <= limit]
+            right = [a for r, a in zip(rows, answers) if r[column] > limit]
+            impurity = weighted(left) + weighted(right)
+            if impurity < best - 1e-12:
+                best, found = impurity, (column, limit)
+    return found`],
+  ["c", "Boosting with early stopping", "Write `boost(fit, X, y, X_valid, y_valid, rate, rounds, patience)`. Start with the mean of `y` for all. In each round call `fit(X, residuals)`, which returns a function row → number, and add `rate` times its answer to the predictions for training and validation. After each round calculate the mean squared error on the validation rows. Stop when `patience` rounds in a row brought no new minimum. Return `(predict, best_rounds)`, where `predict(row)` uses only the trees up to the best round (0 rounds: only the mean, if no round was better than the mean).", `def boost(fit, X, y, X_valid, y_valid, rate, rounds, patience):
+    tree = fit(X, y)
+    return tree, 1`, `calls = []
+def fit(X, r):
+    calls.append(list(r)); m = {x: v for x, v in zip(X, r)}
+    return lambda x: m.get(x, 0.0)
+p, n = boost(fit, [1, 2], [0.0, 10.0], [1, 2], [0.0, 10.0], .5, 4, 2)
+assert calls[0] == [-5.0, 5.0], "the first tree learns the errors of the mean, not y"
+assert calls[1] == [-2.5, 2.5] and n == 4
+assert abs(p(2) - 9.6875) < 1e-9 and p(99) == 5.0
+calls.clear()
+p, n = boost(fit, [1, 2], [0.0, 10.0], [1, 2], [2.5, 7.5], .5, 50, 3)
+assert n == 1 and len(calls) == 4, "three rounds without progress, then stop"
+assert p(1) == 2.5, "only the trees up to the best round"
+p, n = boost(fit, [1, 2], [0.0, 10.0], [1, 2], [5.0, 5.0], .5, 50, 2)
+assert n == 0 and p(1) == 5.0`, `def boost(fit, X, y, X_valid, y_valid, rate, rounds, patience):
+    base = sum(y) / len(y)
+    current, valid = [base] * len(X), [base] * len(X_valid)
+
+    def error():
+        return sum((a - b) ** 2 for a, b in zip(y_valid, valid)) / len(y_valid)
+
+    trees, best, best_rounds = [], error(), 0
+    for _ in range(rounds):
+        tree = fit(X, [a - b for a, b in zip(y, current)])
+        trees.append(tree)
+        current = [p + rate * tree(x) for p, x in zip(current, X)]
+        valid = [p + rate * tree(x) for p, x in zip(valid, X_valid)]
+        now = error()
+        if now < best:
+            best, best_rounds = now, len(trees)
+        elif len(trees) - best_rounds >= patience:
+            break
+    kept = trees[:best_rounds]
+    return (lambda row: base + rate * sum(t(row) for t in kept)), best_rounds`],
+  ["c", "Permutation importance", "Write `importance(predict, rows, answers, score, rng, repeats=5)`. `predict(rows)` returns a list of answers, `score(answers, predictions)` a number (more is better). Return a list with one number per column: the normal score minus the mean score when this column is shuffled (`repeats` times, with `rng.shuffle` on a copy of the column). The input must not be changed.", `def importance(predict, rows, answers, score, rng, repeats=5):
+    for column in range(len(rows[0])):
+        values = [r[column] for r in rows]
+        rng.shuffle(values)
+        rows = [r[:column] + (v,) + r[column + 1:] for r, v in zip(rows, values)]
+    return [score(answers, predict(rows))] * len(rows[0])`, `import random
+rng = random.Random(3)
+rows = [(rng.random(), rng.random(), i) for i in range(400)]
+y = [a > .5 for a, _, _ in rows]
+before = list(rows)
+predict = lambda R: [a > .5 for a, _, _ in R]
+accuracy = lambda t, p: sum(a == b for a, b in zip(t, p)) / len(t)
+r = importance(predict, rows, y, accuracy, random.Random(1))
+assert len(r) == 3 and .35 < r[0] < .65, "without the first column the model guesses"
+assert r[1] == 0 and r[2] == 0, "columns that the model does not use"
+assert rows == before
+n = []
+class R(random.Random):
+    def shuffle(self, x): n.append(sorted(x)); super().shuffle(x)
+importance(predict, rows, y, accuracy, R(1), repeats=2)
+assert len(n) == 6 and n[0] == n[1] == sorted(a for a, _, _ in rows), "each repetition shuffles the original column"`, `def importance(predict, rows, answers, score, rng, repeats=5):
+    normal = score(answers, predict(rows))
+    result = []
+    for column in range(len(rows[0])):
+        total = 0.0
+        for _ in range(repeats):
+            values = [r[column] for r in rows]
+            rng.shuffle(values)
+            changed = [(*r[:column], v, *r[column + 1:]) for r, v in zip(rows, values)]
+            total += score(answers, predict(changed))
+        result.append(normal - total / repeats)
+    return result`],
+],
+/* == end trees-boosting == */
 };

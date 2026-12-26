@@ -555,4 +555,218 @@ the order is almost the same: True
   cheat: ["TP warned and late · FP needless warning · FN missed · TN rightly silent.","Precision = TP / (TP + FP). Recall = TP / (TP + FN). F1 = 2PR / (P + R).","Limit: warn if p · cost(missed) > cost(warning). `TunedThresholdClassifierCV`.","ROC AUC: share of pairs in the right order. 0.5 = guessing.","Rare class: `average_precision_score`; guessing = share of the class.","Calibration: Brier score, `CalibratedClassifierCV`. Balancing distorts percentages.","`cross_val_score(pipe, X, y, cv=5, scoring=…)`: look at the spread too.","Numbers: MAE (understandable), RMSE (large errors), R² (against the mean)."],
 }),
 /* == end model-evaluation == */
+/* == trees-boosting == */
+'trees-boosting': lesson({
+  min: 40,
+  learn: ["Say how a decision tree finds its questions","Explain why a single tree is unstable and what a forest does about it","Build gradient boosting from residuals and small trees","Tune the few settings that matter, with early stopping","Choose between linear model, forest, boosting and neural network for tables","Explain a model with permutation importance and SHAP, and name the traps"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["rows","The table","db","km, rain, hour"],["tree","One tree","graph","questions"],["forest","Many trees","layers","average"],["boost","Boosting","bolt","one after the other"],["why","Explaining","eye","which column counts?"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Together", h: "Why is the straight line not enough?", 
+      p: ["The logistic regression of the parcel model adds up: so much for each kilometre, so much for rain. But the drivers tell another story. Rain does not matter on short tours. Above 500 kilometres there is a problem only if the parcel leaves after 14 o’clock, because then the driver has to sleep on the way. These are not sums but **conditions**: “if far *and* late in the day”. A linear model has one weight for the distance, always the same, and it cannot express such a thing unless you invent a column for each combination.",
+          "A **decision tree** can. It asks one question after the other, as a person would: more than 500 km? After 14 o’clock? Then probably late. Trees in large numbers are the strongest standard method for tables today. Random forests and gradient boosting with XGBoost, LightGBM or CatBoost win on tabular data again and again, need little preparation and train in seconds or minutes. This lesson builds both ideas by hand, in a few lines, so that you know what the settings mean."],
+      c: ["key","Linear models add up. Trees ask questions one after the other, and so they find “if … and …” by themselves."], on: ["rows"], o: {"mem":{"l":"Together","c":["far AND after 14:00 → late","one weight per column","the line misses it, a tree finds it"],"hl":[2]}},
+      f: [["rows","mem","good","one weight per column"]], note: "if km > 500 and hour > 14: late", m: ["far AND after 14:00 → late","one weight per column","the line misses it, a tree finds it"] },
+    { tag: "CONCEPT", n: "One question", h: "How does the tree find its questions?", 
+      p: ["By trying. Take a column, for example `km`, and a limit, for example 180. The question “km <= 180?” divides the parcels into two groups. A good question makes groups that are as **pure** as possible: here almost only punctual ones, there almost only late ones. The impurity is measured by a number such as the **Gini index**: with a share p of late parcels it is `2p(1 − p)`, so 0 if all are alike and 0.5 for half and half. The tree tries all columns with all limits and takes the question after which the weighted impurity is lowest.",
+          "Then the same begins again in each of the two groups, and so on. At the end stand the **leaves**. In a leaf the prediction is simply the average of the answers there: 7 of 10 late, so 70 %. In our twelve parcels the first question is “km <= 180?”, and all on that side are punctual. The method is greedy: it takes the best question now and never comes back. That is quick, and mostly good enough, but it does not guarantee the best tree."],
+      c: ["key","Try every column with every limit, take the question that makes the purest groups, repeat in each group."], on: ["tree"], o: {"mem":{"l":"One question","c":["12 parcels, half of them late: Gini 0.50","best question: km <= 180?","left side pure: 0 % late"],"hl":[2]}},
+      f: [["tree","mem","good","best question: km <= 180?"]], note: "gini = 2 · p · (1 − p)", m: ["12 parcels, half of them late: Gini 0.50","best question: km <= 180?","left side pure: 0 % late"] },
+    { tag: "THEORY", n: "No limit", h: "What are the properties of a tree?", 
+      p: ["Some follow directly from the questions. Only the **order** of the values counts, so scaling, logarithms and outliers do not matter: 5,000 kg is simply “more than 30”. Useless columns are hardly asked. Combinations are found without your help. You can print a small tree and discuss it with the drivers. And missing values can be handled by learning for each question to which side they go; the scikit-learn trees and forests do that, and the boosting libraries do too.",
+          "Two weaknesses follow as well. A tree predicts **steps**, never a slope: for 9,000 kilometres it says the same as for the largest value it has seen, since it cannot continue a trend. For growing sales figures that is a problem; there you predict the change instead of the value. And a smooth diagonal boundary has to be approached by a staircase of many questions. If you know something, tell the model: with `monotonic_cst` in scikit-learn you demand that more kilometres never lower the risk."],
+      c: ["key","No scaling, no fear of outliers, combinations for free. But only steps, and nothing beyond the known range."], on: ["tree"], o: {"mem":{"l":"No limit","c":["longest known tour 760 km","ask for 9,000 km","the same answer as for 760 km"],"hl":[2]}},
+      f: [["tree","mem","good","ask for 9,000 km"]], note: "HistGradientBoostingClassifier(monotonic_cst={\"km\": 1})", m: ["longest known tour 760 km","ask for 9,000 km","the same answer as for 760 km"] },
+    { tag: "PROBLEM", n: "By heart again", h: "What does a full tree learn?", 
+      p: ["Let the tree ask until every leaf is pure, and it has 100 % on the training data, always: in the end each parcel has a leaf of its own. In our experiment with 12,000 parcels exactly this happens, training accuracy 1.0. On new parcels it is the worst of all models. Its average precision is 0.27; the simple straight line has 0.43, and guessing 0.17. The tree has learned every accident by heart. This is the default in scikit-learn: `DecisionTreeClassifier()` without settings grows until nothing is left to ask.",
+          "You can prune it: `max_depth`, at least 20 rows per leaf with `min_samples_leaf`, or `ccp_alpha`, which cuts branches that bring too little. That helps, but one problem stays. A single tree is **unstable**: remove a few parcels, and the first question changes, and with it everything below. Two trees from almost the same data may look completely different. That is annoying if you want to explain them. But it is also the key to the next step, for errors that go in different directions cancel each other out."],
+      c: ["warn","A tree without limits learns every row by heart, and that is the default setting."], bad: ["tree"], o: {"mem":{"l":"By heart again","c":["DecisionTreeClassifier() on 9,000 parcels","training accuracy","1.0, and on new ones worse than a straight line"],"hl":[2]}},
+      f: [["tree","mem","bad","training accuracy"]], note: "DecisionTreeClassifier(max_depth=4, min_samples_leaf=20)", m: ["DecisionTreeClassifier() on 9,000 parcels","training accuracy","1.0, and on new ones worse than a straight line"] },
+    { tag: "SOLUTION", n: "The forest", h: "Why are 300 bad trees good together?", 
+      p: ["Ask one person for the weight of an ox, and the answer is off. Ask three hundred and take the average, and it is close, **provided they do not copy from each other**. A **random forest** makes its trees different in two ways. Each tree gets its own sample of the rows, drawn with replacement, a *bootstrap*. And at each question it may only look at a random part of the columns, for classification usually the square root of their number. So not all trees begin with the same strongest column. Then the forest averages the probabilities.",
+          "Each tree still learns by heart, but each one something else, and the average removes the chance. More trees never harm; from some hundred on they just cost time and memory. The trees do not need each other, so they can be trained at the same time, `n_jobs=-1`. And there is a test for free: about 37 % of the rows are missing from the sample of a tree. With `oob_score=True` each row is judged by the trees that have not seen it. A forest is good without any tuning, which makes it the best second baseline."],
+      c: ["key","Many different trees, averaged. Different through random rows and random columns."], on: ["forest"], o: {"mem":{"l":"The forest","c":["50 trees, each from its own sample","average of the probabilities","average precision 0.27 → 0.49"],"hl":[2]}},
+      f: [["forest","mem","good","average of the probabilities"]], note: "RandomForestClassifier(300, min_samples_leaf=5, n_jobs=-1, oob_score=True)", m: ["50 trees, each from its own sample","average of the probabilities","average precision 0.27 → 0.49"] },
+    { tag: "THEORY", n: "Learning from errors", h: "How does gradient boosting work?", 
+      p: ["A forest asks many experts at the same time. **Boosting** lets them work one after the other, and each one repairs what is left. Take hours until arrival. The first answer is the average, 13 hours for everybody. Then you calculate for each parcel how wrong that is: the **residual**, +6 or −4. The next tree is not trained on the hours but on these errors. Its answer is added, not fully but multiplied by a **learning rate**, for example 0.3. New residuals, next tree. In our program each tree has only a single question.",
+          "The error falls from 49 for the average to 28 after one tree, 7 after five, and 4 after thirty. The noise in the data has the variance 4, so nothing better is possible. The word *gradient* explains the general case: instead of the plain difference you take the derivative of the loss, that is, the direction in which the prediction should move. For yes or no the derivative of the log loss is again “truth minus probability”. So the same method works for classes, for ranking and for quantiles; only the loss changes."],
+      c: ["key","Each new small tree learns the errors of all before it, and only a part of its answer is added."], on: ["boost"], o: {"mem":{"l":"Learning from errors","c":["true 19 h, predicted 13 h","next tree learns +6, learning rate 0.3","13 + 0.3 · 6 = 14.8 h"],"hl":[2]}},
+      f: [["boost","mem","good","next tree learns +6, learning rate 0.3"]], note: "prediction += learning_rate * tree(residuals)", m: ["true 19 h, predicted 13 h","next tree learns +6, learning rate 0.3","13 + 0.3 · 6 = 14.8 h"] },
+    { tag: "PROBLEM", n: "Too many trees", h: "When do you stop?", 
+      p: ["More trees never harm a forest. They do harm boosting. After thirty trees our example has learned what there is, and from then on the trees learn the noise. The training error goes on falling, 4.1, 3.7, and so on, and the validation error rises from 4.3 to 4.4 and further. With deeper trees this happens faster and worse. The number of trees is therefore the most important setting, and you do not have to guess it: hold back a validation part and stop when it has not improved for ten rounds. This is **early stopping**.",
+          "In scikit-learn it is `early_stopping=True`, in XGBoost and LightGBM you pass a validation set and `early_stopping_rounds`. The number belongs together with the **learning rate**: with half the rate you need about twice as many trees, and the result is often a little better. So set the rate to 0.05, allow a thousand trees and let the validation decide. One trap: a random validation part inside a time problem stops too late. Then cut the validation part yourself, by time."],
+      c: ["warn","Boosting overfits with too many trees. Early stopping on a validation part finds the number."], bad: ["boost"], o: {"mem":{"l":"Too many trees","c":["30 trees: validation 4.3","300 trees: training 3.7","validation 4.4, more trees only learn noise"],"hl":[2]}},
+      f: [["boost","mem","bad","300 trees: training 3.7"]], note: "HistGradientBoostingClassifier(learning_rate=0.05, max_iter=1000, early_stopping=True)", m: ["30 trees: validation 4.3","300 trees: training 3.7","validation 4.4, more trees only learn noise"] },
+    { tag: "CONCEPT", n: "The libraries", h: "Which one do you take?", 
+      p: ["All follow the same idea. **HistGradientBoosting** is in scikit-learn already, needs no further package and is quick with hundreds of thousands of rows. Its trick, *Hist*, is common to all today: the values are sorted into at most 255 bins, so only 255 limits have to be tried instead of a million. **XGBoost** is the classic, with many losses and GPU support. **LightGBM** always splits the leaf that gains most, and it is very fast on large data. **CatBoost** is strong with many categories and good with its default settings.",
+          "The differences in quality are mostly small, smaller than those between good and bad features. Begin with what is installed. Categories: HistGradientBoosting takes pandas categories with `categorical_features=\"from_dtype\"`, the default since version 1.6; LightGBM and CatBoost know them directly, and so does XGBoost with `enable_categorical`. All three are packages with compiled parts of some dozens of megabytes, which counts in a small container. For serving they can all be exported to ONNX or to a format of their own."],
+      c: ["key","Start with HistGradientBoosting. XGBoost, LightGBM and CatBoost when you need their speed, losses or GPU."], on: ["boost"], o: {"mem":{"l":"The libraries","c":["1,000,000 different values","sorted into 255 bins","255 limits to try per column"],"hl":[2]}},
+      f: [["boost","mem","good","sorted into 255 bins"]], note: "xgb.XGBClassifier(n_estimators=1000, learning_rate=0.05, early_stopping_rounds=20)", m: ["1,000,000 different values","sorted into 255 bins","255 limits to try per column"],
+      table: [["library","strength"],["HistGradientBoosting","in scikit-learn, no extra package"],["XGBoost","many losses, GPU, widely used"],["LightGBM","very large data"],["CatBoost","categories, good defaults"]] },
+    { tag: "CONCEPT", n: "Tuning", h: "Which settings are worth the time?", 
+      p: ["Few. For a **forest**: `min_samples_leaf` between 1 and 50, perhaps `max_features`. The number of trees is as large as time allows. For **boosting**, in this order: number of trees by early stopping; the size of the trees, `max_leaf_nodes` 15 to 127 or `max_depth` 3 to 8; rows per leaf, `min_samples_leaf`; then regularisation and random parts of rows and columns. The learning rate you fix at 0.05 and lower it at the very end. Small trees find simple effects, large ones combinations of many columns.",
+          "Search with **random combinations** instead of a grid: `RandomizedSearchCV` with 30 attempts, for rates and penalties from a logarithmic range. Optuna does it more cleverly and looks more closely where it was good. Expect one to three per cent improvement over sensible defaults, not miracles. If a search brings a lot, there was usually something wrong before. An hour spent on a new column, such as “parcels in the depot right now”, is nearly always worth more than an hour spent on settings."],
+      c: ["key","Trees by early stopping, then their size, then rows per leaf. Random search, and do not expect miracles."], on: ["boost"], o: {"mem":{"l":"Tuning","c":["30 random combinations, 5 folds","150 fits","a few per cent better than sensible defaults"],"hl":[2]}},
+      f: [["boost","mem","good","150 fits"]], note: "{\"max_leaf_nodes\": [15, 31, 63, 127], \"min_samples_leaf\": randint(5, 100)}", m: ["30 random combinations, 5 folds","150 fits","a few per cent better than sensible defaults"] },
+    { tag: "CONCEPT", n: "Which column counts?", h: "How do you look into 300 trees?", 
+      p: ["One tree can be read, three hundred cannot. `feature_importances_` sounds like the answer: how much has each column lowered the impurity? But it is calculated on the **training data** and prefers columns with many different values, since they offer many limits to try. We gave our forest the parcel number, a completely meaningless column. It gets 16 % of the importance, nearly as much as rain. Whoever shows this table to the management explains nonsense.",
+          "**Permutation importance** asks better: shuffle one column in the *test* data and see how much worse the model gets. For the parcel number: not at all. For distance, rain and hour: clearly. It works for any model, not just for trees. For a single case there are **SHAP values**: they divide the difference between this prediction and the average among the columns, for example rain +12 %, distance +20 %, weekday −3 %. For trees they can be computed quickly and exactly. That gives the sentence that support can tell a customer."],
+      c: ["key","Do not trust the built-in importance. Shuffle on test data for the whole model, SHAP for a single case."], on: ["why"], o: {"mem":{"l":"Which column counts?","c":["a meaningless parcel number","importance by impurity: 16 %","by shuffling test data: 0"],"hl":[2]}},
+      f: [["why","mem","good","importance by impurity: 16 %"]], note: "permutation_importance(model, X_test, y_test, scoring=\"average_precision\")", m: ["a meaningless parcel number","importance by impurity: 16 %","by shuffling test data: 0"] },
+    { tag: "PROBLEM", n: "Explained is not caused", h: "What do these numbers not say?", 
+      p: ["Two columns that say almost the same, distance in kilometres and duration in hours, share the importance. If you shuffle one, the model uses the other, and both look unimportant. So group related columns and shuffle them together. And shuffling creates impossible cases, a tour of 700 kilometres in ten minutes, about which the model has never learned anything. Look at the correlations first, and drop one of two twins: the model becomes smaller, and the explanation clearer.",
+          "The more important limit: all these numbers describe **the model, not the world**. “Express parcels are more often on time” may be true because they get another van, and not because of the label. If you now stick the label on all parcels, nothing changes. An explanation tells you what the model looks at. That is excellent for finding leakage: if `complaint` stands on top, you know at once. For the question “what happens if we change something?” you need an experiment with two groups."],
+      c: ["warn","Importance says what the model uses, not what would happen if you changed it."], bad: ["why"], o: {"mem":{"l":"Explained is not caused","c":["km and hours, nearly the same","shuffle one of them","the other steps in, both seem unimportant"],"hl":[2]}},
+      f: [["why","mem","bad","shuffle one of them"]], note: "km ↔ duration_h: correlation 0.98 → keep one", m: ["km and hours, nearly the same","shuffle one of them","the other steps in, both seem unimportant"] },
+    { tag: "CASE", n: "Which model for parcels?", h: "How did the comparison end?", 
+      p: ["All on the same 12,000 parcels, with average precision on 3,000 held-back ones; guessing would give 0.17. One full tree: 0.27. The straight line: 0.43. The forest with 50 trees and boosting, stopped by itself long before the thousandth tree: both about 0.49. So the two groups of trees win clearly against the line, because the lateness depends on combinations. Between forest and boosting there is no real difference here. On such a small table that is common, and the choice depends on other things.",
+          "What else counts? The forest with its deep trees takes many megabytes and several milliseconds per answer, boosting with small trees a fraction of that. The line needs microseconds and can be explained to a judge. A neural network rarely wins on a table of this size, but it does with pictures, text and sound. So the order for a table is: baseline, linear model, boosting with early stopping, and only then think further. For our parcels boosting it is, and its probabilities are checked for calibration as in the last lesson."],
+      c: ["key","For tables: baseline, line, boosting. Compare quality, size, speed and how well it can be explained."], on: ["boost"], o: {"mem":{"l":"Which model for parcels?","c":["guessing 0.17 · one tree 0.27 · line 0.43","forest 0.49","boosting 0.49: small and fast, so it wins"],"hl":[2]}},
+      f: [["boost","mem","good","forest 0.49"]], note: "baseline → LogisticRegression → HistGradientBoosting(early_stopping=True)", m: ["guessing 0.17 · one tree 0.27 · line 0.43","forest 0.49","boosting 0.49: small and fast, so it wins"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["A tree looks for the question that makes the purest groups, and repeats that. Alone it learns by heart. A forest averages many trees that are made different by random rows and columns; it is good without tuning, and more trees never harm. Boosting adds small trees, each of which learns the remaining errors; it needs a learning rate and early stopping, because more trees do harm. For explaining, shuffle columns on test data, and use SHAP for single cases.",
+          "In interviews the question comes almost certainly: “Random forest or gradient boosting?” Good answer: forests average independent trees and reduce the *variance*, that is, the dependence on chance. Boosting adds dependent trees and reduces the *bias*, that is, what a small model cannot express. The forest is hard to break, boosting is mostly somewhat better and needs care. For pictures and text neither is the right tool. For that we need another kind of model, and it is the subject of the next lesson."],
+      c: ["key","Forest: independent trees, averaged, less variance. Boosting: one after the other, less bias, early stopping."], on: ["forest"], o: {"mem":{"l":"The rules","c":["300 trees at the same time","against 300 one after the other","robust against somewhat better with care"],"hl":[2]}},
+      f: [["forest","mem","good","against 300 one after the other"]], note: "forest: mean(tree_i(x))   ·   boosting: base + rate · Σ tree_i(x)", m: ["300 trees at the same time","against 300 one after the other","robust against somewhat better with care"],
+      table: [["","forest","boosting"],["trees","large, independent","small, one after the other"],["more trees","never harm","overfit"],["tuning","hardly any","rate, size, early stopping"],["training","in parallel","step by step"]] },
+  ],
+  code: { title: 'PYTHON', name: "tree.py", src: `def gini(answers):
+    """0 = all the same, 0.5 = half and half."""
+    p = sum(answers) / len(answers)
+    return 2 * p * (1 - p)
+
+def best_split(rows, answers):
+    best = (gini(answers), None, None)                            # weighted impurity, column, limit
+    for column in range(len(rows[0])):
+        for limit in sorted({r[column] for r in rows})[:-1]:
+            left = [a for r, a in zip(rows, answers) if r[column] <= limit]
+            right = [a for r, a in zip(rows, answers) if r[column] > limit]
+            impurity = (len(left) * gini(left) + len(right) * gini(right)) / len(rows)
+            if impurity < best[0] - 1e-12: best = (impurity, column, limit)
+    return best
+
+def grow(rows, answers, depth=2, min_leaf=1):
+    impurity, column, limit = best_split(rows, answers)
+    if depth == 0 or column is None or len(rows) < 2 * min_leaf: return sum(answers) / len(answers)
+    parts = [[(r, a) for r, a in zip(rows, answers) if (r[column] <= limit) == side] for side in (True, False)]
+    return column, limit, *(grow([r for r, _ in p], [a for _, a in p], depth - 1, min_leaf) for p in parts)
+
+def predict(tree, row):
+    while isinstance(tree, tuple): tree = tree[2] if row[tree[0]] <= tree[1] else tree[3]
+    return tree
+
+def show(tree, names, indent="", label=""):
+    if not isinstance(tree, tuple): return print(f"{indent}{label}{tree:.0%} late")
+    column, limit, left, right = tree
+    print(f"{indent}{label}{names[column]} <= {limit}?")
+    show(left, names, indent + "    ", "yes: "); show(right, names, indent + "    ", "no:  ")
+
+#       km, rain
+rows = [(40, 0), (90, 1), (150, 0), (180, 1), (260, 1), (300, 0), (420, 1), (480, 0), (560, 0), (610, 1), (700, 0), (760, 1)]
+late = [0, 0, 0, 0, 1, 0, 1, 0, 1, 1, 1, 1]
+print(f"impurity before: {gini(late):.2f}, best first question: {best_split(rows, late)[1:]}")
+tree = grow(rows, late, depth=3)
+show(tree, ["km", "rain"])
+print("350 km, rain:", predict(tree, (350, 1)), "  350 km, dry:", predict(tree, (350, 0)))
+print("9000 km:", predict(tree, (9000, 0)), "(a tree never goes beyond what it has seen)")`, out: `impurity before: 0.50, best first question: (0, 180)
+km <= 180?
+    yes: 0% late
+    no:  km <= 480?
+        yes: rain <= 0?
+            yes: 0% late
+            no:  100% late
+        no:  100% late
+350 km, rain: 1.0   350 km, dry: 0.0
+9000 km: 1.0 (a tree never goes beyond what it has seen)
+` },
+  codes: [{ title: 'PYTHON', name: "boosting.py", src: `import random
+
+def stump(x, target):
+    """One question, two mean values: the best split for squared errors."""
+    order = sorted(zip(x, target)); n, total = len(order), sum(target)
+    best, left = None, 0.0
+    for i in range(1, n):
+        left += order[i - 1][1]
+        if order[i - 1][0] == order[i][0]: continue
+        gain = left ** 2 / i + (total - left) ** 2 / (n - i)      # the larger, the smaller the error
+        if best is None or gain > best[0]: best = (gain, (order[i - 1][0] + order[i][0]) / 2, left / i, (total - left) / (n - i))
+    _, limit, a, b = best
+    return lambda v: a if v <= limit else b
+
+def error(y, p): return sum((a - b) ** 2 for a, b in zip(y, p)) / len(y)
+
+rng = random.Random(4)
+def hours(km): return 4 + km / 60 + (6 if km > 500 else 0)        # above 500 km the driver has to sleep
+x = [rng.uniform(5, 800) for _ in range(300)]; y = [hours(k) + rng.gauss(0, 2) for k in x]
+xv = [rng.uniform(5, 800) for _ in range(300)]; yv = [hours(k) + rng.gauss(0, 2) for k in xv]
+
+rate = 0.3
+base = sum(y) / len(y)
+p, pv, history = [base] * 300, [base] * 300, []
+for round_ in range(1, 301):
+    tree = stump(x, [a - b for a, b in zip(y, p)])                # learns what is still wrong
+    p = [b + rate * tree(k) for b, k in zip(p, x)]
+    pv = [b + rate * tree(k) for b, k in zip(pv, xv)]
+    history.append((error(y, p), error(yv, pv)))
+print("mean only: ", f"{error(yv, [base] * 300):.0f}")
+for n in (1, 5, 30, 300): print(f"after {n:3} trees: training {history[n - 1][0]:4.1f}   validation {history[n - 1][1]:4.1f}")
+best = min(range(300), key=lambda i: history[i][1]) + 1
+print("best round before the end:", best < 250, "  more trees would only help the training error")`, out: `mean only:  49
+after   1 trees: training 29.4   validation 27.9
+after   5 trees: training  7.8   validation  7.4
+after  30 trees: training  4.1   validation  4.3
+after 300 trees: training  3.7   validation  4.4
+best round before the end: True   more trees would only help the training error
+` }, { title: 'PYTHON', name: "forests.py", lib: "scikit-learn 1.6", src: `import os
+os.environ["OMP_NUM_THREADS"] = "2"                              # before the import: more threads than cores make it slow
+import numpy as np
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
+from sklearn.inspection import permutation_importance
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import average_precision_score
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.tree import DecisionTreeClassifier
+
+rng = np.random.default_rng(0)
+n = 12_000
+km, rain, hour, kg = rng.uniform(5, 800, n), rng.random(n) < 0.3, rng.integers(0, 24, n), rng.exponential(5, n)
+number = rng.permutation(n)                                       # the parcel number: means nothing
+risk = 0.03 + 0.35 * ((km > 500) & (hour > 14)) + 0.35 * (rain & (km > 200)) + 0.2 * ((hour < 5) & (kg > 6))
+late = rng.random(n) < risk
+names = ["km", "rain", "hour", "kg", "number"]
+X = np.column_stack([km, rain, hour, kg, number])
+X_train, X_test, y_train, y_test = train_test_split(X, late, stratify=late, random_state=0)
+
+models = {"linear": make_pipeline(StandardScaler(), LogisticRegression()),
+          "one full tree": DecisionTreeClassifier(random_state=0),
+          "forest": RandomForestClassifier(50, min_samples_leaf=5, n_jobs=2, random_state=0),
+          "boosting": HistGradientBoostingClassifier(learning_rate=0.05, max_iter=1000, early_stopping=True, random_state=0)}
+score = {}
+for name, model in models.items():
+    model.fit(X_train, y_train)
+    score[name] = average_precision_score(y_test, model.predict_proba(X_test)[:, 1])
+print("full tree, training:", models["one full tree"].score(X_train, y_train))
+print("forest and boosting beat the line and the single tree:", bool(min(score["forest"], score["boosting"]) > max(score["linear"], score["one full tree"]) + 0.03))
+print("boosting stopped by itself, far before 1000 trees:", models["boosting"].n_iter_ < 500)
+
+forest = models["forest"]
+inside = dict(zip(names, forest.feature_importances_))
+shuffled = permutation_importance(forest, X_test, y_test, scoring="average_precision", n_repeats=2, random_state=0)
+outside = dict(zip(names, shuffled.importances_mean))
+print("the meaningless number, by impurity: above 5 %?", bool(inside["number"] > 0.05))
+print("the same, by shuffling test data:    above 1 %?", bool(outside["number"] > 0.01))
+print("most important by shuffling:", sorted(outside, key=outside.get, reverse=True)[:3])`, out: `full tree, training: 1.0
+forest and boosting beat the line and the single tree: True
+boosting stopped by itself, far before 1000 trees: True
+the meaningless number, by impurity: above 5 %? True
+the same, by shuffling test data:    above 1 %? False
+most important by shuffling: ['km', 'rain', 'hour']
+` }],
+  quiz: [["Why do the trees of a random forest get random rows and columns?",["To save memory","So that they make different mistakes, which cancel out in the average","So that they become deeper"],1,"300 equal trees would be no better than one."],["Boosting: the training error still falls, the validation error has risen for 20 rounds. What do you do?",["Train on, it will come back","Raise the learning rate","Stop and take the best round"],2,"Early stopping: from here on the trees learn noise."],["The customer number has a high `feature_importances_`. What do you do?",["Check with permutation importance on test data","Keep it, it is important","Scale it"],0,"The built-in number prefers columns with many different values and is calculated on training data."]],
+  cheat: ["Tree: question with the lowest weighted impurity, `gini = 2p(1 − p)`, then again in each group.","No scaling needed; no values beyond the known range; `monotonic_cst` for known directions.","A tree without limits: 100 % on training. `max_depth`, `min_samples_leaf`.","Forest: random rows + random columns, average. More trees never harm. `oob_score=True`.","Boosting: `prediction += rate * tree(residuals)`. Early stopping, `learning_rate=0.05`.","Start: `HistGradientBoostingClassifier(early_stopping=True)`; then XGBoost, LightGBM, CatBoost.","Tune: number of trees, their size, rows per leaf. Random search instead of a grid.","Explain: `permutation_importance` on test data, SHAP for one case. It is not a cause."],
+}),
+/* == end trees-boosting == */
 };

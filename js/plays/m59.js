@@ -269,8 +269,96 @@ const evEnd = play(r => {
   choose(r, [['what does a false alarm cost?', 'one message: 1 €', 'Cheap. So a few more of them do no harm.'], ['what does a missed case cost?', 'one call: 10 €', 'Dear. So we want to find many: recall.'], ['is the class rare?', 'yes: average precision', 'Then the ROC curve flatters.'], ['do you calculate with the percentages?', 'yes: check calibration', 'Otherwise the limit is wrong.'], ['is the difference larger than the spread?', 'only then believe it', 'Compare on the same folds.']], 'Recall or precision? Answer with prices, not with definitions.', 'Five questions, and the number has a meaning.', { w: 350, aw: 250 });
 });
 
+/* ---------- trees-boosting ---------- */
+const tbPlane = (r, x0, y0, w, h, pts) => { r.put('pl', { k: 'bar', over: 1, x: x0 + w / 2, y: y0 + h / 2, w, h, c: GREY, v: '' }); pts.forEach(([a, b, late], i) => dot(r, 'pt' + i, '', x0 + a * w, y0 + h - b * h, 8, late ? 'bad' : 'good')); };
+const TBP = [[.1, .2], [.2, .8], [.3, .4], [.15, .5], [.4, .9], [.5, .15], [.45, .5], [.7, .2], [.85, .35], [.78, .1], [.72, .7, 1], [.8, .9, 1], [.9, .75, 1], [.95, .6, 1], [.68, .85, 1]];
+const tbSetup = play(r => {
+  tbPlane(r, 90, 50, 400, 320, TBP); r.tag('ax', 'km →', 290, 395, 'dim'); r.tag('ay', 'hour ↑', 45, 60, 'dim'); r.beat('Each dot is a parcel. Red means late: far AND late in the day.');
+  dot(r, 'l1', '', 90 + 180, 50, 3); dot(r, 'l2', '', 490, 330, 3); r.edge('l1', 'l2', 'bad'); r.beat('A straight line cannot cut out the corner.', null, BAD);
+  r.del('l1', 'l2'); cell(r, 'q1', 'km > 500?', 740, 90, 150, 'hot'); dot(r, 'v1', '', 340, 50, 3); dot(r, 'v2', '', 340, 370, 3); r.edge('v1', 'v2', 'ok'); r.beat('A tree asks: more than 500 km?');
+  cell(r, 'q2', 'hour > 14?', 740, 190, 150, 'hot'); r.edge('q1', 'q2', 'line>', 'yes'); dot(r, 'w1', '', 340, 210, 3); dot(r, 'w2', '', 490, 210, 3); r.edge('w1', 'w2', 'ok'); r.beat('And then, only for those: after 14 o’clock?');
+  cell(r, 'z', 'late', 740, 290, 100, 'bad'); r.edge('q2', 'z', 'line>', 'yes'); r.beat('Two questions, and the corner is found.');
+});
+const tbQuestion = play(r => {
+  const v = [40, 90, 150, 180, 260, 300, 420, 480, 560, 610, 700, 760], late = [0, 0, 0, 0, 1, 0, 1, 0, 1, 1, 1, 1]; const A = r.arr('k', v, 130, 90, { w: 58, idx: false }); A.mark(late.flatMap((l, i) => l ? [i] : []), 'bad'); r.tag('t', 'sorted by km, red = late', 490, 40, 'dim'); r.beat('Twelve parcels, half of them late. Impurity 0.50.');
+  cell(r, 'g', 'Gini 0.50', 490, 200, 170, ''); const cut = (i, t, g, s, c) => { r.put('x', { k: 'ptr', l: t, x: A.X(i) + 33, y: 145, s: 'hot' }); r.set('g', { v: 'Gini ' + g, s }); r.beat(c); r.del('x'); };
+  cut(1, '90', '0.40', '', 'Cut at 90 km: left pure, right still mixed.'); cut(3, '180', '0.25', 'good', 'Cut at 180: four pure ones on the left. Much better.'); cut(6, '420', '0.37', '', 'Cut at 420: both sides mixed again.');
+  r.put('x', { k: 'ptr', l: '180', x: A.X(3) + 33, y: 145, s: 'good' }); r.set('g', { v: 'km <= 180?', s: 'good' }); r.beat('All columns, all limits are tried. The purest wins.');
+  cell(r, 'l', '0 % late', 250, 300, 130, 'good'); cell(r, 'n', '6 of 8 late: ask again', 680, 300, 210, 'hot'); r.edge('g', 'l', 'line>', 'yes'); r.edge('g', 'n', 'line>', 'no'); r.beat('Then the same again inside each group.');
+});
+const tbProps = play(r => {
+  const x0 = 110, y0 = 330; const st = [[0, 60, .1], [1, 60, .15], [2, 100, .4], [3, 180, .75], [4, 200, .8]]; st.forEach(([i, h], k) => r.put('b' + k, { k: 'bar', x: x0 + 40 + i * 82, y: y0 - h / 2, w: 80, h, v: '', s: 'good' })); r.tag('ax', 'km →', 310, 355, 'dim'); r.tag('ay', 'risk', 60, 120, 'dim'); r.beat('A tree predicts steps: one value per leaf.');
+  r.put('b5', { k: 'bar', x: x0 + 40 + 5 * 82 + 20, y: y0 - 100, w: 120, h: 200, v: '', s: 'hot' }); r.tag('far', '760 … 9,000 km', 590, 355, 'hot'); r.beat('Beyond the known range the last step simply goes on.');
+  [['5,000 kg?', 'just “more than 30”'], ['metres or km?', 'only the order counts'], ['far AND rain?', 'found by itself']].forEach(([a, b], i) => { cell(r, 'c' + i, a + ' ' + b, 830, 90 + i * 65, 300, 'good'); r.beat(['Outliers do not disturb it.', 'Scaling is not needed.', 'And combinations come for free.'][i]); });
+});
+const tbHeart = play(r => {
+  tbPlane(r, 90, 50, 400, 320, [...TBP, [.25, .62, 1], [.86, .8, 0], [.55, .35, 1]]); r.beat('Real data contain accidents: a red one on the left, a green one in the corner.');
+  [[170, 172], [414, 114], [290, 258]].forEach(([x, y], i) => r.put('bx' + i, { k: 'bar', over: 1, x: x + 20, y, w: 44, h: 40, c: AMB, v: '' })); r.beat('A full tree fences in each of them with extra questions.', null, BAD);
+  const B = bars(r, 'b', [['training', 170, '1.0', 'good'], ['new: tree', 46, '0.27', 'bad'], ['new: line', 73, '0.43', '']], 330, { x: 610, step: 130, w: 90 }); B.put(0); r.beat('On the training data: 100 %.');
+  B.put(1); B.put(2); r.beat('On new parcels it is worse than a straight line.', null, BAD);
+  r.tag('t', 'max_depth, min_samples_leaf', 740, 400, 'hot'); r.beat('Limits help. But a single tree stays unstable.');
+});
+const tbForest = play(r => {
+  cell(r, 'd', '9,000 parcels', 130, 200, 140, 'acc2'); r.beat('One table, and we want many different trees.');
+  [0, 1, 2, 3].forEach(i => { cell(r, 's' + i, ['rows 1, 1, 4 …', 'rows 2, 5, 5 …', 'rows 3, 4, 7 …', 'rows 1, 6, 9 …'][i], 350, 80 + i * 80, 150, ''); r.edge('d', 's' + i, 'line>'); }); r.beat('Each tree gets a sample of its own, drawn with replacement.');
+  ['km, rain', 'hour, kg', 'rain, hour', 'km, kg'].forEach((c, i) => { cell(r, 't' + i, 'tree: ' + c, 560, 80 + i * 80, 160, 'good'); r.edge('s' + i, 't' + i, 'line>'); }); r.beat('And at each question it may only look at some columns.');
+  ['0.9', '0.4', '0.8', '0.7'].forEach((v, i) => cell(r, 'v' + i, v, 730, 80 + i * 80, 70, '')); r.beat('A new parcel: each tree gives an answer of its own.');
+  cell(r, 'm', 'mean 0.70', 890, 200, 130, 'good'); [0, 1, 2, 3].forEach(i => r.go('v' + i, 'm', '')); r.beat('The average removes the accidents.');
+  r.tag('t', 'one tree 0.27 → forest 0.49', 500, 420, 'hot'); r.beat('More trees never harm. They only cost time.');
+});
+const tbBoost = play(r => {
+  const x = [150, 270, 390, 510], truth = [7, 9, 17, 19], Y = h => 380 - h * 14; truth.forEach((t, i) => dot(r, 'y' + i, t, x[i] - 40, Y(t), 16, 'acc2')); r.beat('Four parcels and their true hours.');
+  let p = [13, 13, 13, 13]; p.forEach((v, i) => r.put('p' + i, { k: 'bar', x: x[i] + 25, y: Y(v), w: 60, h: 6, v: '', s: 'hot' })); r.tag('l', '13 h for everybody', 330, 420, 'hot'); r.beat('The first answer: the average for everybody, 13 hours.');
+  cell(r, 'r', 'errors: −6 −4 +4 +6', 780, 90, 220, 'bad'); r.beat('What is left are the errors.', null, BAD);
+  const steps = [[.5, 'tree 1 learns the errors: −5, −5, +5, +5', [-5, -5, 5, 5]], [.5, 'tree 2 learns what remains', [-2.5, -2.5, 2.5, 2.5]]];
+  steps.forEach(([f, t, d], k) => { cell(r, 't' + k, t, 780, 170 + k * 70, 340, 'good'); p = p.map((v, i) => v + f * d[i]); p.forEach((v, i) => r.set('p' + i, { y: Y(v) })); r.beat(k ? 'The next small tree gets the remaining errors.' : 'A small tree with one question learns them. Half of it is added.'); });
+  [6.8, 9.1, 16.9, 19.1].forEach((v, i) => r.set('p' + i, { y: Y(v), s: 'good' })); r.set('l', { t: 'base + rate · (tree 1 + tree 2 + …)', s: 'good' }); r.beat('After many small steps the sum fits.');
+});
+const tbStop = play(r => {
+  const X = i => 120 + i * 95, tr = [250, 160, 95, 70, 58, 50, 44, 40], va = [290, 158, 100, 80, 82, 92, 104, 118], Y = v => 370 - v; r.tag('ay', 'error', 60, 110, 'dim'); r.tag('ax', 'number of trees →', 450, 420, 'dim');
+  tr.forEach((v, i) => { dot(r, 'a' + i, '', X(i), Y(v), 6, 'good'); if (i) r.edge('a' + (i - 1), 'a' + i, 'ok'); }); r.tag('la', 'training', 870, Y(40), 'good'); r.beat('The training error falls and falls.');
+  va.forEach((v, i) => { dot(r, 'b' + i, '', X(i), Y(v) - 14, 6, 'bad'); if (i) r.edge('b' + (i - 1), 'b' + i, 'bad'); }); r.tag('lb', 'validation', 870, Y(118) - 14, 'bad'); r.beat('The validation error turns round.', null, BAD);
+  r.put('x', { k: 'ptr', l: 'best round', x: X(3), y: 330, s: 'hot' }); r.beat('Here the model is best. After that it learns noise.');
+  cell(r, 'e', 'no progress for 10 rounds: stop', 640, 90, 300, 'hot'); r.beat('Early stopping finds this place by itself.');
+  r.tag('t', 'half the learning rate → about twice as many trees', 640, 150, 'dim'); r.beat('A small rate and many trees belong together.');
+});
+const tbLibs = play(r => {
+  const A = r.arr('v', ['12.1', '12.3', '12.4', '…', '799.8'], 150, 70, { w: 90, idx: false }); r.tag('t0', '1,000,000 different values', 700, 70, 'dim'); r.beat('A million values would mean a million limits to try.');
+  ['bin 1', 'bin 2', '…', 'bin 255'].forEach((n, i) => cell(r, 'b' + i, n, 180 + i * 130, 170, 110, 'good')); A.mark([0, 1, 2, 3, 4], 'dim'); r.go('v2', 'b0', ''); r.go('v4', 'b3', ''); r.beat('All libraries sort them into at most 255 bins. That is the “Hist”.');
+  [['HistGradientBoosting', 'already in scikit-learn'], ['XGBoost', 'many losses, GPU'], ['LightGBM', 'very large data'], ['CatBoost', 'many categories']].forEach(([a, b], i) => { cell(r, 'l' + i, a, 270, 250 + i * 55, 220, i ? '' : 'good'); cell(r, 'm' + i, b, 660, 250 + i * 55, 230, i ? '' : 'good'); r.beat(['Begin here: no further package.', 'The classic.', 'Grows the leaf that gains most.', 'Good with its defaults.'][i]); });
+});
+const tbTune = play(r => {
+  stairs(r, ['number of trees: early stopping', 'size of the trees: 15 to 127 leaves', 'rows per leaf: 5 to 100', 'random rows and columns', 'at the end: a smaller learning rate'], ['First the number of trees. The validation part finds it.', 'Then how many columns one tree may combine.', 'Then how small a group may be.', 'These bring little, but they stabilise.', 'And if there is time: half the rate, twice the trees.'], ['hot', 'good', 'good', '', ''], { w: 330, y: 50, dy: 62 });
+  cell(r, 'z', '30 random attempts: a few per cent', 270, 400, 310, 'good'); cell(r, 'y', 'one good new column: more', 700, 400, 260, 'hot'); r.beat('Do not expect miracles. A new column usually brings more.');
+});
+const tbWhy = play(r => {
+  const B = bars(r, 'b', [['km', 165, '0.33', ''], ['rain', 88, '0.18', ''], ['kg', 84, '0.17', ''], ['hour', 83, '0.17', ''], ['number', 78, '0.16', 'bad']], 250, { x: 150, step: 105, w: 70 }); [0, 1, 2, 3, 4].forEach(i => B.put(i)); r.tag('t0', 'feature_importances_', 360, 30, 'dim'); r.beat('The forest’s own table. The parcel number has 16 %?', null, BAD);
+  cell(r, 'c', 'km: 620, 40, 710', 800, 70, 200, ''); cell(r, 'c2', 'km: 40, 710, 620', 800, 150, 200, 'hot'); r.go('c', 'c2', 'shuffle'); r.beat('Better: shuffle one column of the test data …');
+  cell(r, 'd', 'precision 0.49 → 0.29', 800, 230, 220, 'good'); r.go('c2', 'd', ''); r.beat('… and see how much worse the model gets. Distance matters.');
+  B.set(0, 197, '0.20', 'good'); B.set(1, 171, '0.17', 'good'); B.set(3, 146, '0.15', 'good'); B.set(2, 9, '0.01', ''); B.set(4, 3, '0', 'dim'); r.set('t0', { t: 'permutation importance' }); r.beat('The number falls to nothing. Distance, rain and hour remain.');
+  ['average 17 %', 'rain +12', 'km +20', 'Tuesday −3', '= 46 %'].forEach((v, i) => cell(r, 's' + i, v, 160 + i * 170, 370, 145, i === 4 ? 'hot' : i === 3 ? '' : 'good')); r.beat('For one parcel, SHAP divides the prediction among the columns.');
+});
+const tbCause = play(r => {
+  cell(r, 'a', 'km', 200, 70, 100, 'good'); cell(r, 'b', 'duration', 200, 150, 120, 'good'); cell(r, 'm', 'model', 460, 110, 110, 'acc2'); r.edge('a', 'm', 'line>'); r.edge('b', 'm', 'line>'); r.edge('a', 'b', 'dash', '0.98'); r.beat('Two columns say nearly the same.');
+  r.set('a', { v: 'shuffled', s: 'dim' }); r.go('b', 'm', 'steps in'); r.beat('Shuffle one, and the other steps in. Both look unimportant.', null, BAD);
+  cell(r, 'x', 'express label', 200, 270, 140, ''); cell(r, 'y', 'on time', 740, 270, 110, 'good'); r.edge('x', 'y', 'dash', 'seen together'); r.beat('Express parcels are on time more often. Is it the label?');
+  cell(r, 'v', 'another van', 470, 370, 140, 'hot'); r.edge('v', 'x', 'line>'); r.edge('v', 'y', 'ok>'); r.beat('No, the van. A label on every parcel would change nothing.');
+  r.tag('t', 'it explains the model, not the world', 740, 130, 'hot'); r.beat('For “what happens if” you need an experiment.');
+});
+const tbCase = play(r => {
+  const B = bars(r, 'b', [['guessing', 51, '0.17', 'dim'], ['one tree', 81, '0.27', 'bad'], ['line', 129, '0.43', ''], ['forest', 147, '0.49', 'good'], ['boosting', 147, '0.49', 'good']], 260, { x: 180, step: 160, w: 100 });
+  ['Average precision on 3,000 new parcels. Guessing gives 0.17.', 'A full tree has learned by heart.', 'The straight line is not bad at all.', 'The forest finds the combinations.', 'So does boosting. Between the two there is no real difference.'].forEach((c, i) => { B.put(i); r.beat(c); });
+  [['line', 'microseconds', ''], ['forest', 'many MB', 'bad'], ['boosting', 'small, fast', 'good']].forEach(([a, b, s], i) => cell(r, 'd' + i, a + ': ' + b, 210 + i * 290, 360, 240, s)); r.beat('Then size and speed decide: boosting.');
+});
+const tbEnd = play(r => {
+  r.tag('h1', 'forest', 250, 40, 'good'); r.tag('h2', 'boosting', 740, 40, 'hot'); [0, 1, 2].forEach(i => cell(r, 'f' + i, 'big tree', 110 + i * 140, 100, 120, 'good')); cell(r, 'fm', 'average', 250, 190, 120, 'good'); [0, 1, 2].forEach(i => r.edge('f' + i, 'fm', 'line>')); r.beat('Forest: many large trees at the same time, then the average.');
+  [0, 1, 2].forEach(i => { cell(r, 'g' + i, 'small', 600 + i * 140, 100, 100, 'hot'); if (i) r.edge('g' + (i - 1), 'g' + i, 'line>', 'error'); }); cell(r, 'gm', 'sum', 740, 190, 120, 'hot'); [0, 1, 2].forEach(i => r.edge('g' + i, 'gm', 'line>')); r.beat('Boosting: small trees one after the other, then the sum.');
+  [['more trees never harm', 'more trees overfit'], ['hardly any tuning', 'rate, size, early stopping'], ['less variance', 'less bias']].forEach(([a, b], i) => { cell(r, 'a' + i, a, 250, 280 + i * 60, 260, 'good'); cell(r, 'b' + i, b, 740, 280 + i * 60, 260, 'hot'); r.beat(['The number of trees behaves differently.', 'The forest is hard to break, boosting wants care.', 'And that is the sentence for the interview.'][i]); });
+});
+
 export default {
   'ml-workflow': { "Late again": mwSetup, "The question": mwQuestion, "The table": mwTable, "By heart": mwHeart, "Three parts": mwParts, "The random split": mwSplit, "Leakage": mwLeak, "The baseline": mwBase, "The metric": mwMetric, "The loop": mwLoop, "Is ML right here?": mwRight, "The first week": mwCase, "The rules": mwEnd },
   'sklearn-pipelines': { "Two programs": spSetup, "Three verbs": spVerbs, "fit_transform": spFit, "The pipeline": spPipe, "Different columns": spColumns, "Missing values": spMissing, "An unknown city": spUnknown, "Which model wants what?": spScale, "Searching settings": spSearch, "A step of your own": spOwn, "clone": spClone, "In the service": spService, "The rules": spEnd },
   'model-evaluation': { "97 %": evSetup, "Four counts": evCounts, "Two questions": evTwo, "The limit": evLimit, "All limits at once": evRoc, "When it is rare": evRare, "Honest percentages": evCalib, "class_weight": evWeight, "Cross-validation": evFolds, "Is B better than A?": evBetter, "Numbers instead of classes": evReg, "The report": evReport, "The rules": evEnd },
+  'trees-boosting': { "Together": tbSetup, "One question": tbQuestion, "No limit": tbProps, "By heart again": tbHeart, "The forest": tbForest, "Learning from errors": tbBoost, "Too many trees": tbStop, "The libraries": tbLibs, "Tuning": tbTune, "Which column counts?": tbWhy, "Explained is not caused": tbCause, "Which model for parcels?": tbCase, "The rules": tbEnd },
 };
