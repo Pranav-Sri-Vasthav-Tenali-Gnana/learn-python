@@ -970,4 +970,214 @@ w.stop("plan"); w.start("plan"); c.now += 31; assert w.overdue() == ["plan"], "s
         return sorted(late, key=lambda n: (self.seen[n], n))`],
 ],
 /* == end production-debugging == */
+/* == startup-time == */
+'startup-time': [
+  ["m", "What does Python do at the first `import report`?", ["It executes the whole file report.py and all imports in it","It only notes the name","It loads only the functions that are used","It copies the text into your file"], 0, "Afterwards the module is in sys.modules."],
+  ["m", "What does a second `import json` in the same process cost?", ["As much as the first","Hardly anything: a look into sys.modules","Half as much","It reads the .pyc file again"], 1, "The module is executed only once."],
+  ["m", "Which column of `-X importtime` do you look at first?", ["The name","The number of lines","The cumulative time","The own time"], 2, "It contains everything that the module brings along."],
+  ["m", "Why does a module stand below those that it imports in the output of importtime?", ["The output is sorted by size","It is sorted by the alphabet","This is a known bug","It is finished only after them"], 3, "So read from the bottom upwards."],
+  ["m", "Why should `__init__.py` be nearly empty?", ["It is executed at the import of any part of the package","Python limits its length","It is not compiled","It is executed twice"], 0, "What it imports is paid for by everybody."],
+  ["m", "What is wrong with `db = connect()` at module level of a tool?", ["Global names are forbidden","Every import opens a connection, even for --help and in tests","The connection is read-only","It is executed at each function call"], 1, "Put it into a function with `@functools.cache`."],
+  ["m", "When is an import inside a function a good idea?", ["Always","Never","For heavy modules that are rarely needed","Only for modules of the standard library"], 2, "And write a comment, or someone moves it up again."],
+  ["m", "What does `if TYPE_CHECKING: import pandas as pd` do in the running program?", ["It loads pandas twice","It checks all types","It loads pandas in the background","Nothing: the condition is False, only the type checker looks at it"], 3, "So types cost no start time."],
+  ["m", "When does `lazy import x` of Python 3.15 load the module?", ["When the name x is used for the first time","At the end of the program","In a background thread","When memory is free"], 0, "Until then the name is only a promise."],
+  ["m", "Where is `lazy import` not allowed?", ["At the top of a file","Inside a function","In a package","In a script"], 1, "There an ordinary import is already late. In try blocks and with * it is not allowed either."],
+  ["m", "A package that is imported lazily is not installed. When do you notice?", ["At the start","When compiling","At the first use","Never"], 2, "For servers that is a reason to load everything at the start."],
+  ["m", "What is `__pycache__` good for?", ["It stores results of functions","It holds downloaded packages","It speeds up the running of loops","It stores the bytecode, so that the next start need not compile"], 3, "The date and the size of the source are checked."],
+  ["m", "What does `PYTHONDONTWRITEBYTECODE=1` in an image often cause?", ["Every new container compiles all modules again","The program does not start","The image becomes larger","Python runs without a cache for functions"], 0, "Compile while building, for example with compileall."],
+  ["m", "Where do you create the database client of a serverless function?", ["In the handler, at each call","At module level, outside the handler","In an environment variable","In a thread per call"], 1, "Warm calls reuse it."],
+  ["m", "What is a cold start?", ["A start at night","A start without the internet","The first call in a new environment: package, Python and imports come on top","A start without a cache in the browser"], 2, "Afterwards the environment stays warm for a while."],
+  ["m", "What does a readiness probe do?", ["It tells the cluster when the service may get requests","It measures the import time","It restarts the service every hour","It loads the modules"], 0, "So there are no errors during a deployment."],
+  ["m", "How do you guard the start time in the CI without false alarms?", ["With a limit of 100 ms","With time.sleep","By looking at it once a year","With a test that checks in a new process which modules are loaded"], 3, "Names do not vary, times do."],
+  ["m", "Why does this test need a process of its own?", ["Because of the GIL","In the test process another test may have loaded the module already","Because sys.modules is protected","Because subprocess is faster"], 1, "sys.modules belongs to the whole process."],
+  ["m", "What fits a web server that runs for days?", ["Everything lazy","No imports at all","Load everything at the start, then report ready","A restart after each request"], 2, "Otherwise the first user pays for the loading."],
+  ["m", "What does `python -X lazy_imports=all` show you in Python 3.15?", ["How much start time could be gained if all imports were lazy","Which modules are missing","Which modules are outdated","The versions of all packages"], 0, "A trial, not a permanent state: side effects of imports then come later as well."],
+  ["o", `import sys
+sys.modules.pop("colorsys", None)
+def f():
+    import colorsys
+    return "colorsys" in sys.modules
+a = "colorsys" in sys.modules
+print(a, f(), "colorsys" in sys.modules)`, ["True True True","False True True","False True False","False False False"], 1, "The def alone imports nothing. After the call the module stays loaded."],
+  ["o", `import sys, types
+m = types.ModuleType("tools"); m.x = 1
+sys.modules["tools"] = m
+import tools
+tools.x += 1
+import tools as again
+print(again.x, again is tools)`, ["2 True","1 True","1 False","2 False"], 0, "The second import finds the same object in sys.modules."],
+  ["o", `import functools
+@functools.cache
+def stops():
+    print("reads", end=" ")
+    return 3
+print("start", end=" ")
+print(stops() + stops())`, ["reads start 6","start reads reads 6","start 6","start reads 6"], 3, "Not at the definition, but at the first call, and only once."],
+  ["o", `import types
+m = types.ModuleType("trams")
+def load(name):
+    if name == "report": return "loaded"
+    raise AttributeError(name)
+m.__getattr__ = load
+m.minutes = 5
+print(m.minutes, m.report, hasattr(m, "nothing"))`, ["5 loaded True","5 loaded False","loaded loaded False","AttributeError"], 1, "`__getattr__` of a module is asked only for names that are missing."],
+  ["o", `from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    import a_module_that_does_not_exist
+def f(x: "a_module_that_does_not_exist.Table") -> int: return 1
+print(TYPE_CHECKING, f(0))`, ["True 1","ModuleNotFoundError","False 1","False None"], 2, "At run time the branch is never entered."],
+  ["o", `line = "import time:      3500 |      34500 |   json"
+own, total, name = line.removeprefix("import time:").split("|")
+print(int(own), int(total) // 1000, name.strip())`, ["3500 34 json","3500 34500 json","34 3500 json","ValueError"], 0, "int ignores spaces at the edges. The times are in microseconds."],
+  ["o", `import importlib.util
+path = importlib.util.cache_from_source("plan.py").replace("\\\\", "/")
+print(path.startswith("__pycache__/plan."), path.endswith(".pyc"))`, ["False True","True False","False False","True True"], 3, "In between stands the version, for example cpython-314, so several versions can live side by side."],
+  ["o", `parts = {"compile": 2.1, "imports": 1.6, "data": 3.8, "rest": 0.5}
+after = {**parts, "compile": 0, "imports": 0.8, "data": 0.3}
+print(round(sum(parts.values()), 1), round(sum(after.values()), 1), max(after, key=after.get))`, ["8.0 1.6 data","8.0 1.6 imports","8.0 5.5 data","3.8 0.8 imports"], 1, "After the repairs another part is the largest."],
+  ["o", `made = []
+def client(): made.append("client"); return "c"
+shared = client()
+def handler(event): return shared + str(event)
+print([handler(i) for i in range(3)], len(made))`, ["['c0', 'c1', 'c2'] 3","['c', 'c', 'c'] 1","['c0', 'c1', 'c2'] 1","[] 1"], 2, "Created once at module level, used by every call."],
+  ["o", `brings = {"cli": ["tools"], "tools": ["report"], "report": ["pandas"], "pandas": ["numpy"], "numpy": []}
+def all_of(m, seen=None):
+    seen = set() if seen is None else seen
+    if m not in seen:
+        seen.add(m)
+        for x in brings[m]: all_of(x, seen)
+    return seen
+print(len(all_of("cli")), "numpy" in all_of("tools"))`, ["5 True","2 False","5 False","4 True"], 0, "Imports are a chain: whoever imports tools pays for numpy."],
+  ["o", `import sys
+sys.modules.pop("colorsys", None)
+lazy import colorsys
+a = "colorsys" in sys.modules
+colorsys.hsv_to_rgb
+print(a, "colorsys" in sys.modules)`, ["True True","False False","False True","True False"], 2, "The first use of the name carries out the import.", {"py":"3.15"}],
+  ["o", `lazy import surely_not_installed as x
+print("starts", end=" ")
+try: x.y
+except ImportError: print("error at use")`, ["error at use","starts error at use","starts","starts None"], 1, "The line itself does not fail. The price of loading late.", {"py":"3.15"}],
+  ["t", "A command-line tool needs a second for --help. How do you go about it?", "I compare it with `python -c pass` to see what belongs to Python itself. Then I run `python -X importtime` twice and look in the cumulative column for the largest modules, from the bottom upwards. Often a heavy package is imported at the top that only one subcommand needs, or an `__init__.py` pulls in everything. I move this import into the function, or use lazy import from 3.15 on, and remove work at module level. Finally I write a test that checks in a new process that the heavy module is not loaded."],
+  ["t", "What happens at an import, step by step?", "Python looks in sys.modules. If the module is there, that is all. Otherwise it searches the entries of sys.path for a matching file or package, and for a submodule it imports the parent package first. It loads the bytecode from __pycache__ if it fits the source, or compiles it. It creates the module object, enters it in sys.modules, and executes the code from top to bottom, including its imports. In the end it binds the name in the importing file. So an import runs code and can have side effects."],
+  ["t", "What are the advantages and disadvantages of late imports?", "The start becomes faster and needs less memory, and everyone pays only for what they use. Circular imports can also be resolved in this way. On the other hand a missing package or an error in the module is noticed only at the first use, the first call is slower, and with imports in functions one does not see at the top what a file needs. For tools and serverless functions the advantages prevail, for servers that run long I load everything at the start and check it then."],
+  ["t", "How does `lazy import` of Python 3.15 work, and what are its rules?", "The statement binds the name to a placeholder and loads nothing. At the first use Python carries out the import and replaces the placeholder with the real module, so later accesses cost nothing extra. It is allowed only at module level, not in functions, classes or try blocks and not with a star. Errors appear at the first use and point at the place of the import. By an option all imports can be made lazy as a trial. Modules with side effects such as registration should be loaded normally."],
+  ["t", "How do you shorten the cold start of a serverless function?", "I make the package small and leave out dependencies that are not needed, since both downloading and importing cost time. I measure the imports with importtime and load heavy ones only in the paths that use them. Clients and configuration I create once outside the handler, so that warm calls reuse them. More memory often brings more processor. The bytecode should be in the package. If this is not enough, there are paid ways such as environments kept warm or a start from a snapshot, for which connections and random numbers must be renewed."],
+  ["t", "Why should no work be done at module level?", "It is done at every import: in the tool for --help, in tests, in the editor and in each worker. It makes the start slow and couples it to things from outside: if the database is down, the module cannot even be imported. Errors appear at a place where nobody expects them, and tests cannot replace the thing before it is created. So I only define functions, classes and small constants there and put work into a function, if necessary with cache. An exception are clients in serverless functions, which should live as long as the environment."],
+  ["t", "How do bytecode files influence the start of containers?", "Python stores compiled modules as .pyc in __pycache__. If they are missing in the image, for example because of PYTHONDONTWRITEBYTECODE or because the installer does not create them, then each new container compiles all modules at its start, since what it writes is lost with it. With large dependencies that takes seconds and processor time, just when it is scarce while scaling. So I compile while building, with compileall or UV_COMPILE_BYTECODE. The image becomes a little larger, every start becomes faster."],
+  ["t", "How do you prevent errors for users while a new version is deployed?", "The new instance gets requests only when its readiness check says yes, and this only happens after the modules, data and connections are there. The old one stops accepting new requests on SIGTERM, finishes the running ones and then ends. The instances are replaced one after the other, with enough of them left over. A startup probe gives slow starts more time before the liveness check restarts them. In addition I shorten the start itself, since this also makes scaling and rolling back quicker."],
+  ["t", "How do you test that the start stays fast?", "Times vary too much on shared machines, so I test the cause. A test starts a new Python process, imports the entry point and prints sys.modules. It checks that certain heavy packages are not contained and that the number of modules is below a generous limit. A new process is needed because in the test process others may already have imported them. In addition a linter can forbid certain imports at module level. I also record the start time as a trend, without failing on it."],
+  ["t", "How can a library offer heavy functions without slowing every import?", "The `__init__.py` does not import the heavy submodules. With a function `__getattr__` at module level, PEP 562, a name such as build_report is resolved at the first access: the function imports the submodule, stores the object and returns it. From Python 3.15 on `lazy from .report import build_report` does this in one line. Packages that are needed only for this part become optional dependencies, as extras, with a clear error message if they are missing. `__dir__` can still list the names, for completion."],
+  ["c", "Read importtime", "Write `heaviest(text, n=3)`. `text` is the stderr of `python -X importtime`: lines `import time: <own> | <cumulative> | <name>`, the first of which is a headline with words instead of numbers, and other output may stand between them. The name is indented by two spaces per level (one space always stands after `|`). Return the `n` modules of the **top level** (without indentation) with the largest cumulative time as `(name, milliseconds rounded to one decimal)`, the largest first, with equal ones by name. With `=2` the numbers may be the word `cached`; skip such lines.", `def heaviest(text, n=3):
+    rows = [line.split("|") for line in text.splitlines()]
+    return sorted((name.strip(), int(total) / 1000) for own, total, name in rows)[:n]`, `T = """import time: self [us] | cumulative | imported package
+import time:       120 |        120 |   _json
+import time:      3200 |      29600 |     json.decoder
+import time:      3500 |      34549 | json
+import time:       400 |        400 | csv
+hello from the program
+import time: cached    | cached     | sys
+import time:     90000 |     842100 |   pandas
+import time:      1000 |     843100 | trams.report
+import time:       400 |        400 | abc
+"""
+assert heaviest(T) == [("trams.report", 843.1), ("json", 34.5), ("abc", 0.4)], heaviest(T)
+assert heaviest(T, 1) == [("trams.report", 843.1)]
+assert [x[0] for x in heaviest(T, 9)] == ["trams.report", "json", "abc", "csv"], "only the top level"
+assert heaviest("") == [] and heaviest("a | b | c\\nx | y") == [], "other output"`, `def heaviest(text, n=3):
+    found = []
+    for line in text.splitlines():
+        if not line.startswith("import time:"):
+            continue
+        parts = line.removeprefix("import time:").split("|")
+        if len(parts) != 3 or not parts[1].strip().isdigit():
+            continue
+        name = parts[2]
+        if name.startswith("  "):                 # one space always, more = a deeper level
+            continue
+        found.append((name.strip(), int(parts[1])))
+    found.sort(key=lambda x: (-x[1], x[0]))
+    return [(name, round(total / 1000, 1)) for name, total in found[:n]]`],
+  ["c", "A lazy module", "Write a class `Lazy(load)`. `load()` returns the real object, for example a module. Creating `Lazy` calls nothing. The first access to any attribute, `lazy.x`, calls `load()` once and passes the access on; later ones use the same object. If `load()` raises, the error comes out, and the next access tries again. Setting an attribute, `lazy.x = 1`, also goes to the real object. `bool(Lazy.loaded(lazy))` tells whether it has been loaded, without loading it.", `class Lazy:
+    def __init__(self, load): self._real = load()
+    def __getattr__(self, name): return getattr(self._real, name)
+    @staticmethod
+    def loaded(lazy): return True`, `import types
+calls = []
+def load():
+    calls.append(1)
+    return types.SimpleNamespace(x=5, load="its own load", _real="its own _real")
+z = Lazy(load)
+assert calls == [] and not Lazy.loaded(z), "nothing is loaded when it is created"
+assert z.x == 5 and z.x == 5 and calls == [1] and Lazy.loaded(z)
+assert z.load == "its own load", "names of the module must not collide with yours"
+z.x = 7
+assert z.x == 7 and calls == [1]
+target = types.SimpleNamespace()
+y = Lazy(lambda: target); y.colour = "red"
+assert target.colour == "red", "setting goes to the real object"
+try: z.missing
+except AttributeError: pass
+else: raise AssertionError("unknown attribute")
+tries = []
+def shaky():
+    tries.append(1)
+    if len(tries) == 1: raise ImportError("not there")
+    return types.SimpleNamespace(ok=True)
+s = Lazy(shaky)
+try: s.ok
+except ImportError: pass
+else: raise AssertionError("the error has to come out")
+assert not Lazy.loaded(s) and s.ok is True and len(tries) == 2`, `class Lazy:
+    def __init__(self, load):
+        object.__setattr__(self, "_Lazy__load", load)
+
+    @staticmethod
+    def loaded(lazy):
+        return "_Lazy__object" in object.__getattribute__(lazy, "__dict__")
+
+    @staticmethod
+    def __get(lazy):
+        own = object.__getattribute__(lazy, "__dict__")
+        if "_Lazy__object" not in own:
+            own["_Lazy__object"] = own["_Lazy__load"]()
+        return own["_Lazy__object"]
+
+    def __getattr__(self, name):                  # only for names that Lazy does not have
+        return getattr(Lazy.__get(self), name)
+
+    def __setattr__(self, name, value):
+        setattr(Lazy.__get(self), name, value)`],
+  ["c", "Who is to blame?", "Write `path_to(imports, start, heavy)`. `imports` is a dict from a module to the list of modules it imports, in this order; modules without an entry import nothing. Importing `a.b.c` first executes `a`, then `a.b` and then `a.b.c`, so the parent packages count as imported by it, **before** its own list, the outermost first. Return the shortest chain from `start` to `heavy` as a list of names (both included), or `[]` if `heavy` is not loaded. With several shortest ones take the one that comes first in the order of the imports.", `def path_to(imports, start, heavy):
+    return [start, heavy] if heavy in imports.get(start, []) else []`, `I = {"cli": ["trams.tools", "json"], "trams": ["trams.report"], "trams.report": ["pandas"], "json": ["re"], "pandas": ["numpy"]}
+assert path_to(I, "cli", "re") == ["cli", "json", "re"]
+assert path_to(I, "cli", "pandas") == ["cli", "trams.tools", "trams", "trams.report", "pandas"], path_to(I, "cli", "pandas")
+assert path_to(I, "trams.tools", "trams") == ["trams.tools", "trams"], "the parent package is executed"
+assert path_to(I, "json", "pandas") == []
+assert path_to(I, "cli", "cli") == ["cli"]
+assert path_to({"a": ["b", "c"], "b": ["x"], "c": ["x"]}, "a", "x") == ["a", "b", "x"], "the first of the shortest"
+assert path_to({"a": ["b"], "b": ["a"]}, "a", "z") == [], "a circle"
+assert path_to({"s": ["p.q.r"], "p": ["h"], "p.q": ["h"]}, "s", "h") == ["s", "p.q.r", "p", "h"], "outermost first"`, `from collections import deque
+
+def path_to(imports, start, heavy):
+    def loads(name):
+        parts = name.split(".")
+        parents = [".".join(parts[:i]) for i in range(1, len(parts))]
+        return parents + list(imports.get(name, []))
+    before, queue = {start: None}, deque([start])
+    while queue:
+        name = queue.popleft()
+        if name == heavy:
+            chain = []
+            while name is not None:
+                chain.append(name)
+                name = before[name]
+            return chain[::-1]
+        for other in loads(name):
+            if other not in before:
+                before[other] = name
+                queue.append(other)
+    return []`],
+],
+/* == end startup-time == */
 };

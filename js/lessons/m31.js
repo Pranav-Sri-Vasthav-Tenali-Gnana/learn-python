@@ -1027,4 +1027,206 @@ coredumpctl gdb 4711                              # after a crash in C, then py-
   cheat: ["First `py-spy dump --pid N` twice, then restart. 100 % CPU = loop, 0 % = waits.","Innermost line: what it waits for (`recv`, `acquire`, `get`, `select`). First own line: why.","`PYTHONFAULTHANDLER=1`; `faulthandler.register(SIGUSR1)`; `dump_traceback_later(60)`.","3.14: `python -m pdb -p PID`, `sys.remote_exec`, `python -m asyncio ps | pstree PID`.","Deadlock: a fixed order of the locks, short, `acquire(timeout=…)`, no network call inside.","Every network call with a timeout: `requests.get(url, timeout=(3, 10))`.","Exit codes: 1 exception, 137 SIGKILL (memory), 139 SIGSEGV, 143 SIGTERM.","Dumps contain secrets: store them protected, delete them soon."],
 }),
 /* == end production-debugging == */
+/* == startup-time == */
+'startup-time': lesson({
+  min: 33,
+  learn: ["Measure what a program does before its first own line","Read the output of -X importtime","Import heavy modules only when they are needed","Use lazy import in Python 3.15 and know its limits","Shorten cold starts of containers and serverless functions","Guard the start time with a test"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["start","The start","clock","before the first line"],["imp","The imports","layers","who brings whom along"],["lazy","Later","key","only when needed"],["cloud","Cold start","globe","container, function"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "A second for --help", h: "What does the program do before it does anything?", 
+      p: ["The tram team has a small tool for the command line. `trams next Harbour` prints the next trams and needs 0.9 seconds. Even `trams --help` needs 0.9 seconds, although it only prints a text. Nobody would call that slow, but the drivers type it two hundred times a day, and the completion with the tab key calls it at every key press. A person notices a delay from about a tenth of a second on.",
+          "The function that searches the trams is quick, for the profile shows 4 milliseconds. All the rest goes **before the first line of your own**: Python starts, and then it loads modules. At the top of the file stands `import pandas`, for a report that is needed once a month. This lesson shows how to measure the start, who brings what along, and how to load things only when they are needed: by hand, and with the new `lazy import` of Python 3.15."],
+      c: ["key","With small programs the start is the running time. And the start is mostly imports."], bad: ["start"], o: {"mem":{"l":"A second for --help","c":["trams --help: 0.9 s","Python 0.02 s, imports 0.87 s, help 0.004 s","the imports are the program"],"hl":[2]}},
+      f: [["start","mem","bad","Python 0.02 s, imports 0.87 s, help 0.004 s"]], note: "hyperfine \"trams --help\" \"python -c pass\"", m: ["trams --help: 0.9 s","Python 0.02 s, imports 0.87 s, help 0.004 s","the imports are the program"] },
+    { tag: "THEORY", n: "What happens at the start", h: "What does Python do before your code?", 
+      p: ["`python -c pass` needs perhaps 10 to 30 milliseconds. In this time the interpreter sets itself up, loads about 35 modules of its own, looks for the virtual environment, and reads the `.pth` files in `site-packages`. You can hardly change anything about that. Then your file is compiled, and its first lines are usually `import`. With this the actual work begins.",
+          "The first `import x` does four things: search for the file in the folders of `sys.path`, read the bytecode from `__pycache__` or compile it, **execute the whole module from top to bottom**, and enter it in `sys.modules`. All further imports of x are only a look into this dict. So an import is not a declaration as in other languages, it is a *program that runs*. And it runs the imports of the module as well, and theirs, down to the last one."],
+      c: ["key","An import executes the module, with all imports in it. The second time it is a look into sys.modules."], on: ["start"], o: {"mem":{"l":"What happens at the start","c":["import report","searches, loads, executes, and with it pandas → numpy → 900 modules","sys.modules has 950 entries"],"hl":[2]}},
+      f: [["start","mem","good","searches, loads, executes, and with it pandas → numpy → 900 modules"]], note: "python -c \"import sys, json; print(len(sys.modules))\"", m: ["import report","searches, loads, executes, and with it pandas → numpy → 900 modules","sys.modules has 950 entries"] },
+    { tag: "CONCEPT", n: "importtime", h: "Who costs how much?", 
+      p: ["`python -X importtime -c \"import trams.cli\"` prints a line for each module: its own time in microseconds, the cumulative time with everything it brings along, and the name. The indentation shows who called whom. Attention, the order is unusual: a module stands **below** those that it has loaded, because it is finished after them. So read from the bottom upwards, and look for large numbers in the second column.",
+          "The output goes to stderr, so `2> import.log` saves it. The tool `tuna import.log` shows it as a picture, like a flame graph. Since Python 3.14 `-X importtime=2` also shows modules that were already loaded, marked as `cached`. Run it **twice** and take the second: the first time the operating system has to fetch the files from the disk. And see it as with the profiler: the *relations* are right, the single numbers vary."],
+      c: ["key","`-X importtime`: own time, cumulative time, name. Read from the bottom, the second column counts."], on: ["imp"], o: {"mem":{"l":"importtime","c":["python -X importtime -c \"import trams.cli\"","the last lines","868,000 trams.cli, below it 842,000 trams.report → pandas"],"hl":[2]}},
+      f: [["imp","mem","good","the last lines"]], note: "python -X importtime -c \"import trams.cli\" 2> import.log; tuna import.log", m: ["python -X importtime -c \"import trams.cli\"","the last lines","868,000 trams.cli, below it 842,000 trams.report → pandas"] },
+    { tag: "PROBLEM", n: "Who brought that along?", h: "Why does a small import load 900 modules?", 
+      p: ["You import one little function: `from trams.tools import minutes`. But before this Python executes `trams/__init__.py`, and there somebody has written `from .report import *`, so that the calls look a little nicer. `report` imports pandas, pandas numpy, and so on. Every module of the package now pays for everything. An `__init__.py` should be empty or nearly empty.",
+          "The second trap is **work while importing**. A line at module level such as `STOPS = load_stops()`, `db = connect()` or `re.compile` of a hundred patterns runs at each start, whether it is needed or not, also in the tests and in the tools of the editor. If the database does not answer, not even `--help` works. Put it into a function with `@functools.cache`, and it is done at the first call and then never again. Only definitions belong at module level: functions, classes, small constants."],
+      c: ["warn","Importing a part executes the `__init__.py` of the whole package. At module level: definitions, no work."], bad: ["imp"], o: {"mem":{"l":"Who brought that along?","c":["from trams.tools import minutes","trams/__init__ → report → pandas","850 ms for a function with three lines"],"hl":[2]}},
+      f: [["imp","mem","bad","trams/__init__ → report → pandas"]], note: "@functools.cache above def stops(): return load_stops()", m: ["from trams.tools import minutes","trams/__init__ → report → pandas","850 ms for a function with three lines"] },
+    { tag: "CONCEPT", n: "Import where it is needed", h: "May an import stand in a function?", 
+      p: ["Yes. `import pandas as pd` within the function `monthly_report` is executed only when somebody calls the report. The first call then pays the 0.8 seconds, and every further one only a look into `sys.modules`, well below a microsecond. For a command-line tool with many subcommands this is the most effective measure: each command loads only what it needs itself.",
+          "Style guides want imports at the top, and for good reasons: one sees at once what a file needs, and a missing package is noticed at the start and not on the last day of the month. So do it only for the **heavy** ones that are rarely needed, and write a comment. For types there is a way without any cost: `if TYPE_CHECKING: import pandas as pd`. The type checker sees it, the running program does not. Since Python 3.14 annotations are only evaluated when needed, so this works without quotation marks."],
+      c: ["key","Heavy and rarely needed: import inside the function. For types: `if TYPE_CHECKING`."], on: ["lazy"], o: {"mem":{"l":"Import where it is needed","c":["trams next: no pandas, 60 ms","trams report: pandas in the function, 0.9 s","everybody pays only for their own"],"hl":[2]}},
+      f: [["lazy","mem","good","trams report: pandas in the function, 0.9 s"]], note: "def monthly_report(): import pandas as pd; …   # heavy: only here", m: ["trams next: no pandas, 60 ms","trams report: pandas in the function, 0.9 s","everybody pays only for their own"] },
+    { tag: "VERSION", n: "lazy import", h: "What does Python 3.15 do for you?", v: "3.15", 
+      p: ["Python 3.15 has a new word for it (PEP 810): `lazy import pandas as pd`, at the top of the file, where imports belong. The line loads nothing. The name `pd` stands for a promise, and only when it is **used** for the first time does Python carry out the import and put the real module in its place. `lazy from trams.report import build` works in the same way. After the first use there is no difference any more, not in the speed either.",
+          "There are rules. It only works at module level, not in functions, nor in `try` or with `*`. If the package is missing, the error comes *at the first use*, with a hint at the line of the import. Whoever relies on a side effect of the import, for example a plugin that registers itself, must not make it lazy. `-X lazy_imports=all` makes all imports of a program lazy as a trial, and so you see at once what could be gained. For code that also has to run on older versions there is the list `__lazy_modules__`."],
+      c: ["key","`lazy import x`: loaded at first use. Only at module level, and errors come later."], on: ["lazy"], o: {"mem":{"l":"lazy import","c":["lazy import pandas as pd","--help never touches pd","pandas is never loaded"],"hl":[2]}},
+      f: [["lazy","mem","good","--help never touches pd"]], note: "python -X lazy_imports=all -m trams --help   # what could be gained?", m: ["lazy import pandas as pd","--help never touches pd","pandas is never loaded"] },
+    { tag: "CONCEPT", n: "Packages", h: "How does a library stay light?", 
+      p: ["You want to offer `trams.build_report` directly in the package without everybody paying for pandas. For this a module can define a function `__getattr__(name)`. Python calls it if a name is not found in the module. In it you import the submodule and return the object. SciPy and many other large libraries do this. In Python 3.15 a `lazy from .report import build_report` in the `__init__.py` is enough.",
+          "The next larger step is to need less. Many tools import `requests` for a single GET, though `urllib.request` can do that, or pandas in order to read a CSV with 50 lines. `importlib.metadata.version(\"trams\")` at each start searches through the installed packages, only for `--version`. And optional parts belong in **extras**: `pip install trams[report]` brings pandas, and `pip install trams` does not."],
+      c: ["key","Module `__getattr__`, or lazy from in 3.15. Optional heavy things as extras."], on: ["lazy"], o: {"mem":{"l":"Packages","c":["trams.build_report","not there → __getattr__ → import .report","loaded at the first access"],"hl":[2]}},
+      f: [["lazy","mem","good","not there → __getattr__ → import .report"]], note: "def __getattr__(name): …   # in __init__.py, PEP 562", m: ["trams.build_report","not there → __getattr__ → import .report","loaded at the first access"] },
+    { tag: "THEORY", n: "Bytecode", h: "What is __pycache__ good for?", 
+      p: ["Before Python executes a file, it translates it into bytecode, and this takes longer than reading it. So it stores the result as a `.pyc` file in `__pycache__`, with the date and size of the source. At the next start it only checks whether they still match. Without this store, each start of a large program compiles hundreds of files again, and that can double the start time and more.",
+          "This happens unnoticed in **containers**. Many Dockerfiles set `PYTHONDONTWRITEBYTECODE=1`, in order to keep the image small. Then there are no `.pyc` files, and *every* new container compiles everything anew. The same is true if the file system is read-only. The remedy is to translate while building: `python -m compileall`, `pip install --compile`, or `uv sync --compile-bytecode`, since uv does not do it by default. A few megabytes more in the image, but several tenths of a second less at each start."],
+      c: ["key",".pyc saves compiling. In the image, compile while building, not at every start."], on: ["imp"], o: {"mem":{"l":"Bytecode","c":["container without .pyc","900 files compiled at each start","UV_COMPILE_BYTECODE=1: finished in the image"],"hl":[2]}},
+      f: [["imp","mem","good","900 files compiled at each start"]], note: "RUN python -m compileall -q /app", m: ["container without .pyc","900 files compiled at each start","UV_COMPILE_BYTECODE=1: finished in the image"] },
+    { tag: "CONCEPT", n: "Cold start", h: "Why is the first request so slow?", 
+      p: ["A **serverless** function, for example with AWS Lambda, sleeps until somebody calls it. Then the provider starts an environment, fetches the package, starts Python, executes the imports, and only then your handler. This is the *cold start*, often half a second to several seconds. The next call finds the environment still warm and takes milliseconds. If ten come at the same time, ten environments start, and all of them are cold.",
+          "What helps: a small package and few imports, as everywhere. Create clients and connections **once** at module level, outside the handler, since warm calls reuse them: the exception to the rule of the fourth step. More memory often makes it faster, because more processor comes with it. Providers can also keep environments warm or start from a stored *snapshot* of the memory, for example SnapStart. That costs money or has conditions: random numbers and connections from the snapshot must be renewed."],
+      c: ["key","Cold = environment + package + imports + handler. Few imports, clients once outside the handler."], on: ["cloud"], o: {"mem":{"l":"Cold start","c":["cold: 1,900 ms, of which imports 1,300","pandas → csv from the standard library","cold: 600 ms, warm: 12 ms"],"hl":[2]}},
+      f: [["cloud","mem","good","pandas → csv from the standard library"]], note: "client = make_client()   # once per environment, above def handler(event, context)", m: ["cold: 1,900 ms, of which imports 1,300","pandas → csv from the standard library","cold: 600 ms, warm: 12 ms"] },
+    { tag: "CASE", n: "The new container", h: "Why does a deployment take so long?", 
+      p: ["The planning service needs eight seconds until it answers. During this time Kubernetes already sends requests, and users see errors. The team measures: 2.1 seconds compiling, since the image has no `.pyc`. 1.6 seconds of imports, half of them for the report. 3.8 seconds for reading the timetable from the database, at module level. 0.5 seconds for everything else. Everyone had suspected the imports.",
+          "The repairs, one after the other: compile in the image, 2.1 seconds less. Load the report lazily, 0.8 less. The timetable comes from a file that the nightly job writes, 0.3 instead of 3.8 seconds. Remaining: 1.6. And a *readiness probe* that says yes only when the timetable is there, so that no request arrives too early. With gunicorn `--preload` helps too: the program is loaded once, and then the workers are created as copies. But connections have to be opened afterwards, in each worker."],
+      c: ["key","Measure the start in sections too. And only take requests when you are ready."], on: ["cloud"], o: {"mem":{"l":"The new container","c":["8.0 s = 2.1 compiling + 1.6 imports + 3.8 data + 0.5","three repairs","1.6 s, and no errors at a deployment"],"hl":[2]}},
+      f: [["cloud","mem","good","three repairs"]], note: "readinessProbe: { httpGet: { path: /ready, port: 8000 } }", m: ["8.0 s = 2.1 compiling + 1.6 imports + 3.8 data + 0.5","three repairs","1.6 s, and no errors at a deployment"] },
+    { tag: "SOLUTION", n: "It stays that way", h: "How do you guard the start time?", 
+      p: ["Start time creeps back. Somebody adds an import at the top, the tests are green, and nobody notices the 300 milliseconds. A limit in the CI in milliseconds fails at random, as you know from the first lesson of this module. Better is a test that **counts**: start `python -c \"import trams.cli\"` in a new process, look at `sys.modules`, and check that pandas is *not* in it. This never fails by chance and names the guilty one at once.",
+          "It has to be a new process, because in the test run pandas was loaded by another test long ago. In addition a rough limit on the number of modules, for example 150. Linters can help as well: ruff has the rule `banned-module-level-imports`, which forbids certain modules at the top of a file. And write next to the late import why it stands there. Otherwise the next tidy person moves it up again."],
+      c: ["key","A test in a new process: which modules are loaded after the import? Not milliseconds, names."], on: ["start"], o: {"mem":{"l":"It stays that way","c":["import trams.cli in a new process","\"pandas\" in sys.modules?","fails as soon as somebody imports it at the top"],"hl":[2]}},
+      f: [["start","mem","good","\"pandas\" in sys.modules?"]], note: "assert not {\"pandas\", \"numpy\"} & loaded(\"import trams.cli\")", m: ["import trams.cli in a new process","\"pandas\" in sys.modules?","fails as soon as somebody imports it at the top"] },
+    { tag: "TRADE-OFF", n: "Is it worth it?", h: "When does the start not matter?", 
+      p: ["A server that runs for a week may take three seconds to start, if the deployment replaces the instances one after the other. There, loading late is even harmful: the **first user** pays for what was put off, and a missing package is only noticed at noon. So servers rather load everything at the beginning, and only then report that they are ready. For servers the opposite of lazy is right: warm up.",
+          "It matters with tools that are started often: command line, tab completion, git hooks, tests that start processes, serverless functions, and everything that scales quickly under load. If a tool has to answer in 20 milliseconds, Python is not the right choice. A tiny program in another language, or a server that is already running and is only asked, solves that. But mostly it is enough to remove one import. Measure first, as always."],
+      c: ["key","Tools and functions: late and little. Servers: load everything first, then report ready."], on: ["start"], o: {"mem":{"l":"Is it worth it?","c":["server: pandas loaded at the first request","the first user waits 0.9 s","load it at the start instead"],"hl":[2]}},
+      f: [["start","mem","good","the first user waits 0.9 s"]], note: "async def lifespan(app): load_everything(); yield   # only then does /ready answer yes", m: ["server: pandas loaded at the first request","the first user waits 0.9 s","load it at the start instead"] },
+    { tag: "RECAP", n: "The whole module", h: "What do you take along?", 
+      p: ["The start is a program like any other: measure it with `-X importtime`, look for the largest number, ask whether it is needed. Heavy and rare things go into the function or behind `lazy import`. No work at module level, `__init__.py` nearly empty, bytecode in the image. Servers warm up and then report ready. A test on `sys.modules` keeps it that way. `trams --help` now needs 60 milliseconds.",
+          "With this the module ends, and it had one single thought: **look, then act**. Benchmarks tell you whether something is faster, profilers where the time or the memory goes, dumps where a program stands, importtime what happens before the first line. Guessing is quicker in none of these cases. The next part of the course leaves the inside of Python and turns to the craft around it: types, tests and tools with which a team keeps large programs in order. It begins with **advanced typing**."],
+      c: ["key","Measure the start, load late, do no work while importing, and test which modules are loaded."], on: ["start"], o: {"mem":{"l":"The whole module","c":["0.9 s for --help","one import moved, __init__ emptied","0.06 s"],"hl":[2]}},
+      f: [["start","mem","good","one import moved, __init__ emptied"]], note: "benchmark · profile · memory · dump · importtime: look, then act", m: ["0.9 s for --help","one import moved, __init__ emptied","0.06 s"],
+      table: [["You see","Do"],["`--help` is slow","-X importtime, move heavy imports"],["container slow at each start","compile bytecode in the image"],["errors during a deployment","readiness probe"],["first request slow","warm up, clients at module level"],["it creeps back","test on sys.modules in a new process"]] },
+  ],
+  code: { title: 'PYTHON', name: "who.py", local: "it starts processes of its own", src: `import subprocess, sys
+
+def import_times(statement):
+    """Runs the statement in a new process with -X importtime and returns [(name, own µs, cumulative µs, depth)]."""
+    r = subprocess.run([sys.executable, "-X", "importtime", "-c", statement], capture_output=True, text=True, check=True)
+    rows = []
+    for line in r.stderr.splitlines():
+        own, _, rest = line.removeprefix("import time:").partition("|")
+        total, _, name = rest.partition("|")
+        if own.strip().isdigit():                             # leaves out the headline
+            depth = (len(name) - len(name.lstrip()) - 1) // 2
+            rows.append((name.strip(), int(own), int(total), depth))
+    return rows
+
+rows = import_times("import json")
+names = [name for name, *_ in rows]
+own, total, depth = next(r[1:] for r in rows if r[0] == "json")
+print("json stands below its decoder:", names.index("json") > names.index("json.decoder"))
+print("cumulative at least as large as own:", total >= own, "  depth of json:", depth)
+print("decoder is one level deeper:", next(r[3] for r in rows if r[0] == "json.decoder") == depth + 1)
+
+def loaded(statement):
+    code = f"import sys; before = set(sys.modules); {statement}; print(*(set(sys.modules) - before))"
+    return set(subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.split())
+
+few, many = loaded("import colorsys"), loaded("import asyncio")
+print("colorsys brings along:", sorted(few))
+print("asyncio brings more than 40 modules:", len(many) > 40, "  among them socket:", "socket" in many)`, out: `json stands below its decoder: True
+cumulative at least as large as own: True   depth of json: 0
+decoder is one level deeper: True
+colorsys brings along: ['colorsys']
+asyncio brings more than 40 modules: True   among them socket: True
+` },
+  codes: [{ title: 'PYTHON', name: "late.py", src: `import functools, sys, types
+
+for name in ("colorsys", "trams", "trams.report"): sys.modules.pop(name, None)   # begin afresh
+
+def colour(line):
+    import colorsys                                           # only whoever calls this pays
+    return tuple(round(x, 2) for x in colorsys.hsv_to_rgb(line / 10, 1, 1))
+
+print("after the def:       ", "colorsys" in sys.modules)
+print("the result:          ", colour(5))
+print("after the first call:", "colorsys" in sys.modules)
+
+# no work at module level: done at the first call, and only once
+@functools.cache
+def stops():
+    print("   … reads the stops")
+    return ("Harbour", "Mill")
+print("not read yet"); stops(); stops(); print("read once:", stops())
+
+# a package with a heavy part: __getattr__ of the module (PEP 562)
+trams = types.ModuleType("trams")
+def load(name):
+    if name == "build_report":
+        print("   … loads trams.report")
+        trams.build_report = lambda: "report"                 # next time it is found directly
+        return trams.build_report
+    raise AttributeError(f"module 'trams' has no attribute {name!r}")
+trams.__getattr__ = load
+print(trams.build_report(), trams.build_report())
+print("unknown name:", hasattr(trams, "nonsense"))`, out: `after the def:        False
+the result:           (0.0, 1.0, 1)
+after the first call: True
+not read yet
+   … reads the stops
+read once: ('Harbour', 'Mill')
+   … loads trams.report
+report report
+unknown name: False
+` }, { title: 'PYTHON', name: "lazy.py", py: "3.15", src: `import sys
+sys.modules.pop("colorsys", None)
+
+lazy import colorsys                                          # loads nothing
+lazy import trams_report_that_is_missing as report
+
+print("after the line:     ", "colorsys" in sys.modules)
+print("first use:          ", colorsys.hsv_to_rgb(0, 1, 1))
+print("after the first use:", "colorsys" in sys.modules)
+
+try: report.build()                                           # the error comes only now
+except ImportError as e: print(type(e).__name__, "at the first use")
+
+for code in ("def f():\\n    lazy import json", "try:\\n    lazy import json\\nexcept ImportError: pass", "lazy from json import *"):
+    try: compile(code, "x.py", "exec")
+    except SyntaxError as e: print("not allowed:", e.msg)`, out: `after the line:      False
+first use:           (1, 0.0, 0.0)
+after the first use: True
+ModuleNotFoundError at the first use
+not allowed: lazy import not allowed inside functions
+not allowed: lazy import not allowed inside try/except blocks
+not allowed: lazy from ... import * is not allowed
+` }, { title: 'PYTHON', name: "test_startup.py", local: "it starts processes of its own", src: `import subprocess, sys
+
+HEAVY = {"asyncio", "sqlite3", "unittest", "tkinter"}
+
+def loaded(statement):
+    """In a NEW process, because in this one another test may have loaded everything already."""
+    code = f"import sys\\n{statement}\\nprint('\\\\n'.join(sys.modules))"
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    return set(r.stdout.split())
+
+def check(statement, limit=150):
+    modules = loaded(statement)
+    guilty = sorted(HEAVY & modules)
+    return f"{'FAILS: ' + ', '.join(guilty) if guilty else 'ok'}, under {limit} modules: {len(modules) < limit}"
+
+print("import argparse      →", check("import argparse"))
+print("import json, csv     →", check("import json, csv"))
+print("import unittest.mock →", check("import unittest.mock"))`, out: `import argparse      → ok, under 150 modules: True
+import json, csv     → ok, under 150 modules: True
+import unittest.mock → FAILS: asyncio, unittest, under 150 modules: False
+` }, { title: 'PYTHON', name: "Dockerfile", norun: true, src: `FROM python:3.15-slim
+WORKDIR /app
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
+ENV UV_COMPILE_BYTECODE=1 PYTHONUNBUFFERED=1
+# not PYTHONDONTWRITEBYTECODE=1: otherwise every start compiles everything again
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --no-install-project
+COPY trams ./trams
+RUN python -m compileall -q trams
+CMD ["/app/.venv/bin/gunicorn", "--preload", "--workers", "4", "trams.web:app"]` }],
+  quiz: [["What does the first `import x` do?",["It only notes the name","It executes the whole module, with its own imports","It copies the file into your program"],1,"The second time it is only a look into sys.modules."],["How do you see which import is expensive?",["python -X importtime","python -m timeit","len(sys.path)"],0,"The second column is the cumulative time with everything that is brought along."],["When does `lazy import pandas` of Python 3.15 report a missing package?",["At the start of the program","Never","At the first use of the name"],2,"This is the price of loading late: errors come late as well."]],
+  cheat: ["Measure: `python -X importtime -c \"import x\" 2> log`, read from the bottom, second column.","An import executes the module and all its imports, once. Then it is in `sys.modules`.","`__init__.py` nearly empty, no work at module level: `@functools.cache` around a function.","Heavy and rare: import in the function. Types: `if TYPE_CHECKING:`.","3.15: `lazy import x`, `lazy from x import y`; trial with `-X lazy_imports=all`.","Containers: `python -m compileall`, `UV_COMPILE_BYTECODE=1`, a readiness probe.","Serverless: small package, few imports, clients once outside the handler.","Test in a new process: `\"pandas\" not in sys.modules`. Servers: load everything, then report ready."],
+}),
+/* == end startup-time == */
 };
