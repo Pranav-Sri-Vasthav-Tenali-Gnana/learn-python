@@ -777,4 +777,197 @@ asked.clear(); with_names(R, fetch, size=2); assert asked == [[1, 3], [999]]`, `
     return [{**r, "name": names.get(r["stop_id"])} for r in rows]`],
 ],
 /* == end optimising-python == */
+/* == production-debugging == */
+'production-debugging': [
+  ["m", "A service hangs. What do you do before the restart?", ["Save the stacks of all threads","Delete the log","Update all packages","Raise the memory limit"], 0, "With the restart the evidence is gone."],
+  ["m", "The process hangs at 100 per cent of one core. What is likely?", ["It waits for the database","It calculates: an endless loop, a wild regular expression or far more data","A deadlock","It is already dead"], 1, "A deadlock needs no processor time."],
+  ["m", "Why do you make two dumps some seconds apart?", ["The first one is always wrong","One is for the archive","The same stacks mean standing still, different ones mean progress","py-spy demands it"], 2, "One photograph does not show movement."],
+  ["m", "What does `PYTHONFAULTHANDLER=1` do?", ["It prevents segmentation faults","It restarts the process","It writes a core dump","It prints the Python stacks when the process crashes in C"], 3, "It costs nothing during the run, so switch it on everywhere."],
+  ["m", "How do you print the stacks of a running service with `kill -USR1`?", ["By calling faulthandler.register(signal.SIGUSR1) at the start","It works by itself","By calling sys.settrace","With logging.basicConfig"], 0, "Without a handler SIGUSR1 would end the process."],
+  ["m", "What does `faulthandler.dump_traceback_later(60)` do?", ["It ends the program after 60 seconds","It prints the stacks if it is not cancelled within 60 seconds","It prints the last 60 lines","It waits for 60 seconds"], 1, "An alarm clock for jobs. With exit=True it also ends the process."],
+  ["m", "The innermost line of a stack is `recv` in socket.py. What is the thread waiting for?", ["A lock","An empty queue","The other side of a network connection","The garbage collector"], 2, "Then look at the first line of your own code: it says why."],
+  ["m", "Many threads stand in `acquire`, one stands somewhere else. What do you look at?", ["The oldest thread in acquire","The number of threads","The version of Python","The one that is somewhere else: it probably holds the lock"], 3, "What it is waiting for is the real cause."],
+  ["m", "How do you avoid a deadlock with two locks?", ["All threads take them in the same order","With more threads","With a longer time slice","With time.sleep between them"], 0, "For example sorted by name."],
+  ["m", "What does `python -m pdb -p 4711` do since Python 3.14?", ["It starts port 4711","It attaches the debugger to the running process 4711","It opens a core dump","It repeats the last 4,711 steps"], 1, "The process halts while you are at the prompt."],
+  ["m", "When does `pdb -p` not help?", ["When the process has many modules","When it was started without debug symbols","When the main thread is stuck in C code or a lock, so that no safe moment comes","When it uses dataclasses"], 2, "Then a tool that only reads memory is better, such as py-spy."],
+  ["m", "Why does the stack of an asyncio server show only `select`?", ["The tasks have ended","select is the name of the handler","py-spy does not know asyncio at all","Waiting tasks are objects in memory and not on the stack"], 3, "`python -m asyncio pstree PID` shows them since 3.14."],
+  ["m", "Exit code 137 of a container: what do you check first?", ["Whether it was killed for too much memory","Whether a unit test failed","Whether the port was in use","Whether the licence has expired"], 0, "137 = 128 + 9, SIGKILL."],
+  ["m", "Exit code 139 means …", ["a normal stop","a segmentation fault, a crash in C code","an exception in Python","a missing file"], 1, "139 = 128 + 11, SIGSEGV."],
+  ["m", "What does `subprocess.run(…).returncode == -15` mean on Linux?", ["15 errors","The program returned 15","The process was ended by signal 15, SIGTERM","15 seconds were exceeded"], 2, "Python shows signals as negative numbers, the shell as 143."],
+  ["m", "Why must a core dump be protected?", ["It contains the whole memory, with passwords and customers' data","It can be executed","It changes when it is read","It is protected by copyright"], 0, "The same goes for `py-spy dump --locals`."],
+  ["m", "What is wrong with `requests.get(url)` in a service?", ["It has to be post","The result is not checked for None","It is only allowed in the main thread","There is no timeout: if the answer never comes, it waits for ever"], 3, "`timeout=(3, 10)`: connecting and reading."],
+  ["m", "What makes a good health check?", ["It always answers “ok”","It checks whether the service really gets work done, and has a timeout itself","It restarts the database","It runs once a day"], 1, "Otherwise a hanging service looks healthy."],
+  ["m", "A coroutine calls `requests.get`. What happens to the other tasks?", ["They go on running","They are cancelled","They all stand still until the answer is there","They get their own thread"], 2, "Use an async client or `asyncio.to_thread`."],
+  ["m", "You have ten hanging instances and angry users. What is a good compromise?", ["Take one out of the traffic and keep it for the examination, restart the others","Restart all of them at once without a dump","Leave all of them for the examination","Wait until they recover"], 0, "Dump, help the users, and keep one piece of evidence."],
+  ["o", `code = 137
+signal = code - 128 if code > 128 else None
+print(signal, 143 - 128, 139 - 128)`, ["137 15 11","9 15 11","9 11 15","None 15 11"], 1, "SIGKILL, SIGTERM and SIGSEGV."],
+  ["o", `import subprocess, sys
+def run(c): return subprocess.run([sys.executable, "-c", c], capture_output=True).returncode
+print(run("pass"), run("1 / 0"), run("raise SystemExit(4)"))`, ["0 1 4","0 0 4","None 1 4","0 1 1"], 0, "An exception that nobody catches gives 1.", {"local":"it starts processes of its own"}],
+  ["o", `import threading
+lock = threading.Lock()
+a = lock.acquire()
+b = lock.acquire(timeout=0.05)
+lock.release()
+c = lock.acquire(blocking=False)
+print(a, b, c)`, ["True True True","True False False","True False True","The program hangs"], 2, "With a timeout acquire returns False instead of waiting for ever."],
+  ["o", `import threading
+r = threading.RLock()
+def inner():
+    with r: return "inside"
+with r: print(inner())`, ["The program hangs","RuntimeError","None","inside"], 3, "An RLock may be taken again by the same thread. With an ordinary Lock it would hang."],
+  ["o", `import sys
+def where():
+    f, names = sys._getframe(1), []
+    while f and f.f_code.co_name != "<module>":
+        names.append(f.f_code.co_name); f = f.f_back
+    return names
+def recv(): return where()
+def coordinates(): return recv()
+def save_route(): return coordinates()
+print(save_route())`, ["['recv', 'coordinates', 'save_route']","['save_route', 'coordinates', 'recv']","['where', 'recv', 'coordinates', 'save_route']","['recv']"], 0, "The innermost first, as py-spy and faulthandler print it."],
+  ["o", `import asyncio
+async def job(): await asyncio.Event().wait()
+async def main():
+    ts = [asyncio.create_task(job(), name=n) for n in "ab"]
+    await asyncio.sleep(0)
+    names = sorted(t.get_name() for t in asyncio.all_tasks() - {asyncio.current_task()})
+    for t in ts: t.cancel()
+    return names
+print(asyncio.run(main()))`, ["[]","['a', 'b']","['a']","['Task-1', 'a', 'b']"], 1, "all_tasks gives everything that has not ended. The current task was taken out."],
+  ["o", `import threading
+from collections import Counter
+places = ["acquire"] * 11 + ["recv"]
+c = Counter(places)
+print(c.most_common(1)[0], min(c, key=c.get))`, ["('recv', 1) acquire","('acquire', 12) recv","('acquire', 11) recv","('acquire', 11) acquire"], 2, "In a dump the interesting thread is often the one that stands somewhere else."],
+  ["o", `import queue
+q = queue.Queue()
+try: q.get(timeout=0.05)
+except queue.Empty: print("empty", q.qsize())`, ["None 0","The program hangs","empty 1","empty 0"], 3, "With a timeout get raises Empty. Without one it would wait for ever."],
+  ["o", `import traceback
+def f(): raise ValueError("line 7")
+try: f()
+except ValueError as e:
+    tb = traceback.extract_tb(e.__traceback__)
+    print(tb[-1].name, len(tb))`, ["f 2","<module> 2","f 1","ValueError 2"], 0, "The last entry of a traceback is the innermost: “most recent call last”."],
+  ["o", `import asyncio
+async def slow(): await asyncio.sleep(10)
+async def main():
+    try:
+        async with asyncio.timeout(0.05): await slow()
+    except TimeoutError: return "gave up"
+print(asyncio.run(main()))`, ["None","gave up","It waits for 10 seconds","CancelledError"], 1, "asyncio.timeout cancels the inside and raises TimeoutError outside."],
+  ["o", `held = {"T1": "stop", "T2": "line"}
+wants = {"T1": "line", "T2": "stop"}
+owner = {lock: t for t, lock in held.items()}
+t, seen = "T1", []
+while t not in seen:
+    seen.append(t); t = owner[wants[t]]
+print(seen, t)`, ["['T1'] T2","['T2', 'T1'] T2","['T1', 'T2'] T1","It never ends"], 2, "T1 waits for T2 and T2 for T1: the chain comes back to its beginning."],
+  ["o", `import subprocess, sys
+c = "import faulthandler\\ndef geo(): faulthandler._sigsegv()\\ngeo()"
+def err(*o): return subprocess.run([sys.executable, *o, "-c", c], capture_output=True, text=True).stderr
+print("in geo" in err(), "in geo" in err("-X", "faulthandler"))`, ["True True","False False","True False","False True"], 3, "Without faulthandler the crash says nothing about the Python code.", {"local":"it starts processes of its own"}],
+  ["t", "A Python service no longer answers. How do you go about it?", "I first look from outside: does the process use processor time or not, how much memory, are database and network well? Before a restart I save the stacks of all threads with py-spy dump, twice, some seconds apart. The innermost line says what each thread is waiting for, the first line of our code why. I take one instance out of the load balancer and keep it, and restart the others so that users can work again. After that I look for the cause, add timeouts, and search for the same mistake elsewhere."],
+  ["t", "What is a deadlock, and how do you find and avoid it?", "Two or more threads hold something and wait for what the other holds, so none of them ever gets on. In a dump I see several threads in acquire, and in their stacks which locks they have already taken. I avoid it with a fixed order for all locks, by holding them briefly and never while waiting for the network, and by timeouts on acquire. Where possible I need no shared locks at all, but queues. Transactions in a database can deadlock in the same way; it then ends one of them with an error."],
+  ["t", "What does faulthandler offer, and why should it be on in every service?", "It prints the Python stacks of all threads if the process crashes through a signal such as SIGSEGV or SIGABRT. Without it the log contains nothing about the Python code. It can also be bound to a signal such as SIGUSR1, so that a running process prints its stacks on request, and it has an alarm clock for jobs that take too long. It costs practically nothing and needs no package. I switch it on by the environment variable PYTHONFAULTHANDLER, so that no code has to be changed."],
+  ["t", "How do you debug an asyncio application that hangs?", "I distinguish two cases. If the loop is blocked, a dump with py-spy shows the synchronous call or the calculation in which it is stuck; the remedy is an async library or asyncio.to_thread. If the loop is at rest and tasks wait, the stack only shows select. Then I use `python -m asyncio ps` or `pstree` since 3.14, or all_tasks and print_stack in the program, to see what the tasks await, for example a connection from an exhausted pool. In tests debug mode reports slow callbacks. I also give waits a timeout."],
+  ["t", "What do the exit codes 1, 137, 139 and 143 tell you?", "1 is an exception that nobody caught, with a traceback in the log. Codes above 128 mean a signal, and the number minus 128 is its number. 137 is SIGKILL, in containers mostly because the memory limit was exceeded, so I look at OOMKilled in the description of the pod and at the memory curve. 139 is SIGSEGV, a crash in C code, where faulthandler and the versions of extensions help. 143 is SIGTERM, an ordered stop, for instance by a deployment."],
+  ["t", "What can you do with `python -m pdb -p` and sys.remote_exec, and what are the limits?", "Since Python 3.14 I can attach the debugger to a running process that was not prepared for it, and look at variables and stacks. remote_exec runs a script in the other process, for example to print statistics. It happens at the next safe point in the main thread. If this is stuck in C code or a lock, nothing happens, and I use py-spy. While the prompt is open, the process stands still, so I first take it out of the traffic. Rights like those of a debugger are required, and it can be switched off by an environment variable."],
+  ["t", "How do you prepare a service so that incidents become short?", "Every outside call gets a timeout, also locks and subprocesses. faulthandler is on, and stacks can be requested by a signal. Logs are structured, unbuffered and have a request id. Metrics show latency, errors, queue length and the age of the oldest job, with alarms. The health check tests real work. A supervisor replaces workers without a sign of life after saving their stacks. A runbook contains the commands and the order. And we practise it, including whether py-spy may attach in the container."],
+  ["t", "What is a core dump, and when do you need it?", "It is a copy of the memory of a process at the moment of its crash. I need it if native code crashes and the Python line from faulthandler is not enough. With gdb and its Python extension I can look at the C stacks, the Python stacks and variables afterwards. It must be allowed first, by ulimit or the settings of the system or container. The file is large and contains secrets, so it belongs on protected storage and is deleted after use. Often an update of the extension in question is the quicker way."],
+  ["t", "Why is a missing timeout so dangerous?", "If the other side disappears without closing the connection, for example because of a restarted firewall, no answer and no error ever arrives. The thread waits for ever. One after the other all workers of a pool get stuck in this way, until the service no longer answers, though the processor is idle. If the thread also holds a lock or a database connection, it stops others too. So each call gets a time to connect and one to read, the whole request a limit, and repeats have a limited number with growing pauses."],
+  ["t", "What belongs into the examination after an incident?", "A short record: what the users noticed, from when to when, what was done, and the cause that was found, with the dump or profile as proof. I ask why it was possible, why it was not noticed earlier and why it took as long as it did. From this follow a few concrete tasks with a person responsible: the repair, a test, an alarm, a search for the same mistake elsewhere. It is not about guilt. If people are blamed, they hide information next time, and everybody learns less."],
+  ["c", "Read the dump", "Write `suspects(dump, mine)`. `dump` is a dict from thread name to a list of texts `\"file:function\"`, the innermost first. `mine` is a set of files of your own. For each thread determine the pair `(function of the innermost line, first line whose file is in mine)`, with None as the second if there is none. Return a list `(pair, thread names sorted)`, the *rarest* pair first, with equal numbers in the order of the first thread name. Threads with an empty stack are left out.", `def suspects(dump, mine):
+    return [((stack[0], None), [name]) for name, stack in dump.items()]`, `A = ["threading.py:acquire", "planner.py:save_route", "main.py:run"]
+B = ["socket.py:recv", "requests.py:get", "geo.py:coordinates", "planner.py:save_route"]
+D = {"w3": A, "w1": A, "w2": B, "pool": ["queue.py:get", "thread.py:_worker"], "new": []}
+mine = {"planner.py", "geo.py", "main.py"}
+got = suspects(D, mine)
+assert got == [(("get", None), ["pool"]), (("recv", "geo.py:coordinates"), ["w2"]),
+               (("acquire", "planner.py:save_route"), ["w1", "w3"])], got
+assert suspects({}, mine) == []
+assert suspects({"x": ["geo.py:loop"]}, mine) == [(("loop", "geo.py:loop"), ["x"])], "the innermost may be your own"
+E = {"b": ["C:/lib/ssl.py:read", "geo.py:a"], "a": ["C:/lib/ssl.py:read", "geo.py:b"]}
+assert suspects(E, mine) == [(("read", "geo.py:b"), ["a"]), (("read", "geo.py:a"), ["b"])], "a path may contain a colon"`, `def suspects(dump, mine):
+    groups = {}
+    for name, stack in dump.items():
+        if not stack:
+            continue
+        waits = stack[0].rsplit(":", 1)[1]
+        own = next((line for line in stack if line.rsplit(":", 1)[0] in mine), None)
+        groups.setdefault((waits, own), []).append(name)
+    found = [(pair, sorted(names)) for pair, names in groups.items()]
+    return sorted(found, key=lambda g: (len(g[1]), g[1][0]))`],
+  ["c", "Find the deadlock", "Write `deadlock(held, wants)`. `held` is a dict from thread to a set of the locks it holds (a lock belongs to at most one thread), `wants` a dict from thread to the one lock it is waiting for. Return the threads that block each other in a circle as a list, in the order of waiting, beginning with the alphabetically smallest, or `[]` if there is no circle. Threads that only wait for the circle do not belong to it. A thread that waits for a lock of its own is a circle alone. If there are several circles, return the one with the smallest first name.", `def deadlock(held, wants):
+    return sorted(wants)`, `assert deadlock({"T1": {"stop"}, "T2": {"line"}}, {"T1": "line", "T2": "stop"}) == ["T1", "T2"]
+assert deadlock({"T1": {"stop"}}, {"T2": "stop", "T3": "stop"}) == [], "T1 is still working"
+assert deadlock({"b": {"x"}, "c": {"y"}, "a": {"z"}}, {"a": "x", "b": "y", "c": "z"}) == ["a", "b", "c"]
+assert deadlock({"b": {"x"}, "c": {"y"}, "a": {"z"}}, {"a": "y", "c": "x", "b": "z"}) == ["a", "c", "b"], "the order of waiting"
+assert deadlock({"m": {"1"}, "n": {"2"}}, {"a": "1", "m": "2", "n": "1"}) == ["m", "n"], "a only waits for the circle"
+assert deadlock({"T": {"plan"}}, {"T": "plan"}) == ["T"], "a lock of its own"
+two = deadlock({"p": {"1"}, "q": {"2"}, "c": {"3"}, "d": {"4"}}, {"p": "2", "q": "1", "c": "4", "d": "3"})
+assert two == ["c", "d"]
+assert deadlock({}, {"a": "free"}) == [] and deadlock({}, {}) == []`, `def deadlock(held, wants):
+    owner = {lock: t for t, locks in held.items() for lock in locks}
+    for start in sorted(wants):
+        chain, t = [], start
+        while t in wants and t not in chain:
+            chain.append(t)
+            t = owner.get(wants[t])
+        if t == start and chain:
+            return chain
+    return []`],
+  ["c", "An alarm clock for jobs", "Write a class `Watch(limit, clock)`. `start(name)` begins a job, `beat(name)` reports a sign of life, `stop(name)` ends it. `overdue()` returns the names of the running jobs whose last sign of life (or start) is **more** than `limit` ago, the longest overdue first, with equal ones by name. Each job is reported only once by `overdue()`, until it gives another sign of life. `beat` and `stop` of an unknown job raise `KeyError`; `start` of a running one raises `ValueError`.", `class Watch:
+    def __init__(self, limit, clock): self.limit, self.clock, self.seen = limit, clock, {}
+    def start(self, name): self.seen[name] = self.clock()
+    def beat(self, name): self.seen[name] = self.clock()
+    def stop(self, name): self.seen.pop(name)
+    def overdue(self): return [n for n, t in self.seen.items() if self.clock() - t > self.limit]`, `class Clock:
+    now = 100
+    def __call__(self): return self.now
+c = Clock(); w = Watch(30, c)
+w.start("plan"); c.now += 10; w.start("mail"); w.start("board")
+c.now += 20; assert w.overdue() == [], "exactly 30 is not yet more"
+c.now += 1; assert w.overdue() == ["plan"]
+assert w.overdue() == [], "report only once"
+c.now += 20; assert w.overdue() == ["board", "mail"], "equal ones by name"
+w.beat("plan"); c.now += 31; assert w.overdue() == ["plan"], "after a sign of life it counts anew"
+w.stop("plan"); w.stop("mail"); w.stop("board"); c.now += 99; assert w.overdue() == []
+w.start("plan"); c.now += 5; w.start("x"); c.now += 40
+assert w.overdue() == ["plan", "x"], "the longest overdue first"
+for bad in (lambda: w.beat("?"), lambda: w.stop("?")):
+    try: bad()
+    except KeyError: pass
+    else: raise AssertionError("unknown job")
+try: w.start("x")
+except ValueError: pass
+else: raise AssertionError("already running")
+w.stop("plan"); w.start("plan"); c.now += 31; assert w.overdue() == ["plan"], "started anew"`, `class Watch:
+    def __init__(self, limit, clock):
+        self.limit, self.clock = limit, clock
+        self.seen, self.told = {}, set()
+
+    def start(self, name):
+        if name in self.seen:
+            raise ValueError(f"{name} is already running")
+        self.seen[name] = self.clock()
+
+    def beat(self, name):
+        self.seen[name]                       # KeyError for an unknown job
+        self.seen[name] = self.clock()
+        self.told.discard(name)
+
+    def stop(self, name):
+        del self.seen[name]
+        self.told.discard(name)
+
+    def overdue(self):
+        now = self.clock()
+        late = [n for n, t in self.seen.items() if now - t > self.limit and n not in self.told]
+        self.told.update(late)
+        return sorted(late, key=lambda n: (self.seen[n], n))`],
+],
+/* == end production-debugging == */
 };

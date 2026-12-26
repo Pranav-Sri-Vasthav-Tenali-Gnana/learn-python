@@ -839,4 +839,192 @@ if __name__ == "__main__":                                   # needed, because e
   cheat: ["Order: leave out → algorithm → batch → C → compile → distribute → tricks. Measure after each.","“In there?” `set`/`dict`; smallest `heapq`; sorted `bisect`; oldest `deque`; how often `Counter`.","Hidden loops: `pop(0)`, `insert(0, x)`, `x in list`, `a = a + [x]`, `s += t`, slices.","In C: `sum`, `sorted(key=…)`, `\"\".join`, `map(int, …)`, comprehensions, `itertools`.","Cache: `@lru_cache(maxsize=…)`, hashable arguments, look at `cache_info()`, return nothing mutable.","NumPy: whole arrays, never `a[i]` in a Python loop; not worth it for a few numbers.","N+1: one query for all instead of one per row.","Keep the simple version as a test for the quick one."],
 }),
 /* == end optimising-python == */
+/* == production-debugging == */
+'production-debugging': lesson({
+  min: 35,
+  learn: ["Tell a loop, a wait and a deadlock apart from outside","Print the stacks of a running process with py-spy and faulthandler","Attach pdb to a running process in Python 3.14","Look into the tasks of an asyncio program","Read exit codes and core dumps after a crash","Prepare a service so that the next incident is short"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["proc","The process","server","hangs"],["stack","The stacks","layers","where is each thread?"],["lock","The cause","lock","waits for whom?"],["prep","Prepared","shield","timeouts, dumps, alarms"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "It hangs", h: "Do you restart it?", 
+      p: ["Tuesday, 9:12. The planning service of the tram company no longer answers. The process is there, the processor is idle, the log ends at 8:47 in the middle of a normal line. No error, no traceback. The first reflex is to **restart**, and then it does run again. Until Thursday, when it hangs once more. And nobody knows more than on Tuesday, for the restart has deleted every trace.",
+          "A hanging process is the best evidence there is: it knows exactly where it stands. One only has to ask it, and that takes ten seconds: save the stacks of all threads first, restart afterwards. This lesson shows the tools for it. **py-spy** and `pdb -p` ask from outside, **faulthandler** from inside. Then comes what to do if the process is already dead, and how to prepare a service so that the answer is already waiting when you get up."],
+      c: ["key","First save the stacks, then restart. A restart deletes the evidence."], bad: ["proc"], o: {"mem":{"l":"It hangs","c":["9:12 hangs, 9:13 restarted","Thursday: the same again","nobody knows more than before"],"hl":[2]}},
+      f: [["proc","mem","bad","Thursday: the same again"]], note: "py-spy dump --pid 4711 > hang-$(date +%s).txt   # ten seconds, then restart", m: ["9:12 hangs, 9:13 restarted","Thursday: the same again","nobody knows more than before"] },
+    { tag: "THEORY", n: "Three ways to hang", h: "What does the processor say?", 
+      p: ["Before you look inside, look at it from outside, with `top` or the task manager. **100 per cent of one core**: the program calculates. Either it is an endless loop, or a regular expression that has gone wild, or simply much more data than usual. **0 per cent**: it waits for something, a lock, the network, a database, another process. **A little, but no progress**: it waits and asks again and again, for example in a loop with `sleep`.",
+          "Then the question is whether *all* threads hang or only one, and whether the operating system still gives it time at all. In a container with a CPU limit a process can be throttled, and then it only looks as if it were hanging. Also look at the neighbours: has the database run out of connections? Is the disk full? A great part of all “hanging” Python programs is waiting correctly, for something else that is broken."],
+      c: ["key","100 % = calculates. 0 % = waits. Then ask: for whom?"], on: ["proc"], o: {"mem":{"l":"Three ways to hang","c":["CPU 0 %, 12 threads, no line in the log","waits","next: where do the threads stand?"],"hl":[2]}},
+      f: [["proc","mem","good","waits"]], note: "top -H -p 4711   # one line per thread", m: ["CPU 0 %, 12 threads, no line in the log","waits","next: where do the threads stand?"] },
+    { tag: "CONCEPT", n: "py-spy dump", h: "Where does each thread stand?", 
+      p: ["`py-spy dump --pid 4711` prints the stack of every thread, with file, function and line, and stops the process only for a blink. Threads that hold the GIL are marked, and idle ones as well. With `--locals` it also shows the local variables, so you can see *which* address the request was for. Attention: in them there may be passwords and data of customers. Such a file does not belong in the public chat of the team.",
+          "Do it **twice**, some seconds apart. If all stacks are the same, the program really stands still. If they differ but stay in the same function, it is a loop, and slow. If they are quite different, it works, and the problem is somewhere else. From Python 3.15 on `python -m profiling.sampling dump 4711` does the same without a package. Both need the right to read the memory of another process."],
+      c: ["key","Dump twice: the same stacks = stands still, similar = loop, different = it works."], on: ["stack"], o: {"mem":{"l":"py-spy dump","c":["py-spy dump, 5 seconds, py-spy dump","both times: planner.py:88 acquire","really hangs, at a lock"],"hl":[2]}},
+      f: [["stack","mem","good","both times: planner.py:88 acquire"]], note: "py-spy dump --pid 4711 --locals", m: ["py-spy dump, 5 seconds, py-spy dump","both times: planner.py:88 acquire","really hangs, at a lock"] },
+    { tag: "CONCEPT", n: "faulthandler", h: "What if no tool is installed there?", 
+      p: ["**faulthandler** is in the standard library. `faulthandler.enable()`, or `PYTHONFAULTHANDLER=1` in the environment, makes Python print the stacks of all threads when it crashes in C, for example with a segmentation fault. Otherwise only “Segmentation fault” would be in the log, and not one line of Python. It costs nothing during the run. So switch it on in *every* service.",
+          "It can do more. `faulthandler.register(signal.SIGUSR1)` prints the stacks each time someone sends `kill -USR1 4711`, and the process just goes on running. This works on Linux and macOS. `faulthandler.dump_traceback_later(60)` is an alarm clock: if you do not switch it off with `cancel_…` within 60 seconds, it prints the stacks. With this you put a frame around every job that may take only a certain time. pytest does the same with `faulthandler_timeout`."],
+      c: ["key","PYTHONFAULTHANDLER=1 everywhere. SIGUSR1 prints the stacks, dump_traceback_later is the alarm clock."], on: ["stack"], o: {"mem":{"l":"faulthandler","c":["job begins: dump_traceback_later(60)","hangs for 60 s","the stacks are in the log, before anybody calls"],"hl":[2]}},
+      f: [["stack","mem","good","hangs for 60 s"]], note: "faulthandler.register(signal.SIGUSR1, all_threads=True)", m: ["job begins: dump_traceback_later(60)","hangs for 60 s","the stacks are in the log, before anybody calls"] },
+    { tag: "THEORY", n: "Reading stacks", h: "Which line tells you the cause?", 
+      p: ["A stack with 40 lines is frightening, but you need only two of them. The **innermost** says *what* it is waiting for: `recv` in a socket is the network, `acquire` a lock, `wait` in threading a condition or an event, `get` in queue an empty queue, `select` or `epoll` the event loop at rest, `sleep` is clear. The first line below it from **your own** code says *why*: `planner.py, line 88, in save_route`.",
+          "Then compare the threads. Pool threads that wait in `queue.get` are not guilty, they have nothing to do. If all of the twelve workers stand in `recv` of the same address, the other side hangs. If eleven stand in `acquire` and one somewhere else, then look at this one: it has the lock. If one stands in `acquire` and holds something that another in `acquire` wants, you have found a deadlock."],
+      c: ["key","Innermost line: what it waits for. First line of your own: why. Then compare the threads."], on: ["stack"], o: {"mem":{"l":"Reading stacks","c":["11 × acquire (planner.py:88), 1 × recv (geo.py:31)","the one with the lock waits for the network","a call without a timeout, with a lock held"],"hl":[2]}},
+      f: [["stack","mem","good","the one with the lock waits for the network"]], note: "File \"planner.py\", line 88, in save_route   ← your line", m: ["11 × acquire (planner.py:88), 1 × recv (geo.py:31)","the one with the lock waits for the network","a call without a timeout, with a lock held"] },
+    { tag: "PROBLEM", n: "Deadlock", h: "How can two threads block each other?", 
+      p: ["Thread 1 takes the lock of the stop and then wants that of the line. Thread 2 takes the lock of the line and then wants that of the stop. If both have taken their first at the same moment, each one waits for the other, for ever. In tests it nearly never happens, for it needs an exact moment. In production, with a million calls a day, it comes on a Tuesday at 8:47.",
+          "The remedies: always take several locks in the **same order**, for example sorted by name. Hold a lock for as short a time as possible, and never while waiting for the network. Take it with a limit, `lock.acquire(timeout=5)`, and report an error instead of hanging. There is also a deadlock with one single lock: a function that holds it calls another that wants it as well. `RLock` allows this. And a pool in which tasks wait for tasks of the same pool blocks itself in the same way."],
+      c: ["warn","Two locks in a different order: sooner or later a deadlock. One fixed order, short, with a timeout."], bad: ["lock"], o: {"mem":{"l":"Deadlock","c":["T1: stop → line, T2: line → stop","each has one and wants the other","both wait for ever"],"hl":[2]}},
+      f: [["lock","mem","bad","each has one and wants the other"]], note: "first, second = sorted((a, b), key=lambda k: k.name)", m: ["T1: stop → line, T2: line → stop","each has one and wants the other","both wait for ever"] },
+    { tag: "VERSION", n: "A debugger from outside", h: "Can you attach pdb to a running process?", v: "3.14", 
+      p: ["Since Python 3.14 it is possible, without having prepared anything: `python -m pdb -p 4711`. The debugger enters the running process, and you see the usual prompt `(Pdb)`: `where`, `p stops`, `up`, and so on. Behind it is `sys.remote_exec(pid, \"script.py\")`: it asks another Python process to execute a file at the next safe moment, in its main thread. So a small script can also write out the statistics of the cache.",
+          "Two limits. The safe moment comes only when the **main thread executes Python code**. If it is stuck in a lock or in C code, nothing happens until it comes back, and for this case py-spy is better. And at the prompt the process *stands still*: all users wait while you think. So first take it out of the load balancer. It needs the same rights as a debugger. If you do not want it at all, set `PYTHON_DISABLE_REMOTE_DEBUG=1`."],
+      c: ["key","Python 3.14: `python -m pdb -p PID`. It halts the process, and does not help if the main thread is stuck in C."], on: ["proc"], o: {"mem":{"l":"A debugger from outside","c":["python -m pdb -p 4711","waits for the next safe moment","(Pdb) p len(cache) → 912044"],"hl":[2]}},
+      f: [["proc","mem","good","waits for the next safe moment"]], note: "sys.remote_exec(4711, \"/tmp/show_cache.py\")", m: ["python -m pdb -p 4711","waits for the next safe moment","(Pdb) p len(cache) → 912044"] },
+    { tag: "CONCEPT", n: "asyncio", h: "Why does the stack show only the event loop?", 
+      p: ["In an asyncio server 500 requests wait at the same time, but the stack shows one line: `select`. The waiting tasks are not on the stack, but objects somewhere in memory. Since Python 3.14 `python -m asyncio ps 4711` lists all tasks of a running process with name and place, and `pstree` shows who waits for whom, as a tree. In the program itself `asyncio.all_tasks()` and `task.print_stack()` do this, and `asyncio.print_call_graph()` since 3.14.",
+          "The other illness is the opposite: the loop does **not** come back. A single `requests.get` or a long calculation within a coroutine blocks all 500 requests, and even the health check. Then the stack from py-spy shows exactly the line. In the test you find it with `asyncio.run(main(), debug=True)`: everything that holds the loop for longer than 0.1 seconds is reported. The remedy is `await asyncio.to_thread(…)`."],
+      c: ["key","Tasks do not show on the stack: `python -m asyncio pstree PID`. A blocked loop is found by a dump."], on: ["stack"], o: {"mem":{"l":"asyncio","c":["500 requests, stack: select","python -m asyncio pstree 4711","480 tasks wait for pool.acquire"],"hl":[2]}},
+      f: [["stack","mem","good","python -m asyncio pstree 4711"]], note: "loop.slow_callback_duration = 0.1   # with debug=True", m: ["500 requests, stack: select","python -m asyncio pstree 4711","480 tasks wait for pool.acquire"] },
+    { tag: "CONCEPT", n: "It is dead", h: "What does the exit code tell you?", 
+      p: ["If the process has disappeared, begin with its **exit code**. 0: it ended by itself, perhaps the loop simply ran out. 1: an exception in Python, and the traceback is in the log. Above 128 a signal ended it, and the number minus 128 says which. **137** = 9, SIGKILL: somebody has killed it, mostly the kernel because of too much memory. **143** = 15, SIGTERM: a normal request to stop, for example a deployment. **139** = 11, SIGSEGV: a crash in C code.",
+          "In Python `subprocess` reports signals as negative numbers: `-9`. In Kubernetes `kubectl describe pod` shows the last state, and there it says `OOMKilled`, and `kubectl logs --previous` shows the log of the container that died. If the log ends in the middle of a sentence, think of the buffer: without `PYTHONUNBUFFERED=1` the last lines may be lost in a crash."],
+      c: ["key","1 = exception, 137 = killed (memory?), 139 = crash in C, 143 = asked to stop."], on: ["proc"], o: {"mem":{"l":"It is dead","c":["exit code 137","137 − 128 = 9, SIGKILL","kubectl describe pod: OOMKilled"],"hl":[2]}},
+      f: [["proc","mem","good","137 − 128 = 9, SIGKILL"]], note: "kubectl logs planner-7d9f --previous", m: ["exit code 137","137 − 128 = 9, SIGKILL","kubectl describe pod: OOMKilled"] },
+    { tag: "CONCEPT", n: "Core dumps", h: "What is left after a crash in C?", 
+      p: ["A segmentation fault kills the process in the middle of C code: a faulty extension, a broken library, a wrong signature in ctypes. faulthandler shows the Python line, and since 3.14 on many systems also the C stack. This is often enough, for you see which package was being called. If it is not, there is the **core dump**, a copy of the entire memory at the moment of death. `ulimit -c unlimited` allows it, and under systemd `coredumpctl` finds it.",
+          "`gdb python core` opens it, and with the Python extensions of gdb `py-bt` shows the Python stack, `py-locals` the variables. That is an autopsy: you can look at everything but execute nothing any more. The file is as large as the memory of the process and contains **everything**, passwords and customers’ data as well. So it belongs on a protected disk, for a limited time. Before you go so deep, check whether an update of the package already solves it."],
+      c: ["key","faulthandler shows the line, the core dump the whole memory. It contains secrets."], on: ["stack"], o: {"mem":{"l":"Core dumps","c":["exit code 139","faulthandler: geo.py:31 → geolib C code","geolib 2.1.0 is broken, 2.1.1 repairs it"],"hl":[2]}},
+      f: [["stack","mem","good","faulthandler: geo.py:31 → geolib C code"]], note: "coredumpctl gdb 4711   # then: py-bt", m: ["exit code 139","faulthandler: geo.py:31 → geolib C code","geolib 2.1.0 is broken, 2.1.1 repairs it"] },
+    { tag: "CASE", n: "The hanging workers", h: "What was it on Tuesday?", 
+      p: ["The dump shows twelve threads. Eleven stand in `acquire`, `planner.py:88`. The twelfth stands in `recv`, `geo.py:31`, and below it is `planner.py:90`. So it has taken the lock and then asks a map service for coordinates, with `requests.get(url)` and **without a timeout**. At 8:47 a firewall was restarted and forgot the connection. No answer comes, no error either, and the thread waits for ever, with the lock in its hand.",
+          "Two repairs. `timeout=(3, 10)` for each request: three seconds to connect, ten for the answer. And the call moves out of the `with lock` block: first fetch, then lock and write in briefly. Then the search for the same mistake elsewhere: one `grep` finds four more calls without a timeout. A restart would have “repaired” it each time, until the next firewall. The time from the dump to the cause was seven minutes."],
+      c: ["key","A network call without a timeout, with a lock held: one lost connection stops everything."], on: ["lock"], o: {"mem":{"l":"The hanging workers","c":["11 × acquire, 1 × recv with the lock","timeout missing, call within the lock","fetch first, then lock briefly"],"hl":[2]}},
+      f: [["lock","mem","good","timeout missing, call within the lock"]], note: "r = requests.get(url, timeout=(3, 10))", m: ["11 × acquire, 1 × recv with the lock","timeout missing, call within the lock","fetch first, then lock briefly"] },
+    { tag: "SOLUTION", n: "Before the next time", h: "How do you prepare a service?", 
+      p: ["What helps at three in the morning has to be there before. **Timeouts** everywhere: network, database, locks, subprocesses, and one for the whole request. `PYTHONFAULTHANDLER=1` and a signal that prints the stacks. A **health check** that really tests whether work gets done, instead of just answering “ok”. A supervisor that restarts a worker without a sign of life: gunicorn does this after 30 seconds, and with `SIGABRT` first, so that faulthandler can still write the stacks.",
+          "In addition logs with a time and a request id, a metric for the age of the oldest job, and an alarm on it. And a **runbook**, one page: which commands, in which order, who is to be called, and as the first line “save the dump before the restart”. Try it out once, on a quiet afternoon: does py-spy have the rights in the container? Many a team first notices in an incident that it does not."],
+      c: ["key","Timeouts, faulthandler, a real health check, a supervisor, a runbook. Practise it once."], on: ["prep"], o: {"mem":{"l":"Before the next time","c":["worker without a sign of life for 30 s","SIGABRT → stacks in the log → SIGKILL → new worker","the cause is in the log"],"hl":[2]}},
+      f: [["prep","mem","good","SIGABRT → stacks in the log → SIGKILL → new worker"]], note: "docker run -e PYTHONFAULTHANDLER=1 -e PYTHONUNBUFFERED=1 --cap-add SYS_PTRACE planner", m: ["worker without a sign of life for 30 s","SIGABRT → stacks in the log → SIGKILL → new worker","the cause is in the log"] },
+    { tag: "RECAP", n: "The order", h: "What do you take along?", 
+      p: ["Look from outside: does it calculate or wait? Save the stacks, twice, before anything else. Take one instance out of the traffic and leave it running if you can, and restart the others: so the users are helped and the evidence remains. Read the innermost line and the first one of your own, compare the threads. For asyncio ask for the tasks. If it is dead, read the exit code, then the last lines, then the dump.",
+          "Then repair the cause and not only the symptom, look for the same mistake elsewhere, and write down in half a page what happened, without looking for a guilty person. The planning service has run without a hang since then. One thing still annoys the team: after each deployment the new process takes eight seconds before it answers at all, and the little tool `trams` for the command line needs nearly a second for `--help`. That is about **starting**, the last lesson of this module."],
+      c: ["key","Outside → dump twice → read → repair → look for the same mistake → write it down."], on: ["prep"], o: {"mem":{"l":"The order","c":["hang at 8:47","dump, eleven at the lock, one in recv","cause after seven minutes"],"hl":[2]}},
+      f: [["prep","mem","good","dump, eleven at the lock, one in recv"]], note: "py-spy dump · faulthandler · pdb -p · asyncio pstree · exit code · core dump", m: ["hang at 8:47","dump, eleven at the lock, one in recv","cause after seven minutes"],
+      table: [["You see","Think of"],["CPU 100 %, no progress","endless loop, regular expression, too much data"],["all in recv","the other side, a missing timeout"],["many in acquire","the one that holds the lock"],["asyncio, stack in select","python -m asyncio pstree PID"],["exit code 137","memory limit"],["exit code 139","crash in a C extension"]] },
+  ],
+  code: { title: 'PYTHON', name: "hang.py", local: "it starts threads", src: `import faulthandler, sys, tempfile, threading, time
+from collections import Counter
+
+plan_lock, answer = threading.Lock(), threading.Event()
+
+def ask_map(): answer.wait()                                  # like recv without a timeout
+def fetch():
+    with plan_lock: ask_map()                                 # the mistake: waits with the lock in its hand
+def save_route():
+    with plan_lock: pass
+
+threads = [threading.Thread(target=fetch, name="worker-0")]
+threads += [threading.Thread(target=save_route, name=f"worker-{i}") for i in range(1, 6)]
+for t in threads: t.start(); time.sleep(0.02)
+
+def dump():
+    """What py-spy shows from outside, asked from inside: the functions of each thread."""
+    names = {t.ident: t.name for t in threading.enumerate()}
+    out = {}
+    for ident, frame in sys._current_frames().items():
+        stack = []
+        while frame: stack.append(frame.f_code.co_name); frame = frame.f_back
+        out[names.get(ident, "?")] = stack
+    return {k: v for k, v in out.items() if k.startswith("worker")}
+
+first = dump(); time.sleep(0.2); second = dump()
+mine = {"ask_map", "fetch", "save_route"}
+where = {name: next(f for f in stack if f in mine) for name, stack in first.items()}
+print("the same twice, so it stands still:", first == second)
+print(Counter(where.values()))
+print("look at this one:", [name for name, f in where.items() if f == "ask_map"])
+
+with tempfile.TemporaryFile("w+") as f:                       # the same with the standard tool
+    faulthandler.dump_traceback(f, all_threads=True); f.seek(0); text = f.read()
+print("faulthandler sees it too:", text.count("in save_route"), "×  save_route,", text.count("in ask_map"), "×  ask_map")
+
+answer.set()                                                  # the answer comes at last
+for t in threads: t.join(5)
+print("all finished:", not any(t.is_alive() for t in threads))`, out: `the same twice, so it stands still: True
+Counter({'save_route': 5, 'ask_map': 1})
+look at this one: ['worker-0']
+faulthandler sees it too: 5 ×  save_route, 1 ×  ask_map
+all finished: True
+` },
+  codes: [{ title: 'PYTHON', name: "alarm.py", local: "it starts processes of its own", src: `import subprocess, sys
+
+def run(code, *options):
+    r = subprocess.run([sys.executable, *options, "-c", code], capture_output=True, text=True, timeout=30)
+    return r.returncode, r.stderr
+
+# the alarm clock: hangs for longer than allowed → stacks on stderr, and it goes on running
+code, err = run("""
+import faulthandler, time
+def job(): time.sleep(1.2)
+faulthandler.dump_traceback_later(0.4)
+job()
+faulthandler.cancel_dump_traceback_later()
+print("finished")
+""")
+print("alarm:", err.splitlines()[0].startswith("Timeout"), "  place:", "in job" in err, "  exit code", code)
+
+# a crash in C: without faulthandler not a word about Python
+crash = "import faulthandler\\ndef call_geolib(): faulthandler._sigsegv()\\ncall_geolib()"
+code, err = run(crash)
+print("crash without: exit code 0?", code == 0, "  names the function:", "call_geolib" in err)
+code, err = run(crash, "-X", "faulthandler")
+print("crash with:    exit code 0?", code == 0, "  names the function:", "call_geolib" in err)
+
+# the exit codes of the others
+print("exception:", run("1 / 0")[0], "  normal end:", run("pass")[0], "  sys.exit(3):", run("import sys; sys.exit(3)")[0])`, out: `alarm: True   place: True   exit code 0
+crash without: exit code 0? False   names the function: False
+crash with:    exit code 0? False   names the function: True
+exception: 1   normal end: 0   sys.exit(3): 3
+` }, { title: 'PYTHON', name: "tasks.py", src: `import asyncio
+
+async def pool_acquire(event): await event.wait()
+async def handle(n, event): await pool_acquire(event)
+
+def report():
+    """Which tasks wait, and where? The innermost await of each task."""
+    places = {}
+    for task in asyncio.all_tasks() - {asyncio.current_task()}:
+        coro, names = task.get_coro(), []
+        while coro is not None and hasattr(coro, "cr_code"):
+            names.append(coro.cr_code.co_name); coro = coro.cr_await
+        places[task.get_name()] = " → ".join(names)
+    return dict(sorted(places.items()))
+
+async def main():
+    free = asyncio.Event()
+    async with asyncio.TaskGroup() as group:
+        for n in range(3): group.create_task(handle(n, free), name=f"request-{n}")
+        await asyncio.sleep(0)                                # let them begin
+        for name, place in report().items(): print(name, "waits in", place)
+        free.set()
+    print("left over:", report())
+
+asyncio.run(main())`, out: `request-0 waits in handle → pool_acquire → wait
+request-1 waits in handle → pool_acquire → wait
+request-2 waits in handle → pool_acquire → wait
+left over: {}
+` }, { title: 'SHELL', name: "attach.sh", src: `top -H -p 4711                                    # calculates or waits? one line per thread
+py-spy dump --pid 4711 --locals > hang.txt        # attention: contains data
+python -m pdb -p 4711                             # Python 3.14: debugger in the running process
+python -m asyncio pstree 4711                     # Python 3.14: which task waits for which?
+python -m profiling.sampling dump 4711            # Python 3.15: like py-spy dump
+kill -USR1 4711                                   # if faulthandler.register(SIGUSR1) was called
+kubectl logs planner-7d9f --previous              # the last words of the dead container
+coredumpctl gdb 4711                              # after a crash in C, then py-bt` }],
+  quiz: [["The service hangs at 0 % CPU. What do you do first?",["Restart it","Save the stacks with py-spy dump","Raise the log level"],1,"A restart deletes the evidence. The dump takes seconds."],["Eleven threads stand in `acquire`, one in `recv`. Which one do you look at?",["The one in recv: it probably holds the lock","The first in acquire","None, they all wait normally"],0,"It waits for the network with the lock in its hand."],["A container ended with exit code 137. What is likely?",["An exception in Python","A normal stop by a deployment","It was killed, mostly for too much memory"],2,"137 − 128 = 9 = SIGKILL. An exception gives 1, SIGTERM gives 143."]],
+  cheat: ["First `py-spy dump --pid N` twice, then restart. 100 % CPU = loop, 0 % = waits.","Innermost line: what it waits for (`recv`, `acquire`, `get`, `select`). First own line: why.","`PYTHONFAULTHANDLER=1`; `faulthandler.register(SIGUSR1)`; `dump_traceback_later(60)`.","3.14: `python -m pdb -p PID`, `sys.remote_exec`, `python -m asyncio ps | pstree PID`.","Deadlock: a fixed order of the locks, short, `acquire(timeout=…)`, no network call inside.","Every network call with a timeout: `requests.get(url, timeout=(3, 10))`.","Exit codes: 1 exception, 137 SIGKILL (memory), 139 SIGSEGV, 143 SIGTERM.","Dumps contain secrets: store them protected, delete them soon."],
+}),
+/* == end production-debugging == */
 };
