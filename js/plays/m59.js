@@ -88,6 +88,101 @@ const mwEnd = play(r => {
   r.tag('t', 'only then talk about algorithms', 500, 455, 'good'); r.beat('Five questions, and none of them is about the algorithm.');
 });
 
+/* ---------- sklearn-pipelines ---------- */
+const spSetup = play(r => {
+  cell(r, 'a', 'kg = missing', 140, 200, 130, 'acc2'); cell(r, 'n', 'notebook: fill 3.5', 400, 110, 190, ''); cell(r, 's', 'service: fill 0', 400, 290, 190, ''); cell(r, 'm', 'the same model', 660, 200, 160, 'hot'); r.beat('One model, but the preparation was written twice.');
+  r.go('a', 'n', ''); r.go('n', 'm', '3.5'); cell(r, 'x', '31 % late', 880, 110, 120, 'good'); r.go('m', 'x', ''); r.beat('The notebook fills the gap with the median.');
+  r.go('a', 's', ''); r.go('s', 'm', '0', 'bad'); cell(r, 'y', '12 % late', 880, 290, 120, 'bad'); r.go('m', 'y', '', 'bad'); r.beat('The service fills it with 0. Another answer, and no error message.', null, BAD);
+  r.del('n', 's'); box(r, 'P', 530, 200, 430, 130, GREEN, 'one object'); inn(r, 'f', 'fill 3.5', 400, 205, 110, 'good'); r.set('m', { over: 1 }); r.go('a', 'f', ''); r.go('f', 'm', ''); r.del('y'); r.beat('The remedy: preparation and model in one object.');
+  r.tag('t', 'trained together · stored together · raw rows in', 500, 330, 'good'); r.beat('Then nothing is left that the service could do differently.');
+});
+const spVerbs = play(r => {
+  obj(r, 'o', 'StandardScaler', [['with_mean', 'True']], 480, 110, 230); r.beat('A new object only knows its parameters.');
+  cell(r, 'd', 'X_train: 1, 3', 150, 110, 140, 'acc2'); r.go('d', 'o', 'fit'); r.set('o', { rows: [['with_mean', 'True', ''], ['mean_', '2.0', 'good'], ['scale_', '1.0', 'good']] }); r.beat('fit learns. What it learned gets an underscore at the end.');
+  cell(r, 'x', '5', 150, 270, 70, ''); r.go('x', 'o', 'transform'); cell(r, 'z', '(5 − 2) / 1 = 3', 800, 110, 160, 'good'); r.go('o', 'z', ''); r.beat('transform uses it and changes the table.');
+  obj(r, 'm', 'LogisticRegression', [['coef_', '[1.4]'], ['classes_', '[0, 1]']], 480, 310, 230); r.go('z', 'm', 'predict_proba'); cell(r, 'p', '0.69  0.31', 800, 310, 130, 'good'); r.go('m', 'p', ''); r.beat('A model has predict instead. One column per class.');
+  r.tag('t', 'over a hundred algorithms, the same three verbs', 500, 420, 'hot'); r.beat('So you change the algorithm by changing one line.');
+});
+const spFit = play(r => {
+  cell(r, 'a', 'train: 100, 500, 900 km', 220, 80, 230, 'acc2'); cell(r, 'm', 'mean 500', 520, 80, 120, 'good'); r.go('a', 'm', 'fit'); r.beat('The mean is learned from the training rows.');
+  cell(r, 'x', 'new: 620 km', 220, 170, 150, ''); cell(r, 'y', '+120 from the mean', 780, 170, 190, 'good'); r.go('x', 'm', ''); r.go('m', 'y', 'transform'); r.beat('A new row is compared with this mean.');
+  cell(r, 'x2', 'new: 620 km', 220, 280, 150, ''); cell(r, 'm2', 'mean 620', 520, 280, 120, 'bad'); r.go('x2', 'm2', 'fit_transform', 'bad'); r.beat('With fit_transform the single row makes its own mean.', null, BAD);
+  cell(r, 'y2', '0', 780, 280, 80, 'bad'); r.go('m2', 'y2', '', 'bad'); r.beat('The result is 0, for each parcel in the world.', null, BAD);
+  r.tag('t', 'fit_transform: training only · transform: everything else', 500, 380, 'hot'); r.beat('No error appears. Only the answers are all the same.');
+});
+const spPipe = play(r => {
+  const p = pipe(r, 'p', ['X_train', 'scale', 'model'], 90, { x: 220, step: 270, w: 150 }); r.tag('l1', 'fit', 80, 90, 'hot'); r.beat('A list of steps, and the table walks through it.');
+  p.go(1, ''); r.set('p1', { v: 'scale: learns' }); p.mark(1, 'good'); r.beat('While fitting, each step learns first …');
+  p.go(2, 'changed'); r.set('p2', { v: 'model: learns' }); p.mark(2, 'good'); r.beat('… then changes the table and hands it on.');
+  const q = pipe(r, 'q', ['481,500 m, 3 kg', 'only changes', 'only answers', '“fine”'], 230, { x: 160, step: 230, w: 160 }); r.tag('l2', 'predict', 50, 185, 'hot'); q.go(1, ''); q.go(2, ''); q.go(3, ''); q.mark(3, 'good'); r.beat('While predicting nothing is learned any more.');
+  cell(r, 'u', 'without scaling: “late”', 740, 330, 230, 'bad'); r.tag('t', '300,000 metres drown 27 kilograms', 370, 330, 'bad'); r.beat('Without the first step the metres alone would decide.', null, BAD);
+});
+const spColumns = play(r => {
+  ['km', 'kg', 'city', 'note'].forEach((n, i) => cell(r, 'c' + i, n, 130, 70 + i * 80, 90, '')); r.beat('Four columns arrive.');
+  cell(r, 'n', 'fill + scale', 420, 110, 150, 'good'); r.go('c0', 'n', ''); r.go('c1', 'n', ''); r.beat('The numbers go one way …');
+  cell(r, 'e', 'one-hot', 420, 230, 150, 'acc2'); r.go('c2', 'e', ''); r.beat('… and the city goes another one.');
+  r.set('c3', { s: 'dim' }); cell(r, 'x', 'dropped', 420, 310, 110, 'dim'); r.go('c3', 'x', '', 'bad'); r.beat('What nobody mentioned is dropped.');
+  ['km', 'kg', 'kg missing', 'Berlin', 'Lyon', 'Oslo'].forEach((n, i) => cell(r, 'o' + i, n, 760, 50 + i * 55, 140, i < 3 ? 'good' : 'acc2')); r.go('n', 'o1', ''); r.go('e', 'o4', ''); r.beat('Side by side again: six columns, only numbers.');
+  r.tag('t', 'chosen by name, so the order of the request does not matter', 500, 400, 'hot'); r.beat('And if km is missing, you get a clear error.');
+});
+const spMissing = play(r => {
+  const A = r.arr('k', ['2', '?', '3', '4', '?', '5000'], 280, 80, { w: 80, idx: false }); r.tag('l', 'kg', 180, 80, 'dim'); A.mark([1, 4], 'bad'); r.beat('Two weights are missing. The model cannot calculate with that.', null, BAD);
+  cell(r, 'a', 'mean 1252', 330, 180, 130, 'bad'); cell(r, 'b', 'median 3.5', 620, 180, 130, 'good'); r.beat('The median does not care about the typing error of 5000.');
+  r.go('b', 'k1', ''); r.go('b', 'k4', ''); A.put(1, '3.5', 'good'); A.put(4, '3.5', 'good'); r.beat('The gaps get the median of the training rows.');
+  r.arr('m', ['0', '1', '0', '0', '1', '0'], 280, 290, { w: 80, idx: false }); r.tag('l2', 'was missing', 150, 290, 'hot'); r.set('m1', { s: 'hot' }); r.set('m4', { s: 'hot' }); r.beat('An extra column remembers where the gaps were.');
+  r.tag('t', 'never on the scales → late more often', 500, 370, 'hot'); r.beat('For often the gap itself says something.');
+});
+const spUnknown = play(r => {
+  cell(r, 'a', 'Berlin = 1, Lyon = 2, Oslo = 3', 500, 50, 300, 'bad'); r.beat('Is Oslo three times Berlin? For a linear model: yes.', null, BAD);
+  ['Berlin', 'Lyon', 'Oslo'].forEach((n, i) => r.tag('h' + i, n, 480 + i * 130, 120, 'acc2')); const G = r.grid('g', [['1', '0', '0'], ['0', '0', '1']], 480, 170, { w: 100, h: 44, gap: 30 }); cell(r, 'r0', 'Berlin', 220, 170, 110, ''); cell(r, 'r1', 'Oslo', 220, 244, 110, ''); G.mark(0, 0, 'good'); G.mark(1, 2, 'good'); r.beat('So one column per city, with a single 1.');
+  cell(r, 'q', 'Rome', 220, 340, 110, 'hot'); r.beat('Then Rome arrives. It was never in the training data.');
+  cell(r, 'e', 'ValueError in the night', 610, 340, 240, 'bad'); r.go('q', 'e', 'default', 'bad'); r.beat('By default this is an error, because of one parcel.', null, BAD);
+  r.del('e'); ['0', '0', '0'].forEach((v, i) => cell(r, 'z' + i, v, 480 + i * 130, 340, 100, 'good')); r.go('q', 'z0', 'ignore'); r.beat('With ignore there are three zeros, and the other columns answer.');
+});
+const spScale = play(r => {
+  cell(r, 'a', 'nearest neighbour', 250, 60, 190, 'acc2'); cell(r, 'b', 'tree', 740, 60, 120, 'acc2'); r.beat('Two models, two ways of calculating.');
+  cell(r, 'a1', '5 km + 20 kg', 250, 150, 200, ''); cell(r, 'b1', 'km > 500 ?', 740, 150, 200, ''); r.go('a', 'a1', ''); r.go('b', 'b1', ''); r.beat('One adds up distances over all columns, the other asks one column.');
+  r.set('a1', { v: '5000 m + 20 kg', s: 'bad' }); r.beat('In metres the distance drowns the weight.', null, BAD);
+  r.set('b1', { v: 'm > 500000 ?', s: 'good' }); r.beat('The tree merely shifts its limit. The same rows go left and right.');
+  cell(r, 'a2', 'scale it', 250, 250, 140, 'good'); cell(r, 'b2', 'leave it', 740, 250, 140, 'good'); r.beat('So: scale for distances and weights, not for trees.');
+  r.tag('t', 'price → log · date → weekday, hour · text → words', 500, 340, 'hot'); r.beat('Other columns need other treatment, in the same pipeline.');
+});
+const spSearch = play(r => {
+  ['C = 0.001', 'C = 0.1', 'C = 10'].forEach((n, i) => r.tag('h' + i, n, 330 + i * 150, 40, 'acc2')); ['median', 'mean'].forEach((n, i) => r.tag('v' + i, n, 180, 90 + i * 60, 'acc2'));
+  const G = r.grid('g', [['?', '?', '?'], ['?', '?', '?']], 330, 90, { w: 130, h: 44, gap: 20 }); r.beat('Three values times two strategies: six candidates.');
+  ['valid', 'train', 'train', 'train', 'train'].forEach((n, i) => cell(r, 'f' + i, n, 200 + i * 130, 240, 115, i ? 'good' : 'hot')); r.beat('Each one is trained five times, with another fifth held back.');
+  r.set('f0', { v: 'train', s: 'good' }); r.set('f1', { v: 'valid', s: 'hot' }); r.tag('p', 'median, mean, cities: learned anew from the four green parts', 460, 295, 'good'); r.beat('The whole pipeline starts from zero, so nothing leaks.');
+  [['.61', '.70', '.70'], ['.61', '.69', '.70']].forEach((w, i) => w.forEach((v, j) => G.set(i, j, v))); G.mark(0, 1, 'good'); r.beat('The best average wins.');
+  cell(r, 'e', '3 · 2 · 5 + 1 = 31 fits', 460, 370, 230, 'hot'); r.beat('One last fit on all training rows gives the finished object.');
+});
+const spOwn = play(r => {
+  r.code(20, 40, 440, 'class Clip(TransformerMixin, BaseEstimator):\n    def __init__(self, high=0.99):\n        self.high = high\n    def fit(self, X, y=None):\n        self.high_ = np.quantile(X, self.high, axis=0)\n        return self\n    def transform(self, X):\n        return np.minimum(X, self.high_)'); obj(r, 'o', 'Clip', [['high', '0.8']], 760, 90, 170); r.beat('The constructor only stores.', 2);
+  cell(r, 'x', '1, 2 … 9, 5000', 760, 230, 160, 'acc2'); r.go('x', 'o', 'fit'); r.set('o', { rows: [['high', '0.8', ''], ['high_', '8.2', 'good']] }); r.beat('fit learns the limit: 80 % of the weights lie below 8.2.', 4);
+  r.beat('It returns self, so that calls can be chained.', 5);
+  cell(r, 'n', '9999', 640, 330, 90, 'bad'); cell(r, 'z', '8.2', 880, 330, 90, 'good'); r.go('n', 'z', 'transform'); r.beat('transform cuts the typing error and changes nothing in the object.', 7);
+  r.tag('t', 'fit_transform and get_params come from the parents', 730, 400, 'dim'); r.beat('The rest is inherited.', 0);
+});
+const spClone = play(r => {
+  obj(r, 'a', 'Clip (fitted)', [['high', '0.8'], ['high_', '8.2']], 200, 110, 190); cell(r, 'g', 'get_params', 480, 110, 130, 'hot'); r.go('a', 'g', ''); r.beat('The search needs 30 fresh copies. It reads the parameters …');
+  obj(r, 'b', 'Clip (new)', [['high', '0.8']], 780, 110, 170, 'good'); r.go('g', 'b', 'high=0.8'); r.beat('… and builds a new object. What was learned stays behind.');
+  obj(r, 'c', 'a wrong one', [['limits', '(0.01, 0.8)']], 200, 300, 200, 'bad'); r.beat('This constructor stored the arguments under another name.', null, BAD);
+  cell(r, 'e', "AttributeError: no 'low'", 560, 300, 230, 'bad'); r.go('c', 'e', 'get_params', 'bad'); r.beat('clone looks for “low” and finds nothing.', null, BAD);
+  r.tag('t', 'store unchanged, under the same name; check in fit', 500, 400, 'good'); r.beat('That is why the constructor must not be clever.');
+});
+const spService = play(r => {
+  obj(r, 'q', 'request', [['city', 'Rome'], ['km', '700'], ['kg', 'null']], 160, 130, 180); r.beat('Other order, a new city, no weight.');
+  cell(r, 'p', 'Pydantic', 380, 130, 120, 'acc2'); r.go('q', 'p', ''); r.beat('The types are checked at the door.');
+  box(r, 'B', 640, 130, 250, 130, GREEN, 'late.joblib'); inn(r, 'i', 'fill, scale, encode', 640, 125, 190, 'good', 34); inn(r, 'm', 'model', 640, 165, 190, 'good', 34); r.go('p', 'i', 'one row'); r.beat('The rest is inside one object.');
+  cell(r, 'o', '0.31', 880, 130, 90, 'good'); r.go('m', 'o', ''); r.beat('Out comes a probability. The service knows no median.');
+  cell(r, 't1', '10 rows with known answers', 330, 320, 250, 'hot'); cell(r, 't2', 'same answers?', 640, 320, 150, 'good'); r.go('t1', 'B', ''); r.go('B', 't2', ''); r.beat('And a test with ten known rows finds every difference.');
+});
+const spEnd = play(r => {
+  cell(r, 'r', 'raw row', 90, 200, 100, 'acc2'); cell(r, 'i', 'fill', 270, 120, 90, 'good'); cell(r, 's', 'scale', 420, 120, 90, 'good'); cell(r, 'e', 'encode', 345, 280, 110, 'good'); cell(r, 'm', 'model', 620, 200, 110, 'good'); cell(r, 'o', '31 %', 840, 200, 90, 'hot'); r.edge('r', 'i', 'line>'); r.edge('i', 's', 'line>'); r.edge('r', 'e', 'line>'); r.edge('s', 'm', 'line>'); r.edge('e', 'm', 'line>'); r.edge('m', 'o', 'line>'); r.beat('One object from the raw row to the answer.');
+  r.go('r', 'i', 'km, kg'); r.go('i', 's', ''); r.go('s', 'm', ''); r.beat('Numbers are filled and scaled.'); r.go('r', 'e', 'city'); r.go('e', 'm', ''); r.beat('Categories become columns.'); r.go('m', 'o', ''); r.beat('The model sees only numbers.');
+  cell(r, 'a', 'no leakage in training', 300, 390, 230, 'good'); cell(r, 'b', 'no skew in production', 660, 390, 230, 'good'); r.beat('It prevents two errors for the same reason: everything exists once.');
+});
+
 export default {
   'ml-workflow': { "Late again": mwSetup, "The question": mwQuestion, "The table": mwTable, "By heart": mwHeart, "Three parts": mwParts, "The random split": mwSplit, "Leakage": mwLeak, "The baseline": mwBase, "The metric": mwMetric, "The loop": mwLoop, "Is ML right here?": mwRight, "The first week": mwCase, "The rules": mwEnd },
+  'sklearn-pipelines': { "Two programs": spSetup, "Three verbs": spVerbs, "fit_transform": spFit, "The pipeline": spPipe, "Different columns": spColumns, "Missing values": spMissing, "An unknown city": spUnknown, "Which model wants what?": spScale, "Searching settings": spSearch, "A step of your own": spOwn, "clone": spClone, "In the service": spService, "The rules": spEnd },
 };

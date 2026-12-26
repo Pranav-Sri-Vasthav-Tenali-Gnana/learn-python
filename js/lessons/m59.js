@@ -182,4 +182,210 @@ train on days  0-67, test on days 75-99
   cheat: ["First: decision, moment (cut-off time), target, cost of a mistake.","`X` = features (n rows, k columns), `y` = target. Features as they were at the cut-off time.","Train to learn, validation to choose, test once for the report.","Time: learn from the past, `TimeSeriesSplit(gap=…)`. Groups: `GroupKFold`.","Leakage: a column from the future, or something calculated before the split.","Baseline: `DummyClassifier`, last week’s value, or the rule people use today.","Metric: what a mistake costs. Accuracy deceives when one class is rare.","Progress: whole way first, read the errors, better data before better algorithms."],
 }),
 /* == end ml-workflow == */
+/* == sklearn-pipelines == */
+'sklearn-pipelines': lesson({
+  min: 38,
+  learn: ["Read every scikit-learn object by its methods fit, transform and predict","Put preparation and model into one object that is trained and stored together","Treat number columns and text columns differently with ColumnTransformer","Cope with missing values and with categories never seen before","Search settings through the whole pipeline without leakage","Write a transformer of your own that survives clone and grid search"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["raw","Raw rows","db","km, kg, city"],["num","Numbers","chart","fill, scale"],["cat","Categories","grid","one column each"],["clf","The model","brain","sees only numbers"],["out","The answer","check","0.31 = 31 % late"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Two programs", h: "Why does the service answer differently from the notebook?", 
+      p: ["The rule from the last lesson costs 0.74 euros per parcel. Now a model is to beat it. A colleague has trained one in a notebook: fill missing weights with the median, scale the numbers, turn the cities into columns, then fit. You receive a file with the model and write the service around it. It answers, but the answers are worse than in the notebook. After two days you find it: in the notebook the weights were filled with the median, 3.5, and in your service with 0. Nobody made a mistake in the model.",
+          "The preparation of the data belongs to the model as much as the weights do. As soon as it exists twice, once in the notebook and once in the service, the two drift apart. This is called **training/serving skew**. scikit-learn has a simple answer: a **pipeline**, one object that contains all the steps. It is trained as a whole, stored as a whole, and takes raw rows. The service then has a single line, `model.predict_proba(rows)`, and there is nothing left that could be forgotten."],
+      c: ["key","Preparation is part of the model. One object for both, or the two copies will differ."], on: ["raw"], o: {"mem":{"l":"Two programs","c":["notebook fills kg with 3.5, service with 0","the same model, other input","other answers, no error message"],"hl":[2]}},
+      f: [["raw","mem","good","the same model, other input"]], note: "model = make_pipeline(prepare, LogisticRegression())", m: ["notebook fills kg with 3.5, service with 0","the same model, other input","other answers, no error message"] },
+    { tag: "CONCEPT", n: "Three verbs", h: "What do all scikit-learn objects have in common?", 
+      p: ["The library has more than a hundred algorithms and only a few verbs. **`fit(X, y)`** learns something from data and stores it in the object. **`predict(X)`** uses what was learned and returns answers. **`transform(X)`** uses what was learned and returns a changed table. Objects with `predict` are called predictors, objects with `transform` transformers. Both are *estimators*. That is why you can exchange a logistic regression for a random forest by changing one line, and everything around it stays the same.",
+          "A convention helps when reading: what you hand to the constructor is a **parameter**, such as `strategy=\"median\"`. What `fit` learns gets a name with an underscore at the end: `mean_`, `coef_`, `classes_`. If `transform` is called before `fit`, you get a `NotFittedError`. And `fit` always begins anew: a second call forgets the first. Classifiers also have `predict_proba`, one column per class, in the order of `classes_`. For a decision with costs you need this probability, not only the yes or no."],
+      c: ["key","`fit` learns, `transform` changes, `predict` answers. Names with `_` at the end were learned from data."], on: ["clf"], o: {"mem":{"l":"Three verbs","c":["StandardScaler()","fit([[1], [3]])","mean_ = [2.0], scale_ = [1.0]"],"hl":[2]}},
+      f: [["clf","mem","good","fit([[1], [3]])"]], note: "scaler.fit(X_train)  →  scaler.mean_, scaler.scale_", m: ["StandardScaler()","fit([[1], [3]])","mean_ = [2.0], scale_ = [1.0]"] },
+    { tag: "PROBLEM", n: "fit_transform", h: "Where does the test data sneak in?", 
+      p: ["Scaling means: subtract the mean and divide by the standard deviation, so that kilometres and kilograms get the same weight. Mean and deviation are learned, so there is a right and a wrong place for it. `fit_transform(X_train)` is right: learn from the training rows and change them. For the test rows it must be `transform(X_test)`, with the numbers from training. Whoever writes `fit_transform(X_test)` calculates a **new** mean, and the same parcel gets other numbers depending on which rows happen to stand beside it.",
+          "In production this becomes absurd. A request contains one parcel. Its own mean is the parcel itself, so `fit_transform` returns zeros for every parcel in the world, and the model always gives the same answer. No error appears. In the same way the median, the list of cities and the choice of columns are learned: from training, and from nowhere else. A pipeline knows this rule. `fit` calls `fit_transform` on each step, `predict` only `transform`. You cannot mix them up any more."],
+      c: ["warn","`fit_transform` only on training data. On anything else only `transform`."], bad: ["num"], o: {"mem":{"l":"fit_transform","c":["one parcel, 620 km","fit_transform on this single row","0.0, whatever the distance was"],"hl":[2]}},
+      f: [["num","mem","bad","fit_transform on this single row"]], note: "pipe.fit → fit_transform, fit_transform, fit     pipe.predict → transform, transform, predict", m: ["one parcel, 620 km","fit_transform on this single row","0.0, whatever the distance was"] },
+    { tag: "SOLUTION", n: "The pipeline", h: "What does the object do inside?", 
+      p: ["A pipeline is a list of named steps. All but the last must be transformers, the last one may be anything. Our program `mini_pipeline.py` shows the whole idea in plain Python, about ten lines. `fit` goes through the list: each step learns, changes the table and hands it on, and the last one learns from the result. `predict` goes the same way, but every step only changes. In the example the distance is in metres and the weight in kilograms. Without scaling the metres drown the weight, and both answers are wrong. With the pipeline both are right.",
+          "In scikit-learn you write `Pipeline([(\"scale\", StandardScaler()), (\"clf\", LogisticRegression())])`, or `make_pipeline(...)`, which makes up the names from the classes. A step is reached by its name, `pipe[\"clf\"].coef_`, and `pipe[:-1]` is a pipeline of the preparation alone, useful for looking at what the model really sees. For the outside the pipeline is an estimator like any other. So it can be part of another pipeline, be searched by `GridSearchCV` or be written to a file."],
+      c: ["key","A pipeline is a loop over steps: learn and change while fitting, only change while predicting."], on: ["clf"], o: {"mem":{"l":"The pipeline","c":["481,500 m and 3 kg","without scaling the metres decide: “late”","scaled, the weight counts too: “fine”"],"hl":[2]}},
+      f: [["clf","mem","good","without scaling the metres decide: “late”"]], note: "Pipeline([(\"scale\", StandardScaler()), (\"clf\", LogisticRegression())])", m: ["481,500 m and 3 kg","without scaling the metres decide: “late”","scaled, the weight counts too: “fine”"] },
+    { tag: "CONCEPT", n: "Different columns", h: "How do you treat kg and city differently?", 
+      p: ["A mean of cities does not exist, and scaling them makes no sense. So number columns and text columns need different ways. A **`ColumnTransformer`** splits the table: a list of triples with name, transformer and columns. The numbers get a small pipeline of filling and scaling, the cities get an encoder. In the end the results are put side by side again, and the model sees one table of numbers. The parts may be computed at the same time with `n_jobs`, because they do not depend on each other.",
+          "Columns are chosen by name. So the order in the request does not matter, and a missing column gives a clear error: `columns are missing: {'km'}`. Columns that you do not mention are **dropped**, because `remainder=\"drop\"` is the default. That is a protection, since a new column in the database does not slip into the model, but also a trap, when you wonder why your new feature has no effect. `get_feature_names_out()` shows what comes out at the end. Look at it once after every change."],
+      c: ["key","ColumnTransformer: each group of columns goes its own way, chosen by name. What is not named is dropped."], on: ["cat"], o: {"mem":{"l":"Different columns","c":["km, kg, city, note","num: km, kg · cat: city","6 number columns, “note” is gone"],"hl":[2]}},
+      f: [["cat","mem","good","num: km, kg · cat: city"]], note: "ColumnTransformer([(\"num\", numbers, [\"km\", \"kg\"]), (\"cat\", encoder, [\"city\"])])", m: ["km, kg, city, note","num: km, kg · cat: city","6 number columns, “note” is gone"] },
+    { tag: "CONCEPT", n: "Missing values", h: "What do you put where nothing is?", 
+      p: ["Most models cannot calculate with `NaN`. Three ways out. Throw the rows away: in production that is not possible, because the customer wants an answer. Fill: `SimpleImputer(strategy=\"median\")` puts in the median of the training rows; the median is better than the mean, since one parcel of 5,000 kilograms does not shift it. For categories the word “missing” is a good category of its own: `strategy=\"constant\", fill_value=\"missing\"`. Or take a model that can cope with gaps itself, such as `HistGradientBoostingClassifier`.",
+          "Often the gap says something. If the weight is missing, perhaps the parcel was never on the scales, and then it is late more often. `add_indicator=True` adds a column with 1 for “was missing”. So the information stays, although the gap is filled. Note one trap: the indicator column appears only if there were gaps **in training**. And ask why values are missing at all. If a sensor has been broken since Monday, no imputer helps, but a check of the input that reports 40 % missing values does."],
+      c: ["key","Fill with a value from training, and remember in an extra column that something was missing."], on: ["num"], o: {"mem":{"l":"Missing values","c":["kg = NaN","median of the training rows, plus indicator","kg = 3.5, was_missing = 1"],"hl":[2]}},
+      f: [["num","mem","good","median of the training rows, plus indicator"]], note: "SimpleImputer(strategy=\"median\", add_indicator=True)", m: ["kg = NaN","median of the training rows, plus indicator","kg = 3.5, was_missing = 1"] },
+    { tag: "PROBLEM", n: "An unknown city", h: "What happens when Rome appears?", 
+      p: ["A model needs numbers, so what is a city? Berlin = 1, Lyon = 2, Oslo = 3 would claim that Oslo is three times Berlin, and that Lyon lies in between. For linear models this is nonsense. **One-hot encoding** makes one column per city, with a single 1 in each row. The list of cities is learned in `fit`. Then production sends “Rome”, which was never in training, and `OneHotEncoder` raises a `ValueError`. The night shift gets a call because of one parcel.",
+          "With `handle_unknown=\"ignore\"` all the city columns are 0 for Rome, and the model answers with what it knows from the other columns. `handle_unknown=\"infrequent_if_exist\"` together with `min_frequency=20` puts rare and unknown cities into one common column. That also helps when there are 10,000 cities, because 10,000 columns with almost only zeros teach little. For many categories `TargetEncoder` is another way: it replaces a city by its average delay, and calculates it with inner folds so that no row sees its own answer."],
+      c: ["warn","New categories will come. Decide beforehand what the encoder does with them."], bad: ["cat"], o: {"mem":{"l":"An unknown city","c":["city = “Rome”, never seen","handle_unknown=\"ignore\"","Berlin 0, Lyon 0, Oslo 0: still an answer"],"hl":[2]}},
+      f: [["cat","mem","bad","handle_unknown=\"ignore\""]], note: "OneHotEncoder(handle_unknown=\"ignore\")", m: ["city = “Rome”, never seen","handle_unknown=\"ignore\"","Berlin 0, Lyon 0, Oslo 0: still an answer"],
+      table: [["city","Berlin","Lyon","Oslo"],["Oslo","0","0","1"],["Rome (new)","0","0","0"]] },
+    { tag: "CONCEPT", n: "Which model wants what?", h: "Must everything be scaled?", 
+      p: ["No. It depends on how the model calculates. Models with **distances or weights**, that is nearest neighbours, support vector machines, neural networks and linear models with regularisation, compare the columns with each other. For them the scale matters, so standardise. **Trees** only ask “is km greater than 500?”. Whether the column is in metres or kilometres does not change the question, so forests and boosting need no scaling. They are also content with numbered categories, `OrdinalEncoder`, or handle them directly.",
+          "Values with a long tail, such as prices or waiting times, are helped by a logarithm: `FunctionTransformer(np.log1p)`. A date is not a feature, but weekday, hour and “days since the last order” are. An hour is round: 23 and 0 are neighbours, and a pair of sine and cosine shows this to a linear model. For text there is `TfidfVectorizer`, one column per word. All of these are transformers, so they stand in the same pipeline and are changed with it. And each of them has to earn its place on the validation score."],
+      c: ["key","Scale for distances and weights, not for trees. Logarithm for long tails, parts instead of dates."], on: ["num"], o: {"mem":{"l":"Which model wants what?","c":["km in metres instead of kilometres","nearest neighbour: other answers","tree: the same answers"],"hl":[2]}},
+      f: [["num","mem","good","nearest neighbour: other answers"]], note: "make_column_transformer((FunctionTransformer(np.log1p), [\"price\"]), …)", m: ["km in metres instead of kilometres","nearest neighbour: other answers","tree: the same answers"] },
+    { tag: "SOLUTION", n: "Searching settings", h: "How do you search without cheating?", 
+      p: ["Each step has parameters that nobody can calculate: how strong is the regularisation `C`, median or mean? You try. **`GridSearchCV`** takes the whole pipeline and a dict of lists, and it tries each combination with cross-validation. The names tell the way through the nesting, with two underscores: `clf__C` is the parameter `C` of the step `clf`. Three values of `C` times two strategies times five folds are 30 fits, and one more at the end with the best settings on all the training rows: 31.",
+          "The point is that the **whole pipeline** is trained anew in each fold. So median, mean and the list of cities come only from the training part of this fold, and the held-back part is really unseen. If you scale first and search afterwards, you have leakage in every fold. With many parameters a grid explodes. `RandomizedSearchCV(n_iter=50)` draws 50 combinations and is usually just as good, since most parameters hardly matter. The result, `best_estimator_`, is a finished pipeline that you can store."],
+      c: ["key","Search with the pipeline inside, never after the preparation. Two underscores lead into the step."], on: ["clf"], o: {"mem":{"l":"Searching settings","c":["C: 3 values, strategy: 2 values, 5 folds","3 · 2 · 5 fits, then one on everything","31 fits"],"hl":[2]}},
+      f: [["clf","mem","good","3 · 2 · 5 fits, then one on everything"]], note: "{\"clf__C\": [0.001, 0.1, 10], \"prepare__num__simpleimputer__strategy\": [\"median\", \"mean\"]}", m: ["C: 3 values, strategy: 2 values, 5 folds","3 · 2 · 5 fits, then one on everything","31 fits"] },
+    { tag: "CONCEPT", n: "A step of your own", h: "How do you write a transformer?", 
+      p: ["Somebody typed 5,000 instead of 5 for the weight. You want to cut such values at a limit that is learned from training. For something without learning a function is enough: `FunctionTransformer(f)`. With learning you write a class with `fit` and `transform` and inherit from `TransformerMixin` and `BaseEstimator`, in this order. The first gives you `fit_transform`, the second `get_params`, `set_params` and a readable `repr`. That is all scikit-learn needs, for it asks for methods and not for a base class.",
+          "Three rules make it work with everything else. The **constructor only stores** its arguments, under exactly the same names, and calculates nothing. `fit` checks the input, learns, stores the results with an underscore at the end and returns `self`. `transform` changes nothing in the object. The helpers `validate_data` and `check_is_fitted` do the checks: number and names of the columns, no surprises. `validate_data` stands in `sklearn.utils.validation` since version 1.6; before that it was a method called `_validate_data`."],
+      c: ["key","`__init__` only stores, `fit` learns into names with `_` and returns self, `transform` only changes."], on: ["num"], o: {"mem":{"l":"A step of your own","c":["weights 1 to 9 and 5000","Clip(high=0.8).fit","high_ = 8.2; 9999 becomes 8.2"],"hl":[2]}},
+      f: [["num","mem","good","Clip(high=0.8).fit"]], note: "class Clip(TransformerMixin, BaseEstimator): …", m: ["weights 1 to 9 and 5000","Clip(high=0.8).fit","high_ = 8.2; 9999 becomes 8.2"] },
+    { tag: "PROBLEM", n: "clone", h: "Why does the search ignore my parameter?", 
+      p: ["`GridSearchCV` trains 30 pipelines, so it needs 30 fresh copies. It makes them with **`clone`**: read the parameters with `get_params()`, which looks at the names in the signature of `__init__`, and create a new object of the same class with them. What was learned is left behind on purpose. If your constructor writes `self.limits = (low, high)` instead of `self.low = low`, `get_params` finds nothing and raises an `AttributeError`. If it changes a value, for example `self.names = list(names)`, `clone` complains.",
+          "Checks of the values therefore belong into `fit`, not into the constructor: `set_params` sets a value without calling the constructor, so a check there would be bypassed. A second trap is a lambda in `FunctionTransformer`: the pipeline runs, but it cannot be written to a file with pickle. Use a named function in a module that the service can import too. Whether your class keeps all the rules is tested by `check_estimator(Clip())` with several dozen checks. Run it in your test suite."],
+      c: ["warn","`clone` reads the arguments by their names. So store them unchanged under these names, and check them in `fit`."], bad: ["clf"], o: {"mem":{"l":"clone","c":["self.limits = (low, high) in the constructor","clone() → get_params()","AttributeError: no attribute 'low'"],"hl":[2]}},
+      f: [["clf","mem","bad","clone() → get_params()"]], note: "sklearn.utils.estimator_checks.check_estimator(Clip())", m: ["self.limits = (low, high) in the constructor","clone() → get_params()","AttributeError: no attribute 'low'"] },
+    { tag: "CASE", n: "In the service", h: "What is left for the backend?", 
+      p: ["You store one object: `joblib.dump(best, \"late.joblib\")`. The service loads it at the start and gets a request: `{\"city\": \"Rome\", \"km\": 700, \"kg\": null}`. The order is different, the weight is missing, the city is new. A Pydantic model checks the types, a DataFrame with one row goes into the pipeline, and out comes a probability. No line of the service knows a median or a list of cities. When the model is trained again next month with more cities, only the file changes.",
+          "Two things are worth a test. First: ten raw rows with the answers from the notebook lie beside the model, and the service must return the same ones, up to a small tolerance. This finds every skew at once. Second: the ugly rows, everything missing, an unknown city, a weight of 0. And one limit of this format should be known. The file is a pickle, so it needs the same version of scikit-learn, and loading a foreign file can run foreign code. How to do that better is the subject of the last lesson of this module."],
+      c: ["key","The service hands raw rows to one object. Ten rows with known answers prove that nothing was lost on the way."], on: ["out"], o: {"mem":{"l":"In the service","c":["{\"city\": \"Rome\", \"km\": 700, \"kg\": null}","one DataFrame row → pipeline","a probability, no exception"],"hl":[2]}},
+      f: [["out","mem","good","one DataFrame row → pipeline"]], note: "model.predict_proba(pd.DataFrame([request.model_dump()]))[0, 1]", m: ["{\"city\": \"Rome\", \"km\": 700, \"kg\": null}","one DataFrame row → pipeline","a probability, no exception"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Everything that is learned from data belongs into one pipeline: filling, scaling, the list of categories, the choice of columns and the model. `fit` is called with training data only, and everybody else calls `transform` or `predict`. A `ColumnTransformer` sends columns different ways by name. Missing values get a value and an indicator, unknown categories a rule. Search settings with the pipeline inside the cross-validation. Your own steps store their arguments unchanged and learn in `fit`.",
+          "The parcel model now has six columns, copes with Rome and with missing weights, and it is one file. Is it also better than the rule with 0.74 euros? A single number does not answer that. How often is it right when it warns, how many late parcels does it find, and can we believe it when it says “31 %”? That is the subject of the next lesson. In an interview remember the sentence that covers half of this one: a pipeline prevents leakage in training and skew in production, for the same reason."],
+      c: ["key","One object from the raw row to the answer. It prevents leakage in training and skew in production."], on: ["out"], o: {"mem":{"l":"The rules","c":["raw row","fill, scale, encode, calculate","one probability"],"hl":[2]}},
+      f: [["out","mem","good","fill, scale, encode, calculate"]], note: "Pipeline(prepare = ColumnTransformer(num, cat), clf = LogisticRegression)", m: ["raw row","fill, scale, encode, calculate","one probability"],
+      table: [["question","answer"],["missing value","SimpleImputer(add_indicator=True)"],["new category","handle_unknown=\"ignore\""],["scaling","for distances and weights, not for trees"],["parameter of a step","step__name"]] },
+  ],
+  code: { title: 'PYTHON', name: "mini_pipeline.py", src: `from statistics import fmean, pstdev
+
+class Scaler:
+    def fit(self, X, y=None):
+        columns = list(zip(*X))
+        self.mean_ = [fmean(c) for c in columns]
+        self.scale_ = [pstdev(c) or 1.0 for c in columns]        # a constant column: divide by 1
+        return self
+    def transform(self, X):
+        return [[(v - m) / s for v, m, s in zip(row, self.mean_, self.scale_)] for row in X]
+
+class Nearest:
+    """Predicts the label of the closest known row."""
+    def fit(self, X, y):
+        self.X_, self.y_ = X, y
+        return self
+    def predict(self, X):
+        def distance(a, b): return sum((p - q) ** 2 for p, q in zip(a, b))
+        return [self.y_[min(range(len(self.X_)), key=lambda i: distance(row, self.X_[i]))] for row in X]
+
+class Pipeline:
+    def __init__(self, steps): self.steps = steps
+    def fit(self, X, y):
+        for name, step in self.steps[:-1]:
+            X = step.fit(X, y).transform(X)                       # learn from train, then change train
+        self.steps[-1][1].fit(X, y)
+        return self
+    def predict(self, X):
+        for name, step in self.steps[:-1]:
+            X = step.transform(X)                                 # only change: nothing is learned here
+        return self.steps[-1][1].predict(X)
+
+#     metres of the route, weight in kg
+X = [[120_000, 1], [121_000, 30], [480_000, 2], [482_000, 28]]
+y = ["fine", "late", "fine", "late"]                              # heavy parcels are late
+new = [[481_500, 3], [120_100, 29]]
+print("without scaling:", Nearest().fit(X, y).predict(new))
+pipe = Pipeline([("scale", Scaler()), ("model", Nearest())]).fit(X, y)
+print("with the pipeline:", pipe.predict(new))
+print("means learned from train:", [round(m, 2) for m in pipe.steps[0][1].mean_])
+print("one row alone works too:", pipe.predict([[300_000, 27]]))`, out: `without scaling: ['late', 'fine']
+with the pipeline: ['fine', 'late']
+means learned from train: [300750.0, 15.25]
+one row alone works too: ['late']
+` },
+  codes: [{ title: 'PYTHON', name: "columns.py", lib: "scikit-learn 1.6", src: `import numpy as np, pandas as pd
+from sklearn.compose import ColumnTransformer
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import GridSearchCV, train_test_split
+from sklearn.pipeline import Pipeline, make_pipeline
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+
+rng = np.random.default_rng(5)
+n = 3000
+df = pd.DataFrame({"km": rng.uniform(5, 800, n), "kg": rng.exponential(5, n),
+                   "city": rng.choice(["Berlin", "Lyon", "Oslo"], n), "note": "x"})
+risk = 0.05 + 0.3 * (df.km > 400) + 0.3 * (df.city == "Oslo")
+late = (rng.random(n) < risk).astype(int)
+df.loc[rng.random(n) < 0.1, "kg"] = np.nan                       # some weights are missing
+
+prepare = ColumnTransformer([
+    ("num", make_pipeline(SimpleImputer(strategy="median", add_indicator=True), StandardScaler()), ["km", "kg"]),
+    ("cat", OneHotEncoder(handle_unknown="ignore", sparse_output=False), ["city"]),
+])                                                                # remainder="drop": "note" is left out
+model = Pipeline([("prepare", prepare), ("clf", LogisticRegression())])
+X_train, X_test, y_train, y_test = train_test_split(df, late, test_size=0.25, stratify=late, random_state=0)
+
+grid = {"clf__C": [0.001, 0.1, 10], "prepare__num__simpleimputer__strategy": ["median", "mean"]}
+search = GridSearchCV(model, grid, scoring="roc_auc", cv=5).fit(X_train, y_train)
+print("fits:", len(search.cv_results_["params"]) * 5 + 1)
+best = search.best_estimator_
+print([str(c) for c in best["prepare"].get_feature_names_out()])
+print("better than guessing:", bool(search.score(X_test, y_test) > 0.65))
+
+row = pd.DataFrame([{"kg": np.nan, "km": 700.0, "city": "Rome", "note": ""}])   # other order, unknown city
+print("unknown city:", best["prepare"].transform(row)[0, -3:].tolist())
+print("still an answer:", bool(0 < best.predict_proba(row)[0, 1] < 1))
+try: best.predict(row.drop(columns="km"))
+except ValueError as e: print("ValueError:", e)`, out: `fits: 31
+['num__km', 'num__kg', 'num__missingindicator_kg', 'cat__city_Berlin', 'cat__city_Lyon', 'cat__city_Oslo']
+better than guessing: True
+unknown city: [0.0, 0.0, 0.0]
+still an answer: True
+ValueError: columns are missing: {'km'}
+` }, { title: 'PYTHON', name: "own_estimator.py", lib: "scikit-learn 1.6", src: `import numpy as np, pandas as pd
+from sklearn.base import BaseEstimator, TransformerMixin, clone
+from sklearn.exceptions import NotFittedError
+from sklearn.linear_model import LinearRegression
+from sklearn.pipeline import make_pipeline
+from sklearn.utils.validation import check_is_fitted, validate_data
+
+class Clip(TransformerMixin, BaseEstimator):
+    """Cuts outliers to the quantiles that were seen in training."""
+    def __init__(self, low=0.01, high=0.99):
+        self.low, self.high = low, high                           # store only, under the same names
+    def fit(self, X, y=None):
+        X = validate_data(self, X)                                # to an array; remembers names and number
+        if not 0 <= self.low < self.high <= 1: raise ValueError("0 <= low < high <= 1")
+        self.low_, self.high_ = np.quantile(X, [self.low, self.high], axis=0)
+        return self
+    def transform(self, X):
+        check_is_fitted(self)
+        return np.clip(validate_data(self, X, reset=False), self.low_, self.high_)
+    def get_feature_names_out(self, names=None):
+        return np.asarray(self.feature_names_in_ if names is None else names, dtype=object)
+
+kg = pd.DataFrame({"kg": [1.0, 2, 3, 4, 5, 6, 7, 8, 9, 5000]})   # somebody typed grams
+clip = Clip(high=0.8)
+try: clip.transform(kg)
+except NotFittedError as e: print("NotFittedError:", str(e)[:44])
+clip.fit(kg)
+print("limit learned:", round(float(clip.high_[0]), 1), " parameters:", clip.get_params())
+print(clip.set_output(transform="pandas").transform(pd.DataFrame({"kg": [4.0, 9999.0]})).round(1).to_dict("list"))
+copy = clone(clip)
+print("clone keeps parameters, forgets the learned:", copy.high, hasattr(copy, "high_"))
+pipe = make_pipeline(Clip(), LinearRegression()).set_params(clip__high=0.8)
+print("in a pipeline:", pipe.fit(kg, range(10)).predict(kg).shape, pipe[0].high)
+try: clip.transform(pd.DataFrame({"weight": [1.0]}))
+except ValueError as e: print("ValueError:", str(e).splitlines()[0])`, out: `NotFittedError: This Clip instance is not fitted yet. Call '
+limit learned: 8.2  parameters: {'high': 0.8, 'low': 0.01}
+{'kg': [4.0, 8.2]}
+clone keeps parameters, forgets the learned: 0.8 False
+in a pipeline: (10,) 0.8
+ValueError: The feature names should match those that were passed during fit.
+` }],
+  quiz: [["What does `pipe.predict(X_new)` call on the scaler inside?",["fit_transform","transform","fit"],1,"Mean and deviation come from training. A new mean for each request would be nonsense."],["“Rome” was not in the training data. What does OneHotEncoder(handle_unknown=\"ignore\") return?",["An error","A new column","Zeros in all the city columns"],2,"The number of columns stays, and the model uses the other features."],["Where do you check that `low < high` in a transformer of your own?",["In fit","In __init__","In transform only"],0,"set_params does not call the constructor, and clone expects unchanged arguments."]],
+  cheat: ["`fit` learns (names with `_`), `transform` changes, `predict` / `predict_proba` answers.","`fit_transform` only on training data. A pipeline does it by itself.","`ColumnTransformer([(name, transformer, columns)])`: by name; the rest is dropped.","`SimpleImputer(strategy=\"median\", add_indicator=True)` for gaps.","`OneHotEncoder(handle_unknown=\"ignore\", min_frequency=…)` for categories.","Scale for linear models, neighbours, SVMs, networks. Trees do not need it.","Search: `GridSearchCV(pipe, {\"clf__C\": […]})`, so each fold learns its own preparation.","Own step: `TransformerMixin, BaseEstimator`; `__init__` only stores, `fit` returns self."],
+}),
+/* == end sklearn-pipelines == */
 };
