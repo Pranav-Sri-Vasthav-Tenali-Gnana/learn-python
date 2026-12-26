@@ -643,4 +643,257 @@ assert check([("deploy", "v4"), ("deploy", "v1"), ("add", "price"), ("drop", "pr
     return problems`],
 ],
 /* == end release-strategies-python == */
+/* == iac-pulumi == */
+'iac-pulumi': [
+  ["m", "What is the main benefit of infrastructure as code?", ["The cloud becomes cheaper","The environment can be read, checked and built again","Nobody needs rights any more","Programs run faster"], 1, "What was clicked together, nobody can repeat exactly."],
+  ["m", "What does `aws.s3.Bucket(\"invoices\")` do in a Pulumi program?", ["It creates the bucket immediately","It checks whether the name is free","It registers the wish; the engine acts later","It downloads the bucket"], 2, "Only after comparing and your approval is the cloud called."],
+  ["m", "You run `pulumi up` twice without a change. What happens the second time?", ["Nothing, everything is as wanted","Everything is created twice","Everything is deleted and created","An error"], 0, "The program describes the end and not the steps."],
+  ["m", "What is a stack in Pulumi?", ["A list of errors","A data structure in the program","A set of containers","An instance of the program with its own settings and state, such as test or norway"], 3, "Its settings are in `Pulumi.<stack>.yaml`."],
+  ["m", "What is an `Output`?", ["A text for the log","A value that is known only when the resource exists","A file","An exception"], 1, "Work with it by `apply`, `Output.format` or `Output.all`."],
+  ["m", "How does Pulumi know that the service needs the database first?", ["By the order of the lines","By the names","Because an output of the database is an input of the service","It asks the cloud"], 2, "`depends_on` is needed only when the values do not show it."],
+  ["m", "What is in the state?", ["Which wish belongs to which real resource, with its last known properties","Only the version of the tool","The log of all commands","The source code"], 0, "Without it the tool would not know what belongs to it."],
+  ["m", "A resource disappears from the program but is in the state. What does the plan show?", ["Nothing","Create","An error","Delete"], 3, "The state is the only place that still knows it."],
+  ["m", "What does `+-` mean in a plan?", ["A small change","Replace: create a new one and delete the old one","Unchanged","A warning without consequences"], 1, "With a database this means that the content is gone."],
+  ["m", "How do you protect a database from being deleted by mistake?", ["With a comment","With a longer name","With `protect=True`, and the deletion protection of the cloud","By leaving it out of the code"], 2, "Then the run is refused."],
+  ["m", "You rename a resource in the program from \"invoices\" to \"bills\". What does Pulumi plan without further help?", ["Delete the old one and create a new one","Nothing","Rename it in the cloud","It asks you"], 0, "With `aliases` you say that it is the same thing."],
+  ["m", "What is drift?", ["A slow network","A wrong time zone","An outdated provider","Reality has moved away from the code, for example by a click in the console"], 3, "A nightly preview with refresh finds it."],
+  ["m", "What does the AWS CDK produce?", ["Terraform files","A CloudFormation template that AWS carries out","Shell scripts","Kubernetes manifests"], 1, "So AWS keeps the state as well."],
+  ["m", "What is OpenTofu?", ["A library for Pulumi","A cloud provider","A free branch of Terraform under the Linux Foundation","The successor of the CDK"], 2, "It exists since the licence of Terraform changed in 2023."],
+  ["m", "What about the CDK for Terraform (CDKTF)?", ["HashiCorp ended it in December 2025, begin nothing new with it","It is the recommended way with Python","It has been merged with Pulumi","It works only with OpenTofu"], 0, "`cdktf synth --hcl` helps when leaving it."],
+  ["m", "What does not belong into infrastructure code?", ["Loops","Functions","Settings","The present time or random values"], 3, "The same input must give the same plan."],
+  ["m", "What is the purpose of a component such as `SafeBucket`?", ["It makes the bucket faster","It contains good defaults, so that nobody has to think of each setting","It hides errors","It replaces the state"], 1, "Teams give only a name and an owner."],
+  ["m", "How do you divide stacks?", ["One for everything","One per file","By how often something changes and how bad a loss would be","By the alphabet"], 2, "The database should not be in the plan of a daily change."],
+  ["m", "Who carries out `pulumi up` in production?", ["The pipeline, after a plan has been read and approved","Everybody from their laptop","The cloud by itself","Nobody, only preview is used"], 0, "With short-lived rights by OIDC."],
+  ["m", "Your company uses Terraform everywhere. You like Python more. What is sensible?", ["Use Pulumi for your part without telling anybody","Click in the console","Rewrite everything","Use Terraform, the common way is worth more"], 3, "The model is the same: state, plan, apply."],
+  ["o", `def diff(wanted, state):
+    return (sorted(wanted.keys() - state.keys()), sorted(k for k in wanted.keys() & state.keys() if wanted[k] != state[k]), sorted(state.keys() - wanted.keys()))
+print(diff({"db": 200, "net": 1, "queue": 1}, {"db": 100, "net": 1, "old": 5}))`, ["(['queue'], [], ['old'])","(['queue'], ['db'], ['old'])","(['old'], ['db'], ['queue'])","(['queue'], ['db', 'net'], ['old'])"], 1, "Create, change, delete. The network is unchanged."],
+  ["o", `from graphlib import TopologicalSorter
+needs = {"service": ["db", "bucket"], "db": ["network"], "bucket": [], "network": []}
+order = list(TopologicalSorter(needs).static_order())
+print(order.index("network") < order.index("db") < order.index("service"), order[-1])`, ["False network","True bucket","True service","False service"], 2, "First what others need. For deleting it is the other way round."],
+  ["o", `class Output:
+    def __init__(self, get): self.get = get
+    def apply(self, f): return Output(lambda: f(self.get()))
+known = {}
+address = Output(lambda: known["address"])
+url = address.apply(lambda a: f"postgresql://{a}/rides")
+known["address"] = "db-1"
+print(url.get(), type(url).__name__)`, ["postgresql://db-1/rides Output","KeyError","postgresql://None/rides Output","postgresql://db-1/rides str"], 0, "The function is called only when the value is there."],
+  ["o", `class Output:
+    def __init__(self, value): self.value = value
+    def __str__(self): return "<Output>"
+address = Output("db-1")
+print(f"postgresql://{address}/rides", "db-1" in f"{address}")`, ["postgresql://db-1/rides True","postgresql://db-1/rides False","TypeError","postgresql://<Output>/rides False"], 3, "An f-string calls `__str__`, and gets only the description."],
+  ["o", `REPLACE = {"name", "zone"}
+def sign(old, new):
+    changed = {k for k in old | new if old.get(k) != new.get(k)}
+    return "=" if not changed else "+-" if changed & REPLACE else "~"
+a = {"name": "rides", "disk": 100}
+print(sign(a, a | {"disk": 200}), sign(a, a | {"name": "x", "disk": 200}), sign(a, dict(a)), sign(a, a | {"zone": "b"}))`, ["~ ~ = ~","~ +- = +-","+- +- = +-","~ +- = ~"], 1, "One property that cannot be changed is enough. Going from no zone to \"b\" counts as well."],
+  ["o", `code, state, cloud = 100, 100, 200
+before = "nothing" if code == state else f"{state} → {code}"
+state = cloud
+after = "nothing" if code == state else f"{state} → {code}"
+print(before, "|", after)`, ["nothing | nothing","100 → 200 | 200 → 100","nothing | 200 → 100","200 → 100 | nothing"], 2, "Without a refresh the tool does not see the click in the console."],
+  ["o", `state = {"invoices": "invoices-7f3a"}
+def plan(names, aliases={}):
+    known = {aliases.get(n, n) for n in names}
+    return ["+" + n for n in names if aliases.get(n, n) not in state] + ["-" + n for n in state if n not in known]
+print(plan(["bills"]), plan(["bills"], {"bills": "invoices"}))`, ["['+bills', '-invoices'] []","['+bills'] []","['+bills', '-invoices'] ['+bills']","[] []"], 0, "With the alias it is recognised as the same thing."],
+  ["o", `RULES = {"no team": lambda r: "team" not in r, "public": lambda r: r.get("public", False)}
+resources = {"a": {"team": "x"}, "b": {"public": True}, "c": {"team": "y", "public": True}}
+print([f"{n}: {rule}" for n, r in resources.items() for rule, bad in RULES.items() if bad(r)])`, ["['b: no team', 'c: public']","['a: no team', 'b: public', 'c: public']","['b: public', 'c: public']","['b: no team', 'b: public', 'c: public']"], 3, "Each rule is applied to each resource."],
+  ["o", `def bucket(name, **extra): return {"name": name, "private": True, "versions": True} | extra
+print(bucket("a")["private"], bucket("b", versions=False), sep=" / ")`, ["True / {'name': 'b', 'private': True, 'versions': True}","True / {'name': 'b', 'private': True, 'versions': False}","False / {'name': 'b', 'versions': False}","True / {'name': 'b', 'versions': False}"], 1, "In `|` the right side wins, so defaults can be changed on purpose."],
+  ["o", `class Locked(Exception): pass
+class State:
+    lock = None
+    def acquire(self, who):
+        if self.lock: raise Locked(self.lock)
+        self.lock = who
+s, log = State(), []
+for who in ("kim", "bo"):
+    try: s.acquire(who); log.append(who)
+    except Locked as e: log.append(f"{who} waits for {e}")
+s.lock = None; s.acquire("bo"); log.append(s.lock)
+print(log)`, ["['kim', 'bo', 'bo']","['kim', 'kim waits for bo', 'bo']","['kim', 'bo waits for kim', 'bo']","['kim', 'bo waits for kim', 'kim']"], 2, "Two runs at once would overwrite each other's state."],
+  ["o", `stacks = {"test": {"size": "small", "copies": 1}, "norway": {"size": "large"}}
+defaults = {"size": "small", "copies": 3}
+print({name: defaults | settings for name, settings in stacks.items()}["norway"])`, ["{'size': 'large', 'copies': 3}","{'size': 'large'}","{'size': 'small', 'copies': 3}","{'size': 'large', 'copies': 1}"], 0, "The same program, only the settings differ."],
+  ["o", `needs = {"network": [], "db": ["network"], "service": ["db"], "queue": []}
+def affected(name):
+    out = {name}
+    while more := {n for n, ds in needs.items() if out & set(ds)} - out: out |= more
+    return sorted(out)
+print(affected("network"), affected("queue"))`, ["['network'] ['queue']","['db', 'network'] ['queue']","['db', 'network', 'queue', 'service'] ['queue']","['db', 'network', 'service'] ['queue']"], 3, "If the network is replaced, everything standing on it is affected."],
+  ["t", "Explain infrastructure as code to somebody who has always used the console.", "Instead of clicking, you write into files which networks, databases and buckets are to exist, with all their settings. A tool compares this with the cloud, shows what it would change, and does it after an approval. So one can see what there is and why, because each change has an author, a reason and a review. A second environment is the same description with other settings, and after a loss everything can be built again. The console remains for looking. The price is some learning and the discipline not to change things by hand, since those changes are otherwise turned back."],
+  ["t", "What is the state for, and how do you handle it safely?", "The state connects the names in the program with the real resources and holds their last known properties. From it the tool sees what it has to change or delete, and what belongs to others. It lies in a common store with versions, never on a laptop or in Git, and it is locked during a run so that two changes do not overwrite each other. It can contain passwords, so access is restricted and it is encrypted; better still, passwords are produced by the cloud and never get into it. After an interrupted run a refresh reads reality. Editing it by hand is a last resort with a backup."],
+  ["t", "How do you read a plan, and what do you pay attention to?", "I begin with what deletes or replaces, because this loses data or interrupts service, and look at why: which property forces the replacement? For each such line I ask whether it is wanted. Then come changes to access rules, networks and rights, and then the rest. If the number of changes is larger than the change in the code suggests, I look for drift or a changed version of a provider. Resources with data have a protection. The plan is written into the pull request, and exactly this plan is carried out, not a new one calculated an hour later."],
+  ["t", "What are outputs in Pulumi, and what mistakes are made with them?", "Many properties, such as an address or an identifier, exist only after creation. Pulumi represents them as Output, a value that comes later and remembers from which resource it comes. With apply one calculates further, with all and format several are combined, and from passing them on the engine derives the order. The most common mistake is to use an output in an f-string or an if, where only its description is seen. Another is to create resources inside apply, because they are then missing in the preview. Secret outputs remain marked as secret in everything derived from them."],
+  ["t", "Compare Pulumi, AWS CDK and Terraform.", "Pulumi runs a program in Python or another language, keeps a state of its own, and works with many clouds. The CDK is also a program, but it produces a CloudFormation template; AWS keeps the state and undoes failed changes, and it works for AWS only. Terraform and its free branch OpenTofu have a simple language of their own, the widest spread and many finished modules. Programming languages bring functions, types and tests, but also the danger of code that is too clever. I would follow what the organisation already uses, and otherwise choose by cloud, by the amount of logic and by who has to read it."],
+  ["t", "How do you deal with drift?", "First make it visible: a nightly preview with refresh that reports every difference. For each one I ask who changed it and why. If the change was right, for example an emergency repair, it is taken over into the code; if not, the next run turns it back. To avoid it, people have only reading rights in the console, with an emergency access that is logged. Values that are deliberately changed by others, such as the number of instances by an autoscaler, are excluded with ignore_changes. Resources created by hand are imported or deleted, so that the code is complete."],
+  ["t", "How do you test infrastructure code?", "Static checks first: types, a linter, and a preview that must run without errors. Unit tests replace the cloud by mocks and check properties, for instance that each bucket is private and has an owner; they take milliseconds. Policy as code checks each plan by rules, independent of who wrote the program. An integration test creates a small stack in an account of its own, checks for example whether the service answers, and destroys it; because of time and cost this runs at night or before a release of a shared component. The real test remains the test environment, which is built by the same program as production."],
+  ["t", "How do you bring an environment that was clicked together under code?", "Step by step and without changing anything. I list what there is, and begin with something harmless. With import each resource is taken into the state, and the program is adapted until the preview shows no difference. Then comes the next one. Data stores get a protection immediately. What nobody can explain is looked at: who uses it, what does it cost, may it be deleted. The structure of the stacks follows how often things change. As soon as a part is under code, the writing rights in the console are removed for it. Improvements come later as pull requests of their own."],
+  ["t", "How do you divide infrastructure into stacks, and why?", "One stack for everything has long plans, always a lock, and every small mistake stands beside the database. So I divide by the frequency of changes and by the damage a loss would cause: network, data stores, platform, and one stack per service. Environments are separated as well, best in accounts of their own, so that a mistake in test cannot reach production. Upper stacks read outputs of the lower ones, never the other way round. The pipeline of a stack has only the rights it needs. Too many tiny stacks are a burden too, since changes then have to go through several in the right order."],
+  ["t", "How does a change to the infrastructure get into production in your team?", "Somebody changes the program in a branch and opens a pull request. The pipeline checks types, tests and rules, and writes the plan as a comment. A second person reads the plan, first the deletions and replacements. After the merge the pipeline carries it out in the test environment, then, with an approval, in production, signed in by OIDC with rights for a few minutes. Runs of the same stack wait for each other and are never cancelled in the middle. If something fails, we go forward or revert the commit. Nobody runs it from a laptop, except in an emergency that is written down."],
+  ["c", "The plan", "Write `plan(wanted, state, immutable)`. `wanted` and `state` are dicts from the name to `{\"props\": {...}, \"needs\": [...]}`; `immutable` is a set of properties that cannot be changed. Return a list of `(action, name)`. `\"create\"` what is missing, `\"update\"` if only changeable properties differ (one that is missing on one side counts as different), `\"replace\"` if an immutable one differs, `\"delete\"` what is no longer wanted. If a resource is replaced, all wanted resources that need it (also indirectly) and exist already are at least `\"update\"`. Only changed `needs` are no change. Order: first create, update, replace so that each comes after everything it needs, equal ones by name (always take the smallest name that is ready); then the deletions, with those that need others in `state` first, again the smallest ready name first.", `def plan(wanted, state, immutable):
+    return [("create", n) for n in wanted if n not in state] + [("delete", n) for n in state if n not in wanted]`, `def R(needs=(), **props): return {"props": props, "needs": list(needs)}
+w = {"service": R(["db", "bucket"], image="a"), "db": R(["net"], name="rides", disk=1), "bucket": R(), "net": R(range=1)}
+assert plan(w, {}, set()) == [("create", n) for n in ("bucket", "net", "db", "service")]
+assert plan(w, w, {"name"}) == [] and plan({}, w, set()) == [("delete", n) for n in ("service", "bucket", "db", "net")]
+assert plan(w | {"db": R(["net"], name="rides", disk=2)}, w, {"name"}) == [("update", "db")]
+assert plan(w | {"db": R(["net"], name="x", disk=2)}, w, {"name"}) == [("replace", "db"), ("update", "service")]
+assert plan(w | {"net": R(range=2)}, w, {"range"}) == [("replace", "net"), ("update", "db"), ("update", "service")]
+assert plan(w | {"net": R(range=2)}, w, set()) == [("update", "net")], "an update does not spread"
+assert plan({"a": R(x=1)}, {"a": R()}, {"x"}) == [("replace", "a")] and plan({"a": R(["b"]), "b": R()}, {"a": R(), "b": R()}, set()) == []
+assert plan({"a": R(["n"]), "n": R(v=2)}, {"n": R(v=1), "old": R(["n"])}, {"v"}) == [("replace", "n"), ("create", "a"), ("delete", "old")]`, `import heapq
+
+def _order(names, needs):
+    names = set(names)
+    missing = {n: {m for m in needs(n) if m in names} for n in names}
+    ready = [n for n, m in missing.items() if not m]
+    heapq.heapify(ready)
+    while ready:
+        name = heapq.heappop(ready)
+        yield name
+        for other, m in missing.items():
+            if name in m:
+                m.discard(name)
+                if not m:
+                    heapq.heappush(ready, other)
+
+def plan(wanted, state, immutable):
+    steps, touched = [], set()
+    for name in _order(wanted, lambda n: wanted[n]["needs"]):
+        spread = any(m in touched for m in wanted[name]["needs"])
+        action = None
+        if name not in state:
+            action = "create"
+        else:
+            new, old = wanted[name]["props"], state[name]["props"]
+            changed = {k for k in new.keys() | old.keys() if k not in new or k not in old or new[k] != old[k]}
+            if changed & immutable:
+                action = "replace"
+            elif changed or spread:
+                action = "update"
+        if spread or action == "replace":
+            touched.add(name)
+        if action:
+            steps.append((action, name))
+    gone = [n for n in state if n not in wanted]
+    users = {n: [m for m in gone if n in state[m]["needs"]] for n in gone}
+    return steps + [("delete", n) for n in _order(gone, users.__getitem__)]`],
+  ["c", "Outputs", "Write `class Output`. `Output(value)` is known at once, `Output.later(source)` creates one whose value comes by `resolve(value)` (only once, otherwise `RuntimeError`); `source` is a name and is collected in the frozenset `sources`. `apply(f)` returns a new output; if `f` returns an output itself, it is unpacked. `Output.all(*values)` takes outputs and ordinary values, and gives an output with a list. `Output.format(text, *values)` uses `str.format`. `known` says whether the value is there, `get()` returns it or raises `LookupError`. The function of an `apply` runs at most once, and not before `get()` is called with the value there. `sources` contains the sources of all the inputs. `str(output)` raises `TypeError`, so that nobody uses it in an f-string by mistake.", `class Output:
+    def __init__(self, value):
+        self.value = value
+        self.sources = frozenset()
+
+    def apply(self, f):
+        return Output(f(self.value))
+
+    def get(self):
+        return self.value`, `db, port, calls = Output.later("db"), Output.later("net"), []
+url = Output.format("pg://{}:{}/{}", db, port, "rides")
+size = db.apply(lambda a: calls.append(a) or len(a))
+assert url.sources == {"db", "net"} and not url.known and Output(5).known and Output(5).get() == 5 and Output(1).sources == frozenset()
+try: url.get()
+except LookupError: pass
+else: assert False
+db.resolve("db-1"); assert not url.known and calls == [], "lazy"
+assert size.known and size.get() == 4 and size.get() == 4 and calls == ["db-1"], "only once"
+port.resolve(5432); assert url.known and url.get() == "pg://db-1:5432/rides"
+try: db.resolve("x")
+except RuntimeError: pass
+else: assert False
+assert Output(2).apply(lambda x: Output(x + 1)).get() == 3 and Output(None).apply(lambda x: x).get() is None
+assert Output.all(1, Output(2), Output(3).apply(str)).get() == [1, 2, "3"] and Output.all().get() == []
+try: f"{db}"
+except TypeError: pass
+else: assert False`, `class Output:
+    def __init__(self, value):
+        self._value, self._ready, self._inputs, self._make = value, True, (), None
+        self.sources = frozenset()
+
+    @classmethod
+    def later(cls, source):
+        out = cls(None)
+        out._ready, out.sources = False, frozenset({source})
+        return out
+
+    @classmethod
+    def _derived(cls, inputs, make):
+        out = cls(None)
+        out._ready, out._inputs, out._make = False, inputs, make
+        out.sources = frozenset().union(*(i.sources for i in inputs))
+        return out
+
+    def resolve(self, value):
+        if self._ready or self._make:
+            raise RuntimeError("the value is already fixed")
+        self._value, self._ready = value, True
+
+    @property
+    def known(self):
+        return self._ready or (self._make is not None and all(i.known for i in self._inputs))
+
+    def get(self):
+        if not self._ready:
+            if not self.known:
+                raise LookupError(f"not known yet, needs {sorted(self.sources)}")
+            value = self._make()
+            self._value = value.get() if isinstance(value, Output) else value
+            self._ready = True
+        return self._value
+
+    def apply(self, f):
+        return self._derived((self,), lambda: f(self.get()))
+
+    @classmethod
+    def all(cls, *values):
+        outputs = tuple(v if isinstance(v, Output) else cls(v) for v in values)
+        return cls._derived(outputs, lambda: [o.get() for o in outputs])
+
+    @classmethod
+    def format(cls, text, *values):
+        return cls.all(*values).apply(lambda parts: text.format(*parts))
+
+    def __str__(self):
+        raise TypeError("an Output is not a text, use apply or format")
+
+    __format__ = lambda self, spec: str(self)`],
+  ["c", "Rules for a plan", "Write `review(steps, rules)`. `steps` is a list of dicts with `action` (`create`, `update`, `replace`, `delete`), `kind`, `name` and `props` (may be missing). `rules` is a dict with: `\"stateful\"` (set of kinds with data), `\"required_tags\"` (set), `\"max_deletes\"` (number). Return `(decision, reasons)` with a sorted list of reasons without repetitions. Reasons: `\"data loss: <name>\"` for `replace` or `delete` of a stateful kind, except with `props[\"allow_loss\"] is True`; `\"missing tag <tag>: <name>\"` for each required tag that is missing in `props[\"tags\"]` or empty, with `create`, `update` and `replace`; `\"open to the world: <name>\"` if `props[\"allow\"]` contains `\"0.0.0.0/0\"` or `\"::/0\"` and `props[\"port\"]` is not 443 (not with `delete`); `\"too many deletions: <n>\"` if `delete` and `replace` together are more than `max_deletes`. The decision is `\"blocked\"` with a data loss or an open door, `\"approval\"` with other reasons **or** with any `delete` or `replace`, otherwise `\"ok\"`.", `def review(steps, rules):
+    return "ok", []`, `rules = {"stateful": {"database", "bucket"}, "required_tags": {"team"}, "max_deletes": 2}
+T = {"tags": {"team": "x"}}
+def S(action, kind, name, **props): return {"action": action, "kind": kind, "name": name, "props": props}
+assert review([], rules) == ("ok", []) and review([S("create", "queue", "q", **T)], rules) == ("ok", [])
+assert review([S("replace", "database", "db", **T)], rules) == ("blocked", ["data loss: db"])
+assert review([S("delete", "bucket", "b", allow_loss=True)], rules) == ("approval", [])
+assert review([S("delete", "bucket", "b", allow_loss="yes")], rules)[0] == "blocked"
+assert review([S("update", "queue", "q", tags={"team": ""}), {"action": "create", "kind": "queue", "name": "p"}], rules) == ("approval", ["missing tag team: p", "missing tag team: q"])
+assert review([S("create", "firewall", "f", port=5432, allow=["10.0.0.0/8", "::/0"], **T)], rules) == ("blocked", ["open to the world: f"])
+assert review([S("create", "firewall", "f", port=443, allow=["0.0.0.0/0"], **T), S("delete", "firewall", "g", port=22, allow=["0.0.0.0/0"])], rules) == ("approval", [])
+assert review([S("delete", "queue", n) for n in "abc"], rules) == ("approval", ["too many deletions: 3"])
+assert review([S("delete", "queue", "a"), {"action": "delete", "kind": "queue", "name": "b"}], rules) == ("approval", [])`, `def review(steps, rules):
+    reasons, blocked, removals = set(), False, 0
+    for step in steps:
+        action, name, props = step["action"], step["name"], step.get("props") or {}
+        removing = action in ("replace", "delete")
+        removals += removing
+        if removing and step["kind"] in rules["stateful"] and props.get("allow_loss") is not True:
+            reasons.add(f"data loss: {name}")
+            blocked = True
+        if action == "delete":
+            continue
+        tags = props.get("tags") or {}
+        reasons |= {f"missing tag {tag}: {name}" for tag in rules["required_tags"] if not tags.get(tag)}
+        if {"0.0.0.0/0", "::/0"} & set(props.get("allow", ())) and props.get("port") != 443:
+            reasons.add(f"open to the world: {name}")
+            blocked = True
+    if removals > rules["max_deletes"]:
+        reasons.add(f"too many deletions: {removals}")
+    decision = "blocked" if blocked else "approval" if reasons or removals else "ok"
+    return decision, sorted(reasons)`],
+],
+/* == end iac-pulumi == */
 };
