@@ -29,7 +29,7 @@ Model hint: **O** = use Opus, **S** = Sonnet is fine. The number in brackets is 
 - [ ] **S10** · S · m43a Django: Core (9)
 - [ ] **S11** · S · m43b Django: APIs, Security & Operation + m44 FastAPI from the Inside (15)
 - [x] **S12** · S · m41 WSGI, ASGI & Servers + m45 Authentication & Web Security in Python (12): 12 lessons, 161 hand-made scenes · done 2026-12-26
-- [ ] **S13** · S · m47 Background Jobs & Messaging + m46 Architecture & Microservices in Python (13) ⏸ partial: m47 has 4 of 7 lessons (next: rabbitmq-python), m46 is still to do
+- [ ] **S13** · S · m47 Background Jobs & Messaging + m46 Architecture & Microservices in Python (13) ⏸ partial: m47 done and published; m46 is being written
 - [x] **S14** · S · m61 Low-Level Design in Python: Foundations + m65 Python Interview Mastery (13): 13 lessons, 185 hand-made scenes · done 2026-12-26
 
 - [ ] **S14b** · O · Hand-made scenes for the 72 older lessons (they play automatic animations until then); S27–S30 may do them together with the deepening
