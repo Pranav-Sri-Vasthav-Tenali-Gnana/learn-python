@@ -551,4 +551,253 @@ def retry(call, attempts=5, sleep=time.sleep, chance=random.random):
             sleep(min(2 ** n, 10) + chance() if wait is None else wait)`],
 ],
 /* == end automation-scripts == */
+/* == excel-pdf-email == */
+'excel-pdf-email': [
+  ["m", "What is an `.xlsx` file technically?", ["A binary file that only Excel can read","A CSV file with colours","A zip archive with XML files","A SQLite database"], 2, "That is why Python can read and write it without Excel."],
+  ["m", "How does Excel store the date 14 March 2026?", ["As the number 46095 with a number format for dates","As the text `2026-03-14`","As a type of its own with a time zone","As seconds since 1970"], 0, "It counts days since the end of 1899. Without the format you only see the number."],
+  ["m", "You write `\"27,00\"` as text into the column with amounts. What is the consequence?", ["Excel converts it on opening","openpyxl raises a TypeError","The file becomes damaged","`SUM` ignores the cell, although it looks right"], 3, "Give a number and set the look with `number_format`."],
+  ["m", "What does `load_workbook(path)[\"March\"][\"D6\"].value` return for a formula cell?", ["The result","The formula as text, for example `=SUM(D2:D5)`","`None`","A function"], 1, "For the stored result there is `data_only=True`."],
+  ["m", "You open a workbook with `data_only=True` and save it under the same name. What happens?", ["Nothing","All formulas are recalculated","The formulas are lost, only the values remain","An exception"], 2, "With this option openpyxl never knew the formulas."],
+  ["m", "What is lost when openpyxl loads and saves a foreign file?", ["Things it does not know, for example drawn shapes","All number formats","All formulas","Every sheet but the first"], 0, "So compare the first result with the original, and never overwrite the template."],
+  ["m", "Why are named cells in a template better than `ws[\"C5\"]`?", ["They are faster","They are encrypted","openpyxl can only write named cells","They still point to the right cell when somebody inserts a row"], 3, "The program does not depend on the layout."],
+  ["m", "How do you find the header row in a supplier's list?", ["It is always row 1","By looking for the row that contains the expected column names","By its colour","By the largest font"], 1, "Logos and titles often stand above it, and their number changes."],
+  ["m", "Cells `A1:C1` are merged and contain “March”. What do you read in `B1`?", ["“March”","An empty text","`None`","An exception"], 2, "Only the upper left cell holds the value."],
+  ["m", "A file with 500,000 rows needs too much memory. What helps first?", ["`load_workbook(path, read_only=True)` and `iter_rows(values_only=True)`","Renaming it to `.zip`","`data_only=True`","`ws.max_row = 1000`"], 0, "It then reads row by row."],
+  ["m", "Why is getting a table out of a PDF difficult?", ["PDFs are always encrypted","The tables are stored as Excel files inside","Python has no library for it","A PDF only says which character is drawn where, and knows no rows or columns"], 3, "Libraries have to guess the table from positions and lines."],
+  ["m", "`extract_text()` returns `''` for every page. What do you do?", ["Call it again","Convert the PDF to Word","Use OCR, since the pages are probably pictures","Use `data_only=True`"], 2, "With a scan there is no text in the file."],
+  ["m", "Which tool fits a designed invoice as a PDF, if your team knows CSS?", ["pypdf","HTML with a template and WeasyPrint","openpyxl","pdfplumber"], 1, "pypdf and pdfplumber read and rearrange PDFs, they do not design any."],
+  ["m", "You have read net, tax and total from an invoice. What next?", ["Book it immediately","Round it to whole euros","Read it a second time with the same library","Check that net + tax = total, and give it to a person if not"], 3, "What comes from a PDF is a guess."],
+  ["m", "Which class do you use for a new mail with an attachment?", ["`email.message.EmailMessage`","`MIMEBase` with `encode_base64`","`smtplib.Message`","A text with `\\r\\n` that you put together yourself"], 0, "It builds the structure and encodes special characters itself."],
+  ["m", "Why does a mail need a plain text in addition to the HTML?", ["SMTP can only transmit text","Otherwise the attachment is missing","For screen readers and previews, and because HTML alone looks like spam","So that it becomes smaller"], 2, "`set_content` for the text, `add_alternative` for the HTML."],
+  ["m", "What does `smtp.starttls(context=ssl.create_default_context())` do?", ["It encrypts the attachment","It switches the connection to encryption and checks the certificate of the server","It signs the mail","It logs the user in"], 1, "Without a context the certificate is not checked."],
+  ["m", "One of three recipients is refused by the server. How do you learn this from `send_message`?", ["By an exception","Not at all","From the subject","From the returned dict with the refused addresses"], 3, "An exception comes only if all are refused."],
+  ["m", "How do you test code that sends mails?", ["With your own address in the code","With an object that takes the place of the server and collects the messages","With a server that does not exist","Not at all"], 1, "Then you can check recipient, subject and attachment in the test."],
+  ["m", "Why do you write the invoice number to a table right after each mail and not at the end?", ["The table would become too large","SQLite allows only one row at a time","After a crash in the middle it is then known who has already got a mail","To send faster"], 2, "Otherwise a restart sends the first ones again."],
+  ["o", `from datetime import date, timedelta
+start = date(1899, 12, 30)
+print((date(2026, 3, 14) - start).days, start + timedelta(days=46023))`, ["46095 2025-12-31","46096 2026-01-01","46095 2026-01-01","45000 2026-01-01"], 2, "This is how the numbers in the file become dates."],
+  ["o", `def number(text):
+    text = text.replace("€", "").strip()
+    return float(text.replace(".", "").replace(",", "."))
+print(number("1.234,50 €"), number("27,00"))`, ["1234.5 27.0","1.2345 27.0","1234.5 2700.0","ValueError"], 0, "First remove the points for thousands, then the comma becomes a point."],
+  ["o", `from email.message import EmailMessage
+m = EmailMessage()
+kinds = []
+m.set_content("hello"); kinds.append(m.get_content_type())
+m.add_alternative("<p>hello</p>", subtype="html"); kinds.append(m.get_content_type())
+m.add_attachment(b"%PDF", maintype="application", subtype="pdf"); kinds.append(m.get_content_type())
+print(*kinds)`, ["text/plain text/html application/pdf","text/plain multipart/mixed multipart/mixed","text/plain multipart/alternative multipart/alternative","text/plain multipart/alternative multipart/mixed"], 3, "Each call wraps what is there into the fitting container."],
+  ["o", `from email.message import EmailMessage
+m = EmailMessage()
+try:
+    m["Subject"] = "Hello\\nBcc: all@example.com"
+except ValueError:
+    print("refused", m["Subject"], m["Bcc"])`, ["refused Hello all@example.com","refused None None","refused Hello None","Nothing is printed"], 1, "A line break in a header would allow strangers to add recipients."],
+  ["o", `from email.message import EmailMessage
+m = EmailMessage()
+m["To"] = "a@example.com"
+try:
+    m["To"] = "b@example.com"
+except ValueError:
+    pass
+print(m["To"], len(m.get_all("To")))`, ["b@example.com 1","a@example.com 2","a@example.com 1","a@example.com, b@example.com 1"], 2, "Assigning adds a header instead of replacing it, and `To` may exist only once. Several addresses go into one text, separated by commas."],
+  ["o", `import base64
+data = bytes(3000)
+print(len(base64.b64encode(data)), len(base64.b64encode(data)) / len(data) > 1.3)`, ["4000 True","3000 False","6000 True","4000 False"], 0, "Three bytes become four characters, so attachments grow by a third."],
+  ["o", `import re
+text = "Net 346.64\\nTax 65.86\\nTotal 412.50"
+v = {k: round(float(x) * 100) for k, x in re.findall(r"(\\w+) ([\\d.]+)", text)}
+print(v["Net"] + v["Tax"] == v["Total"], v["Total"])`, ["True 412.5","False 41250","False 412","True 41250"], 3, "In cents the comparison is exact."],
+  ["o", `rows = [["Price list"], [], ["Item", "Price"], ["bell", 9], ["lamp", 30], ["Total", 39]]
+head = next(i for i, r in enumerate(rows) if {"Item", "Price"} <= set(r))
+items = {}
+for r in rows[head + 1:]:
+    if r[0] == "Total":
+        break
+    items[r[0]] = r[1]
+print(head, items, sum(items.values()) == r[1])`, ["3 {'bell': 9, 'lamp': 30} True","2 {'bell': 9, 'lamp': 30} True","2 {'bell': 9, 'lamp': 30, 'Total': 39} False","0 {} False"], 1, "The header is found by its words, and the row “Total” becomes a check."],
+  ["o", `from openpyxl import Workbook
+ws = Workbook().active
+ws.append(["a", "b"])
+ws["C3"] = 5
+print(ws.max_row, ws.max_column, ws["A1"].value, ws.cell(2, 1).value)`, ["2 2 a None","3 3 a b","3 3 a None","3 3 None a"], 2, "Rows and columns count from 1, and an empty cell is `None`.", {"lib":"openpyxl"}],
+  ["o", `from io import BytesIO
+from openpyxl import Workbook, load_workbook
+f, wb = BytesIO(), Workbook()
+wb.active["A1"], wb.active["A2"] = 2, "=A1*10"
+wb.save(f)
+print(load_workbook(f).active["A2"].value, load_workbook(f, data_only=True).active["A2"].value)`, ["=A1*10 None","20 20","=A1*10 20","=A1*10 0"], 0, "Nobody has calculated the formula yet.", {"lib":"openpyxl"}],
+  ["o", `from openpyxl.utils import get_column_letter as letter, column_index_from_string as index
+print(letter(1), letter(26), letter(27), index("AB"))`, ["A Z BA 28","B AA AB 27","A Z AA 27","A Z AA 28"], 3, "After Z come two letters.", {"lib":"openpyxl"}],
+  ["o", `from io import BytesIO
+from pypdf import PdfReader, PdfWriter
+w = PdfWriter()
+for width in (100, 200):
+    w.add_blank_page(width, 50)
+f = BytesIO()
+w.write(f)
+pages = PdfReader(f).pages
+print(len(pages), int(pages[1].mediabox.width), repr(pages[0].extract_text()))`, ["2 200 None","2 200 ''","1 100 ''","2 100 ''"], 1, "A page without text, for example a scan, gives an empty text and no error.", {"lib":"pypdf"}],
+  ["t", "A monthly report is made by hand in Excel. How do you automate it?", "First I watch how it is made and write down sources, rules and checks. Then the program reads the data from the source, not from last month's file, and checks it, for example against a known total. The calculation lives in tested functions. For the output I fill the existing template with openpyxl, with real numbers and dates, and formulas where people want to change something. The result gets a new name. For one or two months both ways run side by side, and I compare. Sending comes last, with a dry run and a person who gives the go-ahead."],
+  ["t", "Why does openpyxl return None for a cell that shows a number in Excel, and what can you do?", "openpyxl reads and writes files but does not calculate. A formula cell holds the formula and, beside it, the last result that a spreadsheet program has stored. With `data_only=True` I get this result, but if the file was created by a program and never saved in Excel, there is none, so `None`. I either calculate the value in Python from the raw data, which is best, or let LibreOffice open and save the file without a window. I must not save a workbook that was loaded with `data_only=True` over the original, for its formulas would be gone."],
+  ["t", "Which problems do you expect when reading Excel files that people made, and how do you deal with them?", "Titles above the header, inserted columns, merged cells, numbers and dates as text, different spellings, rows with totals, and seemingly endless empty rows. I look for the header by its column names and address columns by name. Every cell is converted by a strict function that knows the permitted forms. Errors are collected with row and column and reported all together, so that the sender can correct them in one go. Rows with totals I use as a check. And in the long run I offer a template with fixed choices or an input form, because that removes the cause."],
+  ["t", "How do you read data from PDF invoices, and how reliable is that?", "First I look at what kind of PDF it is. If it contains text, pypdf gives the text and pdfplumber finds tables by lines and positions; if it is a scan, it needs OCR. Then I look for number, date and amounts, with rules for each supplier or a general recognition. The result is always a guess, so I check: net plus tax equals total, plausible date, known supplier, number not booked yet. What fails goes to a person, together with the file. And I ask whether there is a structured source, such as CSV or an electronic invoice with XML, which makes the guessing unnecessary."],
+  ["t", "reportlab or HTML to PDF: how do you decide?", "With reportlab I say in Python what stands where. That is exact, fast, and needs no further programs, so it fits labels, tickets, forms and very many documents. With HTML and CSS I describe the page like a website and let WeasyPrint or a browser without a window convert it. Designers can work on the template, tables and page breaks come from CSS, and the same template can serve as a web page. The price is heavier dependencies and more time per document. For invoices and reports I usually take HTML. In both cases the fonts must be on the server."],
+  ["t", "How is a mail with text, HTML and an attachment built?", "It is a tree of parts. Outside stands `multipart/mixed`: contents that belong together, namely the message and the attachments. The message itself is `multipart/alternative` with two forms of the same content, first plain text, then HTML, and the mail program shows the last form it understands. The attachment has a type, a file name and is encoded in Base64, which makes it a third larger. In Python `EmailMessage` builds this tree with `set_content`, `add_alternative` and `add_attachment`, so I hardly have to know the names."],
+  ["t", "What do you do so that automatic mails do not end up in spam?", "The technical basis lies with the domain: SPF lists the servers allowed to send, DKIM signs the messages, and DMARC says how to treat those that fail. So I send through the mail server of the domain or through a mail service, never directly from a script on some computer. The sender address is real and can be answered. The mail has a text form, not only HTML, no strange links, and a clear subject. For many recipients I send slowly, offer a way to unsubscribe, and remove addresses that bounce, because bounces spoil the reputation of the domain."],
+  ["t", "How do you prevent customers from getting an invoice twice or getting somebody else's?", "For the first there is a table with the invoice number as a key. Before each mail I look there, and right after sending I write it down, so that a restart after a crash goes on with the rest. A small gap remains between sending and writing, which a mail service with its own idempotency key can close. For the second I build address, text and attachment from one object for one invoice, never from lists that lie side by side. A check before sending compares the number in the PDF with the one in the mail. And large runs start with a dry run and a few samples."],
+  ["t", "Where do you keep the password for the mail server, and what do you use instead of it if possible?", "Not in the code and not in the repository, but in an environment variable or a secret store that the process gets at the start. It should be an account of its own that may only send, so that it can be blocked without affecting a person. With large providers one needs an app password or, better, OAuth with tokens that expire. On a cloud platform I prefer the mail service with a role of the machine, because then there is no password at all. It must never appear in logs, so I do not log the settings as a whole, and I switch off `set_debuglevel` in operation."],
+  ["t", "What is formula injection in Excel files or CSV, and what do you do about it?", "If a field that a stranger filled in begins with `=`, and also with `+`, `-` or `@` in CSV files, the spreadsheet program treats it as a formula when somebody opens the file. This can lead to external links that send data away, or in old settings even start programs. It concerns every export of user data. In xlsx files I store such values explicitly as text, by setting the type of the cell, for openpyxl otherwise makes a formula of a text with `=`. In CSV files one often puts an apostrophe or a tab in front, which however changes the data, so xlsx is the better format for people."],
+  ["c", "Read a list made by people", "Write `read_items(rows)`. `rows` is a list of lists as they come from a sheet (`None` for empty cells, rows of different length). The header is the first row that contains both `Item` and `Price` (compare without blanks around it and without regard to upper and lower case); the columns may stand anywhere. After it come the items until a row whose item is empty or `None`, or until a row with the item `Total` (any case). Prices are numbers or texts such as `\"1.234,50 €\"`, `\"27,5\"`, `\"30\"`. Return `(items, errors)`: `items` is a list of `(item, cents)` with the price in whole cents, `errors` a list of texts `\"row N: …\"` with the number of the row counted from **1**, in which the faulty text also occurs. If there is a row `Total` with a price, compare it with the sum of the items, and if it differs, add an error with its row. Without a header raise `ValueError`.", `def read_items(rows):
+    items = [(r[0], int(r[1] * 100)) for r in rows[1:]]
+    return items, []`, `rows = [["Rad & Tat", None], [], [None, " item ", "Colour", "PRICE"], ["x", "bell ", "red", 9], ["x", "frame", None, "1.234,50 €"], ["x", "lamp", "", "27,5"],
+        [None, "total", None, 1271], ["x", "ghost", None, 5]]
+items, errors = read_items(rows)
+assert items == [("bell", 900), ("frame", 123450), ("lamp", 2750)], items
+assert errors == [], errors
+rows = [["Item", "Price"], ["a", "on request"], ["b", 0.29], ["c"], ["d", 1.1], [None, 3], ["e", 1]]
+items, errors = read_items(rows)
+assert items == [("b", 29), ("d", 110)], items
+assert len(errors) == 2 and errors[0].startswith("row 2: ") and "on request" in errors[0] and errors[1].startswith("row 4: "), errors
+items, errors = read_items([["Price", "Item"], ["30", "a"], [31, "Total"]])
+assert items == [("a", 3000)] and len(errors) == 1 and errors[0].startswith("row 3: "), errors
+assert read_items([["Item", "Price"], ["a", 1], ["Total", None]]) == ([("a", 100)], []), "a total without a price is no error"
+try:
+    read_items([["Name", "Cost"], ["a", 1]])
+except ValueError:
+    pass
+else:
+    raise AssertionError("no header")`, `def cents(value):
+    if isinstance(value, str):
+        text = value.replace("€", "").strip()
+        value = float(text.replace(".", "").replace(",", "."))
+    elif value is None:
+        raise ValueError("empty")
+    return round(value * 100)
+
+def read_items(rows):
+    names = [[str(c).strip().lower() if c is not None else "" for c in row] for row in rows]
+    head = next((i for i, row in enumerate(names) if "item" in row and "price" in row), None)
+    if head is None:
+        raise ValueError("no header with Item and Price")
+    at_item, at_price = names[head].index("item"), names[head].index("price")
+    get = lambda row, i: row[i] if i < len(row) else None
+    items, errors = [], []
+    for number, row in enumerate(rows[head + 1:], start=head + 2):
+        item, price = str(get(row, at_item) or "").strip(), get(row, at_price)
+        if not item:
+            break
+        is_total = item.lower() == "total"
+        if is_total and price is None:
+            break
+        try:
+            value = cents(price)
+        except ValueError:
+            errors.append(f"row {number}: {price!r} is not a price")
+            value = None
+        if is_total:
+            if value is not None and value != sum(c for _, c in items):
+                errors.append(f"row {number}: total {price} does not match")
+            break
+        if value is not None:
+            items.append((item, value))
+    return items, errors`],
+  ["c", "Build the message", "Write `build(sender, to, subject, text, html=None, files={})`. It returns an `EmailMessage`. `to` is a list of addresses that all stand in **one** header `To`; an empty list is a `ValueError`. `text` is the simple form, `html` an optional second form. `files` is a dict name → bytes: `.pdf` gets the type `application/pdf`, `.png` `image/png`, `.csv` `text/csv`, everything unknown `application/octet-stream`. Line breaks in the subject become a blank (so no error and no extra header). If all files together have more than 20,000,000 bytes, raise `ValueError`.", `from email.message import EmailMessage
+def build(sender, to, subject, text, html=None, files={}):
+    msg = EmailMessage()
+    for address in to:
+        msg["To"] = address
+    msg["Subject"] = subject
+    msg.set_content(text)
+    return msg`, `from email import message_from_bytes, policy
+def back(msg):
+    return message_from_bytes(msg.as_bytes(), policy=policy.default)
+m = back(build("a@example.com", ["b@example.com", "c@example.com"], "März\\nBcc: x@example.com", "Hello €"))
+assert m["To"] == "b@example.com, c@example.com" and m["From"] == "a@example.com"
+assert m["Subject"] == "März Bcc: x@example.com" and m["Bcc"] is None, m["Subject"]
+assert m.get_content_type() == "text/plain" and m.get_content().strip() == "Hello €"
+m = back(build("a@example.com", ["b@example.com"], "s", "plain", "<b>rich</b>", {"r.pdf": b"%PDF", "Übersicht.png": b"\\x89PNG", "d.csv": b"a;b\\n", "x.weird": b"\\x00\\xff"}))
+assert m.get_body(("plain",)).get_content().strip() == "plain" and m.get_body(("html",)).get_content().strip() == "<b>rich</b>"
+got = [(p.get_filename(), p.get_content_type(), p.get_payload(decode=True)) for p in m.iter_attachments()]
+assert got == [("r.pdf", "application/pdf", b"%PDF"), ("Übersicht.png", "image/png", b"\\x89PNG"), ("d.csv", "text/csv", b"a;b\\n"), ("x.weird", "application/octet-stream", b"\\x00\\xff")], got
+for args in ((["b@example.com"], {"a.pdf": bytes(12_000_000), "b.pdf": bytes(8_000_001)}), ([], {})):
+    try:
+        build("a@example.com", args[0], "s", "t", files=args[1])
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("this message must be refused")`, `from email.message import EmailMessage
+
+TYPES = {".pdf": ("application", "pdf"), ".png": ("image", "png"), ".csv": ("text", "csv")}
+
+def build(sender, to, subject, text, html=None, files={}):
+    if not to:
+        raise ValueError("no recipient")
+    if sum(map(len, files.values())) > 20_000_000:
+        raise ValueError("the files are too large, send a link")
+    msg = EmailMessage()
+    msg["From"] = sender
+    msg["To"] = ", ".join(to)
+    msg["Subject"] = " ".join(subject.splitlines())
+    msg.set_content(text)
+    if html is not None:
+        msg.add_alternative(html, subtype="html")
+    for name, data in files.items():
+        dot = name.rfind(".")
+        maintype, subtype = TYPES.get(name[dot:].lower() if dot >= 0 else "", ("application", "octet-stream"))
+        msg.add_attachment(data, maintype=maintype, subtype=subtype, filename=name)
+    return msg`],
+  ["c", "A workbook with totals", "Write `make_report(rentals)` with openpyxl. `rentals` is a list of `(date, bike, hours, amount)`. Return the workbook as `bytes`. It has a sheet `Rentals` with the bold header `Date, Bike, Hours, Amount`, fixed at `A2`, then the rows with real types, amounts with the number format `#,##0.00`, and below them a row with `Total` in column A and a formula `=SUM(…)` in D over exactly the rows with data. A bike name that begins with `=` must stay **text**. A second sheet `Bikes` has the header `Bike, Amount` and for each bike the sum calculated in Python (rounded to 2 digits), the largest first, if equal by name.", `from io import BytesIO
+from openpyxl import Workbook
+def make_report(rentals):
+    wb = Workbook()
+    ws = wb.active
+    for r in rentals:
+        ws.append([str(x) for x in r])
+    f = BytesIO()
+    wb.save(f)
+    return f.getvalue()`, `from datetime import date
+from io import BytesIO
+from openpyxl import load_workbook
+data = [(date(2026, 3, 14), "City 7", 4.5, 27.1), (date(2026, 3, 15), "=1+1", 2, 24), (date(2026, 3, 20), "City 7", 1, 6.2), (date(2026, 3, 21), "Ant", 1, 24)]
+wb = load_workbook(BytesIO(make_report(data)))
+assert wb.sheetnames == ["Rentals", "Bikes"], wb.sheetnames
+ws = wb["Rentals"]
+assert [c.value for c in ws[1]] == ["Date", "Bike", "Hours", "Amount"] and all(c.font.bold for c in ws[1])
+assert ws.freeze_panes == "A2"
+assert ws["A2"].is_date and ws["A2"].value.date() == date(2026, 3, 14), "a real date"
+assert ws["C2"].value == 4.5 and ws["D3"].value == 24 and ws["D3"].number_format == "#,##0.00"
+assert ws["B3"].value == "=1+1" and ws["B3"].data_type == "s", "foreign text must not become a formula"
+assert ws["A6"].value == "Total" and ws["D6"].value == "=SUM(D2:D5)", ws["D6"].value
+assert list(wb["Bikes"].values) == [("Bike", "Amount"), ("City 7", 33.3), ("=1+1", 24), ("Ant", 24)], list(wb["Bikes"].values)
+assert wb["Bikes"]["A3"].data_type == "s"`, `from collections import defaultdict
+from io import BytesIO
+from openpyxl import Workbook
+from openpyxl.styles import Font
+
+def make_report(rentals):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Rentals"
+    ws.append(["Date", "Bike", "Hours", "Amount"])
+    sums = defaultdict(float)
+    for row in rentals:
+        ws.append(row)
+        ws.cell(ws.max_row, 2).data_type = "s"
+        ws.cell(ws.max_row, 4).number_format = "#,##0.00"
+        sums[row[1]] += row[3]
+    for cell in ws[1]:
+        cell.font = Font(bold=True)
+    ws.freeze_panes = "A2"
+    ws.append(["Total", None, None, f"=SUM(D2:D{len(rentals) + 1})"])
+    bikes = wb.create_sheet("Bikes")
+    bikes.append(["Bike", "Amount"])
+    for bike, amount in sorted(sums.items(), key=lambda x: (-round(x[1], 2), x[0])):
+        bikes.append([bike, round(amount, 2)])
+        bikes.cell(bikes.max_row, 1).data_type = "s"
+    file = BytesIO()
+    wb.save(file)
+    return file.getvalue()`, {"lib":"openpyxl"}],
+],
+/* == end excel-pdf-email == */
 };
