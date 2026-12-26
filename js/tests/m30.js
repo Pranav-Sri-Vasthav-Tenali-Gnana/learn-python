@@ -404,4 +404,226 @@ assert choose([], (3, 14)) == "source"`, `def choose(tags, version, free_threade
     return max(stable)[1] if stable else "source"`],
 ],
 /* == end c-extension == */
+/* == cython == */
+'cython': [
+  ["m", "What does Cython produce from a `.pyx` file?", ["A C file, from which a C compiler makes an extension module","Bytecode","Machine code directly","A Rust file"], 0, "At run time Cython itself is no longer needed."],
+  ["m", "You compile untyped Python code with Cython. What do you typically get?", ["A factor of 100","A modest gain, because all operations still work on objects","An error, types are required","Slower code"], 1, "The large gain comes from C types, not from compiling."],
+  ["m", "Which type should an index in a loop have?", ["double","int, always","Py_ssize_t","object"], 2, "It is as wide as a container can be long, also on 64 bits."],
+  ["m", "What does a `cdef int` do when it gets too large?", ["It becomes a Python int","It raises an OverflowError","It stays at the maximum","It overflows silently"], 3, "With `overflowcheck=True` you can find it in tests."],
+  ["m", "What is a `cdef` function?", ["A C function that only code in Cython can call directly","A function that is defined lazily","A Python function with a docstring","A function that runs in a thread"], 0, "Arguments and result are C values, so calls are very cheap."],
+  ["m", "When do you need `cpdef`?", ["For all functions in a loop","When a function is to be called quickly in Cython and from Python as well","For functions without a result","For generators"], 1, "It makes both a C function and a Python wrapper."],
+  ["m", "What does a parameter `double[:] v` accept?", ["Only lists of floats","Only NumPy arrays","Every object with a buffer of doubles, without a copy","Every iterable"], 2, "NumPy arrays, array.array, memoryview … A list has no such buffer."],
+  ["m", "What does `double[::1]` promise in contrast to `double[:]`?", ["Only one element","One dimension","Read-only data","The values lie side by side in memory"], 3, "So the compiler knows the distance and can use SIMD."],
+  ["m", "A function takes `double[:]`, and you pass a read-only array. What helps?", ["`const double[:]` in the signature","`wraparound(False)`","`cpdef`","A larger array"], 0, "Without const Cython asks for a writable buffer."],
+  ["m", "What happens with `boundscheck(False)` and an index that is too large?", ["IndexError","Foreign memory is read or written, without an error","The last element is used","The loop ends"], 1, "What you switch off, you have to guarantee yourself."],
+  ["m", "What does `wraparound(False)` switch off?", ["The overflow of ints","The conversion to Python objects","Negative indexes that count from the end","The GIL"], 2, "`v[-1]` is then an access before the beginning."],
+  ["m", "What does the yellow colour in the output of `cython -a` show?", ["Lines without tests","Lines with syntax errors","Lines that run often","Lines with many calls to the Python C API"], 3, "White is pure C. It does not say how often a line runs."],
+  ["m", "Which line of a function is almost always yellow and still unimportant?", ["The `def` line, where the arguments are unpacked","The line in the inner loop","The line with `total += v[i]`","A comment"], 0, "It runs once per call."],
+  ["m", "What is the pure Python mode?", ["Cython without a C compiler","A normal `.py` file with types as annotations that runs both compiled and uncompiled","A mode in which all types are forbidden","A faster interpreter"], 1, "`cython.compiled` tells you which of the two is running."],
+  ["m", "What is new about exceptions in `cdef` functions since Cython 3?", ["They end the process","They are forbidden","They are passed on by default","They are always swallowed"], 2, "Before, they were printed and ignored unless you wrote `except`."],
+  ["m", "What does `noexcept` mean on a `cdef` function?", ["It may not be called in a try block","It returns None","It handles all exceptions","It promises to raise nothing, so the caller need not ask"], 3, "If it raises nevertheless, the exception is only printed."],
+  ["m", "What does Cython do if there is a Python operation in a `with nogil:` block?", ["It reports an error while translating","It takes the GIL for a moment","It crashes at run time","It ignores the line"], 0, "That is a great advantage over C written by hand."],
+  ["m", "What does `prange` do?", ["It checks the range of an index","It spreads the steps of a loop over several cores with OpenMP","It creates a list","It starts processes"], 1, "It needs a loop without Python objects and a compiler switch."],
+  ["m", "How do you make the functions of an existing C library known to Cython?", ["`import tide.h`","`ctypes.CDLL`","`cdef extern from \"tide.h\":` with the declarations","`cpdef library`"], 2, "The C compiler then checks them against the real header."],
+  ["m", "When is Cython NOT the right tool?", ["For a loop with special rules over numbers","For wrapping a C library","For a hot function in a delivered package","For a program that mostly waits for a database"], 3, "Waiting does not become shorter by C."],
+  ["o", `from ctypes import c_int32
+total = c_int32(2_147_483_647)
+total.value += 1
+print(total.value, 2_147_483_647 + 1)`, ["-2147483648 2147483648","2147483648 2147483648","-1 2147483648","2147483647 2147483648"], 0, "This is what a cdef int usually does. The Python int just grows."],
+  ["o", `from array import array
+v = memoryview(array("d", [1.0, 2.0, 3.0, 4.0, 5.0]))
+s = v[::2]
+print(s.tolist(), s.strides, s.c_contiguous)`, ["[1.0, 3.0, 5.0] (8,) True","[1.0, 3.0, 5.0] (16,) False","[1.0, 2.0, 3.0] (16,) False","[1.0, 3.0, 5.0] (2,) False"], 1, "Every second double: 16 bytes apart. `double[::1]` would refuse it."],
+  ["o", `from array import array
+a = array("d", [4.0, 5.0])
+v = memoryview(a)
+v[0] = 9.0
+copy = list(a)
+v[1] = 0.0
+print(a.tolist(), copy)`, ["[4.0, 5.0] [4.0, 5.0]","[9.0, 0.0] [9.0, 0.0]","[9.0, 0.0] [9.0, 5.0]","[4.0, 0.0] [9.0, 5.0]"], 2, "The view writes into the array, the list is a copy."],
+  ["o", `from array import array
+print([memoryview(x).format for x in (array("d"), array("f"), array("i"), b"ab")])`, ["['d', 'd', 'i', 's']","['float64', 'float32', 'int32', 'bytes']","['d', 'f', 'i', 'b']","['d', 'f', 'i', 'B']"], 3, "The format has to fit the type of the memoryview in Cython: 'f' does not go into double[:]."],
+  ["o", `from math import trunc
+print(-7 // 2, trunc(-7 / 2), -7 % 2, -7 - 2 * trunc(-7 / 2))`, ["-4 -3 1 -1","-3 -4 1 -1","-4 -4 1 1","-3 -3 -1 -1"], 0, "Python rounds down, C cuts towards zero, so the remainder has another sign as well."],
+  ["o", `def scale(v: "double", factor: "int" = 2):
+    return v * factor
+print(scale("ab"), scale(1.5), scale.__annotations__["v"])`, ["TypeError","abab 3.0 double","3.0 3.0 double","abab 3 None"], 1, "In plain Python annotations do nothing. Compiled by Cython, \"ab\" would be a TypeError."],
+  ["o", `from array import array
+m = memoryview(array("d", range(6))).cast("B").cast("d", (2, 3))
+print(m.shape, m.strides, m[1, 0])`, ["(3, 2) (16, 8) 2.0","(2, 3) (8, 24) 1.0","(2, 3) (24, 8) 3.0","(6,) (8,) 1.0"], 2, "A row has three doubles: 24 bytes to the next row, 8 to the next column."],
+  ["o", `levels = [4.0, 4.5, 5.0]
+i = len(levels) - 4
+print(i, levels[i], end=" ")
+try: print(levels[3])
+except IndexError: print("IndexError")`, ["-1 IndexError IndexError","-1 4.0 5.0","1 4.5 IndexError","-1 5.0 IndexError"], 3, "A negative index counts from the end, a mistake that is easy to overlook. wraparound(False) removes this meaning."],
+  ["o", `def smooth(v, width):
+    total, out = 0.0, []
+    for i in range(len(v)):
+        total += v[i]
+        if i >= width: total -= v[i - width]
+        out.append(total / min(i + 1, width))
+    return out
+print(smooth([2.0, 4.0, 6.0, 8.0], 2))`, ["[2.0, 3.0, 5.0, 7.0]","[2.0, 4.0, 6.0, 8.0]","[1.0, 3.0, 5.0, 7.0]","[2.0, 3.0, 4.0, 5.0]"], 0, "The window has at most two values; one comes in, one goes out."],
+  ["o", `v = memoryview(b"tide")
+try:
+    v[0] = 1
+except TypeError:
+    print(v.readonly, memoryview(bytearray(b"tide")).readonly)`, ["True True","True False","False True","False False"], 1, "bytes give only a read-only buffer: in Cython that needs `const unsigned char[:]`."],
+  ["o", `def c_like(f):
+    """a cdef double function: -1.0 plus a set exception"""
+    state = {}
+    def call(x):
+        try: return f(x)
+        except Exception as e:
+            state["error"] = type(e).__name__
+            return -1.0
+    return call, state
+
+root, state = c_like(lambda x: 1 / x - 2)
+print(root(1), state, root(0), state)`, ["-1.0 {'error': 'ValueError'} -1.0 {'error': 'ZeroDivisionError'}","-1 {} -1.0 {}","-1.0 {'error': 'ZeroDivisionError'} -1.0 {'error': 'ZeroDivisionError'}","-1.0 {} 0 {'error': 'ZeroDivisionError'}"], 2, "The first -1.0 is a true value. The dict is one object, so print shows its last state twice. That is why the caller asks for the exception too."],
+  ["o", `n, cores = 10, 4
+size = -(-n // cores)
+parts = [range(k, min(k + size, n)) for k in range(0, n, size)]
+print([len(p) for p in parts], sum(sum(p) for p in parts))`, ["[2, 2, 2, 4] 45","[3, 3, 3] 36","[4, 4, 2] 45","[3, 3, 3, 1] 45"], 3, "As with prange: each core gets a piece, and the partial sums are added up."],
+  ["t", "How does Cython make Python code faster?", "It translates the file to C, which removes the interpreter loop, but this alone gives little, because every operation still works on Python objects. The large gain comes from static types: if Cython knows that i is a Py_ssize_t and total a double, it writes plain C arithmetic and a C for loop, without creating objects, counting references or looking up types. So I type exactly the variables of the hot loop and leave the rest as it is."],
+  ["t", "Explain def, cdef and cpdef.", "def creates a normal Python function that takes and returns objects; it is the entry from outside. cdef creates a C function with C arguments and a C result, very cheap to call and possibly inlined, but invisible from Python. cpdef creates both, a C function and a Python wrapper, with a small extra cost for methods because of overriding. Typically I use def at the border and cdef inline for helpers within loops."],
+  ["t", "What is a typed memoryview, and what is it good for?", "It is a view on the memory of another object, declared for example as double[:]. It consists of an address, the shape and the strides, and it accepts everything with the buffer protocol, such as NumPy arrays, without copying. Element access becomes pointer arithmetic in C and also works without the GIL. With double[::1] I demand contiguous data, which helps the compiler to use SIMD, and const allows read-only arrays."],
+  ["t", "How do you find out where a Cython module is still slow?", "First I profile, to know that this function matters at all. Then I create the annotated HTML with cython -a. White lines are pure C, yellow ones call the Python C API, and a click shows the generated code. I look only at the inner loop: untyped variables, Python functions such as sqrt or abs, divisions with checks, or helpers that are def instead of cdef. After every change I translate again and finally measure with real data."],
+  ["t", "Which dangers do you accept with boundscheck(False), wraparound(False) and cdivision(True)?", "They remove checks that Python programmers rely on. Without boundscheck a wrong index reads or overwrites foreign memory, which can give wrong numbers or a crash much later. Without wraparound a negative index lies before the array. With cdivision a division by zero is undefined, and negative numbers are rounded as in C. So I use them only on a single tested function, and I run the tests in a build with the checks switched on."],
+  ["t", "What is the pure Python mode of Cython, and when do you use it?", "I write a normal .py file, import cython and give the types as annotations or decorators, for example i: cython.Py_ssize_t and @cython.cfunc. Uncompiled it runs as ordinary Python, so debugger, linter and coverage work; compiled it is as fast as a .pyx file. I use it for new code in teams without much C knowledge. One must test both, because uncompiled ints do not overflow and types are not checked."],
+  ["t", "How do you use several cores with Cython?", "If the inner loop touches no Python objects, I put it into a with nogil block. Then several Python threads can run it at the same time, and Cython already checks during translation that no Python operation is inside. For a single large loop I use prange from cython.parallel, which distributes the steps by OpenMP and recognises sums as reductions; this needs a compiler option. For free-threaded Python I also declare the module as compatible."],
+  ["t", "How do exceptions work in cdef functions?", "A cdef function with a C result cannot return NULL. Since Cython 3 it returns a special value such as -1 after an exception, and the caller then checks whether an exception is set; I can write this explicitly as except? -1. For void functions the check comes after every call. If a helper certainly raises nothing, I mark it noexcept, which saves the check. An exception in it would then only be printed, so the promise must be true."],
+  ["t", "Compare Cython with Numba for a numerical loop.", "Numba needs only a decorator: it compiles at the first call and is ideal for functions on NumPy arrays and numbers in notebooks and services. But users need Numba with LLVM, the first call is slow, and general Python objects are hardly supported. Cython needs a build with a C compiler, but delivers an ordinary module without a run-time dependency, copes with Python objects and classes, and can wrap C libraries. For a published package I prefer Cython, for quick work Numba."],
+  ["t", "How do you wrap a C library with Cython, and what is better than with ctypes?", "With cdef extern from \"tide.h\" I repeat the declarations I need. The generated C code includes the real header, so the compiler finds wrong types, whereas ctypes would crash at run time. A cdef class holds the handle as a C field, opens it in __cinit__ and closes it in __dealloc__. Error codes become exceptions in its methods. Calls are much cheaper than through ctypes, but I need a build and wheels."],
+  ["c", "The loop before translation", "Write `smooth(v, width)`, the plain Python version against which the compiled one will be tested. For each index `i` it gives the mean of the usable levels among the last `width` values up to `i`; usable is `-2.0 < level < 12.0`. If none is usable, the value is 0.0. It returns a list, must work in one pass (no inner loop over the window), and raises `ValueError` for a width below 1. `v` may be any sequence, also a memoryview.", `def smooth(v, width):
+    return [float(x) for x in v]`, `from array import array
+assert smooth([4.0, 5.0, 6.0], 2) == [4.0, 4.5, 5.5]
+assert smooth([4.0, 99.0, 6.0], 2) == [4.0, 4.0, 6.0], "99 is a fault"
+assert smooth([99.0, 4.0], 1) == [0.0, 4.0]
+assert smooth([], 3) == []
+assert smooth(memoryview(array("d", [1.0, 3.0])), 10) == [1.0, 2.0]
+for w in (0, -1):
+    try: smooth([1.0], w)
+    except ValueError: pass
+    else: raise AssertionError("width")
+class Counting(list):
+    reads = 0
+    def __getitem__(self, i):
+        Counting.reads += 1
+        return super().__getitem__(i)
+v = Counting(float(i % 5) for i in range(2000))
+result = smooth(v, 500)
+assert Counting.reads <= 8 * len(v), "one pass, not a loop over the window"
+assert abs(result[-1] - 2.0) < 1e-9`, `def smooth(v, width):
+    if width < 1:
+        raise ValueError("width must be at least 1")
+    total, count, out = 0.0, 0, []
+    for i in range(len(v)):
+        new = v[i]
+        if -2.0 < new < 12.0:
+            total += new
+            count += 1
+        if i >= width:
+            old = v[i - width]
+            if -2.0 < old < 12.0:
+                total -= old
+                count -= 1
+        out.append(total / count if count else 0.0)
+    return out`],
+  ["c", "A C int with a check", "Write the class `CInt(value, bits=32, check=False)`, a signed whole number of C. `+`, `-` and `*` with an int or another `CInt` give a new `CInt` with the same `bits` and `check`. With `check=False` the result overflows as in C (two’s complement), with `check=True` it raises `OverflowError`. Creating one with a value that does not fit always raises `OverflowError`, like the conversion at the border. `int(x)` gives the value.", `class CInt:
+    def __init__(self, value, bits=32, check=False):
+        self.value, self.bits, self.check = value, bits, check
+    def __int__(self):
+        return self.value
+    def __add__(self, other):
+        return CInt(self.value + int(other), self.bits, self.check)`, `def overflows(f):
+    try: f()
+    except OverflowError: return True
+    return False
+top = 2**31 - 1
+assert int(CInt(5) + 3) == 8 and int(CInt(5) - CInt(7)) == -2 and int(CInt(-6) * 7) == -42
+assert int(CInt(top) + 1) == -2**31, "as in C"
+assert int(CInt(-2**31) - 1) == top
+assert int(CInt(65536) * 65536) == 0
+assert int(CInt(100, bits=8) + 100) == -56
+assert overflows(lambda: CInt(2**31)) and overflows(lambda: CInt(200, bits=8)), "the border is checked"
+assert overflows(lambda: CInt(top, check=True) + 1)
+assert int(CInt(top - 1, check=True) + 1) == top
+assert overflows(lambda: CInt(100, 8, True) + 1 + 100), "check and bits are kept"`, `class CInt:
+    def __init__(self, value, bits=32, check=False):
+        half = 1 << (bits - 1)
+        if not -half <= value < half:
+            raise OverflowError(f"{value} does not fit into {bits} bits")
+        self.value, self.bits, self.check = value, bits, check
+
+    def __int__(self):
+        return self.value
+
+    def _new(self, value):
+        if not self.check:
+            half = 1 << (self.bits - 1)
+            value = (value + half) % (2 * half) - half
+        return CInt(value, self.bits, self.check)
+
+    def __add__(self, other):
+        return self._new(self.value + int(other))
+
+    def __sub__(self, other):
+        return self._new(self.value - int(other))
+
+    def __mul__(self, other):
+        return self._new(self.value * int(other))`],
+  ["c", "A view with a stride", "Write the class `View(data, start=0, length=None, step=1)`, a small typed memoryview over a list: it copies nothing. `len(v)`, `v[i]` and `v[i] = x` work with whole numbers, negative ones count from the end, and an index outside raises `IndexError`. `v[a:b:c]` gives a new `View` of the same list. `contiguous` is True if the elements lie side by side (`step == 1`, or fewer than two elements).", `class View:
+    def __init__(self, data, start=0, length=None, step=1):
+        self.data = list(data)
+    def __len__(self):
+        return len(self.data)
+    def __getitem__(self, i):
+        return self.data[i]`, `data = [0, 1, 2, 3, 4, 5, 6, 7]
+v = View(data)
+assert len(v) == 8 and v[0] == 0 and v[-1] == 7 and v.contiguous is True
+s = v[1::2]
+assert isinstance(s, View) and [s[i] for i in range(len(s))] == [1, 3, 5, 7] and s.contiguous is False
+s[1] = 30
+assert data[3] == 30 and v[3] == 30, "the same memory"
+t = s[::-1]
+assert [t[i] for i in range(len(t))] == [7, 5, 30, 1]
+u = s[1:3]
+assert [u[0], u[1]] == [30, 5] and len(u) == 2
+assert v[2:5].contiguous and v[3:4:2].contiguous and len(v[5:2]) == 0
+for bad in (8, -9):
+    try: v[bad]
+    except IndexError: pass
+    else: raise AssertionError("IndexError expected")
+try: u[2]
+except IndexError: pass
+else: raise AssertionError("outside the view, although the list goes on")`, `class View:
+    def __init__(self, data, start=0, length=None, step=1):
+        self.data, self.start, self.step = data, start, step
+        self.length = len(data) if length is None else length
+
+    def __len__(self):
+        return self.length
+
+    @property
+    def contiguous(self):
+        return self.step == 1 or self.length < 2
+
+    def _place(self, i):
+        if i < 0:
+            i += self.length
+        if not 0 <= i < self.length:
+            raise IndexError("index out of range")
+        return self.start + i * self.step
+
+    def __getitem__(self, i):
+        if isinstance(i, slice):
+            a, b, c = i.indices(self.length)
+            return View(self.data, self.start + a * self.step, len(range(a, b, c)), self.step * c)
+        return self.data[self._place(i)]
+
+    def __setitem__(self, i, value):
+        self.data[self._place(i)] = value`],
+],
+/* == end cython == */
 };

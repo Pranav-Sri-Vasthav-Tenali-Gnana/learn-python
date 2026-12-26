@@ -594,4 +594,255 @@ test-command = "python -c \\"import tide; assert tide.mean([1, 3]) == 2\\""` }],
   cheat: ["Wrapper: `static PyObject *f(PyObject *module, PyObject *arg)`: unpack, calculate, pack.","Error: `PyErr_SetString(PyExc_ValueError, \"…\"); goto done;` … `return NULL`.","New → `Py_DECREF` once. Borrowed → look, or `Py_INCREF`. Stolen (`PyList_SetItem`) → no longer yours.","`-1` can be a value: `if (x == -1.0 && PyErr_Occurred())`.","Foreign code (`__float__`, `__del__`) may change the list: `PyList_GetItemRef` (3.13) or `PySequence_Tuple`.","`Py_BEGIN_ALLOW_THREADS … Py_END_ALLOW_THREADS` around pure C only.","Slots: `Py_mod_exec`, `Py_mod_gil: Py_MOD_GIL_NOT_USED`, state in the module instead of `static`.","`Py_LIMITED_API` → `abi3` wheel for all later versions; `abi3t` for free-threaded builds since 3.15."],
 }),
 /* == end c-extension == */
+/* == cython == */
+'cython': lesson({
+  min: 34,
+  learn: ["Say what Cython does between your file and the finished module","Give a loop C types and know what you lose by it","Tell def, cdef and cpdef apart","Read arrays without copying through typed memoryviews","Find the slow lines in the annotated output","Release the GIL, build a wheel, and wrap an existing C library"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["src","tide.pyx","code","Python with types"],["cy","Cython","gear","translates to C"],["c","tide.c","doc","thousands of lines"],["mod","The module","bolt","import tide"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Smoothing the waves", h: "Which code is worth a translation?", 
+      p: ["The curve of the tide gauge trembles, because every wave moves the water. So the office calculates a **moving average**: for each of a million levels the mean of the 60 values around it. NumPy has tricks for this simple case, but the real rule has exceptions: faulty values are skipped, and after a jump the average starts anew. That is a loop with `if` in it, and in Python it takes many seconds.",
+          "Writing it by hand in C means 60 lines of wrapper, as in the last lesson. **Cython** lets you keep the loop. You write it as in Python, add types to the variables, and a translator makes C out of it, with all reference counts and error checks. scikit-learn, pandas, SciPy and lxml contain hundreds of thousands of lines of it. In this lesson the Cython files are only shown, because Cython and a compiler are not installed here. The programs beside them show the same rules in plain Python."],
+      c: ["key","Cython is for loops that no library offers: Python syntax, C types, C speed."], on: ["src"], o: {"mem":{"l":"Smoothing the waves","c":["a loop with 60 million steps and an if","typed and compiled","milliseconds instead of many seconds"],"hl":[2]}},
+      f: [["src","mem","good","typed and compiled"]], note: "tide.pyx → tide.c → tide.cp314-win_amd64.pyd", m: ["a loop with 60 million steps and an if","typed and compiled","milliseconds instead of many seconds"] },
+    { tag: "THEORY", n: "What it does", h: "What happens to your file?", 
+      p: ["Cython is a **compiler from Python to C**. It reads `tide.pyx`, or an ordinary `.py` file, and writes `tide.c`, which can easily have 8,000 lines. In it stand exactly the calls that you know from the last lesson: `PyNumber_Add`, `Py_DECREF`, `if (!tmp) goto error`. A normal C compiler turns this into an extension module. At run time Cython is not needed any more, only the finished file.",
+          "Without types the module works like before and is only a little faster, often 20 to 50 per cent. The interpreter loop is gone, but `a + b` must still find out what a and b are, since they could be texts. Only if Cython **knows** that both are C doubles does it write `a + b` in C, a single machine instruction. The gain does not come from compiling, it comes from the types. That is why you type the inner loop and leave the rest alone."],
+      c: ["key","Compiling alone brings little. Types bring the factor of 50 to 100, since then no object is needed."], on: ["cy"], o: {"mem":{"l":"What it does","c":["a + b, untyped, then as double","PyNumber_Add(a, b), then a + b","a function call, then one instruction"],"hl":[2]}},
+      f: [["cy","mem","good","PyNumber_Add(a, b), then a + b"]], note: "cythonize -i -a tide.pyx", m: ["a + b, untyped, then as double","PyNumber_Add(a, b), then a + b","a function call, then one instruction"] },
+    { tag: "CONCEPT", n: "Types", h: "How do you tell Cython the types?", 
+      p: ["Inside a function `cdef` declares C variables: `cdef double total = 0`, `cdef Py_ssize_t i`. For parameters the type stands in front of the name: `def mean(double[:] v)`. The usual ones are `double`, `int`, `long long`, `bint` for true and false, and `Py_ssize_t` for every index, since it is as wide as a list can be long. A loop `for i in range(n)` with a typed `i` becomes a real C `for` loop.",
+          "At the border Cython converts: if the caller passes an int for a `double`, it becomes 7.0, and for the text \"x\" there is a `TypeError`, before your loop starts. Python objects can be typed as well: `cdef list rows` or `cdef dict cache` allow quicker access. A variable that you forget remains a Python object. The result is still right, but each time it is used, the value is packed and unpacked, and the loop is slow. So look at all the variables of the loop."],
+      c: ["key","Type every variable of the inner loop, the index as `Py_ssize_t`. One forgotten one slows it all down."], on: ["src"], o: {"mem":{"l":"Types","c":["for i in range(n)","i and n are Py_ssize_t","for (i = 0; i < n; i++)"],"hl":[2]}},
+      f: [["src","mem","good","i and n are Py_ssize_t"]], note: "cdef Py_ssize_t i, n = v.shape[0]", m: ["for i in range(n)","i and n are Py_ssize_t","for (i = 0; i < n; i++)"] },
+    { tag: "PROBLEM", n: "Numbers with an end", h: "What do C numbers do differently?", 
+      p: ["A Python int grows as far as you like. A C `int` has 32 bits, and 2,147,483,647 + 1 is not an error but −2,147,483,648, or whatever the compiler makes of it. If you sum up millimetres in an `int`, the result is wrong after 2.1 billion, silently. Take `long long` or `double`, or switch on `overflowcheck` for tests. Conversion at the border is checked: a number that does not fit raises an `OverflowError`.",
+          "With division Cython keeps to Python by default: `-7 // 2` is −4, and a division by zero raises an exception. In C it would be −3, and with zero the process dies. This politeness costs a check at each division, and `cdivision=True` switches it off. Then `%` with negative numbers has another sign as well. Finally, a `double` compares and rounds like a Python float, so here nothing changes."],
+      c: ["warn","C ints overflow without a word. Use long long or double for sums, and `cdivision` only if you have checked the divisor."], bad: ["src"], o: {"mem":{"l":"Numbers with an end","c":["int total = 2147483647","total += 1","−2147483648, no error"],"hl":[2]}},
+      f: [["src","mem","bad","total += 1"]], note: "# cython: overflowcheck=True   while testing", m: ["int total = 2147483647","total += 1","−2147483648, no error"] },
+    { tag: "CONCEPT", n: "def, cdef, cpdef", h: "Which kind of function do you take?", 
+      p: ["`def` makes a normal Python function: it can be imported, takes objects, returns an object. `cdef` makes a **C function**: arguments and result are C values, a call costs a nanosecond or two, and the compiler may even build it into the loop. In return nobody outside the module sees it. If your loop calls a helper a million times, this helper must be `cdef`, or each call packs and unpacks its values.",
+          "`cpdef` creates both: a quick C function and a thin Python wrapper with the same name. This is handy, but it keeps a small cost, since for methods it must look whether a subclass has overridden it. So take `def` at the border, `cdef` inside, and `cpdef` only when both are needed. Classes exist as well: `cdef class Gauge` has its attributes as C fields in a struct, no `__dict__`, and typed access to `self.level` is as quick as in C."],
+      c: ["key","`def` for callers from Python, `cdef` for helpers in the loop, `cpdef` only when you need both."], on: ["src"], o: {"mem":{"l":"def, cdef, cpdef","c":["a helper called a million times","def, then cdef","packing each time, then a direct C call"],"hl":[2]}},
+      f: [["src","mem","good","def, then cdef"]], note: "cdef inline double weight(double d) noexcept nogil: return 1.0 / (1.0 + d)", m: ["a helper called a million times","def, then cdef","packing each time, then a direct C call"] },
+    { tag: "CONCEPT", n: "Memoryviews", h: "How do you read an array without copying?", 
+      p: ["`def smooth(double[:] v)` takes everything that offers its memory by the **buffer protocol**: NumPy arrays, `array.array`, `memoryview`. Nothing is copied. A typed memoryview is a small struct with the address of the first element, the length, and the **stride**, the distance in bytes to the next element. `v[i]` becomes `*(base + i * stride)`. Two dimensions are `double[:, :]`, and `v.shape[0]` is the length.",
+          "If you write `double[::1]`, you promise that the values lie side by side. Then the stride is known, and the compiler can use SIMD instructions, which handle four doubles at once. A slice such as `a[::2]` is refused with a ValueError. The type has to fit exactly: an array of `float32` does not go into `double[:]`. And a view on data that must not be written is `const double[:]`; without `const` a read-only array is refused."],
+      c: ["key","`double[:]` takes any buffer without copying. `double[::1]` promises contiguous memory and allows SIMD."], on: ["c"], o: {"mem":{"l":"Memoryviews","c":["a NumPy array with a million doubles","def smooth(const double[::1] v)","an address and a length, no copy"],"hl":[2]}},
+      f: [["c","mem","good","def smooth(const double[::1] v)"]], note: "cdef double[::1] out = np.empty(n)", m: ["a NumPy array with a million doubles","def smooth(const double[::1] v)","an address and a length, no copy"] },
+    { tag: "CONCEPT", n: "The safety net", h: "Which checks can you switch off?", 
+      p: ["`v[i]` on a memoryview is still not pure C. Cython checks if i is inside, and if it is negative, it counts from the end, as Python does. These are two comparisons at each access. The directive `boundscheck(False)` removes the first, `wraparound(False)` the second. You put them as decorators on a single function, or as a comment at the beginning of the file for all. The compiler can then often vectorise the loop.",
+          "What you switch off, you have to guarantee. With `boundscheck(False)` an index beyond the end reads foreign memory: no IndexError, but a wrong number or a crash. So first write with checks, test it, measure, and only then switch them off in the one function where it matters. Often it brings only 10 to 30 per cent. Tests should run with the checks on; many projects compile twice for this reason."],
+      c: ["warn","boundscheck(False) turns an IndexError into reading foreign memory. Only after tests, only in the inner loop."], on: ["cy"], o: {"mem":{"l":"The safety net","c":["v[n] with one step too many","boundscheck(True), then False","IndexError, then some number or a crash"],"hl":[2]}},
+      f: [["cy","mem","good","boundscheck(True), then False"]], note: "@cython.boundscheck(False)  @cython.wraparound(False)", m: ["v[n] with one step too many","boundscheck(True), then False","IndexError, then some number or a crash"] },
+    { tag: "SOLUTION", n: "The yellow lines", h: "Where is it still slow?", 
+      p: ["You need not guess. `cython -a tide.pyx` writes `tide.html`: your source text, each line with a background from white to dark yellow. **White** means pure C. **Yellow** means calls to the Python C API, the more the darker. Click on a line, and you see the C code made from it. The aim is not a white file but a white inner loop. The line `def …` is always yellow, since there the arguments are unpacked.",
+          "Typical finds: a variable in the loop without a type; `x ** 2`, where `x * x` is simpler; `abs` or `sqrt` from Python instead of `from libc.math cimport sqrt`; a `list.append` per element; or a division with its check for zero. You change one thing, translate again and look at the colour. In a Jupyter notebook it is even quicker: `%load_ext cython` and a cell with `%%cython -a`. And measure in the end, because yellow outside the loop costs nothing."],
+      c: ["key","`cython -a`: white is C, yellow is Python. Make the inner loop white and ignore the rest."], on: ["c"], o: {"mem":{"l":"The yellow lines","c":["total += sqrt(v[i]) is dark yellow","from libc.math cimport sqrt","white, no Python call any more"],"hl":[2]}},
+      f: [["c","mem","good","from libc.math cimport sqrt"]], note: "cython -a tide.pyx  →  tide.html", m: ["total += sqrt(v[i]) is dark yellow","from libc.math cimport sqrt","white, no Python call any more"] },
+    { tag: "CONCEPT", n: "Pure Python mode", h: "Can the file stay normal Python?", 
+      p: ["A `.pyx` file is not Python: no debugger, no linter, no type checker understands `cdef`. So there is a second way of writing, the **pure Python mode**. You write a `.py` file, `import cython`, and give the types as annotations: `i: cython.Py_ssize_t`, `v: cython.double[:]`, and `@cython.cfunc` instead of `cdef`. It can be translated just as well, and the C code is the same.",
+          "The charm: the same file also runs **without** translation, only slowly. You can debug it, test it with coverage, and a colleague without a compiler can work with it. `cython.compiled` says which of the two is running. For this the package `cython` must be installed, as it brings a module with harmless stand-ins. Careful: uncompiled, `cython.int` does not overflow, so test the compiled module too. For new code this style is a good choice."],
+      c: ["key","The same `.py` file: compiled it is fast, uncompiled you can debug it. Test both."], on: ["src"], o: {"mem":{"l":"Pure Python mode","c":["total: cython.double = 0","Python ignores it, Cython uses it","one source, two ways to run"],"hl":[2]}},
+      f: [["src","mem","good","Python ignores it, Cython uses it"]], note: "if cython.compiled: print(\"fast\")", m: ["total: cython.double = 0","Python ignores it, Cython uses it","one source, two ways to run"] },
+    { tag: "CONCEPT", n: "Errors", h: "How does an exception leave a C function?", 
+      p: ["A `def` function returns an object, and NULL means an error. But a `cdef double level()` returns a number, so where does the exception go? Since Cython 3 it is passed on **by default**: the function returns a special value, −1, and the caller then asks if an exception is set. You may write it out: `except? -1.0`. For functions without a result, `void`, the caller must ask after **every** call, and without the GIL this is expensive.",
+          "If a function certainly raises nothing, write `noexcept`: then the question is left out. If something is raised nevertheless, it is only printed and swallowed. In Cython 0.29 this was the default, and old code relied on it, so a loop can become slower when moving to Cython 3, until somebody adds `noexcept`. The annotated output shows such places in yellow. Functions that you hand to a C library as callbacks usually need `noexcept` as well."],
+      c: ["key","Since Cython 3, exceptions leave cdef functions by themselves. `noexcept` for small helpers that raise nothing."], on: ["cy"], o: {"mem":{"l":"Errors","c":["cdef double weight(d) in the loop","asks for exceptions, then noexcept","the question at each call is gone"],"hl":[2]}},
+      f: [["cy","mem","good","asks for exceptions, then noexcept"]], note: "cdef double f(double x) except? -1.0:   ·   cdef double g(double x) noexcept nogil:", m: ["cdef double weight(d) in the loop","asks for exceptions, then noexcept","the question at each call is gone"] },
+    { tag: "CONCEPT", n: "Without the GIL", h: "How do you use all the cores?", 
+      p: ["If the inner loop is white, it touches no Python object, so it can release the GIL: `with nogil:` in front of the block. Cython **checks** this while translating. If a Python operation stands in it, you get an error message instead of a crash, a great advantage over C. Functions that are called there must be marked `nogil`. Now several Python threads can smooth several curves at once.",
+          "For one large loop there is `prange` from `cython.parallel`: `for i in prange(n, nogil=True)` spreads the steps over all cores with OpenMP. The compiler needs a switch for it, `-fopenmp` or `/openmp`. Sums such as `total += v[i]` are recognised as a reduction. For free-threaded Python a module has to declare itself: `# cython: freethreading_compatible=True`, since Cython 3.1. You are still responsible for your global variables."],
+      c: ["key","`with nogil` is checked by Cython. `prange` spreads a loop over the cores, with OpenMP."], on: ["mod"], o: {"mem":{"l":"Without the GIL","c":["a white loop over 60 million steps","prange(n, nogil=True) on 8 cores","about a sixth of the time"],"hl":[2]}},
+      f: [["mod","mem","good","prange(n, nogil=True) on 8 cores"]], note: "for i in prange(n, nogil=True, schedule=\"static\"):", m: ["a white loop over 60 million steps","prange(n, nogil=True) on 8 cores","about a sixth of the time"] },
+    { tag: "BRIDGE", n: "Building and wrapping", h: "How does it get into a package?", 
+      p: ["In `pyproject.toml` Cython stands under the build requirements, and a short `setup.py` calls `cythonize([\"src/tide.pyx\"])`; meson-python and scikit-build-core know Cython as well. While trying things out, `cythonize -i tide.pyx` puts the module next to the source. Publish wheels, built by cibuildwheel, so that users need neither Cython nor a compiler. Put the generated C file into no repository.",
+          "Cython is also good glue for a **C library**. `cdef extern from \"tide.h\":` repeats the declarations that you need, and then you call them like Cython functions, with the header checked by the compiler. A `cdef class` holds the handle, opens it in `__cinit__` and closes it in `__dealloc__`, which runs even after an exception. That is safer and quicker than ctypes. For C++ it works too, but pybind11 or nanobind are more comfortable there."],
+      c: ["key","cythonize in the build, wheels for the users. `cdef extern from` wraps C libraries, checked by the compiler."], on: ["mod"], o: {"mem":{"l":"Building and wrapping","c":["tide.h with its functions","cdef extern from \"tide.h\"","a class Gauge without ctypes declarations"],"hl":[2]}},
+      f: [["mod","mem","good","cdef extern from \"tide.h\""]], note: "cdef extern from \"tide.h\":  int tide_read(int handle, reading *out)", m: ["tide.h with its functions","cdef extern from \"tide.h\"","a class Gauge without ctypes declarations"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["First measure, then translate only the function that takes the time. Type all variables of the inner loop, take arrays as memoryviews, make helpers `cdef … noexcept nogil`. Look at `cython -a` until the loop is white. Then, if it still matters, switch off the bounds check, release the GIL and use `prange`. Watch out for ints that overflow. Keep a plain Python version for tests that compares both results.",
+          "Do not use it if NumPy already has the operation, or if the time goes into waiting for the network or a database. And try Numba first when the function works only on numbers and arrays: one decorator instead of a build. Cython is strong when the module has to be delivered, when Python objects are mixed in, or when a C library must be wrapped. Its weakness: like in C, a wrong index with checks off reads foreign memory. A language that forbids this comes next: Rust."],
+      c: ["key","Measure, type the loop, make it white, then remove checks. And keep a Python version for comparison."], on: ["src"], o: {"mem":{"l":"The rules","c":["a loop over a million levels","types, memoryview, white loop, nogil","as fast as C, and it still looks like Python"],"hl":[2]}},
+      f: [["src","mem","good","types, memoryview, white loop, nogil"]], note: "measure → type → cython -a → directives → nogil", m: ["a loop over a million levels","types, memoryview, white loop, nogil","as fast as C, and it still looks like Python"],
+      table: [["You see","You do"],["yellow line in the loop","find the variable without a type"],["helper called in the loop","cdef inline … noexcept nogil"],["sum in an int","long long or double"],["array from the caller","const double[::1]"],["file must stay normal Python","pure Python mode"]] },
+  ],
+  code: { title: 'PYTHON', name: "pure_mode.py", src: `import sys, types
+
+# Cython is not installed here, so this is a small stand-in for the module that it brings along.
+# Uncompiled, the real one does the same: the types are there, and do nothing.
+class Type:
+    def __getitem__(self, _): return self                          # cython.double[:]
+
+shadow = types.ModuleType("cython")
+shadow.compiled = False
+shadow.double = shadow.int = shadow.Py_ssize_t = Type()
+shadow.cfunc = lambda f: f
+shadow.boundscheck = shadow.wraparound = lambda on: lambda f: f
+before = sys.modules.get("cython")
+sys.modules["cython"] = shadow
+
+import cython                                                      # from here on: a normal pure mode file
+
+@cython.cfunc
+def usable(level: cython.double) -> cython.int:
+    return -2.0 < level < 12.0                                     # the gauge cannot deliver anything else
+
+@cython.boundscheck(False)
+@cython.wraparound(False)
+def smooth(v: cython.double[:], out: cython.double[:], width: cython.Py_ssize_t):
+    n: cython.Py_ssize_t = len(v)
+    i: cython.Py_ssize_t
+    total: cython.double = 0.0
+    count: cython.Py_ssize_t = 0
+    for i in range(n):
+        if usable(v[i]): total += v[i]; count += 1
+        if i >= width and usable(v[i - width]): total -= v[i - width]; count -= 1
+        out[i] = total / count if count else 0.0
+
+from array import array
+levels = array("d", [4.0, 4.5, 99.0, 5.0, 4.5, 4.0])               # 99.0 is a fault
+result = array("d", bytes(8 * len(levels)))
+smooth(levels, result, 3)
+print("compiled:", cython.compiled)
+print([round(x, 3) for x in result])
+if before is None: del sys.modules["cython"]
+else: sys.modules["cython"] = before`, out: `compiled: False
+[4.0, 4.25, 4.25, 4.75, 4.75, 4.5]
+` },
+  codes: [{ title: 'PYTHON', name: "views.py", src: `from array import array
+
+levels = array("d", [4.0, 4.5, 5.0, 4.5, 4.0, 3.5])
+view = memoryview(levels)                                          # what double[:] receives: no copy
+print("format", view.format, " shape", view.shape, " strides", view.strides, " contiguous", view.c_contiguous)
+
+every_second = view[::2]
+print("slice: ", every_second.tolist(), " strides", every_second.strides, " contiguous", every_second.c_contiguous)
+every_second[0] = 9.0                                              # writes into the original
+print("levels:", levels.tolist())
+
+table = view.cast("B").cast("d", (2, 3))                           # the same memory as 2 rows with 3 columns
+print("table: ", table.tolist(), " strides", table.strides, " element [1, 2]:", table[1, 2])
+
+def takes_double_view(buffer, contiguous=False, const=False):
+    """The questions that Cython asks when a function with double[:] or double[::1] is called."""
+    v = memoryview(buffer)
+    if v.format != "d": return f"ValueError: expected 'd', got '{v.format}'"
+    if v.readonly and not const: return "BufferError or ValueError: read-only"
+    if contiguous and not v.c_contiguous: return "ValueError: not contiguous"
+    return "accepted"
+
+print("double[:]    float32:   ", takes_double_view(array("f", [1.0])))
+print("double[::1]  slice:     ", takes_double_view(every_second, contiguous=True))
+print("double[:]    slice:     ", takes_double_view(every_second))
+print("double[:]    read-only: ", takes_double_view(view.toreadonly()))
+print("const double[:]:        ", takes_double_view(view.toreadonly(), const=True))`, out: `format d  shape (6,)  strides (8,)  contiguous True
+slice:  [4.0, 5.0, 4.0]  strides (16,)  contiguous False
+levels: [9.0, 4.5, 5.0, 4.5, 4.0, 3.5]
+table:  [[9.0, 4.5, 5.0], [4.5, 4.0, 3.5]]  strides (24, 8)  element [1, 2]: 3.5
+double[:]    float32:    ValueError: expected 'd', got 'f'
+double[::1]  slice:      ValueError: not contiguous
+double[:]    slice:      accepted
+double[:]    read-only:  BufferError or ValueError: read-only
+const double[:]:         accepted
+` }, { title: 'PYTHON', name: "c_numbers.py", src: `from ctypes import c_int32
+from math import trunc
+
+def c_int(n): return c_int32(n).value                              # what usually remains of an overflow in C
+
+total = 2_147_483_000
+for millimetres in (300, 300, 300):
+    print(f"Python {total + millimetres:>13,}   C int {c_int(total + millimetres):>14,}")
+    total = total + millimetres
+
+def c_div(a, b): return trunc(a / b)                               # C cuts towards zero
+def c_mod(a, b): return a - b * c_div(a, b)
+print("       Python     C (cdivision=True)")
+for a, b in ((7, 2), (-7, 2), (7, -2)):
+    print(f"{a:>2} // {b:>2} {a // b:>3}  % {a % b:>2}   {c_div(a, b):>3}  % {c_mod(a, b):>2}")
+
+def checked(n):
+    """At the border between Python and C Cython does check."""
+    if not -2**31 <= n < 2**31: raise OverflowError("value too large to convert to int")
+    return n
+try: checked(3_000_000_000)
+except OverflowError as e: print("OverflowError:", e)`, out: `Python 2,147,483,300   C int  2,147,483,300
+Python 2,147,483,600   C int  2,147,483,600
+Python 2,147,483,900   C int -2,147,483,396
+       Python     C (cdivision=True)
+ 7 //  2   3  %  1     3  %  1
+-7 //  2  -4  %  1    -3  % -1
+ 7 // -2  -4  % -1    -3  %  1
+OverflowError: value too large to convert to int
+` }, { title: 'CYTHON', name: "tide.pyx", src: `# cython: language_level=3, boundscheck=False, wraparound=False
+import numpy as np
+from cython.parallel import prange
+
+cdef inline bint usable(double level) noexcept nogil:
+    return -2.0 < level < 12.0
+
+def smooth(const double[::1] v, Py_ssize_t width):
+    """Moving average of the last \`width\` levels, faulty ones are skipped."""
+    if width < 1: raise ValueError("width must be at least 1")      # checks where Python is still near
+    cdef Py_ssize_t i, count = 0, n = v.shape[0]
+    cdef double total = 0
+    result = np.empty(n)
+    cdef double[::1] out = result                                   # a view of the array that we return
+    with nogil:                                                     # Cython checks: no Python in here
+        for i in range(n):
+            if usable(v[i]):
+                total += v[i]; count += 1
+            if i >= width and usable(v[i - width]):
+                total -= v[i - width]; count -= 1
+            out[i] = total / count if count else 0.0
+    return result
+
+def energy(const double[::1] v):
+    cdef Py_ssize_t i
+    cdef double total = 0
+    for i in prange(v.shape[0], nogil=True):                        # all cores, needs OpenMP
+        total += v[i] * v[i]                                        # recognised as a reduction
+    return total
+
+# ---- the C library of the first lesson, wrapped ----
+from libc.stdint cimport uint8_t, uint16_t
+cdef extern from "tide.h":
+    ctypedef struct reading:
+        uint8_t ok
+        double level
+        uint16_t station
+    int tide_open(const char *port)
+    int tide_read(int handle, reading *out)
+    void tide_close(int handle)
+
+cdef class Gauge:
+    cdef int _h                                                     # a C field, invisible from Python
+    def __cinit__(self, str port):
+        self._h = tide_open(port.encode())
+        if self._h < 0: raise OSError(f"cannot open {port}")
+    def __dealloc__(self):
+        if self._h >= 0: tide_close(self._h)
+    @property
+    def level(self):
+        cdef reading r
+        if tide_read(self._h, &r) != 0: raise OSError("no answer")
+        return r.level` }, { title: 'PYTHON', name: "setup.py", norun: true, src: `# pyproject.toml:  [build-system]
+#                  requires = ["setuptools>=77", "cython>=3.1", "numpy>=2"]
+import sys
+from setuptools import Extension, setup
+from Cython.Build import cythonize
+
+openmp = ["/openmp"] if sys.platform == "win32" else ["-fopenmp"]
+setup(ext_modules=cythonize(
+    [Extension("tide", ["src/tide.pyx"], libraries=["tide"], extra_compile_args=openmp,
+               extra_link_args=[] if sys.platform == "win32" else openmp)],
+    annotate=True,                                                  # writes tide.html with the yellow lines
+    compiler_directives={"freethreading_compatible": True},         # since Cython 3.1
+))` }],
+  quiz: [["You compile a Python file with Cython without adding types. What do you gain?",["A factor of 100","A little, since every operation still works on objects","Nothing at all, it does not compile"],1,"The interpreter loop is gone, but a + b still asks for the types."],["What does a dark yellow line in tide.html mean?",["A syntax error","Pure C","Many calls to the Python C API"],2,"In the inner loop you want white."],["A helper is called a million times in your loop. How do you define it?",["cdef … noexcept nogil","def","As a method of a Python class"],0,"Arguments and result remain C values, and nobody asks for exceptions."]],
+  cheat: ["Try it: `cythonize -i -a tide.pyx`, or `%%cython -a` in a notebook.","Types: `cdef Py_ssize_t i`, `cdef double total = 0`; a loop with a typed index becomes C.","`def` for Python, `cdef inline … noexcept nogil` for helpers in the loop, `cpdef` for both.","Arrays: `const double[::1] v` (contiguous), `double[:]` (any stride), `v.shape[0]`.","C ints overflow silently: `long long`, `double`, or `overflowcheck=True` in tests.","`boundscheck(False)`, `wraparound(False)`, `cdivision(True)`: only after tests, only where it matters.","`with nogil:` is checked while translating; `prange(n, nogil=True)` uses all cores.","Pure mode: `import cython`, `i: cython.Py_ssize_t`, `@cython.cfunc` in a normal `.py` file."],
+}),
+/* == end cython == */
 };
