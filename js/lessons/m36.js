@@ -542,4 +542,538 @@ best price: (99, 'order B') | from 100 on: [101, 103]
   cheat: ["Rule: whole left subtree < node < whole right subtree. In-order is sorted.","Insert: `t.left = insert(t.left, v)`, then `return t`. New values are leaves.","Delete with two children: copy the smallest from the right, delete it there.","Validate: hand down limits `lo < val < hi`, or check that in-order is strictly increasing.","Next larger: if `val >= x`, note it and go left, otherwise go right.","Everything costs O(h). Sorted input: chain, h = n. Balanced: h = log n.","Rotation: `r = t.right; t.right, r.left = r.left, t`. AVL, red-black and B-tree use it or split nodes.","Python: `dict` (equal), `heapq` (smallest), `bisect` (small, sorted), `SortedList` (large, changing)."],
 }),
 /* == end bst-balanced == */
+/* == heaps-topk == */
+'heaps-topk': lesson({
+  min: 28,
+  learn: ["Explain the heap as a list with one weak rule","Use `heapq` without surprises: min-heap, tuples, ties","Find the k largest with a heap of size k","Merge sorted streams without loading them","Keep a running median with two heaps","Know when sorting or `Counter` is simpler"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["heap","Heap","layers","parent ≤ children"],["topk","Top K","trend","a small heap is enough"],["merge","Merging","branch","always the smallest head"],["two","Two heaps","scale","median in the middle"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Only the smallest one counts", h: "When do you not need everything sorted?", 
+      p: ["A hospital does not sort its waiting room; it only needs to know who is next. New patients arrive at any time, some of them urgent. The same with tasks in a scheduler, with events in a simulation, with the nearest node in a route planner. The question is always “which one is the smallest now?”, and between two questions the collection changes. Sorting again each time would be work for an order that nobody looks at.",
+          "For this there is the heap. It gives the smallest in constant time, and takes in or gives out one element in O(log n). It is a normal list with one weak rule, and that is why it is so quick. Python has it in the module `heapq`. In interviews it hides behind words such as “the k largest”, “the k most frequent”, “merge k lists”, “median of a stream”, and “the next free room”. If you see such words, think of a heap first."],
+      c: ["key","A heap answers “which one is the smallest?”, again and again, while things change."], on: ["heap"], o: {"mem":{"l":"Only the smallest one counts","c":["many changes, only the smallest wanted","heap instead of sorting","O(log n) per change"],"hl":[2]}},
+      f: [["heap","mem","good","heap instead of sorting"]], note: "import heapq", m: ["many changes, only the smallest wanted","heap instead of sorting","O(log n) per change"] },
+    { tag: "CONCEPT", n: "One weak rule", h: "How is a tree hidden in a list?", 
+      p: ["The rule: each parent is less than or equal to its children. Nothing more. Left and right have no order between them, and so the list looks unsorted. But the smallest must be right at the top, because everything else has something above it that is not larger. Compared with a search tree this is much less order, and less order means less work to keep it.",
+          "The tree needs no nodes and no pointers. It is filled level by level without gaps, and so it can lie in a list: the children of index `i` stand at `2*i + 1` and `2*i + 2`, the parent at `(i - 1) // 2`. As there are no gaps, the height is always log n; sorted input can do nothing bad here. A common misunderstanding: `heap[1]` is not the second smallest. This one is at index 1 or 2, and the third smallest may be further below."],
+      c: ["key","Parent ≤ children, that is all. Only `heap[0]` is certain."], on: ["heap"], o: {"mem":{"l":"One weak rule","c":["[1, 3, 2, 7, 4]","index 0 has children at 1 and 2","1 ≤ 3 and 1 ≤ 2"],"hl":[2]}},
+      f: [["heap","mem","good","index 0 has children at 1 and 2"]], note: "children 2*i+1, 2*i+2 · parent (i-1)//2", m: ["[1, 3, 2, 7, 4]","index 0 has children at 1 and 2","1 ≤ 3 and 1 ≤ 2"] },
+    { tag: "SOLUTION", n: "Push and pop", h: "How does the heap repair itself?", 
+      p: ["Push: put the new one at the end of the list, and as long as it is smaller than its parent, swap the two. It climbs up, at most one step per level. Pop: the first one is the answer. The last one of the list is put in its place, and it now sinks, always swapping with the smaller of its two children, until it fits. Both go along one way, and so both cost O(log n).",
+          "Building a heap from a complete list is cheaper than n single pushes: `heapify` goes from the middle backwards to the front and lets each one sink. As half of all elements are leaves and have nowhere to sink to, and a quarter have only one step, it adds up to O(n). This is a popular question. And two combined operations save work: `heappushpop` first pushes, then pops; `heapreplace` first pops, then pushes. With a full heap of size k they need only one repair."],
+      c: ["key","Push climbs, pop sinks: one way, O(log n). `heapify` is O(n)."], on: ["heap"], o: {"mem":{"l":"Push and pop","c":["push 0 into [1, 3, 2]","at the end, then swaps with 3, then with 1","[0, 1, 2, 3]"],"hl":[2]}},
+      f: [["heap","mem","good","at the end, then swaps with 3, then with 1"]], note: "heapify(a) · heappush(a, x) · heappop(a) · heappushpop(a, x) · a[0]", m: ["push 0 into [1, 3, 2]","at the end, then swaps with 3, then with 1","[0, 1, 2, 3]"],
+      table: [["Operation","Cost"],["`a[0]`","O(1)"],["`heappush`, `heappop`","O(log n)"],["`heapify`","O(n)"],["search any element","O(n)"]] },
+    { tag: "PROBLEM", n: "Tuples and ties", h: "Why does the heap suddenly raise a TypeError?", 
+      p: ["For priorities you put tuples on it: `(priority, task)`. Tuples are compared from left to right, so the priority decides. But if two priorities are equal, Python compares the tasks, and two dictionaries or two objects without `<` give `TypeError: '<' not supported`. In a test with different priorities nothing happens; it breaks on the day when two are equal for the first time.",
+          "The remedy is a counter in the middle: `(priority, next(counter), task)`. The number is never equal, so the third part is never compared. As a gift you get a fair order: with equal priority, whoever came first is served first. The alternative is a dataclass with `order=True` and `field(compare=False)` for the task. Both are standard answers in an interview. Never change the priority of an element that already lies on the heap: the rule breaks silently, and the wrong one comes out at some point."],
+      c: ["warn","`(priority, task)` works until two priorities are equal. Put a counter between them."], bad: ["heap"], o: {"mem":{"l":"Tuples and ties","c":["(2, {…}) and (2, {…})","2 == 2, so compare the dicts","TypeError"],"hl":[2]}},
+      f: [["heap","mem","bad","2 == 2, so compare the dicts"]], note: "heappush(heap, (prio, next(counter), task))", m: ["(2, {…}) and (2, {…})","2 == 2, so compare the dicts","TypeError"] },
+    { tag: "CASE", n: "The k largest", h: "Why does a min-heap find the largest?", 
+      p: ["A million values, the ten largest are wanted. Sorting costs O(n log n) and needs all values in memory. Better: keep a heap with exactly ten elements, the best so far. On its top lies the smallest of the ten, the weakest of the winners. Each new value is compared only with it. Is it not larger, forget it; is it larger, it throws the weakest out. For the k largest you therefore need a min-heap, which confuses many at first.",
+          "That is O(n log k) time and only O(k) memory, so it also works for a stream that never ends. In practice it is even better, since most values are rejected at once by a single comparison. For a list in memory it is ready made: `heapq.nlargest(k, data, key=...)`. The rule of thumb: k = 1, take `max`; k small, take `nlargest`; k near n, simply sort. The k-th largest value is then the top of the heap."],
+      c: ["key","k largest: a min-heap of size k. On top lies the weakest one of the best."], on: ["topk"], o: {"mem":{"l":"The k largest","c":["heap [5, 8, 9], new: 7","7 > 5: heapreplace","heap [7, 8, 9]"],"hl":[2]}},
+      f: [["topk","mem","good","7 > 5: heapreplace"]], note: "if len(h) < k: heappush(h, x) elif x > h[0]: heapreplace(h, x)", m: ["heap [5, 8, 9], new: 7","7 > 5: heapreplace","heap [7, 8, 9]"] },
+    { tag: "CASE", n: "The most frequent ones", h: "How do you find the k most frequent words?", 
+      p: ["Two steps: count with a dictionary, then choose the k largest by number. `Counter(words).most_common(k)` does exactly this, and uses `heapq.nlargest` inside for small k. In an interview write this line first, since it is what you would use at work, and then say what is behind it: counting costs O(n), choosing costs O(m log k), with m different words.",
+          "Then comes “without log?”. The number of occurrences is at most n, so you can sort into buckets: a list of lists, index is the number, and you read it from behind until you have k. This is O(n). And what about ties? “With equal frequency alphabetically” needs the key `(-count, word)` and the k smallest, not the largest; with `nlargest` the alphabet would be the wrong way round. For numbers you can turn the order by a minus sign, for text you cannot, and that is why one builds the key so that smaller is always better."],
+      c: ["key","Count, then choose. Build the key so that smaller is better: `(-count, word)`."], on: ["topk"], o: {"mem":{"l":"The most frequent ones","c":["“b a b c a” with k = 2","a: 2, b: 2, c: 1","a, b: equal, so alphabetically"],"hl":[2]}},
+      f: [["topk","mem","good","a: 2, b: 2, c: 1"]], note: "heapq.nsmallest(k, count, key=lambda w: (-count[w], w))", m: ["“b a b c a” with k = 2","a: 2, b: 2, c: 1","a, b: equal, so alphabetically"] },
+    { tag: "CONCEPT", n: "Merging streams", h: "How do you merge files that do not fit into memory?", 
+      p: ["Three sorted lists shall become one. The smallest of all must be the head of one of the lists, so you compare only the heads. With k lists put the k heads on a heap; take the smallest, note it, and push the next one from the same list. In the heap there are never more than k elements. For n elements in total that is O(n log k), against O(n · k) if you search through all heads each time.",
+          "`heapq.merge(*streams)` does this lazily: it takes iterators and gives an iterator, so it also works with files of many gigabytes. This is how external sorting works: read as much as fits into memory, sort it, write it to a file, and at the end merge all files. Databases sort large results in the same way. The input must really be sorted, though. `merge` does not check it, and silently gives an unsorted result if it is not."],
+      c: ["key","The smallest of all is always one of the heads. So the heap holds k elements, not n."], on: ["merge"], o: {"mem":{"l":"Merging streams","c":["[1, 4], [2, 9], [3]","heap 1, 2, 3: take 1, push 4","then 2, 3, 4, 9"],"hl":[2]}},
+      f: [["merge","mem","good","heap 1, 2, 3: take 1, push 4"]], note: "for line in heapq.merge(*map(open, parts)): …", m: ["[1, 4], [2, 9], [3]","heap 1, 2, 3: take 1, push 4","then 2, 3, 4, 9"] },
+    { tag: "CASE", n: "The running median", h: "How do you keep the middle of a stream?", 
+      p: ["After each new number the median is wanted. Sorting each time is too slow, and inserting into a sorted list moves elements. The trick: only the middle interests you, so cut the numbers in two halves. The lower half lies in a max-heap, so that its largest is on top; the upper half in a min-heap with its smallest on top. The median is one of the two tops, or their average.",
+          "Keep two rules: everything below is at most as large as everything above, and the sizes differ by at most one. A short way that never goes wrong: push the new number below, move the largest from there up, and if the upper one is now larger, move its smallest back down. So each number passes both halves and lands on the right side. Each step costs O(log n), the median itself O(1). Two heaps with their tops against each other help whenever you need a border in the middle."],
+      c: ["key","The lower half as a max-heap, the upper one as a min-heap. The middle lies at the tops."], on: ["two"], o: {"mem":{"l":"The running median","c":["low [2, 1], high [5, 9]","tops 2 and 5","median 3.5"],"hl":[2]}},
+      f: [["two","mem","good","tops 2 and 5"]], note: "heappush(high, heappushpop_max(low, x)); if len(high) > len(low): heappush_max(low, heappop(high))", m: ["low [2, 1], high [5, 9]","tops 2 and 5","median 3.5"] },
+    { tag: "CONCEPT", n: "Largest first", h: "How do you get a max-heap in Python?", 
+      p: ["For a long time `heapq` only had the min-heap. The usual trick is the minus sign: push `-x`, and take `-heappop(h)`. For numbers this is perfect and works in every version. For tuples you negate only the number: `(-score, name)`. With text it does not work; there you need a small class with a reversed `__lt__`, or you ask differently, for the k smallest.",
+          "Since Python 3.14 there are functions of their own: `heapify_max`, `heappush_max`, `heappop_max`, `heappushpop_max` and `heapreplace_max`. They work with any comparable values. Never mix the two families on one list, because each keeps a different rule, and nobody checks it. In an interview write the minus sign, since nobody knows which version is running there, and mention the new functions in one sentence. The most common mistake with the minus sign is to forget it when taking out, so hide it in two small functions."],
+      c: ["key","Portable: push `-x`, take `-heappop(h)`. From 3.14 on: `heappush_max` and `heappop_max`."], on: ["two"], o: {"mem":{"l":"Largest first","c":["3, 9, 5 as -3, -9, -5","heappop gives -9","-(-9) = 9, the largest"],"hl":[2]}},
+      f: [["two","mem","good","heappop gives -9"]], note: "heappop(h) smallest · -heappop(h) with negated values · heappop_max(h) from 3.14", m: ["3, 9, 5 as -3, -9, -5","heappop gives -9","-(-9) = 9, the largest"] },
+    { tag: "PROBLEM", n: "Removing in the middle", h: "How do you cancel a task on the heap?", 
+      p: ["A heap knows only its top. To remove any other element you would have to search for it, O(n), and then repair the heap. Many programs therefore do it lazily: they mark the element as cancelled and leave it where it is. When it comes to the top at some point, it is thrown away. The documentation of `heapq` suggests exactly this for priority queues, with a dictionary from task to entry.",
+          "A changed priority works the same way: mark the old entry as invalid, push a new one. In Dijkstra’s algorithm you will see it in its shortest form: when popping, check if the entry is still up to date, otherwise `continue`. The price is memory, because dead entries remain for a while. If there are far more dead than living ones, build the heap anew with `heapify`. And if the task needs “remove any” all the time, a `SortedList` is perhaps the better structure."],
+      c: ["warn","`heap.remove(x)` is O(n) and breaks the rule. Mark, and throw away on top."], bad: ["heap"], o: {"mem":{"l":"Removing in the middle","c":["cancel B","entry B is marked, heap unchanged","popped later: skipped"],"hl":[2]}},
+      f: [["heap","mem","bad","entry B is marked, heap unchanged"]], note: "while heap and heap[0][-1] in cancelled: heappop(heap)", m: ["cancel B","entry B is marked, heap unchanged","popped later: skipped"] },
+    { tag: "CASE", n: "Meeting rooms", h: "How many rooms do you need at the same time?", 
+      p: ["Given are meetings with start and end. How many rooms are needed? Sort by start. On a heap lie the end times of the rooms in use; on top is the room that becomes free first. For each meeting: if the first end is at or before the new start, this room is used again (`heapreplace`), otherwise a new one is needed (`heappush`). At the end the size of the heap is the answer.",
+          "This pattern, “sort by start, heap of the ends”, fits many tasks: servers for requests, platforms for trains, workers for jobs. If you put pairs `(end, room)` on the heap, you even know who sits where. A second solution without a heap: mark each start with +1 and each end with -1, sort all marks, and look for the highest running sum. With equal times the end has to come first, otherwise you count a room too many. Both are O(n log n)."],
+      c: ["key","Sort by start. On top of the heap lies the room that is free first."], on: ["merge"], o: {"mem":{"l":"Meeting rooms","c":["9–10, 9–11, 10–12","at 10 the first room is free: use it again","2 rooms"],"hl":[2]}},
+      f: [["merge","mem","good","at 10 the first room is free: use it again"]], note: "if ends and ends[0] <= start: heapreplace(ends, end) else: heappush(ends, end)", m: ["9–10, 9–11, 10–12","at 10 the first room is free: use it again","2 rooms"] },
+    { tag: "THEORY", n: "Heap or something else?", h: "When is a heap the wrong choice?", 
+      p: ["All data are there at once, and you need them all in order: `sorted`. It is O(n log n) like heapsort, but clearly faster in practice, since it is written in C and uses order that already exists. Only the smallest, once: `min`. The k-th largest once, in the middle of a large list: quickselect gives it in O(n) on average, but in Python sorting is often just as fast.",
+          "You also need the largest, or a range, or the next larger one: that is a sorted structure, not a heap. Priorities are only a few fixed levels, for instance high, normal, low: one `deque` per level is simpler and O(1). And several threads share it: then take `queue.PriorityQueue`, a heap with a lock, or `asyncio.PriorityQueue` for tasks. There the same trap with equal priorities waits for you, and the same counter helps."],
+      c: ["key","Once: `sorted` or `min`. Again and again, with changes in between: a heap."], on: ["topk"], o: {"mem":{"l":"Heap or something else?","c":["three fixed levels","three deques","O(1), no heap needed"],"hl":[2]}},
+      f: [["topk","mem","good","three deques"]], note: "queue.PriorityQueue · asyncio.PriorityQueue · heapq.nsmallest", m: ["three fixed levels","three deques","O(1), no heap needed"],
+      table: [["Task","Tool"],["everything in order, once","`sorted`"],["smallest, again and again","`heapq`"],["range, next larger","`bisect`, `SortedList`"],["shared by threads","`queue.PriorityQueue`"]] },
+    { tag: "INTERVIEW", n: "A task aloud", h: "“Give me the k points nearest to the origin.”", 
+      p: ["“How many points, how large is k, do they arrive as a stream? Is the order of the answer important?” Then: “The simplest way is to sort by distance and take the first k: O(n log n). I can compare the squares, the root changes nothing in the order.” This is a complete answer, and you say it first. Then the improvement: “If k is small, a heap of size k is enough: O(n log k) time and O(k) memory, and it works for a stream.”",
+          "“I look for the smallest, so the worst of my k has to be on top, that is, a max-heap, so negated distances.” Get this turn right aloud, for this is where most go wrong. Then you name `heapq.nsmallest` as what you would write at work. Test: k = 0, k larger than n, two points with the same distance. The last one leads to the question about tuples and ties, and you already know the answer."],
+      c: ["key","Sorting first, then the heap of size k, then `nsmallest`. Say which one is on top and why."], on: ["topk"], o: {"mem":{"l":"A task aloud","c":["k smallest wanted","the worst one of them on top: max-heap","negate the distance"],"hl":[2]}},
+      f: [["topk","mem","good","the worst one of them on top: max-heap"]], note: "heapq.nsmallest(k, points, key=lambda p: p[0]**2 + p[1]**2)", m: ["k smallest wanted","the worst one of them on top: max-heap","negate the distance"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["A heap is a list in which each parent is at most as large as its children. Only `heap[0]` is certain, and the list as a whole is not sorted. Push and pop cost O(log n), `heapify` O(n). For priorities: tuple with a counter in the middle. For the largest first: minus sign, or the `_max` functions from 3.14 on.",
+          "Four patterns carry nearly all tasks. Heap of size k for the k best, with the weakest on top. Heap of the heads for merging. Two heaps for the median. Sorted by start and a heap of the ends for rooms. Cancelled entries are marked and thrown away when they come to the top. And if everything is there at once and needed in order, simply sort: a heap is for things that change."],
+      c: ["key","Weakest on top, heads on the heap, two halves, free first: four patterns."], on: ["heap"], o: {"mem":{"l":"The rules","c":["“k largest”, “merge”, “median”, “next free”","heap","O(log k) per element"],"hl":[2]}},
+      f: [["heap","mem","good","heap"]], note: "test: k = 0, k > n, equal priorities, empty heap", m: ["“k largest”, “merge”, “median”, “next free”","heap","O(log k) per element"],
+      table: [["Words in the task","Pattern"],["k largest, k most frequent","heap of size k"],["merge k sorted","heap of the heads"],["median of a stream","two heaps"],["rooms, servers","heap of the ends"]] },
+  ],
+  code: { title: 'PYTHON', name: "heap_inside.py", src: `import heapq
+import random
+
+def push(h, x):                                  # what heapq does, written out
+    h.append(x)
+    i = len(h) - 1
+    while i and h[(p := (i - 1) // 2)] > h[i]:
+        h[p], h[i] = h[i], h[p]
+        i = p
+
+def sink(h, i):
+    while True:
+        small = min((c for c in (i, 2 * i + 1, 2 * i + 2) if c < len(h)), key=h.__getitem__)
+        if small == i:
+            return
+        h[i], h[small] = h[small], h[i]
+        i = small
+
+def pop(h):
+    top, last = h[0], h.pop()
+    if h:
+        h[0] = last
+        sink(h, 0)
+    return top
+
+h = []
+for x in (4, 7, 1, 3, 2):
+    push(h, x)
+    print("push", x, h)
+print("pop ", pop(h), h)
+
+data = random.Random(2).sample(range(100), 12)
+a, b = data[:], data[:]
+for i in reversed(range(len(a) // 2)):           # heapify: leaves need nothing
+    sink(a, i)
+heapq.heapify(b)
+print("same as heapq.heapify:", a == b, "| all popped:", [pop(a) for _ in range(12)] == sorted(data))
+
+heap = [(2, {"job": "mail"})]
+try:
+    heapq.heappush(heap, (2, {"job": "backup"}))
+except TypeError as e:
+    print("TypeError:", e)`, out: `push 4 [4]
+push 7 [4, 7]
+push 1 [1, 7, 4]
+push 3 [1, 3, 4, 7]
+push 2 [1, 2, 4, 7, 3]
+pop  1 [2, 3, 4, 7]
+same as heapq.heapify: True | all popped: True
+TypeError: '<' not supported between instances of 'dict' and 'dict'
+` },
+  codes: [{ title: 'PYTHON', name: "patterns.py", src: `import heapq
+from collections import Counter
+from itertools import count, islice
+
+def k_largest(stream, k):
+    h = []
+    for x in stream:
+        if len(h) < k:
+            heapq.heappush(h, x)
+        elif h and x > h[0]:
+            heapq.heapreplace(h, x)              # the weakest one leaves
+    return sorted(h, reverse=True)
+print("3 largest:", k_largest((x * 37 % 101 for x in range(100)), 3), "| k = 0:", k_largest([1, 2], 0))
+
+words = "b a b c a d b a".split()
+c = Counter(words)
+print("most frequent:", heapq.nsmallest(2, c, key=lambda w: (-c[w], w)))
+
+def forever(step):
+    for i in count(1):
+        yield i * step
+print("merged streams without end:", list(islice(heapq.merge(forever(3), forever(5)), 8)))
+
+class Median:
+    def __init__(self):
+        self.low, self.high = [], []             # low: negated, so its largest is on top
+    def add(self, x):
+        heapq.heappush(self.high, -heapq.heappushpop(self.low, -x))
+        if len(self.high) > len(self.low):
+            heapq.heappush(self.low, -heapq.heappop(self.high))
+    def get(self):
+        if len(self.low) > len(self.high):
+            return -self.low[0]
+        return (self.high[0] - self.low[0]) / 2
+m, seen = Median(), []
+for x in (5, 2, 9, 1, 7):
+    m.add(x)
+    seen.append(m.get())
+print("running median of 5 2 9 1 7:", seen)
+
+def rooms(meetings):
+    ends = []
+    for start, end in sorted(meetings):
+        if ends and ends[0] <= start:
+            heapq.heapreplace(ends, end)         # this room is free again
+        else:
+            heapq.heappush(ends, end)
+    return len(ends)
+print("rooms:", rooms([(9, 10), (9, 11), (10, 12)]), rooms([(9, 12), (9, 11), (10, 12)]))`, out: `3 largest: [100, 99, 98] | k = 0: []
+most frequent: ['a', 'b']
+merged streams without end: [3, 5, 6, 9, 10, 12, 15, 15]
+running median of 5 2 9 1 7: [5, 3.5, 5, 3.5, 5]
+rooms: 2 3
+` }, { title: 'PYTHON', name: "scheduler.py", src: `import heapq
+from itertools import count
+
+class Scheduler:
+    """Smallest priority first, equal ones in the order of arrival, with cancel."""
+    def __init__(self):
+        self.heap, self.entry, self.number = [], {}, count()
+
+    def add(self, task, prio):
+        self.cancel(task)                                # a new priority replaces the old one
+        self.entry[task] = item = [prio, next(self.number), task]
+        heapq.heappush(self.heap, item)
+
+    def cancel(self, task):
+        if item := self.entry.pop(task, None):
+            item[-1] = None                              # mark only, the place stays
+
+    def pop(self):
+        while self.heap:
+            prio, _, task = heapq.heappop(self.heap)
+            if task is not None:
+                del self.entry[task]
+                return task
+        raise LookupError("nothing to do")
+
+s = Scheduler()
+for task, prio in [("mail", 2), ("backup", 3), ("alarm", 1), ("report", 2), ("cleanup", 2)]:
+    s.add(task, prio)
+s.cancel("report")
+s.add("backup", 0)                                       # suddenly urgent
+print("on the heap:", len(s.heap), "| alive:", len(s.entry))
+order = []
+try:
+    while True:
+        order.append(s.pop())
+except LookupError as e:
+    print(" → ".join(order), "|", e)`, out: `on the heap: 6 | alive: 4
+backup → alarm → mail → cleanup | nothing to do
+` }, { title: 'PYTHON', name: "max_heap.py", src: `import heapq
+
+h = [3, 9, 5]
+heapq.heapify_max(h)                                     # new in Python 3.14
+heapq.heappush_max(h, 7)
+print("largest first:", [heapq.heappop_max(h) for _ in range(4)])
+
+names = ["Ben", "Zoe", "Ada"]                            # text cannot be negated
+heapq.heapify_max(names)
+print(heapq.heappop_max(names))`, out: `largest first: [9, 7, 5, 3]
+Zoe
+` }],
+  quiz: [["You want the 10 largest of a million values. What lies on top of the heap of size 10?",["The largest one of all","The smallest of the 10 best so far","Any of them"],1,"The new value has to beat only the weakest of the winners. So it is a min-heap."],["Two entries `(2, dict)` have the same priority. What happens?",["The first one wins","The dictionaries are merged","`TypeError`, because the dicts are compared"],2,"A counter between priority and task prevents it and keeps the order of arrival."],["What does `heapify` cost for n elements?",["O(n)","O(n log n)","O(log n)"],0,"Half of all elements are leaves and need nothing, a quarter needs one step at most."]],
+  cheat: ["Rule: parent ≤ children; children of i: `2*i+1`, `2*i+2`. Only `h[0]` is certain.","`heapify` O(n), `heappush`/`heappop` O(log n), `h[0]` O(1), `heapreplace` = pop, then push.","Priorities: `(prio, next(counter), task)`, otherwise TypeError with equal ones.","k largest: min-heap of size k, `if x > h[0]: heapreplace(h, x)`. Ready made: `nlargest`.","Max-heap: push `-x`; from Python 3.14 `heappush_max`, `heappop_max`.","Merge sorted streams: `heapq.merge(*streams)`, lazy, O(n log k).","Median: lower half max-heap, upper half min-heap, sizes differ by at most 1.","Cancel: mark, and throw away when it comes to the top."],
+}),
+/* == end heaps-topk == */
+/* == graphs-bfs-dfs == */
+'graphs-bfs-dfs': lesson({
+  min: 30,
+  learn: ["Recognise a graph behind a story","Store it as an adjacency list, and know when not to","Walk through it with BFS and DFS without going in circles","Count components and find the shortest way in steps","Find cycles, directed and undirected","Treat a grid as a graph without building one"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["model","Model","branch","nodes and edges"],["bfs","BFS","list","ring by ring"],["dfs","DFS","layers","deep, then back"],["grid","Grid","box","neighbours by calculation"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Things and connections", h: "What do friends, roads and imports have in common?", 
+      p: ["People know each other, towns are joined by roads, modules import modules, web pages link to pages. Each time there are things and connections between them: nodes and edges. That is a graph. A tree is a special case of it, with one root and no circles. In a graph everything is allowed: several ways to the same place, circles, and parts that have nothing to do with each other.",
+          "In interviews graphs rarely come with this name. It says “rooms and keys”, “words that differ in one letter”, “islands on a map”, “courses and what they require”. The real work is the translation: what is a node, when are two joined, and what is being asked? After that two walks solve most tasks, breadth first and depth first, and both have about ten lines. The one thing that is different from trees: you must remember where you have already been."],
+      c: ["key","Translate first: what is a node, what is an edge, what is asked?"], on: ["model"], o: {"mem":{"l":"Things and connections","c":["“words that differ in one letter”","word = node, one letter = edge","shortest way = BFS"],"hl":[2]}},
+      f: [["model","mem","good","word = node, one letter = edge"]], note: "node, edge, directed or not, weighted or not", m: ["“words that differ in one letter”","word = node, one letter = edge","shortest way = BFS"] },
+    { tag: "CONCEPT", n: "Adjacency list", h: "How do you store a graph?", 
+      p: ["In Python mostly as a dictionary: for each node the collection of its neighbours. `graph[\"a\"]` gives everything that can be reached from `a` in one step. This needs memory for V nodes and E edges, O(V + E), and the most frequent question, “who are the neighbours?”, is answered at once. If the input is a list of pairs, build it with `defaultdict(list)`. In an undirected graph enter every edge twice, once per direction. This is forgotten surprisingly often.",
+          "The alternative is a matrix, V × V, with a 1 where there is an edge. “Is there an edge from a to b?” is O(1) then, but it needs V² places even if there are hardly any edges, and the neighbours of one node cost V steps. With 100,000 nodes this is impossible. A set per node instead of a list gives you both. And one trap: nodes without any edge do not appear in a list of pairs, so take the complete list of nodes too if they count."],
+      c: ["key","Dictionary from node to neighbours. Undirected: enter both directions."], on: ["model"], o: {"mem":{"l":"Adjacency list","c":["a–b, a–c, d alone","a: b, c · b: a · c: a","d is missing!"],"hl":[2]}},
+      f: [["model","mem","good","a: b, c · b: a · c: a"]], note: "graph = defaultdict(list); for a, b in edges: graph[a].append(b); graph[b].append(a)", m: ["a–b, a–c, d alone","a: b, c · b: a · c: a","d is missing!"],
+      table: [["Question","List","Matrix"],["memory","O(V + E)","O(V²)"],["all neighbours","their number","V"],["edge a → b?","number (set: O(1))","O(1)"]] },
+    { tag: "SOLUTION", n: "Breadth first", h: "How do you explore ring by ring?", 
+      p: ["Start with one node in a `deque`. Take one from the front, look at its neighbours, and put those in at the back that you have not seen yet. So first come all nodes at distance 1, then all at distance 2, and so on, like the rings around a stone in the water. That is why the first time you reach a node is also the shortest way to it, counted in edges. This only holds if every edge costs the same.",
+          "The important detail is when you mark a node as seen: when you put it in, not when you take it out. Otherwise several neighbours put the same node in before its turn comes, and the queue grows, in dense graphs enormously. A dictionary `dist` serves as the mark and as the result at the same time: whoever is in it has been seen, and the value is the distance. The cost is O(V + E): each node is taken out once, each edge looked at once or twice."],
+      c: ["key","Mark when putting in, not when taking out. First reached = shortest way in edges."], on: ["bfs"], o: {"mem":{"l":"Breadth first","c":["dist = {a: 0}","neighbours b, c: 1 · their new neighbours: 2","ring by ring"],"hl":[2]}},
+      f: [["bfs","mem","good","neighbours b, c: 1 · their new neighbours: 2"]], note: "for n in graph[node]: if n not in dist: dist[n] = dist[node] + 1; queue.append(n)", m: ["dist = {a: 0}","neighbours b, c: 1 · their new neighbours: 2","ring by ring"] },
+    { tag: "CASE", n: "The way itself", h: "How do you get the route and not only its length?", 
+      p: ["Note for each node from where you reached it: `came_from[n] = node`. At the end go back from the goal to the start, and turn the list round. One entry per node is enough. Do not store whole paths in the queue; it is shorter to write, but copies a list for each step, and that gets expensive in large graphs. In an interview you may write it, if you say what it costs.",
+          "A few additions come up often. You can stop as soon as the goal is found, best when putting it in. If several starting points are allowed, put all of them in at the beginning with distance 0; then you get for each node the distance to the nearest start, in one single walk. And if start and goal are both known, you can search from both sides at once until the two rings meet; with ten neighbours per node this saves most of the work, since two small rings contain far fewer nodes than one large one."],
+      c: ["key","Note where you came from, then go back from the goal. Several starts: all with distance 0."], on: ["bfs"], o: {"mem":{"l":"The way itself","c":["came_from: d ← b ← a","from d back: d, b, a","turned round: a, b, d"],"hl":[2]}},
+      f: [["bfs","mem","good","from d back: d, b, a"]], note: "while node is not None: path.append(node); node = came_from[node]; path.reverse()", m: ["came_from: d ← b ← a","from d back: d, b, a","turned round: a, b, d"] },
+    { tag: "CONCEPT", n: "Depth first", h: "When do you go deep?", 
+      p: ["Depth first follows one way to its end, goes back to the last fork, and takes the next one. With recursion these are four lines: mark, then for each neighbour that has not been seen, call itself. With a stack of your own it is BFS with `pop()` instead of `popleft()`. It does not find shortest ways, but it is right for everything that asks “what can be reached?”, “is there a circle?”, “in which order must it be done?”.",
+          "With recursion there is a moment that BFS does not have: after the loop over the neighbours, when everything behind this node is finished. Whatever stands there is executed in the order of finishing, and turned round this gives the topological order, which you will meet in two lessons. The disadvantage is the depth: a way with a thousand nodes brings Python to its recursion limit. If the graph comes from outside, take a stack of your own, or BFS, which for “reachable?” is just as good."],
+      c: ["key","BFS for the shortest way, DFS for structure: circles, order, connected parts."], on: ["dfs"], o: {"mem":{"l":"Depth first","c":["a → b → d, back, a → c","mark on entering","each node once"],"hl":[2]}},
+      f: [["dfs","mem","good","mark on entering"]], note: "def dfs(n): seen.add(n); for m in graph[n]: if m not in seen: dfs(m)", m: ["a → b → d, back, a → c","mark on entering","each node once"],
+      table: [["Question","Walk"],["fewest steps","BFS"],["reachable, parts","either"],["circle, order","DFS"]] },
+    { tag: "CASE", n: "Connected parts", h: "How many groups are there?", 
+      p: ["A single walk finds only what can be reached from the start. For the whole graph go through all nodes: if one has not been seen yet, a new group begins; start a walk there, which marks its whole group. The number of starts is the number of connected components. It costs O(V + E) in total, not per start, because the marks are kept across all walks. Forgetting the outer loop is the second classic mistake after forgetting the marks.",
+          "Many tasks are only this in disguise: number of friend circles, number of islands, accounts of the same person that share a mail address, computers in a network that can reach each other. “How many cables are missing to join everything?” is the number of components minus one. In a directed graph the word needs care: from a you may reach b, but not come back. There one speaks of strongly connected components if it goes both ways."],
+      c: ["key","Loop over all nodes; each start of a walk is a new component."], on: ["dfs"], o: {"mem":{"l":"Connected parts","c":["a–b, c–d, e","starts at a, c, e","3 components"],"hl":[2]}},
+      f: [["dfs","mem","good","starts at a, c, e"]], note: "for n in nodes: if n not in seen: groups += 1; walk(n)", m: ["a–b, c–d, e","starts at a, c, e","3 components"] },
+    { tag: "PROBLEM", n: "In circles", h: "What happens without “seen”?", 
+      p: ["In a tree you can only go down. In a graph the neighbour of a is b, and the neighbour of b is a again. Without a mark the walk runs back and forth for ever; with recursion a `RecursionError` ends it. Even without a circle it can go wrong: if ways split and join again, each join doubles the number of ways, and after 30 such joins you walk a thousand million times through the same places.",
+          "So the question “where have I been?” is not a detail but the core. Sometimes the node alone is not enough. If you are allowed to break one wall on your way, then “here with the hammer” and “here without the hammer” are two different places, and both belong into `seen`: `(row, col, hammer)`. This idea, to make the state part of the node, turns many difficult tasks into a simple BFS. Ask yourself: what do I have to know in order to go on from here? Exactly this is the node."],
+      c: ["warn","Without `seen` the walk never ends, or visits the same nodes a thousand million times."], bad: ["dfs"], o: {"mem":{"l":"In circles","c":["(2, 3) with hammer, (2, 3) without","two different states","seen holds (row, col, hammer)"],"hl":[2]}},
+      f: [["dfs","mem","bad","two different states"]], note: "state = everything you need to know in order to go on", m: ["(2, 3) with hammer, (2, 3) without","two different states","seen holds (row, col, hammer)"] },
+    { tag: "CASE", n: "Circles in directed graphs", h: "How do you find an import that bites its own tail?", 
+      p: ["Module a imports b, b imports c, c imports a. In a directed graph it is not enough to know “already seen”: if a leads to b and c, and both to d, d is seen twice, but there is no circle. A circle exists only if you meet a node that is still on the current way. So three colours: white, not seen; grey, on the current way; black, finished with everything behind it. An edge to a grey node closes a circle; an edge to a black one is harmless.",
+          "In an undirected graph it is simpler, but has its own trap: each edge leads back to where you came from, and this is no circle. So pass on the parent, and look only for seen neighbours that are not the parent. There is also a way without any walk: if a connected undirected graph has at least as many edges as nodes, there must be a circle, as a tree has exactly one edge fewer."],
+      c: ["key","Directed: an edge to a grey node, on the current way. Undirected: a seen node that is not the parent."], on: ["dfs"], o: {"mem":{"l":"Circles in directed graphs","c":["a → b → c → a","a is still grey","circle"],"hl":[2]}},
+      f: [["dfs","mem","good","a is still grey"]], note: "WHITE, GREY, BLACK = 0, 1, 2 · if color[m] == GREY: circle", m: ["a → b → c → a","a is still grey","circle"] },
+    { tag: "CONCEPT", n: "The grid", h: "Where is the graph in a map of squares?", 
+      p: ["Many tasks give you a list of rows: 1 is land, 0 is water. Each square is a node, and its neighbours are up, down, left and right. Do not build a dictionary for this; the neighbours can be calculated. Four pairs `(dr, dc)`, add them, check whether the result is still on the map. Write this as a small generator `neighbours(r, c)`, and the walk itself is the same as always, and easy to read.",
+          "The check for the edge must be complete: `0 <= r < rows and 0 <= c < cols`. In Python a missing check on the left side does not fail: `grid[-1]` is simply the last row, and the map becomes a ball without anybody noticing. That is the most dangerous mistake with grids. Mark in a set, or overwrite the square itself, which saves memory but changes the input; ask whether you may do that. Time and memory: O(rows · columns)."],
+      c: ["key","Calculate the neighbours, check all four edges. `grid[-1]` does not fail, it jumps to the other side."], on: ["grid"], o: {"mem":{"l":"The grid","c":["(0, 2) minus one row","r = -1: outside","without the check: the last row!"],"hl":[2]}},
+      f: [["grid","mem","good","r = -1: outside"]], note: "for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)): …", m: ["(0, 2) minus one row","r = -1: outside","without the check: the last row!"] },
+    { tag: "CASE", n: "Oranges and islands", h: "How do the patterns look in a grid?", 
+      p: ["Number of islands: a loop over all squares; at each land square that has not been seen, count one more and walk over the whole island. That is counting components, nothing else. Rotting oranges: each minute a rotten one infects its neighbours; when are all rotten? All rotten ones are starting points with time 0, then one BFS, and the largest distance is the answer. If a fresh one is left at the end, it cannot be reached: -1.",
+          "A trick for edges: “which water is enclosed by land?”. Instead of testing each piece of water, start from the border: everything that can be reached from there is not enclosed; the rest is. Turning the question round saves many walks. The same trick helps with “from which squares does the rain flow into both oceans?”: go backwards from the two oceans up the hill, and take the squares that both walks have reached. Two walks instead of one per square."],
+      c: ["key","Several starts at once, or start from the goal: one walk instead of many."], on: ["grid"], o: {"mem":{"l":"Oranges and islands","c":["3 rotten oranges","all in the queue with time 0","one walk, not three"],"hl":[2]}},
+      f: [["grid","mem","good","all in the queue with time 0"]], note: "queue = deque((r, c, 0) for every rotten orange)", m: ["3 rotten oranges","all in the queue with time 0","one walk, not three"] },
+    { tag: "THEORY", n: "What does it cost?", h: "O(V + E), and what does it mean?", 
+      p: ["V is the number of nodes, E the number of edges. A walk takes each node out once and looks at each edge once per direction, so O(V + E). In a grid with R rows and C columns V is R · C and E at most twice as much, so O(R · C). In a dense graph E is up to V², and then the edges dominate. So do not say only O(V) in an interview.",
+          "Memory: the marks need O(V), the queue at most one or two rings, the stack at most the longest way. Building the graph also counts, and is sometimes the most expensive part: with “words that differ in one letter” comparing all pairs is O(n² · length). It is better to go over patterns such as `h*t`: all words with the same pattern are neighbours, which can be put into a dictionary. Or you do not build it at all, and calculate the neighbours when you need them."],
+      c: ["key","O(V + E): each node once, each edge once per direction. Building the graph counts too."], on: ["model"], o: {"mem":{"l":"What does it cost?","c":["grid 1,000 × 1,000","V = 10⁶, E ≈ 2 · 10⁶","O(R · C)"],"hl":[2]}},
+      f: [["model","mem","good","V = 10⁶, E ≈ 2 · 10⁶"]], note: "patterns[\"h*t\"] = [\"hot\", \"hat\", \"hit\"]", m: ["grid 1,000 × 1,000","V = 10⁶, E ≈ 2 · 10⁶","O(R · C)"] },
+    { tag: "CASE", n: "In real work", h: "Where do you meet graphs as a developer?", 
+      p: ["Your package manager resolves dependencies, a graph. Your build tool looks for what has to be built anew after a change: everything that can be reached from the changed file. A circle of imports is a circle in a directed graph, and linters look for it with the three colours. The garbage collector of Python looks for objects that only hold each other: it looks for what cannot be reached from outside.",
+          "In the backend: who may see this document if groups can contain groups? Which orders are affected if this part is missing? Small graphs are read into memory, with one query for all edges and not one per node, for that would be the N+1 problem. Within SQL there is `WITH RECURSIVE`, where `UNION` instead of `UNION ALL` takes the part of `seen`. For large networks there is the package `networkx` for analysis, and graph databases if the ways themselves are the business."],
+      c: ["key","Load all edges with one query, then walk in memory. One query per node is N+1."], on: ["model"], o: {"mem":{"l":"In real work","c":["groups in groups","edges from one SELECT","BFS in memory: all members"],"hl":[2]}},
+      f: [["model","mem","good","edges from one SELECT"]], note: "WITH RECURSIVE … UNION … (UNION removes what has been seen)", m: ["groups in groups","edges from one SELECT","BFS in memory: all members"] },
+    { tag: "INTERVIEW", n: "A task aloud", h: "“How many steps from `hit` to `cog`, one letter at a time?”", 
+      p: ["Begin with the translation: “Each word is a node, two are joined if they differ in exactly one letter. The fewest steps means shortest way without weights, so BFS.” With these two sentences you have won half of the points. Then the questions: must the goal be in the list? Does the start count? What if there is no way? Then how you find neighbours: comparing all pairs, or replacing each letter by a star and looking the pattern up.",
+          "Write the BFS with `dist`, mark when putting in, return at the goal. Then test: goal missing, start equals goal, no way. Then the costs: with n words of length L there are n · L patterns, each costs L to make, so O(n · L²) and the entries of the walk. And last the improvement: “If start and goal are fixed, I would search from both sides.” Say this even if you do not write it."],
+      c: ["key","Say the translation first: node, edge, question. Then the walk is routine."], on: ["bfs"], o: {"mem":{"l":"A task aloud","c":["hit → hot → dot → dog → cog","BFS over patterns","4 steps, 5 words"],"hl":[2]}},
+      f: [["bfs","mem","good","BFS over patterns"]], note: "for i in range(len(w)): key = w[:i] + \"*\" + w[i+1:]", m: ["hit → hot → dot → dog → cog","BFS over patterns","4 steps, 5 words"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Ask three things: what is a node, what is an edge, what is asked? Store it as a dictionary of neighbours, both directions if undirected. Go with BFS if the fewest steps count, with DFS if it is about structure. Mark every node when you put it in. For the whole graph put a loop over all nodes around it.",
+          "Circles: directed with three colours, undirected with the parent. In grids calculate the neighbours, and check all four edges, because -1 is a valid index in Python. Several starts go into the queue together. If the node alone is not enough to go on, take the state as the node. All costs O(V + E). As soon as edges have different lengths, BFS is no longer right; that is the next lesson."],
+      c: ["key","Translate, store, mark when putting in, loop over all nodes."], on: ["model"], o: {"mem":{"l":"The rules","c":["fewest steps, all edges equal","BFS","edges with weights: Dijkstra"],"hl":[2]}},
+      f: [["model","mem","good","BFS"]], note: "test: single node, two parts, a circle, start == goal", m: ["fewest steps, all edges equal","BFS","edges with weights: Dijkstra"],
+      table: [["Task","Tool"],["fewest steps","BFS with `dist`"],["groups, islands","loop + walk"],["circular dependency","DFS, three colours"],["enclosed, both oceans","start from the border"]] },
+  ],
+  code: { title: 'PYTHON', name: "walks.py", src: `from collections import defaultdict, deque
+
+edges = [("a", "b"), ("a", "c"), ("b", "d"), ("c", "d"), ("d", "e"), ("x", "y")]
+nodes = list("abcdexyz")                                 # z has no edge at all
+graph = defaultdict(list)
+for a, b in edges:
+    graph[a].append(b)
+    graph[b].append(a)                                   # undirected: both ways
+
+def bfs(starts):
+    dist, came = dict.fromkeys(starts, 0), dict.fromkeys(starts)
+    queue = deque(starts)
+    while queue:
+        node = queue.popleft()
+        for n in graph.get(node, ()):
+            if n not in dist:                            # marked when put in
+                dist[n], came[n] = dist[node] + 1, node
+                queue.append(n)
+    return dist, came
+
+def path(came, goal):
+    if goal not in came:
+        return None
+    way = [goal]
+    while (node := came[way[-1]]) is not None:
+        way.append(node)
+    return way[::-1]
+
+dist, came = bfs(["a"])
+print("distances from a:", dist)
+print("way to e:", path(came, "e"), "| way to x:", path(came, "x"))
+print("nearest of a or e:", bfs(["a", "e"])[0])
+
+def groups():
+    seen, out = set(), []
+    for start in nodes:                                  # the loop around it
+        if start not in seen:
+            part = bfs([start])[0]
+            seen |= part.keys()
+            out.append("".join(part))
+    return out
+print("connected parts:", groups())
+
+def count_puts(mark_early, n=12):                        # everybody knows everybody
+    seen, queue, puts = {0}, deque([0]), 1
+    while queue:
+        node = queue.popleft()
+        if not mark_early:
+            if node in seen and node:
+                continue
+            seen.add(node)
+        for m in range(n):
+            if m not in seen:
+                if mark_early:
+                    seen.add(m)
+                queue.append(m)
+                puts += 1
+    return puts
+print("put into the queue: marked early", count_puts(True), "| marked late", count_puts(False))`, out: `distances from a: {'a': 0, 'b': 1, 'c': 1, 'd': 2, 'e': 3}
+way to e: ['a', 'b', 'd', 'e'] | way to x: None
+nearest of a or e: {'a': 0, 'e': 0, 'b': 1, 'c': 1, 'd': 1}
+connected parts: ['abcde', 'xy', 'z']
+put into the queue: marked early 12 | marked late 67
+` },
+  codes: [{ title: 'PYTHON', name: "cycles.py", src: `WHITE, GREY, BLACK = 0, 1, 2
+
+def find_cycle(graph):
+    """One circle of a directed graph as a list, or None. Without recursion."""
+    color = dict.fromkeys(graph, WHITE)
+    for start in graph:
+        if color[start] != WHITE:
+            continue
+        way, stack = [start], [iter(graph[start])]
+        color[start] = GREY
+        while stack:
+            for m in stack[-1]:
+                if color.get(m, WHITE) == GREY:
+                    return way[way.index(m):] + [m]      # still on the way: a circle
+                if color.get(m, WHITE) == WHITE:
+                    color[m] = GREY
+                    way.append(m)
+                    stack.append(iter(graph.get(m, ())))
+                    break
+            else:                                        # all neighbours done
+                color[way.pop()] = BLACK
+                stack.pop()
+    return None
+
+imports = {"app": ["models", "views"], "views": ["models", "forms"], "forms": ["utils"],
+           "models": ["utils"], "utils": []}
+print("fine:", find_cycle(imports))
+imports["utils"] = ["views"]
+print("circle:", " → ".join(find_cycle(imports)))
+long = {i: [i + 1] for i in range(50_000)} | {50_000: []}
+print("50,000 in a row:", find_cycle(long))
+
+def has_cycle_undirected(n, edges):                      # nodes 0 … n-1
+    near = [[] for _ in range(n)]
+    for a, b in edges:
+        near[a].append(b)
+        near[b].append(a)
+    seen = [False] * n
+    for start in range(n):
+        if seen[start]:
+            continue
+        seen[start] = True
+        stack = [(start, -1)]
+        while stack:
+            node, parent = stack.pop()
+            for m in near[node]:
+                if not seen[m]:
+                    seen[m] = True
+                    stack.append((m, node))
+                elif m != parent:                        # seen, and not where we came from
+                    return True
+    return False
+print("undirected:", has_cycle_undirected(4, [(0, 1), (1, 2), (1, 3)]), has_cycle_undirected(3, [(0, 1), (1, 2), (2, 0)]))`, out: `fine: None
+circle: models → utils → views → models
+50,000 in a row: None
+undirected: False True
+` }, { title: 'PYTHON', name: "grids.py", src: `from collections import deque
+
+def around(grid, r, c):
+    for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        if 0 <= r + dr < len(grid) and 0 <= c + dc < len(grid[0]):
+            yield r + dr, c + dc
+
+def islands(grid):
+    seen, found = set(), 0
+    for r, row in enumerate(grid):
+        for c, square in enumerate(row):
+            if square == "#" and (r, c) not in seen:
+                found += 1
+                seen.add((r, c))
+                stack = [(r, c)]
+                while stack:
+                    for p in around(grid, *stack.pop()):
+                        if grid[p[0]][p[1]] == "#" and p not in seen:
+                            seen.add(p)
+                            stack.append(p)
+    return found
+print("islands:", islands(["##..#", "#...#", "..#..", "##..."]))
+
+def oranges(grid):                                       # 2 rotten, 1 fresh, 0 empty
+    time = {(r, c): 0 for r, row in enumerate(grid) for c, v in enumerate(row) if v == 2}
+    queue, fresh = deque(time), sum(row.count(1) for row in grid)
+    while queue:
+        spot = queue.popleft()
+        for r, c in around(grid, *spot):
+            if grid[r][c] == 1 and (r, c) not in time:
+                time[r, c] = time[spot] + 1
+                fresh -= 1
+                queue.append((r, c))
+    return -1 if fresh else max(time.values(), default=0)
+print("minutes:", oranges([[2, 1, 1], [1, 1, 0], [0, 1, 1]]), oranges([[2, 1, 1], [0, 1, 1], [1, 0, 1]]))
+
+def way_out(maze, hammers):                              # the state belongs to the node
+    goal = (len(maze) - 1, len(maze[0]) - 1)
+    dist = {(0, 0, hammers): 0}
+    queue = deque(dist)
+    while queue:
+        r, c, h = state = queue.popleft()
+        if (r, c) == goal:
+            return dist[state]
+        for r2, c2 in around(maze, r, c):
+            new = (r2, c2, h - (maze[r2][c2] == "#"))
+            if new[2] >= 0 and new not in dist:
+                dist[new] = dist[state] + 1
+                queue.append(new)
+    return None
+maze = [".#...", ".#.#.", ".#.#.", "...#."]
+print("way out with 0, 1, 2 hammers:", *(way_out(maze, h) for h in range(3)))
+print("the trap: row -1 is", repr(maze[-1]))`, out: `islands: 4
+minutes: 4 -1
+way out with 0, 1, 2 hammers: 13 7 7
+the trap: row -1 is '...#.'
+` }, { title: 'PYTHON', name: "word_ladder.py", src: `from collections import defaultdict, deque
+
+def ladder(start, goal, words):
+    words = {*words, start}
+    if goal not in words:
+        return None
+    pattern = defaultdict(list)
+    keys = lambda w: [w[:i] + "*" + w[i + 1:] for i in range(len(w))]
+    for w in sorted(words):
+        for k in keys(w):
+            pattern[k].append(w)
+    came, queue = {start: None}, deque([start])
+    while queue:
+        w = queue.popleft()
+        if w == goal:
+            way = []
+            while w:
+                way.append(w)
+                w = came[w]
+            return way[::-1]
+        for k in keys(w):
+            for n in pattern[k]:
+                if n not in came:
+                    came[n] = w
+                    queue.append(n)
+    return None
+
+words = ["hot", "dot", "dog", "lot", "log", "cog"]
+print(ladder("hit", "cog", words))
+print(ladder("hit", "cog", words[:-1]), ladder("hit", "hit", words))`, out: `['hit', 'hot', 'dot', 'dog', 'cog']
+None ['hit']
+` }],
+  quiz: [["When do you mark a node as seen in BFS?",["When it is taken out of the queue","When it is put into the queue","At the end"],1,"Otherwise several neighbours put it in before its turn comes."],["In a directed graph you meet a node that you have already seen. Is this a circle?",["Yes, always","No, never","Only if it is still on the current way"],2,"Two ways may meet in the same node without a circle. That is why there are three colours."],["What does `grid[r - 1][c]` give in Python for r = 0?",["The last row, without an error","IndexError","None"],0,"Negative indices count from the end. So the check `0 <= r` must not be missing."]],
+  cheat: ["Translate: node? edge? directed? weights? What is asked?","`graph = defaultdict(list)`; undirected: enter both directions.","BFS: `deque`, `dist` as mark and result, mark when putting in: fewest steps.","Path: `came[n] = node`, go back from the goal, turn round.","Components: loop over all nodes, a new walk for each one not seen.","Circle: directed = edge to a grey node; undirected = seen and not the parent.","Grid: four `(dr, dc)`, check `0 <= r < R and 0 <= c < C`; `-1` does not fail.","Costs O(V + E). Several starts: all in the queue with 0. State = everything needed to go on."],
+}),
+/* == end graphs-bfs-dfs == */
 };
