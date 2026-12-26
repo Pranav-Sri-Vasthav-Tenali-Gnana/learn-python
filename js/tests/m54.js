@@ -587,4 +587,232 @@ def take(data, fields):
     return dict(data)`],
 ],
 /* == end safe-input == */
+/* == sandboxing == */
+'sandboxing': [
+  ["m", "What can foreign code do that runs with `exec(code, {})` in your server?", ["Only calculate","Only print","Everything the server process can do","Only change its own variables"], 2, "The namespace is no wall. Files, network and memory of the process are open."],
+  ["m", "Studios want to name their pictures in their own way. What do you offer first?", ["A template with a fixed list of fields","`exec` with a time limit","A container per studio","SSH access"], 0, "Code that does not have to run needs no wall."],
+  ["m", "Why is a single handed-in function already a way out of an empty namespace?", ["Functions can be printed","Functions are slow","Functions have names","`f.__globals__` leads to all the variables of its module"], 3, "And from there to all modules imported in it."],
+  ["m", "What became of Python’s own module `rexec` for restricted execution?", ["It is the basis of WebAssembly","It was switched off and removed because it could not be made safe","It is called `subprocess` today","It is the recommended way"], 1, "Every wall inside the language has turned out to be a curtain."],
+  ["m", "What are audit hooks (`sys.addaudithook`) meant for?", ["For locking in foreign code","For speeding up imports","For observing what happens in the process","For encrypting files"], 2, "Their description says expressly that they are no sandbox."],
+  ["m", "Are subinterpreters a security border?", ["Yes, since 3.14","Yes, if they have a GIL of their own","Only on Linux","No, they separate variables but live in the same process"], 3, "They have the same rights and the same memory."],
+  ["m", "Where does the real border for a guest run?", ["Between the process and the kernel of the operating system","Between two functions","Between two modules","Between two threads"], 0, "For files, network and processes everybody has to ask the kernel."],
+  ["m", "Why do you end a guest with `kill` and not with `terminate`?", ["`terminate` does not exist","A guest need not react to a friendly request","`kill` saves memory","`terminate` deletes files"], 1, "On Linux SIGTERM can be ignored, SIGKILL cannot."],
+  ["m", "Why do you read at most n bytes of the guest’s output?", ["Because pipes hold only n bytes","Because JSON has a maximum length","Otherwise a loop with `print` fills your own memory","Because the guest gets faster"], 2, "The host is attacked through the output, too."],
+  ["m", "What does `python -I` do?", ["It starts the interactive mode","It switches off the network","It ignores exceptions","It ignores the current folder, the environment variables of Python and the user’s packages"], 3, "I stands for isolated. It is a small part and no wall by itself."],
+  ["m", "A guest calls `time.sleep(3600)`. Which limit helps?", ["A time limit by the clock, set from outside","`RLIMIT_CPU`","`RLIMIT_AS`","`RLIMIT_FSIZE`"], 0, "Sleeping consumes no CPU time but blocks a place."],
+  ["m", "How do you limit the memory of a whole group of processes?", ["With `RLIMIT_AS` in one of them","With `gc.collect()`","With cgroups, for example `docker run --memory`","With `sys.setrecursionlimit`"], 2, "Limits per process do not add up: ten times 500 MB are 5 GB."],
+  ["m", "What do you never hand into a container for foreign code?", ["An empty folder","The Docker socket","A limit for memory","A read-only file with the task"], 1, "Whoever has it can start containers as root on the host."],
+  ["m", "What is the weak point of every ordinary container?", ["It has no file system","It cannot be stopped","It is always root","It shares the kernel with the host"], 3, "A hole in the kernel goes through all of its limits."],
+  ["m", "What does Firecracker do differently from a container?", ["It starts small virtual machines with a kernel of their own","It translates Python into C","It checks the source code beforehand","It encrypts the guest"], 0, "The processor separates them. AWS Lambda runs on it."],
+  ["m", "What can a WebAssembly module do at the start?", ["Everything its user can do","Read files but not write them","Calculate in its own memory, and nothing else","Use the network"], 2, "Every ability has to be handed in. You start with nothing and add."],
+  ["m", "What does “fuel” mean in a WebAssembly runtime?", ["The amount of memory","A counted number of instructions, after which the guest stops","The number of files","The speed of the processor"], 1, "So an endless loop ends after exactly n instructions."],
+  ["m", "Through what do most guests get out of a sandbox in practice?", ["Through errors in the processor","Through guessed passwords","Through long names","Through something that was handed in for convenience"], 3, "Sockets, mounts, tokens, network, functions that are too powerful."],
+  ["m", "A guest may look at photos. Who decides which album?", ["The host, who knows for whom the guest was started","The guest by a parameter","The database by itself","The guest, if the name is checked"], 0, "A parameter from the guest would be an open door to foreign albums."],
+  ["m", "Why is every room used only once?", ["Because it wears out","Because Docker demands it","So that nothing one guest leaves behind reaches the next one","To save memory"], 2, "Files, changed modules and processes would remain."],
+  ["o", `SECRET = "3.10"
+def shorten(t): return t[:3]
+
+space = {"__builtins__": {}, "f": shorten}
+exec("r = f.__globals__['SECRET']", space)
+print(space["r"])`, ["NameError","None","3.10","sho"], 2, "Without builtins, attributes still work, and the function knows its module."],
+  ["o", `LIMIT = 5
+def helper(): return LIMIT
+
+exec("h.__globals__['LIMIT'] = 999", {"h": helper})
+print(LIMIT, helper())`, ["5 5","999 999","5 999","KeyError"], 1, "The guest does not only read, it also changes our variables."],
+  ["o", `space = {}
+exec("import math\\nx = math.floor(2.7)", space)
+print(space["x"], "__builtins__" in space)`, ["2 True","2 False","ImportError","2.7 True"], 0, "An empty dict is no protection: `exec` puts the builtins in by itself."],
+  ["o", `code = [("push", 1), ("jump_if", 0)]
+fuel, pos, stack = 7, 0, []
+while pos < len(code) and fuel:
+    fuel -= 1
+    op, a = code[pos]; pos += 1
+    if op == "push": stack.append(a)
+    elif stack.pop(): pos = a
+print(fuel, len(stack))`, ["7 0","0 0","1 1","0 1"], 3, "Seven steps: push and jump alternate, and the last one is a push."],
+  ["o", `memory = [0] * 4
+def load(i):
+    if not 0 <= i < len(memory): return "trap"
+    return memory[i]
+
+print(load(3), load(4), load(-1))`, ["0 trap 0","0 trap trap","0 0 0","trap trap trap"], 1, "Python itself would accept -1. The machine has to check both borders."],
+  ["o", `import json
+def host(line, owner="anna"):
+    ask = json.loads(line)
+    return {"photos": f"album of {owner}"}.get(ask["do"], "refused")
+
+print(host('{"do": "photos", "album": "tom"}'), "|", host('{"do": "delete"}'))`, ["album of tom | refused","album of anna | None","album of anna | refused","refused | refused"], 2, "The host ignores the wish for another album and knows only one ability."],
+  ["o", `fields = {"date": "0612", "customer": "anna"}
+text = "{date}_{customer}_{secret}"
+for k, v in fields.items(): text = text.replace("{" + k + "}", v)
+print(text, "{" in text)`, ["0612_anna_{secret} True","0612_anna_ False","KeyError","{date}_{customer}_{secret} True"], 0, "What remains in braces is an unknown field, so it can be refused."],
+  ["o", `class Album:
+    key = "invented"
+    def __init__(self): self.title = "June"
+
+print("{a.title} {a.key}".format(a=Album()))`, ["June {a.key}","AttributeError","{a.title} {a.key}","June invented"], 3, "`str.format` with foreign text can read attributes. So do not hand objects to foreign templates."],
+  ["o", `out = b'{"name": "../../etc/x"}'
+import json
+name = json.loads(out)["name"]
+print(len(name) <= 60, all(c.isalnum() or c in "-_" for c in name))`, ["True True","True False","False False","False True"], 1, "Points and slashes are not permitted. The result of the guest is foreign input."],
+  ["o", `env = {"PATH": "/bin", "LAB_KEY": "x", "SYSTEMROOT": "C:"}
+room = {k: v for k, v in env.items() if k == "SYSTEMROOT"}
+print(room, "LAB_KEY" in env)`, ["{} True","{'PATH': '/bin'} True","{'SYSTEMROOT': 'C:'} True","{'SYSTEMROOT': 'C:'} False"], 2, "An allowlist for the environment: only what the start really needs."],
+  ["o", `need = ["--network none", "--read-only", "--memory"]
+cmd = "docker run --rm --read-only -v /var/run/docker.sock:/s image"
+print([n for n in need if n not in cmd], "docker.sock" in cmd)`, ["['--network none', '--memory'] True","[] True","['--read-only'] False","['--network none', '--read-only', '--memory'] True"], 0, "Two walls are missing, and one door leads to the host."],
+  ["o", `limits = {"seconds": 1, "bytes": 10}
+def judge(seconds, out):
+    if seconds > limits["seconds"]: return "slow"
+    if len(out) > limits["bytes"]: return "much"
+    return "ok"
+print(judge(0.1, "x" * 10), judge(0.1, "x" * 11), judge(9, "x" * 99))`, ["much much slow","ok much much","ok ok slow","ok much slow"], 3, "Exactly ten are permitted. With the last one, the time is checked first."],
+  ["t", "A product manager wants customers to write small Python functions that your server executes. How do you answer?", "I first ask what customers want to achieve. Often a template with fixed fields, a choice of variants or a small expression language is enough, and no foreign code runs at all. Another way is that customers run their code themselves and use our interface. If it really has to be code, it needs a wall outside of Python: at least a tight container, for strangers a small virtual machine or a rented service without rights. Only copies of data go in, the result is checked as foreign input, and the effort for operation belongs in the decision."],
+  ["t", "Why can Python code not be locked in by Python itself?", "Python lets everything be inspected and changed. A function leads to the global variables of its module, an object to its class and to other classes, an exception to the calls on the stack. So any object I hand in is a way out, and lists of forbidden words miss other spellings. Python’s own attempt, rexec, was given up. Audit hooks observe, and subinterpreters share the process. The real border lies between the process and the operating system, because for files, network and other processes the kernel has to be asked."],
+  ["t", "Describe how you run a guest in a process of its own.", "I start python with -I in an empty temporary folder and with an environment that contains nothing but what the start needs. Data go in as JSON through stdin and come back through stdout, never by pickle. A clock from outside kills the process and its children after a short time. I read at most a fixed number of bytes of output. On Linux limits for memory, CPU and files are added. The result is checked like foreign input. This protects against errors and carelessness, but the process can still read files of its user and use the network."],
+  ["t", "Which options make a container suitable for foreign code?", "No network, a read-only file system with a small temporary folder, a user without rights, all capabilities removed, no new privileges, and limits for memory, processors and number of processes. In addition a time limit from outside and a small image without tools. Each run gets a fresh container that is deleted afterwards. The Docker socket, home folders, tokens and the privileged mode are never handed in. What remains is the shared kernel, so for code from strangers I add gVisor or use small virtual machines."],
+  ["t", "Compare containers, gVisor, small virtual machines and WebAssembly as walls.", "Containers are processes with a limited view and limited rights; they start quickly but share the kernel with the host. gVisor puts a kernel of its own in between, which costs speed with files but shrinks the surface. Small virtual machines such as Firecracker give each guest its own kernel, separated by the processor, and start in a fraction of a second. WebAssembly starts with no abilities at all and in milliseconds; it is good for small tasks, though Python in it is slower and lacks many packages. The more unknown the author, the thicker the wall."],
+  ["t", "What does “capability” mean when you design a sandbox?", "A guest gets no general access that is restricted afterwards but a short list of concrete abilities, each a small function of the host. Whatever is not on the list does not exist for the guest. The host decides on whose behalf it acts, so the owner is never a parameter from the guest. Each ability has checked arguments and a limit on calls, and is logged. This can be reviewed and tested, because the list is finite. The same principle suits tools for language models: list what they can do instead of forbidding things in words."],
+  ["t", "What goes wrong most often in sandboxes, and how do you test for it?", "Usually the wall holds and the door is open: a mounted folder, the Docker socket, a token in the environment, the network, the metadata address of the cloud, or a bridge between languages such as the js module of Pyodide on a server. I keep a list of everything that goes in and ask what the worst guest does with it. Then I write guests that try to get out: read files, open connections, start processes, consume memory, print without end. These tests run with every change of the image or of the settings."],
+  ["t", "How do you handle code that a language model has written?", "I treat it like code from a stranger, because the model can be steered by foreign text it has read, and because it makes mistakes. It runs in a fresh room with a kernel of its own, or a rented equivalent, without secrets, with limits for time, memory and output. Network is off or limited to an allowlist. Files it needs are copied in. The result is checked before anything is done with it, and changes to real systems need fixed rules or the consent of a person. Everything executed is logged so that it can be examined."],
+  ["t", "What is the difference between CPU time, clock time and fuel as limits?", "CPU time counts how long the processor worked for the process; a sleeping or waiting guest consumes none, so it would block a place for ever. Clock time is measured from outside and also catches waiting, but it depends on how busy the computer is, so the same recipe may pass once and fail another time. Fuel counts instructions in a runtime such as WebAssembly and gives the same result every time, which makes it suitable for fair and repeatable limits. In practice I combine fuel or CPU time with a clock from outside."],
+  ["t", "A recipe from the sandbox returns a file name. Which steps follow?", "The answer was limited in size while reading. I parse it as JSON and refuse anything that is not exactly the expected structure. The name must be a text of limited length and consist only of permitted characters, checked with an allowlist, so path parts such as two dots and slashes are impossible. Two recipes may return the same name, so I handle collisions. If the check fails, a default name is used and the customer is informed. When displayed on a page the name is escaped as usual. The sandbox protects the server, not my later use of the result."],
+  ["c", "A template instead of code", "Write `render(template, fields, limit=60)`: replaces `{name}` by `str(fields[name])` and `{name:4}` by the number filled with zeros to 4 digits (only for int, 1 to 9 digits). Unknown fields, attributes (`{a.b}`), indexes, single braces and empty braces raise `ValueError`, also a result longer than `limit`. The values are inserted as they are and not evaluated again, even if they contain braces.", `def render(template, fields, limit=60):
+    return template.format(**fields)`, `F = {"customer": "anna", "number": 81, "date": "2027-06-12"}
+assert render("{date}_{customer}_{number:4}", F) == "2027-06-12_anna_0081"
+assert render("plain", F) == "plain" and render("{number}", F) == "81"
+assert render("{customer}{customer}", F) == "annaanna"
+assert render("{customer}", {"customer": "{number}"}) == "{number}", "do not evaluate again"
+for bad in ("{secret}", "{customer.__class__}", "{customer[0]}", "{", "}", "{}", "{customer", "{customer:4}", "{number:99}", "{number:x}", "{{customer}}", "x" * 61, "{number!r}"):
+    try: r = render(bad, F)
+    except ValueError: pass
+    except Exception as e: assert False, f"{bad}: {type(e).__name__}"
+    else: assert False, f"{bad} gave {r}"`, `import re
+
+FIELD = re.compile(r"\\{([a-z_]+)(?::([1-9]))?\\}")
+
+def render(template, fields, limit=60):
+    rest = FIELD.sub("", template)
+    if "{" in rest or "}" in rest:
+        raise ValueError("not a valid template")
+
+    def one(match):
+        name, width = match.groups()
+        if name not in fields:
+            raise ValueError(f"unknown field {name}")
+        value = fields[name]
+        if width is None:
+            return str(value)
+        if type(value) is not int:
+            raise ValueError(f"{name} is not a number")
+        return f"{value:0{width}d}"
+
+    result = FIELD.sub(one, template)
+    if len(result) > limit:
+        raise ValueError("too long")
+    return result`],
+  ["c", "A machine with fuel", "Write `run(code, abilities, fuel)`. `code` is a list of tuples: `(\"push\", v)`, `(\"add\",)`, `(\"sub\",)`, `(\"jump_if\", target)` (takes a value from the stack, jumps if it is not 0), `(\"call\", name)` (takes a value, puts back `abilities[name](value)`). Each instruction costs 1 fuel, also the last one. Return `(top value or None, remaining fuel)`. `RuntimeError` for: fuel used up while instructions remain, unknown instruction, unknown ability, empty stack, a jump target outside of 0…len(code).", `def run(code, abilities, fuel):
+    stack = []
+    for op, *a in code:
+        if op == "push": stack.append(a[0])
+        if op == "add": stack.append(stack.pop() + stack.pop())
+    return stack[-1], fuel - len(code)`, `A = {"double": lambda x: 2 * x}
+assert run([("push", 2), ("push", 3), ("add",)], A, 10) == (5, 7)
+assert run([("push", 7), ("push", 3), ("sub",)], A, 3) == (4, 0), "exactly enough"
+assert run([("push", 4), ("call", "double")], A, 9) == (8, 7)
+assert run([], A, 5) == (None, 5)
+count = [("push", 3), ("push", 1), ("sub",), ("push", 0), ("add",), ("push", 1)]
+assert run(count, A, 6)[0] == 1
+assert run([("push", 1), ("jump_if", 3), ("push", 99), ("push", 5)], A, 9) == (5, 6), "jumped over 99"
+assert run([("push", 5), ("push", 1), ("jump_if", 3)], A, 9) == (5, 6), "to the end is fine"
+for bad, fuel in (([("push", 1), ("jump_if", 0)], 1000), ([("push", 1), ("push", 1)], 1), ([("open", "x")], 9), ([("push", 1), ("call", "open")], 9),
+                  ([("add",)], 9), ([("push", 1), ("add",)], 9), ([("push", 1), ("jump_if", 7)], 9), ([("push", 1), ("jump_if", -1)], 9)):
+    try: r = run(bad, A, fuel)
+    except RuntimeError: pass
+    except Exception as e: assert False, f"{bad}: {type(e).__name__}"
+    else: assert False, f"{bad} gave {r}"`, `def run(code, abilities, fuel):
+    stack, pos = [], 0
+
+    def pop():
+        if not stack:
+            raise RuntimeError("the stack is empty")
+        return stack.pop()
+
+    while pos < len(code):
+        if fuel <= 0:
+            raise RuntimeError("fuel used up")
+        fuel -= 1
+        op, *args = code[pos]
+        pos += 1
+        if op == "push":
+            stack.append(args[0])
+        elif op == "add":
+            b, a = pop(), pop()
+            stack.append(a + b)
+        elif op == "sub":
+            b, a = pop(), pop()
+            stack.append(a - b)
+        elif op == "jump_if":
+            if pop():
+                if not 0 <= args[0] <= len(code):
+                    raise RuntimeError("jump to nowhere")
+                pos = args[0]
+        elif op == "call":
+            if args[0] not in abilities:
+                raise RuntimeError(f"no ability {args[0]}")
+            stack.append(abilities[args[0]](pop()))
+        else:
+            raise RuntimeError(f"unknown instruction {op}")
+    return (stack[-1] if stack else None), fuel`],
+  ["c", "The door", "Write the class `Door(owner, abilities, max_calls)`. `abilities` is a dict `{name: function(owner, **arguments)}`. `ask(line)` gets a JSON text such as `{\"do\": \"photos\", \"with\": {\"page\": 1}}` and always returns a dict: `{\"ok\": result}` or `{\"refused\": reason}` (reason: any text), and never raises. Refuse: nonsense, unknown abilities, an argument called `owner`, an exception in the function, and everything after `max_calls` questions (refused ones count too). `log` is a list of `(name or None, True/False)` for each question.", `import json
+class Door:
+    def __init__(self, owner, abilities, max_calls):
+        self.owner, self.abilities, self.max_calls, self.log = owner, abilities, max_calls, []
+    def ask(self, line):
+        q = json.loads(line)
+        return {"ok": self.abilities[q["do"]](self.owner, **q["with"])}`, `import json
+albums = {"anna": ["a1", "a2"], "tom": ["t1"]}
+def photos(owner, page=0): return albums[owner][page:page + 1]
+d = Door("anna", {"photos": photos}, 9)
+assert d.ask('{"do": "photos", "with": {"page": 1}}') == {"ok": ["a2"]}
+assert d.ask('{"do": "photos"}') == {"ok": ["a1"]}, "with may be missing"
+for bad in ('{"do": "photos", "with": {"owner": "tom"}}', '{"do": "delete"}', "nonsense", "[1]", '{"do": ["photos"]}', '{"do": "photos", "with": {"page": "x"}}', '{"do": "photos", "with": 5}'):
+    r = d.ask(bad)
+    assert set(r) == {"refused"} and isinstance(r["refused"], str), (bad, r)
+assert len(d.log) == 9 and d.log[0] == ("photos", True) and d.log[3] == ("delete", False) and d.log[4] == (None, False), d.log
+assert "refused" in d.ask('{"do": "photos"}'), "the tenth question"
+assert len(d.log) == 10
+e = Door("tom", {"photos": photos}, 1)
+assert e.ask('{"do": "photos"}') == {"ok": ["t1"]} and "refused" in e.ask('{"do": "photos"}')`, `import json
+
+class Door:
+    def __init__(self, owner, abilities, max_calls):
+        self.owner, self.abilities, self.max_calls = owner, abilities, max_calls
+        self.log = []
+
+    def ask(self, line):
+        name, answer = self._answer(line)
+        self.log.append((name, "ok" in answer))
+        return answer
+
+    def _answer(self, line):
+        name = None
+        if len(self.log) >= self.max_calls:
+            return name, {"refused": "too many questions"}
+        try:
+            question = json.loads(line)
+            name = question["do"]
+            if not isinstance(name, str):
+                return None, {"refused": "not understood"}
+            args = question.get("with", {})
+            if name not in self.abilities:
+                return name, {"refused": "no such ability"}
+            if not isinstance(args, dict) or "owner" in args:
+                return name, {"refused": "arguments"}
+            return name, {"ok": self.abilities[name](self.owner, **args)}
+        except Exception:
+            return name, {"refused": "not possible"}`],
+],
+/* == end sandboxing == */
 };

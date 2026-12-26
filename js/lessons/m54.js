@@ -859,4 +859,282 @@ log   : name='Tom\\nINFO admin logged in'
   cheat: ["Gate: limit → read → check → convert into a type. Then only checked types inside.","Limits: bytes (`read(LIMIT + 1)`), number, depth, unpacked size, total time.","JSON strictly: `parse_constant`, `object_pairs_hook`, `extra=\"forbid\"`, area for each number.","Formula: `ast.parse(text, mode=\"eval\")` + `match` on permitted nodes. Never `eval`, never a blocklist.","Picture: first bytes, `Image.open(f, formats=[…])`, check `im.size`, write anew. No SVG. Domain of its own.","Address: https, resolve once, all `is_global`, connect to this IP, check each redirect, limit the answer.","Text: `normalize(\"NFC\")`, remove `Cc`/`Cf`, `re.fullmatch`, length. Exit: parameters, autoescape, `'` before `= + - @`.","Language model: its answer is input; give it no rights that matter."],
 }),
 /* == end safe-input == */
+/* == sandboxing == */
+'sandboxing': lesson({
+  min: 36,
+  learn: ["Explain why Python cannot lock in Python code","Decide first whether foreign code has to run at all","Run a guest in a process of its own with limits for time, memory and output","Read the switches that make a container a tight room","Say what WebAssembly and small virtual machines do better","Give the guest only the few abilities that it needs"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["guest","The guest","code","foreign or generated code"],["wall","The wall","shield","process, container, WebAssembly, VM"],["host","The host","server","has secrets and customers’ data"],["door","The door","link","the only way in and out"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Recipes from customers", h: "What if customers want to program?", 
+      p: ["Studios that work with the photo lab want to name their pictures in their own way: customer, date, number, sometimes in capitals. The lab offers fields to fill in, but each studio wants something different. So somebody has an idea: “They simply write a small Python function, and we execute it.” The feature is ready in an hour, `exec(recipe, {})`, and everybody is pleased. Until somebody asks what else such a recipe can do. The honest answer: **everything the server can do**.",
+          "The question comes up more often than you would think. Plugins, formulas, notebooks on the web, tasks for learners whose solutions are tested, and since language models write programs, also their code, for it comes from nobody and can be steered by foreign text. This course does it too: your solutions run in the browser on *your* computer and not on a server. This lesson shows why Python cannot lock itself in, which **walls** hold instead, and what the door in the wall has to look like."],
+      c: ["key","Foreign code can do everything the process can do in which it runs. So the wall has to be around the process."], on: ["guest"], o: {"mem":{"l":"Recipes from customers","c":["exec(recipe, {})","the recipe is Python like yours","files, network, secrets: everything open"],"hl":[2]}},
+      f: [["guest","mem","good","the recipe is Python like yours"]], note: "exec(recipe, {})      # one hour of work, no wall at all", m: ["exec(recipe, {})","the recipe is Python like yours","files, network, secrets: everything open"] },
+    { tag: "TRADE-OFF", n: "Does it have to run?", h: "Which question comes before all the walls?", 
+      p: ["The safest foreign code is code that you do not execute. So first ask what the customers really want. A **template** such as `{customer}-{date}-{number}` covers most wishes, checked against a list of permitted fields. A **choice** of five variants covers more than you think. A small **language of your own**, as in the lesson before, can calculate and compare but cannot read a file, since there is no word for it. Or you turn the direction around: the customer runs their code *at home* and uses your interface.",
+          "Only if none of this is enough do you need walls, and they cost something: work, starting time, operation, and somebody who keeps an eye on new holes. Then decide by two questions. **Who writes the code?** Colleagues, known customers, anybody at all, a language model? And **what stands beside it?** On a computer with nothing on it, a thin wall is enough. Next to the data of 9,000 families you need a thick one. The rest of the lesson goes from thin to thick."],
+      c: ["key","First template, choice, small language, or the code runs at the customer. Walls come only after that."], on: ["door"], o: {"mem":{"l":"Does it have to run?","c":["“every studio names pictures differently”","a template with 6 fields","95 % of the wishes, no foreign code"],"hl":[2]}},
+      f: [["door","mem","good","a template with 6 fields"]], note: "\"{customer}-{date}-{number:04d}\"      # fields checked against a list", m: ["“every studio names pictures differently”","a template with 6 fields","95 % of the wishes, no foreign code"] },
+    { tag: "PROBLEM", n: "Python in Python", h: "Why does no lock inside the language hold?", 
+      p: ["Python is built so that everything can be looked at and changed. Each function knows its global names, `f.__globals__`, each object its class, each class its subclasses, each exception the whole stack of calls. If you give the guest a single harmless function, then through it they reach *your* module with all its variables. The program `leaky.py` shows it with our own example. And they can change things: overwrite `json.dumps`, for instance, and from then on they read along in the whole process.",
+          "Python has tried it itself. The module `rexec` was to provide “restricted execution”. It was switched off in 2.3 because it could not be repaired, and removed in 3.0. The packages that came later had to correct holes again and again. The **audit hooks** (`sys.addaudithook`) are meant for *observing*, and their description says expressly that they are no sandbox. **Subinterpreters** separate variables and not rights: they live in the same process. Every wall inside Python has so far been a curtain."],
+      c: ["warn","No wall inside the language: no empty namespace, no blocklist, no audit hook, no subinterpreter."], bad: ["guest"], o: {"mem":{"l":"Python in Python","c":["guest gets the function shorten()","shorten.__globals__","the variables of our module, also the secret ones"],"hl":[2]}},
+      f: [["guest","mem","bad","shorten.__globals__"]], note: "def recipe(): return shorten.__globals__[\"PRICE_LIST\"]", m: ["guest gets the function shorten()","shorten.__globals__","the variables of our module, also the secret ones"] },
+    { tag: "THEORY", n: "What the operating system can do", h: "Where is there a real border?", 
+      p: ["A process cannot reach directly into the memory of another one, and for everything else, files, network, starting programs, it has to **ask the operating system**. There, and only there, somebody sits who can say no. So a sandbox is always this: the guest runs in a process that *may* do little, and the kernel enforces it. What the guest does inside with `__globals__` no longer matters, since there is nothing in its memory that is worth looking at.",
+          "On Linux there are five tools, and containers put them together. **Users and rights**: whom the process belongs to. **Namespaces**: what it sees, its own files, its own network, its own process numbers. **cgroups**: how much it gets, of memory, CPU, processes. **seccomp**: which calls to the kernel it may make. **Landlock**: which folders, even without special rights. All of them share one weakness: guest and host use the *same kernel*. A hole in it goes through all five. That is why there are thicker walls."],
+      c: ["key","The border runs between process and kernel. Inside the process there is none."], on: ["wall"], o: {"mem":{"l":"What the operating system can do","c":["guest: open(\"/etc/passwd\")","asks the kernel","the kernel decides, not Python"],"hl":[2]}},
+      f: [["wall","mem","good","asks the kernel"]], note: "user · namespaces · cgroups · seccomp · Landlock", m: ["guest: open(\"/etc/passwd\")","asks the kernel","the kernel decides, not Python"] },
+    { tag: "SOLUTION", n: "A process of its own", h: "What does the simplest room look like?", 
+      p: ["Start the recipe with `subprocess`, and consider five things. **Emptiness**: `env={}` so that no secrets are inherited, `cwd` an empty folder, and `python -I`, isolated, so that neither the current folder nor the user’s packages are loaded. **Time**: a limit from outside, then `kill`, not `terminate`, for a guest need not react to a friendly request. **Output**: read at most n bytes, or an endless loop with `print` fills *your* memory. **Exchange**: JSON through stdin and stdout, never `pickle`. **Memory**: on Linux `resource.setrlimit`.",
+          "With this you catch *errors* and carelessness: endless loops, giant lists, crashes in C. Against malice it is not enough, since the process runs under your user: it can read your files and reach the network. The program `room.py` shows this honestly. For the recipes of your own colleagues this may do. For strangers it is only the inner room, and around it belongs a container or something thicker. By the way, kill the whole *group*, since the guest may have started processes of its own."],
+      c: ["key","Process with empty environment, time limit, output limit, JSON. Good against errors, too little against malice."], on: ["wall"], o: {"mem":{"l":"A process of its own","c":["while True: pass","after 1 s kill from outside","“too slow”, the server goes on"],"hl":[2]}},
+      f: [["wall","mem","good","after 1 s kill from outside"]], note: "subprocess.Popen([sys.executable, \"-I\", \"-c\", code], env={}, cwd=empty, …)", m: ["while True: pass","after 1 s kill from outside","“too slow”, the server goes on"] },
+    { tag: "CONCEPT", n: "Memory and processor", h: "How do you limit what a guest consumes?", 
+      p: ["A line is enough to bring a computer to its knees: `x = [0] * 10**11`, or a program that starts itself twice, over and over. On Linux a process gives itself limits before the guest starts: `RLIMIT_AS` for memory, `RLIMIT_CPU` for calculating time, `RLIMIT_FSIZE` for the size of written files, `RLIMIT_NPROC` for the number of processes of the user. They can be lowered but not raised again, and they are inherited by child processes. On Windows there are *job objects* for this, and `resource` does not exist.",
+          "Two misunderstandings are common. CPU time is not **clock time**: `time.sleep(3600)` consumes nothing and still blocks a place, so you need the time limit from outside in addition. And limits per process do not add up: ten processes with 500 MB each are 5 GB. For a *group* you need cgroups, and that is what `docker run --memory --pids-limit --cpus` sets. And at the end somebody has to notice it: count how often each limit strikes, by customer. A guest who hits it 1,000 times a day is a conversation."],
+      c: ["key","rlimit per process, cgroups for the whole group, and clock time always from outside."], on: ["wall"], o: {"mem":{"l":"Memory and processor","c":["time.sleep(3600)","CPU time: 0 seconds","only the clock from outside ends it"],"hl":[2]}},
+      f: [["wall","mem","good","CPU time: 0 seconds"]], note: "resource.setrlimit(resource.RLIMIT_AS, (256 * 2**20,) * 2)", m: ["time.sleep(3600)","CPU time: 0 seconds","only the clock from outside ends it"] },
+    { tag: "SOLUTION", n: "A tight container", h: "Which switches turn a container into a wall?", 
+      p: ["A container as it comes from `docker run` is made for *your* programs and is rather generous: root inside, network, writable, no limits. The tight version has eight switches: `--network none`, `--read-only`, `--tmpfs /tmp:size=16m`, `--user 65534`, `--cap-drop ALL`, `--security-opt no-new-privileges`, `--memory 256m --pids-limit 32`, `--cpus 0.5`. And two things you never do: hand in the **Docker socket**, for whoever has it is root on the host, and `--privileged`.",
+          "Each recipe gets a **fresh** container that is thrown away afterwards, `--rm`. Otherwise the first guest leaves something for the second. Starting takes a few tenths of a second, so people keep some empty ones ready. And the image contains only what the guest needs: no shell tools, no packages “just in case”. But the wall remains only as good as the shared kernel. For your own programs and known customers that is a good compromise. For anybody at all from the internet most operators go one step further."],
+      c: ["key","No network, read-only, not root, no capabilities, limits, fresh every time. Never the Docker socket."], on: ["wall"], o: {"mem":{"l":"A tight container","c":["--network none","recipe wants to send photos away","there is no network, not even DNS"],"hl":[2]}},
+      f: [["wall","mem","good","recipe wants to send photos away"]], note: "docker run --rm --network none --read-only --cap-drop ALL --user 65534 …", m: ["--network none","recipe wants to send photos away","there is no network, not even DNS"] },
+    { tag: "CONCEPT", n: "A second kernel", h: "What do gVisor and Firecracker do differently?", 
+      p: ["If the shared kernel is the weak point, then give the guest one of its own. **gVisor** puts a kernel written in Go in between: it accepts the guest’s calls and passes on only very few to the real one. You use it like a container, `--runtime=runsc`, and pay with slower file access. **Firecracker** starts real virtual machines, but tiny ones: a kernel of its own, separated by the processor, ready in roughly an eighth of a second and with a few megabytes of overhead. AWS Lambda runs on it. **Kata** does the same for Kubernetes.",
+          "A guest would now have to break first its own kernel and then the thin layer to the outside. That is what providers use who run code from strangers, and most services that execute programs from language models as well. For you this means: **do not build it yourself**. A Lambda function without any rights, in an account of its own, is a very decent sandbox, and somebody else looks after the holes. A price list and an evening of reading are cheaper than a wall you have built yourself."],
+      c: ["key","gVisor: a kernel in between. Firecracker: a small VM. For strangers, rent it instead of building it."], on: ["wall"], o: {"mem":{"l":"A second kernel","c":["hole in the Linux kernel","container: the host is open","VM: only the guest’s own kernel"],"hl":[2]}},
+      f: [["wall","mem","good","container: the host is open"]], note: "docker run --runtime=runsc …      # gVisor", m: ["hole in the Linux kernel","container: the host is open","VM: only the guest’s own kernel"] },
+    { tag: "CONCEPT", n: "WebAssembly", h: "Why is it a wall by nature?", 
+      p: ["**WebAssembly** is a format for small programs that comes from the browser. The difference from everything before: such a module can do *nothing* at first. It has a piece of memory of its own, in which every access is checked, and it can call only the functions you **hand in**. No files, no network, no clock, unless you give it one. With normal processes you start with everything and take away. Here you start with nothing and add. And it starts in milliseconds.",
+          "In Python a package such as `wasmtime` runs these modules. There is CPython itself as a module (WASI), so that you can run Python recipes in it: slower, and without packages written in C. **Fuel** counts the instructions and stops the guest after exactly n of them, a time limit is not even necessary. The program `tiny_machine.py` rebuilds the principle in 40 lines: memory with borders, fuel, handed-in functions. The rest of the wall is the runtime itself, and it has had errors as well. So for strangers it also stands inside a process with few rights."],
+      c: ["key","WebAssembly begins with nothing. Memory has borders, fuel counts, and only what you hand in can be called."], on: ["wall"], o: {"mem":{"l":"WebAssembly","c":["module wants to open a file","no such function was handed in","it cannot even express the wish"],"hl":[2]}},
+      f: [["wall","mem","good","no such function was handed in"]], note: "store.set_fuel(10_000_000); store.set_limits(memory_size=64 * 2**20)", m: ["module wants to open a file","no such function was handed in","it cannot even express the wish"] },
+    { tag: "PROBLEM", n: "A wall with a door in the wrong place", h: "What has gone wrong in practice?", 
+      p: ["**Pyodide** is Python in WebAssembly, and this course runs on it. In the browser the wall is the *browser*. On a server, inside Node, it is a different matter: there a Python program can reach JavaScript through `import js`, and with it everything that the surrounding program can do. In 2026 researchers showed that several products had relied on restrictions *in Python*, on blocked imports, and could be circumvented. The WebAssembly wall held. The door had been left open, right beside it.",
+          "That is the commonest way out of a sandbox. Not the hole in the wall, but something that somebody **handed in for convenience**: the Docker socket, a mounted home folder, an environment variable with a token, the network “because of pip”, the cloud’s metadata address, a helper function that takes any path. So make a list of everything that goes in, and for each item ask: what does the *worst* guest do with it? What is not on the list does not exist for them. And write tests that try to get out."],
+      c: ["warn","Break-outs happen at the door: things handed in, mounts, tokens, network. Test it with a guest that tries."], bad: ["door"], o: {"mem":{"l":"A wall with a door in the wrong place","c":["blocked: import os","allowed by mistake: import js","through JavaScript into the server"],"hl":[2]}},
+      f: [["door","mem","bad","allowed by mistake: import js"]], note: "def test_no_network(): assert run(\"import socket; …\").refused", m: ["blocked: import os","allowed by mistake: import js","through JavaScript into the server"] },
+    { tag: "CONCEPT", n: "The door", h: "How does the guest get data and give a result?", 
+      p: ["The guest needs *something*: the data of the picture, maybe a list. Hand in **copies of data** and no objects, no connections, no passwords: `{\"customer\": \"Anna\", \"number\": 81}` as JSON. Afterwards you get a text back, and it is **foreign input**: limit, read, check, convert, as in the lesson before. A recipe can return `../../etc/x` as the name of a picture. The wall was perfect, and you would carry the damage in yourself.",
+          "If the guest needs more, say a look into its album, it gets no key to the database but a **narrow question**: `photos(page)`, answered by the host. Which album is meant is *not* decided by the guest’s parameter but by the host, who knows for whom it has started the recipe. Each ability is one function, small and countable, with a limit on the number of calls. That is called *capabilities*. It holds for language models with tools just as well: do not ask what it may not do, but list the few things that it can do."],
+      c: ["key","Copies of data in, checked text out. More only through narrow functions, and the host knows for whom."], on: ["door"], o: {"mem":{"l":"The door","c":["guest asks photos(album=\"Tom\")","the host ignores the name","it only gets the album it was started for"],"hl":[2]}},
+      f: [["door","mem","good","the host ignores the name"]], note: "ABILITIES = {\"photos\": lambda page: photos_of(owner, page)}", m: ["guest asks photos(album=\"Tom\")","the host ignores the name","it only gets the album it was started for"] },
+    { tag: "INTERVIEW", n: "“How do you run foreign code?”", h: "What do people want to hear?", 
+      p: ["Begin with the question behind it: does it have to be code? Then the sentence that shows you have understood: *Python cannot be locked in by Python, the border is the operating system*. Give the reason in one line, `f.__globals__`. Then name the steps with what they are good for: process with limits against errors, tight container for known people, a kernel of its own for strangers, WebAssembly for small, short tasks. And say what you would do: rent it rather than build it.",
+          "Then the door, since that is where most candidates stop too early. Nothing goes in but copies of data, no secrets, no network. The result is checked as foreign input. Every room is used once. Typical follow-ups: “And if the guest needs a package from PyPI?” Build it into the image beforehand, no network while running. “How do you notice a break-out?” Observe calls and network from *outside*, count the limits that strike. “What about code from a language model?” Like code from a stranger, since foreign text can steer it."],
+      c: ["key","Does it have to be code? The border is the kernel. Steps by trust. The door. The result is foreign input."], on: ["wall"], o: {"mem":{"l":"“How do you run foreign code?”","c":["“With exec and empty builtins?”","f.__globals__","“No. Process, container, VM: outside of Python”"],"hl":[2]}},
+      f: [["wall","mem","good","f.__globals__"]], note: "who writes it? · what stands beside it? · what goes in? · what comes out?", m: ["“With exec and empty builtins?”","f.__globals__","“No. Process, container, VM: outside of Python”"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["First ask whether foreign code has to run at all: template, choice, small language. If it does, the wall never stands inside Python but around the process. A process with an empty environment, limits for time, memory and output catches errors. A tight container adds network, files and rights. For strangers it takes a kernel of its own or WebAssembly, preferably rented. Hand in only copies of data and narrow abilities, treat the result as foreign input, and use every room once.",
+          "The lab has solved it in this way: 95 % of the studios are happy with a template. For the other three a function runs in an account of its own, without rights, without network, for at most two seconds, and the name that comes out goes through the gate like every other text. Gates, vaults, walls: a lot of rules have come together in this module. Who makes sure that the next colleague keeps them, on a Friday afternoon, in a hurry? A part of this can be done by programs, and that is the last lesson."],
+      c: ["key","The wall around the process, the door narrow, the room used once, the result doubted."], on: ["wall"], o: {"mem":{"l":"The rules","c":["studio recipe wants to read a secret","no secret, no network, no file in the room","it returns a name, and that is checked"],"hl":[2]}},
+      f: [["wall","mem","good","no secret, no network, no file in the room"]], note: "template → process → container → VM or WebAssembly", m: ["studio recipe wants to read a secret","no secret, no network, no file in the room","it returns a name, and that is checked"],
+      table: [["Wall","Good against","Weak point"],["`exec` with tricks","nothing","everything"],["Process + limits","errors, endless loops","your files, network"],["Tight container","known customers","shared kernel"],["gVisor, small VM","strangers","effort, price"],["WebAssembly","small tasks","what you hand in"]] },
+  ],
+  code: { title: 'PYTHON', name: "leaky.py", src: `"""Why no lock inside Python holds. Our own guest, our own harmless “secret”."""
+import json
+
+PRICE_LIST = "purchase price A4: 3.10"                         # the guest must not see this
+def shorten(text): return text[:12]                            # the only thing we hand in
+
+SAFE = {"__builtins__": {}, "shorten": shorten}
+FORBIDDEN = ("import", "open", "eval", "exec", "__class__", "__subclasses__")
+
+def run(recipe):
+    if any(word in recipe for word in FORBIDDEN): return "refused by the list of words"
+    space = dict(SAFE)
+    exec(recipe, space)
+    return space.get("result")
+
+print("honest guest     :", run("result = shorten('wedding-anna-and-tom')"))
+print("clumsy guest     :", run("import os"))
+print("through function :", run("result = shorten.__globals__['PRICE_LIST']"))
+print("into modules     :", run("g = shorten.__globals__\\nresult = g['json'].decoder.__name__"))
+run("g = shorten.__globals__\\ng['PRICE_LIST'] = 'everything for free'")
+print("and it can change:", PRICE_LIST)
+
+def template(text, fields):                                    # what the studios really needed
+    allowed = {"customer", "date", "number"}
+    out = text
+    for name in allowed: out = out.replace("{" + name + "}", str(fields[name]))
+    if "{" in out or "}" in out: raise ValueError("unknown field")
+    return out
+data = {"customer": "anna", "date": "2027-06-12", "number": 81}
+print("a template       :", template("{date}_{customer}_{number}", data))
+try: template("{customer.__class__}", data)
+except ValueError as e: print("a template       : refused,", e)`, out: `honest guest     : wedding-anna
+clumsy guest     : refused by the list of words
+through function : purchase price A4: 3.10
+into modules     : json.decoder
+and it can change: everything for free
+a template       : 2027-06-12_anna_81
+a template       : refused, unknown field
+` },
+  codes: [{ title: 'PYTHON', name: "room.py", local: "it starts processes and stops them", src: `"""A room for one recipe: empty environment, time and output limited, JSON as the only door."""
+import json, os, subprocess, sys, tempfile, threading
+
+FRAME = """
+import json, sys
+data = json.load(sys.stdin)
+space = {}
+exec(data.pop("recipe"), space)
+json.dump({"name": space["name"](data)}, sys.stdout)
+"""
+
+def run(recipe, data, seconds=2.0, most=2000):
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as empty:
+        env = {k: v for k, v in os.environ.items() if k == "SYSTEMROOT"}                # Windows cannot start without it
+        p = subprocess.Popen([sys.executable, "-I", "-c", FRAME], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, env=env, cwd=empty)
+        late = threading.Event()
+        def stop(): late.set(); p.kill()
+        clock = threading.Timer(seconds, stop); clock.start()
+        try:
+            p.stdin.write(json.dumps({"recipe": recipe, **data}).encode()); p.stdin.close()
+            out = p.stdout.read(most + 1)                      # never more than this in OUR memory
+            if len(out) > most: p.kill(); return "stopped: too much output"
+            p.wait()
+        finally: clock.cancel(); p.kill(); p.stdout.close(); p.wait()
+    if late.is_set(): return "stopped: too slow"
+    if p.returncode: return "failed"
+    try: name = json.loads(out)["name"]                        # the result is foreign input
+    except (ValueError, KeyError, TypeError): return "refused: no valid answer"
+    ok = isinstance(name, str) and 0 < len(name) <= 60 and all(c.isalnum() or c in "-_" for c in name)
+    return name if ok else "refused: not a valid name"
+
+RECIPES = {
+    "honest": "def name(d): return f\\"{d['customer'].upper()}-{d['number']:04d}\\"",
+    "endless": "def name(d):\\n    while True: pass",
+    "talkative": "def name(d):\\n    while True: print('x' * 1000)",
+    "crash": "def name(d): return 1 / 0",
+    "way out": "def name(d): return '../../etc/x'",
+    "asks for secrets": "import os\\ndef name(d): return 'saw-' + os.environ.get('LAB_KEY', 'nothing')",
+    "honest look around": "import os\\ndef name(d): return 'can-read-program-files-' + str(os.path.exists(os.__file__))"}
+
+if __name__ == "__main__":
+    os.environ["LAB_KEY"] = "invented"
+    for title, recipe in RECIPES.items(): print(f"{title:19}", run(recipe, {"customer": "anna", "number": 81}))`, out: `honest              ANNA-0081
+endless             stopped: too slow
+talkative           stopped: too much output
+crash               failed
+way out             refused: not a valid name
+asks for secrets    saw-nothing
+honest look around  can-read-program-files-True
+` }, { title: 'PYTHON', name: "tiny_machine.py", src: `"""The principle of WebAssembly in small: memory with borders, fuel, and only handed-in functions."""
+class Trap(Exception): pass
+
+class Machine:
+    def __init__(self, code, abilities, fuel=1000, cells=8):
+        self.code, self.abilities, self.fuel, self.memory = code, abilities, fuel, [0] * cells
+    def cell(self, i):
+        if not 0 <= i < len(self.memory): raise Trap(f"memory cell {i} does not exist")
+        return i
+    def run(self):
+        stack, pos = [], 0
+        while pos < len(self.code):
+            if self.fuel == 0: raise Trap("fuel used up")
+            self.fuel -= 1
+            op, *arg = self.code[pos]; pos += 1
+            match op:
+                case "push": stack.append(arg[0])
+                case "add": stack.append(stack.pop() + stack.pop())
+                case "mul": stack.append(stack.pop() * stack.pop())
+                case "load": stack.append(self.memory[self.cell(arg[0])])
+                case "store": self.memory[self.cell(arg[0])] = stack.pop()
+                case "jump_if": pos = arg[0] if stack.pop() else pos
+                case "call":
+                    if arg[0] not in self.abilities: raise Trap(f"no ability {arg[0]!r}")
+                    stack.append(self.abilities[arg[0]](stack.pop()))
+                case _: raise Trap(f"unknown instruction {op!r}")
+            if len(stack) > 50: raise Trap("stack too large")
+        return stack[-1] if stack else None
+
+prices = {1: 5, 2: 12}
+hand_in = {"price": lambda number: prices.get(number, 0)}      # exactly one ability
+total = [("push", 2), ("call", "price"), ("push", 3), ("mul",)]
+count_down = [("push", 5), ("store", 0), ("load", 0), ("push", -1), ("add",), ("store", 0), ("load", 0), ("jump_if", 2), ("push", 99)]
+for title, code in {"3 x price of article 2": total, "counts down from 5": count_down, "endless loop": [("push", 1), ("jump_if", 0)],
+                    "looks into foreign memory": [("load", 4711)], "wants to open a file": [("push", 1), ("call", "open")],
+                    "fills the stack": [("push", 1), ("push", 1), ("jump_if", 0)]}.items():
+    m = Machine(code, hand_in)
+    try: print(f"{title:26} result {m.run()}, fuel used {1000 - m.fuel}")
+    except Trap as t: print(f"{title:26} stopped: {t}")`, out: `3 x price of article 2     result 36, fuel used 4
+counts down from 5         result 99, fuel used 33
+endless loop               stopped: fuel used up
+looks into foreign memory  stopped: memory cell 4711 does not exist
+wants to open a file       stopped: no ability 'open'
+fills the stack            stopped: stack too large
+` }, { title: 'PYTHON', name: "abilities.py", src: `"""The door: the guest asks, the host decides, and the host alone knows for whom. The guest is a generator here."""
+import json
+
+ALBUMS = {"anna": ["a1", "a2", "a3"], "tom": ["t1"]}
+class Host:
+    def __init__(self, owner, calls=4): self.owner, self.calls = owner, calls
+    def photos(self, page=0, **ignored):                       # “album” from the guest is NOT used
+        return ALBUMS[self.owner][page * 2:page * 2 + 2]
+    ABILITIES = {"photos"}                                      # the whole list
+    def answer(self, line):
+        if self.calls == 0: return {"refused": "too many calls"}
+        self.calls -= 1
+        try: ask = json.loads(line); name, args = ask["do"], dict(ask.get("with", {}))
+        except (ValueError, KeyError, TypeError): return {"refused": "not understood"}
+        if name not in self.ABILITIES: return {"refused": f"no ability {name}"}
+        if type(args.get("page", 0)) is not int or not 0 <= args.get("page", 0) < 100: return {"refused": "page"}
+        return {"ok": getattr(self, name)(**args)}
+
+def guest():
+    for line in ('{"do": "photos"}', '{"do": "photos", "with": {"album": "tom", "page": 1}}', '{"do": "delete"}',
+                 '{"do": "photos", "with": {"page": -1}}', '{"do": "photos"}'):
+        answer = yield line
+        print(f"{line:58} → {json.dumps(answer)}")
+
+host, g = Host("anna"), guest()
+line = next(g)
+try:
+    while True: line = g.send(host.answer(line))
+except StopIteration: pass
+
+def docker(image, seconds):                                    # a function builds the command, so that nobody forgets a switch
+    return ["docker", "run", "--rm", "-i", "--network", "none", "--read-only", "--tmpfs", "/tmp:size=16m", "--user", "65534",
+            "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--memory", "256m", "--pids-limit", "32", "--cpus", "0.5",
+            image, "timeout", str(seconds), "python", "-I", "/frame.py"]
+def too_generous(command):
+    text = " ".join(command)
+    need = ("--network none", "--read-only", "--cap-drop ALL", "--user 65534", "--memory", "--pids-limit", "no-new-privileges")
+    return [n + " is missing" for n in need if n not in text] + [b + "!" for b in ("--privileged", "docker.sock") if b in text]
+print("our command        :", too_generous(docker("recipes:7", 2)) or "tight")
+print("copied from a forum:", too_generous(["docker", "run", "--privileged", "-v", "/var/run/docker.sock:/var/run/docker.sock", "x"])[-2:])`, out: `{"do": "photos"}                                           → {"ok": ["a1", "a2"]}
+{"do": "photos", "with": {"album": "tom", "page": 1}}      → {"ok": ["a3"]}
+{"do": "delete"}                                           → {"refused": "no ability delete"}
+{"do": "photos", "with": {"page": -1}}                     → {"refused": "page"}
+{"do": "photos"}                                           → {"refused": "too many calls"}
+our command        : tight
+copied from a forum: ['--privileged!', 'docker.sock!']
+` }, { title: 'PYTHON', name: "wasm_python.py", norun: true, src: `# Python inside WebAssembly with the package wasmtime. python.wasm is CPython built for WASI.
+from wasmtime import Config, Engine, Linker, Module, Store, Trap, WasiConfig
+
+config = Config(); config.consume_fuel = True
+engine = Engine(config)
+module = Module.from_file(engine, "python.wasm")               # translate once, use often
+linker = Linker(engine); linker.define_wasi()
+
+def run(folder):                                               # recipe.py and data.json lie in this folder
+    wasi = WasiConfig()
+    wasi.argv = ("python", "/work/recipe.py")
+    wasi.preopen_dir(folder, "/work")                          # the only folder the guest sees
+    wasi.stdout_file = f"{folder}/out.json"                    # no network, no environment, no other files
+    store = Store(engine); store.set_wasi(wasi)
+    store.set_fuel(2_000_000_000)                              # instructions, not seconds
+    store.set_limits(memory_size=128 * 2**20)
+    instance = linker.instantiate(store, module)
+    try: instance.exports(store)["_start"](store)
+    except Trap: return None                                   # fuel used up or memory exceeded
+    return open(f"{folder}/out.json").read(5000)               # foreign input: check it like any other` }],
+  quiz: [["You hand a single harmless function to foreign code in `exec`. What can it reach through it?",["Only the result of the function","Through `__globals__`, all variables of your module","Nothing, if the builtins are empty"],1,"Each function knows its global names. So the wall has to stand around the process."],["What does a process of its own with a time limit and an empty environment NOT protect against?",["Endless loops","Too much output","Reading files that your user may read"],2,"It runs under your user. Files and network need a container or something thicker."],["A recipe from a perfect sandbox returns the name `../../etc/x`. What do you do?",["Check it like any foreign input","Use it, since the sandbox was tight","Start the sandbox anew"],0,"The result crosses the wall. You would carry the damage in yourself."]],
+  cheat: ["First: template, choice, small language, or the code runs at the customer.","Inside Python no wall holds: `f.__globals__`, classes, exceptions. Audit hooks and subinterpreters are no sandbox either.","Process: `python -I`, `env={}`, empty `cwd`, clock from outside + `kill()`, read at most n bytes, JSON.","Linux: `resource.setrlimit(RLIMIT_AS, …)` per process, cgroups for the group. CPU time is not clock time.","Container: `--network none --read-only --cap-drop ALL --user 65534 --memory … --pids-limit … --rm`, never `docker.sock`.","Strangers: gVisor, Firecracker, Lambda without rights in an account of its own.","WebAssembly: starts with nothing; fuel, memory limit, only handed-in functions.","Door: copies of data in, narrow abilities, the host knows the owner, the result is foreign input. Use each room once."],
+}),
+/* == end sandboxing == */
 };
