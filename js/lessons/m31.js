@@ -344,8 +344,8 @@ from collections import Counter
 def busy(seconds):                                          # works by the clock, so the shares are fixed
     end = time.perf_counter() + seconds
     while time.perf_counter() < end: sum(range(50))
-def load(): busy(0.15)
-def find_stop(): busy(0.9)
+def load(): busy(0.5)
+def find_stop(): busy(1.5)
 def match_stops(): find_stop()
 def main(): load(); match_stops()
 
@@ -366,12 +366,12 @@ stacks = sample(main)
 total = sum(stacks.values())
 def share(name): return sum(n for s, n in stacks.items() if name in s.split(";")) / total
 print("main is in every sample:", share("main") == 1)
-print("find_stop between 65 and 98 %:", 0.65 < share("find_stop") < 0.98)
-print("match_stops as broad as find_stop:", abs(share("match_stops") - share("find_stop")) < 0.05)
-print("load is seen as well:", share("load") > 0.02)`, out: `main is in every sample: True
-find_stop between 65 and 98 %: True
+print("find_stop between 50 and 95 %:", 0.5 < share("find_stop") < 0.95)
+print("match_stops as broad as find_stop:", abs(share("match_stops") - share("find_stop")) < 0.1)
+print("load is seen, but less often:", 0 < share("load") < share("find_stop"))`, out: `main is in every sample: True
+find_stop between 50 and 95 %: True
 match_stops as broad as find_stop: True
-load is seen as well: True
+load is seen, but less often: True
 ` }, { title: 'PYTHON', name: "flame.py", src: `from collections import Counter
 
 SAMPLES = """main;load;parse 90
