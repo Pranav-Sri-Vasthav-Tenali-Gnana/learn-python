@@ -233,220 +233,6 @@ async def start_page(districts):
   cheat: ["One thread: each command is atomic, a slow one blocks all. `scan_iter` instead of `KEYS *`, `UNLINK` instead of `DEL` for huge keys.","Types: string/INCR · hash (fields) · list (queue) · set (in it?) · sorted set (ranking, time) · stream (log).","`decode_responses=True` for text. No None, bool, dict. Numbers come back as text.","Trips: `mget`, `pipeline(transaction=False)`, portions of 500–1,000.","`pipeline()` = MULTI/EXEC: nobody in between, no rollback. Decisions: `WATCH` or Lua (`register_script`).","`set(k, v, ex=60)`; SET without `ex` deletes the expiry. `ttl`: -1 for ever, -2 not there.","Cache: `allkeys-lru`. Queues, locks, sessions: `noeviction`, so a second instance. AOF: at most about 1 s lost.","One client per process, `socket_timeout=1`, `redis.asyncio` for async. In a cluster `{tool:7}:free`."],
 }),
 /* == end redis-python == */
-/* == caching-patterns-python == */
-'caching-patterns-python': lesson({
-  min: 32,
-  learn: ["Decide what may be cached, and for how long it may be old","Write cache-aside correctly, including “not found”","Delete or renew copies after a change, in the right order","Prevent a stampede with jitter, a lock, and early renewal","Build keys that never show one visitor the data of another","Combine layers: process, Redis, HTTP, and measure the hit rate"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["app","The app","code","asks often"],["cac","The cache","layers","quick, and sometimes old"],["db","The database","db","slow, and right"],["key","The key","tag","whose copy is it?"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "The ladder", h: "Why does the page still say “0 ladders free”?", 
-      p: ["Mia has returned the ladder. In the database it is free, but the start page still says 0, for up to a minute. Zoe looks at the page, sees no ladder, and buys one. A cache is a **copy**, and a copy can be old. That is not a mistake in the code, it is the price for the speed. The question is only whether somebody has thought about it beforehand, and whether a minute is right here.",
-          "Before every cache stand three questions. **How often** is it read for each change? With a hundred reads per change it pays off, with one read it does not. **How old** may it be: a second, an hour, a day? The number of tools in a district may be a minute old, the question “is this ladder free?” at the moment of lending must not be old at all. And **what happens without it**? If the database cannot carry the load even for a minute, the cache is no longer an extra, but a part that must not fail."],
-      c: ["key","A cache is a copy that may be old. How often is it read, how old may it be, what happens without it?"], on: ["cac"], o: {"mem":{"l":"The ladder","c":["ladder returned at 10:00:05","copy from 10:00:00, valid for 60 s","wrong until 10:01:00"],"hl":[2]}},
-      f: [["cac","mem","good","copy from 10:00:00, valid for 60 s"]], note: "r.set(\"free:north\", 412, ex=60)", m: ["ladder returned at 10:00:05","copy from 10:00:00, valid for 60 s","wrong until 10:01:00"] },
-    { tag: "CONCEPT", n: "Cache-aside", h: "What is the usual pattern?", 
-      p: ["**Cache-aside** means: the app asks the cache first. If the value is there (*hit*), it takes it. If not (*miss*), it asks the database, puts the answer into the cache with an expiry, and returns it. The cache knows nothing of the database, and only what somebody really asks for gets into it. Four lines, written once as a function or decorator, and not in thirty places: `get`, `if None: load`, `set(…, ex=…)`, `return`.",
-          "Two details are often forgotten. **“Not found” is an answer as well**: if somebody asks for tool 99999 again and again, each request goes to the database. So store a mark for it, with a short expiry. And distinguish “nothing in the cache” from “the value is None”; `if value:` also treats `0` and an empty list as missing, so the emptiest districts would cost the most. If the cache itself fails, catch the error and ask the database; a cache must not bring down the page."],
-      c: ["key","Ask the cache, otherwise load, store with an expiry, return. “Not found” is stored too, but briefly."], on: ["app"], o: {"mem":{"l":"Cache-aside","c":["free:south = 0","if value: … treats 0 as missing","each request goes to the database"],"hl":[2]}},
-      f: [["app","mem","good","if value: … treats 0 as missing"]], note: "if (raw := r.get(key)) is not None: return json.loads(raw)", m: ["free:south = 0","if value: … treats 0 as missing","each request goes to the database"] },
-    { tag: "PROBLEM", n: "After a change", h: "Why delete the copy instead of overwriting it?", 
-      p: ["Mia returns the ladder: write to the database, **commit**, then delete the key. The next reader loads the new value. Why not write the new value into the cache? Because two changes at the same time can overtake each other: the database ends with 5, the cache with 4, and it stays wrong until it expires. And you would calculate values that perhaps nobody reads. Deleting is simple and can be repeated without harm.",
-          "The order matters. If you delete **before** the commit, a reader may fetch the old value from the database in the gap and store it again. A small gap remains even in the right order: a slow reader read the old value before the commit and stores it after the deletion. That is rare, and this is why every copy needs an **expiry** as well, even if you delete carefully. The expiry is the net under the rope. If the process dies between commit and deletion, it is also the only help."],
-      c: ["warn","First commit, then delete. And always an expiry too, for the rare cases in which the deletion is missed."], bad: ["db"], o: {"mem":{"l":"After a change","c":["delete, then commit","a reader stores the old value in the gap","wrong until the expiry"],"hl":[2]}},
-      f: [["db","mem","bad","a reader stores the old value in the gap"]], note: "db.commit(); r.delete(free_key(district))", m: ["delete, then commit","a reader stores the old value in the gap","wrong until the expiry"] },
-    { tag: "CONCEPT", n: "Other patterns", h: "Who writes when?", 
-      p: ["**Write-through**: each change goes to the database and right away into the cache. Good if everything is read soon after writing, and you accept the danger of overtaking or prevent it with a version number. **Write-behind**: at first only to the cache, and a process writes collected changes to the database later. Very quick for counters, for example 5,000 views a minute become one UPDATE, but what is still in the cache is lost in a crash. Never for loans or money.",
-          "**Refresh-ahead**: a job calculates the value every minute, and the readers never wait and never load anything. That is ideal for a few expensive values that everybody needs, such as the numbers on the start page. And **read-through** is cache-aside with the loading hidden in the cache library. Start with cache-aside, take a job for the five most expensive values, and the other patterns only when you can name the reason."],
-      c: ["key","Cache-aside as a rule, a job for a few expensive values, write-behind only for what may be lost."], on: ["cac"], o: {"mem":{"l":"Other patterns","c":["5,000 views per minute","INCR in Redis, once a minute one UPDATE","crash: a minute of views is missing"],"hl":[2]}},
-      f: [["cac","mem","good","INCR in Redis, once a minute one UPDATE"]], note: "# job, every 60 s: r.set(\"start\", json.dumps(calculate()), ex=300)", m: ["5,000 views per minute","INCR in Redis, once a minute one UPDATE","crash: a minute of views is missing"] },
-    { tag: "PROBLEM", n: "Stampede", h: "What happens when a popular copy expires?", 
-      p: ["200 visitors per second want the start page. At 10:01:00 the copy expires. Calculating takes two seconds, and in these two seconds 400 visitors find nothing, and **all of them** ask the database. It becomes slower, the calculation takes six seconds instead of two, 1,200 are waiting, and the site stands still. This is a **stampede**, also called *thundering herd*. The worst case is a cache that is suddenly empty as a whole, after a restart or `FLUSHALL`.",
-          "A small version happens when many keys were written at the same moment, say after a release: they all expire in the same second. The remedy costs nothing: **jitter**, an expiry of 60 seconds plus or minus some at random. `ex=random.randint(54, 66)`. It spreads the load, but does not help with a single key that everybody wants. For that you need one of the two ways in the next step, or the job from the previous one, for which nothing ever expires."],
-      c: ["warn","One popular key expires, and everybody calculates the same thing. Scatter expiry times, and let only one calculate."], bad: ["db"], o: {"mem":{"l":"Stampede","c":["200 visitors/s · 2 s of calculation","400 times the same query","the database becomes slower, even more wait"],"hl":[2]}},
-      f: [["db","mem","bad","400 times the same query"]], note: "r.set(key, value, ex=random.randint(54, 66))", m: ["200 visitors/s · 2 s of calculation","400 times the same query","the database becomes slower, even more wait"] },
-    { tag: "SOLUTION", n: "Only one", h: "How do you let just one visitor calculate?", 
-      p: ["**Lock**: whoever finds nothing tries `r.set(key + \":lock\", me, nx=True, ex=10)`. Only one succeeds, calculates and stores; the others wait for a moment and look again, or they get an old value. Within one process the same works without Redis: a dict of running calculations, all others wait for the same `Future`. It is called *single flight*, and with 32 workers it reduces 400 queries to 32 at most.",
-          "**Old but at once** (*stale-while-revalidate*): store with the value the time from which it counts as old, and let Redis keep it for much longer. Whoever finds an old value takes it immediately, and one of them, chosen by the lock, renews it in the background. Nobody ever waits, and if the database fails, the page lives on with old numbers. A third way is **renewing early at random**: the nearer the end, the more likely a reader renews ahead of time. It needs no lock and works surprisingly well."],
-      c: ["key","A lock lets one calculate. Even better: hand out the old value at once and renew it in the background."], on: ["cac"], o: {"mem":{"l":"Only one","c":["old since 1 s, Redis keeps it for 1 hour","199 get the old value","1 renews"],"hl":[2]}},
-      f: [["cac","mem","good","199 get the old value"]], note: "{\"value\": 412, \"fresh_until\": 1798279260}   # ex=3600", m: ["old since 1 s, Redis keeps it for 1 hour","199 get the old value","1 renews"] },
-    { tag: "CONCEPT", n: "Keys", h: "What belongs in the key?", 
-      p: ["**Everything** that influences the answer: the district, the page, the language, the sort order, and above all **who is asking**, if the answer depends on it. If the member is missing in the key of “my loans”, Ben sees Mia’s loans. That is the worst mistake with caches, it has happened to large companies, and it appears only under load. So: first ask whether the answer is the same for everybody, and if not, put the id of the member into the key, or do not cache it.",
-          "Then a **version** of the format: `v3:free:north`. If a release changes the form of the JSON, the old and the new program use different keys and do not read each other’s things. Sort parameters before you build a key from them, or `a=1&b=2` and `b=2&a=1` become two copies. Long keys you shorten with a hash, `sha256`, and not with `hash()`, which is different in every process. And limit what strangers can choose, for otherwise somebody fills your memory with `?x=1`, `?x=2`, and so on."],
-      c: ["warn","If the answer depends on the member, the member belongs in the key. Otherwise Ben sees Mia’s loans."], on: ["key"], o: {"mem":{"l":"Keys","c":["key “loans:page1”","Mia fills it, Ben reads it","Ben sees Mia’s loans"],"hl":[2]}},
-      f: [["key","mem","good","Mia fills it, Ben reads it"]], note: "key = f\"v3:loans:{member.id}:{page}\"", m: ["key “loans:page1”","Mia fills it, Ben reads it","Ben sees Mia’s loans"] },
-    { tag: "CONCEPT", n: "Deleting groups", h: "How do you delete everything that belongs to one tool?", 
-      p: ["Tool 7 appears in its own page, in the list of the district, in the search, and in the statistics. After a change, all these copies are old. You could note for each tool which keys contain it (a set `tags:tool:7`), and delete them together. It works, but the sets have to be cared for. Simpler is a **version number in the key**: `gen:north` is a counter, the keys are called `north:g41:page1`, and after a change you only do `INCR gen:north`.",
-          "At once nobody finds the old copies any more, thousands of them, with a single command. They are not deleted, but expire on their own or are pushed out. The price is one more trip to read the number, which you can put into the same pipeline. And do not exaggerate: for lists, 60 seconds of age are often fine, and then you need no deletion at all. Phil Karlton’s remark that naming and invalidating caches are the hard things is most easily answered by caching less."],
-      c: ["key","A counter in the key: `INCR gen:north`, and all the old copies of this group are out of reach."], on: ["key"], o: {"mem":{"l":"Deleting groups","c":["north:g41:page1 … page80","INCR gen:north → 42","all 80 pages are loaded anew"],"hl":[2]}},
-      f: [["key","mem","good","INCR gen:north → 42"]], note: "gen = r.get(\"gen:north\") or 0; key = f\"north:g{gen}:{page}\"", m: ["north:g41:page1 … page80","INCR gen:north → 42","all 80 pages are loaded anew"] },
-    { tag: "CONCEPT", n: "In the process", h: "What does `lru_cache` offer, and what not?", 
-      p: ["The quickest cache is a dict in the process itself: no network, 0.1 microseconds. `functools.lru_cache` and `cache` are ready for it, but they know **no expiry**, and every worker has its own. After a change, worker 1 shows the new value and worker 2 the old one, depending on who answers. The library `cachetools` has `TTLCache(maxsize=1000, ttl=5)`; with threads give `@cached` a lock. Five seconds there and a minute in Redis: these are **two layers**, and Redis is asked only rarely.",
-          "Three traps. `lru_cache` hands out **the same object** to everybody: whoever changes the list changes it for all. On methods it holds on to `self`, and the object is never freed. And on an `async def` it stores the coroutine, which can be awaited only once. Good for the process are things that change with a release only, such as settings, compiled templates, or exchange rates for five seconds. With `lru_cache(maxsize=None)` on user input the memory grows until the process dies."],
-      c: ["warn","Each worker has its own copy, and everybody gets the same object. No expiry in `lru_cache`."], on: ["app"], o: {"mem":{"l":"In the process","c":["member changes the name","worker 1: new, worker 2: old","with each reload another name"],"hl":[2]}},
-      f: [["app","mem","good","worker 1: new, worker 2: old"]], note: "@cached(TTLCache(maxsize=1000, ttl=5), lock=threading.Lock())", m: ["member changes the name","worker 1: new, worker 2: old","with each reload another name"] },
-    { tag: "CONCEPT", n: "HTTP", h: "How do you save the request itself?", 
-      p: ["The best request is the one that never arrives. `Cache-Control: public, max-age=60` allows the browser and a CDN to keep the answer for a minute. For things that depend on the member take `private` or `no-store`, or else a CDN gives Mia’s page to Ben. `no-cache` does **not** mean “do not store”, but “ask before each use”. Files with a hash in their name, `app.3f9c.js`, get `max-age=31536000, immutable`, since their content never changes.",
-          "**ETag**: the server sends a fingerprint along, the browser comes back with `If-None-Match`, and if nothing has changed, there is a `304` without content. That saves the transfer, though not always the calculation; if the fingerprint comes from a version number, both. `stale-while-revalidate=30` is known to HTTP as well. In Flask there is `response.add_etag()` and `make_conditional(request)`. Remember: you cannot call back a copy in the browser. So long times only for addresses that change with their content."],
-      c: ["key","`public, max-age` for all, `private` or `no-store` for one member, long times only with a hash in the name."], on: ["app"], o: {"mem":{"l":"HTTP","c":["Cache-Control: public for “my loans”","the CDN stores Mia’s page","and gives it to Ben"],"hl":[2]}},
-      f: [["app","mem","good","the CDN stores Mia’s page"]], note: "Cache-Control: public, max-age=60, stale-while-revalidate=30", m: ["Cache-Control: public for “my loans”","the CDN stores Mia’s page","and gives it to Ben"] },
-    { tag: "CASE", n: "The restart", h: "Why did the site stand still after Redis was updated?", 
-      p: ["On Sunday evening Redis is updated, which takes ten seconds. Afterwards it is empty. All the visitors go to the database, which has only carried a twentieth of the load for a year. It needs 20 seconds per query, the requests run into their time limits **before** they can store anything, and so the cache remains empty. After an hour Ben switches the site off, fills the most important keys with a script, and lets the visitors in again slowly.",
-          "What helped afterwards: single flight, so that there is one query per key. Old values that Redis keeps for much longer than they are fresh. A **limit** on simultaneous calculations towards the database; whoever is over it gets a simplified page. A script that warms up the ten most important keys. And a test once per quarter: switch off the cache in the test environment and look at what the database does. Whoever does not know the answer has no cache but a second database without a backup."],
-      c: ["warn","An empty cache is the hardest hour for the database. Try it out before it happens."], bad: ["db"], o: {"mem":{"l":"The restart","c":["hit rate 95 % → 0 %","twenty times as many queries","time limits, nothing gets stored, it stays empty"],"hl":[2]}},
-      f: [["db","mem","bad","twenty times as many queries"]], note: "python -m tools.warm --top 10   # before the visitors come back", m: ["hit rate 95 % → 0 %","twenty times as many queries","time limits, nothing gets stored, it stays empty"] },
-    { tag: "INTERVIEW", n: "Three questions", h: "What will you be asked about caching?", 
-      p: ["“How do you keep cache and database the same?” Honestly: you do not, you only limit the difference. Write, commit, delete, plus an expiry; and where nothing old is allowed, you read from the database. “What is a good hit rate?” It depends on the price of a miss. The step from 90 to 95 percent halves the load on the database, which sounds like little and is a lot. Measure it per kind of key, together with the times, because one hopeless kind hides behind a good average.",
-          "“When do you not cache?” If the value is read as rarely as it is changed; if it must be right, such as the balance at the moment of paying; if a missing index is the real reason; and if nobody can say how old it may be. A good candidate asks about the slow query first. A cache on a query of three seconds hides it from most, but every sixtieth visitor still waits for three seconds, and after a restart all of them do."],
-      c: ["key","Limit the difference instead of promising there is none. First the index, then the cache."], on: ["cac"], o: {"mem":{"l":"Three questions","c":["hit rate 90 % → 95 %","misses 10 % → 5 %","half the queries on the database"],"hl":[2]}},
-      f: [["cac","mem","good","misses 10 % → 5 %"]], note: "hits / (hits + misses)   # per kind of key, not in total", m: ["hit rate 90 % → 95 %","misses 10 % → 5 %","half the queries on the database"] },
-    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
-      p: ["A cache is a copy with a permitted age. Cache-aside is the usual pattern, “not found” is stored briefly, and an error of the cache leads to the database. After a change: commit, delete, and an expiry in any case. Popular keys need single flight or old values that are renewed in the background, and all of them jitter. In the key stands everything that influences the answer, above all the member, and a version. Layers from the process to the browser, and a measured hit rate.",
-          "The number of ladders is now deleted with each return, so Mia sees her ladder at once. The list may be a minute old, and at the moment of lending the database decides. While writing the lock for “only one calculates”, Ben used `SET … NX EX` and felt clever. Then he asked himself: what if my process pauses for eleven seconds, and the lock lasts ten? Who owns it then? That question fills the next lesson: locks, limits, and streams."],
-      c: ["key","Permitted age, commit before delete, only one calculates, the member in the key, and measure."], on: ["cac"], o: {"mem":{"l":"The rules","c":["lending: ask the database","list: up to 60 s old","start page: a job, never empty"],"hl":[2]}},
-      f: [["cac","mem","good","list: up to 60 s old"]], note: "hit → value · miss → load, store, return · change → commit, delete", m: ["lending: ask the database","list: up to 60 s old","start page: a job, never empty"] },
-  ],
-  code: { title: 'PYTHON', name: "cache_aside.py", src: `import json, random, threading, time
-from concurrent.futures import Future, ThreadPoolExecutor
-
-class Store:                                                  # stands for Redis
-    def __init__(self): self.d, self.broken = {}, False
-    def get(self, k):
-        if self.broken: raise ConnectionError("cache is gone")
-        v, end = self.d.get(k, (None, 0)); return v if time.monotonic() < end else None
-    def set(self, k, v, ex):
-        if self.broken: raise ConnectionError("cache is gone")
-        self.d[k] = (v, time.monotonic() + ex)
-    def delete(self, k): self.d.pop(k, None)
-
-class Cache:
-    def __init__(self, store): self.store, self.running, self.lock, self.stats = store, {}, threading.Lock(), dict(hit=0, miss=0, error=0)
-    def get(self, key, load, ttl=60, ttl_missing=5):
-        try: raw = self.store.get(key)
-        except ConnectionError: self.stats["error"] += 1; raw = None
-        if raw is not None: self.stats["hit"] += 1; return json.loads(raw)      # 0, [] and null are answers too
-        self.stats["miss"] += 1
-        with self.lock:                                       # single flight: one calculates, the others wait for it
-            future, mine = self.running.get(key), False
-            if future is None: future = self.running[key] = Future(); mine = True
-        if not mine: return future.result()
-        try:
-            value = load()
-            try: self.store.set(key, json.dumps(value), (ttl if value is not None else ttl_missing) * random.uniform(.9, 1.1))
-            except ConnectionError: self.stats["error"] += 1
-            future.set_result(value); return value
-        except Exception as e: future.set_exception(e); raise
-        finally:
-            with self.lock: del self.running[key]
-
-queries = []
-def database(name, value, seconds=0.0):
-    def load(): queries.append(name); time.sleep(seconds); return value
-    return load
-
-store = Store(); cache = Cache(store)
-print("free ladders:", [cache.get("v1:free:south", database("south", 0)) for _ in range(3)], "queries:", len(queries))
-print("tool 99999:  ", [cache.get("v1:tool:99999", database("tool", None)) for _ in range(3)], "queries:", len(queries))
-
-queries.clear()
-with ThreadPoolExecutor(50) as pool: answers = list(pool.map(lambda _: cache.get("v1:start", database("start", 412, .1)), range(50)))
-print("50 visitors at once:", set(answers), "queries:", len(queries))
-
-store.delete("v1:start")                                      # after the commit
-print("after the change:", cache.get("v1:start", database("start", 413)))
-store.broken = True
-print("cache is gone:", cache.get("v1:start", database("start", 413)), "| errors:", cache.stats["error"])`, out: `free ladders: [0, 0, 0] queries: 1
-tool 99999:   [None, None, None] queries: 2
-50 visitors at once: {412} queries: 1
-after the change: 413
-cache is gone: 413 | errors: 2
-` },
-  codes: [{ title: 'PYTHON', name: "races_and_keys.py", src: `import hashlib, json
-from functools import lru_cache
-
-# 1. why commit first and then delete: one bad and one good order
-def run(order):
-    db, committed, cache = {"n": 0}, {"n": 0}, {"n": 0}
-    steps = {"write": lambda: db.update(n=1), "commit": lambda: committed.update(db), "delete": lambda: cache.pop("n", None),
-             "reader": lambda: cache.setdefault("n", committed["n"])}
-    for s in order: steps[s]()
-    steps["reader"](); return f"cache {cache['n']}, database {committed['n']}"
-print("delete, reader, commit:", run(["write", "delete", "reader", "commit"]))
-print("commit, delete, reader:", run(["write", "commit", "delete", "reader"]))
-
-# 2. old, but at once: the reader never waits
-class Stale:
-    def __init__(self, clock, later): self.clock, self.later, self.d, self.busy = clock, later, {}, set()
-    def get(self, key, load, fresh=60):
-        def renew(): self.d[key] = (load(), self.clock() + fresh); self.busy.discard(key)
-        if key not in self.d: renew()
-        elif self.clock() >= self.d[key][1] and key not in self.busy: self.busy.add(key); self.later.append(renew)
-        return self.d[key][0]
-now, jobs, number = [0], [], [410]
-s = Stale(lambda: now[0], jobs)
-def load(): number[0] += 1; return number[0]
-out = [s.get("start", load)]; now[0] = 61
-out += [s.get("start", load) for _ in range(3)]; print("old, at once:", out, "| jobs waiting:", len(jobs))
-jobs.pop()(); print("renewed in the background:", s.get("start", load))
-
-# 3. keys: everything that matters, in a fixed order
-def key(kind, member=None, **params):
-    text = json.dumps(params, sort_keys=True, separators=(",", ":"))
-    return f"v3:{kind}:{'all' if member is None else f'm{member}'}:{hashlib.sha256(text.encode()).hexdigest()[:10]}"
-print(key("list", page=1, sort="name") == key("list", sort="name", page=1), key("loans", 5, page=1) != key("loans", 6, page=1), key("loans", 5, page=1))
-
-# 4. a generation: one INCR makes a whole group unreachable
-gen, cached = {"north": 41}, {f"north:g41:{p}": "old" for p in range(80)}
-gen["north"] += 1; print("reachable after INCR:", sum(k.startswith(f"north:g{gen['north']}:") for k in cached), "of", len(cached))
-
-# 5. the trap of lru_cache: everybody holds the same list
-@lru_cache
-def districts(): return ["north", "south"]
-districts().append("Ben was here"); print(districts())`, out: `delete, reader, commit: cache 0, database 1
-commit, delete, reader: cache 1, database 1
-old, at once: [411, 411, 411, 411] | jobs waiting: 1
-renewed in the background: 412
-True True v3:loans:m5:70fb018558
-reachable after INCR: 0 of 80
-['north', 'south', 'Ben was here']
-` }, { title: 'PYTHON', name: "with_redis.py", norun: true, src: `# redis-py 8, cachetools 6, Flask (not run here)
-import json, random, threading, uuid
-from cachetools import TTLCache, cached
-import redis
-
-r = redis.Redis.from_url(url, decode_responses=True, socket_timeout=0.2)
-
-@cached(TTLCache(maxsize=1000, ttl=5), lock=threading.Lock())     # layer 1: 5 seconds in the process
-def free_tools(district):
-    key = f"v3:free:{district}"
-    try: raw = r.get(key)                                          # layer 2: Redis
-    except redis.RedisError: return count_free(district)          # the page lives on without a cache
-    if raw is not None:
-        entry = json.loads(raw)
-        if entry["fresh_until"] > time.time() or not r.set(key + ":lock", uuid.uuid4().hex, nx=True, ex=10):
-            return entry["value"]                                  # fresh, or somebody else is renewing it
-    value = count_free(district)                                   # layer 3: the database
-    r.set(key, json.dumps({"value": value, "fresh_until": time.time() + 60}), ex=random.randint(3300, 3900))
-    return value
-
-def give_back(loan):
-    loan.returned_at = now(); db.session.commit()                 # first commit
-    r.delete(f"v3:free:{loan.tool.district}")                      # then delete
-
-@bp.get("/tools")                                                  # layer 0: browser and CDN
-def list_tools():
-    response = jsonify(service.tools())
-    response.headers["Cache-Control"] = "public, max-age=60, stale-while-revalidate=30"
-    response.add_etag(); return response.make_conditional(request)
-
-@bp.get("/my/loans")
-def mine():
-    response = jsonify(service.loans_of(g.user)); response.headers["Cache-Control"] = "private, no-store"; return response` }],
-  quiz: [["In which order after a change?",["Delete the key, then commit","Commit, then delete the key","Only wait for the expiry"],1,"Otherwise a reader stores the old value in the gap."],["A popular key expires, and 400 visitors calculate the same thing. What helps?",["A longer key","Single flight or old values renewed in the background","More threads"],1,"Only one should calculate."],["Ben sees Mia’s loans. What was wrong with the cache?",["The expiry was too short","The member was missing in the key","Redis was full"],1,"Everything that influences the answer belongs in the key."]],
-  cheat: ["Before: how often read per change, how old may it be, what happens without it? First the index, then the cache.","Cache-aside: get → hit? → otherwise load → `set(ex=…)`. `is not None`, store “not found” briefly, catch errors.","Change: commit → delete the key. And always an expiry as well.","Stampede: jitter, lock (`SET NX EX`), single flight, hand out old values and renew in the background.","Key: kind, version, **member**, sorted parameters. Never `hash()`. Groups: a counter in the key, `INCR gen:north`.","`lru_cache`: per worker, no expiry, the same object for all. `cachetools.TTLCache` with a lock.","HTTP: `public, max-age` · `private`/`no-store` for one member · `no-cache` = ask each time · ETag → 304.","Measure the hit rate per kind of key. 90 → 95 % halves the queries. Test with an empty cache."],
-}),
-/* == end caching-patterns-python == */
 /* == redis-locks-limits == */
 'redis-locks-limits': lesson({
   min: 33,
@@ -1133,4 +919,218 @@ es.indices.update_aliases(actions=[{"remove": {"index": "tools_v1", "alias": "to
   cheat: ["Inverted index: term → documents. Visible after the refresh (about 1 s); tests: `refresh=\"wait_for\"`.","Nothing found? `es.indices.analyze` for text and question, compare the terms.","`text` + `match` for searching, `keyword` + `term` for filters, sorting, counting. Mapping yourself, `dynamic: strict`.","`bool`: must (points), should (extra), filter (yes/no, no points), must_not. `name^3`, `fuzziness: AUTO`.","BM25: rare words, repetition less and less, short texts. Measure with real questions, `explain=True`.","`helpers.bulk` with your own `_id`; look at the errors. Client and server in the same main version.","In step: outbox + worker + nightly comparison, `version_type=\"external\"`. New mapping: new index + alias.","Hybrid: words + vectors with RRF. First try PostgreSQL: `tsvector`, `pg_trgm`."],
 }),
 /* == end elasticsearch-python == */
+/* == caching-patterns-python == */
+'caching-patterns-python': lesson({
+  min: 32,
+  learn: ["Decide what may be cached, and for how long it may be old","Write cache-aside correctly, including “not found”","Delete or renew copies after a change, in the right order","Prevent a stampede with jitter, a lock, and early renewal","Build keys that never show one visitor the data of another","Combine layers: process, Redis, HTTP, and measure the hit rate"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["app","The app","code","asks often"],["cac","The cache","layers","quick, and sometimes old"],["db","The database","db","slow, and right"],["key","The key","tag","whose copy is it?"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The ladder", h: "Why does the page still say “0 ladders free”?", 
+      p: ["Mia has returned the ladder. In the database it is free, but the start page still says 0, for up to a minute. Zoe looks at the page, sees no ladder, and buys one. A cache is a **copy**, and a copy can be old. That is not a mistake in the code, it is the price for the speed. The question is only whether somebody has thought about it beforehand, and whether a minute is right here.",
+          "Before every cache stand three questions. **How often** is it read for each change? With a hundred reads per change it pays off, with one read it does not. **How old** may it be: a second, an hour, a day? The number of tools in a district may be a minute old, the question “is this ladder free?” at the moment of lending must not be old at all. And **what happens without it**? If the database cannot carry the load even for a minute, the cache is no longer an extra, but a part that must not fail."],
+      c: ["key","A cache is a copy that may be old. How often is it read, how old may it be, what happens without it?"], on: ["cac"], o: {"mem":{"l":"The ladder","c":["ladder returned at 10:00:05","copy from 10:00:00, valid for 60 s","wrong until 10:01:00"],"hl":[2]}},
+      f: [["cac","mem","good","copy from 10:00:00, valid for 60 s"]], note: "r.set(\"free:north\", 412, ex=60)", m: ["ladder returned at 10:00:05","copy from 10:00:00, valid for 60 s","wrong until 10:01:00"] },
+    { tag: "CONCEPT", n: "Cache-aside", h: "What is the usual pattern?", 
+      p: ["**Cache-aside** means: the app asks the cache first. If the value is there (*hit*), it takes it. If not (*miss*), it asks the database, puts the answer into the cache with an expiry, and returns it. The cache knows nothing of the database, and only what somebody really asks for gets into it. Four lines, written once as a function or decorator, and not in thirty places: `get`, `if None: load`, `set(…, ex=…)`, `return`.",
+          "Two details are often forgotten. **“Not found” is an answer as well**: if somebody asks for tool 99999 again and again, each request goes to the database. So store a mark for it, with a short expiry. And distinguish “nothing in the cache” from “the value is None”; `if value:` also treats `0` and an empty list as missing, so the emptiest districts would cost the most. If the cache itself fails, catch the error and ask the database; a cache must not bring down the page."],
+      c: ["key","Ask the cache, otherwise load, store with an expiry, return. “Not found” is stored too, but briefly."], on: ["app"], o: {"mem":{"l":"Cache-aside","c":["free:south = 0","if value: … treats 0 as missing","each request goes to the database"],"hl":[2]}},
+      f: [["app","mem","good","if value: … treats 0 as missing"]], note: "if (raw := r.get(key)) is not None: return json.loads(raw)", m: ["free:south = 0","if value: … treats 0 as missing","each request goes to the database"] },
+    { tag: "PROBLEM", n: "After a change", h: "Why delete the copy instead of overwriting it?", 
+      p: ["Mia returns the ladder: write to the database, **commit**, then delete the key. The next reader loads the new value. Why not write the new value into the cache? Because two changes at the same time can overtake each other: the database ends with 5, the cache with 4, and it stays wrong until it expires. And you would calculate values that perhaps nobody reads. Deleting is simple and can be repeated without harm.",
+          "The order matters. If you delete **before** the commit, a reader may fetch the old value from the database in the gap and store it again. A small gap remains even in the right order: a slow reader read the old value before the commit and stores it after the deletion. That is rare, and this is why every copy needs an **expiry** as well, even if you delete carefully. The expiry is the net under the rope. If the process dies between commit and deletion, it is also the only help."],
+      c: ["warn","First commit, then delete. And always an expiry too, for the rare cases in which the deletion is missed."], bad: ["db"], o: {"mem":{"l":"After a change","c":["delete, then commit","a reader stores the old value in the gap","wrong until the expiry"],"hl":[2]}},
+      f: [["db","mem","bad","a reader stores the old value in the gap"]], note: "db.commit(); r.delete(free_key(district))", m: ["delete, then commit","a reader stores the old value in the gap","wrong until the expiry"] },
+    { tag: "CONCEPT", n: "Other patterns", h: "Who writes when?", 
+      p: ["**Write-through**: each change goes to the database and right away into the cache. Good if everything is read soon after writing, and you accept the danger of overtaking or prevent it with a version number. **Write-behind**: at first only to the cache, and a process writes collected changes to the database later. Very quick for counters, for example 5,000 views a minute become one UPDATE, but what is still in the cache is lost in a crash. Never for loans or money.",
+          "**Refresh-ahead**: a job calculates the value every minute, and the readers never wait and never load anything. That is ideal for a few expensive values that everybody needs, such as the numbers on the start page. And **read-through** is cache-aside with the loading hidden in the cache library. Start with cache-aside, take a job for the five most expensive values, and the other patterns only when you can name the reason."],
+      c: ["key","Cache-aside as a rule, a job for a few expensive values, write-behind only for what may be lost."], on: ["cac"], o: {"mem":{"l":"Other patterns","c":["5,000 views per minute","INCR in Redis, once a minute one UPDATE","crash: a minute of views is missing"],"hl":[2]}},
+      f: [["cac","mem","good","INCR in Redis, once a minute one UPDATE"]], note: "# job, every 60 s: r.set(\"start\", json.dumps(calculate()), ex=300)", m: ["5,000 views per minute","INCR in Redis, once a minute one UPDATE","crash: a minute of views is missing"] },
+    { tag: "PROBLEM", n: "Stampede", h: "What happens when a popular copy expires?", 
+      p: ["200 visitors per second want the start page. At 10:01:00 the copy expires. Calculating takes two seconds, and in these two seconds 400 visitors find nothing, and **all of them** ask the database. It becomes slower, the calculation takes six seconds instead of two, 1,200 are waiting, and the site stands still. This is a **stampede**, also called *thundering herd*. The worst case is a cache that is suddenly empty as a whole, after a restart or `FLUSHALL`.",
+          "A small version happens when many keys were written at the same moment, say after a release: they all expire in the same second. The remedy costs nothing: **jitter**, an expiry of 60 seconds plus or minus some at random. `ex=random.randint(54, 66)`. It spreads the load, but does not help with a single key that everybody wants. For that you need one of the two ways in the next step, or the job from the previous one, for which nothing ever expires."],
+      c: ["warn","One popular key expires, and everybody calculates the same thing. Scatter expiry times, and let only one calculate."], bad: ["db"], o: {"mem":{"l":"Stampede","c":["200 visitors/s · 2 s of calculation","400 times the same query","the database becomes slower, even more wait"],"hl":[2]}},
+      f: [["db","mem","bad","400 times the same query"]], note: "r.set(key, value, ex=random.randint(54, 66))", m: ["200 visitors/s · 2 s of calculation","400 times the same query","the database becomes slower, even more wait"] },
+    { tag: "SOLUTION", n: "Only one", h: "How do you let just one visitor calculate?", 
+      p: ["**Lock**: whoever finds nothing tries `r.set(key + \":lock\", me, nx=True, ex=10)`. Only one succeeds, calculates and stores; the others wait for a moment and look again, or they get an old value. Within one process the same works without Redis: a dict of running calculations, all others wait for the same `Future`. It is called *single flight*, and with 32 workers it reduces 400 queries to 32 at most.",
+          "**Old but at once** (*stale-while-revalidate*): store with the value the time from which it counts as old, and let Redis keep it for much longer. Whoever finds an old value takes it immediately, and one of them, chosen by the lock, renews it in the background. Nobody ever waits, and if the database fails, the page lives on with old numbers. A third way is **renewing early at random**: the nearer the end, the more likely a reader renews ahead of time. It needs no lock and works surprisingly well."],
+      c: ["key","A lock lets one calculate. Even better: hand out the old value at once and renew it in the background."], on: ["cac"], o: {"mem":{"l":"Only one","c":["old since 1 s, Redis keeps it for 1 hour","199 get the old value","1 renews"],"hl":[2]}},
+      f: [["cac","mem","good","199 get the old value"]], note: "{\"value\": 412, \"fresh_until\": 1798279260}   # ex=3600", m: ["old since 1 s, Redis keeps it for 1 hour","199 get the old value","1 renews"] },
+    { tag: "CONCEPT", n: "Keys", h: "What belongs in the key?", 
+      p: ["**Everything** that influences the answer: the district, the page, the language, the sort order, and above all **who is asking**, if the answer depends on it. If the member is missing in the key of “my loans”, Ben sees Mia’s loans. That is the worst mistake with caches, it has happened to large companies, and it appears only under load. So: first ask whether the answer is the same for everybody, and if not, put the id of the member into the key, or do not cache it.",
+          "Then a **version** of the format: `v3:free:north`. If a release changes the form of the JSON, the old and the new program use different keys and do not read each other’s things. Sort parameters before you build a key from them, or `a=1&b=2` and `b=2&a=1` become two copies. Long keys you shorten with a hash, `sha256`, and not with `hash()`, which is different in every process. And limit what strangers can choose, for otherwise somebody fills your memory with `?x=1`, `?x=2`, and so on."],
+      c: ["warn","If the answer depends on the member, the member belongs in the key. Otherwise Ben sees Mia’s loans."], on: ["key"], o: {"mem":{"l":"Keys","c":["key “loans:page1”","Mia fills it, Ben reads it","Ben sees Mia’s loans"],"hl":[2]}},
+      f: [["key","mem","good","Mia fills it, Ben reads it"]], note: "key = f\"v3:loans:{member.id}:{page}\"", m: ["key “loans:page1”","Mia fills it, Ben reads it","Ben sees Mia’s loans"] },
+    { tag: "CONCEPT", n: "Deleting groups", h: "How do you delete everything that belongs to one tool?", 
+      p: ["Tool 7 appears in its own page, in the list of the district, in the search, and in the statistics. After a change, all these copies are old. You could note for each tool which keys contain it (a set `tags:tool:7`), and delete them together. It works, but the sets have to be cared for. Simpler is a **version number in the key**: `gen:north` is a counter, the keys are called `north:g41:page1`, and after a change you only do `INCR gen:north`.",
+          "At once nobody finds the old copies any more, thousands of them, with a single command. They are not deleted, but expire on their own or are pushed out. The price is one more trip to read the number, which you can put into the same pipeline. And do not exaggerate: for lists, 60 seconds of age are often fine, and then you need no deletion at all. Phil Karlton’s remark that naming and invalidating caches are the hard things is most easily answered by caching less."],
+      c: ["key","A counter in the key: `INCR gen:north`, and all the old copies of this group are out of reach."], on: ["key"], o: {"mem":{"l":"Deleting groups","c":["north:g41:page1 … page80","INCR gen:north → 42","all 80 pages are loaded anew"],"hl":[2]}},
+      f: [["key","mem","good","INCR gen:north → 42"]], note: "gen = r.get(\"gen:north\") or 0; key = f\"north:g{gen}:{page}\"", m: ["north:g41:page1 … page80","INCR gen:north → 42","all 80 pages are loaded anew"] },
+    { tag: "CONCEPT", n: "In the process", h: "What does `lru_cache` offer, and what not?", 
+      p: ["The quickest cache is a dict in the process itself: no network, 0.1 microseconds. `functools.lru_cache` and `cache` are ready for it, but they know **no expiry**, and every worker has its own. After a change, worker 1 shows the new value and worker 2 the old one, depending on who answers. The library `cachetools` has `TTLCache(maxsize=1000, ttl=5)`; with threads give `@cached` a lock. Five seconds there and a minute in Redis: these are **two layers**, and Redis is asked only rarely.",
+          "Three traps. `lru_cache` hands out **the same object** to everybody: whoever changes the list changes it for all. On methods it holds on to `self`, and the object is never freed. And on an `async def` it stores the coroutine, which can be awaited only once. Good for the process are things that change with a release only, such as settings, compiled templates, or exchange rates for five seconds. With `lru_cache(maxsize=None)` on user input the memory grows until the process dies."],
+      c: ["warn","Each worker has its own copy, and everybody gets the same object. No expiry in `lru_cache`."], on: ["app"], o: {"mem":{"l":"In the process","c":["member changes the name","worker 1: new, worker 2: old","with each reload another name"],"hl":[2]}},
+      f: [["app","mem","good","worker 1: new, worker 2: old"]], note: "@cached(TTLCache(maxsize=1000, ttl=5), lock=threading.Lock())", m: ["member changes the name","worker 1: new, worker 2: old","with each reload another name"] },
+    { tag: "CONCEPT", n: "HTTP", h: "How do you save the request itself?", 
+      p: ["The best request is the one that never arrives. `Cache-Control: public, max-age=60` allows the browser and a CDN to keep the answer for a minute. For things that depend on the member take `private` or `no-store`, or else a CDN gives Mia’s page to Ben. `no-cache` does **not** mean “do not store”, but “ask before each use”. Files with a hash in their name, `app.3f9c.js`, get `max-age=31536000, immutable`, since their content never changes.",
+          "**ETag**: the server sends a fingerprint along, the browser comes back with `If-None-Match`, and if nothing has changed, there is a `304` without content. That saves the transfer, though not always the calculation; if the fingerprint comes from a version number, both. `stale-while-revalidate=30` is known to HTTP as well. In Flask there is `response.add_etag()` and `make_conditional(request)`. Remember: you cannot call back a copy in the browser. So long times only for addresses that change with their content."],
+      c: ["key","`public, max-age` for all, `private` or `no-store` for one member, long times only with a hash in the name."], on: ["app"], o: {"mem":{"l":"HTTP","c":["Cache-Control: public for “my loans”","the CDN stores Mia’s page","and gives it to Ben"],"hl":[2]}},
+      f: [["app","mem","good","the CDN stores Mia’s page"]], note: "Cache-Control: public, max-age=60, stale-while-revalidate=30", m: ["Cache-Control: public for “my loans”","the CDN stores Mia’s page","and gives it to Ben"] },
+    { tag: "CASE", n: "The restart", h: "Why did the site stand still after Redis was updated?", 
+      p: ["On Sunday evening Redis is updated, which takes ten seconds. Afterwards it is empty. All the visitors go to the database, which has only carried a twentieth of the load for a year. It needs 20 seconds per query, the requests run into their time limits **before** they can store anything, and so the cache remains empty. After an hour Ben switches the site off, fills the most important keys with a script, and lets the visitors in again slowly.",
+          "What helped afterwards: single flight, so that there is one query per key. Old values that Redis keeps for much longer than they are fresh. A **limit** on simultaneous calculations towards the database; whoever is over it gets a simplified page. A script that warms up the ten most important keys. And a test once per quarter: switch off the cache in the test environment and look at what the database does. Whoever does not know the answer has no cache but a second database without a backup."],
+      c: ["warn","An empty cache is the hardest hour for the database. Try it out before it happens."], bad: ["db"], o: {"mem":{"l":"The restart","c":["hit rate 95 % → 0 %","twenty times as many queries","time limits, nothing gets stored, it stays empty"],"hl":[2]}},
+      f: [["db","mem","bad","twenty times as many queries"]], note: "python -m tools.warm --top 10   # before the visitors come back", m: ["hit rate 95 % → 0 %","twenty times as many queries","time limits, nothing gets stored, it stays empty"] },
+    { tag: "INTERVIEW", n: "Three questions", h: "What will you be asked about caching?", 
+      p: ["“How do you keep cache and database the same?” Honestly: you do not, you only limit the difference. Write, commit, delete, plus an expiry; and where nothing old is allowed, you read from the database. “What is a good hit rate?” It depends on the price of a miss. The step from 90 to 95 percent halves the load on the database, which sounds like little and is a lot. Measure it per kind of key, together with the times, because one hopeless kind hides behind a good average.",
+          "“When do you not cache?” If the value is read as rarely as it is changed; if it must be right, such as the balance at the moment of paying; if a missing index is the real reason; and if nobody can say how old it may be. A good candidate asks about the slow query first. A cache on a query of three seconds hides it from most, but every sixtieth visitor still waits for three seconds, and after a restart all of them do."],
+      c: ["key","Limit the difference instead of promising there is none. First the index, then the cache."], on: ["cac"], o: {"mem":{"l":"Three questions","c":["hit rate 90 % → 95 %","misses 10 % → 5 %","half the queries on the database"],"hl":[2]}},
+      f: [["cac","mem","good","misses 10 % → 5 %"]], note: "hits / (hits + misses)   # per kind of key, not in total", m: ["hit rate 90 % → 95 %","misses 10 % → 5 %","half the queries on the database"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["A cache is a copy with a permitted age. Cache-aside is the usual pattern, “not found” is stored briefly, and an error of the cache leads to the database. After a change: commit, delete, and an expiry in any case. Popular keys need single flight or old values that are renewed in the background, and all of them jitter. In the key stands everything that influences the answer, above all the member, and a version. Layers from the process to the browser, and a measured hit rate.",
+          "The number of ladders is now deleted with each return, so Mia sees her ladder at once. The list may be a minute old, and at the moment of lending the database decides. While writing the lock for “only one calculates”, Ben used `SET … NX EX` and felt clever. Then he asked himself: what if my process pauses for eleven seconds, and the lock lasts ten? Who owns it then? That question fills the next lesson: locks, limits, and streams."],
+      c: ["key","Permitted age, commit before delete, only one calculates, the member in the key, and measure."], on: ["cac"], o: {"mem":{"l":"The rules","c":["lending: ask the database","list: up to 60 s old","start page: a job, never empty"],"hl":[2]}},
+      f: [["cac","mem","good","list: up to 60 s old"]], note: "hit → value · miss → load, store, return · change → commit, delete", m: ["lending: ask the database","list: up to 60 s old","start page: a job, never empty"] },
+  ],
+  code: { title: 'PYTHON', name: "cache_aside.py", local: "threads", src: `import json, random, threading, time
+from concurrent.futures import Future, ThreadPoolExecutor
+
+class Store:                                                  # stands for Redis
+    def __init__(self): self.d, self.broken = {}, False
+    def get(self, k):
+        if self.broken: raise ConnectionError("cache is gone")
+        v, end = self.d.get(k, (None, 0)); return v if time.monotonic() < end else None
+    def set(self, k, v, ex):
+        if self.broken: raise ConnectionError("cache is gone")
+        self.d[k] = (v, time.monotonic() + ex)
+    def delete(self, k): self.d.pop(k, None)
+
+class Cache:
+    def __init__(self, store): self.store, self.running, self.lock, self.stats = store, {}, threading.Lock(), dict(hit=0, miss=0, error=0)
+    def get(self, key, load, ttl=60, ttl_missing=5):
+        try: raw = self.store.get(key)
+        except ConnectionError: self.stats["error"] += 1; raw = None
+        if raw is not None: self.stats["hit"] += 1; return json.loads(raw)      # 0, [] and null are answers too
+        self.stats["miss"] += 1
+        with self.lock:                                       # single flight: one calculates, the others wait for it
+            future, mine = self.running.get(key), False
+            if future is None: future = self.running[key] = Future(); mine = True
+        if not mine: return future.result()
+        try:
+            value = load()
+            try: self.store.set(key, json.dumps(value), (ttl if value is not None else ttl_missing) * random.uniform(.9, 1.1))
+            except ConnectionError: self.stats["error"] += 1
+            future.set_result(value); return value
+        except Exception as e: future.set_exception(e); raise
+        finally:
+            with self.lock: del self.running[key]
+
+queries = []
+def database(name, value, seconds=0.0):
+    def load(): queries.append(name); time.sleep(seconds); return value
+    return load
+
+store = Store(); cache = Cache(store)
+print("free ladders:", [cache.get("v1:free:south", database("south", 0)) for _ in range(3)], "queries:", len(queries))
+print("tool 99999:  ", [cache.get("v1:tool:99999", database("tool", None)) for _ in range(3)], "queries:", len(queries))
+
+queries.clear()
+with ThreadPoolExecutor(50) as pool: answers = list(pool.map(lambda _: cache.get("v1:start", database("start", 412, .1)), range(50)))
+print("50 visitors at once:", set(answers), "queries:", len(queries))
+
+store.delete("v1:start")                                      # after the commit
+print("after the change:", cache.get("v1:start", database("start", 413)))
+store.broken = True
+print("cache is gone:", cache.get("v1:start", database("start", 413)), "| errors:", cache.stats["error"])`, out: `free ladders: [0, 0, 0] queries: 1
+tool 99999:   [None, None, None] queries: 2
+50 visitors at once: {412} queries: 1
+after the change: 413
+cache is gone: 413 | errors: 2
+` },
+  codes: [{ title: 'PYTHON', name: "races_and_keys.py", src: `import hashlib, json
+from functools import lru_cache
+
+# 1. why commit first and then delete: one bad and one good order
+def run(order):
+    db, committed, cache = {"n": 0}, {"n": 0}, {"n": 0}
+    steps = {"write": lambda: db.update(n=1), "commit": lambda: committed.update(db), "delete": lambda: cache.pop("n", None),
+             "reader": lambda: cache.setdefault("n", committed["n"])}
+    for s in order: steps[s]()
+    steps["reader"](); return f"cache {cache['n']}, database {committed['n']}"
+print("delete, reader, commit:", run(["write", "delete", "reader", "commit"]))
+print("commit, delete, reader:", run(["write", "commit", "delete", "reader"]))
+
+# 2. old, but at once: the reader never waits
+class Stale:
+    def __init__(self, clock, later): self.clock, self.later, self.d, self.busy = clock, later, {}, set()
+    def get(self, key, load, fresh=60):
+        def renew(): self.d[key] = (load(), self.clock() + fresh); self.busy.discard(key)
+        if key not in self.d: renew()
+        elif self.clock() >= self.d[key][1] and key not in self.busy: self.busy.add(key); self.later.append(renew)
+        return self.d[key][0]
+now, jobs, number = [0], [], [410]
+s = Stale(lambda: now[0], jobs)
+def load(): number[0] += 1; return number[0]
+out = [s.get("start", load)]; now[0] = 61
+out += [s.get("start", load) for _ in range(3)]; print("old, at once:", out, "| jobs waiting:", len(jobs))
+jobs.pop()(); print("renewed in the background:", s.get("start", load))
+
+# 3. keys: everything that matters, in a fixed order
+def key(kind, member=None, **params):
+    text = json.dumps(params, sort_keys=True, separators=(",", ":"))
+    return f"v3:{kind}:{'all' if member is None else f'm{member}'}:{hashlib.sha256(text.encode()).hexdigest()[:10]}"
+print(key("list", page=1, sort="name") == key("list", sort="name", page=1), key("loans", 5, page=1) != key("loans", 6, page=1), key("loans", 5, page=1))
+
+# 4. a generation: one INCR makes a whole group unreachable
+gen, cached = {"north": 41}, {f"north:g41:{p}": "old" for p in range(80)}
+gen["north"] += 1; print("reachable after INCR:", sum(k.startswith(f"north:g{gen['north']}:") for k in cached), "of", len(cached))
+
+# 5. the trap of lru_cache: everybody holds the same list
+@lru_cache
+def districts(): return ["north", "south"]
+districts().append("Ben was here"); print(districts())`, out: `delete, reader, commit: cache 0, database 1
+commit, delete, reader: cache 1, database 1
+old, at once: [411, 411, 411, 411] | jobs waiting: 1
+renewed in the background: 412
+True True v3:loans:m5:70fb018558
+reachable after INCR: 0 of 80
+['north', 'south', 'Ben was here']
+` }, { title: 'PYTHON', name: "with_redis.py", norun: true, src: `# redis-py 8, cachetools 6, Flask (not run here)
+import json, random, threading, uuid
+from cachetools import TTLCache, cached
+import redis
+
+r = redis.Redis.from_url(url, decode_responses=True, socket_timeout=0.2)
+
+@cached(TTLCache(maxsize=1000, ttl=5), lock=threading.Lock())     # layer 1: 5 seconds in the process
+def free_tools(district):
+    key = f"v3:free:{district}"
+    try: raw = r.get(key)                                          # layer 2: Redis
+    except redis.RedisError: return count_free(district)          # the page lives on without a cache
+    if raw is not None:
+        entry = json.loads(raw)
+        if entry["fresh_until"] > time.time() or not r.set(key + ":lock", uuid.uuid4().hex, nx=True, ex=10):
+            return entry["value"]                                  # fresh, or somebody else is renewing it
+    value = count_free(district)                                   # layer 3: the database
+    r.set(key, json.dumps({"value": value, "fresh_until": time.time() + 60}), ex=random.randint(3300, 3900))
+    return value
+
+def give_back(loan):
+    loan.returned_at = now(); db.session.commit()                 # first commit
+    r.delete(f"v3:free:{loan.tool.district}")                      # then delete
+
+@bp.get("/tools")                                                  # layer 0: browser and CDN
+def list_tools():
+    response = jsonify(service.tools())
+    response.headers["Cache-Control"] = "public, max-age=60, stale-while-revalidate=30"
+    response.add_etag(); return response.make_conditional(request)
+
+@bp.get("/my/loans")
+def mine():
+    response = jsonify(service.loans_of(g.user)); response.headers["Cache-Control"] = "private, no-store"; return response` }],
+  quiz: [["In which order after a change?",["Delete the key, then commit","Commit, then delete the key","Only wait for the expiry"],1,"Otherwise a reader stores the old value in the gap."],["A popular key expires, and 400 visitors calculate the same thing. What helps?",["A longer key","Single flight or old values renewed in the background","More threads"],1,"Only one should calculate."],["Ben sees Mia’s loans. What was wrong with the cache?",["The expiry was too short","The member was missing in the key","Redis was full"],1,"Everything that influences the answer belongs in the key."]],
+  cheat: ["Before: how often read per change, how old may it be, what happens without it? First the index, then the cache.","Cache-aside: get → hit? → otherwise load → `set(ex=…)`. `is not None`, store “not found” briefly, catch errors.","Change: commit → delete the key. And always an expiry as well.","Stampede: jitter, lock (`SET NX EX`), single flight, hand out old values and renew in the background.","Key: kind, version, **member**, sorted parameters. Never `hash()`. Groups: a counter in the key, `INCR gen:north`.","`lru_cache`: per worker, no expiry, the same object for all. `cachetools.TTLCache` with a lock.","HTTP: `public, max-age` · `private`/`no-store` for one member · `no-cache` = ask each time · ETag → 304.","Measure the hit rate per kind of key. 90 → 95 % halves the queries. Test with an empty cache."],
+}),
+/* == end caching-patterns-python == */
 };

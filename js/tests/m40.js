@@ -222,253 +222,6 @@ def change(store, key, f, tries=5):
     raise Conflict(f"{key} was changed {tries} times by others")`],
 ],
 /* == end redis-python == */
-/* == caching-patterns-python == */
-'caching-patterns-python': [
-  ["m", "When does a cache pay off most?", ["If a value is read much more often than it changes","If a value is changed at each read","If the value must always be exactly right","If nobody knows how old it may be"], 0, "A hundred reads per change save ninety-nine calculations."],
-  ["m", "What does cache-aside do at a miss?", ["It returns None","It waits for the next change","The app loads from the database, stores the value with an expiry and returns it","The database writes into the cache"], 2, "The cache itself knows nothing of the database."],
-  ["m", "Somebody asks for tool 99999 again and again. It does not exist. What helps?", ["A longer expiry for all","An index","Deleting the key","Storing a mark for “not found” with a short expiry"], 3, "Otherwise every request goes to the database."],
-  ["m", "Why is `if value:` dangerous after reading from the cache?", ["0 and empty lists are treated as missing","It is slow","It deletes the value","None becomes True"], 0, "Ask with `is not None`."],
-  ["m", "What is the right order after a change?", ["Delete the key, write, commit","Write, commit, delete the key","Write, delete the key, commit","Write the cache, then the database"], 1, "Before the commit a reader could store the old value once more."],
-  ["m", "Why still an expiry although keys are deleted carefully?", ["Redis demands it","It makes reading faster","It replaces the commit","Rare races and crashes between commit and deletion leave old copies"], 3, "The expiry limits every mistake in time."],
-  ["m", "Why is it better to delete the key than to write the new value?", ["Deleting is quicker in Redis","Redis cannot overwrite","Two changes at the same time could overtake each other, and the wrong one would stay","Because of the hit rate"], 2, "And values that nobody reads would be calculated for nothing."],
-  ["m", "What is write-behind suitable for?", ["Counters of which a few may be lost","Loans","Payments","Passwords"], 0, "What is not yet in the database is lost in a crash."],
-  ["m", "What is a stampede?", ["Many different keys in memory","A very long key","A popular key expires, and many calculate the same value at the same time","An attack with passwords"], 2, "The database becomes slower, and even more of them wait."],
-  ["m", "What does jitter do?", ["It makes the values more exact","It deletes at random","It sorts the keys","It scatters expiry times so that not all keys end in the same second"], 3, "It does not help with a single key that everybody wants."],
-  ["m", "What does stale-while-revalidate mean?", ["Nobody gets old values","The old value is handed out at once and renewed in the background","The cache is switched off","Values never expire"], 1, "Nobody waits, and only one calculates."],
-  ["m", "Ben sees Mia’s loans. What is the most likely mistake in the cache?", ["The id of the member is missing in the key","The expiry is too long","Redis has too little memory","The value is stored as JSON"], 0, "It is noticed only when two members ask shortly after each other."],
-  ["m", "Why does a version such as `v3:` belong in the key?", ["For sorting","To save memory","After a release with another format, old and new programs do not read each other’s values","Because of the cluster"], 2, "Otherwise the new code fails on old JSON, or the other way round."],
-  ["m", "How do you make 80 cached pages of a district invalid with one command?", ["KEYS and DEL","FLUSHALL","EXPIRE on all","A counter is part of the key, and it is increased by one"], 3, "The old ones are out of reach and expire on their own."],
-  ["m", "Why not build a cache key for Redis with `hash()`?", ["It is too long","For texts it is different in every process","It is secret","It works only for numbers"], 1, "Take hashlib.sha256 instead."],
-  ["m", "What does `functools.lru_cache` NOT offer?", ["A limited size","Counting the hits","Clearing","An expiry after some time"], 3, "`cachetools.TTLCache` has one."],
-  ["m", "A list from an `lru_cache` function is changed by a caller. What happens?", ["All later callers see the changed list","Nothing, everybody gets a copy","An exception","The cache is cleared"], 0, "Return tuples or copies."],
-  ["m", "What does `Cache-Control: no-cache` mean?", ["The answer must not be stored","The CDN is switched off","It may be stored, but must be checked before each use","The cookie is deleted"], 2, "`no-store` forbids the storing."],
-  ["m", "Which header fits the page “my loans”?", ["public, max-age=3600","private, no-store","public, immutable","s-maxage=60"], 1, "Otherwise a CDN could hand Mia’s page to Ben."],
-  ["m", "The hit rate rises from 90 to 95 percent. What does the database notice?", ["5 % fewer queries","Nothing","95 % fewer queries","Half as many queries"], 3, "The misses count: from 10 to 5 percent."],
-  ["o", `cache, queries = {}, 0
-def get(k, load):
-    global queries
-    v = cache.get(k)
-    if v: return v
-    queries += 1; cache[k] = load(); return cache[k]
-for _ in range(3): get("a", lambda: 5); get("b", lambda: 0)
-print(queries)`, ["2","3","4","6"], 2, "Once for a, three times for b, since 0 counts as missing."],
-  ["o", `MISSING = object()
-cache, queries = {}, 0
-def get(k, load):
-    global queries
-    v = cache.get(k, MISSING)
-    if v is not MISSING: return v
-    queries += 1; cache[k] = load(); return cache[k]
-print([get("x", lambda: None) for _ in range(3)], queries)`, ["[None, None, None] 1","[None, None, None] 3","[None] 1","KeyError"], 0, "With a mark of its own, None is an answer that can be stored."],
-  ["o", `def run(order):
-    db, cache = 0, {"n": 0}
-    for step in order:
-        if step == "commit": db = 1
-        elif step == "delete": cache.pop("n", None)
-        else: cache.setdefault("n", db)
-    return cache["n"], db
-print(run(["delete", "read", "commit", "read"]), run(["commit", "delete", "read"]))`, ["(1, 1) (1, 1)","(0, 0) (0, 1)","(1, 1) (0, 1)","(0, 1) (1, 1)"], 3, "In the first order the old value gets back into the cache."],
-  ["o", `from functools import lru_cache
-@lru_cache(maxsize=2)
-def f(x): return x * x
-for x in (1, 2, 1, 3, 2): f(x)
-i = f.cache_info(); print(i.hits, i.misses, i.currsize)`, ["2 3 3","1 4 2","2 3 2","0 5 2"], 1, "The 3 pushes out the 2, for the 1 was used more recently."],
-  ["o", `from functools import lru_cache
-@lru_cache
-def names(): return ["mia"]
-a = names(); a.append("ben")
-print(names(), names() is a)`, ["['mia'] False","['mia'] True","['mia', 'ben'] True","['mia', 'ben'] False"], 2, "The cache hands out the object itself and no copy."],
-  ["o", `import json
-def key(**p): return json.dumps(p, sort_keys=True)
-def careless(**p): return json.dumps(p)
-print(key(a=1, b=2) == key(b=2, a=1), careless(a=1, b=2) == careless(b=2, a=1))`, ["True False","True True","False False","False True"], 0, "Without sorting the same question gets two copies."],
-  ["o", `import threading, time
-from concurrent.futures import ThreadPoolExecutor
-calls, lock, cache = [], threading.Lock(), {}
-def get(k):
-    if k in cache: return cache[k]
-    with lock:
-        if k not in cache: calls.append(k); time.sleep(.02); cache[k] = len(calls)
-        return cache[k]
-with ThreadPoolExecutor(8) as p: out = list(p.map(get, ["a"] * 8))
-print(len(calls), set(out))`, ["8 {1}","8 {8}","1 {8}","1 {1}"], 3, "After waiting for the lock look once more, otherwise all eight would calculate."],
-  ["o", `gen, cache = {"north": 1}, {}
-def get(page, load):
-    k = f"north:g{gen['north']}:{page}"
-    if k not in cache: cache[k] = load()
-    return cache[k]
-a = get(1, lambda: "old"); gen["north"] += 1
-print(a, get(1, lambda: "new"), len(cache))`, ["old old 1","old new 1","old new 2","new new 2"], 2, "The old copy is still there, but nobody asks for it any more."],
-  ["o", `def load_per_second(visitors, hit): return round(visitors * (100 - hit) / 100)
-print([load_per_second(2000, h) for h in (0, 90, 95, 99)])`, ["[2000, 200, 100, 20]","[2000, 1800, 1900, 1980]","[0, 90, 95, 99]","[2000, 200, 190, 180]"], 0, "The step from 0 on the left is what happens after a restart of the cache."],
-  ["o", `class T:
-    def __init__(self): self.now, self.d = 0, {}
-    def get(self, k, load, fresh, keep):
-        v = self.d.get(k)
-        if v and self.now < v[1]: return v[0], "fresh"
-        if v and self.now < v[2]: self.d[k] = (load(), self.now + fresh, self.now + keep); return v[0], "old"
-        self.d[k] = (load(), self.now + fresh, self.now + keep); return self.d[k][0], "waited"
-t = T(); n = iter(range(1, 9)); out = []
-for t.now in (0, 5, 12, 13, 500): out.append(t.get("k", lambda: next(n), 10, 100))
-print([f"{a}{b[0]}" for a, b in out])`, ["['1w', '1f', '2w', '2f', '3w']","['1w', '1f', '1o', '2f', '3w']","['1w', '1f', '1o', '1o', '1o']","['1w', '1f', '2f', '2f', '3w']"], 1, "At 12 the old value is returned at once, and at 13 the renewed one is there."],
-  ["o", `import hashlib
-def answer(etag_client, version):
-    etag = hashlib.sha256(f"list:{version}".encode()).hexdigest()[:8]
-    return (304, "") if etag_client == etag else (200, etag)
-s1, tag = answer(None, 1); s2, _ = answer(tag, 1); s3, tag3 = answer(tag, 2)
-print(s1, s2, s3, tag == tag3)`, ["200 200 200 False","200 304 304 True","200 304 200 False","304 304 200 False"], 2, "The same fingerprint gives a 304 without content."],
-  ["o", `import random
-random.seed(4)
-same = {60 for _ in range(1000)}
-spread = [round(60 * random.uniform(.9, 1.1)) for _ in range(1000)]
-print(len(same), min(spread) >= 54, max(spread) <= 66, len(set(spread)) > 8)`, ["1 False True True","1000 True True True","1 True True False","1 True True True"], 3, "A thousand keys no longer expire in the same second."],
-  ["t", "Explain cache-aside with its details.", "The application asks the cache first. If the value is there, it is returned; otherwise the application loads it from the database, stores it with an expiry and returns it. Details that matter: I check with `is not None`, so that zero and empty lists count as answers. “Not found” is stored too, with a short time. If the cache fails, I catch the error, count it, and ask the database. The expiry is scattered a little. After a change I delete the key following the commit. And I write that once as a function, not at every place, with a measured hit rate per kind of key."],
-  ["t", "How do you keep cache and database consistent?", "Completely it is not possible without giving up the advantages, so I limit the difference. After writing I commit and then delete the key, so the next reader loads the new value. Deleting before the commit would let a reader store the old value again. Because rare races and crashes remain, every key has an expiry too, which is the upper limit for the age. If a deletion must not be missed, I write it as an event in the same transaction and carry it out from there. Where nothing old is allowed, for example at the moment of lending or paying, I read directly from the database."],
-  ["t", "What is a cache stampede, and what do you do about it?", "A popular value expires, and until it has been calculated anew, all requests find nothing and start the same expensive query. That makes the database slower, so even more requests arrive meanwhile. I scatter the expiry times so that many keys do not end at once. For a single popular key I let only one calculate: within a process by a shared future, over several processes by a short lock in Redis. Even better is handing out the old value and renewing it in the background. For very few expensive values a job calculates them regularly, so that they never expire at all."],
-  ["t", "What belongs in a cache key?", "Everything that influences the answer: kind of data, parameters in a fixed order, language, and rights. If the answer depends on the member, their id has to be in it, otherwise one member sees the data of another; that is the worst possible mistake. In addition a version of the format, so that an old and a new release do not read each other’s values. I shorten long parameters with sha256, not with hash(), because that differs between processes. I limit what visitors can choose freely, as otherwise they fill the memory. And the key is built in one single function that writer and deleter both use."],
-  ["t", "When do you decide against a cache?", "When the value changes as often as it is read, when it must be exactly right, or when nobody can say how old it may be. Also when a missing index or an N+1 problem is the real reason, for a cache only hides that, and each miss is as slow as before. If the application would no longer work without the cache, I think twice, for then I have a second system that must not fail. A cache costs memory, additional code, and mistakes that are hard to reproduce. So I measure first, improve the query, and then cache a few things with a clear reason."],
-  ["t", "What layers of caches are there in a web application, and what is each one good for?", "In the browser and at a CDN by Cache-Control and ETag: the request does not arrive at all, but I cannot call the copy back. In the process with lru_cache or TTLCache: extremely quick, but separate for each worker, so only for things that hardly change or for a few seconds. In Redis: shared by all workers, can be deleted, costs a trip through the network. And the database itself keeps pages in memory, and has materialized views. The ages add up over the layers, so I keep the times short at the front, and for data of one member I use private or no-store."],
-  ["t", "What traps does `functools.lru_cache` have in a web application?", "Each process has its own cache, so after a change different workers give different answers. There is no expiry, only a size, and with maxsize None the memory grows without limit if visitors choose the parameters. All callers get the same object, so nobody may change it. On methods it also keeps self alive, so objects are never released. On async functions it stores a coroutine that can be awaited only once. Arguments must be hashable. It is well suited to pure functions and things that change only with a release. For a few seconds of age I take TTLCache with a lock."],
-  ["t", "Redis restarts, and the cache is empty. How do you prepare for this?", "I assume that it will happen. Single flight makes sure that each key is calculated only once. A limit on the number of simultaneous calculations protects the database, and whoever is over it gets a simplified answer or a 503 with Retry-After. A script warms up the most important keys before visitors are let in, or the traffic is raised slowly. In the test environment I switch off the cache regularly and look at whether the database survives. Time limits must allow a calculation to finish and be stored, or else the cache stays empty for ever. And the values themselves need no backup, because they can be calculated anew."],
-  ["t", "How do you delete all cached things that belong to one object?", "If it is only a few keys, I build them with the same functions as when writing and delete them together. If they are unknown or many, I put a generation into the key: a counter per group which I read along, and after a change I increase it by one. All old copies are then out of reach and expire by themselves. An alternative is tags: a set per object with the keys that contain it; that is more exact but has to be cared for. Searching with KEYS is out of the question. And often a short expiry is enough, then I need no deleting at all."],
-  ["t", "Which numbers do you watch for a cache?", "The hit rate per kind of key and not only in total, since one bad kind disappears in a good average. The duration of a miss, because it shows what is really expensive, and the number of queries that arrive at the database. In Redis the memory used, the number of keys that were pushed out, and those that expired; if many are pushed out, the cache is too small or the times are too long. Errors and time limits of the client. And the age of the values handed out. From 90 to 95 percent the load on the database halves, so small steps at the top matter."],
-  ["c", "Cache with “not found”", "Write the class `Cache(clock)` with `get(key, load, ttl=60, ttl_none=5)` and `delete(key)`. `get` returns the stored value if it is still valid, otherwise it calls `load()`, stores the result for `ttl` seconds, or `ttl_none` seconds if it is `None`, and returns it. A value has expired when `clock() >= end`, and the time counts from **after** the loading. If `load` raises an exception, it passes through; nothing is stored, but an **expired** old value, if there is one, is returned instead of the exception. `delete` removes the value completely, so that afterwards no old one is returned either. `stats` is a dict with `hit`, `miss` and `stale` (old value returned after an error; it counts as a miss too).", `class Cache:
-    def __init__(self, clock): self.clock, self.d, self.stats = clock, {}, {"hit": 0, "miss": 0, "stale": 0}
-    def get(self, key, load, ttl=60, ttl_none=5):
-        if self.d.get(key): return self.d[key]
-        self.d[key] = load(); return self.d[key]
-    def delete(self, key): del self.d[key]`, `now, calls = [0], []
-c = Cache(lambda: now[0])
-def give(v, takes=0):
-    def load(): calls.append(v); now[0] += takes; return v
-    return load
-def boom(): calls.append("boom"); raise OSError("database is gone")
-assert [c.get("z", give(0)) for _ in range(3)] == [0, 0, 0] and calls == [0], "0 is a value"
-assert [c.get("n", give(None)) for _ in range(2)] == [None, None] and calls == [0, None]
-now[0] = 5; c.get("n", give(None)); assert calls == [0, None, None]
-now[0] = 59; assert c.get("z", boom) == 0
-now[0] = 60; assert c.get("z", give(7, takes=3)) == 7 and now[0] == 63
-now[0] = 122; assert c.get("z", boom) == 7 and calls[-1] == 7, "the time counts from after the loading"
-now[0] = 123; assert c.get("z", boom) == 7 and calls[-1] == "boom", "better old than nothing"
-assert c.get("z", give(8)) == 8, "the old value has not become fresh again"
-assert c.stats == {"hit": 5, "miss": 6, "stale": 1}, c.stats
-c.delete("z"); c.delete("never")
-try: c.get("z", boom); assert False
-except OSError: pass`, `class Cache:
-    def __init__(self, clock):
-        self.clock, self.d = clock, {}
-        self.stats = {"hit": 0, "miss": 0, "stale": 0}
-
-    def get(self, key, load, ttl=60, ttl_none=5):
-        entry = self.d.get(key)
-        if entry is not None and self.clock() < entry[1]:
-            self.stats["hit"] += 1
-            return entry[0]
-        self.stats["miss"] += 1
-        try:
-            value = load()
-        except Exception:
-            if entry is None:
-                raise
-            self.stats["stale"] += 1
-            return entry[0]
-        self.d[key] = (value, self.clock() + (ttl_none if value is None else ttl))
-        return value
-
-    def delete(self, key):
-        self.d.pop(key, None)`],
-  ["c", "Single flight", "Write the class `Flight` with `do(key, work)`. If nobody is working on `key` at the moment, `work()` is called in the caller’s thread, and its result is returned. Whoever calls `do` with the same key meanwhile does not start anything, but waits and gets the same result, or the same exception. Different keys do not hinder each other. When the work is finished, the key is forgotten: the next call works again. Nothing may remain in `running` (a dict), even after an exception.", `import threading
-
-class Flight:
-    def __init__(self): self.running = {}
-    def do(self, key, work):
-        return work()`, `import time
-from concurrent.futures import ThreadPoolExecutor
-f, calls, here = Flight(), [], []
-def wait_for(n):
-    end = time.monotonic() + 5
-    while len(here) < n and time.monotonic() < end: time.sleep(.005)
-    time.sleep(.2)
-def slow(): calls.append("a"); wait_for(12); return "a"
-def enter(_): here.append(1); return f.do("a", slow)
-with ThreadPoolExecutor(12) as p: out = list(p.map(enter, range(12)))
-assert out == ["a"] * 12 and calls == ["a"], calls
-assert f.running == {} and f.do("a", lambda: "again") == "again", "finished work is forgotten"
-meet = threading.Barrier(4, timeout=5)
-def together(k): return f.do(k, lambda: meet.wait() >= 0 and k)
-with ThreadPoolExecutor(4) as p: assert list(p.map(together, "wxyz")) == list("wxyz"), "different keys at the same time"
-def bad(): calls.append("bad"); wait_for(5); raise OSError("gone")
-calls.clear(); here.clear()
-def attempt(_):
-    here.append(1)
-    try: f.do("b", bad)
-    except OSError as e: return str(e)
-with ThreadPoolExecutor(5) as p: assert list(p.map(attempt, range(5))) == ["gone"] * 5
-assert calls == ["bad"] and f.running == {} and f.do("b", lambda: None) is None`, `import threading
-from concurrent.futures import Future
-
-class Flight:
-    def __init__(self):
-        self.running, self.lock = {}, threading.Lock()
-
-    def do(self, key, work):
-        with self.lock:
-            future = self.running.get(key)
-            mine = future is None
-            if mine:
-                future = self.running[key] = Future()
-        if not mine:
-            return future.result()
-        try:
-            result = work()
-        except BaseException as e:
-            with self.lock:
-                del self.running[key]
-            future.set_exception(e)
-            raise
-        with self.lock:
-            del self.running[key]
-        future.set_result(result)
-        return result`],
-  ["c", "Keys and generations", "Write the class `Keys(version)`. `key(kind, group, member=None, **params)` returns a text `v{version}:{kind}:{group}:g{generation}:{who}:{hash}`; `who` is `all` or `m{member}` (member 0 is a member), `hash` the first 12 characters of the SHA-256 hex value of the parameters. The order of the parameters does not matter, but the types do: `1` and `\"1\"` give different keys. Parameters with the value `None` are left out. `clear(group)` increases the generation of this group (it starts with 0) for all kinds and returns the new one. If `kind` or `group` contains anything other than lower-case letters, digits, `-` and `_`, or is empty, raise `ValueError`.", `class Keys:
-    def __init__(self, version): self.version = version
-    def key(self, kind, group, member=None, **params):
-        return f"v{self.version}:{kind}:{group}:{member or 'all'}:{hash(str(params))}"
-    def clear(self, group): return 1`, `import subprocess, sys
-k = Keys(3)
-a = k.key("list", "north", page=1, sort="name")
-assert a.startswith("v3:list:north:g0:all:") and len(a.rsplit(":", 1)[1]) == 12 and a == k.key("list", "north", sort="name", page=1)
-assert a != k.key("list", "north", page="1", sort="name") and a != k.key("list", "north", page=2, sort="name")
-assert k.key("list", "north", page=1, sort="name", q=None) == a and k.key("list", "north") != a
-assert ":m5:" in k.key("loans", "north", 5) and ":m0:" in k.key("loans", "north", 0) and k.key("loans", "north", 5) != k.key("loans", "north", 6)
-s = k.key("list", "south")
-assert k.clear("north") == 1 and k.key("list", "north", page=1, sort="name") != a and ":g1:" in k.key("loans", "north", 5)
-assert k.key("list", "south") == s and k.clear("north") == 2 and k.clear("south") == 1
-for bad in ("", "a:b", "North", "a b", "ä", "a\\n"):
-    for args in ((bad, "north"), ("list", bad)):
-        try: k.key(*args); assert False, args
-        except ValueError: pass
-import hashlib, json
-assert Keys(3).key("x", "y") == Keys(3).key("x", "y") and Keys(4).key("x", "y").startswith("v4:")`, `import hashlib, json, re
-
-class Keys:
-    def __init__(self, version):
-        self.version, self.generations = version, {}
-
-    def key(self, kind, group, member=None, **params):
-        for part in (kind, group):
-            if not re.fullmatch(r"[a-z0-9_-]+", part):
-                raise ValueError(f"not allowed in a key: {part!r}")
-        text = json.dumps({k: v for k, v in params.items() if v is not None}, sort_keys=True)
-        digest = hashlib.sha256(text.encode()).hexdigest()[:12]
-        who = "all" if member is None else f"m{member}"
-        return f"v{self.version}:{kind}:{group}:g{self.generations.get(group, 0)}:{who}:{digest}"
-
-    def clear(self, group):
-        self.generations[group] = self.generations.get(group, 0) + 1
-        return self.generations[group]`],
-],
-/* == end caching-patterns-python == */
 /* == redis-locks-limits == */
 'redis-locks-limits': [
   ["m", "`if not r.get(\"job\"): r.set(\"job\", 1)`. What is wrong with it?", ["get returns bytes","Another process can get in between the two commands","The value must be a text","Nothing at all"], 1, "Looking and writing have to be one command: SET with NX."],
@@ -1200,4 +953,251 @@ def rank(docs, question, k=1.2, b=0.75):
     return [(id, round(-s, 3)) for s, id in hits]`],
 ],
 /* == end elasticsearch-python == */
+/* == caching-patterns-python == */
+'caching-patterns-python': [
+  ["m", "When does a cache pay off most?", ["If a value is read much more often than it changes","If a value is changed at each read","If the value must always be exactly right","If nobody knows how old it may be"], 0, "A hundred reads per change save ninety-nine calculations."],
+  ["m", "What does cache-aside do at a miss?", ["It returns None","It waits for the next change","The app loads from the database, stores the value with an expiry and returns it","The database writes into the cache"], 2, "The cache itself knows nothing of the database."],
+  ["m", "Somebody asks for tool 99999 again and again. It does not exist. What helps?", ["A longer expiry for all","An index","Deleting the key","Storing a mark for “not found” with a short expiry"], 3, "Otherwise every request goes to the database."],
+  ["m", "Why is `if value:` dangerous after reading from the cache?", ["0 and empty lists are treated as missing","It is slow","It deletes the value","None becomes True"], 0, "Ask with `is not None`."],
+  ["m", "What is the right order after a change?", ["Delete the key, write, commit","Write, commit, delete the key","Write, delete the key, commit","Write the cache, then the database"], 1, "Before the commit a reader could store the old value once more."],
+  ["m", "Why still an expiry although keys are deleted carefully?", ["Redis demands it","It makes reading faster","It replaces the commit","Rare races and crashes between commit and deletion leave old copies"], 3, "The expiry limits every mistake in time."],
+  ["m", "Why is it better to delete the key than to write the new value?", ["Deleting is quicker in Redis","Redis cannot overwrite","Two changes at the same time could overtake each other, and the wrong one would stay","Because of the hit rate"], 2, "And values that nobody reads would be calculated for nothing."],
+  ["m", "What is write-behind suitable for?", ["Counters of which a few may be lost","Loans","Payments","Passwords"], 0, "What is not yet in the database is lost in a crash."],
+  ["m", "What is a stampede?", ["Many different keys in memory","A very long key","A popular key expires, and many calculate the same value at the same time","An attack with passwords"], 2, "The database becomes slower, and even more of them wait."],
+  ["m", "What does jitter do?", ["It makes the values more exact","It deletes at random","It sorts the keys","It scatters expiry times so that not all keys end in the same second"], 3, "It does not help with a single key that everybody wants."],
+  ["m", "What does stale-while-revalidate mean?", ["Nobody gets old values","The old value is handed out at once and renewed in the background","The cache is switched off","Values never expire"], 1, "Nobody waits, and only one calculates."],
+  ["m", "Ben sees Mia’s loans. What is the most likely mistake in the cache?", ["The id of the member is missing in the key","The expiry is too long","Redis has too little memory","The value is stored as JSON"], 0, "It is noticed only when two members ask shortly after each other."],
+  ["m", "Why does a version such as `v3:` belong in the key?", ["For sorting","To save memory","After a release with another format, old and new programs do not read each other’s values","Because of the cluster"], 2, "Otherwise the new code fails on old JSON, or the other way round."],
+  ["m", "How do you make 80 cached pages of a district invalid with one command?", ["KEYS and DEL","FLUSHALL","EXPIRE on all","A counter is part of the key, and it is increased by one"], 3, "The old ones are out of reach and expire on their own."],
+  ["m", "Why not build a cache key for Redis with `hash()`?", ["It is too long","For texts it is different in every process","It is secret","It works only for numbers"], 1, "Take hashlib.sha256 instead."],
+  ["m", "What does `functools.lru_cache` NOT offer?", ["A limited size","Counting the hits","Clearing","An expiry after some time"], 3, "`cachetools.TTLCache` has one."],
+  ["m", "A list from an `lru_cache` function is changed by a caller. What happens?", ["All later callers see the changed list","Nothing, everybody gets a copy","An exception","The cache is cleared"], 0, "Return tuples or copies."],
+  ["m", "What does `Cache-Control: no-cache` mean?", ["The answer must not be stored","The CDN is switched off","It may be stored, but must be checked before each use","The cookie is deleted"], 2, "`no-store` forbids the storing."],
+  ["m", "Which header fits the page “my loans”?", ["public, max-age=3600","private, no-store","public, immutable","s-maxage=60"], 1, "Otherwise a CDN could hand Mia’s page to Ben."],
+  ["m", "The hit rate rises from 90 to 95 percent. What does the database notice?", ["5 % fewer queries","Nothing","95 % fewer queries","Half as many queries"], 3, "The misses count: from 10 to 5 percent."],
+  ["o", `cache, queries = {}, 0
+def get(k, load):
+    global queries
+    v = cache.get(k)
+    if v: return v
+    queries += 1; cache[k] = load(); return cache[k]
+for _ in range(3): get("a", lambda: 5); get("b", lambda: 0)
+print(queries)`, ["2","3","4","6"], 2, "Once for a, three times for b, since 0 counts as missing."],
+  ["o", `MISSING = object()
+cache, queries = {}, 0
+def get(k, load):
+    global queries
+    v = cache.get(k, MISSING)
+    if v is not MISSING: return v
+    queries += 1; cache[k] = load(); return cache[k]
+print([get("x", lambda: None) for _ in range(3)], queries)`, ["[None, None, None] 1","[None, None, None] 3","[None] 1","KeyError"], 0, "With a mark of its own, None is an answer that can be stored."],
+  ["o", `def run(order):
+    db, cache = 0, {"n": 0}
+    for step in order:
+        if step == "commit": db = 1
+        elif step == "delete": cache.pop("n", None)
+        else: cache.setdefault("n", db)
+    return cache["n"], db
+print(run(["delete", "read", "commit", "read"]), run(["commit", "delete", "read"]))`, ["(1, 1) (1, 1)","(0, 0) (0, 1)","(1, 1) (0, 1)","(0, 1) (1, 1)"], 3, "In the first order the old value gets back into the cache."],
+  ["o", `from functools import lru_cache
+@lru_cache(maxsize=2)
+def f(x): return x * x
+for x in (1, 2, 1, 3, 2): f(x)
+i = f.cache_info(); print(i.hits, i.misses, i.currsize)`, ["2 3 3","1 4 2","2 3 2","0 5 2"], 1, "The 3 pushes out the 2, for the 1 was used more recently."],
+  ["o", `from functools import lru_cache
+@lru_cache
+def names(): return ["mia"]
+a = names(); a.append("ben")
+print(names(), names() is a)`, ["['mia'] False","['mia'] True","['mia', 'ben'] True","['mia', 'ben'] False"], 2, "The cache hands out the object itself and no copy."],
+  ["o", `import json
+def key(**p): return json.dumps(p, sort_keys=True)
+def careless(**p): return json.dumps(p)
+print(key(a=1, b=2) == key(b=2, a=1), careless(a=1, b=2) == careless(b=2, a=1))`, ["True False","True True","False False","False True"], 0, "Without sorting the same question gets two copies."],
+  ["o", `import threading, time
+from concurrent.futures import ThreadPoolExecutor
+calls, lock, cache = [], threading.Lock(), {}
+def get(k):
+    if k in cache: return cache[k]
+    with lock:
+        if k not in cache: calls.append(k); time.sleep(.02); cache[k] = len(calls)
+        return cache[k]
+with ThreadPoolExecutor(8) as p: out = list(p.map(get, ["a"] * 8))
+print(len(calls), set(out))`, ["8 {1}","8 {8}","1 {8}","1 {1}"], 3, "After waiting for the lock look once more, otherwise all eight would calculate.", {"local":"threads"}],
+  ["o", `gen, cache = {"north": 1}, {}
+def get(page, load):
+    k = f"north:g{gen['north']}:{page}"
+    if k not in cache: cache[k] = load()
+    return cache[k]
+a = get(1, lambda: "old"); gen["north"] += 1
+print(a, get(1, lambda: "new"), len(cache))`, ["old old 1","old new 1","old new 2","new new 2"], 2, "The old copy is still there, but nobody asks for it any more."],
+  ["o", `def load_per_second(visitors, hit): return round(visitors * (100 - hit) / 100)
+print([load_per_second(2000, h) for h in (0, 90, 95, 99)])`, ["[2000, 200, 100, 20]","[2000, 1800, 1900, 1980]","[0, 90, 95, 99]","[2000, 200, 190, 180]"], 0, "The step from 0 on the left is what happens after a restart of the cache."],
+  ["o", `class T:
+    def __init__(self): self.now, self.d = 0, {}
+    def get(self, k, load, fresh, keep):
+        v = self.d.get(k)
+        if v and self.now < v[1]: return v[0], "fresh"
+        if v and self.now < v[2]: self.d[k] = (load(), self.now + fresh, self.now + keep); return v[0], "old"
+        self.d[k] = (load(), self.now + fresh, self.now + keep); return self.d[k][0], "waited"
+t = T(); n = iter(range(1, 9)); out = []
+for t.now in (0, 5, 12, 13, 500): out.append(t.get("k", lambda: next(n), 10, 100))
+print([f"{a}{b[0]}" for a, b in out])`, ["['1w', '1f', '2w', '2f', '3w']","['1w', '1f', '1o', '2f', '3w']","['1w', '1f', '1o', '1o', '1o']","['1w', '1f', '2f', '2f', '3w']"], 1, "At 12 the old value is returned at once, and at 13 the renewed one is there."],
+  ["o", `import hashlib
+def answer(etag_client, version):
+    etag = hashlib.sha256(f"list:{version}".encode()).hexdigest()[:8]
+    return (304, "") if etag_client == etag else (200, etag)
+s1, tag = answer(None, 1); s2, _ = answer(tag, 1); s3, tag3 = answer(tag, 2)
+print(s1, s2, s3, tag == tag3)`, ["200 200 200 False","200 304 304 True","200 304 200 False","304 304 200 False"], 2, "The same fingerprint gives a 304 without content."],
+  ["o", `import random
+random.seed(4)
+same = {60 for _ in range(1000)}
+spread = [round(60 * random.uniform(.9, 1.1)) for _ in range(1000)]
+print(len(same), min(spread) >= 54, max(spread) <= 66, len(set(spread)) > 8)`, ["1 False True True","1000 True True True","1 True True False","1 True True True"], 3, "A thousand keys no longer expire in the same second."],
+  ["t", "Explain cache-aside with its details.", "The application asks the cache first. If the value is there, it is returned; otherwise the application loads it from the database, stores it with an expiry and returns it. Details that matter: I check with `is not None`, so that zero and empty lists count as answers. “Not found” is stored too, with a short time. If the cache fails, I catch the error, count it, and ask the database. The expiry is scattered a little. After a change I delete the key following the commit. And I write that once as a function, not at every place, with a measured hit rate per kind of key."],
+  ["t", "How do you keep cache and database consistent?", "Completely it is not possible without giving up the advantages, so I limit the difference. After writing I commit and then delete the key, so the next reader loads the new value. Deleting before the commit would let a reader store the old value again. Because rare races and crashes remain, every key has an expiry too, which is the upper limit for the age. If a deletion must not be missed, I write it as an event in the same transaction and carry it out from there. Where nothing old is allowed, for example at the moment of lending or paying, I read directly from the database."],
+  ["t", "What is a cache stampede, and what do you do about it?", "A popular value expires, and until it has been calculated anew, all requests find nothing and start the same expensive query. That makes the database slower, so even more requests arrive meanwhile. I scatter the expiry times so that many keys do not end at once. For a single popular key I let only one calculate: within a process by a shared future, over several processes by a short lock in Redis. Even better is handing out the old value and renewing it in the background. For very few expensive values a job calculates them regularly, so that they never expire at all."],
+  ["t", "What belongs in a cache key?", "Everything that influences the answer: kind of data, parameters in a fixed order, language, and rights. If the answer depends on the member, their id has to be in it, otherwise one member sees the data of another; that is the worst possible mistake. In addition a version of the format, so that an old and a new release do not read each other’s values. I shorten long parameters with sha256, not with hash(), because that differs between processes. I limit what visitors can choose freely, as otherwise they fill the memory. And the key is built in one single function that writer and deleter both use."],
+  ["t", "When do you decide against a cache?", "When the value changes as often as it is read, when it must be exactly right, or when nobody can say how old it may be. Also when a missing index or an N+1 problem is the real reason, for a cache only hides that, and each miss is as slow as before. If the application would no longer work without the cache, I think twice, for then I have a second system that must not fail. A cache costs memory, additional code, and mistakes that are hard to reproduce. So I measure first, improve the query, and then cache a few things with a clear reason."],
+  ["t", "What layers of caches are there in a web application, and what is each one good for?", "In the browser and at a CDN by Cache-Control and ETag: the request does not arrive at all, but I cannot call the copy back. In the process with lru_cache or TTLCache: extremely quick, but separate for each worker, so only for things that hardly change or for a few seconds. In Redis: shared by all workers, can be deleted, costs a trip through the network. And the database itself keeps pages in memory, and has materialized views. The ages add up over the layers, so I keep the times short at the front, and for data of one member I use private or no-store."],
+  ["t", "What traps does `functools.lru_cache` have in a web application?", "Each process has its own cache, so after a change different workers give different answers. There is no expiry, only a size, and with maxsize None the memory grows without limit if visitors choose the parameters. All callers get the same object, so nobody may change it. On methods it also keeps self alive, so objects are never released. On async functions it stores a coroutine that can be awaited only once. Arguments must be hashable. It is well suited to pure functions and things that change only with a release. For a few seconds of age I take TTLCache with a lock."],
+  ["t", "Redis restarts, and the cache is empty. How do you prepare for this?", "I assume that it will happen. Single flight makes sure that each key is calculated only once. A limit on the number of simultaneous calculations protects the database, and whoever is over it gets a simplified answer or a 503 with Retry-After. A script warms up the most important keys before visitors are let in, or the traffic is raised slowly. In the test environment I switch off the cache regularly and look at whether the database survives. Time limits must allow a calculation to finish and be stored, or else the cache stays empty for ever. And the values themselves need no backup, because they can be calculated anew."],
+  ["t", "How do you delete all cached things that belong to one object?", "If it is only a few keys, I build them with the same functions as when writing and delete them together. If they are unknown or many, I put a generation into the key: a counter per group which I read along, and after a change I increase it by one. All old copies are then out of reach and expire by themselves. An alternative is tags: a set per object with the keys that contain it; that is more exact but has to be cared for. Searching with KEYS is out of the question. And often a short expiry is enough, then I need no deleting at all."],
+  ["t", "Which numbers do you watch for a cache?", "The hit rate per kind of key and not only in total, since one bad kind disappears in a good average. The duration of a miss, because it shows what is really expensive, and the number of queries that arrive at the database. In Redis the memory used, the number of keys that were pushed out, and those that expired; if many are pushed out, the cache is too small or the times are too long. Errors and time limits of the client. And the age of the values handed out. From 90 to 95 percent the load on the database halves, so small steps at the top matter."],
+  ["c", "Cache with “not found”", "Write the class `Cache(clock)` with `get(key, load, ttl=60, ttl_none=5)` and `delete(key)`. `get` returns the stored value if it is still valid, otherwise it calls `load()`, stores the result for `ttl` seconds, or `ttl_none` seconds if it is `None`, and returns it. A value has expired when `clock() >= end`, and the time counts from **after** the loading. If `load` raises an exception, it passes through; nothing is stored, but an **expired** old value, if there is one, is returned instead of the exception. `delete` removes the value completely, so that afterwards no old one is returned either. `stats` is a dict with `hit`, `miss` and `stale` (old value returned after an error; it counts as a miss too).", `class Cache:
+    def __init__(self, clock): self.clock, self.d, self.stats = clock, {}, {"hit": 0, "miss": 0, "stale": 0}
+    def get(self, key, load, ttl=60, ttl_none=5):
+        if self.d.get(key): return self.d[key]
+        self.d[key] = load(); return self.d[key]
+    def delete(self, key): del self.d[key]`, `now, calls = [0], []
+c = Cache(lambda: now[0])
+def give(v, takes=0):
+    def load(): calls.append(v); now[0] += takes; return v
+    return load
+def boom(): calls.append("boom"); raise OSError("database is gone")
+assert [c.get("z", give(0)) for _ in range(3)] == [0, 0, 0] and calls == [0], "0 is a value"
+assert [c.get("n", give(None)) for _ in range(2)] == [None, None] and calls == [0, None]
+now[0] = 5; c.get("n", give(None)); assert calls == [0, None, None]
+now[0] = 59; assert c.get("z", boom) == 0
+now[0] = 60; assert c.get("z", give(7, takes=3)) == 7 and now[0] == 63
+now[0] = 122; assert c.get("z", boom) == 7 and calls[-1] == 7, "the time counts from after the loading"
+now[0] = 123; assert c.get("z", boom) == 7 and calls[-1] == "boom", "better old than nothing"
+assert c.get("z", give(8)) == 8, "the old value has not become fresh again"
+assert c.stats == {"hit": 5, "miss": 6, "stale": 1}, c.stats
+c.delete("z"); c.delete("never")
+try: c.get("z", boom); assert False
+except OSError: pass`, `class Cache:
+    def __init__(self, clock):
+        self.clock, self.d = clock, {}
+        self.stats = {"hit": 0, "miss": 0, "stale": 0}
+
+    def get(self, key, load, ttl=60, ttl_none=5):
+        entry = self.d.get(key)
+        if entry is not None and self.clock() < entry[1]:
+            self.stats["hit"] += 1
+            return entry[0]
+        self.stats["miss"] += 1
+        try:
+            value = load()
+        except Exception:
+            if entry is None:
+                raise
+            self.stats["stale"] += 1
+            return entry[0]
+        self.d[key] = (value, self.clock() + (ttl_none if value is None else ttl))
+        return value
+
+    def delete(self, key):
+        self.d.pop(key, None)`],
+  ["c", "Single flight", "Write the class `Flight` with `do(key, work)`. If nobody is working on `key` at the moment, `work()` is called in the caller’s thread, and its result is returned. Whoever calls `do` with the same key meanwhile does not start anything, but waits and gets the same result, or the same exception. Different keys do not hinder each other. When the work is finished, the key is forgotten: the next call works again. Nothing may remain in `running` (a dict), even after an exception.", `import threading
+
+class Flight:
+    def __init__(self): self.running = {}
+    def do(self, key, work):
+        return work()`, `import time
+from concurrent.futures import ThreadPoolExecutor
+f, calls, here = Flight(), [], []
+def wait_for(n):
+    end = time.monotonic() + 5
+    while len(here) < n and time.monotonic() < end: time.sleep(.005)
+    time.sleep(.2)
+def slow(): calls.append("a"); wait_for(12); return "a"
+def enter(_): here.append(1); return f.do("a", slow)
+with ThreadPoolExecutor(12) as p: out = list(p.map(enter, range(12)))
+assert out == ["a"] * 12 and calls == ["a"], calls
+assert f.running == {} and f.do("a", lambda: "again") == "again", "finished work is forgotten"
+meet = threading.Barrier(4, timeout=5)
+def together(k): return f.do(k, lambda: meet.wait() >= 0 and k)
+with ThreadPoolExecutor(4) as p: assert list(p.map(together, "wxyz")) == list("wxyz"), "different keys at the same time"
+def bad(): calls.append("bad"); wait_for(5); raise OSError("gone")
+calls.clear(); here.clear()
+def attempt(_):
+    here.append(1)
+    try: f.do("b", bad)
+    except OSError as e: return str(e)
+with ThreadPoolExecutor(5) as p: assert list(p.map(attempt, range(5))) == ["gone"] * 5
+assert calls == ["bad"] and f.running == {} and f.do("b", lambda: None) is None`, `import threading
+from concurrent.futures import Future
+
+class Flight:
+    def __init__(self):
+        self.running, self.lock = {}, threading.Lock()
+
+    def do(self, key, work):
+        with self.lock:
+            future = self.running.get(key)
+            mine = future is None
+            if mine:
+                future = self.running[key] = Future()
+        if not mine:
+            return future.result()
+        try:
+            result = work()
+        except BaseException as e:
+            with self.lock:
+                del self.running[key]
+            future.set_exception(e)
+            raise
+        with self.lock:
+            del self.running[key]
+        future.set_result(result)
+        return result`, {"local":"threads"}],
+  ["c", "Keys and generations", "Write the class `Keys(version)`. `key(kind, group, member=None, **params)` returns a text `v{version}:{kind}:{group}:g{generation}:{who}:{hash}`; `who` is `all` or `m{member}` (member 0 is a member), `hash` the first 12 characters of the SHA-256 hex value of the parameters. The order of the parameters does not matter, but the types do: `1` and `\"1\"` give different keys. Parameters with the value `None` are left out. `clear(group)` increases the generation of this group (it starts with 0) for all kinds and returns the new one. If `kind` or `group` contains anything other than lower-case letters, digits, `-` and `_`, or is empty, raise `ValueError`.", `class Keys:
+    def __init__(self, version): self.version = version
+    def key(self, kind, group, member=None, **params):
+        return f"v{self.version}:{kind}:{group}:{member or 'all'}:{hash(str(params))}"
+    def clear(self, group): return 1`, `import subprocess, sys
+k = Keys(3)
+a = k.key("list", "north", page=1, sort="name")
+assert a.startswith("v3:list:north:g0:all:") and len(a.rsplit(":", 1)[1]) == 12 and a == k.key("list", "north", sort="name", page=1)
+assert a != k.key("list", "north", page="1", sort="name") and a != k.key("list", "north", page=2, sort="name")
+assert k.key("list", "north", page=1, sort="name", q=None) == a and k.key("list", "north") != a
+assert ":m5:" in k.key("loans", "north", 5) and ":m0:" in k.key("loans", "north", 0) and k.key("loans", "north", 5) != k.key("loans", "north", 6)
+s = k.key("list", "south")
+assert k.clear("north") == 1 and k.key("list", "north", page=1, sort="name") != a and ":g1:" in k.key("loans", "north", 5)
+assert k.key("list", "south") == s and k.clear("north") == 2 and k.clear("south") == 1
+for bad in ("", "a:b", "North", "a b", "ä", "a\\n"):
+    for args in ((bad, "north"), ("list", bad)):
+        try: k.key(*args); assert False, args
+        except ValueError: pass
+import hashlib, json
+assert Keys(3).key("x", "y") == Keys(3).key("x", "y") and Keys(4).key("x", "y").startswith("v4:")`, `import hashlib, json, re
+
+class Keys:
+    def __init__(self, version):
+        self.version, self.generations = version, {}
+
+    def key(self, kind, group, member=None, **params):
+        for part in (kind, group):
+            if not re.fullmatch(r"[a-z0-9_-]+", part):
+                raise ValueError(f"not allowed in a key: {part!r}")
+        text = json.dumps({k: v for k, v in params.items() if v is not None}, sort_keys=True)
+        digest = hashlib.sha256(text.encode()).hexdigest()[:12]
+        who = "all" if member is None else f"m{member}"
+        return f"v{self.version}:{kind}:{group}:g{self.generations.get(group, 0)}:{who}:{digest}"
+
+    def clear(self, group):
+        self.generations[group] = self.generations.get(group, 0) + 1
+        return self.generations[group]`],
+],
+/* == end caching-patterns-python == */
 };
