@@ -1147,4 +1147,277 @@ result.groupBy("station").applyInPandas(model_per_station, schema="station strin
   cheat: ["UI: SQL tab (where do the rows jump?) → longest stage → median against maximum.","Skew: `broadcast`, AQE (only joins, > 5 × median and > 256 MB), salt, smaller groups, remove `null` keys.","`F.broadcast(small)`: up to some hundred MB. By itself below 10 MB.","Large join: filter, `select`, aggregate first. The key of one side must be unique. “Exists?”: `left_semi`, `left_anti`.","Built-in `F.…` > `pandas_udf` > UDF. Signs in the plan: `ArrowEvalPython`, `BatchEvalPython`.","Spill: more partitions. Exit 137: `memoryOverhead`. Driver dead: `collect` or a broadcast.","Four cores per executor. Files of 128 MB to 1 GB.","Filter on the bare partition column, no function around it."],
 }),
 /* == end pyspark-tuning == */
+/* == data-quality-lakehouse == */
+'data-quality-lakehouse': lesson({
+  min: 36,
+  learn: ["Check a table against a schema and report all errors at once","Divide bad rows from good ones without stopping everything","Agree on a data contract and check changes against it","Explain how a table format makes files into a table with transactions","Use time travel, merges and schema changes with Iceberg or Delta","Look after a table: compaction, expiry, deletion"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["check","The check","list","what may come in"],["contract","The contract","star","what both sides promise"],["snap","The snapshot","layers","one state of the table"],["file","The files","db","Parquet, never changed"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Minutes that are seconds", h: "What was missing on Thursday?", 
+      p: ["On Thursday the app got a new version. Since then it sends the length of a ride in seconds and still calls the field `minutes`. The nightly job read 900 million rides in six minutes, all tasks were green, and the mayor learned that the average ride lasts twelve hours. Kim wants to go back to Wednesday. That is not possible: `overwrite` has deleted the old files. And while the job was writing, a colleague read half of the new table and half of the old one.",
+          "Three things were missing. First a **check** at the entrance that says “a ride lasts at most 1,440 minutes, and the usual mean is twelve”. Second an **agreement** with the team of the app about what the fields mean and who gives notice of changes. Third a **table that remembers**, in which a write is either wholly visible or not at all, and in which yesterday can still be read. This lesson builds all three: small in plain Python, and then with Pandera, a contract, and the table formats Iceberg and Delta Lake."],
+      c: ["key","A check for the data, a contract between the teams, and a table with a past."], on: ["check"], o: {"mem":{"l":"Minutes that are seconds","c":["minutes = 720 instead of 12","the job is green, the old table deleted","no way back to Wednesday"],"hl":[2]}},
+      f: [["check","mem","good","the job is green, the old table deleted"]], note: "12 minutes → 720 “minutes”", m: ["minutes = 720 instead of 12","the job is green, the old table deleted","no way back to Wednesday"] },
+    { tag: "CONCEPT", n: "A schema for a table", h: "What does Pandera do?", 
+      p: ["Pydantic checks one object, **Pandera** a whole table. You write a class with the columns, their types and their rules: `minutes: float = pa.Field(gt=0, le=1440)`. Then `Rides.validate(df)` returns the table or raises an error. It works with pandas, Polars and PySpark; you import `pandera.pandas`, `pandera.polars` or `pandera.pyspark`. The checks run on whole columns, so they are quick, even with millions of rows.",
+          "Beside rules for single values there are those for the *whole*: `unique=[\"ride_id\"]`, or a function with `@pa.dataframe_check` that compares two columns, such as end after start. With the decorator `@pa.check_types` a function checks its input and output by the annotation `DataFrame[Rides]`, and the signature finally says what is in the table. Important is `lazy=True`: without it the first error stops everything; with it you get **all** errors as a table, with column, rule, value and row. For a message to the other team that is the difference between one mail and seven."],
+      c: ["key","A class describes columns, types and rules. validate(lazy=True) reports all errors at once."], on: ["check"], o: {"mem":{"l":"A schema for a table","c":["3 rules broken in 12 rows","lazy=True","one table with 12 lines, not one error after another"],"hl":[2]}},
+      f: [["check","mem","good","lazy=True"]], note: "class Rides(pa.DataFrameModel):\\n    minutes: float = pa.Field(gt=0, le=1440)", m: ["3 rules broken in 12 rows","lazy=True","one table with 12 lines, not one error after another"] },
+    { tag: "TRADE-OFF", n: "Stop, sort out or warn", h: "What happens to the bad rows?", 
+      p: ["Of 24,000 rides three have no station. If you stop the night because of that, the mayor has no report, and after the third time somebody switches the check off. If you silently drop the three, nobody will ever know. So decide **per rule**. *Stop* if the whole is doubtful: a column is missing, the mean is sixty times as large, there are no rows. *Sort out* if single rows are broken: they go with the reason into a separate table, the **quarantine**, and the rest goes on.",
+          "*Warn* if something is only odd: 8 percent fewer rides than usual, perhaps because of rain. The quarantine needs a limit, or it becomes a dustbin: more than one percent sorted out means stop. And somebody must look at it and load the rows again after a repair. Checks for single rows would not have found the seconds by the way, if the limit had been set generously. The **distribution** found them: compare mean, share of null values and number of rows with the last few weeks. Three such numbers per table find most disasters."],
+      c: ["warn","Decide per rule: stop, quarantine or warn. Compare distributions, not only single values."], bad: ["check"], o: {"mem":{"l":"Stop, sort out or warn","c":["3 of 24,000 without a station","quarantine with the reason","23,997 go on; above 1 % the job stops"],"hl":[2]}},
+      f: [["check","mem","bad","quarantine with the reason"]], note: "good, bad = split(rows);  assert len(bad) <= 0.01 * len(rows)", m: ["3 of 24,000 without a station","quarantine with the reason","23,997 go on; above 1 % the job stops"] },
+    { tag: "CONCEPT", n: "Data contracts", h: "Who may change a column?", 
+      p: ["A check at your entrance notices the error at two in the morning. It would be better if it never arose. A **data contract** is a file in Git that producer and consumer agree on: names, types and *meanings* of the fields (“minutes: duration in minutes, not negative”), how fresh the data is, who answers when something breaks, and how much notice a change needs. There is an open standard for it in YAML, the *Open Data Contract Standard*, but a small file of your own is a good beginning.",
+          "It only works if a machine checks it, and at the side of the **producer**: in the pull request of the app. There the test compares the new schema with the agreed one. A new optional column is harmless. Removing, renaming, changing the type or turning a required field into an optional one breaks consumers and needs a new version, during which both exist side by side. That is the same compatibility as with an API or with messages in Kafka. The seconds in the field `minutes` would have changed only the meaning, not the type. For this there is the description, and a name such as `duration_s` that does not lie."],
+      c: ["key","Fields, meaning, freshness, owner, notice, as a file in Git and checked in the producer’s pull request."], on: ["contract"], o: {"mem":{"l":"Data contracts","c":["app wants to rename “minutes”","the check in its own pull request turns red","old and new for four weeks side by side"],"hl":[2]}},
+      f: [["contract","mem","good","the check in its own pull request turns red"]], note: "- name: duration_s   type: integer   required: true   unit: seconds", m: ["app wants to rename “minutes”","the check in its own pull request turns red","old and new for four weeks side by side"] },
+    { tag: "THEORY", n: "What a folder cannot do", h: "Why are Parquet files not a table?", 
+      p: ["A folder full of Parquet files looks like a table, but it lacks nearly everything that a database can do. If a job writes ten files and breaks off after six, readers see six. If you replace a day, it is empty for a moment. Two jobs that write at the same time overwrite each other. A row can neither be changed nor deleted without rewriting its file. A renamed column is `null` in all the old files. And to begin with, a reader must list the folder, which takes minutes with a million files.",
+          "A database solves this, but it holds its data in its own format, costs per terabyte, and only it can read them. The **lakehouse** wants both: cheap open files in an object store such as S3, *and* transactions. The idea is surprisingly small. Leave the files as they are, never change one, and write beside them a **list of which files belong to the table now**. Whoever reads looks into the list and not into the folder. Everything else in this lesson follows from that."],
+      c: ["key","Files alone have no transactions, no deletion, no past. The remedy: a list of which files count."], on: ["file"], o: {"mem":{"l":"What a folder cannot do","c":["job breaks off after 6 of 10 files","folder: readers see 6","with a list: the 6 are not on it, nobody sees them"],"hl":[2]}},
+      f: [["file","mem","good","folder: readers see 6"]], note: "table = the current list of files, not the folder", m: ["job breaks off after 6 of 10 files","folder: readers see 6","with a list: the 6 are not on it, nobody sees them"] },
+    { tag: "CONCEPT", n: "Snapshots", h: "How does a list become a transaction?", 
+      p: ["Each write produces new files and then a new list, a **snapshot**: “version 8 consists of a, b and d”. Only then a single pointer is set from 7 to 8. This one step is atomic: it succeeds or it does not. Readers who began with version 7 go on reading 7 undisturbed, since its files are still there. If the job breaks off before that, there are a few orphaned files, but no broken table.",
+          "And if two write at the same time? Both have begun with version 7 and both want to write 8. One is first. The other notices that the pointer no longer stands at 7, and must look: did we touch the same files? If not, it puts its change on top of 8 and writes 9. If so, it raises an error and has to calculate again. This is **optimistic locking**, which you know from databases. In the program below it takes ten lines, for the operating system can create a file “only if it does not exist yet”."],
+      c: ["key","Write new files, then a new list, then move one pointer. Whoever comes too late looks and tries again."], on: ["snap"], o: {"mem":{"l":"Snapshots","c":["A and B begin with version 7","A writes 8, B wants to as well","B sees 8, puts its change on top: 9"],"hl":[2]}},
+      f: [["snap","mem","good","A writes 8, B wants to as well"]], note: "open(f\"{version}.json\", \"x\")      # fails if somebody was faster", m: ["A and B begin with version 7","A writes 8, B wants to as well","B sees 8, puts its change on top: 9"] },
+    { tag: "SOLUTION", n: "Time travel", h: "How does Kim get back to Wednesday?", 
+      p: ["Since old lists and files remain, the past can be read. In Delta: `SELECT * FROM rides VERSION AS OF 7` or `TIMESTAMP AS OF '2026-12-16'`. In Iceberg it is the same, and `table.scan(snapshot_id=…)` in Python. Thus the repair of Thursday becomes one line: `RESTORE TABLE rides TO VERSION AS OF 7`, or in Iceberg the procedure `rollback_to_snapshot`. No file is copied. Only the pointer moves, which takes seconds, even with four terabytes.",
+          "There are further uses. You compare yesterday’s state with today’s and see which rows have changed. A model for predictions notes the version of its training data and can be repeated a year later. And *write, audit, publish* becomes simple: Iceberg can write to a **branch**, there the checks run, and only then `main` is moved to it. The mayor never sees unchecked data. But time travel is **not a backup**: old versions are cleaned up after some days, and whoever deletes the folder deletes the past with it."],
+      c: ["key","Old lists stay readable. Going back moves only the pointer. But it is no backup."], on: ["snap"], o: {"mem":{"l":"Time travel","c":["Thursday: version 8 is wrong","RESTORE … VERSION AS OF 7","seconds, no file copied"],"hl":[2]}},
+      f: [["snap","mem","good","RESTORE … VERSION AS OF 7"]], note: "SELECT count(*) FROM rides VERSION AS OF 7", m: ["Thursday: version 8 is wrong","RESTORE … VERSION AS OF 7","seconds, no file copied"] },
+    { tag: "CONCEPT", n: "Changing and deleting", h: "How do you change a file that never changes?", 
+      p: ["With `MERGE INTO` you bring changes in: known keys are updated, new ones inserted, all in one transaction. Since files are never altered, there are two ways. **Copy-on-write**: every file that contains an affected row is written anew. Reading stays quick, but for one row a file of 500 MB is rewritten. **Merge-on-read**: the file stays, and beside it is noted “row 4,711 no longer counts”. Writing is quick, and reading has to look at both.",
+          "The modern form of this note is a **deletion vector**, a small bitmap per file. Delta has had it for some time, and Iceberg since version 3 of its format, which also adds *row lineage*, a trace of when each row was changed last. As a rule: large nightly loads, copy-on-write; many small changes, merge-on-read plus regular tidying up. And think of it: a deleted row is still in the old file for now. If somebody demands the deletion of their data by law, you must also let the old snapshots expire."],
+      c: ["key","MERGE updates and inserts in one transaction. Copy-on-write: read fast. Deletion vectors: write fast."], on: ["file"], o: {"mem":{"l":"Changing and deleting","c":["1 row of a 500 MB file deleted","copy-on-write: 500 MB written anew","deletion vector: a few bytes beside it"],"hl":[2]}},
+      f: [["file","mem","good","copy-on-write: 500 MB written anew"]], note: "MERGE INTO rides t USING new s ON t.ride_id = s.ride_id WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *", m: ["1 row of a 500 MB file deleted","copy-on-write: 500 MB written anew","deletion vector: a few bytes beside it"] },
+    { tag: "CONCEPT", n: "Changing the schema", h: "What happens to the old files?", 
+      p: ["Adding a column to a folder of Parquet files or renaming one means writing everything anew, or living with chaos. **Iceberg** gives each column a *number*. The name is only a label for it. If you rename `minutes` to `duration`, number 4 stays number 4, and the old files are read correctly. If you delete a column and later add another with the same name, it gets a new number, and the old values do not turn up again like ghosts. Delta can do this as well, with *column mapping* switched on.",
+          "The division can change too. With Iceberg you say `PARTITIONED BY (day(started_at))`, and a filter on `started_at` finds the right files by itself; nobody has to know a column `day`. That is called **hidden partitioning**. If you later want months instead of days, the new rule holds for new files, and the old ones remain. By default a table refuses rows with foreign columns: `schema enforcement`. Extending automatically, `mergeSchema`, is comfortable and lets every typing error in as a new column, so use it on purpose only."],
+      c: ["key","Columns have numbers, so renaming rewrites nothing. Hidden partitions follow from the column itself."], on: ["snap"], o: {"mem":{"l":"Changing the schema","c":["RENAME COLUMN minutes TO duration","number 4 stays 4","no file is written anew"],"hl":[2]}},
+      f: [["snap","mem","good","number 4 stays 4"]], note: "ALTER TABLE rides RENAME COLUMN minutes TO duration", m: ["RENAME COLUMN minutes TO duration","number 4 stays 4","no file is written anew"] },
+    { tag: "VERSION", n: "Iceberg or Delta?", h: "Which one do you choose?", v: "December 2026", 
+      p: ["Technically they are close. **Delta Lake** keeps a log of numbered JSON files beside the data and comes from Databricks; version 4 brought tables that are managed by a catalogue. **Iceberg** keeps a tree of metadata files, was made at Netflix, and is supported by a particularly large number of engines: Spark, Trino, Snowflake, BigQuery, Athena, DuckDB. Version 3 of its format is spreading in 2026. Going up to it is a one-way street, so first check that all your readers can handle it. Tools such as Delta’s UniForm write the metadata of both.",
+          "So decide by your surroundings: with Databricks Delta, with a mixture of engines Iceberg. More important than the format is the **catalogue**, the service that knows which snapshot is the current one and who may read what: Unity Catalog, AWS Glue, Polaris, Lakekeeper. It holds the one pointer. In Python you need no Spark for small tables: `pyiceberg` and `deltalake` read and write directly with Arrow, and Polars and DuckDB read both. For a table of ten gigabytes that is a wonderfully small platform."],
+      c: ["key","Databricks: Delta. Many engines: Iceberg. The catalogue holds the pointer. pyiceberg and deltalake work without Spark."], on: ["file"], o: {"mem":{"l":"Iceberg or Delta?","c":["Spark writes, Snowflake and DuckDB read","a format that all know, one catalogue","one copy of the data for all"],"hl":[2]}},
+      f: [["file","mem","good","a format that all know, one catalogue"]], note: "DeltaTable(\"s3://city/rides\", version=7).to_pyarrow_table()", m: ["Spark writes, Snowflake and DuckDB read","a format that all know, one catalogue","one copy of the data for all"] },
+    { tag: "CONCEPT", n: "Looking after a table", h: "What becomes of ten thousand versions?", 
+      p: ["If a stream writes every minute, after a week there are ten thousand versions and just as many small files, and reading becomes slow. So a table needs care, every night by the orchestrator. **Compaction** joins small files: `OPTIMIZE rides` in Delta, `rewrite_data_files` in Iceberg. It can sort by a column at the same time, so that the statistics exclude more files. It produces a new snapshot with the same content, so readers notice nothing.",
+          "**Expiry** throws old snapshots away and with them the files that no list names any more: `VACUUM` in Delta, by default only for files that have been unneeded for more than seven days, and `expire_snapshots` in Iceberg. Not before do you save storage, and not before are deleted personal data really gone. Do not set the period too short: a query that has been running for two hours still needs its old files. And tidy up **orphaned files** of jobs that broke off. Many managed services do all this by themselves; ask before you build it."],
+      c: ["key","Compact small files, let old snapshots expire, remove orphans. Only expiry really deletes data."], on: ["file"], o: {"mem":{"l":"Looking after a table","c":["a write per minute, one week","10,080 versions, small files","nightly: compact, expire after 7 days"],"hl":[2]}},
+      f: [["file","mem","good","10,080 versions, small files"]], note: "OPTIMIZE rides;   VACUUM rides RETAIN 168 HOURS", m: ["a write per minute, one week","10,080 versions, small files","nightly: compact, expire after 7 days"] },
+    { tag: "CASE", n: "Thursday again", h: "What happens this time?", 
+      p: ["The team of the app wants to send seconds. In its pull request the contract check turns red: `minutes` removed, `duration_s` new. They agree on four weeks with both fields. A week later the app has an error after all: for one model of phone it writes seconds into the field `minutes`. The nightly job loads the day into the branch `audit`. Pandera reports 2,100 rows over 1,440 minutes. That is 8.8 percent and thus above the limit of one percent. The job stops.",
+          "`main` still points to Wednesday, so the mayor sees yesterday’s numbers with yesterday’s date. In the morning Kim finds a message with a table: rule, number, three examples, all of the same phone. The app is repaired by eleven, the day is loaded again, the checks pass, and the pointer moves on. Nobody has called at night, nothing was overwritten, and nobody had to explain a wrong number. Total damage: one report was four hours late."],
+      c: ["key","Contract in the pull request, check on the branch, pointer only afterwards. An error becomes a delay."], on: ["contract"], o: {"mem":{"l":"Thursday again","c":["2,100 of 24,000 rows over the limit","8.8 % > 1 %","main stays at Wednesday, message to Kim"],"hl":[2]}},
+      f: [["contract","mem","good","8.8 % > 1 %"]], note: "load → branch audit → checks → main", m: ["2,100 of 24,000 rows over the limit","8.8 % > 1 %","main stays at Wednesday, message to Kim"] },
+    { tag: "RECAP", n: "From the bicycle to the table", h: "What do you take along?", 
+      p: ["A schema for the table reports all errors at once. Per rule you decide: stop, quarantine or warn, and distributions find what single values hide. A contract prevents errors at the producer. A table format is a list of files with an atomic pointer, and from it follow transactions, time travel, merges and renaming without rewriting. The table wants care: compact, expire, tidy up.",
+          "Look back at the module. A load that may run twice, an orchestrator that knows the order and the origin, Spark for what is too large for one machine, and now data one can rely on and go back to. That is the trade of data engineering, and most of it was not a tool but a thought: *make every step repeatable, and make the visible change one single, small step*. Kim’s pipeline now runs without Kim. The next modules ask what one can learn from such data."],
+      c: ["key","Repeatable steps, checked data, and one small atomic step that makes them visible."], on: ["snap"], o: {"mem":{"l":"From the bicycle to the table","c":["files + a list + one pointer","a write is visible wholly or not at all","and Wednesday is still there"],"hl":[2]}},
+      f: [["snap","mem","good","a write is visible wholly or not at all"]], note: "check → write files → commit the list → expire later", m: ["files + a list + one pointer","a write is visible wholly or not at all","and Wednesday is still there"] },
+  ],
+  code: { title: 'PYTHON', name: "quality.py", src: `from statistics import mean
+
+class Rule:
+    def __init__(self, name, column, ok, action="quarantine"):
+        self.name, self.column, self.ok, self.action = name, column, ok, action
+
+RULES = [
+    Rule("station is there", "station", lambda v: bool(v)),
+    Rule("0 < minutes <= 1440", "minutes", lambda v: isinstance(v, (int, float)) and 0 < v <= 1440),
+    Rule("rain is odd", "minutes", lambda v: not isinstance(v, (int, float)) or v < 300, action="warn"),
+]
+
+class Stop(Exception): pass
+
+def check(rows, usual_mean, limit=.01):
+    if not rows: raise Stop("no rows")
+    missing = {r.column for r in RULES} - rows[0].keys()
+    if missing: raise Stop(f"columns missing: {sorted(missing)}")
+    good, bad, warnings, seen = [], [], [], set()
+    for i, row in enumerate(rows):                                           # like lazy=True: collect everything
+        broken = [r for r in RULES if not r.ok(row[r.column])]
+        reasons = [r.name for r in broken if r.action == "quarantine"]
+        if row["ride_id"] in seen: reasons.append("ride_id twice")
+        seen.add(row["ride_id"])
+        warnings += [(i, r.name) for r in broken if r.action == "warn" and not reasons]
+        (bad if reasons else good).append(row | {"why": reasons} if reasons else row)
+    share = len(bad) / len(rows)
+    if share > limit: raise Stop(f"{share:.1%} of the rows are bad, e.g. {bad[0]}")
+    m = mean(r["minutes"] for r in good)
+    if not usual_mean / 3 < m < usual_mean * 3: raise Stop(f"mean {m:.0f} minutes, usual are {usual_mean}")
+    return good, bad, warnings
+
+rides = [{"ride_id": i, "station": "Harbour", "minutes": 5 + i % 15} for i in range(1000)]
+rides[17]["station"] = None; rides[18]["minutes"] = -4; rides[19]["ride_id"] = 3; rides[20]["minutes"] = 400
+
+good, bad, warnings = check(rides, usual_mean=12)
+print(len(good), "good,", len(bad), "in quarantine:", [(b["ride_id"], b["why"]) for b in bad], "| warnings:", warnings)
+
+def attempt(name, rows):
+    try: check(rows, usual_mean=12); print(name, "-> ok")
+    except Stop as e: print(name, "->", e)
+attempt("empty file", [])
+attempt("renamed column", [{"ride_id": 1, "station": "Zoo", "duration": 5}])
+attempt("one model of phone", [r | {"minutes": r["minutes"] * 200} if r["ride_id"] % 11 == 0 else r for r in rides[100:]])
+attempt("all seconds, short rides", [r | {"minutes": r["minutes"] * 60} for r in rides[100:]])
+
+def breaking(old, new):                                                      # the contract, checked in the pull request
+    out = [f"{f} removed" for f in old if f not in new]
+    out += [f"{f}: {old[f][0]} -> {new[f][0]}" for f in old if f in new and new[f][0] != old[f][0]]
+    out += [f"{f} no longer required" for f in old if f in new and old[f][1] and not new[f][1]]
+    return out
+v1 = {"ride_id": ("int", True), "minutes": ("float", True)}
+print("new optional field:", breaking(v1, v1 | {"weather": ("str", False)}))
+print("renamed:           ", breaking(v1, {"ride_id": ("int", True), "duration_s": ("int", True)}))`, out: `997 good, 3 in quarantine: [(17, ['station is there']), (18, ['0 < minutes <= 1440']), (3, ['ride_id twice'])] | warnings: [(20, 'rain is odd')]
+empty file -> no rows
+renamed column -> columns missing: ['minutes']
+one model of phone -> 7.1% of the rows are bad, e.g. {'ride_id': 110, 'station': 'Harbour', 'minutes': 2000, 'why': ['0 < minutes <= 1440']}
+all seconds, short rides -> mean 720 minutes, usual are 12
+new optional field: []
+renamed:            ['minutes removed']
+` },
+  codes: [{ title: 'PYTHON', name: "table_format.py", src: `import json, os, tempfile, uuid
+from pathlib import Path
+
+class Conflict(Exception): pass
+
+class Table:
+    """Data files are never changed. log/<n>.json lists the files of version n. The newest number is the pointer."""
+    def __init__(self, folder):
+        self.data, self.log = Path(folder, "data"), Path(folder, "log")
+        self.data.mkdir(exist_ok=True); self.log.mkdir(exist_ok=True)
+        if self.version() < 0: self._commit(0, [])
+
+    def version(self): return max((int(p.stem) for p in self.log.glob("*.json")), default=-1)
+    def files(self, version=None):
+        return json.loads(Path(self.log, f"{self.version() if version is None else version}.json").read_text())
+    def _commit(self, version, files):
+        with open(self.log / f"{version}.json", "x") as f: json.dump(files, f)    # "x": only one can win
+
+    def write(self, rows):                                                        # a file that no list names yet
+        name = uuid.uuid4().hex[:8] + ".json"
+        (self.data / name).write_text(json.dumps(rows)); return name
+    def read(self, version=None, where=lambda r: True):
+        return [r for name in self.files(version) for r in json.loads((self.data / name).read_text()) if where(r)]
+
+    def commit(self, add=(), remove=(), based_on=None):
+        base = self.version() if based_on is None else based_on
+        while True:
+            now = self.version()
+            if now != base and set(remove) - set(self.files(now)): raise Conflict("somebody has replaced the same files")
+            files = [f for f in self.files(now) if f not in remove] + list(add)
+            try: self._commit(now + 1, files); return now + 1
+            except FileExistsError: continue                                      # somebody was faster: look again
+
+    def append(self, rows): return self.commit([self.write(rows)])
+    def merge(self, rows, key):                                                   # copy-on-write
+        base, new = self.version(), {r[key]: r for r in rows}
+        add, remove = [], []
+        for name in self.files(base):
+            old = json.loads((self.data / name).read_text())
+            hit = [r[key] for r in old if r[key] in new]
+            if hit: remove.append(name); add.append(self.write([new.pop(r[key], r) for r in old]))
+        if new: add.append(self.write(list(new.values())))
+        return self.commit(add, remove, base)
+    def restore(self, version): return self.commit(self.files(version), self.files())
+    def compact(self): return self.commit([self.write(self.read())], self.files())
+    def vacuum(self, keep):
+        for p in sorted(self.log.glob("*.json"), key=lambda p: int(p.stem))[:-keep]: p.unlink()
+        needed = {f for p in self.log.glob("*.json") for f in json.loads(p.read_text())}
+        gone = [p for p in self.data.iterdir() if p.name not in needed]
+        for p in gone: p.unlink()
+        return len(gone)
+
+with tempfile.TemporaryDirectory() as folder:
+    t = Table(folder)
+    t.append([{"id": 1, "min": 12}, {"id": 2, "min": 7}]); t.append([{"id": 3, "min": 25}])
+    print("version", t.version(), t.read())
+    t.write([{"id": 99, "min": 0}])                                               # the job breaks off before the commit
+    print("orphaned file, readers see:", len(t.read()), "rows,", len(os.listdir(t.data)), "files in the folder")
+
+    wednesday = t.version()
+    t.merge([{"id": 2, "min": 420}, {"id": 4, "min": 600}], "id")                 # Thursday: seconds as minutes
+    print("Thursday:", [r["min"] for r in t.read()], "| Wednesday:", [r["min"] for r in t.read(wednesday)])
+    print("restored as version", t.restore(wednesday), [r["min"] for r in t.read()])
+
+    base = t.version()                                                            # two jobs begin with the same version
+    a = t.commit([t.write([{"id": 5, "min": 9}])], based_on=base)
+    b = t.commit([t.write([{"id": 6, "min": 8}])], based_on=base)
+    print("two appends:", a, b, "| rows:", len(t.read()))
+    first = t.files()[0]; base = t.version()
+    t.commit([t.write([{"id": 1, "min": 1}])], [first], base)
+    try: t.commit([t.write([{"id": 1, "min": 2}])], [first], base)
+    except Conflict as e: print("conflict:", e)
+
+    before = sorted(r["id"] for r in t.read()); t.compact()
+    print("compacted:", len(t.files()), "file, same rows:", before == sorted(r["id"] for r in t.read()))
+    print("vacuum removes", t.vacuum(keep=1), "files, left:", len(os.listdir(t.data)))
+    try: t.read(wednesday)
+    except FileNotFoundError: print("Wednesday can no longer be read")`, out: `version 2 [{'id': 1, 'min': 12}, {'id': 2, 'min': 7}, {'id': 3, 'min': 25}]
+orphaned file, readers see: 3 rows, 3 files in the folder
+Thursday: [25, 12, 420, 600] | Wednesday: [12, 7, 25]
+restored as version 4 [12, 7, 25]
+two appends: 5 6 | rows: 5
+conflict: somebody has replaced the same files
+compacted: 1 file, same rows: True
+vacuum removes 9 files, left: 1
+Wednesday can no longer be read
+` }, { title: 'PYTHON', name: "lakehouse.py", norun: true, src: `# --- the check: Pandera with Polars
+import pandera.polars as pa
+import polars as pl
+
+class Rides(pa.DataFrameModel):
+    ride_id: int = pa.Field(unique=True)
+    station: str = pa.Field(nullable=False)
+    minutes: float = pa.Field(gt=0, le=1440)
+
+    class Config:
+        strict = True                                      # no foreign columns
+
+df = pl.read_parquet("s3://city/raw/rides/day=2026-12-17/*.parquet")
+try:
+    Rides.validate(df, lazy=True)                          # all errors at once
+except pa.errors.SchemaErrors as e:
+    print(e.failure_cases)                                 # column, rule, value, row
+
+# --- Iceberg without Spark: check on a branch, then move main
+from pyiceberg.catalog import load_catalog
+
+table = load_catalog("city").load_table("clean.rides")
+table.append(df.to_arrow())
+for entry in table.history(): print(entry.snapshot_id, entry.timestamp_ms)
+wednesday = table.history()[-2].snapshot_id
+old = table.scan(row_filter="minutes > 60", snapshot_id=wednesday).to_arrow()
+with table.update_schema() as change:
+    change.rename_column("minutes", "duration")            # no file is written anew
+
+# --- Delta without Spark
+from deltalake import DeltaTable, write_deltalake
+
+write_deltalake("s3://city/rides", df, mode="overwrite", predicate="day = '2026-12-17'")   # replaces only this day
+dt = DeltaTable("s3://city/rides")
+(dt.merge(df.to_arrow(), predicate="t.ride_id = s.ride_id", source_alias="s", target_alias="t")
+   .when_matched_update_all().when_not_matched_insert_all().execute())
+dt.restore(7); dt.optimize.compact(); dt.vacuum(retention_hours=168, dry_run=False)
+
+# --- the same in SQL with Spark
+"""
+MERGE INTO clean.rides t USING updates s ON t.ride_id = s.ride_id
+WHEN MATCHED AND s.updated_at > t.updated_at THEN UPDATE SET *
+WHEN NOT MATCHED THEN INSERT *;
+
+SELECT count(*) FROM clean.rides VERSION AS OF 7;
+CALL city.system.rollback_to_snapshot('clean.rides', 5781947118336215154);
+CALL city.system.expire_snapshots(table => 'clean.rides', older_than => TIMESTAMP '2026-12-10 00:00:00');
+"""` }],
+  quiz: [["Three of 24,000 rides have no station. What is mostly the best reaction?",["Stop the whole load","Put the three with the reason into quarantine and go on","Drop them silently"],1,"Single bad rows are sorted out visibly. Above a limit the load stops."],["How does a table format make a write atomic?",["It locks the folder","It writes the new files first and then moves a single pointer to the new list","It writes everything into one file"],1,"Readers go by the list. Until the last step they see the old version."],["A person demands that their data be deleted. `DELETE` has run. Is it gone?",["Yes, at once","No, old snapshots and files still contain it until they have expired","Only the name is gone"],1,"Only expire_snapshots or VACUUM removes the old files."]],
+  cheat: ["Pandera: `class Rides(pa.DataFrameModel)`, `pa.Field(gt=0, le=1440)`, `validate(df, lazy=True)`.","Per rule: stop, quarantine (with a limit) or warn. Compare number, mean and null share with last week.","Contract: fields, meaning, unit, freshness, owner; checked in the producer’s pull request.","Table format = files that never change + lists (snapshots) + one atomic pointer.","Time travel: `VERSION AS OF 7`; back: `RESTORE` (Delta), `rollback_to_snapshot` (Iceberg).","`MERGE INTO … WHEN MATCHED … WHEN NOT MATCHED …`. Copy-on-write or deletion vectors.","Rename without rewriting: columns have numbers. Hidden partitions: `day(started_at)`.","Care: `OPTIMIZE` / `rewrite_data_files`, `VACUUM` / `expire_snapshots`. Time travel is no backup."],
+}),
+/* == end data-quality-lakehouse == */
 };

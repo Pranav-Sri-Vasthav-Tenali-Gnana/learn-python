@@ -1075,4 +1075,205 @@ assert diagnose([T(read=10), T(read=300)]) == "ok", "upper median"`, `def diagno
     return "ok"`],
 ],
 /* == end pyspark-tuning == */
+/* == data-quality-lakehouse == */
+'data-quality-lakehouse': [
+  ["m", "What does Pandera check?", ["The speed of a query","Whole tables: columns, types and rules for values","Only single JSON objects","The syntax of SQL"], 1, "For single objects Pydantic is the usual tool."],
+  ["m", "What does `validate(df, lazy=True)` do?", ["It checks only the first rows","It checks later, in the background","It collects all errors and reports them together","It repairs the errors"], 2, "Without it the first error ends the check."],
+  ["m", "3 of 24,000 rows have no station. What is usually sensible?", ["Put them aside with the reason and go on","Stop the whole night","Delete them silently","Enter any station"], 0, "With a limit: too many bad rows stop the load after all."],
+  ["m", "Which error is hardly found by rules for single values?", ["A negative duration","A missing column","A text instead of a number","All values are shifted a little, for example another unit within the allowed range"], 3, "For that you compare the mean, the share of null and the number of rows with earlier days."],
+  ["m", "Why does a quarantine need a limit?", ["Because storage is expensive","Otherwise a completely broken load would be sorted out quietly, and the job would be green","Because Parquet allows only 1 % errors","So that it stays sorted"], 1, "Above the limit the job stops and reports."],
+  ["m", "What stands in a data contract?", ["The price of the data","The code of the pipeline","Fields with type and meaning, freshness, the owner and the rules for changes","The passwords of the source"], 2, "It lies in Git and is checked by a machine."],
+  ["m", "Where should a contract be checked first of all?", ["In the pull request of the producer","In the dashboard","At the consumer at two in the morning","Once a year in a meeting"], 0, "There the breaking change can still be prevented."],
+  ["m", "Which change of a schema is harmless for consumers?", ["Renaming a column","Changing int to text","Removing a column","A new optional column"], 3, "All others break somebody and need a new version with a time of transition."],
+  ["m", "What is missing in a folder full of Parquet files compared with a table?", ["Columns with types","Transactions: readers can see half-finished writes","Compression","The possibility to read it with Python"], 1, "The table format adds a list of the valid files."],
+  ["m", "How does a table format make a write visible?", ["It renames all files","It locks the readers out","It writes new files and a new list, then moves one pointer","It copies the whole table"], 2, "This last step is atomic: all or nothing."],
+  ["m", "A job breaks off before the commit. What do readers see?", ["The old version, unchanged","An empty table","Half of the new data","An error"], 0, "The new files are orphans that no list names. Tidying up removes them later."],
+  ["m", "Two jobs write at the same time and touch different files. What happens to the later one?", ["It overwrites the first","Its data gets lost","It waits for a lock until morning","It sees the new version, puts its change on top of it, and commits again"], 3, "That is optimistic locking. Only with the same files is there a conflict."],
+  ["m", "How do you go back to yesterday’s state?", ["By copying all the files back","By setting the pointer to the old list, with RESTORE or rollback_to_snapshot","By a new load from the source","Not at all"], 1, "The old files still exist, so it takes seconds."],
+  ["m", "Why is time travel not a backup?", ["It works only with small tables","It is too slow","Old versions are cleaned up, and whoever deletes the folder deletes them too","It forgets the schema"], 2, "For a backup you need a copy in another place."],
+  ["m", "What does copy-on-write mean for a single changed row?", ["The whole file that contains it is written anew","Only the row is changed in the file","A note is placed beside the file","The table is locked"], 0, "Reading stays fast, small changes are expensive."],
+  ["m", "What is a deletion vector?", ["An index for searching","A list of deleted tables","A command for VACUUM","A small bitmap beside a data file that says which rows no longer count"], 3, "Deleting becomes quick, and reading must look at both."],
+  ["m", "Why can Iceberg rename a column without rewriting files?", ["Because Parquet has no names","Because each column has a number, and the name is only a label","Because it creates a view","It cannot"], 1, "The old files are read by the number."],
+  ["m", "What is hidden partitioning?", ["Partitions that nobody may read","Encrypted folders","The table derives the partition from a column, and a filter on this column finds the files by itself","Partitions in random order"], 2, "With day(started_at) nobody needs a column of their own for the day."],
+  ["m", "A stream writes every minute. What does the table need regularly?", ["Compaction of the small files and expiry of old snapshots","A new name","More columns","A daily full load"], 0, "Otherwise reading gets slower and slower."],
+  ["m", "A customer’s data has to be deleted by law. `DELETE` has run. What else is needed?", ["Nothing","Renaming the table","A new contract","Let the old snapshots expire, so that the old files are really removed"], 3, "Until then the row is still readable by time travel."],
+  ["o", `rules = {"min": lambda v: v > 0, "max": lambda v: v <= 1440}
+values = [12, -4, 9000, 0, 1440]
+errors = [(name, v) for name, ok in rules.items() for v in values if not ok(v)]
+print(len(errors), errors[0], errors[-1])`, ["2 ('min', -4) ('max', 9000)","3 ('min', -4) ('max', 9000)","3 ('min', 0) ('max', 1440)","4 ('min', -4) ('max', 1440)"], 1, "-4 and 0 break the first rule, 9000 the second. All are collected."],
+  ["o", `rows = [5, 7, None, 9, None, 6, 8, 7, 5, 6]
+bad = [r for r in rows if r is None]
+share = len(bad) / len(rows)
+print(f"{share:.0%}", "stop" if share > .01 else "go on")`, ["20% stop","2% stop","20% go on","0% go on"], 0, "Two of ten rows are bad, far above one percent."],
+  ["o", `from statistics import mean
+usual = 12
+for name, day in {"normal": [10, 14, 13], "seconds": [600, 840, 780], "short": [1, 2, 3]}.items():
+    print(name, usual / 3 < mean(day) < usual * 3, end="; ")`, ["normal True; seconds True; short True;","normal True; seconds False; short True;","normal False; seconds False; short False;","normal True; seconds False; short False;"], 3, "740 is far above 36, and 2 is below 4. Each value for itself would have been allowed."],
+  ["o", `old = {"id": "int", "minutes": "float"}
+new = {"id": "str", "minutes": "float", "weather": "str"}
+print([f for f in old if f not in new], [f for f in old if f in new and old[f] != new[f]], [f for f in new if f not in old])`, ["['id'] [] ['weather']","[] [] ['weather']","[] ['id'] ['weather']","['weather'] ['id'] []"], 2, "Nothing was removed, the type of id has changed (breaking), and weather is new (harmless if optional)."],
+  ["o", `log = [[], ["a"], ["a", "b"]]
+log.append([f for f in log[-1] if f != "a"] + ["c"])
+log.append(list(log[2]))
+print(len(log) - 1, log[-1], log[3])`, ["4 ['a', 'b'] ['b', 'c']","2 ['a', 'b'] ['b', 'c']","4 ['b', 'c'] ['a', 'b']","3 ['a', 'b'] ['b', 'c']"], 0, "Going back is a new version 4 with the old list. The wrong version 3 stays readable."],
+  ["o", `import os, tempfile
+with tempfile.TemporaryDirectory() as d:
+    won = []
+    for job in "AB":
+        try:
+            with open(os.path.join(d, "8.json"), "x") as f: f.write(job)
+            won.append(job)
+        except FileExistsError:
+            won.append(job + " too late")
+    print(won, open(os.path.join(d, "8.json")).read())`, ["['A', 'B'] B","['A', 'B'] AB","['A too late', 'B'] B","['A', 'B too late'] A"], 3, "The mode \"x\" creates a file only if it does not exist. So exactly one of them can write version 8."],
+  ["o", `files = {"a": [1, 2, 3], "b": [4, 5]}
+deleted = {"a": {1}}                    # positions
+rows = [v for name, vals in files.items() for i, v in enumerate(vals) if i not in deleted.get(name, set())]
+print(rows, sum(map(len, files.values())))`, ["[2, 3, 4, 5] 5","[1, 3, 4, 5] 5","[1, 3, 4, 5] 4","[1, 2, 3, 4, 5] 5"], 1, "The deletion vector hides position 1, the value 2. In the file it is still there."],
+  ["o", `schema = {1: "ride_id", 4: "minutes"}
+old_file = {1: 7, 4: 12}
+schema[4] = "duration"
+schema[5] = "minutes"
+print({name: old_file.get(number) for number, name in schema.items()})`, ["{'ride_id': 7, 'duration': None, 'minutes': 12}","{'ride_id': 7, 'minutes': 12}","{'ride_id': 7, 'duration': 12, 'minutes': None}","{'ride_id': 7, 'duration': 12, 'minutes': 12}"], 2, "The old file is read by the number. The new column with the old name gets none of the old values."],
+  ["o", `log = {6: {"a", "b"}, 7: {"a", "c"}, 8: {"c", "d"}}
+on_disk = {"a", "b", "c", "d", "x"}
+keep = [7, 8]
+needed = set().union(*(log[v] for v in keep))
+print(sorted(on_disk - needed))`, ["['b', 'x']","['a', 'b', 'x']","['x']","['b']"], 0, "b belongs only to the expired version 6, x is an orphan. a is still needed by version 7."],
+  ["o", `target = {1: "a", 2: "b"}
+source = {2: "B", 3: "C"}
+updated = [k for k in source if k in target]
+inserted = [k for k in source if k not in target]
+target |= source
+print(updated, inserted, target)`, ["[2] [3] {2: 'B', 3: 'C'}","[3] [2] {1: 'a', 2: 'B', 3: 'C'}","[2, 3] [] {1: 'a', 2: 'B', 3: 'C'}","[2] [3] {1: 'a', 2: 'B', 3: 'C'}"], 3, "That is a MERGE: known keys are updated, new ones inserted, the rest stays."],
+  ["o", `writes = 7 * 24 * 60
+nightly = 7
+print(writes, writes // nightly, writes * 2 // 1024)`, ["1440 205 2","10080 1440 19","10080 1440 20160","168 24 0"], 1, "One write per minute for a week: 10,080 files, 1,440 per night to join, with 2 MB each altogether about 19 GB."],
+  ["o", `branches = {"main": 7}
+branches["audit"] = 8
+def checks(ok):
+    if ok: branches["main"] = branches["audit"]
+    return branches["main"]
+print(checks(False), checks(True), branches)`, ["8 8 {'main': 8, 'audit': 8}","7 7 {'main': 7, 'audit': 8}","7 8 {'main': 8, 'audit': 8}","7 8 {'main': 8}"], 2, "As long as the checks fail, main points to the old version. Publishing means moving the pointer."],
+  ["t", "How do you make sure that a pipeline delivers right data and not only green tasks?", "I check at three places. At the entrance the schema and the values, with all errors collected, and per rule decided whether to stop, quarantine or warn. Before publishing I compare the whole with experience: number of rows, mean, share of null, uniqueness of keys, agreement of sums with the source. From outside I watch freshness. The new data is first written invisibly, for example to a branch, and only made visible after the checks. Errors I report with examples and the owner, and each incident that slipped through becomes a new rule."],
+  ["t", "What is a data contract, and how do you introduce it?", "It is a machine-readable agreement between producer and consumer: fields, types, units and meaning, quality, freshness, contact person, and how breaking changes are announced. I begin with the one source that has caused the most trouble, write down with the team what is true today, and put the file into the repository of the producer. In its CI a check compares the schema with the contract and refuses breaking changes. At runtime the consumer checks the same rules. Breaking changes get a new version with a time in which both exist. Without a check in CI it stays a document."],
+  ["t", "Explain how Iceberg or Delta make transactions out of files.", "Data files are never changed. Each write creates new files and new metadata that lists which files belong to the table: a snapshot. Then a single atomic step makes it the current one, by a conditional exchange of the pointer in the catalogue, or in Delta by creating the next numbered log file. Readers use the snapshot with which they began. If a job breaks off, no list names its files. If two write at once, one wins, and the other checks whether the changes touch each other and either commits on top or fails with a conflict."],
+  ["t", "What is time travel good for, and where are its limits?", "I can query an earlier version by number or time, compare it with today’s, reproduce a report or the training of a model, and after a faulty load go back within seconds, because only the pointer is moved. Limits: old versions cost storage and are removed by expiry or VACUUM, by default after a few days, so it is neither an archive nor a backup. It covers a single table; several tables have to be taken back together. And it does not bring back what was already read and passed on by others."],
+  ["t", "Compare copy-on-write and merge-on-read.", "With copy-on-write each file with an affected row is written anew. Reading needs no extra work, but changing few rows in large files is expensive. With merge-on-read the change is stored beside it, as deletion vectors or delete files plus new rows. Writing is fast, but every reader must put both together, and reading gets slower the more accumulates. I take copy-on-write for large nightly loads and tables that are read a lot, merge-on-read for frequent small changes from streams or change data capture, combined with regular compaction."],
+  ["t", "Which maintenance does a lakehouse table need?", "Compaction joins small files to some hundred megabytes, if useful sorted by frequently filtered columns. Expiry removes old snapshots and the files only they needed, after a period that is longer than the longest query and the desired time for going back. Orphaned files of broken jobs are removed with a safety margin so as not to hit running writes. With merge-on-read, deletion vectors are worked in. With Iceberg the metadata files are tidied up as well. These tasks are started by the orchestrator, or by a managed service, and I watch the number and size of the files."],
+  ["t", "How do you change the schema of a table without breaking consumers?", "I add new optional columns first; existing queries do not notice. For a rename I keep the old and the new column for a time, or a view with the old name, announce the date, and look at who still reads the old one. Technically Iceberg renames without rewriting, since columns are identified by numbers, but the queries of the consumers break all the same. Widening a type, for example int to long, is allowed, narrowing is not. Automatic extension of the schema I switch on only deliberately, since otherwise typing errors become columns."],
+  ["t", "Iceberg or Delta Lake: how do you decide?", "Both offer transactions, snapshots, merges, schema changes and deletion vectors. I look at the surroundings. If the company works mainly with Databricks, Delta is the natural choice. If different engines are to read and write the same table, such as Spark, Trino, Snowflake and DuckDB, Iceberg has the widest support. I check whether all engines handle the needed version of the format, because an upgrade often cannot be undone. The choice of the catalogue matters more, as it manages the pointer and the rights. There are bridges such as UniForm, so the decision is no longer final."],
+  ["t", "What do you do when wrong data has already been published?", "First I limit the damage: I set the table back to the last good version, or mark the affected days as invalid, and inform the users with time range and extent. Then I find out by lineage which tables, reports and models were made from it. I repair the cause, load the affected partitions again from the raw data and calculate everything behind them anew, with the checks before publishing. Afterwards we write down, without assigning blame, why no check caught it, and add the rule or the clause in the contract. The old version I keep as evidence for a while."],
+  ["t", "Do you need Spark for a lakehouse?", "No. The table format is a description of files and metadata. For small and middle-sized tables I use pyiceberg or deltalake in Python with Arrow, or Polars and DuckDB, which read these formats and partly write them. That saves a cluster. For merges into terabytes, large compactions or many simultaneous writers, Spark or another distributed engine is sensible. The advantage of an open format is precisely that I can start small and later put a larger engine on the same table. I check which features the chosen library supports, for example deletion vectors or a certain version of the format."],
+  ["c", "Check a table", "Write `validate(rows, schema)`. `schema` is `{column: (type, required, rule)}`; `rule` is a function or `None`. Return `(good, errors)`: `good` are the rows without an error, `errors` is a list `(row number, column, reason)` with **all** errors in the order of rows and columns of the schema. Reasons: `\"missing\"` (column absent or `None` although required), `\"type\"`, `\"rule\"`. An optional value that is `None` or absent is fine. After a wrong type the rule is not called. `bool` does not count as `int`.", `def validate(rows, schema):
+    for i, row in enumerate(rows):
+        for column, (type_, required, rule) in schema.items():
+            if not isinstance(row[column], type_):
+                raise ValueError(f"{i} {column}")
+    return rows, []`, `schema = {"id": (int, True, None), "minutes": (float, True, lambda v: 0 < v <= 1440), "note": (str, False, lambda s: len(s) < 5)}
+rows = [{"id": 1, "minutes": 5.0}, {"id": None, "minutes": -1.0, "note": "ok"}, {"id": "x", "minutes": "y", "note": "too long"},
+        {"minutes": 7.0, "note": None}, {"id": True, "minutes": 1440.0}]
+good, errors = validate(rows, schema)
+assert good == [rows[0]]
+assert errors == [(1, "id", "missing"), (1, "minutes", "rule"), (2, "id", "type"), (2, "minutes", "type"), (2, "note", "rule"),
+                  (3, "id", "missing"), (4, "id", "type")], errors
+assert validate([], schema) == ([], [])`, `def validate(rows, schema):
+    good, errors = [], []
+    for i, row in enumerate(rows):
+        found = []
+        for column, (type_, required, rule) in schema.items():
+            value = row.get(column)
+            if value is None:
+                if required:
+                    found.append((i, column, "missing"))
+            elif not isinstance(value, type_) or (isinstance(value, bool) and type_ is not bool):
+                found.append((i, column, "type"))
+            elif rule and not rule(value):
+                found.append((i, column, "rule"))
+        errors += found
+        if not found:
+            good.append(row)
+    return good, errors`],
+  ["c", "A table with snapshots", "Write the class `Table()` in memory. `append(rows)` and `overwrite(rows)` create a new version and return its number; version 0 is empty. `read(version=None)` returns the rows of a version as a new list (`KeyError` if it does not exist or has expired). `restore(version)` creates a **new** version with the content of the old one. `expire(keep)` keeps only the newest `keep` versions. `files()` returns how many different data files are still stored; a file is what one call of `append` or `overwrite` has written, and `restore` writes none.", `class Table:
+    def __init__(self):
+        self.rows = []
+    def append(self, rows):
+        self.rows += rows; return 1
+    def overwrite(self, rows):
+        self.rows = rows; return 1
+    def read(self, version=None): return self.rows
+    def restore(self, version): return 1
+    def expire(self, keep): pass
+    def files(self): return 1`, `t = Table()
+assert t.read() == [] and t.read(0) == [] and t.files() == 0
+assert t.append([1, 2]) == 1 and t.append([3]) == 2 and t.overwrite([720]) == 3
+assert t.read() == [720] and t.read(2) == [1, 2, 3] and t.files() == 3
+assert t.restore(2) == 4 and t.read() == [1, 2, 3] and t.read(3) == [720] and t.files() == 3
+t.read().append(99)
+assert t.read() == [1, 2, 3], "nobody may change the table from outside"
+t.expire(1)
+assert t.read() == [1, 2, 3] and t.files() == 2, "720 is gone, the others are still needed"
+for v in (0, 2, 3, 77):
+    try: t.read(v)
+    except KeyError: pass
+    else: assert False, v
+assert t.append([4]) == 5 and t.read(4) == [1, 2, 3] and t.read() == [1, 2, 3, 4]`, `class Table:
+    def __init__(self):
+        self.data, self.log, self.version, self.next_file = {}, {0: []}, 0, 0
+
+    def _commit(self, files):
+        self.version += 1
+        self.log[self.version] = files
+        return self.version
+
+    def _write(self, rows):
+        self.next_file += 1
+        self.data[self.next_file] = list(rows)
+        return self.next_file
+
+    def append(self, rows):
+        return self._commit(self.log[self.version] + [self._write(rows)])
+
+    def overwrite(self, rows):
+        return self._commit([self._write(rows)])
+
+    def read(self, version=None):
+        files = self.log[self.version if version is None else version]
+        return [r for f in files for r in self.data[f]]
+
+    def restore(self, version):
+        return self._commit(list(self.log[version]))
+
+    def expire(self, keep):
+        for v in sorted(self.log)[:-keep]:
+            del self.log[v]
+        needed = {f for files in self.log.values() for f in files}
+        self.data = {f: rows for f, rows in self.data.items() if f in needed}
+
+    def files(self):
+        return len(self.data)`],
+  ["c", "Is the change compatible?", "Write `breaking(old, new)`. A schema is `{field: {\"type\": str, \"required\": bool}}`. Return a sorted list of messages for consumers that would break: `\"x removed\"`, `\"x: int -> str\"` for a changed type, `\"x became optional\"`. Widening `int -> long`, `int -> double`, `float -> double` is allowed. New fields and optional fields that become required are harmless. A field with a wrong type that also became optional gives both messages.", `def breaking(old, new):
+    return [f"{f} removed" for f in old if f not in new] + [f"{f} is new" for f in new if f not in old]`, `F = lambda t, r=True: {"type": t, "required": r}
+old = {"id": F("int"), "minutes": F("float"), "note": F("str", False)}
+assert breaking(old, old) == []
+assert breaking(old, old | {"weather": F("str")}) == []
+assert breaking(old, old | {"id": F("long"), "minutes": F("double"), "note": F("str")}) == []
+assert breaking(old, {"id": F("str", False), "note": F("str", False)}) == ["id became optional", "id: int -> str", "minutes removed"]
+assert breaking({"a": F("long")}, {"a": F("int")}) == ["a: long -> int"], "narrowing breaks"
+assert breaking({}, old) == []`, `WIDER = {("int", "long"), ("int", "double"), ("float", "double")}
+
+def breaking(old, new):
+    out = []
+    for field, before in old.items():
+        if field not in new:
+            out.append(f"{field} removed")
+            continue
+        after = new[field]
+        if before["type"] != after["type"] and (before["type"], after["type"]) not in WIDER:
+            out.append(f"{field}: {before['type']} -> {after['type']}")
+        if before["required"] and not after["required"]:
+            out.append(f"{field} became optional")
+    return sorted(out)`],
+],
+/* == end data-quality-lakehouse == */
 };
