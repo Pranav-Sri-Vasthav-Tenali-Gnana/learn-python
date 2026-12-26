@@ -574,4 +574,209 @@ ready within: {'15 min': 17, '60 min': 15, '240 min': 9, '720 min': 5} cards
   cheat: ["`POST` → 202 with a number. Then status, events, webhook.","Large files: signed address, directly into the storage.","Table = truth, queue = only the number.","`UPDATE … WHERE status = 'before'`: 0 rows means stop.","At least once + idempotent steps with fixed result names.","Temporary: pauses and three attempts. Permanent: reject at once.","Heartbeat, sweeper, dead letter queue with an alarm.","Celery with long tasks: `acks_late`, `prefetch_multiplier = 1`."],
 }),
 /* == end hld-async-pipelines == */
+/* == hld-realtime-python == */
+'hld-realtime-python': lesson({
+  min: 33,
+  learn: ["Choose between polling, server-sent events and websockets","Size a tier of long connections","Fan one message out to many servers and browsers","Close the gap after a lost connection","Know who is present without counting wrongly","Release a new version without a storm"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["client","Browser","globe","reconnects, asks again"],["gate","Gateway","route","holds the connections"],["bus","Broker","layers","fan-out"],["store","Truth","db","bids, numbers"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The live auction", h: "“Everybody sees each bid at once.”", 
+      p: ["An auction house sells an old violin on the internet. 40,000 people are watching, and 200 of them are bidding. Each bid must appear on all screens within half a second, together with “39,812 watching”. The first version asks the server every second: “Anything new?” That is 40,000 requests per second, and 39,990 of the answers say “no”. The database is busy with nothing. And a bid still appears up to a second late, just when it matters.",
+          "The direction has to be turned round: the server speaks when it has something to say. For that a connection must stay open, and with it a kind of server appears that is different from all others in this module. It has **state**: 40,000 open lines. It cannot be restarted unnoticed, and a message must find out which of the servers its readers are on. We build it in four parts: browser, gateway, broker, and the truth in the database."],
+      c: ["key","Whoever asks every second gets mostly “no”. An open connection lets the server speak."], on: ["client"], o: {"mem":{"l":"The live auction","c":["40,000 × “anything new?” per second","39,990 × “no”","the server speaks instead"],"hl":[2]}},
+      f: [["client","mem","good","39,990 × “no”"]], note: "# one bid → 40,000 screens in under 500 ms", m: ["40,000 × “anything new?” per second","39,990 × “no”","the server speaks instead"] },
+    { tag: "CONCEPT", n: "Three ways", h: "Polling, server-sent events or websocket?", 
+      p: ["**Polling** is an ordinary request again and again. Every 10 seconds it is a very good solution: it can be cached, any server will do, and nothing stays open. Take it if “a little late” is fine. **Server-sent events** (SSE) are one long HTTP answer that never ends: the server writes lines, the browser reads them. Only in one direction, but the browser **reconnects by itself** and tells the number of the last event it saw, in the header `Last-Event-ID`. It passes through most proxies.",
+          "A **websocket** goes in both directions, with little overhead, even for binary data. You need it when the browser also sends often: a chat, a game, a common document. In return you do everything yourself: reconnecting, heartbeat, catching up. For the auction many read and few speak. So SSE for watching is enough, and a bid is a normal `POST` with a login, a check and an answer. Many teams reach for the websocket at once and then rebuild what SSE already had."],
+      c: ["key","Late is fine: polling. Server speaks: SSE. Both speak often: websocket."], on: ["client"], o: {"mem":{"l":"Three ways","c":["40,000 watch → SSE","200 bid → POST","no websocket needed"],"hl":[2]}},
+      f: [["client","mem","good","200 bid → POST"]], note: "id: 118\\ndata: {\"bid\": 4200}\\n\\n   # one SSE event", m: ["40,000 watch → SSE","200 bid → POST","no websocket needed"] },
+    { tag: "CONCEPT", n: "Numbers", h: "How many servers do 40,000 lines need?", 
+      p: ["An open connection costs almost no CPU, but memory: with asyncio, 20 to 50 KB each, with TLS and buffers. 10,000 connections are thus about 500 MB in one process. Threads would not work: 10,000 threads need gigabytes of stacks and drown in switching. So **asyncio** is used here, one process per CPU core, and four processes hold the hall. The often mentioned limit of 65,535 ports applies per client address, not to the server. What limits it is the number of open files, `ulimit -n`, often 1,024 by default.",
+          "The expensive thing is **sending**. One bid to 40,000 lines is 40,000 writes. At five bids a second that is 200,000 per second, and one Python process manages perhaps 30,000 to 50,000 small ones. So it is not the connections that decide, but **messages × receivers**. Three things help: more processes, fewer messages by combining them, and serialising the JSON only once per message instead of once per receiver. This last mistake is found in nearly every first version."],
+      c: ["warn","Do not count connections, count messages × receivers. And build the JSON once, not 40,000 times."], on: ["gate"], o: {"mem":{"l":"Numbers","c":["5 bids/s × 40,000 receivers","200,000 sends per second","5 or more processes"],"hl":[2]}},
+      f: [["gate","mem","good","200,000 sends per second"]], note: "text = json.dumps(event); for c in room: c.offer(text)", m: ["5 bids/s × 40,000 receivers","200,000 sends per second","5 or more processes"] },
+    { tag: "CONCEPT", n: "Fan-out", h: "How does a bid reach all the servers?", 
+      p: ["Ann's `POST` ends up at web server 2, but the watchers hang on eight gateways. Server 2 does not know them, and it should not. So it writes the bid to the database and then publishes it to a **broker** in the channel `auction:17`. Each gateway that has at least one watcher of this auction has subscribed to the channel, once, not once per watcher. It gets the message once and passes it on to its own 5,000 lines. Fan-out happens in two stages: broker to gateways, gateway to browsers.",
+          "Redis Pub/Sub is the usual choice: simple, quick, and it forgets at once. Whoever is not listening at the moment never gets the message. This is acceptable **only** if there is another way to close gaps, and there will be one in a moment. Redis Streams, NATS JetStream or Kafka keep the messages for a while. But they do not relieve you of catching up, because the last piece, from the gateway to the browser, can always break."],
+      c: ["key","Two stages: broker to gateways, gateway to its own lines. A gateway subscribes once per room."], on: ["bus"], o: {"mem":{"l":"Fan-out","c":["1 bid","8 gateways","8 × 5,000 browsers"],"hl":[2]}},
+      f: [["bus","mem","good","8 gateways"]], note: "await redis.publish(\"auction:17\", text)", m: ["1 bid","8 gateways","8 × 5,000 browsers"] },
+    { tag: "PROBLEM", n: "The gap", h: "What did Ben miss in the tunnel?", 
+      p: ["Ben is on the train, the tunnel lasts 20 seconds, and three bids are made. Then his phone connects again and shows the next bid as if nothing had happened. Worse is the variant without a tunnel: the page loads the state, 4,000, and **then** opens the connection. A bid that falls between the two is seen by nobody. Such errors are rare, cannot be repeated, and in an auction they cost money. A live connection alone is never complete.",
+          "The remedy is a **number** on every event, counted per auction by the database: 115, 116, 117. The browser remembers the last one. When connecting it says “I have 115”, and the server first delivers what is missing and then goes on live. If the browser sees 119 after 117, it knows itself that something is missing and asks. So the order is: first subscribe, then load the state, then throw away everything with a number that is not greater. This is the core of every realtime design. Without it, the live channel is only a hint."],
+      c: ["warn","First subscribe, then load the state, then discard old numbers. The other way round leaves a gap."], bad: ["client"], o: {"mem":{"l":"The gap","c":["had 115, now comes 119","“give me from 116 on”","116, 117, 118, 119"],"hl":[2]}},
+      f: [["client","mem","bad","“give me from 116 on”"]], note: "GET /auctions/17/events?after=115", m: ["had 115, now comes 119","“give me from 116 on”","116, 117, 118, 119"] },
+    { tag: "PROBLEM", n: "The slow reader", h: "What does one bad phone do to 5,000?", 
+      p: ["The gateway goes through its 5,000 lines: `for c in room: await c.send(text)`. One of them hangs on a bad network, and its buffer is full. `await` now waits for this one, and 4,999 others wait too. In a chat of ten nobody notices it. In the hall, the slowest phone determines the speed for all. And if you start a task for each message instead, messages pile up in memory for the slow one until the process dies.",
+          "So each connection gets its **own small queue** and its own task that sends from it. The loop only puts things in and never waits. If a queue is full, there is a decision to take: **throw away the old ones**, if only the newest counts, like the highest bid. This is called **conflation**, and for prices, positions and progress it is the best answer. Or **cut the connection**, if nothing may be missing, as in a chat. The client comes back and catches up by number. Both are fine. An unlimited queue is not."],
+      c: ["warn","Never `await send` in the loop over all. One small queue per connection, and a rule for “full”."], bad: ["gate"], o: {"mem":{"l":"The slow reader","c":["phone hangs, queue of 50 is full","keep only the newest, or cut","4,999 others notice nothing"],"hl":[2]}},
+      f: [["gate","mem","bad","keep only the newest, or cut"]], note: "q = asyncio.Queue(maxsize=50)   # full? drop the oldest, or close", m: ["phone hangs, queue of 50 is full","keep only the newest, or cut","4,999 others notice nothing"] },
+    { tag: "CONCEPT", n: "Truth", h: "Who decides on the highest bid?", 
+      p: ["Not the live channel. Two people bid 4,200 at the same moment. The database decides, in one statement: `UPDATE auction SET bid = 4200, seq = seq + 1 WHERE id = 17 AND bid < 4200`. One gets a changed row, the other gets “too late, the bid is already 4,200”. In the same transaction the bid is stored with its number. Only **after** the commit is it published. If it were published before and the commit failed, 40,000 people would have seen a bid that does not exist.",
+          "If the process dies between commit and publishing, the live message is missing. Is that bad? The next bid has a number that is two higher, all browsers notice the gap, and ask. And if no other bid comes? Then a small message every five seconds helps, “the state is 118”, which costs nothing and uncovers every gap. So the division is clear: the database is **right**, the live channel is **quick**. The end of the auction is also decided by the server's clock, never by the browser's."],
+      c: ["key","The database is right, the live channel is quick. Publish only after the commit."], on: ["store"], o: {"mem":{"l":"Truth","c":["two × 4,200 at once","UPDATE … WHERE bid < 4200","1 row and 0 rows"],"hl":[2]}},
+      f: [["store","mem","good","UPDATE … WHERE bid < 4200"]], note: "UPDATE auction SET bid = :b, seq = seq + 1 WHERE id = 17 AND bid < :b RETURNING seq", m: ["two × 4,200 at once","UPDATE … WHERE bid < 4200","1 row and 0 rows"] },
+    { tag: "CONCEPT", n: "Presence", h: "How do you count who is watching?", 
+      p: ["The obvious solution: plus one when connecting, minus one when leaving. After a week, 312 people are watching an auction that ended long ago. For if a gateway crashes, nobody counts down for its 5,000. Phones also disappear without a goodbye: TCP may notice only after minutes that nobody is there any more. A counter that goes only up and down has no way of healing itself.",
+          "Presence must **expire**. Every browser, or its gateway, reports every 20 seconds “still here”, and whoever has not reported for 60 seconds is gone. In Redis this is a sorted set: `ZADD watching:17 <time> ann`, count with `ZCOUNT`, clear away with `ZREMRANGEBYSCORE`. It counts people, not lines, so Ann with two tabs is one. For large halls each gateway only reports its number, “I have 4,980”, also with an expiry. And do not send “Ann has come” to 40,000 others. Once every five seconds a rounded number is enough."],
+      c: ["warn","A counter with +1 and −1 drifts away with every crash. Presence has to expire by itself."], on: ["gate"], o: {"mem":{"l":"Presence","c":["+1 / −1","crash: 5,000 ghosts","“still here” every 20 s, gone after 60 s"],"hl":[2]}},
+      f: [["gate","mem","good","crash: 5,000 ghosts"]], note: "ZADD watching:17 1735200000 ann;  ZCOUNT watching:17 <now-60> +inf", m: ["+1 / −1","crash: 5,000 ghosts","“still here” every 20 s, gone after 60 s"] },
+    { tag: "CONCEPT", n: "Heartbeat", h: "How do you notice a dead line?", 
+      p: ["An open line that carries nothing looks exactly like one that is dead. In addition there are machines in between that tidy up: load balancers often close a connection after 60 seconds without data, and mobile networks forget it even earlier. So the server sends a `ping` every 25 seconds. If no `pong` comes back twice, it closes. This frees memory, corrects presence, and keeps the way open. With SSE a comment line, `: ping`, does the same.",
+          "The browser needs its own clock too, because it sees no websocket pings. If it has heard nothing for 40 seconds, it assumes that the line is dead and connects again. On a phone there is another case: the app goes into the background, the system freezes it, and when it comes back the line has long been dead although nobody has reported it. So on return always check, and catch up by number. The heartbeat finds the dead line, the number repairs the damage."],
+      c: ["key","A ping every 25 seconds, shorter than every timeout in between. No answer twice: close."], on: ["gate"], o: {"mem":{"l":"Heartbeat","c":["balancer closes after 60 s of silence","ping every 25 s","the line stays open, dead ones are found"],"hl":[2]}},
+      f: [["gate","mem","good","ping every 25 s"]], note: "websockets: ping_interval=25, ping_timeout=20", m: ["balancer closes after 60 s of silence","ping every 25 s","the line stays open, dead ones are found"] },
+    { tag: "PROBLEM", n: "The storm", h: "What happens at a deployment?", 
+      p: ["A new version goes out, and a gateway is restarted. 5,000 lines break at the same moment, and 5,000 browsers connect again **at once**: TLS handshake, login, load the state. That is a hundred times the usual load, the remaining gateways stagger, close lines, and even more browsers come. This is the same pattern as with the stampede in the cache. Only it happens with every release, so perhaps five times a day.",
+          "Four measures. The browser waits a **random** time, between 0 and 1 second for the first attempt, then up to 2, 4, 8, at most 30. The gateway **leaves politely**: it takes no new lines, and closes the old ones spread over some minutes. The reconnect is made **cheap**: a short-lived ticket instead of a full login, and only the missing events instead of the whole state. And you **release rarely**: gateways contain hardly any logic, only holding and passing on. What changes daily lives in the web service behind them, which can be restarted at any time."],
+      c: ["warn","Everybody comes back at once. Random waiting, polite leaving, and as little logic as possible in the gateway."], bad: ["gate"], o: {"mem":{"l":"The storm","c":["5,000 lines break","all at once: 5,000/s","random over 30 s: 170/s"],"hl":[2]}},
+      f: [["gate","mem","bad","all at once: 5,000/s"]], note: "await sleep(random() * Math.min(30, 2 ** attempt))   // full jitter", m: ["5,000 lines break","all at once: 5,000/s","random over 30 s: 170/s"] },
+    { tag: "CONCEPT", n: "Rights", h: "Who may listen, and to what?", 
+      p: ["A connection lives for hours, while a normal request lives for milliseconds. So three questions arise. **Who is it?** Browsers cannot set an `Authorization` header with a websocket. The usual way is a ticket: the page fetches one with a normal, logged-in request, valid for 30 seconds and only once, and presents it when connecting. Do not put a long-lived token into the address, as it ends up in the logs. **From where?** Check the `Origin` header, because websockets are not protected by CORS. Otherwise a foreign page can open a line with the user's cookie.",
+          "**For how long?** If somebody is banned, their line is still open. So the gateway listens to a channel “close user 7”, and checks the rights again every few minutes. And for each room there must be a check: “may Ann listen to auction 17?” A forgotten check at subscribing is the most frequent hole in such systems, because the web pages are protected and the live channel is not. Finally, limits: lines per user, messages per second, size of a message."],
+      c: ["warn","The page is protected, the live channel is often forgotten. Check the right for every room."], on: ["gate"], o: {"mem":{"l":"Rights","c":["ticket, 30 s, valid once","check Origin and room","ban: close the line"],"hl":[2]}},
+      f: [["gate","mem","good","check Origin and room"]], note: "POST /live-ticket → {\"ticket\": \"…\"};  wss://live…/?ticket=…", m: ["ticket, 30 s, valid once","check Origin and room","ban: close the line"] },
+    { tag: "CONCEPT", n: "Scaling", h: "And with ten large auctions?", 
+      p: ["**Distribute.** With 4 million lines on 400 gateways, each has watchers of nearly every large auction, so every message goes to all 400. That is no longer the broker's strength. A better way is to send the watchers of one auction to **a few** gateways, for example by consistent hashing of the auction number. Then a message goes to eight, not to 400. For a hall that is too large for one group, a second stage is inserted: gateways that supply gateways.",
+          "**Send less.** At the end of the auction there are 50 bids per second, and nobody can read them. Every 250 milliseconds the gateway sends only the newest state: four messages instead of 50, and the eye notices nothing. **Buy it.** Services such as Ably, Pusher or the websocket function of the cloud take over connections, fan-out and presence. Up to some tens of thousands of lines that is often cheaper than a team that does it itself. The truth and the numbers remain with you in any case."],
+      c: ["key","Send the readers of one room to a few gateways, and combine messages. Four per second are enough for the eye."], on: ["bus"], o: {"mem":{"l":"Scaling","c":["50 bids per second","newest state every 250 ms","4 messages per second"],"hl":[2]}},
+      f: [["bus","mem","good","newest state every 250 ms"]], note: "every 250 ms: send(latest[room])   # conflation for all", m: ["50 bids per second","newest state every 250 ms","4 messages per second"] },
+    { tag: "RECAP", n: "The violin is sold", h: "What stands in the end?", 
+      p: ["A bid is a `POST`. The database decides and gives the number 118. After the commit the message goes to the broker, and from there to eight gateways. Each builds the text once, puts it into 5,000 small queues, and its tasks send. A phone comes out of the tunnel, says “I have 115”, and gets the rest. Presence expires, pings find dead lines, and at a release the browsers come back spread out. On average a bid takes 90 milliseconds to reach the screens.",
+          "In an interview, begin with the question whether it needs to be live at all, and in which direction. Then say the number that counts, messages × receivers. Draw the two stages. And then, without being asked, the sentence that distinguishes good answers: “The live channel may lose messages, so every event has a number, and the client catches up.” Slow readers, presence and the storm after a release follow from there. The violin went for 18,400."],
+      c: ["key","Database right, channel quick, numbers close the gap. Everything else is size."], on: ["store"], o: {"mem":{"l":"The violin is sold","c":["POST → database (118) → broker → 8 gateways → 40,000","gap? after=115","90 ms"],"hl":[2]}},
+      f: [["store","mem","good","gap? after=115"]], note: "subscribe → load state → drop old numbers → live", m: ["POST → database (118) → broker → 8 gateways → 40,000","gap? after=115","90 ms"],
+      table: [["Problem","Answer"],["missed events","number per room, catch up"],["slow phone","own queue, conflation or cut"],["ghosts among the watchers","presence that expires"],["silent dead line","ping every 25 s"],["all come back at once","random waiting"],["too many messages","combine, few gateways per room"]] },
+  ],
+  code: { title: 'PYTHON', name: "auction.py", src: `from collections import deque
+
+class Database:                                          # the truth: decides and numbers
+    def __init__(self):
+        self.bid, self.events = 0, []
+
+    def place(self, who, amount):
+        if amount <= self.bid:                           # UPDATE … WHERE bid < :amount
+            return None
+        self.bid = amount
+        self.events.append((len(self.events) + 1, who, amount))
+        return self.events[-1]
+
+    def after(self, seq):
+        return self.events[seq:]
+
+class Phone:
+    def __init__(self, name, speed=99, size=3):
+        self.name, self.speed = name, speed              # speed: events it can receive per round
+        self.queue, self.size, self.dropped = deque(), size, 0
+        self.seen, self.asked, self.online = [], 0, True
+
+    def offer(self, event):                              # never waits
+        if len(self.queue) == self.size:
+            self.queue.popleft()                         # conflation: the oldest goes
+            self.dropped += 1
+        self.queue.append(event)
+
+    def receive(self, db):
+        for _ in range(min(self.speed, len(self.queue))):
+            event = self.queue.popleft()
+            last = self.seen[-1][0] if self.seen else 0
+            if event[0] <= last:
+                continue                                 # known already
+            if event[0] > last + 1:                      # a number is missing
+                self.asked += 1
+                self.seen += db.after(last)
+            else:
+                self.seen.append(event)
+
+class Gateway:
+    def __init__(self, *phones):
+        self.phones, self.sent = phones, 0
+
+    def publish(self, event):
+        for p in self.phones:
+            if p.online:
+                p.offer(event)
+                self.sent += 1
+
+db = Database()
+ann, ben, cat = Phone("Ann"), Phone("Ben"), Phone("Cat", speed=1)
+gateways = [Gateway(ann, ben), Gateway(cat)]
+to_broker = 0
+for round_, bids in enumerate([[("x", 100)], [("y", 150), ("z", 150)], [("x", 200)], [("y", 250), ("x", 300), ("y", 350), ("x", 400)], [("z", 500)], [], []]):
+    ben.online = round_ not in (1, 2)                    # the tunnel
+    for who, amount in bids:
+        event = db.place(who, amount)
+        if event is None:
+            print(f"round {round_}: {who} bids {amount}: too late")
+            continue
+        for g in gateways:                               # the broker: once per gateway
+            to_broker += 1
+            g.publish(event)
+    for p in (ann, ben, cat):
+        p.receive(db)
+
+print("numbers in the database:", [e[0] for e in db.events], "highest bid:", db.bid)
+for p in (ann, ben, cat):
+    print(f"{p.name}: saw {[e[0] for e in p.seen]}, asked {p.asked} ×, dropped {p.dropped}")
+print("broker messages:", to_broker, "| sends:", sum(g.sent for g in gateways))`, out: `round 1: z bids 150: too late
+numbers in the database: [1, 2, 3, 4, 5, 6, 7, 8] highest bid: 500
+Ann: saw [1, 2, 3, 4, 5, 6, 7, 8], asked 1 ×, dropped 1
+Ben: saw [1, 2, 3, 4, 5, 6, 7, 8], asked 1 ×, dropped 1
+Cat: saw [1, 2, 3, 4, 5, 6, 7, 8], asked 1 ×, dropped 1
+broker messages: 16 | sends: 22
+` },
+  codes: [{ title: 'PYTHON', name: "presence.py", src: `import random
+
+class Presence:
+    def __init__(self, limit=60):
+        self.limit, self.rooms = limit, {}
+
+    def beat(self, room, person, now):                   # ZADD watching:17 <now> ann
+        self.rooms.setdefault(room, {})[person] = now
+
+    def count(self, room, now):                          # ZREMRANGEBYSCORE, then ZCARD
+        people = self.rooms.get(room, {})
+        for person in [p for p, t in people.items() if now - t > self.limit]:
+            del people[person]
+        return len(people)
+
+counter, presence = 0, Presence()
+lines = [f"person {i}" for i in range(100)] + ["person 0"]   # person 0 has two tabs
+counter += len(lines)
+for now in range(0, 201, 20):
+    alive = lines if now < 100 else lines[:40]           # at 100 s a gateway crashes: 61 lines gone, no goodbye
+    for person in alive:
+        presence.beat("17", person, now)
+    if now in (0, 80, 120, 180):
+        print(f"{now:>3} s: counter {counter}, presence {presence.count('17', now)}")
+
+def busiest_second(n, wait, seed=1):
+    rng = random.Random(seed)
+    seconds = {}
+    for _ in range(n):
+        s = int(wait(rng))
+        seconds[s] = seconds.get(s, 0) + 1
+    return max(seconds.values())
+
+print("5,000 browsers come back, most in one second:")
+for title, wait in (("at once", lambda r: 0), ("all after 5 s", lambda r: 5), ("5 s ± 1 s", lambda r: r.uniform(4, 6)), ("random up to 30 s", lambda r: r.uniform(0, 30))):
+    print(f"   {title:<20}{busiest_second(5000, wait):>6,}")
+
+bids, receivers = 50, 40_000
+print("sends per second:", f"{bids * receivers:,} for each bid,", f"{4 * receivers:,} with the newest state every 250 ms")`, out: `  0 s: counter 101, presence 100
+ 80 s: counter 101, presence 100
+120 s: counter 101, presence 100
+180 s: counter 101, presence 40
+5,000 browsers come back, most in one second:
+   at once              5,000
+   all after 5 s        5,000
+   5 s ± 1 s            2,510
+   random up to 30 s      188
+sends per second: 2,000,000 for each bid, 160,000 with the newest state every 250 ms
+` }],
+  quiz: [["A phone was offline for 20 seconds. How does it get the missed bids?",["The broker repeats them automatically","It names the last number it has and gets everything after it","It waits for the next bid"],1,"Every event has a number per room. This closes the gap."],["One of 5,000 connections is very slow. What protects the others?",["A queue of limited size for each connection","A longer timeout","A thread per message"],0,"The loop never waits. If the queue is full, drop old events or close the line."],["Why is +1 / −1 wrong for “who is watching”?",["It is too slow","After a crash nobody counts down","Redis cannot count"],1,"Presence has to expire, for example after 60 seconds without a sign of life."]],
+  cheat: ["Polling if late is fine, SSE for one direction, websocket for both.","What counts is messages × receivers, not connections.","Broker → gateways → browsers. Build the JSON once.","Number per room. Subscribe, load the state, discard old numbers.","One small queue per connection: drop the oldest, or cut.","Database first, publish after the commit.","Presence expires; ping every 25 seconds.","Reconnect with a random pause; close lines slowly at a release."],
+}),
+/* == end hld-realtime-python == */
 };
