@@ -2173,4 +2173,222 @@ assert "abcdef" in found and set(found) <= set(many)`, `def find_words(board, wo
     return sorted(found)`],
 ],
 /* == end tries-strings == */
+/* == greedy-intervals == */
+'greedy-intervals': [
+  ["m", "What is characteristic of a greedy algorithm?", ["It tries all possibilities","It takes what looks best at each step and never changes this choice","It needs a table","It uses random numbers"], 1, "That is why it is quick, and why it needs a reason."],
+  ["m", "When do the half-open intervals [a, b) and [c, d) overlap?", ["a < c and b < d","a == c or b == d","a < d and c < b","b == c"], 2, "Each begins before the other one ends."],
+  ["m", "You merge intervals. What do you sort by?", ["By start","By end","By length","Not at all"], 0, "Then each one needs to be compared only with the last block."],
+  ["m", "Why does it say `max(last_end, e)` when merging?", ["To save memory","Because of the sorting","To avoid gaps","The next interval may lie completely inside the last block"], 3, "With `last_end = e`, 1–8 and 2–4 would become 1–4."],
+  ["m", "As many appointments as possible in one room: which rule is right?", ["Shortest first","Earliest end first","Earliest start first","Fewest conflicts first"], 1, "It leaves the most time for the rest."],
+  ["m", "Which example refutes “shortest first”?", ["1–2, 3–4, 5–6","1–9, 2–3, 4–5","1–5, 4–7, 6–10","1–3, 1–3, 1–3"], 2, "4–7 is the shortest and prevents both others."],
+  ["m", "What is the idea of the proof by exchange?", ["Replace a choice of a best solution by the greedy one, and show that it does not get worse","Exchange two variables","Try all orders","Compare two programs"], 0, "So there is a best solution that begins like the greedy one, and the same holds for the rest."],
+  ["m", "You found no counterexample in 10,000 random cases. What follows?", ["The rule is proven","The rule is wrong","The test is useless","A good reason to look for a proof, but no proof"], 3, "Such a test only shows errors, not that there are none."],
+  ["m", "How many appointments must be cancelled at least so that nothing overlaps?", ["The number of overlapping pairs","All minus the largest number that can take place","The number of rooms minus one","Half of them"], 1, "Cancelling few means keeping many."],
+  ["m", "How does the sweep line for the number of rooms work?", ["It sorts by length","It compares all pairs","Start is +1, end is −1; sorted by time, the highest running sum is the answer","It merges all intervals"], 2, "Between two events nothing changes."],
+  ["m", "At 10:00 one meeting ends and another one begins. How must the events be sorted so that this is no conflict?", ["The end (−1) before the start (+1)","The start before the end","By name","It does not matter"], 0, "`sorted` on pairs (time, ±1) does this by itself."],
+  ["m", "What is the common part of [a, b) and [c, d)?", ["From min(a, c) to max(b, d)","From a to d","From b to c","From max(a, c) to min(b, d), if this is not empty"], 3, "The later start and the earlier end."],
+  ["m", "Two sorted lists are intersected. Which pointer moves on?", ["Always the first","The one whose interval ends first","The one with the longer interval","Both"], 1, "It cannot meet anything of the other list any more."],
+  ["m", "The appointments bring different amounts of money. What do you do?", ["Earliest end first","Most expensive first","A table: take or leave, with `bisect` for the last one that fits before","Merge them"], 2, "One expensive one can be worth more than two that end early. The exchange fails."],
+  ["m", "Tasks with duration and deadline, one after the other; the largest delay should be small. Sort by …", ["deadline","duration","duration divided by deadline","start"], 0, "Swapping two neighbours in the wrong order never makes the largest delay larger."],
+  ["m", "The total waiting time of all customers should be as small as possible. Who comes first?", ["The one with the longest task","The one who came first","Any order gives the same","The one with the shortest task"], 3, "Everybody behind waits for the duration of the one in front."],
+  ["m", "Why do you say “valid from 1 March until 1 April, exclusive”?", ["It is shorter","The next section can follow without a gap and without an overlap","Databases demand it","Because of leap years"], 1, "“Until 31 March 23:59:59” leaves a hole of one second."],
+  ["m", "How do you prevent overlapping bookings reliably with two simultaneous requests?", ["With a SELECT before the INSERT","With a check in the browser","With a rule in the database, for example an exclusion constraint","By sorting the bookings"], 2, "Otherwise both see a free room and both insert."],
+  ["m", "Which of these algorithms is greedy and right?", ["Kruskal’s spanning tree","Largest coin first for any coins","Best value per kilo for whole objects","The nearest town first for the round trip"], 0, "The cheapest edge across a border is never a mistake."],
+  ["m", "“Can you reach the end?” with jump lengths. What do you remember?", ["All reachable places","The number of jumps from each place","The largest number in the list","Only the furthest place that can be reached so far"], 3, "Everything before it can be reached too, so nothing else counts."],
+  ["o", `out = []
+for s, e in sorted([(5, 6), (1, 4), (2, 3), (4, 5)]):
+    if out and s <= out[-1][1]: out[-1][1] = max(out[-1][1], e)
+    else: out.append([s, e])
+print(out)`, ["[[1, 4], [4, 5], [5, 6]]","[[1, 6]]","[[1, 3], [4, 6]]","[[1, 4], [5, 6]]"], 1, "With `<=` those that only touch are joined as well."],
+  ["o", `items = [(1, 4), (3, 5), (0, 6), (5, 7), (8, 9), (5, 9)]
+last, n = 0, 0
+for s, e in sorted(items, key=lambda x: x[1]):
+    if s >= last: n += 1; last = e
+print(n, last)`, ["2 9","4 9","3 9","3 7"], 2, "By end: 1–4 is taken, 3–5 and 0–6 overlap with it, then 5–7 and 8–9 fit."],
+  ["o", `from itertools import accumulate
+items = [(9, 12), (10, 11), (11, 13)]
+ev = sorted([(s, 1) for s, _ in items] + [(e, -1) for _, e in items])
+print(list(accumulate(d for _, d in ev)))`, ["[1, 2, 1, 2, 1, 0]","[1, 2, 3, 2, 1, 0]","[1, 1, 1, -1, -1, -1]","[1, 2, 1, 1, 1, 0]"], 0, "At 11 first −1, then +1. Two rooms are enough."],
+  ["o", `a, b = (1, 5), (3, 8)
+lo, hi = max(a[0], b[0]), min(a[1], b[1])
+c, d = (1, 2), (4, 6)
+print((lo, hi), max(c[0], d[0]) < min(c[1], d[1]))`, ["(1, 8) False","(3, 5) True","(1, 5) True","(3, 5) False"], 3, "The common part is 3–5. For 1–2 and 4–6 it would be 4–2, so empty."],
+  ["o", `def can(a):
+    reach = 0
+    for i, x in enumerate(a):
+        if i > reach: return False
+        reach = max(reach, i + x)
+    return True
+print(can([2, 0, 1, 0]), can([1, 0, 1]), can([0]))`, ["True True True","True False True","False False True","True False False"], 1, "In [1, 0, 1] nothing gets beyond place 1. With one element you are already there."],
+  ["o", `from functools import cmp_to_key
+n = ["9", "91", "10", "1"]
+print("".join(sorted(n, key=cmp_to_key(lambda a, b: -1 if a + b > b + a else 1))), "".join(sorted(n, reverse=True)))`, ["919110 919101","991101 919101","991110 919101","991110 991101"], 2, "9 before 91, because 991 > 919, and 1 before 10, because 110 > 101. Sorting backwards by text puts 91 before 9 and 10 before 1."],
+  ["o", `from bisect import bisect_right
+jobs = sorted([(1, 3, 5), (2, 4, 9), (4, 6, 3)], key=lambda x: x[1])
+ends, f = [e for _, e, _ in jobs], [0]
+for i, (s, e, p) in enumerate(jobs):
+    f.append(max(f[i], p + f[bisect_right(ends, s, 0, i)]))
+print(f)`, ["[0, 5, 9, 12]","[0, 5, 14, 17]","[0, 5, 9, 9]","[0, 9, 9, 12]"], 0, "2–4 for 9 is better than 1–3 for 5. After it 4–6 fits, plus 3."],
+  ["o", `times = [3, 1, 2]
+wait = lambda order: sum(sum(order[:i]) for i in range(len(order)))
+print(wait(times), wait(sorted(times)), wait(sorted(times, reverse=True)))`, ["7 8 4","6 6 6","10 10 14","7 4 8"], 3, "0 + 3 + 4, 0 + 1 + 3 and 0 + 3 + 5. Short ones first."],
+  ["o", `fuel, use = [1, 5, 2], [3, 2, 3]
+start = tank = 0
+for i in range(3):
+    tank += fuel[i] - use[i]
+    if tank < 0: start, tank = i + 1, 0
+print(start, sum(fuel) >= sum(use))`, ["0 True","1 True","2 True","1 False"], 1, "From 0 the tank is at −2 at once. From 1: +3, +2, and then 0 at the end of the round."],
+  ["o", `from itertools import pairwise
+busy = [(9, 10), (10, 12), (15, 16)]
+print([(a[1], b[0]) for a, b in pairwise([(8, 8), *busy, (17, 17)]) if a[1] < b[0]])`, ["[(8, 9), (10, 10), (12, 15), (16, 17)]","[(12, 15)]","[(8, 9), (12, 15), (16, 17)]","[(8, 9), (12, 15)]"], 2, "The gaps between the blocks, with the borders of the day as empty blocks."],
+  ["o", `g, s = [1, 2, 3], [3, 1]
+g.sort(); s.sort()
+i = 0
+for x in s:
+    if i < len(g) and x >= g[i]: i += 1
+print(i)`, ["2","1","3","0"], 0, "Biscuits 1 and 3 for children who want 1, 2, 3: the smallest one to the most modest child, then 3 to the one with 2."],
+  ["o", `s = "ababcbacadefegde"
+last = {c: i for i, c in enumerate(s)}
+out, start, end = [], 0, 0
+for i, c in enumerate(s):
+    end = max(end, last[c])
+    if i == end: out.append(i - start + 1); start = i + 1
+print(out)`, ["[8, 8]","[16]","[9, 1, 6]","[9, 7]"], 3, "Parts in which each letter occurs in only one part: the letter furthest behind decides the end."],
+  ["t", "What is a greedy algorithm, and when do you trust one?", "It decides step by step for what looks best at the moment, and never takes a choice back. So it is mostly O(n log n) for sorting plus one walk. I trust it only with a reason: a best solution can be changed so that it contains the greedy choice, without getting worse, and the rest is a smaller task of the same kind. Before that I look for counterexamples, by hand with two small things against a large one, or with random cases against a slow, right solution. If the exchange fails, I take a table."],
+  ["t", "Prove that “earliest end first” gives the most appointments.", "Take any best selection, sorted by time, and look at its first appointment A. Let G be the one that ends first of all. As G ends no later than A, and all others of the selection begin only after A has ended, I can replace A by G without any overlap. The selection has the same number, so it is still a best one, and begins with G. What is left are the appointments that begin after the end of G, a smaller task of the same kind, for which the same argument holds. So greedy reaches the best number."],
+  ["t", "Describe how to merge intervals, and which mistakes happen.", "I sort by start and go through. If the current one begins before or at the end of the last block, I set its end to the larger one of both ends; otherwise a new block begins. Because of the sorting nothing later can touch earlier blocks. O(n log n). Mistakes: forgetting to sort; taking the new end instead of the maximum, so that nested ones shorten the block; not asking whether touching counts; changing tuples or the caller’s input; not treating the empty list. Free times are the gaps between the blocks."],
+  ["t", "How do you decide whether to sort by start or by end?", "I ask what is important for the future. If I want to know what belongs together or how many run at the same time, I have to go through them in the order in which they begin, so by start; the comparison with the last block is enough. If I choose and want to leave as much room as possible for the rest, only the end counts, so by end. If I am unsure, I compare two neighbours: when is a before b better? What is left after simplifying is the key. Then I test with nested ones, because with them the two orders differ."],
+  ["t", "Compare the two solutions for the number of rooms: heap and sweep line.", "With the heap I sort by start and keep the ends of the rooms in use; if the smallest end is at or before the start, the room is used again. At the end the size is the answer, and I can also say who gets which room. The sweep line sorts all starts with +1 and all ends with −1, and takes the highest running sum; it is shorter, and also shows when the peak is, or the load over the day with amounts instead of 1. Both are O(n log n). With equal times the end has to come before the start if touching is allowed."],
+  ["t", "How do you find a counterexample to a greedy rule systematically?", "I ask what the rule ignores. “Shortest first” ignores where it lies, so I put a short one across the border of two long ones. “Most valuable first” ignores how much space it takes, so one expensive large thing against two medium ones. “Earliest start” ignores the length, so one that lasts all day. I keep the cases to three elements and small numbers. At the computer I generate thousands of small random cases, compare with trying all subsets, and take the smallest case that differs. It then becomes a test in the project."],
+  ["t", "What changes if the appointments have different values?", "The earliest end is no longer enough, since a later, dearer one can be worth more than two cheap ones; in the proof the exchange lowers the value. So a table: sorted by end, f(i) is the best value with the first i. For appointment i I either leave it, f(i − 1), or take it, its value plus the best up to the last one that ends at or before its start. I find this one with bisect in the list of ends. Sorting and n searches together are O(n log n). To get the selection itself I go back from the end."],
+  ["t", "How do you store and check bookings in a database so that nothing overlaps?", "I store start and end half-open, in UTC, with the time zone of the place for appointments in the future. The query for conflicts is: same room, start less than the new end, and end greater than the new start. Asking and then inserting is a race between two requests, so the database has to guarantee it: in PostgreSQL an exclusion constraint over a range type, otherwise a lock on the row of the room within the transaction. I catch the error and give the user a friendly message with free times."],
+  ["t", "Explain the petrol station task and why one walk is enough.", "At each station you get fuel and use some up to the next one. If the total fuel is less than the total use, there is no solution. Otherwise I add up the differences from a start. If the tank becomes negative at station j, no station from the start to j can be a solution: each of them was reached with a tank of at least 0, and even with this help it was not enough, so without it even less. So I begin anew at j + 1. As the total is not negative, the last candidate must work. O(n) time, O(1) memory instead of O(n²)."],
+  ["t", "Give examples of tasks where greedy is not the best but is useful all the same.", "The shortest round trip through many towns: always going to the nearest one gives a usable route quickly, though often clearly longer than the best. Distributing jobs over machines so that all finish early: the longest job first to the machine with the least load is provably at most a third worse. Covering with as few sets as possible: always the set with most new elements. For these no quick exact method is known. I call it an approximation, measure the quality on small cases against the exact solution, and improve locally if necessary."],
+  ["c", "Free time for everybody", "`calendars` is a list of calendars, each a list of `(start, end)` in minutes, unsorted, possibly overlapping. Write `meeting(calendars, day, length)`: all free sections within `day = (start, end)` in which everybody is free, at least `length` minutes long, in order. Appointments can reach over the border of the day or lie outside it.", `def meeting(calendars, day, length):
+    busy = sorted(x for c in calendars for x in c)
+    out, last = [], day[0]
+    for s, e in busy:
+        if s - last >= length:
+            out.append((last, s))
+        last = e
+    return out`, `assert meeting([[(540, 600)], [(660, 720)]], (540, 1080), 30) == [(600, 660), (720, 1080)]
+assert meeting([], (0, 100), 10) == [(0, 100)] and meeting([[], []], (0, 100), 101) == []
+assert meeting([[(0, 80), (10, 20)]], (0, 100), 10) == [(80, 100)], "one inside another"
+assert meeting([[(50, 60), (0, 10)]], (0, 100), 40) == [(10, 50), (60, 100)], "unsorted"
+assert meeting([[(-50, 20), (90, 300)]], (0, 100), 5) == [(20, 90)], "over the border"
+assert meeting([[(-50, -20), (200, 300)]], (0, 100), 5) == [(0, 100)], "outside"
+assert meeting([[(-10, 500)]], (0, 100), 1) == []
+assert meeting([[(0, 50)], [(50, 100)]], (0, 100), 1) == []
+data = [[(30, 40), (10, 20)]]
+meeting(data, (0, 100), 5)
+assert data == [[(30, 40), (10, 20)]], "do not change the input"`, `def meeting(calendars, day, length):
+    out, last = [], day[0]
+    for s, e in sorted(x for c in calendars for x in c):
+        s = min(s, day[1])
+        if s - last >= length:
+            out.append((last, s))
+        last = max(last, e)
+    if day[1] - last >= length:
+        out.append((last, day[1]))
+    return out`],
+  ["c", "The most valuable selection", "Write `select(offers)`: `offers` is a list of `(name, start, end, price)` (half-open, start < end, price > 0). Return `(sum, names)`: the largest sum of prices without overlaps, and the names in order of time. With an equal sum the selection with fewer appointments. 50,000 offers must be quick.", `def select(offers):
+    total, names, last = 0, [], float("-inf")
+    for name, s, e, price in sorted(offers, key=lambda o: o[2]):
+        if s >= last:
+            total, last = total + price, e
+            names.append(name)
+    return total, names`, `assert select([]) == (0, [])
+assert select([("a", 1, 3, 50), ("b", 2, 5, 90), ("c", 5, 6, 30)]) == (120, ["b", "c"])
+assert select([("a", 1, 2, 5), ("b", 2, 3, 5), ("c", 1, 3, 10)]) == (10, ["c"]), "equal sum: fewer"
+assert select([("x", 1, 10, 3), ("y", 2, 3, 2), ("z", 4, 5, 2)]) == (4, ["y", "z"])
+assert select([("late", 8, 9, 1), ("early", 0, 1, 1)]) == (2, ["early", "late"])
+import random
+from itertools import combinations
+rng = random.Random(7)
+for _ in range(150):
+    o = []
+    for i in range(rng.randrange(7)):
+        s = rng.randrange(9)
+        o.append((str(i), s, s + rng.randint(1, 4), rng.randint(1, 5)))
+    best = (0, 0)
+    for k in range(1, len(o) + 1):
+        for c in combinations(sorted(o, key=lambda x: x[1]), k):
+            if all(a[2] <= b[1] for a, b in zip(c, c[1:])):
+                best = max(best, (sum(x[3] for x in c), -k))
+    total, names = select(o)
+    by = {x[0]: x for x in o}
+    chosen = [by[n] for n in names]
+    assert (total, -len(names)) == best and sum(x[3] for x in chosen) == total, o
+    assert all(a[2] <= b[1] for a, b in zip(chosen, chosen[1:])), o
+big = [(i, s := rng.randrange(10**6), s + rng.randint(1, 1000), rng.randint(1, 99)) for i in range(50_000)]
+assert select(big)[0] > 0`, `from bisect import bisect_right
+
+def select(offers):
+    offers = sorted(offers, key=lambda o: o[2])
+    ends = [o[2] for o in offers]
+    best, before = [(0, 0)], []                          # (sum, -number)
+    for i, (_, s, _, price) in enumerate(offers):
+        j = bisect_right(ends, s, 0, i)
+        before.append(j)
+        best.append(max(best[i], (best[j][0] + price, best[j][1] - 1)))
+    names, i = [], len(offers)
+    while i:
+        if best[i] == best[i - 1]:
+            i -= 1
+        else:
+            names.append(offers[i - 1][0])
+            i = before[i - 1]
+    return best[-1][0], names[::-1]`],
+  ["c", "Greedy on trial", "Write `counterexample(rule, best, cases)`: `rule` and `best` are functions that get a list and return a number, `cases` is an iterable of lists. Return the **smallest** case in which both differ, as `(case, rule's result, best's result)`: smallest by length, then by `sorted(case)`; or `None`. A rule that raises an exception counts as different, with the exception’s class as its result. Rules may change their list; this must not falsify anything. And write `earliest_end(items)`: the largest number of non-overlapping `(start, end)`.", `def counterexample(rule, best, cases):
+    for c in cases:
+        if rule(c) != best(c):
+            return c, rule(c), best(c)
+    return None
+
+def earliest_end(items):
+    return len(items)`, `from itertools import combinations
+def brute(items):
+    return max((k for k in range(len(items) + 1) for c in combinations(sorted(items), k) if all(a[1] <= b[0] for a, b in zip(c, c[1:]))), default=0)
+def shortest(items):
+    out = []
+    items.sort(key=lambda x: x[1] - x[0])
+    while items:
+        s, e = items.pop(0)
+        if all(e <= a or s >= b for a, b in out):
+            out.append((s, e))
+    return len(out)
+small = [(a, b) for a in range(6) for b in range(a + 1, 7)]
+cases = lambda n: (list(c) for k in range(n, -1, -1) for c in combinations(small, k))
+assert counterexample(earliest_end, brute, cases(3)) is None
+case, got, want = counterexample(shortest, brute, cases(3))
+assert len(case) == 3 and (got, want) == (1, 2) and shortest(list(case)) == 1, case
+assert counterexample(lambda c: c[0], sum, [[1, 2], [], [3]]) == ([], IndexError, 0)
+assert counterexample(len, len, iter([[1], [2, 3]])) is None
+assert counterexample(max, min, [[5, 1], [2, 3], [4]]) == ([5, 1], 5, 1) , "sorted [1, 5] comes before [2, 3]"
+assert earliest_end([]) == 0 and earliest_end([(1, 2), (2, 3), (1, 3)]) == 2
+data = [(5, 6), (1, 2)]
+earliest_end(data)
+assert data == [(5, 6), (1, 2)]`, `def counterexample(rule, best, cases):
+    found = None
+    for case in cases:
+        size = (len(case), sorted(case))
+        if found and size >= found[0]:
+            continue
+        try:
+            got = rule(list(case))
+        except Exception as e:
+            got = type(e)
+        want = best(list(case))
+        if got != want:
+            found = size, (list(case), got, want)
+    return found and found[1]
+
+def earliest_end(items):
+    count, last = 0, float("-inf")
+    for s, e in sorted(items, key=lambda x: x[1]):
+        if s >= last:
+            count, last = count + 1, e
+    return count`],
+],
+/* == end greedy-intervals == */
 };

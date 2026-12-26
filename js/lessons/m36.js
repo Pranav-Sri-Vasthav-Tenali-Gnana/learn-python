@@ -2305,4 +2305,234 @@ sentence: True
   cheat: ["Trie: `node = node.setdefault(ch, {})`, mark at the end. Search O(L). Way without mark = only a beginning.","“Is it there?” → `set`. Words with this beginning → sorted list + `bisect_left` + `startswith`.","Trie pays for jokers, grids, the longest beginning, many patterns.","KMP: `while k and ch != p[k]: k = lps[k-1]`; `if ch == p[k]: k += 1`. O(n + m).","Period: `n - lps[-1]`, if it divides n. Rotation: `len(a) == len(b) and b in a + a`.","Rolling hash: `h = ((h - first*high)*B + new) % M`. Equal number → compare the text.","Palindromes: middles `(i, i)` and `(i, i+1)`, outwards, O(n²). Manacher: O(n).","At work: `in`, `find`, `re`, `difflib`. Collect parts, then `\"\".join(parts)`."],
 }),
 /* == end tries-strings == */
+/* == greedy-intervals == */
+'greedy-intervals': lesson({
+  min: 28,
+  learn: ["Say what a greedy solution is and when it is allowed","Prove it in three sentences by exchanging","Merge, insert and count overlapping intervals","Choose as many appointments as possible: sort by end","Look for a counterexample before you write","Decide between sorting by start and by end"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["greedy","Greedy","trend","take the best now"],["proof","Proof","scale","by exchange"],["merge","Merging","box","sorted by start"],["pick","Choosing","list","sorted by end"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Never look back", h: "When may you simply take the best thing now?", 
+      p: ["You have one room and many requests for it, each with a start and an end. How do you accept as many as possible? You could try all selections, or build a table. But there is a solution with one sentence: always take the one that ends first, and leave out everything that overlaps with it. No table, no going back, sorted once and gone through once. Such a method is called greedy: at each step it takes what looks best now, and never changes its mind.",
+          "Greedy solutions are short and quick, and that is exactly their danger. In the lesson on coins the greedy idea was wrong, and nobody noticed it from the code. So this lesson has two halves. The one is a family of tasks about intervals that you will meet constantly, in interviews as well as in calendars and logs. The other is the question of how you know that greedy is right: with a counterexample if it is not, and with an exchange if it is."],
+      c: ["key","Greedy takes the best now and never looks back. Quick, but only right with a reason."], on: ["greedy"], o: {"mem":{"l":"Never look back","c":["earliest end first","leave out what overlaps","most appointments"],"hl":[2]}},
+      f: [["greedy","mem","good","leave out what overlaps"]], note: "O(n log n) for sorting, then one walk", m: ["earliest end first","leave out what overlaps","most appointments"] },
+    { tag: "CONCEPT", n: "Do they overlap?", h: "How do you compare two intervals?", 
+      p: ["An interval has a start and an end. Two of them, a and b, overlap if each begins before the other one ends: `a.start < b.end and b.start < a.end`. Many people try to list all cases, begins before, lies inside, stands out at the back, and forget one. The other way round is easier: they do not overlap if one ends before the other begins. The condition above is exactly the opposite of it.",
+          "And what if one ends at 10 and the other begins at 10? For meetings this is no conflict: half-open intervals, `[start, end)`, the end does not belong to it. For days of a hotel booking or for numbers “from 1 to 5, both included” it may be one, and then it says `<=`. Ask about this, in every task of this kind, because a single character decides about the result. In Python code half-open is the custom, like `range` and slices, and it makes lengths simple: `end - start`."],
+      c: ["key","Overlap: each begins before the other ends. Ask whether touching counts."], on: ["merge"], o: {"mem":{"l":"Do they overlap?","c":["9–10 and 10–11","9 < 11 and 10 < 10?","no: no conflict"],"hl":[2]}},
+      f: [["merge","mem","good","9 < 11 and 10 < 10?"]], note: "overlap = a_start < b_end and b_start < a_end", m: ["9–10 and 10–11","9 < 11 and 10 < 10?","no: no conflict"] },
+    { tag: "SOLUTION", n: "Merge", h: "How do you turn overlapping ones into one?", 
+      p: ["Sort by start. Then only the last merged interval can overlap with the next one: everything before it ended earlier. So go through: if the next one begins before or at the end of the last, extend it, otherwise begin a new one. When extending take `max(end, new_end)`, for the next one can lie completely inside. Whoever simply takes the new end makes a long interval short; that is the classic mistake here.",
+          "Why is one comparison with the last one enough? Because of the sorting: all that follow begin later still. If the current one does not touch the last block, nobody after it will. This thought, “after sorting only the neighbour counts”, carries nearly the whole family. The cost is O(n log n) for sorting and O(n) for the walk. Free times are the gaps between the merged blocks. So the calendars of several people: throw all together, merge, and read off the gaps."],
+      c: ["key","Sort by start, compare only with the last block, and extend with `max`."], on: ["merge"], o: {"mem":{"l":"Merge","c":["1–8, 2–4","2 ≤ 8: overlaps","1–max(8, 4) = 1–8"],"hl":[2]}},
+      f: [["merge","mem","good","2 ≤ 8: overlaps"]], note: "if out and s <= out[-1][1]: out[-1][1] = max(out[-1][1], e) else: out.append([s, e])", m: ["1–8, 2–4","2 ≤ 8: overlaps","1–max(8, 4) = 1–8"] },
+    { tag: "CASE", n: "As many as possible", h: "Which appointment do you take first?", 
+      p: ["One room, many requests, as many as possible are to take place. Which rule? The one that begins first may last all day. The shortest one may lie across the border of two others, and prevent both. The one with the fewest conflicts sounds clever, and is wrong too. Right is: the one that ends first. It leaves the most time for the rest, and that is the only thing that counts for the future.",
+          "So sort by end, remember the end of the last accepted one, and accept each that begins at or after it. Four lines. The same solution answers “how many must be removed so that nothing overlaps?”: all minus accepted ones. And “with how few arrows do you hit all balloons?”: shoot at the end of the first one, everything that it hits is done. If the appointments bring different amounts of money, however, greedy is over. Then it needs a table: take it or leave it, with `bisect` for the last one that fits before."],
+      c: ["key","Sort by end, take what begins at or after the last end. Only right if all count the same."], on: ["pick"], o: {"mem":{"l":"As many as possible","c":["1–4, 3–5, 5–7","take 1–4, 3–5 overlaps, take 5–7","2"],"hl":[2]}},
+      f: [["pick","mem","good","take 1–4, 3–5 overlaps, take 5–7"]], note: "for s, e in sorted(items, key=lambda x: x[1]): if s >= last: count += 1; last = e", m: ["1–4, 3–5, 5–7","take 1–4, 3–5 overlaps, take 5–7","2"] },
+    { tag: "CONCEPT", n: "The proof by exchange", h: "How do you know that it is right?", 
+      p: ["Three sentences are enough. First: take any best solution, and look at its first appointment. Second: replace it by the one that ends first of all. Nothing that comes afterwards is disturbed, because the new one ends no later than the old one. So the solution still has the same number. Third: therefore there is a best solution that begins with our choice, and for the rest the same thing holds again.",
+          "This pattern works for almost every greedy proof: “take a best solution, exchange its choice for mine, show that it does not get worse.” If the exchange does not succeed, you have mostly found a counterexample in the same moment. Try it with “the shortest one first”: replace the first appointment by the shortest one, and suddenly it can overlap with two others. In an interview nobody expects formal mathematics. But these three sentences distinguish somebody who knows from somebody who hopes."],
+      c: ["key","Take a best solution, exchange its first choice for yours, show that nothing gets worse."], on: ["proof"], o: {"mem":{"l":"The proof by exchange","c":["best solution: A, X, Y","replace A by the one with the earliest end","still allowed, same number"],"hl":[2]}},
+      f: [["proof","mem","good","replace A by the one with the earliest end"]], note: "end(mine) <= end(A) <= start(X)", m: ["best solution: A, X, Y","replace A by the one with the earliest end","still allowed, same number"] },
+    { tag: "PROBLEM", n: "The counterexample", h: "How do you find out quickly that greedy is wrong?", 
+      p: ["Greedy ideas sound convincing, so test them before you write. Build small cases on purpose: two against one, a very long one, a very short one in the middle, equal values. For “shortest first”: 1–5, 4–7, 6–10. The shortest is 4–7, and it blocks both others, 1 instead of 2. For “most valuable first” one expensive thing against two medium ones. For “the largest coin first” 1, 3, 4 with 6.",
+          "At the computer it is even simpler: write the slow, certainly right solution over all subsets, and compare with thousands of small random cases. If greedy is wrong, the difference mostly appears within a second, and you have a counterexample for free. If nothing appears, this is no proof, but a good reason to look for one. If you cannot decide in an interview, say so openly: “I suspect greedy, let me look for a counterexample.” This is what experienced people do."],
+      c: ["warn","“It sounds sensible” is no reason. Look for a counterexample: two small ones against a large one."], bad: ["proof"], o: {"mem":{"l":"The counterexample","c":["1–5, 4–7, 6–10","shortest first: 1","earliest end: 2"],"hl":[2]}},
+      f: [["proof","mem","bad","shortest first: 1"]], note: "for case in random_small_cases: assert greedy(case) == brute_force(case)", m: ["1–5, 4–7, 6–10","shortest first: 1","earliest end: 2"],
+      table: [["Rule","Counterexample"],["earliest start","0–9, 1–2, 3–4"],["shortest first","1–5, 4–7, 6–10"],["largest coin","1, 3, 4 with 6"]] },
+    { tag: "CASE", n: "How many at the same time?", h: "What is the largest number of overlaps?", 
+      p: ["How many rooms, how many servers, how many people in the shop at most? You know the solution with a heap from the lesson on heaps. Here is the second one: do not look at intervals but at events. Each start is +1, each end is −1. Sort all events by time, and add them up; the highest value on the way is the answer. This is called a sweep line: a line moves over the time and only stops where something changes.",
+          "With equal times the order decides. If 10 as the end and 10 as the start is no conflict, −1 has to come before +1. In Python this happens by itself if you sort pairs `(time, change)`, since −1 is smaller than +1. If touching does count, sort it the other way round. The method can do much more than count: with the amount instead of ±1 you get the load over time, and with small whole numbers a difference array is enough, without sorting."],
+      c: ["key","Start +1, end −1, sort, running sum. The highest value is the answer."], on: ["merge"], o: {"mem":{"l":"How many at the same time?","c":["9 +1, 9 +1, 10 −1, 10 +1, 11 −1, 12 −1","1 2 1 2 1 0","2 rooms"],"hl":[2]}},
+      f: [["merge","mem","good","1 2 1 2 1 0"]], note: "best = max(accumulate(d for _, d in sorted(events)), default=0)", m: ["9 +1, 9 +1, 10 −1, 10 +1, 11 −1, 12 −1","1 2 1 2 1 0","2 rooms"] },
+    { tag: "CASE", n: "Insert and intersect", h: "What if the lists are sorted already?", 
+      p: ["A sorted list without overlaps, and one new interval is added. Do not sort again: three parts. All that end before the new one begins stay as they are. All that overlap are swallowed: the smallest start, the largest end. The rest stays again. O(n) in one walk. With `bisect` you find the borders in O(log n), but putting it into the list still costs O(n), so it is mostly not worth it.",
+          "Two sorted lists, when are both free at the same time? Two pointers: the common part of two intervals is `max(starts)` to `min(ends)`, if that is not empty. Then the one that ends first moves on, since it cannot meet anything else any more. That is again a greedy choice, with an obvious reason. The same thought helps for differences: which times remain if you take away the bookings from the opening hours? In all of them it helps to draw the bars on paper first."],
+      c: ["key","Common part: `max` of the starts, `min` of the ends. Then the one that ends first moves on."], on: ["merge"], o: {"mem":{"l":"Insert and intersect","c":["1–5 and 3–8","max(1, 3), min(5, 8)","3–5"],"hl":[2]}},
+      f: [["merge","mem","good","max(1, 3), min(5, 8)"]], note: "lo, hi = max(a[i][0], b[j][0]), min(a[i][1], b[j][1]); if lo < hi: out.append((lo, hi))", m: ["1–5 and 3–8","max(1, 3), min(5, 8)","3–5"] },
+    { tag: "CASE", n: "How far do I get?", h: "Which greedy tasks have nothing to do with intervals?", 
+      p: ["In a list each number says how far you may jump at most from there. Do you reach the end? You need no table: remember the furthest place that can be reached so far, and go through the list. If you stand at a place behind it, it is over. For the fewest jumps you count one each time the reach of the last jump is used up. Secretly this is about intervals again: from each place one goes to i + a[i], and you cover a line with as few as possible.",
+          "Another classic are petrol stations on a round trip: at each one you get fuel, up to the next one you use some. If the sum is negative, it is impossible. Otherwise go through and add up; as soon as the tank is negative, no place so far can be the start, so begin anew behind it. Why? Whoever reached a place in between arrived there with at least 0 in the tank, and failed nevertheless. That is a reason in one sentence, and with it O(n²) becomes O(n)."],
+      c: ["key","Remember only the furthest reach, or the running sum, and say why nothing else counts."], on: ["greedy"], o: {"mem":{"l":"How far do I get?","c":["[2, 3, 1, 1, 4]","reach 2, then 4","end reached with 2 jumps"],"hl":[2]}},
+      f: [["greedy","mem","good","reach 2, then 4"]], note: "for i, x in enumerate(a): if i > reach: return False; reach = max(reach, i + x)", m: ["[2, 3, 1, 1, 4]","reach 2, then 4","end reached with 2 jumps"] },
+    { tag: "CONCEPT", n: "Sort by what?", h: "How do you find the right key?", 
+      p: ["Mostly the art lies in the sorting key. Try the candidates: start, end, length, value, value per weight, latest possible time. An example: tasks with a duration and a deadline, one after the other, the largest delay is to be as small as possible. Sort by deadline; the duration plays no part. Proof by exchange: if two neighbours stand in the wrong order, swapping them never makes the worst delay larger.",
+          "This exchange of two neighbours gives you the key by itself. Write down what is better, a before b or b before a, and simplify. For waiting times: a before b costs b the duration of a, so short ones first. For the largest number made of several numbers: compare `a + b` with `b + a` as text; that needs `functools.cmp_to_key`, because it cannot be written as a simple key. If the comparison does not simplify to a rule per element, greedy is probably not the right tool."],
+      c: ["key","Compare two neighbours: when is a before b better? This gives the sorting key."], on: ["pick"], o: {"mem":{"l":"Sort by what?","c":["“3” and “30”","330 > 303","3 before 30"],"hl":[2]}},
+      f: [["pick","mem","good","330 > 303"]], note: "sorted(map(str, nums), key=cmp_to_key(lambda a, b: (a + b < b + a) - (a + b > b + a)))", m: ["“3” and “30”","330 > 303","3 before 30"],
+      table: [["Goal","Sort by"],["as many as possible","end"],["merge, rooms","start"],["smallest largest delay","deadline"],["smallest total waiting time","duration"]] },
+    { tag: "THEORY", n: "Greedy or a table?", h: "Where is the border?", 
+      p: ["Both build a solution step by step. Greedy knows the right choice at once, and follows one way; the table compares all choices. So greedy is a special case with a proof. Small changes to the task are enough to cross the border: objects that may be cut, greedy; whole ones, table. All appointments count the same, greedy; with different values, table. Euro coins, greedy; any coins, table.",
+          "You already know greedy algorithms with a proof: Dijkstra takes the nearest one, Kruskal the cheapest edge, and Huffman coding, which makes files smaller, always puts the two rarest characters together. And sometimes greedy is right although it is not the best: for tasks that nobody can solve exactly in reasonable time, such as distributing jobs evenly, or the shortest round trip, it gives a good solution quickly. Then you should say that it is an approximation, and measure how good it is."],
+      c: ["key","A small change in the task turns greedy into a table. Check the proof anew each time."], on: ["proof"], o: {"mem":{"l":"Greedy or a table?","c":["appointments, all equal: greedy","with prices: table + bisect","the proof fails at the exchange"],"hl":[2]}},
+      f: [["proof","mem","good","with prices: table + bisect"]], note: "best[i] = max(best[i - 1], price + best[bisect_right(ends, start)])", m: ["appointments, all equal: greedy","with prices: table + bisect","the proof fails at the exchange"] },
+    { tag: "CASE", n: "In real work", h: "Where do intervals appear?", 
+      p: ["Calendars and room bookings, shifts, validity of prices, blocks in log files, IP ranges, sections of a genome, marked passages in a text. In a database a booking must not overlap with any other. The query is the one from the beginning: `WHERE start < :end AND \"end\" > :start`. But first asking and then inserting is a race: two requests may both see a free room. PostgreSQL can forbid it itself, with an exclusion constraint over ranges.",
+          "Time brings traps of its own. Store moments in UTC, and appointments in the future together with the time zone, because rules can change. On the day the clocks change a day has 23 or 25 hours. Decide on half-open intervals everywhere: “valid from 1 March until 1 April” has no gap and no overlap with the next one, while “until 31 March, 23:59:59” leaves a hole of one second, through which sooner or later something falls."],
+      c: ["key","Half-open everywhere, UTC for moments, and let the database forbid overlaps."], on: ["merge"], o: {"mem":{"l":"In real work","c":["price A until 1 April, price B from 1 April","[start, end)","no gap, no overlap"],"hl":[2]}},
+      f: [["merge","mem","good","[start, end)"]], note: "EXCLUDE USING gist (room WITH =, during WITH &&)", m: ["price A until 1 April, price B from 1 April","[start, end)","no gap, no overlap"] },
+    { tag: "INTERVIEW", n: "A task aloud", h: "“What is the smallest number of meetings we must cancel?”", 
+      p: ["“Does it count as an overlap if one ends at 10 and the next begins at 10? I assume no. Are all meetings equally important? Good.” Then turn it round: “To cancel as few as possible means to keep as many as possible.” This turn is half the solution. “First idea: the shortest ones first. Counterexample: a short one in the middle, over two long ones. So by end: the one that ends first leaves the most room.”",
+          "Then the proof in three sentences, then four lines, then the test: empty, one, all the same, one inside another, touching. O(n log n). And the follow-ups: “What if they have different values?” Table with `bisect`. “How many rooms so that nobody has to cancel?” Sweep line or heap. “They arrive one after the other, and you must decide at once?” Then nobody can guarantee the best solution. You see how one task leads through the whole lesson."],
+      c: ["key","Turn the question round, refute the wrong rule, prove the right one, then four lines."], on: ["pick"], o: {"mem":{"l":"A task aloud","c":["cancel as few as possible","keep as many as possible","n − kept"],"hl":[2]}},
+      f: [["pick","mem","good","keep as many as possible"]], note: "return len(items) - kept", m: ["cancel as few as possible","keep as many as possible","n − kept"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Two intervals overlap if each begins before the other ends; ask about touching. Merge: sort by start, compare with the last block, extend with `max`. Choose as many as possible: sort by end. How many at the same time: events +1 and −1. Common part: `max` of the starts to `min` of the ends, and the one that ends first moves on.",
+          "Greedy needs a reason. First look for a counterexample, best two small ones against a large one, or by computer with random cases. Then the exchange: replace the choice of a best solution by your own, and show that nothing gets worse. The comparison of two neighbours often shows the sorting key. And if values come into it, check again: mostly a table is needed then. Test with empty, one, equal, nested and touching ones."],
+      c: ["key","Start for merging, end for choosing. Counterexample first, then exchange, then code."], on: ["greedy"], o: {"mem":{"l":"The rules","c":["task about intervals","draw, ask about touching, find the key","sort and one walk"],"hl":[2]}},
+      f: [["greedy","mem","good","draw, ask about touching, find the key"]], note: "test: [], one, equal, one inside another, touching", m: ["task about intervals","draw, ask about touching, find the key","sort and one walk"],
+      table: [["Task","Way"],["merge, free times","start, last block"],["most appointments, fewest cancelled","end"],["rooms","events or heap"],["with values","table + `bisect`"]] },
+  ],
+  code: { title: 'PYTHON', name: "intervals.py", src: `from itertools import accumulate, pairwise
+
+def overlap(a, b):                                       # half-open: touching is no overlap
+    return a[0] < b[1] and b[0] < a[1]
+print("overlap:", overlap((9, 10), (10, 11)), overlap((9, 12), (10, 11)))
+
+def merge(items):
+    out = []
+    for s, e in sorted(items):
+        if out and s <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], e)              # it may lie completely inside
+        else:
+            out.append([s, e])
+    return [tuple(x) for x in out]
+print("merged:", merge([(8, 10), (1, 3), (2, 6), (15, 18), (9, 9), (10, 11)]))
+
+def free(calendars, day):
+    blocks = merge(x for c in calendars for x in c)
+    edges = [(day[0], day[0]), *blocks, (day[1], day[1])]
+    return [(a[1], b[0]) for a, b in pairwise(edges) if a[1] < b[0]]
+ann, ben = [(9, 10), (12, 13)], [(9, 11), (12, 14), (16, 17)]
+print("both free:", free([ann, ben], (9, 18)))
+
+def insert(items, new):                                  # items: sorted, without overlaps
+    s, e = new
+    before = [x for x in items if x[1] < s]
+    after = [x for x in items if x[0] > e]
+    middle = items[len(before):len(items) - len(after)]
+    if middle:
+        s, e = min(s, middle[0][0]), max(e, middle[-1][1])
+    return [*before, (s, e), *after]
+print("inserted:", insert([(1, 2), (3, 5), (6, 7), (8, 10), (12, 16)], (4, 8)))
+
+def common(a, b):
+    i = j = 0
+    out = []
+    while i < len(a) and j < len(b):
+        lo, hi = max(a[i][0], b[j][0]), min(a[i][1], b[j][1])
+        if lo < hi:
+            out.append((lo, hi))
+        if a[i][1] < b[j][1]:                            # who ends first moves on
+            i += 1
+        else:
+            j += 1
+    return out
+print("both busy:", common(ann, ben))
+
+def rooms(items):
+    events = [(s, 1) for s, _ in items] + [(e, -1) for _, e in items]
+    return max(accumulate(d for _, d in sorted(events)), default=0)
+print("rooms:", rooms([(9, 10), (9, 11), (10, 12)]), rooms([(9, 12), (9, 11), (10, 12)]), rooms([]))`, out: `overlap: False True
+merged: [(1, 6), (8, 11), (15, 18)]
+both free: [(11, 12), (14, 16), (17, 18)]
+inserted: [(1, 2), (3, 10), (12, 16)]
+both busy: [(9, 10), (12, 13)]
+rooms: 2 3 0
+` },
+  codes: [{ title: 'PYTHON', name: "greedy_or_not.py", src: `import random
+from bisect import bisect_right
+from itertools import combinations
+
+def choose(items, key):
+    out = []
+    for s, e in sorted(items, key=key):
+        if all(e <= a or s >= b for a, b in out):
+            out.append((s, e))
+    return len(out)
+
+rules = {"earliest start": lambda x: x[0], "shortest": lambda x: x[1] - x[0], "earliest end": lambda x: x[1]}
+
+def best(items):                                         # all selections: slow, but certainly right
+    for k in range(len(items), 0, -1):
+        for c in combinations(sorted(items), k):
+            if all(a[1] <= b[0] for a, b in zip(c, c[1:])):
+                return k
+    return 0
+
+rng = random.Random(4)
+cases = []
+for _ in range(1500):
+    starts = [rng.randrange(10) for _ in range(rng.randint(1, 5))]
+    cases.append([(s, s + rng.randint(1, 5)) for s in starts])
+for name, key in rules.items():
+    wrong = [c for c in cases if choose(c, key) != best(c)]
+    example = sorted(min(wrong, key=lambda c: (len(c), sorted(c)))) if wrong else "no counterexample"
+    print(f"{name:14}: wrong in {len(wrong):3} of {len(cases)} cases |", example)
+
+def most_valuable(items):                                # (start, end, price): a table is needed
+    items = sorted(items, key=lambda x: x[1])
+    ends, f = [e for _, e, _ in items], [0]
+    for i, (s, e, price) in enumerate(items):
+        f.append(max(f[i], price + f[bisect_right(ends, s, 0, i)]))
+    return f[-1]
+print("with prices:", most_valuable([(1, 3, 50), (2, 5, 90), (4, 6, 30), (6, 9, 40)]))`, out: `earliest start: wrong in  87 of 1500 cases | [(0, 2), (0, 4), (2, 7)]
+shortest      : wrong in  17 of 1500 cases | [(2, 5), (4, 7), (5, 10)]
+earliest end  : wrong in   0 of 1500 cases | no counterexample
+with prices: 130
+` }, { title: 'PYTHON', name: "other_greedy.py", src: `from functools import cmp_to_key
+from heapq import heapify, heappop, heappush
+from collections import Counter
+
+def jumps(a):                                            # fewest jumps to the end, or None
+    count = end = reach = 0
+    for i in range(len(a) - 1):
+        reach = max(reach, i + a[i])
+        if i == end:                                     # the last jump is used up
+            if reach == i:
+                return None
+            count, end = count + 1, reach
+    return count
+print("jumps:", jumps([2, 3, 1, 1, 4]), jumps([3, 2, 1, 0, 4]), jumps([0]))
+
+def start_station(fuel, use):
+    if sum(fuel) < sum(use):
+        return None
+    start = tank = 0
+    for i, (f, u) in enumerate(zip(fuel, use)):
+        tank += f - u
+        if tank < 0:                                     # no place up to here can be the start
+            start, tank = i + 1, 0
+    return start
+print("start at station:", start_station([1, 2, 3, 4, 5], [3, 4, 5, 1, 2]), start_station([2, 3], [3, 4]))
+
+def largest(nums):
+    parts = sorted(map(str, nums), key=cmp_to_key(lambda a, b: (a + b < b + a) - (a + b > b + a)))
+    return str(int("".join(parts)))
+print("largest number:", largest([3, 30, 34, 5, 9]), largest([0, 0]))
+
+def huffman(text):                                       # always join the two rarest
+    heap = [(n, i, {ch: ""}) for i, (ch, n) in enumerate(sorted(Counter(text).items()))]
+    heapify(heap)
+    number = len(heap)
+    while len(heap) > 1:
+        (n1, _, a), (n2, _, b) = heappop(heap), heappop(heap)
+        heappush(heap, (n1 + n2, number, {c: "0" + x for c, x in a.items()} | {c: "1" + x for c, x in b.items()}))
+        number += 1
+    return heap[0][2]
+code = huffman("abracadabra")
+bits = sum(len(code[c]) for c in "abracadabra")
+print("huffman:", dict(sorted(code.items(), key=lambda x: (len(x[1]), x[0]))), "|", bits, "bits instead of", 8 * 11)`, out: `jumps: 2 None 0
+start at station: 3 None
+largest number: 9534330 0
+huffman: {'a': '0', 'b': '110', 'c': '100', 'd': '101', 'r': '111'} | 23 bits instead of 88
+` }],
+  quiz: [["You want to accept as many appointments as possible. How do you sort?",["By start","By end","By length"],1,"The one that ends first leaves the most time for the rest."],["When merging, the next interval overlaps with the last block. What is the new end?",["The end of the next one","The sum of both","The larger one of both ends"],2,"The next one may lie completely inside the block."],["You suspect that a greedy rule is right. What do you do first?",["Write the code","Look for a small counterexample","Build a table in any case"],1,"If you find none, prove it by exchange."]],
+  cheat: ["Overlap (half-open): `a.start < b.end and b.start < a.end`. Ask whether touching counts.","Merge: sort by start; `if s <= last_end: last_end = max(last_end, e)`, otherwise new block.","As many as possible: sort by end; `if s >= last: take, last = e`. Fewest cancelled = n − kept.","Common part: `max(starts)` to `min(ends)`; the one that ends first moves on.","Rooms: events `(start, +1)`, `(end, -1)`, sorted, highest running sum. −1 before +1.","Proof by exchange: replace the choice of a best solution by yours, nothing gets worse.","Counterexample: two small ones against a large one; or random cases against brute force.","With values: table, `max(f[i], price + f[bisect_right(ends, start)])`."],
+}),
+/* == end greedy-intervals == */
 };
