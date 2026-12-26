@@ -481,4 +481,287 @@ def export(rows, fields, chunk=1000):
         yield text([safe(row.get(k)) for k in fields] for row in block).encode()`],
 ],
 /* == end csv-excel == */
+/* == pickle-copyreg == */
+'pickle-copyreg': [
+  ["m", "What does a pickle of an object of your class contain?", ["The source code of the class","The name of the class with its module, and the state","Only the values from `__init__`","A compiled class"], 1, "The class is imported when loading. If it is not there, loading fails."],
+  ["m", "Is `__init__` called by `pickle.loads`?", ["No, the object is created without it and its state is filled in","Yes, always","Only with protocol 0","Only if it has no parameters"], 0, "So checks and connections made there are missing, unless `__reduce__` calls the class."],
+  ["m", "Why is `pickle.loads` dangerous with foreign bytes?", ["It can fill the memory","It is slow","It changes types","The stream names functions, and loading calls them"], 3, "Whoever writes the bytes runs code on your computer."],
+  ["m", "Somebody checks `isinstance(x, Order)` after loading. What is that worth?", ["It is a safe protection","It protects from everything except `eval`","Nothing against an attack, since the code has already run","It prevents the loading"], 2, "The check must come before loading, for example a signature."],
+  ["m", "Which object cannot be pickled?", ["A set of tuples","A circle of lists","A `datetime`","A `lambda`"], 3, "Functions are stored by name, and a lambda has none by which it could be found."],
+  ["m", "What does `__reduce__` return in the simplest case?", ["The state as a dictionary","A callable and a tuple of arguments","Bytes","`None`"], 1, "Loading calls the callable with these arguments."],
+  ["m", "What is `__getstate__` for?", ["For checking after loading","For calling `__init__`","For choosing what is stored, for example without the lock","For encryption"], 2, "Work on a copy of `__dict__`, not on the original."],
+  ["m", "What does `__setstate__` typically do?", ["Fill the object, and create anew what was left out","Write the file","Choose the protocol","Delete the object"], 0, "It is also a good place to convert states of older versions."],
+  ["m", "What do you use `copyreg.pickle` for?", ["For copying files","For compressing pickles","For signing","For telling pickle how to handle a class that you cannot change"], 3, "It registers a function with the same return value as `__reduce__`."],
+  ["m", "How do you examine a suspicious pickle file?", ["With `pickle.load` in a `try`","With `pickletools.dis`, which only shows the instructions","With `json.load`","With `pickle.load` and protocol 0"], 1, "It carries out nothing."],
+  ["m", "You moved a class to another module. What happens to old pickles?", ["Nothing, the code is inside","They are converted","Loading fails, because the old name can no longer be found","The object loads as a dictionary"], 2, "An alias at the old place helps."],
+  ["m", "You added a field in `__init__`. What applies to objects from old pickles?", ["The field is missing, and the error comes at the first use","It has the default value","Loading fails","`__init__` adds it"], 0, "`__setstate__` can fill it in."],
+  ["m", "Where is pickle a good choice?", ["For cookies","For an archive over ten years","For a public API","Between the processes of your own program"], 3, "Same version, and nobody else can write in between."],
+  ["m", "Why can `ProcessPoolExecutor` be slower than a simple loop?", ["Processes cannot calculate","Arguments and results are pickled and copied, which can cost more than the work","Because of the GIL","It always runs on one core"], 1, "Send paths or IDs instead of large data."],
+  ["m", "You sign pickles with an HMAC. When do you check?", ["After loading","Only when writing","Before loading, with `hmac.compare_digest`","It does not matter"], 2, "If the mark is wrong, `loads` must not run at all."],
+  ["m", "In `find_class` you allow the whole module `builtins`. Why is this bad?", ["It contains `eval` and `exec`, among others","It is too slow","It does not exist","Then no list can be loaded"], 0, "Allow single names, and only harmless ones."],
+  ["m", "Which function also uses pickle inside?", ["`json.load`","`tomllib.load`","`csv.reader`","`shelve.open`"], 3, "`joblib.load` and `pandas.read_pickle` do so as well."],
+  ["m", "What is `safetensors` for?", ["For encrypting pickles","For weights of models: only numbers and names, no calls","For quicker pickles","For signing models"], 1, "Loading such a file cannot run foreign code."],
+  ["m", "Two names point to the same list. What applies after pickling both together?", ["There are two lists","Loading fails","They still point to one single list","One of them is None"], 2, "The stream has a memory. JSON would make two lists."],
+  ["m", "Which default protocol does Python 3.14 write?", ["5","0","2","6"], 0, "It was 4 from 3.8 to 3.13. `loads` recognises each protocol by itself."],
+  ["o", `import pickle
+a = [1]
+b, c = pickle.loads(pickle.dumps([a, a]))
+b.append(2)
+print(c, a)`, ["[1] [1]","[1, 2] [1]","[1, 2] [1, 2]","[1] [1, 2]"], 1, "b and c are the same new list. The original is independent of it."],
+  ["o", `import pickle
+x = {1: (2, 3), "s": {4}, None: b"x"}
+y = pickle.loads(pickle.dumps(x))
+print(y == x, y is x, type(y[1]).__name__)`, ["True True tuple","False False list","True False tuple","True False list"], 2, "Types are preserved, int keys too. It is a new object."],
+  ["o", `import pickle
+for x in (len, lambda: 1, (i for i in ())):
+    try:
+        print(pickle.loads(pickle.dumps(x)) is x, end=" ")
+    except Exception:
+        print("error", end=" ")`, ["True True error","error error error","False error error","True error error"], 3, "`len` is stored by name and found again: the very same function."],
+  ["o", `import pickle, pickletools
+data = pickle.dumps((len, "ab"))
+print([a for op, a, p in pickletools.genops(data) if isinstance(a, str)])`, ["['ab']","['builtins', 'len', 'ab']","['len(ab)']","['builtins.len', 'ab']"], 1, "Module and name of the function are stored as texts. Nothing is called here."],
+  ["o", `from fractions import Fraction
+f, args = Fraction(1, 2).__reduce__()[:2]
+print(f is Fraction, f(*args) + 1)`, ["True 3/2","True 1/2","False 3/2","True 1.5"], 0, "`__reduce__` returns the class and its arguments. Loading makes exactly this call."],
+  ["o", `import copy
+class A:
+    def __init__(self): self.x, self.cache = 1, [0]
+    def __getstate__(self): return {"x": self.x}
+a = A()
+b = copy.copy(a)
+print(b.x, hasattr(b, "cache"), hasattr(a, "cache"))`, ["1 True True","1 False False","1 False True","0 True True"], 2, "`copy` uses the same methods as pickle. The cache was left out, and nobody creates it anew."],
+  ["o", `import copy
+class A:
+    def __init__(self, x):
+        print("init", end=" ")
+        self.x = x
+    def __reduce__(self): return (A, (self.x + 1,))
+b = copy.copy(A(1))
+print(b.x)`, ["init 1","init 2","1","init init 2"], 3, "With `__reduce__` the class is really called, so `__init__` runs again, with the argument from the tuple."],
+  ["o", `import io, pickle
+class Careful(pickle.Unpickler):
+    def find_class(self, module, name):
+        return f"<{module}.{name}>"
+print(Careful(io.BytesIO(pickle.dumps([len, 1]))).load())`, ["[<built-in function len>, 1]","['<builtins.len>', 1]","['len', 1]","['<__main__.len>', 1]"], 1, "Every name goes through `find_class`. What it returns is used."],
+  ["o", `import pickle
+data = pickle.dumps([1, 2, 3])
+try:
+    pickle.loads(data[:-1])
+except Exception as e:
+    print(type(e).__name__, pickle.loads(data + b"rest"))`, ["UnpicklingError [1, 2, 3]","ValueError [1, 2, 3]","UnpicklingError [1, 2, 3, 'rest']","UnpicklingError None"], 0, "The end sign is missing. What comes after the end sign is ignored."],
+  ["o", `import io, pickle
+f = io.BytesIO()
+for x in ("a", [1]):
+    pickle.dump(x, f)
+f.seek(0)
+print(pickle.load(f), pickle.load(f), f.read())`, ["a a b''","['a', [1]] None b''","a [1] b''","a [1] None"], 2, "Several pickles can follow each other in a file. Each `load` reads one."],
+  ["o", `import pickle
+x = []
+x.append(x)
+y = pickle.loads(pickle.dumps(x))
+print(y[0] is y, len(y), y is x)`, ["False 1 False","True 1 True","RecursionError","True 1 False"], 3, "Circles are preserved. JSON would raise a ValueError here."],
+  ["o", `import hashlib, hmac
+key, data = b"k", b"abc"
+mark = hmac.digest(key, data, hashlib.sha256)
+print(len(mark), hmac.compare_digest(mark, hmac.digest(key, b"abd", hashlib.sha256)), hmac.compare_digest(mark, hmac.digest(b"k", data, "sha256")))`, ["64 False True","32 False True","32 True True","32 False False"], 1, "SHA-256 gives 32 bytes. One changed character, and the mark no longer fits."],
+  ["t", "Explain exactly why loading a pickle can run foreign code.", "A pickle is a sequence of instructions for a stack machine. One instruction fetches an object by module and name, which means importing, another calls the thing on the stack with arguments. Classes use this through `__reduce__` to say how they are rebuilt. But the stream can name any function that can be imported, such as os.system, and pickle does not check whether it belongs to a class. This happens during loads, so checking the result afterwards is too late. It is the design and not a bug, so it will not be repaired."],
+  ["t", "What does a pickle store of an object, and what follows from it for your classes?", "It stores the module and name of the class, and the state, normally the `__dict__`. The code is not included. When loading, the class is imported, an object is created without `__init__`, and the state is filled in. So the class has to exist under the same name, checks of the constructor do not run, new fields are missing in old objects, and renamed fields are found under the old name. Lambdas and inner classes cannot be stored, as they cannot be found by name, nor can files, sockets, locks and generators."],
+  ["t", "How do you make an object with a lock and a connection picklable?", "I define `__getstate__`, which makes a copy of the `__dict__` and removes lock and connection from it. It must be a copy, otherwise the living object loses its fields. In `__setstate__` I fill the object with the state and create a new lock; the connection I set to None and open at the first use, because the other process may not need it. I leave out passwords as well, since a pickle can be read by anybody. Often the better idea is to send only the settings and create the object in the other process."],
+  ["t", "An application stores session data as a pickle in a cookie. What do you say, and what do you do?", "That is a complete takeover waiting to happen: the user controls the cookie, so they can send a stream that calls any function on the server. A signature would help only as long as the key stays secret, and keys do get out. I change to JSON with a signature, or store only a random session ID in the cookie and the data on the server. Old cookies are no longer accepted, so everybody signs in once more. I look for other places with pickle.loads and similar functions, and check the logs for signs of an attack."],
+  ["t", "How can you load pickles in a more restricted way, and what are the limits?", "In a subclass of Unpickler I override find_class and return only names from a short list, for example date and Decimal; everything else raises an error. Then the usual attacks no longer work, as they need a dangerous function. The limits: each allowed class can itself be a way in, whole modules such as builtins must never be allowed, and huge data can still fill the memory. A list of forbidden names does not work. Besides that I would check a signature before loading, and in the long run change the format."],
+  ["t", "Why are pickles unsuitable for long storage?", "They depend on the names of modules, classes and fields in my code. Every refactoring can make old files unreadable, sometimes with an error when loading, sometimes only later when a field is missing. Libraries change the insides of their classes as well, so a model from an old version of scikit-learn may behave differently. Other languages cannot read them, and nobody can look inside easily. If I have to, I put a version into the state and convert in `__setstate__`. Better is a format with a described shape, such as JSON with a model, or Parquet."],
+  ["t", "What role does pickle play in multiprocessing, and what do you pay attention to?", "Each argument, the function and each result are pickled, sent through a pipe, and built again. So the function must stand at the top level of a module, and data must be picklable, without lambdas, connections or locks. Copying costs time and memory, so I send paths, IDs or small blocks instead of large tables, and return only results. For large arrays there is shared memory, and protocol 5 can hand over buffers separately. The danger is small here, since both sides are my own program and nobody else writes into the pipe."],
+  ["t", "When do you use `__reduce__` or `copyreg` instead of `__getstate__`?", "`__getstate__` is enough if the object can be created empty and then filled. `__reduce__` I take if it has to be built through a certain call: immutable classes whose values are set in `__new__`, objects that should go through the checks of the constructor, single instances that are to be looked up, or classes written in C. It returns the callable, its arguments and optionally a state. If I cannot change the class, I register a function with the same return value through copyreg.pickle. This applies to copy as well."],
+  ["t", "Which alternatives to pickle do you know, and how do you choose?", "I ask who writes the data, who reads it, and how long it lives. For APIs, queues and files that should last, JSON with a model that knows the types. If size and speed matter, MessagePack or, with a fixed schema, Protobuf. For tables Parquet. For keys and values on one computer SQLite. For weights of models safetensors. All of these describe data and call nothing. Pickle remains for short-lived exchange between processes of my own program in the same version, and for caches that only I can write and that may be thrown away."],
+  ["t", "Your company loads model files from the internet with `torch.load`. What do you advise?", "Older versions unpickle the entire file, so a prepared model runs foreign code on machines that often have access to data and keys. I advise formats such as safetensors, which contain only numbers, and for the other files weights_only=True, which allows only a restricted set of types. Files come from a store of our own, with a checksum and a known origin, after somebody has checked them. Loading unknown models takes place in an isolated environment without network and secrets. A scanner for pickles is an additional help, but no proof."],
+  ["c", "A careful loader", "Write `safe_loads(data, allowed)`: loads a pickle, but only names from `allowed`, a collection of texts such as `\"datetime.date\"`. Everything else raises `Forbidden(name)`, a class of your own derived from `ValueError`, with the attribute `name`, before anything is called. Other errors when loading (cut off, garbage) become a plain `ValueError`. Data longer than `limit` bytes (default 1,000,000) are refused before loading.", `import pickle
+
+class Forbidden(ValueError):
+    pass
+
+def safe_loads(data, allowed, limit=1_000_000):
+    x = pickle.loads(data)
+    if type(x).__name__ not in allowed:
+        raise Forbidden(type(x).__name__)
+    return x`, `import pickle
+from datetime import date
+from decimal import Decimal
+from fractions import Fraction
+x = {"a": [1, (2, None)], "when": date(2026, 5, 1), "sum": Decimal("1.10")}
+assert safe_loads(pickle.dumps(x), {"datetime.date", "decimal.Decimal"}) == x
+assert safe_loads(pickle.dumps([1, {2}]), []) == [1, {2}], "simple types need no names"
+try:
+    safe_loads(pickle.dumps(x), ["datetime.date"])
+except Forbidden as e:
+    assert e.name == "decimal.Decimal" and isinstance(e, ValueError)
+else:
+    raise AssertionError("Decimal was not allowed")
+def stream(module, name, arg):
+    return f"c{module}\\n{name}\\n(V{arg}\\ntR.".encode()
+assert pickle.loads(stream("builtins", "len", "abc")) == 3
+for module, name in (("builtins", "len"), ("os", "getenv"), ("builtins", "eval")):
+    try:
+        safe_loads(stream(module, name, "1"), ["fractions.Fraction"])
+    except Forbidden as e:
+        assert e.name.endswith(name), e.name
+    else:
+        raise AssertionError(name)
+assert safe_loads(pickle.dumps(Fraction(1, 2)), ["fractions.Fraction"]) == Fraction(1, 2)
+for bad in (b"", pickle.dumps([1])[:-1], b"garbage", pickle.dumps("x")[:3], b"cno_such_module\\nx\\n."):
+    try:
+        safe_loads(bad, ["no_such_module.x"])
+    except Forbidden:
+        raise AssertionError(bad)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(bad)
+try:
+    safe_loads(pickle.dumps("a" * 100), [], limit=50)
+except ValueError:
+    pass
+else:
+    raise AssertionError("limit")`, `import io
+import pickle
+
+class Forbidden(ValueError):
+    def __init__(self, name):
+        super().__init__(f"{name} is not allowed")
+        self.name = name
+
+def safe_loads(data, allowed, limit=1_000_000):
+    if len(data) > limit:
+        raise ValueError(f"longer than {limit} bytes")
+    allowed = set(allowed)
+
+    class Careful(pickle.Unpickler):
+        def find_class(self, module, name):
+            full = f"{module}.{name}"
+            if full not in allowed:
+                raise Forbidden(full)
+            return super().find_class(module, name)
+
+    try:
+        return Careful(io.BytesIO(data)).load()
+    except Forbidden:
+        raise
+    except Exception as e:
+        raise ValueError(f"broken pickle: {type(e).__name__}") from e`],
+  ["c", "A cache that may be copied", "Write a class `Cache(load, limit=100)`: `get(key)` returns `load(key)` and remembers it; when there are more than `limit` entries, the one unused for longest goes. It has a `threading.Lock` in `_lock` and counts `hits` and `misses`. With `copy.copy`, `copy.deepcopy` and pickle, `load` and `limit` go along, but the entries are empty, the counters 0, and the lock is a new one. The original stays unchanged. States of version 1, `{\"load\": …, \"size\": …}`, can still be read by `__setstate__`.", `import threading
+
+class Cache:
+    def __init__(self, load, limit=100):
+        self.load, self.limit = load, limit
+        self.hits = self.misses = 0
+        self._lock = threading.Lock()
+        self._data = {}
+
+    def get(self, key):
+        if key not in self._data:
+            self._data[key] = self.load(key)
+        return self._data[key]`, `import copy
+c = Cache(str.upper, limit=2)
+assert [c.get(k) for k in "abab"] == ["A", "B", "A", "B"] and (c.hits, c.misses) == (2, 2)
+c.get("a"); c.get("c")
+c.get("a")
+assert (c.hits, c.misses) == (4, 3), "b was unused for longest"
+c.get("b")
+assert c.misses == 4
+for make in (copy.copy, copy.deepcopy):
+    d = make(c)
+    assert type(d) is Cache and d.limit == 2 and (d.hits, d.misses) == (0, 0)
+    assert d._lock is not c._lock and d.get("a") == "A" and d.misses == 1
+    assert (c.hits, c.misses) == (4, 4) and c._lock is not None
+state = c.__getstate__()
+import pickle
+assert pickle.loads(pickle.dumps(state)) == state, "the state can be pickled"
+old = Cache.__new__(Cache)
+old.__setstate__({"load": str.lower, "size": 1})
+assert old.get("X") == "x" and old.get("Y") == "y" and old.get("X") == "x" and (old.limit, old.misses) == (1, 3)
+s = {"load": str.lower, "size": 7}
+Cache.__new__(Cache).__setstate__(s)
+assert s == {"load": str.lower, "size": 7}, "do not change the state"
+n = []
+e = Cache(lambda k: n.append(k), limit=5)
+e.get(1); e.get(1)
+assert n == [1], "None is a result too"`, `import threading
+from collections import OrderedDict
+
+class Cache:
+    def __init__(self, load, limit=100):
+        self.load, self.limit = load, limit
+        self.hits = self.misses = 0
+        self._lock = threading.Lock()
+        self._data = OrderedDict()
+
+    def get(self, key):
+        with self._lock:
+            if key in self._data:
+                self.hits += 1
+                self._data.move_to_end(key)
+                return self._data[key]
+            self.misses += 1
+        value = self.load(key)                           # without the lock: it may take long
+        with self._lock:
+            self._data[key] = value
+            self._data.move_to_end(key)
+            while len(self._data) > self.limit:
+                self._data.popitem(last=False)
+        return value
+
+    def __getstate__(self):
+        return {"version": 2, "load": self.load, "limit": self.limit}
+
+    def __setstate__(self, state):
+        limit = state["limit"] if state.get("version", 1) >= 2 else state["size"]
+        self.__init__(state["load"], limit)`],
+  ["c", "What would this pickle call?", "Write `names(data)`: the list of all names (`\"module.name\"`) that a pickle would fetch when loading, in order, without loading it. Use `pickletools.genops`. There are two instructions: `GLOBAL` (its argument is `\"module name\"`) and `STACK_GLOBAL` (the last two texts before it; a text may also come from the memory: `MEMOIZE` stores the last value under the next number, `BINGET` and `LONG_BINGET` fetch it). And `suspicious(data, allowed)`: the sorted names that are not in `allowed`.", `import pickletools
+
+def names(data):
+    return [arg for op, arg, pos in pickletools.genops(data) if op.name == "GLOBAL"]
+
+def suspicious(data, allowed):
+    return names(data)`, `import pickle
+from datetime import date, timedelta
+from decimal import Decimal
+assert names(pickle.dumps([1, "a", {2: None}])) == []
+assert names(pickle.dumps(len)) == ["builtins.len"]
+assert names(pickle.dumps(len, protocol=2))[0].endswith(".len")
+assert names(pickle.dumps([date(2026, 5, 1), Decimal("1")])) == ["datetime.date", "decimal.Decimal"]
+data = pickle.dumps([date(2026, 5, 1), "x", timedelta(1), print, "timedelta", len])
+assert names(data) == ["datetime.date", "datetime.timedelta", "builtins.print", "builtins.len"], names(data)
+assert names(pickle.dumps(["builtins", "len", len])) == ["builtins.len"], "the texts come from the memory"
+assert suspicious(data, {"datetime.date", "datetime.timedelta"}) == ["builtins.len", "builtins.print"]
+bomb = b"cbuiltins\\nprint\\n(Vthis must not run\\ntR."
+import contextlib, io
+with contextlib.redirect_stdout(io.StringIO()) as out:
+    assert names(bomb) == ["builtins.print"]
+assert out.getvalue() == "", "do not load"
+assert suspicious(pickle.dumps(3), []) == []`, `import pickletools
+
+def names(data):
+    found, texts, memory, last = [], [], [], None
+    for op, arg, _ in pickletools.genops(data):
+        if op.name == "GLOBAL":
+            found.append(arg.replace(" ", ".", 1))
+            last = None
+        elif op.name == "STACK_GLOBAL":
+            found.append(".".join(texts[-2:]))
+            last = None
+        elif op.name == "MEMOIZE":
+            memory.append(last)
+            continue
+        elif op.name in ("BINGET", "LONG_BINGET"):
+            last = memory[arg] if arg < len(memory) else None
+        else:
+            last = arg if isinstance(arg, str) else None
+        if last is not None:
+            texts.append(last)
+    return found
+
+def suspicious(data, allowed):
+    return sorted(set(names(data)) - set(allowed))`],
+],
+/* == end pickle-copyreg == */
 };

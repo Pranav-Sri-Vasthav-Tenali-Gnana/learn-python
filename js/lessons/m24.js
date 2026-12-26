@@ -555,4 +555,207 @@ sum: 30
   cheat: ["`with open(p, newline=\"\", encoding=\"utf-8-sig\") as f: for row in csv.DictReader(f): …`","Rules: quotes around values with separator, quote or line break; a quote inside is doubled.","DictReader: value `None` = row too short, key `None` = row too long. `reader.line_num` = line of the file.","Everything is text: `int`, `Decimal`, `date.fromisoformat` on purpose. Postcodes and IDs stay text.","Semicolon: `delimiter=\";\"`. Guess: `csv.Sniffer().sniff(sample, delimiters=\";,\\t\")`, then check the header.","Export for people: `'` before `= + - @`, `utf-8-sig`, row by row.","openpyxl: `load_workbook(p, data_only=True)`, `ws.iter_rows(min_row=2, values_only=True)`, `ws.append(row)`.","Large: `read_only=True`, `write_only=True`; database: `COPY`. Programs: Parquet, JSON Lines."],
 }),
 /* == end csv-excel == */
+/* == pickle-copyreg == */
+'pickle-copyreg': lesson({
+  min: 27,
+  learn: ["Say what pickle stores and what it does not","Explain why `pickle.loads` runs foreign code","Control the process with `__getstate__`, `__setstate__` and `__reduce__`","Keep old pickles readable after a change of the class","Protect yourself where pickle cannot be avoided","Choose a safe alternative"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["obj","The object","box","class and state"],["bytes","The stream","list","a small program"],["load","loads","gear","carries it out"],["evil","The attacker","warn","writes the program"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Save everything in one line", h: "What could be wrong with something so handy?", 
+      p: ["`pickle.dumps(x)` turns nearly every Python object into bytes, and `pickle.loads(b)` turns the bytes back into the object. Dates, sets, tuples, your own classes, objects that point to each other in a circle: no `default`, no model, no thinking about types. Whoever has just struggled with JSON finds this wonderful. Caches use it, `multiprocessing` sends every argument with it, and thousands of models from machine learning lie on disks in this form.",
+          "But the documentation begins with a red box: never load data that you do not trust. This is not the usual caution about broken data. A pickle is not a description of an object but a small program that builds it, and `loads` carries out this program. Whoever writes the bytes decides what runs on your computer. This lesson shows how it works, how you control it, and when you should take something else."],
+      c: ["key","Handy inside your own four walls. Never for bytes that come from somebody else."], on: ["obj"], o: {"mem":{"l":"Save everything in one line","c":["object","dumps: a small program","loads: carries it out"],"hl":[2]}},
+      f: [["obj","mem","good","dumps: a small program"]], note: "pickle.loads(pickle.dumps(x))", m: ["object","dumps: a small program","loads: carries it out"] },
+    { tag: "CONCEPT", n: "What is in it?", h: "What does a pickle of your object contain?", 
+      p: ["For an object of your class, the stream contains the **name** of the class, `shop.models.Order`, and its state, normally the `__dict__`. The code of the class is not in it. When loading, Python imports the module, takes the class by its name, creates an object **without calling `__init__`**, and fills the `__dict__`. So checks in `__init__` do not run, and whatever it would have opened or registered is missing.",
+          "Functions and classes are stored by name only, too. That is why a `lambda` or a class within a function cannot be pickled: nobody could find it again by its name. Files, sockets, locks, generators, modules and database connections do not work either, for their state lies in the operating system or in the running program. Objects that occur several times are stored once, and circles are preserved, which JSON cannot do. With `pickletools.dis` you can look at the stream."],
+      c: ["key","Name of the class plus state. No code, and `__init__` is not called."], on: ["bytes"], o: {"mem":{"l":"What is in it?","c":["Order(7, \"new\")","\"shop.models Order\" + {\"id\": 7, \"state\": \"new\"}","import, create, fill"],"hl":[2]}},
+      f: [["bytes","mem","good","\"shop.models Order\" + {\"id\": 7, \"state\": \"new\"}"]], note: "PicklingError: Can't pickle <function <lambda>>", m: ["Order(7, \"new\")","\"shop.models Order\" + {\"id\": 7, \"state\": \"new\"}","import, create, fill"] },
+    { tag: "PROBLEM", n: "A program from a stranger", h: "How does loading become an attack?", 
+      p: ["A class may say how it wants to be rebuilt: `__reduce__` returns a function and its arguments. When loading, pickle calls exactly this function. Nothing says that the function must belong to the class. If it is `os.system` and the argument a command, the command runs, with the rights of your process, during `loads`, before you can check anything. The attacker does not even need your class; a few lines on their computer produce the bytes.",
+          "So it is no use to check the type of the result afterwards, nor to wrap `loads` in `try`. It is not a bug that will be repaired; it is how pickle works. Everywhere bytes come from outside, it is a complete takeover: a cookie, an upload, a message queue others can write to, a cache such as Redis without a password, a model file from the internet. The same applies to `shelve`, `joblib.load`, `pandas.read_pickle`, and to `torch.load` with `weights_only=False`."],
+      c: ["warn","`pickle.loads` on foreign bytes = running a foreign program. No check afterwards helps."], bad: ["evil"], o: {"mem":{"l":"A program from a stranger","c":["bytes from an upload","loads calls the function named in them","os.system(…) with your rights"],"hl":[2]}},
+      f: [["evil","mem","bad","loads calls the function named in them"]], note: "def __reduce__(self): return (os.system, (\"…\",))", m: ["bytes from an upload","loads calls the function named in them","os.system(…) with your rights"] },
+    { tag: "CONCEPT", n: "A small machine", h: "How does loading work inside?", 
+      p: ["A pickle is a sequence of instructions for a simple machine with a stack and a memory. “Put the number 7 on the stack. Fetch the thing named `builtins.print`. Make a tuple of the last values. Call the function with it. Stop.” The two instructions that matter are the one that fetches something by name, GLOBAL or STACK_GLOBAL, and the one that calls it, REDUCE. With them you can reach everything that can be imported.",
+          "Look at a stream with `python -m pickletools file.pkl`, or with `pickletools.dis(data)`. This only reads and runs nothing, so it is allowed even with suspicious files. The memory of the machine is what preserves identity: if the same object comes a second time, there is only a reference to it. So two names for one list are still two names for one list after loading, while JSON makes two lists out of it."],
+      c: ["key","Two instructions are enough for everything: fetch by name, and call. `pickletools.dis` shows them without running anything."], on: ["load"], o: {"mem":{"l":"A small machine","c":["STACK_GLOBAL \"builtins print\"","args: (\"hi\",)","REDUCE: print(\"hi\")"],"hl":[2]}},
+      f: [["load","mem","good","args: (\"hi\",)"]], note: "pickletools.dis(data)", m: ["STACK_GLOBAL \"builtins print\"","args: (\"hi\",)","REDUCE: print(\"hi\")"] },
+    { tag: "SOLUTION", n: "State without the lock", h: "How do you leave something out?", 
+      p: ["Your class has an open connection, a lock, a large cache. The first two cannot be pickled, the third should not be. So define `__getstate__`: it returns what is to be stored, mostly a copy of the `__dict__` without the troublesome fields. Take a copy, `self.__dict__.copy()`, otherwise you delete the field from the living object. `__setstate__(state)` gets this value when loading, fills the object, and creates anew what was missing.",
+          "Typical are three lines each. Without `__setstate__` the dictionary simply becomes the `__dict__`, and the field that was left out is missing: an AttributeError much later, at the first use. Passwords and tokens do not belong into the state either, since a pickle is not encrypted, and anybody can read it. The same methods are used by the `copy` module: `copy.copy` and `copy.deepcopy` go the same way, unless there is a `__copy__`."],
+      c: ["key","`__getstate__`: copy without the field. `__setstate__`: fill, and create the field anew."], on: ["obj"], o: {"mem":{"l":"State without the lock","c":["{\"n\": 5, \"lock\": <lock>}","__getstate__: {\"n\": 5}","__setstate__: n and a new lock"],"hl":[2]}},
+      f: [["obj","mem","good","__getstate__: {\"n\": 5}"]], note: "state = self.__dict__.copy(); del state[\"lock\"]; return state", m: ["{\"n\": 5, \"lock\": <lock>}","__getstate__: {\"n\": 5}","__setstate__: n and a new lock"] },
+    { tag: "CONCEPT", n: "reduce and copyreg", h: "How do you decide about the rebuilding itself?", 
+      p: ["`__reduce__` returns a tuple: a callable, its arguments, and if you like the state for afterwards. With it an object is built through its normal constructor, `return (Money, (self.amount, self.currency))`, and then the checks run too. It is useful for immutable classes, for objects that exist only once, and for classes written in C. For most purposes `__getstate__` is enough, or `__getnewargs__` if only `__new__` needs arguments.",
+          "And if the class does not belong to you? `copyreg.pickle(TheClass, function)` registers a function that returns the same tuple, for the whole process. For a single pickler there is `dispatch_table`, or a subclass of `Pickler` with `reducer_override`. With `persistent_id` you can store a reference instead of the object, for example “customer 7 in the database”, and look it up when loading. You rarely need all this, but you will meet it when reading libraries."],
+      c: ["key","`__reduce__` returns (callable, arguments). `copyreg` does the same for foreign classes."], on: ["load"], o: {"mem":{"l":"reduce and copyreg","c":["Money(5, \"EUR\")","(Money, (5, \"EUR\"))","loading calls Money(5, \"EUR\")"],"hl":[2]}},
+      f: [["load","mem","good","(Money, (5, \"EUR\"))"]], note: "copyreg.pickle(Connection, lambda c: (connect, (c.url,)))", m: ["Money(5, \"EUR\")","(Money, (5, \"EUR\"))","loading calls Money(5, \"EUR\")"] },
+    { tag: "PROBLEM", n: "The class has changed", h: "Why can the file of last year not be read?", 
+      p: ["Since only names are stored, the class of today must fit the state of yesterday. If you move `shop.models` to `shop.orders`, loading raises a ModuleNotFoundError or an AttributeError. If you rename a field, loading works, but the old object has the old field, and the error comes later. If you add a field, it is missing in old objects, although your `__init__` always sets it, since `__init__` is not called.",
+          "What helps: write a version into the state, and let `__setstate__` convert old ones. Leave an alias at the old place when you move something. But the honest conclusion is another one: pickle is good for things that live briefly, between two processes of the same version, or as a cache that can be thrown away. For data that should outlive the program choose a format with a described shape. During a deployment two versions often run side by side, and exactly then a shared cache of pickles breaks."],
+      c: ["warn","Pickle binds the data to names and fields of your code. Not for long storage."], bad: ["bytes"], o: {"mem":{"l":"The class has changed","c":["shop.models.Order → shop.orders.Order","old file","ModuleNotFoundError"],"hl":[2]}},
+      f: [["bytes","mem","bad","old file"]], note: "def __setstate__(self, s): s.setdefault(\"currency\", \"EUR\"); self.__dict__.update(s)", m: ["shop.models.Order → shop.orders.Order","old file","ModuleNotFoundError"] },
+    { tag: "CASE", n: "Between processes", h: "Where does pickle appear without being called?", 
+      p: ["`ProcessPoolExecutor.submit(work, data)` pickles the function, by name, and the data, sends them to the other process, and there pickles the result again. From this come well-known messages: `Can't pickle <lambda>`, or a class from a notebook is not found. And it explains why more processes are sometimes slower: copying large data costs more than the work. Send a path, or an ID, instead of a data frame of a gigabyte.",
+          "Here pickle is right: both sides are your own program in the same version, and nobody else can write in between. Protocol 5 can send large buffers, such as NumPy arrays, separately and without copying them. Other places are caches in Django, which pickles values in Redis, and older settings of Celery; today Celery uses JSON by default. Ask everywhere the same question: who else can write there? If the answer is “anybody in the network”, you have a hole."],
+      c: ["key","`multiprocessing` pickles everything that crosses the border. There it is right, but not free."], on: ["obj"], o: {"mem":{"l":"Between processes","c":["main process","pickle: function name + data","worker, and the result back"],"hl":[2]}},
+      f: [["obj","mem","good","pickle: function name + data"]], note: "pool.submit(work, \"path/to/file\")   # not the whole content", m: ["main process","pickle: function name + data","worker, and the result back"] },
+    { tag: "CASE", n: "If you cannot avoid it", h: "How do you limit the damage?", 
+      p: ["First way: a signature. Whoever writes the pickle puts an HMAC over the bytes with a secret key; whoever loads it checks first, with `hmac.compare_digest`, and only then calls `loads`. This proves that the bytes come from you and were not changed. It does not help if the key gets out, or if the writer itself takes in foreign objects. The check must come before `loads`, not after it.",
+          "Second way: a list of what is allowed. In a subclass of `Unpickler` you override `find_class(module, name)` and let through only a few names. This stops the usual attacks, but the list must be short and consist of harmless classes: whoever allows `builtins` completely has also allowed `eval` and `exec`. The documentation shows this pattern. A list of forbidden things never works, for there are always other ways. For model files there is a better solution: formats that contain only numbers, such as `safetensors`."],
+      c: ["key","Check a signature before loading, or allow only a few names in `find_class`. Never a list of forbidden ones."], on: ["evil"], o: {"mem":{"l":"If you cannot avoid it","c":["bytes + HMAC","compare_digest: right?","only then loads"],"hl":[2]}},
+      f: [["evil","mem","good","compare_digest: right?"]], note: "if (module, name) in ALLOWED: return super().find_class(module, name)", m: ["bytes + HMAC","compare_digest: right?","only then loads"] },
+    { tag: "THEORY", n: "Protocols", h: "Which version do you write?", 
+      p: ["There are protocols 0 to 5. The higher, the more compact and quicker. `pickle.DEFAULT_PROTOCOL` is what `dump` takes without being asked: 4 from Python 3.8 on, 5 from 3.14 on. `loads` recognises the protocol by itself. If an older Python has to read the file, write with a protocol it knows. Between the versions that are supported today this is no longer a problem, as all of them know 5.",
+          "Compared with JSON a pickle is often about the same size, and quick for many small Python objects, since it is made for them. But speed is not a reason to accept the danger. For numbers in large arrays there are better ways: `numpy.save` with `allow_pickle=False`, Arrow, Parquet. And a pickle cannot be read by any other language, can hardly be examined by people, and cannot be searched in a database."],
+      c: ["key","Protocol 5 is known to all supported versions. `loads` recognises it by itself."], on: ["bytes"], o: {"mem":{"l":"Protocols","c":["DEFAULT_PROTOCOL","3.8 to 3.13: 4","from 3.14: 5"],"hl":[2]}},
+      f: [["bytes","mem","good","3.8 to 3.13: 4"]], note: "pickle.dumps(x, protocol=pickle.HIGHEST_PROTOCOL)", m: ["DEFAULT_PROTOCOL","3.8 to 3.13: 4","from 3.14: 5"] },
+    { tag: "CASE", n: "The alternatives", h: "What do you take instead?", 
+      p: ["For data between services and for files that should live: JSON with a model that knows the types. For tables: Parquet. For compact and quick messages: MessagePack or Protobuf. For many small things with keys on one computer: SQLite, instead of `shelve`, which uses pickle inside. For settings: TOML. All of them describe data and not a program, and at worst produce wrong data, but no foreign code.",
+          "For models of machine learning: `safetensors` for weights, ONNX for whole models. scikit-learn still often uses joblib, so pickle; there load only files that you made yourself, and note the version of the library with them. There is also `marshal`, with which Python writes its `.pyc` files. It is not safe either, and its format changes between versions, so it is nothing for your data. If a library offers you a “safe mode”, read what exactly it permits."],
+      c: ["key","Data formats describe data. The worst they give you is wrong data."], on: ["load"], o: {"mem":{"l":"The alternatives","c":["who writes, how long does it live?","own process, minutes: pickle","everything else: a data format"],"hl":[2]}},
+      f: [["load","mem","good","own process, minutes: pickle"]], note: "json · msgpack · protobuf · parquet · sqlite · safetensors", m: ["who writes, how long does it live?","own process, minutes: pickle","everything else: a data format"],
+      table: [["Purpose","Instead of pickle"],["API, file, queue","JSON + model"],["table","Parquet"],["key and value, local","SQLite"],["weights of a model","safetensors"]] },
+    { tag: "INTERVIEW", n: "Asked in interviews", h: "“Why is pickle dangerous?”", 
+      p: ["“Because a pickle is a program for a small stack machine. It can fetch any importable function by name and call it, for example through `__reduce__`. So whoever controls the bytes runs code during `loads`. Checking afterwards is too late. I use it only between my own processes, as in multiprocessing.” With this you have said more than most. Then add an example from life: a session cookie with a pickle in it, or a cache in Redis that others can write to.",
+          "Follow-ups: “How would you repair an application that stores pickles in cookies?” Change to signed JSON, and let the old cookies expire. “What does a pickle contain?” Name of the class and state, no code, and `__init__` does not run. “How do you pickle an object with a lock?” `__getstate__` and `__setstate__`. “Is a signature enough?” It proves the origin, as long as the key is secret. “Why does a lambda not work?” It has no name by which it could be found."],
+      c: ["key","Fetch by name, call, during loading: three words that explain the danger."], on: ["evil"], o: {"mem":{"l":"Asked in interviews","c":["cookie with a pickle","attacker writes their own","code on the server"],"hl":[2]}},
+      f: [["evil","mem","good","attacker writes their own"]], note: "data = json.loads(signer.unsign(cookie))", m: ["cookie with a pickle","attacker writes their own","code on the server"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Pickle stores the name of the class and the state, and builds the object without `__init__`. Functions and classes go by name, so no lambdas. `__getstate__` leaves things out, `__setstate__` creates them anew and converts old versions, `__reduce__` decides about the building, and `copyreg` does so for foreign classes. After a rename of modules or fields old pickles no longer fit.",
+          "Loading means running. So never load foreign bytes, whether from cookies, uploads, queues, open caches or model files from the internet. If you cannot avoid it, check a signature before loading or allow only a few names. For everything that lives long, or goes to others, choose a data format. Between your own processes pickle is good, and there it works for you all day without your noticing. Look at suspicious files only with `pickletools`."],
+      c: ["key","Between your own processes: yes. From outside, or for long storage: no."], on: ["obj"], o: {"mem":{"l":"The rules","c":["bytes","who could have written them?","only I: pickle, otherwise JSON"],"hl":[2]}},
+      f: [["obj","mem","good","who could have written them?"]], note: "grep for pickle.loads, joblib.load, read_pickle, torch.load, yaml.load", m: ["bytes","who could have written them?","only I: pickle, otherwise JSON"],
+      table: [["Method","Purpose"],["__getstate__","what is stored"],["__setstate__","fill, convert old ones"],["__reduce__","which call rebuilds it"],["find_class","which names are allowed"]] },
+  ],
+  code: { title: 'PYTHON', name: "what_is_stored.py", local: "the browser cannot pickle classes of a program", src: `import pickle
+import pickletools
+import threading
+
+class Order:
+    def __init__(self, id):
+        print("  __init__ runs")
+        self.id, self.state = id, "new"
+
+order = Order(7)
+data = pickle.dumps(order)
+print("contains the name:", b"Order" in data, "| the state:", b"state" in data, "| the code:", b"__init__ runs" in data)
+back = pickle.loads(data)
+print("loaded without __init__:", vars(back), back is not order)
+
+shared = [1]
+a, b = pickle.loads(pickle.dumps((shared, shared)))
+print("the same list twice stays one:", a is b)
+circle = []
+circle.append(circle)
+print("a circle:", (c := pickle.loads(pickle.dumps(circle)))[0] is c)
+for name, x in {"lambda": lambda: 1, "lock": threading.Lock(), "generator": (i for i in ())}.items():
+    try:
+        pickle.dumps(x)
+    except (pickle.PicklingError, TypeError) as e:
+        print(f"{name}: {type(e).__name__}")
+
+class Harmless:                                          # no word of it says what loading will do
+    def __reduce__(self):
+        return (print, ("  this ran during loads!",))
+data = pickle.dumps(Harmless())
+print("names in the stream:", [arg for op, arg, _ in pickletools.genops(data) if isinstance(arg, str)])
+result = pickle.loads(data)
+print("and the result is:", result)`, out: `  __init__ runs
+contains the name: True | the state: True | the code: False
+loaded without __init__: {'id': 7, 'state': 'new'} True
+the same list twice stays one: True
+a circle: True
+lambda: PicklingError
+lock: TypeError
+generator: TypeError
+names in the stream: ['builtins', 'print', '  this ran during loads!']
+  this ran during loads!
+and the result is: None
+` },
+  codes: [{ title: 'PYTHON', name: "under_control.py", local: "the browser cannot pickle classes of a program", src: `import copyreg
+import hashlib
+import hmac
+import io
+import pickle
+import threading
+from datetime import date
+from decimal import Decimal
+
+class Counter:
+    version = 2
+    def __init__(self):
+        self.count, self.unit, self.lock = 0, "pieces", threading.Lock()
+
+    def __getstate__(self):
+        state = self.__dict__.copy()                     # a copy: the living object keeps its lock
+        del state["lock"]
+        return state | {"version": self.version}
+
+    def __setstate__(self, state):
+        if state.pop("version", 1) < 2:                  # version 1 called the field "n"
+            state = {"count": state["n"], "unit": "pieces"}
+        self.__dict__.update(state, lock=threading.Lock())
+
+c = Counter()
+c.count = 5
+d = pickle.loads(pickle.dumps(c))
+print("count:", d.count, "| a lock of its own:", d.lock is not c.lock, "| original intact:", hasattr(c, "lock"))
+old = Counter.__new__(Counter)
+old.__setstate__({"n": 3})
+print("state of version 1:", old.count, old.unit)
+
+class Money:
+    def __init__(self, amount, currency):
+        if amount < 0:
+            raise ValueError("negative")
+        self.amount, self.currency = amount, currency
+copyreg.pickle(Money, lambda m: (Money, (m.amount, m.currency)))      # like __reduce__, from outside
+m = pickle.loads(pickle.dumps(Money(5, "EUR")))
+print("through the constructor:", m.amount, m.currency)
+
+ALLOWED = {("datetime", "date"), ("decimal", "Decimal")}
+class Careful(pickle.Unpickler):
+    def find_class(self, module, name):
+        if (module, name) not in ALLOWED:
+            raise pickle.UnpicklingError(f"{module}.{name} is not allowed")
+        return super().find_class(module, name)
+
+class Attack:
+    def __reduce__(self):
+        return (print, ("never seen",))
+for x in ({"due": date(2026, 5, 1), "sum": Decimal("1.10")}, Attack()):
+    try:
+        print("careful:", Careful(io.BytesIO(pickle.dumps(x))).load())
+    except pickle.UnpicklingError as e:
+        print("refused:", e)
+
+KEY = b"from the settings, not from the code"
+def seal(x):
+    data = pickle.dumps(x)
+    return hmac.digest(KEY, data, hashlib.sha256) + data
+def unseal(blob):
+    mark, data = blob[:32], blob[32:]
+    if not hmac.compare_digest(mark, hmac.digest(KEY, data, hashlib.sha256)):
+        raise ValueError("wrong signature: not loaded")
+    return pickle.loads(data)                            # only now
+print("sealed:", unseal(seal([1, 2])))
+try:
+    unseal(bytes(32) + pickle.dumps(Attack()))
+except ValueError as e:
+    print(e)`, out: `count: 5 | a lock of its own: True | original intact: True
+state of version 1: 3 pieces
+through the constructor: 5 EUR
+careful: {'due': datetime.date(2026, 5, 1), 'sum': Decimal('1.10')}
+refused: builtins.print is not allowed
+sealed: [1, 2]
+wrong signature: not loaded
+` }],
+  quiz: [["What is stored in the pickle of an object of your class?",["Class with code, and state","The name of the class and the state","Only the text from `repr`"],1,"The class is imported by its name when loading, so it must exist there."],["You check the type of the object directly after `pickle.loads`. Does this protect you?",["Yes","Only with protocol 5","No, foreign code has already run by then"],2,"The functions named in the stream are called during loading."],["Your object has a lock and must go to another process. What do you write?",["`__getstate__` without the lock and `__setstate__` with a new one","A `lambda`","`__init__` with `pickle=True`"],0,"A lock cannot be pickled. The new object needs one of its own."]],
+  cheat: ["`pickle.dumps(x)`, `pickle.loads(b)`: name of the class + state. `__init__` is not called.","**Never** load foreign bytes: `loads` calls every function named in them.","The same danger: `shelve`, `joblib.load`, `pandas.read_pickle`, `torch.load(weights_only=False)`.","`__getstate__`: `s = self.__dict__.copy(); del s[\"lock\"]; return s`. `__setstate__`: fill and create anew.","`__reduce__` → `(callable, args)`. Foreign class: `copyreg.pickle(cls, function)`.","Not possible: lambda, inner classes, files, sockets, locks, generators.","Looking without running: `python -m pickletools file.pkl`.","Instead: JSON + model, MessagePack, Protobuf, Parquet, SQLite, safetensors."],
+}),
+/* == end pickle-copyreg == */
 };
