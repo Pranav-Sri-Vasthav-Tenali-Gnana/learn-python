@@ -1049,4 +1049,232 @@ def finished(db, job):
     return db.execute("SELECT slot, server FROM slots WHERE job = ? AND done = 1 ORDER BY slot", (job,)).fetchall()`],
 ],
 /* == end scheduling-python == */
+/* == ssh-fabric-ansible == */
+'ssh-fabric-ansible': [
+  ["m", "What does the host key of an SSH server prove?", ["That you may log in","That you are talking to the right machine","That the password is correct","That the software is up to date"], 1, "Your own key proves who you are, the host key proves who the server is."],
+  ["m", "Which part of your key pair lies on the server in `authorized_keys`?", ["The public one","The private one","Both","Neither, only a hash of the password"], 0, "The private part never leaves your computer."],
+  ["m", "Why does a script use `ssh -o BatchMode=yes`?", ["It compresses the data","It runs several commands at once","It switches off the check of the host key","ssh then never asks for a password but fails at once"], 3, "Otherwise a nightly script waits for an answer for ever."],
+  ["m", "`ssh pi1 station-check` ends with exit code 255. What does it probably mean?", ["The check found 255 errors","Everything is fine","The connection itself failed","The command does not exist"], 2, "All other codes come from the remote command."],
+  ["m", "Paramiko: `client.exec_command(\"false\")`. What happens?", ["`CalledProcessError`","No exception; the exit code must be asked for with `recv_exit_status()`","The connection is closed","It returns `False`"], 1, "The call returns at once with three objects similar to files."],
+  ["m", "Why read `stdout` before calling `recv_exit_status()`?", ["With much output the buffer fills up, and both sides wait for each other","Otherwise the exit code is wrong","The output is deleted by the call","Python requires this order"], 0, "The command cannot end as long as nobody takes its output."],
+  ["m", "What does `set_missing_host_key_policy(AutoAddPolicy())` mean?", ["Keys are created automatically","Your key is copied to the server","Changed keys are repaired","Any unknown machine is accepted without a check"], 3, "Somebody who redirects the connection is then believed as well."],
+  ["m", "A **known** host key has suddenly changed. What do you do?", ["Delete the line at once","Use `AutoAddPolicy`","Find out why, for example a new installation, and only then replace it","Restart the server"], 2, "It may also be an attack."],
+  ["m", "`exec_command(\"cd /srv\")` and then `exec_command(\"pwd\")` prints the home folder. Why?", ["`cd` needs root rights","Every command gets its own new shell","`pwd` is wrong","`/srv` does not exist"], 1, "Write `cd /srv && pwd` in one command."],
+  ["m", "`subprocess.run([\"ssh\", \"pi1\", \"rm\", \"old data.txt\"])`. What arrives?", ["An exact list of arguments","An error, as lists are forbidden","Only `rm`","The text `rm old data.txt`, which the shell there splits into two files"], 3, "ssh joins the parts with blanks. Use `shlex.join`."],
+  ["m", "How does Fabric behave if a command run by `c.run()` fails?", ["It raises `UnexpectedExit`, unless you say `warn=True`","It ignores it","It repeats it three times","It returns `None`"], 0, "With `warn=True` you look at `result.ok` yourself."],
+  ["m", "You read `from fabric.api import run, env` in an article. What do you conclude?", ["This is the newest version","This is Ansible","The article is about Fabric 1, which has a different interface","`fabric.api` must be installed separately"], 2, "Today you use `from fabric import Connection`."],
+  ["m", "Why should you upload a configuration under a temporary name first?", ["Because SFTP cannot overwrite","So that a break in the connection leaves no half file, and you can test it before","To save time","Because of the rights of the user"], 1, "Then `posix_rename` replaces it at once."],
+  ["m", "How do you bring a risky change to 50 servers?", ["To all at once, so that they are the same","By hand, one after the other","At night, when nobody looks","To one first, check its effect, then in groups, and stop on errors"], 3, "A mistake then hits one machine and not 50."],
+  ["m", "What is drift?", ["Machines that should be the same slowly become different","Delay in the network","A clock that runs slow","The loss of a connection"], 0, "It comes from changes by hand and from machines that were off during a change."],
+  ["m", "What has to be installed on a Linux machine that Ansible manages?", ["An Ansible agent","Docker","Only Python and access through SSH","The same version of Ansible"], 2, "Ansible sends its modules over and runs them there."],
+  ["m", "What is a handler in Ansible?", ["A machine in the inventory","A task that runs at the end, once, and only if another one has reported a change","A module for errors","The user with root rights"], 1, "Typical: restart the service if its configuration has changed."],
+  ["m", "Why does a task with `ansible.builtin.command` always report `changed`?", ["Because of an error in Ansible","Because it always runs as root","Because it has no exit code","Because a command does not know whether it has changed something"], 3, "Say it with `changed_when` or `creates`, or use a proper module."],
+  ["m", "What does `ansible-playbook … --check --diff` do?", ["It shows what would be changed, without changing it","It checks only the YAML syntax","It compares two playbooks","It undoes the last run"], 0, "Your own modules must support it with `supports_check_mode=True`."],
+  ["m", "Servers run from images that are built automatically. How do you change a setting on them?", ["With Fabric on each machine","By hand with ssh","You build a new image and replace the machines","With `AutoAddPolicy`"], 2, "A machine that is never changed cannot drift."],
+  ["o", `import shlex
+args = ["rm", "old data.txt"]
+print(len(shlex.split(" ".join(args))), len(shlex.split(shlex.join(args))))`, ["2 2","3 2","2 3","3 3"], 1, "Without quotes the shell makes two file names of it."],
+  ["o", `import shlex
+print(shlex.quote("pi1.log"), shlex.quote("a b"), shlex.quote("x; reboot"))`, ["'pi1.log' 'a b' 'x; reboot'","pi1.log \"a b\" \"x; reboot\"","pi1.log a\\ b x\\;\\ reboot","pi1.log 'a b' 'x; reboot'"], 3, "Only what needs it is put into quotes."],
+  ["o", `def ensure(lines, wanted):
+    if wanted in lines:
+        return lines, False
+    return [*lines, wanted], True
+state, log = [], []
+for _ in range(3):
+    state, changed = ensure(state, "interval=300")
+    log.append(changed)
+print(len(state), log)`, ["1 [True, False, False]","3 [True, True, True]","1 [True, True, True]","0 [False, False, False]"], 0, "Idempotent: only the first run changes something."],
+  ["o", `def policy(known, host, key, auto):
+    if host in known:
+        return known[host] == key
+    if auto:
+        known[host] = key
+    return auto
+known = {}
+print(policy(known, "pi1", "A", False), policy(known, "pi1", "B", True), policy(known, "pi1", "A", True))`, ["False True True","True True False","False True False","False False False"], 2, "With auto-add the wrong key B was accepted, and now the real one, A, is refused."],
+  ["o", `hosts = ["pi1", "pi2", "pi3", "pi4", "pi5"]
+serial, groups = [1, 2], []
+while hosts:
+    n = serial[min(len(groups), len(serial) - 1)]
+    groups.append(hosts[:n])
+    hosts = hosts[n:]
+print([len(g) for g in groups])`, ["[1, 2]","[1, 2, 2]","[1, 2, 1, 1]","[2, 2, 1]"], 1, "The last number of `serial` is repeated until all are done."],
+  ["o", `def run(host):
+    if host == "pi3":
+        raise TimeoutError("off")
+    return "ok"
+result = {}
+for h in ("pi1", "pi3", "pi5"):
+    try:
+        result[h] = run(h)
+    except TimeoutError as e:
+        result[h] = str(e)
+print(result)`, ["TimeoutError: off","{'pi1': 'ok'}","{'pi1': 'ok', 'pi5': 'ok'}","{'pi1': 'ok', 'pi3': 'off', 'pi5': 'ok'}"], 3, "Collect errors for each machine, and go on with the others."],
+  ["o", `import base64, hashlib
+fp = "SHA256:" + base64.b64encode(hashlib.sha256(b"key").digest()).decode().rstrip("=")
+print(len(fp), fp.startswith("SHA256:"), fp.endswith("="))`, ["50 True False","51 True True","71 True False","39 True False"], 0, "32 bytes become 43 characters without the filling, plus 7 for the name."],
+  ["o", `text = "[stations]\\npi1 ansible_host=10.0.0.11\\npi2 ansible_host=10.0.0.12\\n"
+lines = [line.split() for line in text.splitlines() if not line.startswith("[")]
+hosts = {name: var.split("=")[1] for name, var in lines}
+print(list(hosts), hosts["pi2"])`, ["['[stations]', 'pi1', 'pi2'] 10.0.0.12","['pi1', 'pi2'] ansible_host","['pi1', 'pi2'] 10.0.0.12","['pi1', 'pi2'] 10.0.0.11"], 2, "A simple inventory: the name of the machine first, then its variables."],
+  ["o", `runs = [{"changed": True}, {"changed": False}, {"changed": True}]
+restarts = 0
+for result in runs:
+    if result["changed"]:
+        notified = True
+if notified:
+    restarts += 1
+print(restarts, sum(r["changed"] for r in runs))`, ["2 2","1 2","1 1","3 2"], 1, "Two tasks have reported a change, but the handler runs only once at the end."],
+  ["o", `import difflib
+before, after = "a=1\\ninterval=600\\n", "a=1\\ninterval=300\\n"
+d = [x for x in difflib.unified_diff(before.splitlines(), after.splitlines(), lineterm="", n=0) if x[0] in "+-" and x[:3] not in ("+++", "---")]
+print(d)`, ["['-a=1', '-interval=600', '+a=1', '+interval=300']","['+interval=600', '-interval=300']","['interval=300']","['-interval=600', '+interval=300']"], 3, "This is what `--diff` shows before you say yes."],
+  ["o", `from concurrent.futures import ThreadPoolExecutor
+def check(host):
+    if host == "pi2":
+        raise ConnectionError("off")
+    return host.upper()
+with ThreadPoolExecutor(3) as pool:
+    futures = {h: pool.submit(check, h) for h in ("pi1", "pi2", "pi3")}
+print([str(f.exception() or f.result()) for f in futures.values()])`, ["['PI1', 'off', 'PI3']","ConnectionError: off","['PI1', 'PI3', 'off']","['PI1', 'None', 'PI3']"], 0, "Each future keeps its own error, and the order is that of the dict.", {"local":"starts threads"}],
+  ["o", `class Result:
+    def __init__(self, exited): self.exited = exited
+    ok = property(lambda s: s.exited == 0)
+def run(code, warn=False):
+    if code and not warn:
+        raise RuntimeError(f"exit {code}")
+    return Result(code)
+try:
+    print(run(3, warn=True).ok, end=" ")
+    print(run(0).ok, end=" ")
+    print(run(3).ok, end=" ")
+except RuntimeError as e:
+    print(e)`, ["False True False","exit 3","False True exit 3","True True exit 3"], 2, "This is how Fabric behaves: an exception by default, a result with `warn=True`."],
+  ["t", "What happens when an SSH connection is set up?", "Client and server agree on procedures and create a common key for the session, so everything after it is encrypted. The server signs with its host key, and the client compares this key with known_hosts; that way it knows it is talking to the right machine. Then the user proves their identity, usually with a key pair: the server knows the public part from authorized_keys, and the client signs with the private one, which never leaves the computer or the agent. In the finished connection several channels can be opened, for commands, for files with SFTP, or for forwarded ports."],
+  ["t", "Paramiko, Fabric, Ansible or simply subprocess with ssh: how do you choose?", "For one command on one machine `subprocess` with the ssh program is enough; it uses my config, keys and agent. I take Paramiko if SSH is part of a program, for example a service that fetches files, or if I need several channels or output while it is still coming. Fabric is for actions on several machines, such as restarting or fetching logs, with short code and sensible errors. As soon as machines should have a certain state for a long time, I take Ansible, because it is idempotent, can show the differences beforehand, and the description lies in Git. And if the machines come from images, I rather change the image."],
+  ["t", "Why should you never use AutoAddPolicy in operation, and what is the alternative?", "The host key is the only proof that the machine that answers is the right one. With AutoAddPolicy each unknown key is accepted, so an attacker who redirects the connection receives commands, files and perhaps passwords for sudo, and the wrong key is even remembered. The alternative is to distribute the keys beforehand: read them when setting up the machine, from the console of the provider or within a closed network, compare the fingerprint, and put them in a known_hosts file that is kept in the repository. With many machines a certificate authority for host keys is better, then clients trust one signature."],
+  ["t", "What do you pay attention to when a program runs commands on a remote machine?", "That a shell reads the text over there, so I build commands with `shlex.join` and never put foreign values in with an f-string. Each command starts in a new shell, so folder and variables must be part of the command, and paths should be complete. I set time limits for the connection and for the command. I read the output before I ask for the exit code, and I check this code, because Paramiko raises no exception. The connection is reused for several commands. And the user on the other side has only the rights that this task needs."],
+  ["t", "What does idempotent mean in configuration management, and why is it important?", "A run brings the machine into the described state, no matter what it was before, and a second run changes nothing. For this each step first reads the actual state, compares it, and only acts on a difference. It is important, because runs are often repeated: a machine was off, a run stopped half-way, a new one is added. With commands such as “append this line” each repetition does damage; with states it is safe. It also makes the report meaningful: `changed=0` means that everything is as described, and an unexpected change shows that somebody has changed something by hand."],
+  ["t", "How does Ansible work technically?", "It reads the inventory with the machines and the playbook with the tasks. For each task it packs the module, a small Python program, together with its arguments, sends it over SSH to the machine, runs it there and gets the result as JSON, with `changed`, possibly `failed`, and further data. Nothing but Python has to be on the target. By default it does each task on several machines in parallel, five with the standard setting, and only then goes to the next task. Handlers run at the end if something reported a change. With `serial` it goes through the machines in groups instead."],
+  ["t", "How do you write a module of your own for Ansible?", "It is a Python file in the folder `library` or in a collection. `AnsibleModule` gets the description of the arguments with types and required fields, and `supports_check_mode=True`. Then I read the present state, calculate the wanted one in a pure function, and compare. If they differ and check mode is off, I change it, with a temporary file and `atomic_move`. At the end stands `exit_json` with an honest `changed` and a diff, or `fail_json` with a clear message. The pure function I test with pytest, the module as a whole with a container. Since it runs with the Python of the target, I use only the standard library."],
+  ["t", "How do you roll out a change to many servers without a big failure?", "The change is in Git and has been reviewed. A dry run with a diff shows whether exactly what I expect would change. Then it goes to one machine, and I check the effect from outside, for example whether requests are answered or values arrive, not only whether the process is running. After that come groups that get larger, with the same check after each one and a stop as soon as too many fail. Machines behind a load balancer are taken out before and put back afterwards. The old configuration is kept, so that going back is one command. At the end there is a report for each machine, including those not reached."],
+  ["t", "How do you protect SSH access used by automation?", "Every automation has its own user and its own key, so that one can block it without affecting others. In authorized_keys I restrict it to an address and, if possible, to a single command. With sudo it may only do what it needs. The private key lies in a secret store and not in the repository, and it is changed regularly; better are certificates that are valid only for hours. Login with a password and as root is switched off. Access goes through a jump host that logs. Secrets for the playbooks are encrypted, for example with Ansible Vault, and tasks that use them do not print them."],
+  ["t", "When would you not use Ansible or SSH to change servers?", "If the servers are containers or virtual machines from an image. Then I change the image, build it automatically, test it, and replace the old machines with new ones; going back means starting the old image. So there is no drift, and nobody needs access to production by SSH. In Kubernetes the cluster itself keeps the described state. For creating the infrastructure, such as networks and databases in the cloud, Terraform or OpenTofu fits better, because it knows the dependencies and the state. Ansible stays useful for physical devices, for building the images, and for machines that cannot simply be replaced."],
+  ["c", "One line, exactly once", "Write `set_option(text, key, value)` for files with lines `key=value`. It returns the pair `(new_text, changed)`. Afterwards the key stands there exactly once with this value, as `key=value` without blanks, in the place of its **first** occurrence; further ones are removed. A line counts as this key if the part before the first `=` without blanks around it is equal to the key. If the key is missing, append the line at the end. Everything else stays exactly the same: comments (lines that begin with `#`, also `#key=…`), empty lines, other keys. The result ends with exactly one `\\n` after the last line if something was changed. If the text already contains the option once in the form `key=value`, return the text unchanged and `False`.", `def set_option(text, key, value):
+    return text + f"{key}={value}\\n", True`, `t = "# station\\nschool=3\\ninterval = 600\\n\\n#interval=5\\nurl=http://x/?a=b\\n"
+new, changed = set_option(t, "interval", 300)
+assert new == "# station\\nschool=3\\ninterval=300\\n\\n#interval=5\\nurl=http://x/?a=b\\n" and changed is True, new
+assert set_option(new, "interval", 300) == (new, False), "the second run changes nothing"
+assert set_option(new, "interval", "300") == (new, False)
+assert set_option("a=1\\nb=2\\na=3\\nc=4\\na=1", "a", 9) == ("a=9\\nb=2\\nc=4\\n", True)
+assert set_option("a=1\\na=1\\n", "a", 1) == ("a=1\\n", True), "twice is drift too"
+assert set_option("", "a", 1) == ("a=1\\n", True)
+assert set_option("b=2", "a", 1) == ("b=2\\na=1\\n", True), "the last line had no line end"
+assert set_option("a=1", "a", 1) == ("a=1", False), "nothing to do: do not touch the file"
+assert set_option("interval_max=9\\n", "interval", 3) == ("interval_max=9\\ninterval=3\\n", True)
+assert set_option(t, "url", "http://y/?c=d")[0].endswith("url=http://y/?c=d\\n")
+assert set_option("a\\nb=1\\n", "a", 2) == ("a\\nb=1\\na=2\\n", True), "a line without = is no option"`, `def set_option(text, key, value):
+    wanted, lines, found = f"{key}={value}", [], False
+    for line in text.splitlines():
+        name, equals, _ = line.partition("=")
+        if equals and name.strip() == key:
+            if not found:
+                lines.append(wanted)
+            found = True
+        else:
+            lines.append(line)
+    if not found:
+        lines.append(wanted)
+    if lines == text.splitlines():
+        return text, False
+    return "\\n".join(lines) + "\\n", True`],
+  ["c", "First one, then the rest", "Write `rollout(hosts, apply, healthy, sizes=(1, 2), max_failed=0)`. The hosts are done in groups; `sizes` gives the size of the first, second, … group, and the last number is repeated. For each host of a group first call `apply(host)`. A `ConnectionError` means `\"unreachable\"`; that does not count as a failure, and `healthy` is not called for it. Any other exception from `apply` means `\"failed\"`. After `apply` has been called for the whole group, call `healthy(host)` for the hosts where it worked: true means `\"ok\"`, false or an exception `\"failed\"`. If after a group **more than** `max_failed` hosts have failed in total, stop. All hosts that were not touched get `\"skipped\"`. Return a dict host → result in the order of `hosts`.", `def rollout(hosts, apply, healthy, sizes=(1, 2), max_failed=0):
+    for host in hosts:
+        apply(host)
+    return {host: "ok" for host in hosts}`, `def go(bad=(), off=(), broken=(), odd=(), **kw):
+    log = []
+    def apply(h):
+        log.append("a" + h)
+        if h in off: raise ConnectionResetError(h)
+        if h in broken: raise ValueError(h)
+    def healthy(h):
+        log.append("h" + h)
+        if h in odd: raise TimeoutError(h)
+        return h not in bad
+    return rollout(list("12345"), apply, healthy, **kw), log
+r, log = go()
+assert r == dict.fromkeys("12345", "ok") and list(r) == list("12345")
+assert log == ["a1", "h1", "a2", "a3", "h2", "h3", "a4", "a5", "h4", "h5"], log
+r, log = go(bad="1")
+assert r == {"1": "failed", "2": "skipped", "3": "skipped", "4": "skipped", "5": "skipped"} and log == ["a1", "h1"]
+r, log = go(off="13")
+assert r == {"1": "unreachable", "2": "ok", "3": "unreachable", "4": "ok", "5": "ok"} and "h3" not in log
+r, log = go(broken="2", odd="4", max_failed=1, sizes=(2, 1))
+assert r == {"1": "ok", "2": "failed", "3": "ok", "4": "failed", "5": "skipped"} and "h2" not in log, r
+r, log = go(bad="2")
+assert r == {"1": "ok", "2": "failed", "3": "ok", "4": "skipped", "5": "skipped"}, "the group itself is finished"
+assert rollout([], None, None) == {}`, `def rollout(hosts, apply, healthy, sizes=(1, 2), max_failed=0):
+    result = dict.fromkeys(hosts, "skipped")
+    start = step = 0
+    while start < len(hosts):
+        size = sizes[min(step, len(sizes) - 1)]
+        group = hosts[start:start + size]
+        start, step = start + size, step + 1
+        to_check = []
+        for host in group:
+            try:
+                apply(host)
+                to_check.append(host)
+            except ConnectionError:
+                result[host] = "unreachable"
+            except Exception:
+                result[host] = "failed"
+        for host in to_check:
+            try:
+                result[host] = "ok" if healthy(host) else "failed"
+            except Exception:
+                result[host] = "failed"
+        if list(result.values()).count("failed") > max_failed:
+            break
+    return result`],
+  ["c", "A safe remote command", "Write `ssh_command(host, args, folder=None, env=None, user=None, port=22, jump=None)`. It returns the list for `subprocess.run`: `[\"ssh\", \"-o\", \"BatchMode=yes\", \"-o\", \"ConnectTimeout=5\"]`, then `\"-p\", \"2222\"` only if the port is not 22, `\"-J\", jump` only if there is one, then `host` or `user@host`, and as the **last** element one text with the command for the shell over there. `args` is a list of texts that must arrive exactly like this. With `env` (a dict) the command begins with `env NAME=value …`, sorted by name, the values quoted. With `folder` `cd FOLDER && ` stands in front of everything. A host, user or jump that begins with `-` is a `ValueError` (it would be taken for an option), and so are an empty `args` and names in `env` that are no valid identifiers.", `def ssh_command(host, args, folder=None, env=None, user=None, port=22, jump=None):
+    return ["ssh", host, " ".join(args)]`, `import shlex
+base = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5"]
+assert ssh_command("pi1", ["uptime"]) == [*base, "pi1", "uptime"]
+c = ssh_command("pi1", ["rm", "--", "old data.txt", "x; reboot", "$HOME", "it's", ""])
+assert len(c) == 7 and shlex.split(c[-1]) == ["rm", "--", "old data.txt", "x; reboot", "$HOME", "it's", ""], c[-1]
+assert "'$HOME'" in c[-1], "the shell must not replace the variable"
+c = ssh_command("pi1", ["ls"], folder="/srv/my data", user="station", port=2222, jump="gate")
+assert c == [*base, "-p", "2222", "-J", "gate", "station@pi1", "cd '/srv/my data' && ls"], c
+c = ssh_command("pi1", ["run", "a b"], env={"Z": "1", "A": "x y; reboot"}, folder="/srv")
+assert c[-1] == "cd /srv && env A='x y; reboot' Z=1 run 'a b'" or shlex.split(c[-1]) == ["cd", "/srv", "&&", "env", "A=x y; reboot", "Z=1", "run", "a b"], c[-1]
+for args, kw in ((("-oProxyCommand=x", ["ls"]), {}), (("pi1", ["ls"]), {"user": "-x"}), (("pi1", ["ls"]), {"jump": "-x"}), (("pi1", []), {}), (("pi1", ["ls"]), {"env": {"A B": "1"}}), (("pi1", ["ls"]), {"env": {"A;reboot": "1"}})):
+    try:
+        ssh_command(*args, **kw)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(f"{args} {kw} must be refused")`, `import shlex
+
+def ssh_command(host, args, folder=None, env=None, user=None, port=22, jump=None):
+    if any(name is not None and name.startswith("-") for name in (host, user, jump)):
+        raise ValueError("a name must not begin with -")
+    if not args:
+        raise ValueError("no command")
+    command = shlex.join(args)
+    if env:
+        if not all(name.isidentifier() for name in env):
+            raise ValueError("wrong name of a variable")
+        command = "env " + " ".join(f"{name}={shlex.quote(env[name])}" for name in sorted(env)) + " " + command
+    if folder:
+        command = f"cd {shlex.quote(folder)} && {command}"
+    result = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5"]
+    if port != 22:
+        result += ["-p", str(port)]
+    if jump:
+        result += ["-J", jump]
+    return [*result, f"{user}@{host}" if user else host, command]`],
+],
+/* == end ssh-fabric-ansible == */
 };

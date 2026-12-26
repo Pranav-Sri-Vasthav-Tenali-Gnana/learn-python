@@ -1137,4 +1137,312 @@ if __name__ == "__main__":
   cheat: ["cron: minute hour day month weekday; both days set = OR.","cron knows no PATH, no variables, no folder: write complete paths.","systemd: `OnCalendar=Mon..Fri 05:30`, `Persistent=true`, `journalctl -u`.","APScheduler 3: `add_job(f, \"cron\", hour=5, id=\"x\", replace_existing=True)`.","`misfire_grace_time` (default 1 s), `coalesce`, `max_instances=1`.","Overlap: skip (`flock -n`, `Forbid`), and a time limit for each run.","Nothing between 1:00 and 3:00; machines UTC, people a named zone.","Several servers: `INSERT (job, slot) ON CONFLICT DO NOTHING`; pass the slot."],
 }),
 /* == end scheduling-python == */
+/* == ssh-fabric-ansible == */
+'ssh-fabric-ansible': lesson({
+  min: 34,
+  learn: ["Know what happens when an SSH connection is made","Run commands on other machines and notice when they fail","Check the identity of a machine instead of trusting everyone","Quote remote commands so that a file name is no command","Move from single commands to described states","Write your own module for Ansible in Python"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["you","Your computer","user","script, keys"],["ssh","SSH","lock","keys, channels"],["host","Machines","server","five stations"],["state","State","layers","playbook, modules"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Five roofs, five computers", h: "“Can you quickly change the interval everywhere?”", 
+      p: ["A town has weather stations on the roofs of five schools. In each there is a small Linux computer that measures the temperature every ten minutes. Now it should be every five. You connect to the first with `ssh pi1`, change a line in `station.conf`, restart the service. Then the second. At the third the phone rings. A week later you see that `pi4` still sends every ten minutes, and `pi3` nothing at all because of a typing error.",
+          "With five machines work by hand is slow, with fifty it is impossible, and with both nobody knows afterwards what really is on which machine. Python offers three levels. **Paramiko** speaks SSH, **Fabric** makes single commands on many machines comfortable, **Ansible** describes a wanted state and brings about whatever is missing. We go through these levels with the same task, and look at what goes wrong on each."],
+      c: ["key","Commands by hand do not grow with the number of machines, and nobody knows the state afterwards."], on: ["you"], o: {"mem":{"l":"Five roofs, five computers","c":["ssh pi1, edit, restart, ×5","one forgotten, one typing error","five different stations"],"hl":[2]}},
+      f: [["you","mem","good","one forgotten, one typing error"]], note: "interval=600 → interval=300, on pi1 … pi5", m: ["ssh pi1, edit, restart, ×5","one forgotten, one typing error","five different stations"] },
+    { tag: "THEORY", n: "What SSH does", h: "What happens before the first command?", 
+      p: ["First both sides agree on keys for the encryption. Then the **server proves who it is**: it has a pair of keys, the *host key*, and signs with it. Your computer compares it with the entry in `~/.ssh/known_hosts`. Only then do **you prove who you are**, with a key of your own: the public part stands on the server in `authorized_keys`, the private part never leaves your computer. A password would work too, but it can be guessed and must be typed.",
+          "Inside this one connection there can be several **channels** at once. One runs a command (`exec`), one transfers files (`sftp`), one passes on a port, for example to a database that only the server can reach. This matters for speed: setting up a connection costs perhaps 0.3 seconds, another channel nearly nothing. So a program that runs 20 commands should open one connection and use it 20 times."],
+      c: ["key","First the server proves itself with its host key, then you with your key. Then many channels in one connection."], on: ["ssh"], o: {"mem":{"l":"What SSH does","c":["host key ✓","your key ✓","channels: exec, sftp, port"],"hl":[2]}},
+      f: [["ssh","mem","good","your key ✓"]], note: "known_hosts: who is the server? · authorized_keys: who may come in?", m: ["host key ✓","your key ✓","channels: exec, sftp, port"] },
+    { tag: "CONCEPT", n: "OpenSSH is enough", h: "Do I need a library at all?", 
+      p: ["For many jobs the program `ssh` is enough, called with `subprocess.run([\"ssh\", \"pi1\", \"systemctl is-active station\"], …)`. It is on Linux, macOS and Windows, knows your keys, your agent and your file `~/.ssh/config`. There you write once how a machine is reached: `Host pi1`, `HostName 10.0.0.11`, `User station`, `ProxyJump gate`, and afterwards everybody just says `pi1`: `ssh`, `scp`, `rsync`, git, and Ansible too.",
+          "In a script add `-o BatchMode=yes`: then ssh never asks for a password and fails instead of waiting for ever. And `-o ConnectTimeout=5`, as a machine that is switched off otherwise costs you two minutes. The exit code is that of the remote command, and **255** means that the connection itself failed. A library pays off when you want to do more: react to output while it is still coming, many files, several channels, or no `ssh` program around."],
+      c: ["key","`ssh` with BatchMode and ConnectTimeout goes a long way. Exit code 255 means: the connection failed."], on: ["ssh"], o: {"mem":{"l":"OpenSSH is enough","c":["subprocess.run([\"ssh\", \"-o\", \"BatchMode=yes\", \"pi1\", cmd])","~/.ssh/config","exit code of cmd, or 255"],"hl":[2]}},
+      f: [["ssh","mem","good","~/.ssh/config"]], note: "Host pi1\\n  HostName 10.0.0.11\\n  ProxyJump gate", m: ["subprocess.run([\"ssh\", \"-o\", \"BatchMode=yes\", \"pi1\", cmd])","~/.ssh/config","exit code of cmd, or 255"] },
+    { tag: "CONCEPT", n: "Paramiko", h: "How does Python speak SSH itself?", 
+      p: ["**Paramiko** is SSH written in Python. `client = SSHClient(); client.load_system_host_keys(); client.connect(\"10.0.0.11\", username=\"station\", timeout=5)`. Then `stdin, stdout, stderr = client.exec_command(\"uptime\")`. These are three objects similar to files. The call comes back **at once**, while the command is still running. An error over there raises no exception here. Only `stdout.channel.recv_exit_status()` waits for the end and gives the exit code.",
+          "A trap: if you ask for the exit code first and the command prints a lot, both sides wait for each other. The buffer is full, the command cannot write on, and you do not read. So read first, then ask for the code. If a lot comes on both outputs, combine them with `get_pty=True` or `set_combine_stderr`. Paramiko does not read your `~/.ssh/config` by itself. It is a building block, and most people use it through Fabric. For asyncio there is the package AsyncSSH."],
+      c: ["warn","`exec_command` raises no exception when the command fails. And read the output before `recv_exit_status()`."], on: ["ssh"], o: {"mem":{"l":"Paramiko","c":["exec_command(\"uptime\")","returns at once","stdout.read(), then recv_exit_status()"],"hl":[2]}},
+      f: [["ssh","mem","good","returns at once"]], note: "out = stdout.read().decode(); code = stdout.channel.recv_exit_status()", m: ["exec_command(\"uptime\")","returns at once","stdout.read(), then recv_exit_status()"] },
+    { tag: "PROBLEM", n: "Who is there?", h: "“I just switched off the check.”", 
+      p: ["The first connection from a new server fails: `SSHException: Server '10.0.0.11' not found in known_hosts`. On the internet the first answer says `client.set_missing_host_key_policy(AutoAddPolicy())`, and it works. With this you have said: I believe **anybody** who answers at this address. Somebody who redirects the connection gets your commands, your files, and with `sudo` your password. The default of Paramiko, `RejectPolicy`, is right. Fabric is more generous here and accepts unknown keys, so configure it.",
+          "The right way: put the host keys into `known_hosts` **beforehand**, from a source you trust. That may be `ssh-keyscan` within the closed network when the machine is set up, the console of the cloud provider, or a file in the repository of the infrastructure. With many machines you sign host keys with a certificate of your own, and then one line `@cert-authority` is enough. If a **known** key suddenly changes, every tool stops. Ask why, before you delete the line."],
+      c: ["warn","`AutoAddPolicy` trusts everyone who answers. Distribute the host keys beforehand."], bad: ["host"], o: {"mem":{"l":"Who is there?","c":["unknown key","RejectPolicy: stop","AutoAddPolicy: “welcome”"],"hl":[2]}},
+      f: [["host","mem","bad","RejectPolicy: stop"]], note: "ssh-keyscan pi1 >> known_hosts   # once, in the closed network, and compared", m: ["unknown key","RejectPolicy: stop","AutoAddPolicy: “welcome”"] },
+    { tag: "PROBLEM", n: "A strange shell", h: "Why does cd have no effect?", 
+      p: ["`exec_command(\"cd /srv/station\")`, then `exec_command(\"ls\")`, and you see the home folder. Each command gets a **new shell**, and what the last one set is forgotten: folder, variables, activated environments. So write it as one: `cd /srv/station && ls`. This shell is not a login shell either, so `PATH` is shorter than when you sit there. You know this from cron. Take complete paths.",
+          "And your text is **read by a shell over there**, no matter how carefully you built a list here. `f\"rm {name}\"` with the name `old data.txt` deletes two files, and with `x; reboot` it restarts the station. `subprocess.run([\"ssh\", host, \"rm\", name])` does not help, because ssh joins the parts with blanks again. The cure is `shlex.quote(name)`, or `shlex.join([\"rm\", \"--\", name])` for the whole command. The second program shows what arrives."],
+      c: ["warn","Over there a shell always reads your text. Build it with `shlex.join`, never with an f-string alone."], bad: ["host"], o: {"mem":{"l":"A strange shell","c":["rm old data.txt","shell: two files","rm -- 'old data.txt'"],"hl":[2]}},
+      f: [["host","mem","bad","shell: two files"]], note: "command = f\"cd {quote(folder)} && {shlex.join(args)}\"", m: ["rm old data.txt","shell: two files","rm -- 'old data.txt'"] },
+    { tag: "CONCEPT", n: "Fabric", h: "How does it become pleasant?", 
+      p: ["**Fabric** puts a friendly surface on Paramiko. `c = Connection(\"pi1\")` reads `~/.ssh/config`. `r = c.run(\"uptime\", hide=True)` waits, and gives `r.stdout`, `r.exited`, `r.ok`. If the command fails, `UnexpectedExit` is raised, so the default is right here. With `warn=True` you get the result instead and decide yourself. `c.put(\"station.conf\", \"/tmp/\")` copies there, `c.get` back, `c.sudo(\"systemctl restart station\")` runs as root.",
+          "With `@task` in a `fabfile.py` you make commands of your own: `fab -H pi1,pi2 restart`. Fabric is good for things that you **do**: restart, fetch logs, a small deployment, a look at all machines. `with c.cd(\"/srv/station\"):` puts the `cd` in front of each command, which solves the problem of the last step. In old articles you see `from fabric.api import run, env`. That is Fabric 1, which has a completely different interface and only ran on Python 2."],
+      c: ["key","Fabric raises an exception on failure, reads your ssh config, and is made for things that you do."], on: ["ssh"], o: {"mem":{"l":"Fabric","c":["Connection(\"pi1\").run(\"uptime\", hide=True)","r.ok, r.stdout, r.exited","failure: UnexpectedExit"],"hl":[2]}},
+      f: [["ssh","mem","good","r.ok, r.stdout, r.exited"]], note: "with Connection(\"pi1\") as c: c.put(\"station.conf\", \"/tmp/\"); c.sudo(\"systemctl restart station\")", m: ["Connection(\"pi1\").run(\"uptime\", hide=True)","r.ok, r.stdout, r.exited","failure: UnexpectedExit"] },
+    { tag: "CONCEPT", n: "Transferring files", h: "How does the new file get there in one piece?", 
+      p: ["SFTP is a channel of its own for files: `sftp = client.open_sftp(); sftp.put(\"station.conf\", \"/etc/station.conf\")`. If the connection breaks after half of it, half a file lies on the roof, and the service reads it at the next start. You know the cure from the automation scripts: write under a temporary name in the same folder, then rename. In SFTP this is `sftp.posix_rename(tmp, target)`, because the ordinary `rename` refuses to replace an existing file.",
+          "**Check** before you replace. Many programs can test a configuration without using it: `nginx -t -c file`, `visudo -cf file`, `sshd -t -f file`. The latter two are important, since with a broken one you lock yourself out, and the roof is far away. Keep the old file as `station.conf.bak`. Transfer many files with `rsync -a --delete`, which sends only the differences. And rights: `put` creates files with the default rights, so a file with a password first needs `chmod 600`, then the content."],
+      c: ["key","Temporary name, test over there, keep the old one, then rename. Above all with sshd and sudo."], on: ["host"], o: {"mem":{"l":"Transferring files","c":["station.conf.new","station --check station.conf.new ✓","posix_rename → station.conf"],"hl":[2]}},
+      f: [["host","mem","good","station --check station.conf.new ✓"]], note: "sftp.put(local, tmp); run(f\"station --check {tmp}\"); sftp.posix_rename(tmp, target)", m: ["station.conf.new","station --check station.conf.new ✓","posix_rename → station.conf"] },
+    { tag: "CONCEPT", n: "Many machines", h: "All five at once?", 
+      p: ["One after the other takes 5 × 4 seconds, and with 200 machines a quarter of an hour. SSH is waiting for the network, so threads help: `ThreadPoolExecutor(max_workers=10)` with one connection for each machine, or `ThreadingGroup(\"pi1\", …, \"pi5\").run(\"uptime\")` in Fabric. Something will fail, always. So collect results and errors **for each machine**, do not stop at the first one, and report at the end: 4 done, 1 not reachable.",
+          "“All at once” is dangerous for changes, though. A mistake in the configuration then puts out all five stations in two seconds. So go **in steps**: first one machine, check whether it really measures, then the rest in groups. If the check fails, stop, and four stations keep running with the old file. This is called a *rolling update* with a *canary*, and Ansible has it as `serial`. The check has to test the effect, “is a new value arriving?”, not only “is the process running?”."],
+      c: ["warn","Reading: all at once. Changing: first one, check, then the others in groups."], on: ["host"], o: {"mem":{"l":"Many machines","c":["pi1: new, check ✓","pi2, pi3","pi4, pi5; on error: stop"],"hl":[2]}},
+      f: [["host","mem","good","pi2, pi3"]], note: "for group in batches(hosts, 2): apply(group); if not all(map(healthy, group)): break", m: ["pi1: new, check ✓","pi2, pi3","pi4, pi5; on error: stop"] },
+    { tag: "PROBLEM", n: "From doing to being", h: "What is the state of pi4?", 
+      p: ["Your Fabric script appends `interval=300` to the file. You run it again because `pi3` was off, and now the line stands there twice on the other four. So you add an `if`. Then one for the service, that need not restart if nothing has changed. Then one for the rights. After a month there are 200 lines of `if`, and every machine that was off on one of these days is different. This slow falling apart is called **drift**.",
+          "The way out is another question. Not “what shall I **do**?” but “how shall it **be**?” The line `interval=300` is there, once. The service is running. The file belongs to `station`. A tool compares this with the machine and does only the difference. A second run does nothing. Then the state is not in your head and not in a list of commands, but in a file in Git, and a look at it says how all five machines are. This is what Ansible, Puppet and Salt do."],
+      c: ["key","Do not describe steps, describe the state. The tool does the difference, and nothing the second time."], bad: ["state"], o: {"mem":{"l":"From doing to being","c":["append line, twice","drift","“the line is there once”"],"hl":[2]}},
+      f: [["state","mem","bad","drift"]], note: "changed = ensure_line(file, key=\"interval\", value=300)", m: ["append line, twice","drift","“the line is there once”"] },
+    { tag: "CONCEPT", n: "Ansible", h: "What does a playbook look like?", 
+      p: ["Three words. The **inventory** lists machines and groups. A **playbook** in YAML says which group gets which **tasks**. Each task calls a **module** with the wanted state: `ansible.builtin.copy: {src: station.conf, dest: /etc/station.conf}`, `ansible.builtin.service: {name: station, state: started}`. If a task has changed something, it can notify a **handler**, for example “restart station”, which runs once at the end and only if necessary.",
+          "Nothing has to be installed on the machines but Python and SSH; Ansible is *agentless*. It packs each module into a small Python program, sends it over, runs it there, and gets JSON back. The command `ansible-playbook -i stations.ini station.yml --check --diff` shows what **would** change, line by line. At the end there is a line for each machine: `pi1: ok=5 changed=2 unreachable=0 failed=0`. If the second run says `changed=0`, your playbook is right. The first program builds this in small."],
+      c: ["key","Inventory: where. Playbook: what state. Module: small Python program that runs over there."], on: ["state"], o: {"mem":{"l":"Ansible","c":["inventory + playbook","module sent over SSH, JSON back","ok=5 changed=2 failed=0"],"hl":[2]}},
+      f: [["state","mem","good","module sent over SSH, JSON back"]], note: "ansible-playbook -i stations.ini station.yml --check --diff", m: ["inventory + playbook","module sent over SSH, JSON back","ok=5 changed=2 failed=0"] },
+    { tag: "CONCEPT", n: "Your own module", h: "What if there is no module for it?", 
+      p: ["The quick way is `ansible.builtin.command: station --set interval=300`. But a command does not know whether it has changed something, so it reports `changed` each time and is skipped in `--check`. You can help with `changed_when` and `creates`. If you need it often, write a module: a Python file in the folder `library/`. `AnsibleModule(argument_spec={...}, supports_check_mode=True)` reads and checks the arguments.",
+          "The rest is always the same scheme. Read the current state. Compare it with the wanted one. If it is equal: `module.exit_json(changed=False)`. If not and `module.check_mode` is off: change it. Then `exit_json(changed=True, diff={\"before\": …, \"after\": …})`, and on an error `module.fail_json(msg=…)`. Keep the comparing in a pure function, so you can test it without Ansible. The module runs with the Python **of the target machine**, so avoid packages and very new syntax. Current versions want at least Python 3.9 there."],
+      c: ["key","Read, compare, change only if needed, report `changed` honestly. That is the whole module."], on: ["state"], o: {"mem":{"l":"Your own module","c":["argument_spec","read → compare → change","exit_json(changed=True, diff=…)"],"hl":[2]}},
+      f: [["state","mem","good","read → compare → change"]], note: "if changed and not module.check_mode: write(path, new)", m: ["argument_spec","read → compare → change","exit_json(changed=True, diff=…)"] },
+    { tag: "CONCEPT", n: "Keys and rights", h: "What can the script do if it is stolen?", 
+      p: ["A key that works on all machines and has root rights is the most valuable file in the company. So give the script a user of its own with a key of its own, not yours. In `authorized_keys` you can restrict it: `from=\"10.0.0.5\"` allows only one address, `command=\"/usr/bin/station-report\"` only one command, whatever the caller wants. `sudo` can be limited to `systemctl restart station`. Keys of people have a passphrase, and the **agent** keeps them open.",
+          "Secrets for the machines never lie openly in the repository. Ansible brings **Vault**: `ansible-vault encrypt secrets.yml` encrypts the file, and it is decrypted while running. With `no_log: true` a task does not print its values. In large companies nobody has permanent keys any more; a service issues SSH **certificates** which are valid for some hours. Then nothing is left lying around, and when somebody leaves, there is no list of 200 files to clean up."],
+      c: ["warn","One key for everything, with root, is the most valuable file you have. Limit user, address and command."], on: ["you"], o: {"mem":{"l":"Keys and rights","c":["own user, own key","from=, command=, limited sudo","stolen: only one report"],"hl":[2]}},
+      f: [["you","mem","good","from=, command=, limited sudo"]], note: "from=\"10.0.0.5\",command=\"/usr/bin/station-report\" ssh-ed25519 AAAA…", m: ["own user, own key","from=, command=, limited sudo","stolen: only one report"] },
+    { tag: "RECAP", n: "Every five minutes", h: "What do we keep?", 
+      p: ["The interval now stands in one file in Git. `ansible-playbook station.yml --check --diff` shows five changes of one line each. With `serial: 1` for the first and then two at a time the change goes onto the roofs, and after each group a task checks whether values arrive. `pi3` was off. It is reported as `unreachable`, and tomorrow's run brings it in line, without an `if` and without anybody remembering it.",
+          "In an interview the question is often “How do you bring a change to 50 servers?”. Do not begin with the tool. Say: the state in Git, a dry run with a diff, first one machine, a check of the effect, then groups, and a report for each machine. Then say as well when you would **not** do this: if the servers are containers or come from an image, you do not change them, you build a new image and replace them. A machine that is never changed cannot drift."],
+      c: ["key","Look at something: ssh or Fabric. Keep a state: Ansible. Best of all: replace instead of change."], on: ["state"], o: {"mem":{"l":"Every five minutes","c":["state in Git → --check → 1 → 2 → 2","pi3 unreachable","tomorrow it is brought in line"],"hl":[2]}},
+      f: [["state","mem","good","pi3 unreachable"]], note: "50 servers: diff, canary, check, groups, report", m: ["state in Git → --check → 1 → 2 → 2","pi3 unreachable","tomorrow it is brought in line"],
+      table: [["You want","Take"],["one command on one machine","`ssh` with BatchMode, through `subprocess`"],["SSH inside a program","Paramiko, with asyncio: AsyncSSH"],["actions on some machines","Fabric, `ThreadingGroup`"],["to keep a state on many","Ansible, `--check --diff`, `serial`"],["something Ansible cannot do","your own module with `AnsibleModule`"],["to pass on a file name","`shlex.join`"],["an unknown host key","check it, never `AutoAddPolicy`"],["servers without drift","new image instead of changes"]] },
+  ],
+  code: { title: 'PYTHON', name: "mini_ansible.py", src: `class Unreachable(Exception):
+    pass
+
+class Host:                                              # takes the place of a machine behind SSH
+    def __init__(self, name, files, on=True):
+        self.name, self.files, self.on, self.restarts = name, files, on, 0
+
+    def read(self, path):
+        if not self.on:
+            raise Unreachable
+        return self.files.get(path, "")
+
+def set_option(text, key, value):                        # pure: text in, text out, so it is easy to test
+    wanted, result, found = f"{key}={value}", [], False
+    for line in text.splitlines():
+        if line.split("=")[0].strip() == key:
+            if not found:
+                result.append(wanted)
+            found = True                                 # a second line with the same key disappears
+        else:
+            result.append(line)
+    return "\\n".join(result if found else [*result, wanted]) + "\\n"
+
+def option(host, check, path, key, value):               # a "module": read, compare, change if necessary, report
+    before = host.read(path)
+    after = set_option(before, key, value)
+    if after != before and not check:
+        host.files[path] = after
+    diff = [f"- {x}" for x in before.splitlines() if x not in after.splitlines()]
+    return after != before, diff + [f"+ {x}" for x in after.splitlines() if x not in before.splitlines()]
+
+def play(hosts, tasks, healthy, check=False, serial=(1, 2)):
+    todo, recap, step = list(hosts), {}, 0
+    while todo:
+        size = serial[min(step, len(serial) - 1)]
+        group, todo, step = todo[:size], todo[size:], step + 1
+        failed = False
+        for host in group:
+            n = dict(ok=0, changed=0, unreachable=0, failed=0)
+            try:
+                for module, args in tasks:
+                    changed, diff = module(host, check, **args)
+                    n["ok"] += 1
+                    n["changed"] += changed
+                    if check and diff:
+                        print("  ", host.name, *diff)
+                if n["changed"] and not check:
+                    host.restarts += 1                   # the handler: once, and only after a change
+                if not check and not healthy(host):
+                    n["failed"], failed = 1, True
+            except Unreachable:
+                n["unreachable"] = 1
+            recap[host.name] = n
+        if failed:
+            print("   stop: not touched", [h.name for h in todo])
+            break
+    for name, n in recap.items():
+        print("  ", name, *(f"{k}={v}" for k, v in n.items()))
+
+CONF = "/etc/station.conf"
+fleet = [Host(f"pi{i}", {CONF: f"school={i}\\ninterval=600\\n"}, on=i != 3) for i in range(1, 6)]
+fleet[3].files[CONF] += "interval=600\\n"                 # pi4 has the line twice: drift
+measures = lambda host: "interval=0" not in host.files[CONF]
+tasks = [(option, dict(path=CONF, key="interval", value=300)), (option, dict(path=CONF, key="unit", value="celsius"))]
+
+print("--check");                play(fleet, tasks, measures, check=True)
+print("for real");               play(fleet, tasks, measures)
+fleet[2].on = True
+print("pi3 is back, run again"); play(fleet, tasks, measures)
+print("restarts:", {h.name: h.restarts for h in fleet})
+print("a mistake: interval=0");  play(fleet, [(option, dict(path=CONF, key="interval", value=0))], measures)`, out: `--check
+   pi1 - interval=600 + interval=300
+   pi1 + unit=celsius
+   pi2 - interval=600 + interval=300
+   pi2 + unit=celsius
+   pi4 - interval=600 - interval=600 + interval=300
+   pi4 + unit=celsius
+   pi5 - interval=600 + interval=300
+   pi5 + unit=celsius
+   pi1 ok=2 changed=2 unreachable=0 failed=0
+   pi2 ok=2 changed=2 unreachable=0 failed=0
+   pi3 ok=0 changed=0 unreachable=1 failed=0
+   pi4 ok=2 changed=2 unreachable=0 failed=0
+   pi5 ok=2 changed=2 unreachable=0 failed=0
+for real
+   pi1 ok=2 changed=2 unreachable=0 failed=0
+   pi2 ok=2 changed=2 unreachable=0 failed=0
+   pi3 ok=0 changed=0 unreachable=1 failed=0
+   pi4 ok=2 changed=2 unreachable=0 failed=0
+   pi5 ok=2 changed=2 unreachable=0 failed=0
+pi3 is back, run again
+   pi1 ok=2 changed=0 unreachable=0 failed=0
+   pi2 ok=2 changed=0 unreachable=0 failed=0
+   pi3 ok=2 changed=2 unreachable=0 failed=0
+   pi4 ok=2 changed=0 unreachable=0 failed=0
+   pi5 ok=2 changed=0 unreachable=0 failed=0
+restarts: {'pi1': 1, 'pi2': 1, 'pi3': 1, 'pi4': 1, 'pi5': 1}
+a mistake: interval=0
+   stop: not touched ['pi2', 'pi3', 'pi4', 'pi5']
+   pi1 ok=1 changed=1 unreachable=0 failed=1
+` },
+  codes: [{ title: 'PYTHON', name: "remote_text.py", src: `import base64
+import hashlib
+import shlex
+
+# 1. What arrives on the other side? ssh joins its arguments with blanks, then a shell reads the text.
+def arrives(ssh_arguments):
+    return shlex.split(" ".join(ssh_arguments))          # how the shell there splits the text
+
+name = "old data.txt"
+print("list only :", arrives(["rm", name]))
+print("quoted    :", arrives([shlex.join(["rm", "--", name])]))
+evil = "x; reboot"
+print("f-string  :", f"rm {evil}", "   <- two commands")
+print("quoted    :", shlex.join(["rm", "--", evil]))
+
+def ssh(host, *args, folder=None):                       # an argument list for subprocess.run
+    command = shlex.join(args)
+    if folder:
+        command = f"cd {shlex.quote(folder)} && {command}"   # every command starts in a new shell
+    return ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", host, command]
+
+print(ssh("pi1", "ls", "-l", name, folder="/srv/weather station")[-2:])
+
+# 2. Who is there? The decision that a client makes about the host key.
+def fingerprint(key):                                    # like ssh-keygen -l prints it
+    return "SHA256:" + base64.b64encode(hashlib.sha256(key).digest()).decode().rstrip("=")
+
+def check_host(known, host, key, policy="reject"):
+    if host in known:
+        return "ok" if known[host] == key else "STOP: the key has changed"
+    if policy == "auto-add":
+        known[host] = key
+        return "accepted without a check"
+    return "refused: unknown, " + fingerprint(key)[:18] + "…"
+
+known = {"pi1": b"key of pi1"}
+print("pi1            ", check_host(known, "pi1", b"key of pi1"))
+print("pi2            ", check_host(known, "pi2", b"key of pi2"))
+print("pi2, attacker  ", check_host(known, "pi2", b"attacker", policy="auto-add"))
+print("the real pi2   ", check_host(known, "pi2", b"key of pi2", policy="auto-add"))`, out: `list only : ['rm', 'old', 'data.txt']
+quoted    : ['rm', '--', 'old data.txt']
+f-string  : rm x; reboot    <- two commands
+quoted    : rm -- 'x; reboot'
+['pi1', "cd '/srv/weather station' && ls -l 'old data.txt'"]
+pi1             ok
+pi2             refused: unknown, SHA256:lkiObyAijJL…
+pi2, attacker   accepted without a check
+the real pi2    STOP: the key has changed
+` }, { title: 'PYTHON', name: "stations.py", norun: true, src: `import shlex
+from concurrent.futures import ThreadPoolExecutor
+
+import paramiko
+from fabric import Connection, task
+
+# Level 1: Paramiko
+def run(host, args):
+    with paramiko.SSHClient() as client:
+        client.load_system_host_keys()                   # unknown keys are refused (RejectPolicy is the default)
+        client.connect(host, username="station", timeout=5)
+        _, stdout, stderr = client.exec_command(shlex.join(args), timeout=30)
+        out, err = stdout.read().decode(), stderr.read().decode()   # read first …
+        code = stdout.channel.recv_exit_status()                    # … then ask for the code
+        if code:
+            raise RuntimeError(f"{host}: exit code {code}: {err.strip()}")
+        return out
+
+def on_all(hosts, args):                                 # reading: all at once, errors for each machine
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        futures = {host: pool.submit(run, host, args) for host in hosts}
+    return {host: f.exception() or f.result() for host, f in futures.items()}
+
+# Level 2: Fabric, in a fabfile.py:   fab -H pi1,pi2 new-config
+@task
+def new_config(c: Connection):
+    c.put("station.conf", "/tmp/station.conf")
+    c.run("station --check /tmp/station.conf")           # raises UnexpectedExit if it fails
+    c.sudo("install -o station -m 640 /tmp/station.conf /etc/station.conf")
+    c.sudo("systemctl restart station")
+    if c.run("systemctl is-active station", warn=True, hide=True).failed:
+        print(c.host, "is not running")` }, { title: 'PYTHON', name: "station_option.py", norun: true, src: `#!/usr/bin/python
+# library/station_option.py: a module of your own. In the playbook station.yml:
+#
+#   - hosts: stations
+#     become: true
+#     serial: [1, 2]
+#     tasks:
+#       - name: Measure every five minutes
+#         station_option: {path: /etc/station.conf, key: interval, value: "300"}
+#         notify: restart station
+#     handlers:
+#       - name: restart station
+#         ansible.builtin.service: {name: station, state: restarted}
+#
+# ansible-playbook -i stations.ini station.yml --check --diff
+import os
+
+from ansible.module_utils.basic import AnsibleModule
+
+def set_option(text, key, value):
+    lines = [x for x in text.splitlines() if x.split("=")[0].strip() != key]
+    return "\\n".join([*lines, f"{key}={value}"]) + "\\n"
+
+def main():
+    module = AnsibleModule(
+        argument_spec=dict(path=dict(type="path", required=True), key=dict(type="str", required=True, no_log=False), value=dict(type="str", required=True)),
+        supports_check_mode=True,
+    )
+    p = module.params
+    try:
+        with open(p["path"]) as f:
+            before = f.read()
+    except OSError as e:
+        module.fail_json(msg=f"cannot read {p['path']}: {e}")
+    after = set_option(before, p["key"], p["value"])
+    if after != before and not module.check_mode:
+        tmp = os.path.join(module.tmpdir, "station.conf")
+        with open(tmp, "w") as f:
+            f.write(after)
+        module.atomic_move(tmp, p["path"])
+    module.exit_json(changed=after != before, diff=dict(before=before, after=after))
+
+if __name__ == "__main__":
+    main()` }],
+  quiz: [["Paramiko's `exec_command` runs a command that fails over there. What happens in Python?",["An exception is raised","Nothing by itself: you must ask for the exit status","The connection is closed"],1,"`stdout.channel.recv_exit_status()` gives the code. Fabric raises an exception by itself."],["Why is `AutoAddPolicy` dangerous?",["It is slow","It accepts any machine that answers at the address","It deletes known_hosts"],1,"The host key is the only proof that you are talking to the right machine."],["How do you recognise that a playbook is idempotent?",["It ends without errors","The second run reports `changed=0`","It has handlers"],1,"If the wanted state is already there, nothing is changed."]],
+  cheat: ["`ssh -o BatchMode=yes -o ConnectTimeout=5 host \"…\"`; code 255 = no connection.","`~/.ssh/config`: HostName, User, ProxyJump; used by nearly all tools.","Paramiko: `exec_command` → read, then `recv_exit_status()`.","Host key unknown: check it; never `AutoAddPolicy` in operation.","Each command = new shell; build text with `shlex.join`.","Fabric: `Connection(\"pi1\").run(cmd, hide=True, warn=True)` → `.ok .stdout`.","Ansible: inventory, playbook, module, handler; `--check --diff`, `serial`.","Own module: read, compare, change, `exit_json(changed=…)`."],
+}),
+/* == end ssh-fabric-ansible == */
 };
