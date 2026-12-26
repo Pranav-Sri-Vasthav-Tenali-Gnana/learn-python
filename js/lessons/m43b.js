@@ -1841,4 +1841,270 @@ transaction.on_commit(lambda: async_to_sync(get_channel_layer().group_send)(f"sh
   cheat: ["`@task` from `django.tasks`, `task.enqueue(17)`, `task.using(priority=50, run_after=…)`. Arguments: JSON only.","Django contains only `ImmediateBackend` (default, works at once) and `DummyBackend`. Queue + worker: `django-tasks-db`, `db_worker`.","`transaction.on_commit(partial(task.enqueue, pk))`; Celery: `delay_on_commit`.","Hand over the id, load the newest state, end quietly if the row is gone. Small jobs, new parameters with a default.","At least once: `if not …filter(mailed_at=None).update(mailed_at=now()): return`.","Retry: 10, 20, 40, 80 s + chance, limited, only for passing errors. A timeout on every call to the outside.","Watch: age of the oldest job, number of failed ones. Restart workers on deployment. Separate queue for urgent work.","Way back: polling, then SSE (ASGI), then websockets (Channels + Redis). Whole state on connecting, then numbered changes."],
 }),
 /* == end django-tasks-channels == */
+/* == django-testing == */
+'django-testing': lesson({
+  min: 36,
+  learn: ["Say what TestCase does with transactions, and when you need TransactionTestCase","Test code in on_commit, mails, tasks and time without waiting","Build data with factories that show only what matters","Hold the number of queries, so that an N+1 never comes back","Write the same tests with pytest-django and its fixtures","Keep a suite fast and free of tests that fail now and then"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["case","TestCase","flask","a transaction per test"],["data","Factories","box","only what matters"],["query","Queries","db","counted and fixed"],["suite","Suite","check","fast, reliable"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Green, and yet broken", h: "What should a test of a Django site prove?", 
+      p: ["The Lantern Theatre has 300 tests, all green. On Friday nobody can cancel a booking any more. The tests had checked that `Booking.__str__` returns a text and that a view answers with 200, but nobody had asked: may Ada cancel, may Ben cancel for her, is the seat free afterwards? A test is worth as much as the mistake it would find. Everything Django itself has tested you need not test again.",
+          "So test **behaviour**, from the outside where possible. Most tests of a Django site go through one of two doors: the service function, for rules with many cases, and the test client, for the way from the address to the database. Both use a real database, because constraints, transactions and queries are where the mistakes lie. This lesson shows how that stays fast, and which traps the test tools of Django bring with them."],
+      c: ["key","Test behaviour through the service or the client, with a real database. Not Django itself."], on: ["suite"], o: {"mem":{"l":"Green, and yet broken","c":["test: status 200","the page may be empty, or Ben’s","also check content, user and rows"],"hl":[2]}},
+      f: [["suite","mem","good","the page may be empty, or Ben’s"]], note: "python manage.py test --parallel", m: ["test: status 200","the page may be empty, or Ben’s","also check content, user and rows"] },
+    { tag: "THEORY", n: "TestCase", h: "Why is the database empty after each test?", 
+      p: ["`django.test.TestCase` opens a transaction before each test and rolls it back afterwards. Nothing has to be deleted, and that is fast: a rollback takes less than a millisecond. A second transaction lies around the whole class. In `setUpTestData` you create the data that all tests of the class share, **once** instead of forty times. If a test changes an object from it, the next test gets a fresh copy again; for that Django copies such attributes when they are read.",
+          "The runner first creates a database of its own, `test_lantern`, runs all migrations and deletes it at the end. Your data are never touched. `--keepdb` keeps it for the next run and saves the migrations, `--parallel` distributes the classes over several processes, each with its own copy. Four classes stand on top of each other: `SimpleTestCase` forbids queries, `TransactionTestCase` empties tables, `TestCase` rolls back, `LiveServerTestCase` starts a server."],
+      c: ["key","A transaction per test, rolled back. Shared data once per class in `setUpTestData`."], on: ["case"], o: {"mem":{"l":"TestCase","c":["40 tests, 5 objects each","setUp: 200 INSERTs, setUpTestData: 5","the class runs many times faster"],"hl":[2]}},
+      f: [["case","mem","good","setUp: 200 INSERTs, setUpTestData: 5"]], note: "@classmethod def setUpTestData(cls): cls.ada = make_user(\"ada\")", m: ["40 tests, 5 objects each","setUp: 200 INSERTs, setUpTestData: 5","the class runs many times faster"] },
+    { tag: "PROBLEM", n: "The commit that never comes", h: "Why is no ticket sent in the test?", 
+      p: ["The service books and enqueues the task in `transaction.on_commit`. In production the mail arrives, in the test it does not: `len(mail.outbox) == 0`. The reason is the frame. Within `TestCase` the outer transaction is never committed, so Django never calls the functions that wait for the commit. Many then remove `on_commit`, and with it the protection from the last lesson.",
+          "Instead write `with self.captureOnCommitCallbacks(execute=True):` around the call. It collects the waiting functions and runs them at the end of the block. Without `execute=True` you only get the list, and can check that **nothing** waits after an error. The second possibility is `TransactionTestCase`: it commits for real and empties all tables afterwards, ten to a hundred times slower. You need it only when the test needs real commits: two threads, `select_for_update` between connections, isolation levels."],
+      c: ["warn","In `TestCase` nothing is ever committed. `on_commit` runs only with `captureOnCommitCallbacks(execute=True)`."], bad: ["case"], o: {"mem":{"l":"The commit that never comes","c":["book(...) in TestCase","the hook waits for the commit of the frame","mail.outbox is empty"],"hl":[2]}},
+      f: [["case","mem","bad","the hook waits for the commit of the frame"]], note: "with self.captureOnCommitCallbacks(execute=True): book(user=ada, show=show, seats=2)", m: ["book(...) in TestCase","the hook waits for the commit of the frame","mail.outbox is empty"] },
+    { tag: "PROBLEM", n: "The broken transaction", h: "Why does the query after it fail?", 
+      p: ["You check that a seat cannot be sold twice: `with self.assertRaises(IntegrityError): Ticket.objects.create(…)`. That works. In the next line you want to count the tickets, and get `TransactionManagementError: You can't execute queries until the end of the 'atomic' block`. The database has refused a statement, and with it the whole transaction is spoiled, that is, the frame around your test.",
+          "Put the forbidden statement into an `atomic` of its own: `with self.assertRaises(IntegrityError), transaction.atomic():`. This makes a savepoint, only the inner part is rolled back, and the test may go on. The same rule holds in production code: whoever catches an `IntegrityError` needs an `atomic` around exactly this statement. Usually the test should rather look at the behaviour: the service turns the error into `SeatTaken`, and the test expects that. Then it stays right if the constraint is later called something else."],
+      c: ["warn","After an IntegrityError the transaction is unusable. Enclose the statement in its own `atomic()`."], bad: ["case"], o: {"mem":{"l":"The broken transaction","c":["IntegrityError caught, then .count()","the frame is broken","TransactionManagementError"],"hl":[2]}},
+      f: [["case","mem","bad","the frame is broken"]], note: "with self.assertRaises(IntegrityError), transaction.atomic(): Ticket.objects.create(show=show, seat=\"C4\")", m: ["IntegrityError caught, then .count()","the frame is broken","TransactionManagementError"] },
+    { tag: "CONCEPT", n: "Factories", h: "Where do the data come from?", 
+      p: ["A test about cancelling needs a booking, for that a show, a play, a hall, a user. Written out these are twelve lines, of which one is important: that the show begins in three hours. **Factories** turn this round. `make_show(starts_in=hours(3))` fills in everything else with sensible values. Whoever reads the test sees only what matters, and if a mandatory field is added, you change one function and not 80 tests.",
+          "A function with keyword arguments is enough for the beginning. `factory_boy` does more: `SubFactory` for related objects, `Sequence` for unique names, traits for typical states. **Fixtures**, that is JSON files with data, look comfortable, but age badly: every new field breaks them, and nobody knows which test needs row 14. Avoid random values, unless the seed is fixed and shown. And beware of hidden defaults: a test that depends on the default price of 18 should set it itself."],
+      c: ["key","The test names only what matters, the factory fills in the rest."], on: ["data"], o: {"mem":{"l":"Factories","c":["new mandatory field Hall.city","one change in make_hall()","80 tests stay untouched"],"hl":[2]}},
+      f: [["data","mem","good","one change in make_hall()"]], note: "def make_show(*, play=None, starts_in=timedelta(days=7), **more): …", m: ["new mandatory field Hall.city","one change in make_hall()","80 tests stay untouched"] },
+    { tag: "THEORY", n: "The test client", h: "How far does a request go in the test?", 
+      p: ["`self.client.get(\"/bookings/\")` calls the whole chain, without a network: middleware, address, view, template. The answer has a few extras: `response.context`, `response.templates`, `resolver_match`. `client.force_login(user)` logs in without computing the slow password hash. `assertRedirects`, `assertContains(response, \"Hamlet\")` and `assertFormError` say more on failure than a bare `assertEqual`. `assertContains` checks the status as well, so it cannot be content with the text of an error page.",
+          "Three things are different from the browser. CSRF is switched off, `Client(enforce_csrf_checks=True)` turns it on. An exception from the view comes **through** to the test, instead of becoming a 500; that is usually what you want, otherwise `raise_request_exception=False`. And nobody runs JavaScript: for this you need a real browser, for example Playwright with `StaticLiveServerTestCase`, for the three or four most important ways only. For a view alone there is `RequestFactory`, which leaves out middleware."],
+      c: ["key","The client goes through everything except network, CSRF and JavaScript."], on: ["case"], o: {"mem":{"l":"The test client","c":["client.get(\"/bookings/2/\") as Ben","middleware, URL, view, template","404, as intended"],"hl":[2]}},
+      f: [["case","mem","good","middleware, URL, view, template"]], note: "self.client.force_login(self.ada); response = self.client.post(url, {\"seats\": 2})", m: ["client.get(\"/bookings/2/\") as Ben","middleware, URL, view, template","404, as intended"] },
+    { tag: "CONCEPT", n: "Counting queries", h: "How do you hold an N+1 in check?", 
+      p: ["`with self.assertNumQueries(3):` around a call fails if there are more **or fewer**, and shows every SQL statement that ran. So the N+1 you repaired cannot come back by a small change in the template. But mind the amount of data: with one show, one and N+1 look almost the same. Create at least two or three rows, with **different** related objects.",
+          "A fixed number is strict. If somebody adds a harmless query, a test breaks that has nothing to do with it. Therefore the best form says what you really mean: the number does not grow. Measure with two rows, measure with ten, and compare. `CaptureQueriesContext(connection)` gives you the list, also for a check such as “no query fetches the column `password`”. Queries count in every door: a page, a serializer, the change list of the admin."],
+      c: ["key","Not “three queries”, but “as many with ten rows as with two”."], on: ["query"], o: {"mem":{"l":"Counting queries","c":["2 shows: 3 queries, 10 shows: 11","grows with the rows","N+1 found"],"hl":[2]}},
+      f: [["query","mem","good","grows with the rows"]], note: "with CaptureQueriesContext(connection) as few: self.client.get(\"/programme/\")", m: ["2 shows: 3 queries, 10 shows: 11","grows with the rows","N+1 found"], hub: [["rest","n-plus-one"]] },
+    { tag: "CONCEPT", n: "Time, mail, neighbours", h: "What must not be real in a test?", 
+      p: ["“Cancelling until 24 hours before” cannot be tested if the code asks for the time in the middle. Pass it in, `cancel(booking, now=now)`, or replace it: the package `time-machine`, or `mock.patch(\"django.utils.timezone.now\", return_value=…)`. Test the edges: one second before, exactly, one second after. And one test in the week of the clock change, for a day then has 23 or 25 hours.",
+          "Django already exchanges the mail backend: everything lands in `django.core.mail.outbox`. For tasks set `ImmediateBackend`, and the task runs at once, or `DummyBackend`, and you only check that it was enqueued. Payment services are replaced at the **border**: your own small class `Payments` gets a double, not `requests.post` deep inside. Whoever replaces too much tests only the replacement. So once a day a test speaks with the real test system of the provider."],
+      c: ["key","Time comes in from the outside, mails land in the outbox, foreign services are replaced at the border."], on: ["suite"], o: {"mem":{"l":"Time, mail, neighbours","c":["now = start − 24 h, exactly","one second before, exactly, one after","three tests, one border"],"hl":[2]}},
+      f: [["suite","mem","good","one second before, exactly, one after"]], note: "with mock.patch(\"django.utils.timezone.now\", return_value=start - timedelta(hours=24)): …", m: ["now = start − 24 h, exactly","one second before, exactly, one after","three tests, one border"] },
+    { tag: "CONCEPT", n: "Settings and cache", h: "What leaks from test to test?", 
+      p: ["The database is rolled back. Everything else is not: the cache, class variables, files in `MEDIA_ROOT`, a changed setting, a counter in a module. The result are tests that pass alone and fail in the row, or the other way round. Find them with `--shuffle`, which mixes the order and names the seed, and `--reverse`. `--shuffle 1234` repeats exactly this order.",
+          "Change settings only with `@override_settings(…)` or `with self.settings(…)`: both put the old value back. Clear the cache in `setUp`, or give the tests `DummyCache`. Files go to a temporary folder, or `InMemoryStorage`. In the test settings a fast password hash saves a lot: PBKDF2 is slow on purpose, and with 1,500 users in the tests that is minutes. `MD5PasswordHasher` stands there, and only there. With `addCleanup` you undo something right where you did it."],
+      c: ["key","Only the database is rolled back. Cache, files and settings you must reset yourself."], on: ["suite"], o: {"mem":{"l":"Settings and cache","c":["test A fills the cache, test B reads it","passes in one order, fails in the other","--shuffle finds it"],"hl":[2]}},
+      f: [["suite","mem","good","passes in one order, fails in the other"]], note: "PASSWORD_HASHERS = [\"django.contrib.auth.hashers.MD5PasswordHasher\"]   # settings/test.py only", m: ["test A fills the cache, test B reads it","passes in one order, fails in the other","--shuffle finds it"] },
+    { tag: "TRADE-OFF", n: "pytest-django", h: "The same with less writing?", 
+      p: ["`pytest-django` runs your old `TestCase` classes unchanged, and allows plain functions with `assert`. Access to the database must be asked for: `@pytest.mark.django_db` for a test, or the fixture `db`. Without it a query fails, and that shows you which tests need no database. With `transaction=True` you get the behaviour of `TransactionTestCase`. Fixtures such as `client`, `admin_client`, `settings`, `mailoutbox`, `django_assert_num_queries` and `django_capture_on_commit_callbacks` replace the methods.",
+          "The gain lies in `parametrize`, a table of cases as one test, and in fixtures that you combine freely. The price is a second world beside the documentation of Django, and fixtures from six files, whose origin nobody can see. What suits the team is right; but do not mix both styles in one file. `--reuse-db` corresponds to `--keepdb`, `-n auto` from `pytest-xdist` to `--parallel`."],
+      c: ["key","pytest-django: ask for the database, table tests with `parametrize`, fixtures instead of methods."], on: ["suite"], o: {"mem":{"l":"pytest-django","c":["4 callers × 3 actions","@pytest.mark.parametrize","12 tests in one function"],"hl":[2]}},
+      f: [["suite","mem","good","@pytest.mark.parametrize"]], note: "@pytest.mark.django_db def test_cancel(client, make_booking, settings): …", m: ["4 callers × 3 actions","@pytest.mark.parametrize","12 tests in one function"], hub: [["rest","api-testing"]] },
+    { tag: "CASE", n: "Two at the same time", h: "How do you test a race?", 
+      p: ["Two people take the last seat at the same moment. In an ordinary `TestCase` you cannot show this, since both would use the same connection and the same transaction. You need `TransactionTestCase`, two threads, each with its own connection, and a `Barrier`, so that both really start together. At the end close the connection in each thread, otherwise deleting the test database fails.",
+          "And you need the **same database as in production**. SQLite locks the whole file, knows no `SELECT … FOR UPDATE`, and compares text differently from PostgreSQL. A suite on SQLite is green and says little about it. A PostgreSQL in a container starts in two seconds; with `fsync=off` and a memory disk it is nearly as fast. One such test per critical place is enough. It should prove that exactly **one** wins and the other gets a clear answer."],
+      c: ["key","Races need TransactionTestCase, threads with connections of their own, and the real database."], on: ["case"], o: {"mem":{"l":"Two at the same time","c":["2 threads, 1 seat, Barrier(2)","both read “free”, the constraint decides","one booking, one SeatTaken"],"hl":[2]}},
+      f: [["case","mem","good","both read “free”, the constraint decides"]], note: "class LastSeat(TransactionTestCase): …", m: ["2 threads, 1 seat, Barrier(2)","both read “free”, the constraint decides","one booking, one SeatTaken"], hub: [["sql","locking-deadlocks"]] },
+    { tag: "CASE", n: "Migrations and settings too", h: "What else belongs in the suite?", 
+      p: ["Four short tests find what no test of a view finds. `makemigrations --check --dry-run` ends with an error if somebody changed a model and forgot the migration. `check --deploy --fail-level WARNING` looks at the settings of production. A test that calls all addresses without a login finds forgotten rights. And a data migration deserves a test that moves an example from the old state to the new one, for it runs only once, but on real data.",
+          "Watch the time. Over ten minutes nobody waits for the result any more. `--durations 10` (Python 3.12 and later) names the slowest tests; the reasons are nearly always the same: `setUp` instead of `setUpTestData`, real password hashes, `TransactionTestCase` without need, waiting with `sleep`. And a test that fails now and then is repaired or deleted **on the same day**. If people are used to pressing “again”, they also press it for a real mistake."],
+      c: ["key","Check migrations, settings and rights too. A flaky test is a broken test."], on: ["suite"], o: {"mem":{"l":"Migrations and settings too","c":["suite takes 14 minutes","--durations 10","setUp, PBKDF2, sleep: 3 minutes remain"],"hl":[2]}},
+      f: [["suite","mem","good","--durations 10"]], note: "python manage.py test --parallel --shuffle --durations 10", m: ["suite takes 14 minutes","--durations 10","setUp, PBKDF2, sleep: 3 minutes remain"] },
+    { tag: "RECAP", n: "Trust in green", h: "What do you take along?", 
+      p: ["`TestCase` puts a transaction around each test and rolls it back. From this follow its speed and its two traps: `on_commit` never runs by itself, and after an `IntegrityError` the frame is broken. Factories show what matters, the client goes through all layers, and the number of queries must not grow with the rows. Time, mail and foreign services come in at borders, where you can exchange them.",
+          "Think before each test: which mistake would it find? If you cannot name one, leave it. If a mistake happened in operation, first write the test that shows it, then the repair. In this way the suite grows just where your site really breaks. And if you trust its green, you can roll out on a Friday, which brings us to the next and last lesson of this module: Django in production."],
+      c: ["key","First the test that shows the mistake, then the repair. A suite you trust lets you deploy."], on: ["suite"], o: {"mem":{"l":"Trust in green","c":["mistake in operation","test red → repair → test green","never again unnoticed"],"hl":[2]}},
+      f: [["suite","mem","good","test red → repair → test green"]], note: "1 red  2 repair  3 green  4 deploy", m: ["mistake in operation","test red → repair → test green","never again unnoticed"],
+      table: [["You want to test","Tool","Trap"],["a rule with many cases","service function, subTest","time inside the code"],["the whole way","self.client, force_login","CSRF is off"],["something after the commit","captureOnCommitCallbacks(execute=True)","without it nothing runs"],["a constraint","assertRaises + atomic()","broken transaction"],["no N+1","assertNumQueries, 2 and 10 rows","one row shows nothing"],["a race","TransactionTestCase, threads, PostgreSQL","SQLite proves nothing"],["settings","override_settings","changing settings directly"]] },
+  ],
+  code: { title: 'PYTHON', name: "suite.py", lib: "Django 6.1", src: `# A real suite in one file: isolation, on_commit, a broken transaction, query counts and mails
+import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}, SECRET_KEY="k" * 50, ROOT_URLCONF=__name__, ALLOWED_HOSTS=["testserver"], DEFAULT_FROM_EMAIL="box@lantern.example")
+django.setup()
+from django.db import connection, models
+import io, logging, unittest
+from datetime import timedelta
+from functools import partial
+from unittest import mock
+from django.core import mail
+from django.db import IntegrityError, transaction
+from django.http import HttpResponse, JsonResponse
+from django.test import TestCase, TransactionTestCase
+from django.test.utils import CaptureQueriesContext, setup_test_environment
+from django.urls import path
+from django.utils import timezone
+
+class Play(models.Model): title = models.TextField(unique=True)
+class Show(models.Model): play = models.ForeignKey(Play, models.CASCADE); starts = models.DateTimeField()
+class Ticket(models.Model):
+    show, seat, guest = models.ForeignKey(Show, models.CASCADE), models.TextField(), models.TextField()
+    class Meta: constraints = [models.UniqueConstraint(fields=["show", "seat"], name="one_seat")]
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+class SeatTaken(Exception): pass
+def book(*, show, seat, guest):                                       # the service
+    try:
+        with transaction.atomic(): ticket = Ticket.objects.create(show=show, seat=seat, guest=guest)
+    except IntegrityError: raise SeatTaken(seat) from None
+    transaction.on_commit(partial(mail.send_mail, "Your ticket", seat, None, [guest])); return ticket
+def may_cancel(show): return timezone.now() <= show.starts - timedelta(hours=24)
+def slow(request): return JsonResponse([s.play.title for s in Show.objects.all()], safe=False)
+def fast(request): return JsonResponse([s.play.title for s in Show.objects.select_related("play")], safe=False)
+urlpatterns = [path("slow/", slow), path("fast/", fast)]
+
+number = iter(range(1, 1000))
+def make_show(*, title=None, starts_in=timedelta(days=7)):            # a factory: only what matters is named
+    return Show.objects.create(play=Play.objects.create(title=title or f"Play {next(number)}"), starts=timezone.now() + starts_in)
+seen = []
+class Booking(TestCase):
+    @classmethod
+    def setUpTestData(cls): seen.append("setUpTestData"); cls.show = make_show(title="Hamlet")
+    def test_1_change(self):
+        self.show.play.title = "Medea"; self.show.play.save(); make_show(); seen.append(f"{Play.objects.count()} plays")
+    def test_2_isolated(self): seen.append(f"{Play.objects.count()} play: {self.show.play.title}")
+    def test_3_no_commit(self): book(show=self.show, seat="C4", guest="ada@x.example"); seen.append(f"mails {len(mail.outbox)}")
+    def test_4_commit(self):
+        with self.captureOnCommitCallbacks(execute=True) as waiting: book(show=self.show, seat="C4", guest="ada@x.example")
+        seen.append(f"waiting {len(waiting)}, mails {len(mail.outbox)}")
+    def test_5_twice(self):
+        book(show=self.show, seat="C4", guest="ada")
+        with self.assertRaises(SeatTaken): book(show=self.show, seat="C4", guest="ben")
+        self.assertEqual(Ticket.objects.count(), 1)                   # works: the service has a savepoint
+    def test_6_broken(self):
+        for _ in range(2):
+            try: Ticket.objects.create(show=self.show, seat="C4", guest="x")
+            except IntegrityError: Ticket.objects.count()             # the frame is broken now
+    def test_7_border(self):
+        edge = self.show.starts - timedelta(hours=24)
+        for name, now, expected in [("before", edge - timedelta(seconds=1), True), ("exactly", edge, True), ("after", edge + timedelta(seconds=1), False)]:
+            with self.subTest(name), mock.patch("django.utils.timezone.now", return_value=now): self.assertIs(may_cancel(self.show), expected)
+class Queries(TestCase):
+    def count(self, url):
+        with CaptureQueriesContext(connection) as c: self.client.get(url)
+        return len(c)
+    def grows(self, url):
+        for _ in range(2): make_show()
+        two = self.count(url)
+        for _ in range(8): make_show()
+        seen.append(f"{url} {two} → {self.count(url)}"); self.assertEqual(self.count(url), two)
+    def test_fast(self): self.grows("/fast/")
+    def test_slow(self): self.grows("/slow/")
+class Real(TransactionTestCase):
+    def test_commit(self): book(show=make_show(), seat="A1", guest="ada@x.example"); seen.append(f"real commit: mails {len(mail.outbox)}")
+
+setup_test_environment(); load = unittest.defaultTestLoader.loadTestsFromTestCase
+result = unittest.TextTestRunner(io.StringIO()).run(unittest.TestSuite(load(c) for c in (Booking, Queries, Real)))
+print(*seen, sep="\\n")
+for kind, bad in (("error", result.errors), ("failure", result.failures)):
+    for test, text in bad: print(f"{kind}: {test.id().split('.', 1)[1]}:", text.strip().splitlines()[-1][:95])
+print("tests:", result.testsRun, "| rows left:", Play.objects.count())`, out: `setUpTestData
+2 plays
+1 play: Hamlet
+mails 0
+waiting 1, mails 1
+/fast/ 1 → 1
+/slow/ 3 → 11
+real commit: mails 1
+error: Booking.test_6_broken: django.db.transaction.TransactionManagementError: An error occurred in the current transaction.
+failure: Queries.test_slow: AssertionError: 11 != 3
+tests: 10 | rows left: 0
+` },
+  codes: [{ title: 'PYTHON', name: "frames.py", src: `# Savepoints around tests, a shuffled order that finds a leak, and a race with a barrier (standard library)
+import random, sqlite3, threading
+db = sqlite3.connect(":memory:", isolation_level=None)
+db.execute("CREATE TABLE ticket (seat TEXT UNIQUE, guest TEXT)")
+cache = {}
+class Rollback(Exception): pass
+class atomic:
+    depth = 0
+    def __enter__(self):
+        self.name = f"s{atomic.depth}"; db.execute("BEGIN" if atomic.depth == 0 else f"SAVEPOINT {self.name}"); atomic.depth += 1
+    def __exit__(self, kind, *_):
+        atomic.depth -= 1
+        if atomic.depth == 0: db.execute("ROLLBACK" if kind else "COMMIT")
+        else: db.execute(f"ROLLBACK TO {self.name}" if kind else f"RELEASE {self.name}")
+        return kind is Rollback
+def count(): return db.execute("SELECT count(*) FROM ticket").fetchone()[0]
+def book(seat, guest): db.execute("INSERT INTO ticket VALUES (?, ?)", (seat, guest))
+
+def test_book(): book("C4", "ada"); assert count() == 2
+def test_empty(): assert count() == 1, count()                        # only the row of the class
+def test_fills_cache(): cache["seats"] = 2
+def test_reads_cache(): assert "seats" not in cache, "leak"
+def run(tests):
+    bad = []
+    with atomic():                                                    # frame of the class
+        book("A1", "setUpTestData")
+        for test in tests:
+            with atomic():                                            # frame of the test
+                try: test()
+                except AssertionError as e: bad.append(f"{test.__name__}: {e}")
+                raise Rollback
+        raise Rollback
+    return bad or "green"
+tests = [test_book, test_empty, test_reads_cache, test_fills_cache]
+print("in this order:", run(tests), "| rows left:", count()); cache.clear()
+for seed in range(5):
+    cache.clear(); order = tests[:]; random.Random(seed).shuffle(order); outcome = run(order)
+    if outcome != "green": print("shuffle, seed", seed, "→", outcome); break
+
+class Hall:                                                           # check and take, with and without a lock
+    def __init__(self, safe): self.free, self.lock, self.barrier, self.sold = 1, threading.Lock() if safe else None, threading.Barrier(2), []
+    def take(self, guest):
+        self.barrier.wait()                                           # both start together
+        if self.lock:
+            with self.lock: self.sell(guest, wait=False)
+        else: self.sell(guest, wait=True)
+    def sell(self, guest, wait):
+        if self.free:
+            if wait: self.barrier.wait()                              # both have read “free”: the worst case, on purpose
+            self.free -= 1; self.sold.append(guest)
+for safe in (False, True):
+    hall = Hall(safe); threads = [threading.Thread(target=hall.take, args=(g,)) for g in ("ada", "ben")]
+    for t in threads: t.start()
+    for t in threads: t.join()
+    print("with lock:" if safe else "without lock:", len(hall.sold), "sold, free", hall.free)`, out: `in this order: green | rows left: 0
+shuffle, seed 1 → ['test_reads_cache: leak']
+without lock: 2 sold, free -1
+with lock: 1 sold, free 0
+` }, { title: 'PYTHON', name: "test_bookings.py", norun: true, src: `# pip install pytest-django factory_boy time-machine; pytest.ini: DJANGO_SETTINGS_MODULE = config.settings.test
+class ShowFactory(factory.django.DjangoModelFactory):
+    class Meta: model = Show
+    play = factory.SubFactory(PlayFactory)
+    starts = factory.LazyFunction(lambda: timezone.now() + timedelta(days=7))
+    class Params: tonight = factory.Trait(starts=factory.LazyFunction(lambda: timezone.now() + timedelta(hours=3)))
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("who", "status"), [(None, 302), ("ben", 404), ("ada", 302), ("office", 302)])
+def test_cancel(client, users, who, status):
+    booking = BookingFactory(customer=users["ada"])
+    if who: client.force_login(users[who])
+    assert client.post(f"/bookings/{booking.pk}/cancel/").status_code == status
+    assert Booking.objects.filter(pk=booking.pk, status="cancelled").exists() is (who in ("ada", "office"))
+
+def test_ticket_is_mailed(db, django_capture_on_commit_callbacks, mailoutbox):
+    with django_capture_on_commit_callbacks(execute=True):
+        book(user=UserFactory(email="ada@x.example"), show=ShowFactory(), seats=2)
+    assert mailoutbox[0].to == ["ada@x.example"]
+
+@pytest.mark.django_db(transaction=True)                              # real commits, PostgreSQL
+def test_last_seat():
+    show, start = ShowFactory(free=1), threading.Barrier(2)
+    def take(user):
+        try:
+            start.wait(); return book(user=user, show=show, seats=1)
+        except SeatTaken: return None
+        finally: connection.close()                                   # a connection per thread
+    with ThreadPoolExecutor() as pool: results = list(pool.map(take, UserFactory.create_batch(2)))
+    assert sum(r is not None for r in results) == 1
+
+def test_no_missing_migrations(db): call_command("makemigrations", check=True, dry_run=True)` }],
+  quiz: [["In a TestCase the service books and sends a mail in on_commit. mail.outbox stays empty. Why?",["The mail backend is wrong","The frame of the test is never committed","send_mail needs a server"],1,"captureOnCommitCallbacks(execute=True) runs the waiting functions."],["After assertRaises(IntegrityError) the next query fails with TransactionManagementError. What helps?",["with transaction.atomic() around the forbidden statement","A second database","Calling connection.commit()"],0,"The savepoint saves the frame."],["Which test proves best that a page has no N+1?",["assertNumQueries(2) with one row","Same number of queries with two rows and with ten","A time limit of 100 ms"],1,"With one row N+1 and one query hardly differ. What counts is that the number does not grow."]],
+  cheat: ["`TestCase`: transaction per test, rolled back; `setUpTestData` once per class. `TransactionTestCase`: real commits, slow.","`with self.captureOnCommitCallbacks(execute=True):` for everything in `on_commit`.","`with self.assertRaises(IntegrityError), transaction.atomic():`, otherwise the frame is broken.","Factories: `make_show(starts_in=…)` names only what matters. No JSON fixtures.","`self.client.force_login(user)`; CSRF off, exceptions come through, no JavaScript.","Queries: `assertNumQueries(n)` or compare two rows with ten by `CaptureQueriesContext`.","Not rolled back: cache, files, settings (`override_settings`), module variables. `--shuffle` finds leaks.","Fast: `--parallel --keepdb`, MD5 hash in test settings, `--durations 10`. Races: threads, own connections, PostgreSQL."],
+}),
+/* == end django-testing == */
 };

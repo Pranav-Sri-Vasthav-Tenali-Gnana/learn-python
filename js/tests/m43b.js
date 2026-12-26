@@ -2099,4 +2099,351 @@ class Client:
                 self.view[key] = value`],
 ],
 /* == end django-tasks-channels == */
+/* == django-testing == */
+'django-testing': [
+  ["m", "What should a test of a Django site mainly check?", ["That `Model.save()` works","Behaviour that would hurt if it broke","That each class has a `__str__`","That Django sends status 200"], 1, "Django’s own functions have been tested by Django."],
+  ["m", "How does `TestCase` restore the database after each test?", ["It deletes all rows","It creates the database anew","It runs the migrations backwards","It rolls back a transaction"], 3, "That takes less than a millisecond. `TransactionTestCase` empties the tables instead."],
+  ["m", "What is `setUpTestData` for?", ["Data that all tests of a class share, created once","Data for one test only","Loading fixtures from JSON","Creating the test database"], 0, "Changes of the objects within a test do not reach the next one."],
+  ["m", "A function in `on_commit` does not run in a `TestCase`. Why?", ["`on_commit` is switched off in tests","The mail backend is missing","The transaction around the test is never committed","The test is too fast"], 2, "`captureOnCommitCallbacks(execute=True)` runs what is waiting."],
+  ["m", "What does `captureOnCommitCallbacks()` do **without** `execute=True`?", ["It runs the functions twice","It only collects them into a list","It commits the transaction","It raises an error if something is waiting"], 1, "With it you can check that nothing is waiting after an error."],
+  ["m", "When do you really need `TransactionTestCase`?", ["For every test with a database","For tests with mails","To count queries","When the test needs real commits, for instance with two threads"], 3, "It is far slower, since it empties the tables."],
+  ["m", "After a caught `IntegrityError` the next query fails. What was missing?", ["An `atomic()` of its own around the forbidden statement","A `commit()`","A second connection","`setUpTestData`"], 0, "The savepoint limits the damage. The same holds in production code."],
+  ["m", "What is the main advantage of factories over JSON fixtures?", ["They are faster to load","They need no database","The test shows what matters, and a new field is changed in one place","They create random data"], 2, "Fixtures break with every new mandatory field."],
+  ["m", "Which values should a test **not** leave to the factory?", ["The primary key","Those on which its expectation depends","The name of the user","All values"], 1, "Otherwise the test breaks when somebody changes a default."],
+  ["m", "What is switched off in the test client by default?", ["Middleware","Templates","Sessions","The CSRF check"], 3, "`Client(enforce_csrf_checks=True)` switches it on."],
+  ["m", "What does `client.get()` do when the view raises an exception?", ["The exception comes through to the test","It always returns 500","It returns `None`","It repeats the request"], 0, "With `raise_request_exception=False` you get the 500 page instead."],
+  ["m", "Why `force_login` instead of `login`?", ["It works without a user","It also tests the password","It saves the slow password hash","It logs in all users"], 2, "Test the login form itself once, separately."],
+  ["m", "Why does a query test with one row prove little?", ["One row is not stored","N+1 and a constant number hardly differ","`assertNumQueries` needs two rows","The cache keeps one row"], 1, "Take two and ten rows with different related objects."],
+  ["m", "Which statement holds an N+1 best in check?", ["The number of queries is the same with ten rows as with two","Exactly one query in total","The page takes less than 100 ms","`select_related` stands in the code"], 0, "It does not break if somebody adds a harmless query."],
+  ["m", "How do you test “until 24 hours before” well?", ["With `time.sleep`","With a show far in the future","By changing the clock of the computer","With fixed times one second before, exactly at, and one second after the limit"], 3, "Mistakes sit at the borders, `<` instead of `<=`."],
+  ["m", "Where do you replace a payment service in tests?", ["In `requests.post`","At your own small class at the border","In the database","Nowhere, tests pay for real"], 1, "And now and then a test speaks with the test system of the provider."],
+  ["m", "What is **not** reset after a `TestCase`?", ["Rows in the database","Objects from `setUpTestData`","The cache","`mail.outbox`"], 2, "Django empties the outbox before each test, but not the cache."],
+  ["m", "What does `--shuffle` find?", ["Tests that depend on the order","Slow tests","Missing migrations","Unused code"], 0, "It names the seed, so that you can repeat the order."],
+  ["m", "Why is a suite on SQLite not enough if production uses PostgreSQL?", ["SQLite is too slow","SQLite has no tables","Django forbids it","Locks, constraints and comparison of text behave differently"], 3, "Races above all can be tested only on the real database."],
+  ["m", "A test fails about every twentieth time. What do you do?", ["Run it again until it is green","Find the reason now, or delete it","Add a longer `sleep`","Mark it as unimportant"], 1, "Otherwise people also press “again” for a real mistake."],
+  ["o", `rows, log = [], []
+def run(test):
+    before = rows[:]
+    test()
+    rows[:] = before
+def a(): rows.append(1); log.append(len(rows))
+def b(): log.append(len(rows))
+rows.append(0); run(a); run(b); run(a)
+print(log, rows)`, ["[2, 1, 2] [0]","[2, 2, 3] [0, 1, 1]","[2, 1, 2] []","[1, 0, 1] [0]"], 0, "After each test the state is as before, the shared row stays."],
+  ["o", `waiting, sent, depth = [], [], 0
+def on_commit(f): waiting.append(f) if depth else f()
+def book(): on_commit(lambda: sent.append("mail"))
+depth = 1; book(); a = len(sent), len(waiting)
+for f in waiting: f()
+b = len(sent)
+depth = 0; book()
+print(a, b, len(sent))`, ["(1, 0) 1 2","(0, 0) 0 1","(0, 1) 1 2","(0, 1) 1 1"], 2, "Within the frame the function waits. Outside it runs at once."],
+  ["o", `def queries(shows, related): return 1 if related else 1 + shows
+def constant(f): return f(2) == f(10)
+print(constant(lambda n: queries(n, False)), constant(lambda n: queries(n, True)), queries(1, False), queries(1, True))`, ["False True 1 1","True True 2 1","True False 2 1","False True 2 1"], 3, "With one row it is 2 against 1, hardly to be noticed. With ten it is 11."],
+  ["o", `defaults = {"price": 18, "seats": 80}
+def make_show(**more): return {**defaults, **more}
+a = make_show(price=0)
+defaults["hall"] = "big"
+print(a, make_show(seats=2))`, ["{'price': 0, 'seats': 80, 'hall': 'big'} {'price': 18, 'seats': 2, 'hall': 'big'}","{'price': 0, 'seats': 80} {'price': 18, 'seats': 2, 'hall': 'big'}","{'price': 18, 'seats': 80} {'price': 18, 'seats': 2}","{'price': 0, 'seats': 80} {'price': 0, 'seats': 2, 'hall': 'big'}"], 1, "A new field needs one change, and every later object has it."],
+  ["o", `from datetime import datetime, timedelta
+start = datetime(2027, 1, 9, 19)
+def may_cancel(now): return now < start - timedelta(hours=24)
+edge = start - timedelta(hours=24)
+print([may_cancel(edge + timedelta(seconds=s)) for s in (-1, 0, 1)])`, ["[True, False, False]","[True, True, False]","[False, False, True]","[True, True, True]"], 0, "If the rule says “until exactly 24 hours before”, the test at the border finds the missing `=`."],
+  ["o", `import random
+cache = {}
+def fill(): cache["x"] = 1; return True
+def empty(): return "x" not in cache
+def run(tests): cache.clear(); return [t() for t in tests]
+print(run([empty, fill]), run([fill, empty]))`, ["[True, True] [True, True]","[False, True] [True, False]","[True, True] [True, False]","[True, False] [True, True]"], 2, "The second test depends on what the first one leaves behind."],
+  ["o", `from unittest import mock
+class Payments:
+    def charge(self, cents): raise RuntimeError("real money")
+def book(payments, cents): return payments.charge(cents)["id"]
+p = mock.create_autospec(Payments, instance=True)
+p.charge.return_value = {"id": "p1"}
+r = book(p, 1800)
+try: p.charge(1, 2, 3); s = "ok"
+except TypeError: s = "TypeError"
+print(r, p.charge.call_args_list, s)`, ["p1 [call(1800), call(1, 2, 3)] ok","p1 [] TypeError","RuntimeError [] ok","p1 [call(1800)] TypeError"], 3, "`create_autospec` knows the signature, so the double refuses a wrong call."],
+  ["o", `import unittest
+from django.conf import settings
+settings.configure()
+from django.test import SimpleTestCase, override_settings
+class T(SimpleTestCase):
+    @override_settings(TIME_ZONE="Asia/Tokyo")
+    def inside(self): return settings.TIME_ZONE
+t = T("inside")
+with t.settings(LANGUAGE_CODE="fr"): a = settings.LANGUAGE_CODE
+print(t.inside(), settings.TIME_ZONE, a, settings.LANGUAGE_CODE)`, ["Asia/Tokyo Asia/Tokyo fr fr","Asia/Tokyo America/Chicago fr en-us","America/Chicago America/Chicago en-us en-us","Asia/Tokyo America/Chicago fr fr"], 1, "Both forms put the old value back.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.conf import settings
+settings.configure(ROOT_URLCONF=__name__, ALLOWED_HOSTS=["*"]); django.setup()
+from django.http import HttpResponse
+from django.test import Client
+from django.urls import path
+import logging; logging.disable()
+def bad(request): raise ValueError("no seat")
+def ok(request): return HttpResponse(request.GET.get("q", "-") + request.method)
+urlpatterns = [path("bad/", bad), path("ok/", ok)]
+try: Client().get("/bad/"); a = "answer"
+except ValueError: a = "exception"
+print(a, Client(raise_request_exception=False).get("/bad/").status_code, Client().get("/ok/", {"q": "x"}).content, Client().get("/nix/").status_code)`, ["exception 500 b'xGET' 404","answer 500 b'xGET' 404","exception 500 b'-GET' 200","exception ValueError b'xGET' 404"], 0, "By default the exception reaches the test, which is more helpful than a 500.", {"lib":"Django 6.1"}],
+  ["o", `from django.conf import settings
+settings.configure(DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+import django; django.setup()
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+with CaptureQueriesContext(connection) as c:
+    with connection.cursor() as cur:
+        for n in (1, 2, 3): cur.execute("SELECT %s", [n])
+with connection.cursor() as cur: cur.execute("SELECT 4")
+print(len(c), c.captured_queries[0]["sql"])`, ["4 SELECT 1","3 SELECT %s","3 SELECT 1","0 SELECT 1"], 2, "Only queries within the block count, with the values filled in.", {"lib":"Django 6.1"}],
+  ["o", `from django.conf import settings
+settings.configure(DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+import django, unittest; django.setup()
+from django.db import transaction
+from django.test import TestCase
+log = []
+class T(TestCase):
+    def runTest(self):
+        with self.captureOnCommitCallbacks() as a: transaction.on_commit(lambda: log.append("a"))
+        with self.captureOnCommitCallbacks(execute=True) as b: transaction.on_commit(lambda: log.append("b"))
+        log.append((len(a), len(b)))
+unittest.TestSuite([T()]).run(unittest.TestResult())
+print(log)`, ["['a', 'b', (1, 1)]","[(1, 1)]","['b', (0, 1)]","['b', (1, 1)]"], 3, "Without `execute=True` the function is only collected.", {"lib":"Django 6.1"}],
+  ["o", `from django.conf import settings
+settings.configure()
+import django; django.setup()
+from django.db import connection
+from django.http import HttpResponse
+from django.test import SimpleTestCase
+class T(SimpleTestCase):
+    def runTest(self): pass
+def tries(f):
+    try: f(); return "ok"
+    except AssertionError: return "AssertionError"
+t, r = T(), HttpResponse("<p>Hamlet &amp; Co</p>", status=404)
+print(tries(lambda: t.assertContains(r, "Hamlet")), tries(lambda: t.assertContains(r, "Hamlet", status_code=404)), tries(lambda: t.assertNotContains(r, "Medea", status_code=404)))`, ["ok ok ok","AssertionError ok ok","AssertionError AssertionError ok","ok AssertionError ok"], 1, "`assertContains` expects status 200 unless told otherwise.", {"lib":"Django 6.1"}],
+  ["t", "What is the difference between SimpleTestCase, TestCase and TransactionTestCase?", "SimpleTestCase forbids database queries and suits pure functions, forms and templates. TestCase opens a transaction around the class and one around each test and rolls them back, which is very fast; but nothing is ever really committed, so on_commit functions do not run by themselves and a second connection sees nothing. TransactionTestCase commits for real and empties all tables afterwards. It is much slower, so I take it only for races, locks and isolation levels, or when the commit itself is what I test."],
+  ["t", "How do you test code that runs in transaction.on_commit?", "In a TestCase the surrounding transaction is never committed, so the function would never run. I put captureOnCommitCallbacks(execute=True) around the call: it collects the functions and runs them at the end of the block. Then I check the mail outbox or the enqueued task. Without execute I get only the list and can prove that nothing waits after an error. pytest-django has the fixture django_capture_on_commit_callbacks for it. I never remove on_commit just to make the test green, since it protects against jobs for bookings that were rolled back."],
+  ["t", "How do you prevent an N+1 from coming back?", "I write a test that calls the page or the endpoint and counts the queries. I create several rows with different related objects, because with one row nothing is seen. Either assertNumQueries with a fixed number, whose message shows every statement, or better a comparison: the number with two rows and the number with ten must be equal. This does not break if somebody adds one harmless query. I do this for lists, for serializers with nested objects and for the change list in the admin, as all three load relations unnoticed."],
+  ["t", "What are the advantages of factories, and what do you watch out for?", "A factory fills in sensible values for everything that the test does not mention, so the test shows only what matters, and a new mandatory field is one change instead of eighty. I use functions with keyword arguments or factory_boy with SubFactory, sequences for unique values and traits for states. I watch out that a test sets every value on which its expectation rests, that no random values without a seed appear, and that factories do not create half the database, since each object costs queries. JSON fixtures I avoid, as they age badly."],
+  ["t", "How do you make a slow suite faster?", "First I measure with --durations, then I look at the usual reasons: setUp instead of setUpTestData, real password hashing, TransactionTestCase where TestCase is enough, sleep instead of a replaced clock, calls to real services, factories that create too much. Then --parallel over the cores and --keepdb to save the migrations. The database of the tests can run without fsync and in memory. I do not move to SQLite for speed, since then locks and constraints are no longer the same as in production."],
+  ["t", "A test fails only in the pipeline, now and then. How do you search?", "I take the seed of the shuffled order from the log and repeat exactly this order, for the most frequent reason is state that leaks: cache, files, settings, module variables. Then time: midnight, time zones, the clock change, the end of the month. Then order of results without order_by, random data from factories, parallel processes sharing a file or a Redis. Until I find it, the test is quarantined with an owner and a date, not simply repeated, because otherwise people learn to ignore red."],
+  ["t", "How do you test that two people cannot buy the same seat?", "For the rule itself a normal TestCase suffices: book twice, the second one gets SeatTaken, one ticket exists. For the race I take a TransactionTestCase on PostgreSQL, two threads with connections of their own and a Barrier so that they start together, and count that exactly one succeeds. I close the connections at the end. The real protection is a unique constraint or a lock in the database, and the test shows that the service translates its error into a clear answer and leaves no half-finished booking."],
+  ["t", "What do you replace by doubles, and what not?", "I replace what is slow, costs money or lies outside my control: payment, mail, SMS, the clock, sometimes a queue. I do it at the border, at a small class of my own with create_autospec, so that the double knows the signature. I do not replace the database, the ORM or my own services, since then the test would only prove that the doubles fit together. For the real provider there is a separate test against its test system that runs once a day, because its behaviour can change without my code changing."],
+  ["t", "Django’s own test classes or pytest-django: what speaks for which?", "Django’s classes need no package, are described in the official documentation and everybody knows them. pytest-django runs them unchanged and adds plain assert, parametrize for tables of cases, and fixtures that combine freely; access to the database has to be requested, which shows which tests need none. The price is another layer to learn, and fixtures whose origin is hard to find in big projects. I follow what the project already uses and do not mix both styles in one file. In a new project I would take pytest."],
+  ["t", "Which checks besides normal tests belong in the pipeline of a Django project?", "makemigrations --check --dry-run finds models changed without a migration. check --deploy with the production settings finds missing protection. A test that calls every address without a login finds forgotten permissions. Data migrations get a test with an example from the old state. Migrations are also looked at for long locks, by a tool or by reading sqlmigrate. In addition linting, type checking and a scan for vulnerable dependencies. All of it in less than ten minutes, or people will begin to go round it."],
+  ["c", "Frames for tests", "Write the class `Store` with a dict `rows` and the context manager `atomic()`. Frames can be nested. If a frame ends with an exception, `rows` is as at its beginning, and the exception is passed on. `on_commit(f)` runs `f` at once if no frame is open; otherwise only when the **outermost** frame ends without an exception, in the order of registration. Functions of a frame that failed are dropped, also those from frames within it. In addition `test_frame()`, a context manager for tests: at the end everything is rolled back **without** an exception, and `on_commit` functions never run (frames within it behave as usual, but are not the outermost). `capture(execute=False)` is a context manager that gives a list: at the end of the block it contains the functions registered in the block and still waiting; with `execute=True` they are run once at the end of the block and no longer wait afterwards.", `from contextlib import contextmanager
+
+class Store:
+    def __init__(self): self.rows, self.hooks = {}, []
+    @contextmanager
+    def atomic(self): yield
+    def on_commit(self, f): f()
+    @contextmanager
+    def test_frame(self): yield
+    @contextmanager
+    def capture(self, execute=False): yield []`, `s, log = Store(), []
+def fails(f):
+    try: f()
+    except ValueError: return True
+    return False
+s.on_commit(lambda: log.append("now")); assert log == ["now"]; log.clear()
+with s.atomic():
+    s.rows["a"] = 1; s.on_commit(lambda: log.append("a"))
+    def inner():
+        with s.atomic(): s.rows["b"] = 2; s.on_commit(lambda: log.append("b")); raise ValueError
+    assert fails(inner) and s.rows == {"a": 1}
+    with s.atomic(): s.rows["c"] = 3; s.on_commit(lambda: log.append("c"))
+    assert log == []
+assert log == ["a", "c"] and s.rows == {"a": 1, "c": 3}; log.clear()
+def outer():
+    with s.atomic():
+        with s.atomic(): s.rows["d"] = 4; s.on_commit(lambda: log.append("d"))
+        raise ValueError
+assert fails(outer) and "d" not in s.rows and log == []
+with s.test_frame():
+    with s.atomic(): s.rows["e"] = 5; s.on_commit(lambda: log.append("e"))
+    assert s.rows["e"] == 5 and log == []
+    with s.capture() as only: s.on_commit(lambda: log.append("f"))
+    assert len(only) == 1 and log == []
+    with s.capture(execute=True) as run:
+        with s.atomic(): s.on_commit(lambda: log.append("g"))
+        assert fails(inner) and log == []
+    assert len(run) == 1 and log == ["g"]
+assert s.rows == {"a": 1, "c": 3} and log == ["g"], "everything rolled back, nothing committed"
+s.on_commit(lambda: log.append("h")); assert log == ["g", "h"]`, `from contextlib import contextmanager
+
+class Store:
+    def __init__(self):
+        self.rows, self.hooks, self.depth = {}, [], 0
+
+    @contextmanager
+    def _frame(self):
+        rows, hooks = dict(self.rows), len(self.hooks)
+        def undo():
+            self.rows.clear()
+            self.rows.update(rows)
+            del self.hooks[hooks:]
+        self.depth += 1
+        try:
+            yield undo
+        except BaseException:
+            undo()
+            raise
+        finally:
+            self.depth -= 1
+
+    @contextmanager
+    def atomic(self):
+        with self._frame():
+            yield self
+        if self.depth == 0:
+            waiting, self.hooks = self.hooks, []
+            for f in waiting:
+                f()
+
+    def on_commit(self, f):
+        if self.depth:
+            self.hooks.append(f)
+        else:
+            f()
+
+    @contextmanager
+    def test_frame(self):
+        with self._frame() as undo:
+            yield self
+            undo()
+
+    @contextmanager
+    def capture(self, execute=False):
+        found, start = [], len(self.hooks)
+        yield found
+        found += self.hooks[start:]
+        if execute:
+            del self.hooks[start:]
+            for f in found:
+                f()`],
+  ["c", "A small factory", "Write the class `Factory(make, **defaults)`. Calling it, `factory(**more)`, returns `make(**values)`. A default may be: a plain value; a `Seq(f)`, then `f(n)` with a number that starts at 1 in each factory and rises with **each** object; another `Factory`, then it is called; or a `Lazy(f)`, then `f(values)` with a dict of all finished non-lazy values and the lazy ones already computed before it (in the order of the defaults). What the caller passes wins, and then the default is **not** evaluated. With two underscores values go to a related factory: `play__title=\"Medea\"` calls the factory of `play` with `title=\"Medea\"`, over several levels too; if the default is not a factory or `play` itself is passed as well, that is a `TypeError`. `factory.batch(n, **more)` returns a list. `factory.extend(**changes)` returns a new factory with changed defaults, with its own counting.", `class Seq:
+    def __init__(self, f): self.f = f
+class Lazy:
+    def __init__(self, f): self.f = f
+
+class Factory:
+    def __init__(self, make, **defaults): self.make, self.defaults = make, defaults
+    def __call__(self, **more): return self.make(**{**self.defaults, **more})
+    def batch(self, n, **more): return [self(**more)] * n
+    def extend(self, **changes): return Factory(self.make, **changes)`, `made = []
+def make(kind):
+    def f(**kw): made.append(kind); return {"kind": kind, **kw}
+    return f
+city = Factory(make("city"), name="Leeds")
+hall = Factory(make("hall"), name=Seq(lambda n: f"Hall {n}"), city=city)
+show = Factory(make("show"), hall=hall, price=18, label=Lazy(lambda v: f"{v['hall']['name']}: {v['price']}"), loud=Lazy(lambda v: v["label"].upper()))
+a = show(); assert a == {"kind": "show", "price": 18, "hall": {"kind": "hall", "name": "Hall 1", "city": {"kind": "city", "name": "Leeds"}}, "label": "Hall 1: 18", "loud": "HALL 1: 18"}
+assert show(price=5)["label"] == "Hall 2: 5" and show(label="x")["loud"] == "X"
+made.clear(); own = {"name": "own"}; b = show(hall=own); assert b["hall"] is own and made == ["show"], "no unnecessary objects"
+c = show(hall__name="Big", hall__city__name="York", free=3); assert c["hall"]["name"] == "Big" and c["hall"]["city"]["name"] == "York" and c["free"] == 3
+assert show()["hall"]["name"] == "Hall 5", "the number rises with each object, also if it was not needed"
+for bad in ({"price__x": 1}, {"nix__x": 1}, {"hall": own, "hall__name": "x"}):
+    try: show(**bad)
+    except TypeError: pass
+    else: raise AssertionError(bad)
+xs = hall.batch(3); assert len({x["name"] for x in xs}) == 3 and hall.batch(0) == []
+cheap = show.extend(price=1, hall=own); assert cheap()["price"] == 1 and cheap()["hall"] is own and show()["price"] == 18
+h2 = hall.extend(city=None); assert h2()["name"] == "Hall 1" and h2()["city"] is None`, `class Seq:
+    def __init__(self, f): self.f = f
+class Lazy:
+    def __init__(self, f): self.f = f
+
+class Factory:
+    def __init__(self, make, **defaults):
+        self.make, self.defaults, self.n = make, defaults, 0
+
+    def __call__(self, **more):
+        values, nested = {}, {}
+        for key, value in more.items():
+            name, deep, rest = key.partition("__")
+            if deep:
+                nested.setdefault(name, {})[rest] = value
+            else:
+                values[key] = value
+        for name in nested:
+            if name in values or not isinstance(self.defaults.get(name), Factory):
+                raise TypeError(f"{name}__… needs a factory")
+        self.n += 1
+        lazy = []
+        for name, default in self.defaults.items():
+            if name in values:
+                continue
+            if isinstance(default, Lazy):
+                lazy.append(name)
+            elif isinstance(default, Seq):
+                values[name] = default.f(self.n)
+            elif isinstance(default, Factory):
+                values[name] = default(**nested.get(name, {}))
+            else:
+                values[name] = default
+        for name in lazy:
+            values[name] = self.defaults[name].f(values)
+        return self.make(**values)
+
+    def batch(self, n, **more):
+        return [self(**more) for _ in range(n)]
+
+    def extend(self, **changes):
+        return Factory(self.make, **{**self.defaults, **changes})`],
+  ["c", "Queries that grow", "Write `check(page, make, few=2, many=10)`. `page(run)` builds a page and calls `run(sql)` for each query; `make(n)` creates `n` further rows. The function creates `few` rows, counts the queries, creates more until there are `many`, and counts again. Return a dict: `few` and `many` with the numbers, `grows` (`True` if the second is greater), `per_row` (additional queries per additional row, as a float) and `suspects`: the **shapes** of the statements whose number has grown, most additional ones first, with equal numbers alphabetically, as a list of `(shape, additional)`. The shape of a statement is the text in which each number and each text in single quotes has become `?` (`''` within a text belongs to it), lists of several `?` in `IN (?, ?, ?)` have become `IN (?)`, and several blanks have become one. Digits that belong to a name, such as `t1`, stay.", `def check(page, make, few=2, many=10):
+    make(few)
+    seen = []
+    page(seen.append)
+    first = len(seen)
+    page(seen.append)
+    return {"few": first, "many": len(seen), "grows": False, "per_row": 0.0, "suspects": []}`, `rows = []
+def make(n): rows.extend(range(len(rows) + 1, len(rows) + n + 1))
+def slow(run):
+    run("SELECT * FROM show")
+    for r in rows:
+        run(f"SELECT  * FROM play t1 WHERE t1.id = {r}")
+        run(f"SELECT * FROM hall WHERE name = 'Hall {r}''s'")
+        if r % 2: run(f"SELECT * FROM price WHERE eur > {r}.50")
+r = check(slow, make)
+assert len(rows) == 10 and r["few"] == 6 and r["many"] == 26 and r["grows"] is True and r["per_row"] == 2.5
+assert r["suspects"] == [("SELECT * FROM hall WHERE name = ?", 8), ("SELECT * FROM play t1 WHERE t1.id = ?", 8), ("SELECT * FROM price WHERE eur > ?", 4)], r["suspects"]
+rows.clear()
+def fast(run):
+    run("SELECT * FROM show"); run(f"SELECT * FROM play WHERE id IN ({', '.join(map(str, rows))})")
+assert check(fast, make) == {"few": 2, "many": 2, "grows": False, "per_row": 0.0, "suspects": []}
+rows.clear()
+def pages(run):
+    for i in range(0, len(rows), 5): run(f"SELECT * FROM t WHERE id IN ({','.join(str(x) for x in rows[i:i+5])}) AND a = 'x, 1'")
+r = check(pages, make, 5, 15); assert r["few"] == 1 and r["many"] == 3 and r["per_row"] == 0.2 and r["suspects"] == [("SELECT * FROM t WHERE id IN (?) AND a = ?", 2)], r
+rows.clear()
+def odd(run): run("A") if len(rows) < 5 else run("B 1")
+r = check(odd, make); assert r["grows"] is False and r["suspects"] == [("B ?", 1)] and r["per_row"] == 0.0`, `import re
+from collections import Counter
+
+def shape(sql):
+    sql = re.sub(r"'(?:[^']|'')*'", "?", sql)
+    sql = re.sub(r"\\b\\d+(?:\\.\\d+)?\\b", "?", sql)
+    sql = re.sub(r"\\s+", " ", sql).strip()
+    return re.sub(r"IN \\(\\?(?:\\s*,\\s*\\?)*\\)", "IN (?)", sql)
+
+def check(page, make, few=2, many=10):
+    def count():
+        seen = []
+        page(seen.append)
+        return Counter(map(shape, seen))
+    make(few)
+    first = count()
+    make(many - few)
+    second = count()
+    a, b = first.total(), second.total()
+    suspects = sorted((second - first).items(), key=lambda item: (-item[1], item[0]))
+    return {"few": a, "many": b, "grows": b > a, "per_row": (b - a) / (many - few), "suspects": suspects}`],
+],
+/* == end django-testing == */
 };
