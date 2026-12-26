@@ -351,4 +351,227 @@ and renewed early    first rush:   1 calculations, second:   1, waited: False
   cheat: ["First ask: what is full? Then relieve this and ask again.","From the second process on: no state in global variables.","Workers by the CPU limit of the pod, not by `cpu_count()`.","Pods × pool size ≤ connections of the database. PgBouncer.","Autoscaler for slow rises, the clock for known peaks.","Cache as far out as possible; single flight against the stampede.","Hot path: profile → algorithm → C library → extension → service.","Overload: refuse early, timeouts, pauses with random parts."],
 }),
 /* == end scaling-python-services == */
+/* == hld-async-pipelines == */
+'hld-async-pipelines': lesson({
+  min: 33,
+  learn: ["Accept large uploads without blocking the web tier","Model a job as a state machine","Make every step repeatable","Choose retries, timeouts and a dead letter queue","Show users an honest status","Size the workers for a deadline"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["api","API","route","accepts, answers"],["store","Storage","file","files, results"],["queue","Queue","layers","jobs, retries"],["work","Workers","chart","step by step"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Subtitles for lectures", h: "“Design a service that turns videos into subtitles.”", 
+      p: ["A university wants subtitles for its lectures. Somebody uploads a video, 90 minutes, 2 GB. The service extracts the sound, recognises the speech, translates it into three languages and gives back files. The first version does all this within the request: upload, calculate, answer. After 60 seconds the load balancer cuts the connection. The user presses the button again. Now two workers are calculating the same thing, and nobody will ever see either result.",
+          "This is the most frequent form of design question for Python people, only the subject changes: pictures, invoices, reports, imports. The pattern is always the same: **accept, put aside, work, report**. The difficulty does not lie in the good case, which fits on half a page. It lies in the question of what happens if a worker is switched off in minute 50, if the same message arrives twice, or if a video is broken and no attempt will ever succeed. That is what this lesson is about."],
+      c: ["key","Accept, put aside, work, report. The design is decided by the cases in which something breaks."], on: ["api"], o: {"mem":{"l":"Subtitles for lectures","c":["2 GB video in one request","60 s limit, second click","two calculations, no result"],"hl":[2]}},
+      f: [["api","mem","good","60 s limit, second click"]], note: "POST /videos → 202 Accepted, {\"id\": \"…\", \"status\": \"queued\"}", m: ["2 GB video in one request","60 s limit, second click","two calculations, no result"] },
+    { tag: "CONCEPT", n: "Numbers", h: "How much work is it?", 
+      p: ["2,000 videos a day, 90 minutes each, 2 GB. Speech recognition runs on a graphics card at 30 times real time: 3 minutes per video. The sound takes 1 minute of CPU, the translation 2 minutes, mainly waiting for a foreign service. In total that is 6,000 minutes of graphics card per day, 100 hours, so a little more than four cards, if the work were spread evenly. But 70 % arrives between 16 and 20 o'clock, after the lectures.",
+          "The question for the client is: **when must it be ready?** “Within an hour” means: 1,400 videos in four hours, 350 per hour, 17.5 card hours per hour, so 18 cards at the peak, or 15, if you use the hour as a buffer. “By the next morning” means: five cards that work through the night. The difference is about 11,000 dollars a month, and only a question brings it to light. The storage: 4 TB a day. Keep the originals for 30 days, that is 120 TB, so about 2,800 dollars. Then delete."],
+      c: ["key","The deadline decides the number of workers. Ask for it before you calculate."], on: ["work"], o: {"mem":{"l":"Numbers","c":["1,400 videos in 4 h","ready in 1 h: 15 cards","ready by morning: 5 cards"],"hl":[2]}},
+      f: [["work","mem","good","ready in 1 h: 15 cards"]], note: "workers = arrivals_per_hour * hours_per_job / 0.9", m: ["1,400 videos in 4 h","ready in 1 h: 15 cards","ready by morning: 5 cards"] },
+    { tag: "CONCEPT", n: "Upload", h: "How do 2 GB get into the system?", 
+      p: ["Not through Python. A web worker that passes on 2 GB is occupied for ten minutes and does nothing but copy bytes. Instead the API gives out a **signed address** of the object storage: “You may put exactly this file here for the next 15 minutes.” The browser uploads directly, in parts of 10 MB. If the connection breaks off, only the last part is sent again. Python sees only two small requests: “I would like to upload” and “I have finished”.",
+          "Then check before anything expensive starts. Does the file exist, is the size right, is it really a video? `ffprobe` tells it in a second. Do not trust the ending of the name or the `Content-Type`, since both come from the client. And the message “finished” can be missing, if somebody closes the browser. So the storage reports the arrival as an event too, or a cleaner looks for uploads older than an hour. Whoever only relies on the browser will have files that nobody knows about."],
+      c: ["warn","Do not pipe large files through a web worker. Signed address, upload directly to the storage."], on: ["store"], o: {"mem":{"l":"Upload","c":["browser","1. ask for an address, 2. upload in parts, 3. report","Python sees two small requests"],"hl":[2]}},
+      f: [["store","mem","good","1. ask for an address, 2. upload in parts, 3. report"]], note: "s3.generate_presigned_url(\"put_object\", Params={…}, ExpiresIn=900)", m: ["browser","1. ask for an address, 2. upload in parts, 3. report","Python sees two small requests"] },
+    { tag: "CONCEPT", n: "The job", h: "Where does the truth stand?", 
+      p: ["In a table, not in the queue. `job(id, owner, key, status, step, attempts, error, created, updated)`. The queue carries only the number: “look after job 17”. If the queue is lost, the unfinished jobs can be put in again from the table. If the truth were in the message, it would be gone. And the user asks for the status in the table, since a queue cannot be searched.",
+          "The status is a **state machine**: `uploaded → audio → speech → translate → done`, and from everywhere `failed` or `cancelled`. Write down which transitions are allowed, and check them in the `UPDATE` itself: `UPDATE job SET status = 'speech' WHERE id = 17 AND status = 'audio'`. If the number of changed rows is 0, somebody else was quicker, and this worker stops. This small `WHERE` replaces a lock and prevents a late worker from setting a finished job back to “in progress”."],
+      c: ["key","The table holds the truth, the queue only the number. Transitions are checked in the `UPDATE`."], on: ["api"], o: {"mem":{"l":"The job","c":["job 17: audio","UPDATE … WHERE status = 'audio'","1 row: go on, 0 rows: stop"],"hl":[2]}},
+      f: [["api","mem","good","UPDATE … WHERE status = 'audio'"]], note: "UPDATE job SET status = 'speech' WHERE id = :id AND status = 'audio'", m: ["job 17: audio","UPDATE … WHERE status = 'audio'","1 row: go on, 0 rows: stop"] },
+    { tag: "CONCEPT", n: "Steps", h: "One large task or many small ones?", 
+      p: ["Three reasons speak for steps. **Repetition**: if the translation fails, you do not want to calculate the speech again. So each step puts its result into the storage, and the next one reads it from there. **Hardware**: the sound needs a CPU, speech a graphics card, translation only patience. In one task the expensive card would wait for the translation service. With a queue for each kind, each kind of worker is fully used. **Overview**: one sees where it gets stuck.",
+          "Too fine is bad as well. Each step costs a message, a start and the transfer of data. A step should take between ten seconds and ten minutes. Speech for 90 minutes of video can be **divided**: cut the sound at pauses into pieces of ten minutes, nine tasks at the same time, then join them. This makes a single video quicker, not the whole throughput. And the joining needs care: the last one who finishes has to start it, exactly once. That is a counter in the database, not a feeling."],
+      c: ["key","One step per kind of hardware, 10 seconds to 10 minutes long, with the result in the storage."], on: ["work"], o: {"mem":{"l":"Steps","c":["audio (CPU) → speech (GPU) → translate (waiting)","a queue each","the card never waits"],"hl":[2]}},
+      f: [["work","mem","good","a queue each"]], note: "key = f\"{job_id}/audio.flac\"   # result of a step = input of the next", m: ["audio (CPU) → speech (GPU) → translate (waiting)","a queue each","the card never waits"] },
+    { tag: "PROBLEM", n: "Twice", h: "Why does every message arrive twice at some point?", 
+      p: ["A worker takes a message, works, and confirms. If it dies before confirming, the queue gives the message to another one, and that is right. But it may have finished the work and died **just** before the confirmation. Or it only takes longer than the queue is patient: with SQS after 30 seconds, unless you say otherwise, the message becomes visible again, and two are working. “Exactly once” does not exist here, only “at least once” or “at most once”. So choose the first, and make the work **idempotent**.",
+          "Idempotent means: twice has the same effect as once. The result gets a fixed name, `17/speech.json`. The second one overwrites it with the same content. The status changes only with the `WHERE` of just now. Before beginning, the worker looks whether the result is already there. What cannot be repeated, such as an e-mail or an invoice, gets an id that the recipient recognises. The first program shows it with job D: the result is there, so the second worker skips the step."],
+      c: ["warn","Queues deliver at least once. Every step has to bear being run twice."], bad: ["queue"], o: {"mem":{"l":"Twice","c":["finished, but died before the confirmation","the message comes again","same name, same result"],"hl":[2]}},
+      f: [["queue","mem","bad","the message comes again"]], note: "if storage.exists(f\"{job}/speech.json\"): return   # already done", m: ["finished, but died before the confirmation","the message comes again","same name, same result"] },
+    { tag: "CONCEPT", n: "Errors", h: "When do you try again, and when not?", 
+      p: ["There are two kinds. **Temporary**: the network, a 503, a full card. Trying again helps, with growing pauses and a random part: 10 seconds, 1 minute, 5 minutes. **Permanent**: a broken file, an unknown language, a missing right. Here ten attempts are ten times the same. So distinguish by exception: `Retry` or `Reject`. If you do not know, try three times, then give up. The user then gets a sentence they can use: “The file contains no sound.”",
+          "What fails for good goes into a **dead letter queue**, with the error, and somebody gets a message if it is not empty. Without it one **poisoned** message goes round for ever: a video that makes the worker crash is given out again and again, and it takes one worker after the other with it. So the attempts must be counted **before** the work, not after. For after a crash nobody counts any more. When the bug has been repaired, everything from the dead letter queue is put in again with one command."],
+      c: ["warn","Count attempts before the work. A video that crashes the worker never gets to “after”."], on: ["queue"], o: {"mem":{"l":"Errors","c":["503: again in 10 s, 1 min, 5 min","broken file: at once","dead letter queue + alarm"],"hl":[2]}},
+      f: [["queue","mem","good","broken file: at once"]], note: "attempts += 1; commit; then work   # not the other way round", m: ["503: again in 10 s, 1 min, 5 min","broken file: at once","dead letter queue + alarm"] },
+    { tag: "PROBLEM", n: "The worker dies", h: "What happens in minute 50?", 
+      p: ["Every worker dies some time: a new version, a machine that is taken away, no memory. A cheap cloud machine gives two minutes of warning. So first **end politely**: on `SIGTERM` the worker takes nothing new, finishes, or gives the job back. Then **heartbeats**: with a long task the worker says every 30 seconds “I am still alive” and extends its claim on the message. If it falls silent, the task goes to another one after 90 seconds, not after an hour.",
+          "With a limit that is as long as the longest job you would notice a dead worker only after that time. With heartbeats it is short, whatever the length of the job. In addition a **sweeper**, a small job every minute: “Which jobs have been in progress, but without a heartbeat, for five minutes?” It puts them back. It also finds those whose message has got lost. This inconspicuous job is what makes the difference in practice between “usually runs” and “nothing gets stuck”."],
+      c: ["key","End on `SIGTERM`, heartbeat during the work, and a sweeper for everything that got stuck."], bad: ["work"], o: {"mem":{"l":"The worker dies","c":["no heartbeat for 90 s","the job goes to another worker","1 step is repeated, not all"],"hl":[2]}},
+      f: [["work","mem","bad","the job goes to another worker"]], note: "SELECT id FROM job WHERE status IN (…) AND heartbeat < now() - interval '5 minutes'", m: ["no heartbeat for 90 s","the job goes to another worker","1 step is repeated, not all"] },
+    { tag: "CONCEPT", n: "The status", h: "What does the user see in the meantime?", 
+      p: ["The API answered at once with `202 Accepted` and a number. After that there are three ways. **Asking**: `GET /jobs/17` every few seconds, with growing distance. Simple, robust, and with an index on the key cheap: 2,000 jobs at 5 seconds are 400 requests per second at most. **Reporting to the browser**: server-sent events, for a progress bar without delay. **Reporting to other systems**: a webhook, a `POST` to an address of the customer, signed and repeated until a 200 comes back.",
+          "Show honest progress. “Step 2 of 4, speech recognition, minute 34 of 90” is better than a bar that stops at 99 %. If there is a queue, say so: “about 20 minutes, 12 videos before yours”. That can be calculated: videos before it times duration, divided by the number of workers. And an e-mail at the end, because nobody waits for an hour in front of a page. Most calls to support do not come from errors, but from silence."],
+      c: ["key","202 and a number at once. Then asking, events or a webhook. And always say how long it takes."], on: ["api"], o: {"mem":{"l":"The status","c":["12 before you × 3 min ÷ 2 cards","expected wait","18 minutes"],"hl":[2]}},
+      f: [["api","mem","good","expected wait"]], note: "GET /jobs/17 → {\"status\": \"speech\", \"progress\": 0.38, \"eta_minutes\": 11}", m: ["12 before you × 3 min ÷ 2 cards","expected wait","18 minutes"] },
+    { tag: "CONCEPT", n: "Fairness", h: "What if one uploads 5,000 videos?", 
+      p: ["A professor uploads the archive of ten years. 5,000 videos stand in the queue, and a student with one waits for five days. A single queue is fair to messages, not to people. Three ways out. **Two queues**: normal and mass, with the workers looking at the normal one first. **A limit per user**: at most five of one's own at the same time, the rest waits in the table. **Taking turns**: choose the next job from the user who has the fewest running.",
+          "For this the table helps again. If a small distributor takes the jobs from the table and only ever puts a few minutes' supply into the queue, it can sort at any time by fairness and urgency. What is already in the queue cannot be rearranged. But a rule of priority needs protection against **starving**: if there is always something urgent, the rest is never done. So the waiting time counts too, or one worker always takes the oldest."],
+      c: ["warn","One long queue is fair to messages, not to people. Limit per user, or take turns."], on: ["queue"], o: {"mem":{"l":"Fairness","c":["5,000 videos of one user","at most 5 at the same time","the student waits 10 minutes"],"hl":[2]}},
+      f: [["queue","mem","good","at most 5 at the same time"]], note: "ORDER BY running_of_owner, created   # who has the fewest running is next", m: ["5,000 videos of one user","at most 5 at the same time","the student waits 10 minutes"] },
+    { tag: "CONCEPT", n: "Which tool?", h: "Celery, a workflow engine or your own?", 
+      p: ["**Celery** (or Dramatiq, RQ, ARQ): tasks, repetitions, chains; well known, enough for this design. The status table you write yourself. **A workflow engine** such as Temporal or Airflow: it remembers each step, repeats, waits for days, and shows everything in an interface. Temporal suits processes per customer with many steps and waiting for people, Airflow and Dagster nightly data jobs. The price is another system that must be operated and learned. **A table with `SKIP LOCKED`**: up to some hundred jobs per second, no further system.",
+          "For 2,000 videos a day: a table as the truth, Celery with three queues, `task_acks_late=True`, so that confirmation comes only after the work, and `worker_prefetch_multiplier=1`, so that a worker does not hoard long tasks. Both are not the default, and both are typical mistakes with long tasks. Graphics card workers scale with the length of their queue. And at night, when nothing comes, down to zero. That saves more than any optimisation in the code."],
+      c: ["key","Table + Celery is enough. A workflow engine pays off with many steps, waiting for days, or people in between."], on: ["queue"], o: {"mem":{"l":"Which tool?","c":["long tasks in Celery","acks_late=True, prefetch_multiplier=1","nothing lost, nothing hoarded"],"hl":[2]}},
+      f: [["queue","mem","good","acks_late=True, prefetch_multiplier=1"]], note: "task_acks_late = True; worker_prefetch_multiplier = 1; task_reject_on_worker_lost = True", m: ["long tasks in Celery","acks_late=True, prefetch_multiplier=1","nothing lost, nothing hoarded"] },
+    { tag: "PROBLEM", n: "Two places at once", h: "Why is a job sometimes not started?", 
+      p: ["The API writes the job into the table and then puts the number into the queue. If the program dies between the two, there is a job for which nobody is responsible. The other way round, first the queue, then the commit: a quick worker reads the number before the job is visible, finds nothing, and gives up. Two systems cannot be changed in one transaction. This is the **dual write** problem, and it occurs wherever a database and a queue meet.",
+          "Solution one: the **outbox** from the lesson on repositories, message and job in one transaction, and somebody carries it over. Solution two: the sweeper that puts forgotten jobs back in. For this service the second is enough, since it exists anyway: a job without a message starts at most one minute later. Say it in the interview precisely like this, for it shows that you recognise the problem **and** that you do not build more against it than necessary."],
+      c: ["warn","Table and queue cannot be changed in one transaction. Plan for the gap: outbox or sweeper."], bad: ["api"], o: {"mem":{"l":"Two places at once","c":["commit ok, crash, no message","sweeper after 1 minute","the job starts after all"],"hl":[2]}},
+      f: [["api","mem","bad","sweeper after 1 minute"]], note: "first commit, then send; the sweeper finds what got lost", m: ["commit ok, crash, no message","sweeper after 1 minute","the job starts after all"] },
+    { tag: "RECAP", n: "The whole picture", h: "What do we keep?", 
+      p: ["The browser gets a signed address and uploads directly. The API writes a job and sends its number. Three kinds of workers do three steps, each puts its result under a fixed name, each transition is checked in the `UPDATE`. Temporary errors are repeated with pauses, permanent ones at once reported, poisoned ones land in the dead letter queue. Heartbeats and a sweeper find what got stuck. The user sees the step and the expected time, and gets an e-mail.",
+          "In an interview, draw the good case in two minutes. Then ask yourself: “What if a worker dies here?”, at three places, and answer with idempotence, heartbeat and sweeper. Mention the deadline with its effect on costs, and fairness. This pattern fits invoices, reports, imports, image processing and training runs. If you have really understood it once, you have the answer to about a third of all design questions for Python positions."],
+      c: ["key","Signed upload, a table with states, repeatable steps, a sweeper. The rest is detail."], on: ["work"], o: {"mem":{"l":"The whole picture","c":["upload → job → audio → speech → translate → done","each step repeatable","nothing gets stuck"],"hl":[2]}},
+      f: [["work","mem","good","each step repeatable"]], note: "accept, put aside, work, report", m: ["upload → job → audio → speech → translate → done","each step repeatable","nothing gets stuck"],
+      table: [["What breaks","What helps"],["message comes twice","fixed names, `WHERE status = …`"],["worker dies","heartbeat, sweeper"],["partner answers 503","pauses, at most three attempts"],["broken file","reject at once, clear sentence"],["worker crashes each time","count before, dead letter queue"],["one user floods everything","limit per user"]] },
+  ],
+  code: { title: 'PYTHON', name: "pipeline.py", src: `import heapq
+
+STEPS = ["audio", "speech", "translate"]
+class Retry(Exception): pass
+class Reject(Exception): pass
+class Crash(BaseException): pass                         # the worker is gone, nobody tidies up
+
+class Platform:
+    def __init__(self, trouble):
+        self.now, self.queue, self.trouble = 0, [], trouble
+        self.jobs, self.files, self.dead, self.log, self.ran = {}, {}, [], [], 0
+
+    def send(self, job, delay=0):
+        heapq.heappush(self.queue, (self.now + delay, job))
+
+    def submit(self, job, video):
+        self.jobs[job] = {"status": "uploaded", "step": 0, "attempts": 0, "beat": None, "error": None}
+        self.files[f"{job}/video"] = video
+        self.send(job)
+
+    def work(self, job, step):                           # one step; result under a fixed name
+        self.ran += 1
+        problem = self.trouble.get((job, step), [])
+        kind = problem.pop(0) if problem else "ok"
+        if kind == "busy":
+            raise Retry("503 from the service")
+        if kind == "broken":
+            raise Reject("the file contains no sound")
+        if kind == "crash":
+            raise Crash
+        self.files[f"{job}/{step}"] = f"{step} of {self.files[f'{job}/video']}"
+        if kind == "crash after":                        # finished, but died before the confirmation
+            raise Crash
+
+    def worker(self, job):
+        j = self.jobs[job]
+        if j["status"] in ("done", "failed"):
+            return self.note(job, "message came again, nothing to do")
+        step = STEPS[j["step"]]
+        j["attempts"] += 1                               # count BEFORE the work
+        if j["attempts"] > 3:
+            j.update(status="failed", error="given up after 3 attempts", beat=None)
+            self.dead.append(job)
+            return self.note(job, f"{step}: to the dead letter queue")
+        j.update(status=step, beat=self.now)
+        try:
+            if f"{job}/{step}" in self.files:
+                self.note(job, f"{step}: result is already there")
+            else:
+                self.work(job, step)
+        except Retry as e:
+            pause = 10 * 6 ** (j["attempts"] - 1)
+            j["beat"] = None
+            self.send(job, pause)
+            return self.note(job, f"{step}: {e}, again in {pause} s")
+        except Reject as e:
+            j.update(status="failed", error=str(e), beat=None)
+            return self.note(job, f"{step}: {e}")
+        j.update(step=j["step"] + 1, attempts=0, beat=None)
+        if j["step"] == len(STEPS):
+            j["status"] = "done"
+            return self.note(job, "done")
+        self.send(job)
+
+    def sweeper(self):                                   # who has been silent for more than 90 seconds?
+        for job, j in self.jobs.items():
+            if j["beat"] is not None and self.now - j["beat"] > 90:
+                j["beat"] = None
+                self.note(job, "no heartbeat: put back")
+                self.send(job)
+
+    def note(self, job, text):
+        self.log.append(f"{self.now:>4} s  {job}: {text}")
+
+    def run(self, seconds=1200):
+        while self.now < seconds:
+            while self.queue and self.queue[0][0] <= self.now:
+                _, job = heapq.heappop(self.queue)
+                try:
+                    self.worker(job)
+                except Crash:
+                    self.note(job, "worker died")
+            if self.now % 60 == 0:
+                self.sweeper()
+            self.now += 10
+
+p = Platform({("B", "translate"): ["busy", "busy"], ("C", "audio"): ["broken"], ("D", "speech"): ["crash after"], ("E", "speech"): ["crash"] * 9})
+for job in "ABCDE":
+    p.submit(job, f"video {job}")
+p.send("A")                                              # the queue delivers one message twice
+p.run()
+print(*p.log, sep="\\n")
+print({job: j["status"] for job, j in p.jobs.items()}, "| dead letters:", p.dead)
+print("steps run:", p.ran, "| results of D:", sorted(f for f in p.files if f.startswith("D/")))`, out: `   0 s  A: done
+   0 s  A: message came again, nothing to do
+   0 s  B: translate: 503 from the service, again in 10 s
+   0 s  C: audio: the file contains no sound
+   0 s  D: worker died
+   0 s  E: worker died
+  10 s  B: translate: 503 from the service, again in 60 s
+  70 s  B: done
+ 120 s  D: no heartbeat: put back
+ 120 s  E: no heartbeat: put back
+ 130 s  D: speech: result is already there
+ 130 s  E: worker died
+ 130 s  D: done
+ 240 s  E: no heartbeat: put back
+ 250 s  E: worker died
+ 360 s  E: no heartbeat: put back
+ 370 s  E: speech: to the dead letter queue
+{'A': 'done', 'B': 'done', 'C': 'failed', 'D': 'done', 'E': 'failed'} | dead letters: ['E']
+steps run: 16 | results of D: ['D/audio', 'D/speech', 'D/translate', 'D/video']
+` },
+  codes: [{ title: 'PYTHON', name: "deadline.py", src: `from math import ceil
+
+def finish_times(arrivals, minutes, workers):            # arrivals: videos per hour of the day
+    free = [0.0] * workers
+    waits = []
+    for hour, n in enumerate(arrivals):
+        for i in range(n):
+            came = hour * 60 + i * 60 / n
+            k = min(range(workers), key=free.__getitem__)
+            free[k] = max(free[k], came) + minutes
+            waits.append(free[k] - came)
+    return sorted(waits)
+
+day = [30] * 16 + [350] * 4 + [30] * 4 + [0] * 24        # the rush from 16 to 20 o'clock
+print("videos:", sum(day), "| card hours:", sum(day) * 3 / 60)
+print(f"{'cards':>6}{'median':>10}{'95 %':>10}{'slowest':>10}   $ per month")
+for cards in (5, 8, 12, 18, 20):
+    w = finish_times(day, 3, cards)
+    print(f"{cards:>6}{w[len(w) // 2]:>7.0f} min{w[int(len(w) * .95)]:>6.0f} min{w[-1]:>6.0f} min{cards * 24 * 30 * 1.6:>12,.0f}")
+
+def cards_for(deadline):
+    return next(c for c in range(1, 100) if finish_times(day, 3, c)[-1] <= deadline)
+print("ready within:", {f"{m} min": cards_for(m) for m in (15, 60, 240, 720)}, "cards")`, out: `videos: 2000 | card hours: 100.0
+ cards    median      95 %   slowest   $ per month
+     5    226 min   569 min   603 min       5,760
+     8    106 min   270 min   288 min       9,216
+    12     38 min   105 min   112 min      13,824
+    18      3 min     3 min     3 min      20,736
+    20      3 min     3 min     3 min      23,040
+ready within: {'15 min': 17, '60 min': 15, '240 min': 9, '720 min': 5} cards
+` }],
+  quiz: [["A worker has finished its work and dies just before confirming. What happens?",["The result is lost","The message is delivered again, so the step must be idempotent","The queue notices that everything is done"],1,"Queues deliver at least once. A fixed result name makes the repetition harmless."],["Where does the truth about a job stand?",["In the message in the queue","In a table; the queue only carries the number","In the memory of the worker"],1,"A table can be searched, and lost messages can be sent again from it."],["Why are attempts counted before the work?",["It is quicker","A job that crashes the worker would otherwise never be counted","The queue demands it"],1,"Otherwise the poisoned message goes round for ever."]],
+  cheat: ["`POST` → 202 with a number. Then status, events, webhook.","Large files: signed address, directly into the storage.","Table = truth, queue = only the number.","`UPDATE … WHERE status = 'before'`: 0 rows means stop.","At least once + idempotent steps with fixed result names.","Temporary: pauses and three attempts. Permanent: reject at once.","Heartbeat, sweeper, dead letter queue with an alarm.","Celery with long tasks: `acks_late`, `prefetch_multiplier = 1`."],
+}),
+/* == end hld-async-pipelines == */
 };

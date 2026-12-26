@@ -452,4 +452,276 @@ class Breaker:
             self.trying = False`],
 ],
 /* == end scaling-python-services == */
+/* == hld-async-pipelines == */
+'hld-async-pipelines': [
+  ["m", "What should the API answer when somebody starts a job of ten minutes?", ["200 after ten minutes","202 at once, with a number for the status","504, so that the user tries again","204 without anything"], 1, "Load balancers cut long requests, and users press the button again."],
+  ["m", "How does a 2 GB file get into the system without occupying a web worker?", ["With a signed address the browser uploads directly into the object storage","As JSON in the body","Through a larger timeout","By e-mail"], 0, "Python only sees two small requests."],
+  ["m", "What must you not trust when checking an uploaded file?", ["The result of `ffprobe`","The size reported by the storage","The file name and the `Content-Type`","The checksum calculated by the storage"], 2, "Both come from the client."],
+  ["m", "Where does the truth about a job stand?", ["In the queue","In a table","In the browser","In the log"], 1, "The queue only carries the number and can be filled again from the table."],
+  ["m", "`UPDATE job SET status='speech' WHERE id=17 AND status='audio'` changes 0 rows. What does this mean?", ["The table is locked","The job is finished without an error","The statement is wrong","Somebody else was quicker, so this worker stops"], 3, "The condition replaces a lock."],
+  ["m", "Why are the steps audio, speech and translation separated?", ["They need different hardware, and a failure repeats only one step","Queues allow only short names","So that the user pays three times","Python can only do one thing per file"], 0, "In a single task the expensive graphics card would wait for the translation service."],
+  ["m", "What does “at least once” mean for a worker?", ["Each message arrives exactly once","Messages may get lost","A message may arrive several times, so the work must be idempotent","The worker must be started at least once"], 2, "“Exactly once” does not exist between queue and worker."],
+  ["m", "What makes a step idempotent?", ["A shorter timeout","A result under a fixed name and a check whether it already exists","A random file name","More memory"], 1, "The second run then overwrites the same or stops at once."],
+  ["m", "Which error is worth trying again?", ["An unknown language code","A video without sound","A missing right","A 503 from the translation service"], 3, "It is temporary. The others would fail in the same way ten times."],
+  ["m", "When is the number of attempts increased?", ["Before the work, and saved at once","After the work","Only in case of success","Once a day"], 0, "After a crash nobody counts any more."],
+  ["m", "What is a dead letter queue for?", ["For deleted users","For messages with low priority","For messages that have failed for good, so that somebody looks at them","For e-mails that were not delivered"], 2, "With an alarm if it is not empty."],
+  ["m", "What does a heartbeat achieve in long jobs?", ["The job runs faster","A dead worker is noticed after seconds, although jobs may take an hour","The queue becomes shorter","The user sees the sound"], 1, "The claim is extended as long as the worker is alive."],
+  ["m", "What does the sweeper do?", ["It deletes old videos","It starts new workers","It checks the spelling","It looks for jobs that have been silent for too long and puts them back"], 3, "It also finds jobs whose message was lost."],
+  ["m", "What should a worker do on `SIGTERM`?", ["Take nothing new, finish or give the job back","Ignore it","Delete the job","Restart the queue"], 0, "After a grace period it is stopped hard."],
+  ["m", "5,000 jobs of one user stand in front of one job of another. What helps?", ["A longer queue","A faster network","A limit of running jobs per user, or taking turns","More steps per job"], 2, "One queue is fair to messages, not to people."],
+  ["m", "What is the danger of strict priorities?", ["They are not possible with tables","Unimportant jobs may never be done","Urgent ones run twice","The status can no longer be shown"], 1, "So count the waiting time as well."],
+  ["m", "Which Celery settings suit long tasks?", ["`acks_late=False`, a high prefetch","`ignore_result=True` alone","No timeouts at all","`acks_late=True` and `worker_prefetch_multiplier=1`"], 3, "Confirm after the work, and do not hoard messages."],
+  ["m", "The API saves a job and dies before sending the message. What helps in a simple way?", ["A sweeper that sends forgotten jobs again","A second API","A longer transaction","A larger queue"], 0, "Or an outbox in the same transaction."],
+  ["m", "“Ready by the next morning” instead of “within an hour”. What changes?", ["The programming language","The number of steps","Far fewer workers are needed","The size of the videos"], 2, "The deadline decides on the hardware and thus the costs."],
+  ["m", "When is a workflow engine such as Temporal worth it?", ["For every background job","For many steps, waiting for days, or people in between","When there is only one worker","If the queue is empty"], 1, "For three steps, a table and Celery are enough."],
+  ["o", `jobs = {17: "audio"}
+def move(id, old, new):
+    if jobs[id] != old:
+        return 0
+    jobs[id] = new
+    return 1
+print(move(17, "audio", "speech"), move(17, "audio", "speech"), jobs[17])`, ["1 1 speech","1 0 speech","0 0 audio","1 0 audio"], 1, "The second worker sees that the state has already moved on."],
+  ["o", `files, runs = {}, 0
+def step(job):
+    global runs
+    key = f"{job}/speech.json"
+    if key in files:
+        return "there"
+    runs += 1
+    files[key] = "text"
+    return "made"
+print([step(j) for j in (1, 1, 2, 1)], runs, len(files))`, ["['made', 'made', 'made', 'made'] 4 2","['made', 'there', 'made', 'made'] 3 3","['made', 'there', 'made', 'there'] 2 2","['made', 'there', 'there', 'there'] 1 1"], 2, "The fixed name makes repeated messages harmless."],
+  ["o", `print([10 * 6 ** n for n in range(3)])`, ["[10, 60, 360]","[10, 60, 120]","[60, 360, 2160]","[10, 16, 22]"], 0, "10 seconds, 1 minute, 6 minutes: growing pauses."],
+  ["o", `before, minutes, workers = 12, 3, 2
+print(before * minutes / workers)`, ["72.0","8.0","36.0","18.0"], 3, "12 videos before yours, 3 minutes each, two workers: 18 minutes."],
+  ["o", `attempts = saved = 0
+def work():
+    raise SystemExit
+for _ in range(5):
+    try:
+        attempts += 1
+        work()
+        saved += 1
+    except SystemExit:
+        pass
+print(attempts, saved)`, ["5 5","5 0","1 0","0 5"], 1, "Whoever counts after the work never counts a crash."],
+  ["o", `from collections import Counter
+jobs = [("prof", i) for i in range(5)] + [("ann", 9)]
+running, order = Counter(), []
+while jobs:
+    job = min(jobs, key=lambda j: (running[j[0]], j[1]))
+    jobs.remove(job)
+    running[job[0]] += 1
+    order.append(job[0])
+print(order)`, ["['prof', 'prof', 'prof', 'prof', 'prof', 'ann']","['ann', 'prof', 'prof', 'prof', 'prof', 'prof']","['prof', 'ann', 'prof', 'prof', 'prof', 'prof']","['prof', 'prof', 'ann', 'prof', 'prof', 'prof']"], 2, "After the first job of prof, ann has fewer running and is next."],
+  ["o", `now = 500
+jobs = {1: ("speech", 495), 2: ("speech", 300), 3: ("done", 100), 4: ("audio", 405)}
+print([id for id, (status, beat) in jobs.items() if status != "done" and now - beat > 90])`, ["[2, 4]","[2]","[2, 3, 4]","[1, 2, 4]"], 0, "Job 1 is alive, job 3 is finished."],
+  ["o", `parts, left = {}, 3
+def finished(n):
+    global left
+    if n in parts:
+        return "again"
+    parts[n] = f"text {n}"
+    left -= 1
+    return "join" if left == 0 else "wait"
+print([finished(n) for n in (2, 0, 0, 1)])`, ["['wait', 'wait', 'join', 'wait']","['wait', 'wait', 'wait', 'join']","['wait', 'wait', 'again', 'wait']","['wait', 'wait', 'again', 'join']"], 3, "Only different parts count, and the last one starts the joining exactly once."],
+  ["o", `class Retry(Exception): pass
+class Reject(Exception): pass
+def handle(errors, limit=3):
+    for n, e in enumerate(errors, 1):
+        if e is None: return f"done after {n}"
+        if isinstance(e, Reject): return f"rejected after {n}"
+        if n == limit: return "dead letter"
+print(handle([Retry(), None]), "|", handle([Reject()]), "|", handle([Retry()] * 9))`, ["done after 1 | rejected after 1 | dead letter","done after 2 | rejected after 1 | dead letter","done after 2 | dead letter | dead letter","done after 2 | rejected after 1 | done after 9"], 1, "Temporary errors get three attempts, permanent ones only one."],
+  ["o", `import heapq
+q = []
+for due, job in [(70, "B"), (0, "A"), (10, "C"), (0, "D")]:
+    heapq.heappush(q, (due, job))
+print([heapq.heappop(q)[1] for _ in range(4)])`, ["['B', 'A', 'C', 'D']","['B', 'C', 'A', 'D']","['A', 'D', 'C', 'B']","['D', 'A', 'C', 'B']"], 2, "Ordered by the due time. This is how delayed repetitions work."],
+  ["o", `ALLOWED = {"uploaded": {"audio", "failed"}, "audio": {"speech", "failed"}, "speech": {"done", "failed"}, "done": set(), "failed": {"uploaded"}}
+path = ["uploaded", "audio", "speech", "done", "audio"]
+print([b in ALLOWED[a] for a, b in zip(path, path[1:])])`, ["[True, True, True, False]","[True, True, True, True]","[True, True, False, False]","[False, True, True, False]"], 0, "A finished job must not be set back by a late worker."],
+  ["o", `videos, minutes, hours = 1400, 3, 4
+print(videos * minutes / 60 / hours, videos * minutes / 60 / 14)`, ["70.0 5.0","4.375 20.0","17.5 70.0","17.5 5.0"], 3, "In four hours 17.5 cards, spread over 14 hours only five."],
+  ["t", "Design a service that processes uploaded videos for several minutes.", "The browser gets a signed address and uploads directly to object storage. The API writes a job into a table and puts its number into a queue, then answers 202. Workers carry out steps, each with its own queue and hardware, and put each result under a fixed name. Transitions are checked in the UPDATE. Temporary errors are repeated with pauses, permanent ones rejected, the rest lands in a dead letter queue. Heartbeats and a sweeper find stuck jobs. The user sees step and expected time, and gets a message at the end."],
+  ["t", "Why must workers be idempotent, and how do you achieve it?", "Queues deliver at least once: if a worker dies after the work but before the confirmation, or takes longer than the visibility timeout, somebody else gets the same message. So each step has to bear a repetition. I store results under a name derived from the job, check at the beginning whether they exist, and change the status only with a condition on the old state. For effects outside, such as invoices or mails, I send an id that the recipient uses to recognise doubles."],
+  ["t", "How do you treat errors in a job queue?", "I distinguish temporary and permanent ones. Network errors and 503 are repeated, about three times, with growing pauses and a random part so that not all come back together. A broken file or a missing right is rejected at once with a sentence the user understands. The attempts are counted and saved before the work, so that a job that crashes the worker is caught too. What fails for good goes into a dead letter queue with an alarm, from which it can be put in again after a repair."],
+  ["t", "How do you notice that a worker has died in the middle of a job?", "The worker sends a heartbeat, for example every 30 seconds, into the table or by extending the visibility of the message. If it is missing for longer than 90 seconds, the job is given to another worker. In addition a sweeper runs every minute and looks for jobs in progress without a heartbeat. So a long limit is not needed for long jobs. On planned stops the worker reacts to SIGTERM, takes nothing new, and finishes or gives back its job. Thanks to steps only little has to be repeated."],
+  ["t", "Why do you keep the state in a table and not only in the queue?", "A queue cannot be searched, so neither the user nor support could ask for a job. Messages can be lost, be doubled or expire, and then the information would be gone. In the table I see each step, attempts, errors and times, can sort by user and priority, and can put unfinished jobs in again at any time. The queue then only has the task of waking a worker. If a table and SKIP LOCKED are enough for the rate, I can even do without the separate queue."],
+  ["t", "How do you make sure that one customer does not block all others?", "I limit the number of running jobs per customer and leave the others waiting in the table. A distributor always chooses the next job from the customer who has the fewest running, and puts only a small supply into the queue, since the order there can no longer be changed. Mass imports get a queue of their own with lower priority. So that they do not starve, waiting time counts as well, or a part of the workers is reserved for them. The user is told how long it will probably take."],
+  ["t", "How do you work out the number of workers?", "I need the arrivals per hour with their peak, the duration per job, and above all the deadline. Arrivals times duration gives the hours of work. If results are needed at once, the workers must cover the peak, with a reserve of about ten to thirty per cent. If they may take until the morning, the average over the whole period is enough. I simulate it with a typical day, look at the slowest five per cent, and compare the costs. Then I scale by the age of the oldest message."],
+  ["t", "What is the dual write problem, and how do you solve it here?", "The job is saved in the database and a message is sent to the queue. These are two systems without a common transaction. If the process dies in between, there is a job without a message, or, the other way round, a message for a job that is not visible yet. I commit first and then send. Either an outbox table in the same transaction makes sure that the message is sent later, or a sweeper finds jobs that have not been started after a minute. Both can cause doubles, so the steps are idempotent."],
+  ["t", "How do you tell the user about the progress of a long job?", "The API answers with 202 and the address of the status. The simplest way is that the client asks every few seconds, with growing distance. For a live display I use server-sent events, for other systems a signed webhook that is repeated until it is accepted. I show the step, the progress within it and an estimate from the jobs waiting before it, the duration and the number of workers. Errors get an understandable sentence and, if useful, a button to try again. At the end there is an e-mail."],
+  ["t", "Celery, a workflow engine or a table of your own: how do you decide?", "A table with SKIP LOCKED is enough for some hundred jobs per second and brings no further system. Celery or Dramatiq I take if there are several kinds of workers, higher rates or planned repetitions; for long tasks I set acks_late and a prefetch of one. A workflow engine such as Temporal is worth it for processes with many steps, compensation, waiting for days or for people. For nightly data jobs Airflow or Dagster is common. Each step up costs operation and knowledge, so I name the reason."],
+  ["c", "The state machine of a job", "Write the class `Jobs(conn)` for a `sqlite3` connection opened with `isolation_level=None`, with the table `job(id, status, attempts, beat)`. `STEPS = [\"audio\", \"speech\", \"translate\"]` are the working states; before them comes `\"queued\"`, after them `\"done\"`; `\"failed\"` is possible from everywhere except `\"done\"`. `claim(id, now)`: from `\"queued\"` to the first step, `attempts + 1`, `beat = now`; returns `True` only if **this** call made the change. `advance(id, old, now)`: from the step `old` to the next state, returns the new state, or `None` if the job was not in `old`. `fail(id)` returns `True` or `False`. `stuck(now, limit)`: sorted numbers of the jobs in a working state whose `beat` is older than `limit` seconds. Each transition is **one** `UPDATE` with a condition.", `STEPS = ["audio", "speech", "translate"]
+class Jobs:
+    def __init__(self, conn):
+        self.conn = conn
+    def claim(self, id, now):
+        status = self.conn.execute("SELECT status FROM job WHERE id = ?", (id,)).fetchone()[0]
+        self.conn.execute("UPDATE job SET status = 'audio', attempts = attempts + 1, beat = ? WHERE id = ?", (now, id))
+        return True
+    def advance(self, id, old, now):
+        return None
+    def fail(self, id):
+        return True
+    def stuck(self, now, limit):
+        return []`, `import sqlite3
+c = sqlite3.connect(":memory:", isolation_level=None)
+c.execute("CREATE TABLE job (id INTEGER PRIMARY KEY, status TEXT DEFAULT 'queued', attempts INTEGER DEFAULT 0, beat INTEGER)")
+c.executemany("INSERT INTO job (id) VALUES (?)", [(i,) for i in range(1, 5)])
+j = Jobs(c)
+row = lambda i: c.execute("SELECT status, attempts, beat FROM job WHERE id = ?", (i,)).fetchone()
+sent = []
+c.set_trace_callback(sent.append)
+assert j.claim(1, 10) is True
+assert len(sent) == 1 and sent[0].startswith("UPDATE"), "one UPDATE with a condition, no SELECT before it"
+c.set_trace_callback(None)
+assert j.claim(1, 11) is False and row(1) == ("audio", 1, 10), "a second worker must not change anything"
+assert j.advance(1, "audio", 20) == "speech" and j.advance(1, "audio", 21) is None and row(1) == ("speech", 1, 20)
+assert j.advance(1, "speech", 30) == "translate" and j.advance(1, "translate", 40) == "done"
+assert j.advance(1, "done", 41) is None and row(1)[0] == "done"
+assert j.fail(1) is False and row(1)[0] == "done", "a finished job stays finished"
+j.claim(2, 100); j.claim(3, 150)
+assert j.stuck(200, 60) == [2] and j.stuck(300, 60) == [2, 3] and j.stuck(160, 60) == []
+assert j.fail(3) is True and row(3)[0] == "failed" and j.stuck(300, 60) == [2]
+assert j.fail(99) is False and j.claim(99, 1) is False`, `STEPS = ["audio", "speech", "translate"]
+
+class Jobs:
+    def __init__(self, conn):
+        self.conn = conn
+
+    def _update(self, sql, *values):
+        return self.conn.execute(sql, values).rowcount == 1
+
+    def claim(self, id, now):
+        return self._update("UPDATE job SET status = ?, attempts = attempts + 1, beat = ? WHERE id = ? AND status = 'queued'", STEPS[0], now, id)
+
+    def advance(self, id, old, now):
+        if old not in STEPS:
+            return None
+        new = (STEPS + ["done"])[STEPS.index(old) + 1]
+        return new if self._update("UPDATE job SET status = ?, beat = ? WHERE id = ? AND status = ?", new, now, id, old) else None
+
+    def fail(self, id):
+        return self._update("UPDATE job SET status = 'failed' WHERE id = ? AND status NOT IN ('done', 'failed')", id)
+
+    def stuck(self, now, limit):
+        marks = ", ".join("?" * len(STEPS))
+        sql = f"SELECT id FROM job WHERE status IN ({marks}) AND beat < ? ORDER BY id"
+        return [id for (id,) in self.conn.execute(sql, (*STEPS, now - limit))]`],
+  ["c", "A fair distributor", "Write the class `Fair(limit)`. `add(owner, job, urgent=False)` puts a job in. `next()` returns the next `(owner, job)` or `None`, and counts it as running; `finish(owner)` ends one of this owner's. Rules: nobody has more than `limit` running. Among the owners who may start, **urgent** jobs come first; then the owner with the **fewest running** ones; if equal, the job that was added earlier. For one owner, urgent ones come before normal ones, otherwise in the order of adding. So that nothing starves: every **fifth** successful `next()` (5th, 10th, …) takes, regardless of urgency and number, the oldest waiting job whose owner may start.", `class Fair:
+    def __init__(self, limit):
+        self.jobs = []
+    def add(self, owner, job, urgent=False):
+        self.jobs.append((owner, job))
+    def next(self):
+        return self.jobs.pop(0) if self.jobs else None
+    def finish(self, owner):
+        pass`, `f = Fair(2)
+for i in range(5): f.add("prof", i)
+f.add("ann", "a")
+f.add("bob", "b")
+assert [f.next() for _ in range(4)] == [("prof", 0), ("ann", "a"), ("bob", "b"), ("prof", 1)]
+assert f.next() is None, "prof may only have 2 running"
+f.finish("prof")
+assert f.next() == ("prof", 2)
+g = Fair(9)
+g.add("x", 1); g.add("x", 2); g.add("y", 3); g.add("x", 4, urgent=True); g.add("z", 5, urgent=True)
+assert [g.next() for _ in range(5)] == [("x", 4), ("z", 5), ("y", 3), ("x", 1), ("x", 2)]
+h = Fair(99)
+h.add("old", "waits")
+for i in range(8): h.add("vip", i, urgent=True)
+got = [h.next() for _ in range(9)]
+assert got[4] == ("old", "waits"), got
+assert [j for o, j in got if o == "vip"] == list(range(8))
+assert h.next() is None and Fair(1).next() is None`, `from collections import Counter
+
+class Fair:
+    def __init__(self, limit):
+        self.limit, self.jobs, self.running, self.given, self.number = limit, [], Counter(), 0, 0
+
+    def add(self, owner, job, urgent=False):
+        self.number += 1
+        self.jobs.append((self.number, owner, job, urgent))
+
+    def next(self):
+        allowed = [j for j in self.jobs if self.running[j[1]] < self.limit]
+        if not allowed:
+            return None
+        self.given += 1
+        if self.given % 5 == 0:
+            best = min(allowed)                      # the oldest, so that nothing starves
+        else:
+            best = min(allowed, key=lambda j: (not j[3], self.running[j[1]], j[0]))
+        self.jobs.remove(best)
+        self.running[best[1]] += 1
+        return best[1], best[2]
+
+    def finish(self, owner):
+        self.running[owner] -= 1`],
+  ["c", "Split and join", "A long video is recognised in pieces. Write `async def recognise(pieces, work, limit)`: `await work(i, piece)` gives the text of a piece. At most `limit` calls run at the same time. A call that raises `ConnectionError` is repeated, in total at most 3 attempts per piece. Any **other** exception, or the third `ConnectionError`, ends everything: calls still running are cancelled, and the exception goes to the caller itself (not as an `ExceptionGroup`). The result is the text of all pieces in the right order, joined with a blank.", `import asyncio
+async def recognise(pieces, work, limit):
+    return " ".join(await asyncio.gather(*(work(i, p) for i, p in enumerate(pieces))))`, `import asyncio
+async def main():
+    state = {"now": 0, "top": 0, "calls": [], "cancelled": 0}
+    trouble = {}
+    async def work(i, piece):
+        state["calls"].append(i)
+        state["now"] += 1
+        state["top"] = max(state["top"], state["now"])
+        try:
+            await asyncio.sleep(0.3 if i == 0 else 0.001)
+            if trouble.get(i):
+                raise trouble[i].pop(0)
+            return piece.upper()
+        except asyncio.CancelledError:
+            state["cancelled"] += 1
+            raise
+        finally:
+            state["now"] -= 1
+    assert await recognise(["a", "b", "c", "d", "e"], work, 2) == "A B C D E"
+    assert state["top"] == 2, state["top"]
+    trouble[2] = [ConnectionError(), ConnectionError()]
+    state["calls"].clear()
+    assert await recognise(["a", "b", "c"], work, 5) == "A B C" and state["calls"].count(2) == 3 and state["calls"].count(1) == 1
+    for bad, calls in (([ConnectionError()] * 3, 3), ([ValueError("no sound")], 1)):
+        trouble[1] = list(bad)
+        state["calls"].clear(); state["cancelled"] = 0
+        try:
+            await recognise(["a", "b"], work, 5)
+        except (ConnectionError, ValueError) as e:
+            assert type(e) is type(bad[0])
+        else:
+            raise AssertionError("an exception was expected")
+        assert state["calls"].count(1) == calls, state["calls"]
+        assert state["cancelled"] == 1 and state["now"] == 0, "running calls have to be cancelled"
+    assert await recognise([], work, 3) == ""
+await main()`, `import asyncio
+
+async def recognise(pieces, work, limit):
+    places = asyncio.Semaphore(limit)
+
+    async def one(i, piece):
+        for attempt in range(1, 4):
+            async with places:
+                try:
+                    return await work(i, piece)
+                except ConnectionError:
+                    if attempt == 3:
+                        raise
+
+    try:
+        async with asyncio.TaskGroup() as group:     # cancels the others after an error
+            tasks = [group.create_task(one(i, p)) for i, p in enumerate(pieces)]
+    except* Exception as errors:
+        first = errors
+        while isinstance(first, BaseExceptionGroup):
+            first = first.exceptions[0]
+    else:
+        return " ".join(t.result() for t in tasks)
+    raise first`],
+],
+/* == end hld-async-pipelines == */
 };
