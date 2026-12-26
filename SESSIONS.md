@@ -41,7 +41,7 @@ Model hint: **O** = use Opus, **S** = Sonnet is fine. The number in brackets is 
 - [x] **S18** · O · m30 Native Extensions + m31 Profiling & Troubleshooting (11) · 11 lessons, 143 hand-made scenes, 495 questions · done 2026-12-26
 - [x] **S19** · S · m42 Flask + m40 NoSQL, Cache & Search from Python (13) · 13 lessons, 169 hand-made scenes, 585 questions · done 2026-12-26
 - [x] **S20** · S · m62 LLD Case Studies in Python + m48 API Styles beyond REST (17) · 17 lessons, 221 hand-made scenes · done 2026-12-26
-- [ ] **S21** · S · m49 Observability + m50 Containers & Kubernetes for Python + m51 CI/CD & Release Engineering (12)
+- [x] **S21** · S · m49 Observability + m50 Containers & Kubernetes for Python + m51 CI/CD & Release Engineering (12) · 12 lessons, 156 hand-made scenes, 540 questions · done 2026-12-26
 - [ ] **S22** · S · m52 AWS for Python Developers + m53 Performance & Reliability Engineering + m54 Security Engineering in Python (14)
 - [x] **S23** · S · m55 NumPy + m56 pandas (12)
 - [ ] **S24** · S · m57 Polars, Arrow & Visualisation + m58 Data Engineering (10)

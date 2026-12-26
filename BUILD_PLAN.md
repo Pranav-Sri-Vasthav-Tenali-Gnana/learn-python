@@ -270,3 +270,13 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - `functools.cache` treats 1 and 1.0 as different keys for a single argument. Fake clocks: 0.3 - 0.1 < 0.2, so choose the numbers with care.
 - 3.15: `lazy import` only at module level, `sys.set_lazy_imports` takes `normal` or `all`, `profile` warns (removed in 3.17), `python -m profiling.sampling` works on Windows. The incremental GC of 3.14.0 was taken back in 3.14.5 (see NEWS.txt).
 - Not installed: pyperf, py-spy, memray, objgraph, line_profiler, pyinstrument, scalene, Cython, pybind11.
+
+## Gotchas from S21 (m49, m50, m51)
+- Helper signatures: `cell`, `box`, `r.out` are centre-based; `r.arr(p, vals, x, y, {w, gap})`; `box(r, id, x, y, w, h, COLOR, 'title', state)`, cells inside with `inn`. Only one `r.code` per scene (the second is a double id), and change an existing cell with `r.set`, not by a second `inn`/`cell`. A wrong `r.arr` call is found only by walkplays in the browser.
+- Sentry offline: a `Transport` subclass that collects the envelopes, no DSN of a real project. prometheus-client in multiprocess mode needs its own processes (`subprocess`): mark it `local`.
+- On Windows `TextIOWrapper` and text files turn `\n` into `\r\n`: `newline=""` when bytes are counted.
+- Mutation testing: check that the mutant shown is not equivalent (`> 30` and `>= 30` gave the same price). Several mypy runs in one program time out: two at most.
+- YAML 1.1 (PyYAML): the key `on:` of a workflow is read as `True`.
+- Hub links that exist for this area: java:deployment-strategies, java:terraform, java:ci-pipelines, java:probes-scaling, docker:multi-stage, docker:ci-cd-docker, docker:zero-downtime-docker, rest:deployments, sys:observability.
+- Facts of December 2026: CDK for Terraform was archived in December 2025; setup-uv has no moving major tag (pin `v8.0.0` or a SHA); Ingress NGINX was retired in March 2026.
+- Only shown, never run (`norun`): Dockerfiles, Kubernetes manifests, workflows, Argo Rollouts, Alembic, Pulumi, CDK, HCL, structlog, OpenTelemetry SDK.
