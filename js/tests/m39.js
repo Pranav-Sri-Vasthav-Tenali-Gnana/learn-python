@@ -2357,4 +2357,270 @@ await main()`, `async def pay(new_session, service, order_id):
     return status`],
 ],
 /* == end sqlalchemy-async == */
+/* == bulk-performance == */
+'bulk-performance': [
+  ["m", "An import commits after each row. What costs the most time?", ["Creating the objects","Each commit waits for the disk and makes a trip of its own","The SQL text","The type hints"], 1, "One commit for some thousands of rows removes most of the waiting."],
+  ["m", "What does `session.execute(insert(Reading), rows)` do with a list of dictionaries?", ["It creates an object for each dictionary","It sends only the first one","It writes all rows without making objects","It raises an error"], 2, "No unit of work, no tracking, so it is quicker."],
+  ["m", "What is lost when you write with dictionaries instead of objects?", ["Checks such as `@validates` and cascades of relationships","The transaction","The constraints of the database","The defaults of the columns"], 0, "The database still checks its constraints, but the mapped class is not involved."],
+  ["m", "What is `insertmanyvalues` for?", ["To write into several tables","To avoid a transaction","To sort the rows","To insert many rows in one statement and still get values back with RETURNING"], 3, "`executemany` alone gives no rows back."],
+  ["m", "Why does SQLite get objects without an id one by one?", ["It knows no transactions","SQLAlchemy cannot assign the returned ids to the rows with certainty there","It has no RETURNING","Its driver has no `executemany`"], 1, "A sentinel column brings back the large statements. PostgreSQL does not need it."],
+  ["m", "What does `sort_by_parameter_order=True` guarantee?", ["That the table is sorted","That the ids are without gaps","That the returned rows come in the order of the values that were passed","That the insert is quicker"], 2, "Only then may you combine them with the input by `zip`."],
+  ["m", "How do you add 1 to a column in 9,000 rows?", ["`update(X).where(…).values(n=X.n + 1)`","Load all objects and change them in a loop","`select(X.n + 1)`","`insert(X).values(n=1)`"], 0, "One statement, and the calculation happens in the database."],
+  ["m", "What does `synchronize_session` take care of?", ["Several sessions at the same time","The order of the statements","The time zone","That objects already loaded fit the rows after a mass update or delete"], 3, "With `False` they keep their old values until they expire."],
+  ["m", "`session.execute(delete(Parent).where(…))`. What about `cascade=\"all, delete-orphan\"`?", ["It works as usual","It is not applied; only `ON DELETE` in the database helps","It is applied after the commit","It raises an error"], 1, "The statement goes past the unit of work."],
+  ["m", "Why is “first SELECT, then INSERT” not safe?", ["SELECT locks the table","It needs two indexes","Between the two another transaction can insert the same row","INSERT ignores the result"], 2, "An upsert decides and writes in one step."],
+  ["m", "What does `ON CONFLICT (station, hour)` need?", ["A unique constraint or unique index on exactly these columns","An index on any column","A primary key called `id`","A lock on the table"], 0, "Otherwise the database does not know what a conflict is."],
+  ["m", "What is `excluded` in an upsert?", ["The old row","All rows without a conflict","A temporary table","The new row that could not be inserted"], 3, "`set_={\"temp\": stmt.excluded.temp}` takes over its value."],
+  ["m", "What does `on_conflict_do_nothing().returning(X.id)` return for rows that already exist?", ["Their id","Nothing","NULL","An error"], 1, "So the result may be shorter than the list. Never use `zip` here."],
+  ["m", "Why does the job work in portions with a commit each?", ["The database allows no other way","So that the ids are sorted","Constant memory, short transactions, and a restart loses little","So that no index is needed"], 2, "Together with an upsert the restart is harmless."],
+  ["m", "What does `echo=True` show?", ["Each statement with its parameters","The plan of each query","The rows of each table","Only errors"], 0, "It switches on the logger `sqlalchemy.engine`."],
+  ["m", "The log says `[cached since 3.1s ago]`. What was cached?", ["The result of the query","The connection","The object","The finished SQL text for this structure of a statement"], 3, "The query itself runs each time."],
+  ["m", "What spoils the compiled cache?", ["`in_` with lists of different length","Values written into the SQL text with an f-string","Many columns","Joins"], 1, "Each value makes a new text. It is also open to SQL injection."],
+  ["m", "A page is slow. What do you look at first?", ["Whether a cache can be added","The version of Python","How many queries are sent and how long each takes","The size of the pool"], 2, "Measure first, then choose the remedy."],
+  ["m", "Which index suits `where(station == \"A\", hour > 100)` best?", ["`(station, hour)`","`(hour, station)`","`(temp)`","Two indexes, one of which is never used"], 0, "First the column with `=`, then the one with the range."],
+  ["m", "50,000 points for a chart, only for reading. What do you fetch?", ["Entities","Entities with `joinedload`","All columns as a dictionary","Only the needed columns, `select(X.hour, X.temp)`"], 3, "Rows without identity map and history are much cheaper."],
+  ["o", `import sqlite3
+c = sqlite3.connect(":memory:")
+c.execute("CREATE TABLE r (s, h, t, UNIQUE (s, h))")
+q = "INSERT INTO r VALUES (?, ?, ?) ON CONFLICT (s, h) DO UPDATE SET t = excluded.t"
+c.executemany(q, [("A", 0, 5), ("A", 1, 6), ("A", 0, 9)])
+print(c.execute("SELECT * FROM r ORDER BY h").fetchall())`, ["[('A', 0, 5), ('A', 1, 6)]","[('A', 0, 9), ('A', 1, 6)]","[('A', 0, 5), ('A', 0, 9), ('A', 1, 6)]","[('A', 0, 14), ('A', 1, 6)]"], 1, "The third row meets the first one and replaces its value."],
+  ["o", `import sqlite3
+c = sqlite3.connect(":memory:")
+c.execute("CREATE TABLE r (id INTEGER PRIMARY KEY, h UNIQUE)")
+c.execute("INSERT INTO r (h) VALUES (1), (2)")
+print(c.execute("INSERT INTO r (h) VALUES (1), (2), (3) ON CONFLICT DO NOTHING RETURNING h").fetchall())`, ["[(1,), (2,), (3,)]","[]","[(3,)]","[(1,), (2,)]"], 2, "Only the row that was really inserted comes back."],
+  ["o", `import sqlite3
+c = sqlite3.connect(":memory:")
+c.execute("CREATE TABLE r (h UNIQUE, n DEFAULT 1)")
+for h in (7, 7, 8, 7):
+    c.execute("INSERT INTO r (h) VALUES (?) ON CONFLICT (h) DO UPDATE SET n = n + 1", (h,))
+print(c.execute("SELECT * FROM r ORDER BY h").fetchall())`, ["[(7, 3), (8, 1)]","[(7, 1), (8, 1)]","[(7, 2), (8, 1)]","[(7, 1), (7, 2), (7, 3), (8, 1)]"], 0, "An upsert can count: `n` on the right is the old value of the row."],
+  ["o", `from itertools import batched
+print([len(p) for p in batched(range(12), 5)])`, ["[5, 5]","[5, 5, 5]","[4, 4, 4]","[5, 5, 2]"], 3, "The last portion is smaller. `batched` also works with a generator."],
+  ["o", `cache, log = {}, []
+def run(sql, *params):
+    log.append("cached" if sql in cache else "generated")
+    cache[sql] = True
+for i in (1, 2):
+    run("SELECT ? ", i)
+for i in (1, 2):
+    run(f"SELECT {i}")
+print(log)`, ["['generated', 'cached', 'generated', 'cached']","['generated', 'cached', 'generated', 'generated']","['generated', 'generated', 'generated', 'generated']","['generated', 'cached', 'cached', 'cached']"], 1, "With the value in the text each statement is a new one."],
+  ["o", `import sqlite3
+c = sqlite3.connect(":memory:")
+c.execute("CREATE TABLE r (s, h, t)")
+c.execute("CREATE INDEX ix ON r (s, h)")
+def plan(where):
+    return c.execute("EXPLAIN QUERY PLAN SELECT t FROM r WHERE " + where).fetchone()[3].split()[0]
+print(plan("s = 'A'"), plan("s = 'A' AND h > 5"), plan("h > 5"))`, ["SEARCH SEARCH SEARCH","SCAN SEARCH SCAN","SEARCH SEARCH SCAN","SEARCH SCAN SCAN"], 2, "Without the first column of the index the database reads everything."],
+  ["o", `from sqlalchemy import create_engine, update
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+class Base(DeclarativeBase): pass
+class R(Base):
+    __tablename__ = "r"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    t: Mapped[int]
+e = create_engine("sqlite://"); Base.metadata.create_all(e)
+with Session(e) as s:
+    a, b = R(t=1), R(t=5); s.add_all([a, b]); s.flush()
+    n = s.execute(update(R).where(R.t < 3).values(t=R.t + 10)).rowcount
+    print(n, a.t, b.t)`, ["1 11 5","1 1 5","2 11 15","1 11 15"], 0, "The loaded object is brought up to date as well.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import create_engine, update
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+class Base(DeclarativeBase): pass
+class R(Base):
+    __tablename__ = "r"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    t: Mapped[int]
+e = create_engine("sqlite://"); Base.metadata.create_all(e)
+with Session(e) as s:
+    a = R(t=1); s.add(a); s.flush()
+    s.execute(update(R).values(t=50).execution_options(synchronize_session=False))
+    before = a.t
+    s.commit()
+    print(before, a.t)`, ["50 50","1 1","50 1","1 50"], 3, "Without synchronising, the object is stale until the commit expires it.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import column, create_engine, event, select, table
+e = create_engine("sqlite://")
+t = table("t", column("id"))
+hits = []
+event.listen(e, "after_cursor_execute", lambda c, k, q, p, x, m: hits.append(x.cache_hit.name))
+with e.connect() as c:
+    c.exec_driver_sql("CREATE TABLE t (id)")
+    hits.clear()
+    for ids in ([1], [1, 2, 3], [4, 5]):
+        c.execute(select(t.c.id).where(t.c.id.in_(ids)))
+print(hits)`, ["['CACHE_MISS', 'CACHE_MISS', 'CACHE_MISS']","['CACHE_MISS', 'CACHE_HIT', 'CACHE_HIT']","['CACHE_HIT', 'CACHE_HIT', 'CACHE_HIT']","['CACHE_MISS', 'CACHE_MISS', 'CACHE_HIT']"], 1, "The number of values does not belong to the structure.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import create_engine, event, insert
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+class Base(DeclarativeBase): pass
+class R(Base):
+    __tablename__ = "r"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    t: Mapped[int]
+e = create_engine("sqlite://"); Base.metadata.create_all(e)
+n = []
+event.listen(e, "before_cursor_execute", lambda *a: n.append(1))
+with Session(e) as s:
+    s.execute(insert(R), [{"t": i} for i in range(300)])
+    a = len(n)
+    s.scalars(insert(R).returning(R.id), [{"t": i} for i in range(2500)]).all()
+    print(a, len(n) - a)`, ["300 2500","1 1","1 3","1 2500"], 2, "With RETURNING up to 1,000 rows stand in one statement: 1,000 + 1,000 + 500.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import column, table
+from sqlalchemy.dialects.postgresql import insert, dialect
+t = table("r", column("h"), column("n"))
+q = insert(t).values(h=1, n=2)
+q = q.on_conflict_do_update(index_elements=["h"], set_={"n": q.excluded.n})
+print(str(q.compile(dialect=dialect())).split("ON CONFLICT ")[1])`, ["(h) DO UPDATE SET n = excluded.n","(h) DO NOTHING","DO UPDATE SET n = excluded.n","(h) DO UPDATE SET n = r.n"], 0, "`excluded` stands for the row that did not get in.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import create_engine, insert, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, validates
+class Base(DeclarativeBase): pass
+class R(Base):
+    __tablename__ = "r"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    @validates("name")
+    def clean(self, key, value):
+        return value.strip()
+e = create_engine("sqlite://"); Base.metadata.create_all(e)
+with Session(e) as s:
+    s.add(R(name=" a ")); s.flush()
+    s.execute(insert(R), [{"name": " b "}])
+    print(s.scalars(select(R.name).order_by(R.id)).all())`, ["['a', 'b']","[' a ', ' b ']","[' a ', 'b']","['a', ' b ']"], 3, "The mass insert does not touch the class, so nothing is cleaned.", {"lib":"SQLAlchemy 2"}],
+  ["t", "An import of a million rows takes an hour. How do you proceed?", "First I measure where the time goes. Usually there is a commit per row, so I collect and commit once per some thousand rows. Then I replace objects by dictionaries with session.execute(insert(X), rows), in portions from a generator, so that the memory stays constant. If the job may be repeated, a unique constraint and an upsert belong to it. For even larger amounts I use COPY, first into a staging table and from there with one INSERT SELECT. Indexes can be created afterwards for a first import."],
+  ["t", "What is insertmanyvalues, and which problem does it solve?", "With executemany a driver sends one statement for many sets of values, but it returns no rows, so the new ids are unknown. SQLAlchemy 2.0 therefore writes many VALUES into one INSERT with RETURNING, up to 1,000 rows by default, and gets all the ids at once. The order of the returned rows is not promised, so it sorts by the key counter on PostgreSQL or uses a sentinel column. On SQLite without a sentinel it falls back to single rows. The ORM uses it in each flush with new ids."],
+  ["t", "How do you make a nightly import repeatable?", "The table gets a natural key with a unique constraint, for example station and hour. The import writes with INSERT ON CONFLICT DO UPDATE, so a second run changes rows instead of doubling them, and a condition in the WHERE leaves unchanged rows alone. I commit per portion, so that after a break only the open portion is lost, and simply start again. Duplicates within one portion are removed in Python before, because PostgreSQL does not allow the same key twice in one statement."],
+  ["t", "Compare loading and changing objects with a mass update.", "With objects each row travels to Python and back, but validators, events, version counters and cascades work, and complicated rules can be written in Python. A mass update is a single statement; the calculation happens in the database and is therefore also safe if several write at the same time. But the ORM rules do not run, and loaded objects have to be synchronised, which SQLAlchemy does with synchronize_session. For a few rows I take objects, for thousands with the same rule the statement."],
+  ["t", "Explain the compiled cache of SQLAlchemy.", "Building SQL text from Python expressions is expensive. So the engine keeps the finished text, 500 entries by default, with the structure of the statement as the key. Values are parameters and are not part of it, so a thousand queries with different ids need one entry. in_ also works with one entry, whatever the length. In the log generated means new and cached since means found. Text with values in f-strings destroys the effect, and own types need cache_ok. The result of a query is never cached here."],
+  ["t", "How do you find out why an endpoint is slow?", "I count the queries first, with echo or an event listener. If there are dozens of the same kind, it is N+1, and loading in advance helps. If there are few, I look at the time of each and let EXPLAIN ANALYZE show the plan: full scans, wrong estimates, sorting on the disk. If the database is quick, I count rows and use a profiler: often thousands of objects are built although a few columns or a sum would do. I also check whether the request waited for a connection. Only then do I change something, and measure again."],
+  ["t", "How do you choose the columns and their order in an index?", "I start from the queries, not from the table. Columns compared with equals come first, then the one with a range or the one used for sorting, since after a range the index is no longer in order for further columns. An index on station and hour also serves queries for the station alone, but not for the hour alone. Further columns may be included, so that the table is not touched at all. Each index costs time when writing, so I remove those that are never used. Foreign keys in PostgreSQL need one of their own."],
+  ["t", "Which traps are there with ON CONFLICT and RETURNING?", "With DO NOTHING only inserted rows come back, so ids of existing rows are missing, and combining the result with the input by position gives wrong pairs. With DO UPDATE and a WHERE that does not apply it is the same. In PostgreSQL one statement may not hit the same row twice. The conflict target needs a fitting unique constraint, and NULL values are not equal to each other, so they never conflict by default. Numbers of a sequence are also used up when nothing is inserted, so gaps are normal."],
+  ["t", "What does an ORM entity cost compared with a row, and when does it matter?", "An entity goes into the identity map, gets a state with the history of its attributes, and all its columns are loaded, also wide ones. A row is only a light tuple. For ten or a hundred things on a page this does not matter, and the methods of the class are worth it. For tens of thousands, such as charts, exports or reports, the building of objects can take longer than the query. Then I select columns, use mappings for JSON, or aggregate in the database."],
+  ["t", "Which settings for logging do you use in production, and why not echo?", "echo prints everything to the console, including parameters, which may be personal data, and it costs time. In production I leave the engine logger at WARNING and set hide_parameters, so that values do not appear in error messages either. For times I use an event before and after the cursor execution, or OpenTelemetry, and log only slow queries, with the SQL text and the duration. In addition the database itself has pg_stat_statements, which adds up all calls by text and shows the most expensive ones."],
+  ["c", "Repeatable import", "Write `load(conn, rows, size)` for a `sqlite3` connection with the table `reading(station, hour, temp)` and the unique constraint `(station, hour)`. `rows` is an iterable of tuples, perhaps an endless-looking generator: never hold more than `size` rows. New rows are inserted, existing ones changed. After each portion there is a `commit`. If the same key comes several times, the **last** value counts. The return value is the number of rows read.", `def load(conn, rows, size):
+    rows = list(rows)
+    for r in rows:
+        conn.execute("INSERT INTO reading VALUES (?, ?, ?)", r)
+        conn.commit()
+    return len(rows)`, `import sqlite3
+class Conn(sqlite3.Connection):
+    commits = 0
+    def commit(self):
+        self.commits += 1
+        super().commit()
+c = sqlite3.connect(":memory:", factory=Conn)
+c.execute("CREATE TABLE reading (station, hour, temp, UNIQUE (station, hour))")
+taken = 0
+def source(n, shift=0):
+    global taken
+    for i in range(n):
+        taken += 1
+        done = c.execute("SELECT count(*) FROM reading").fetchone()[0] if i == 25 and not shift else None
+        if done is not None:
+            assert done >= 15, "write portion by portion, not everything at the end"
+        yield ("A", i, i + shift)
+assert load(c, source(35), 10) == 35
+assert c.commits == 4, f"{c.commits} commits"
+assert load(c, source(35, 100), 10) == 35
+assert c.execute("SELECT count(*), min(temp), max(temp) FROM reading").fetchone() == (35, 100, 134)
+assert load(c, [("B", 1, 5), ("B", 1, 6), ("B", 1, 7)], 2) == 3
+assert c.execute("SELECT temp FROM reading WHERE station = 'B'").fetchall() == [(7,)]
+def broken():
+    yield from [("C", 1, 1), ("C", 2, 2), ("C", 3, 3)]
+    raise OSError("line cut")
+try:
+    load(c, broken(), 2)
+except OSError:
+    c.rollback()
+assert c.execute("SELECT count(*) FROM reading WHERE station = 'C'").fetchone() == (2,), "the first portion stays"
+before = c.commits
+assert load(c, [], 5) == 0`, `from itertools import islice
+
+def load(conn, rows, size):
+    sql = ("INSERT INTO reading (station, hour, temp) VALUES (?, ?, ?) "
+           "ON CONFLICT (station, hour) DO UPDATE SET temp = excluded.temp")
+    rows, n = iter(rows), 0
+    while part := list(islice(rows, size)):
+        conn.executemany(sql, part)
+        conn.commit()
+        n += len(part)
+    return n`],
+  ["c", "Get or create, in bulk", "`Station(id, code)` has a unique `code`. Write `ids_for(session, codes)`: a dictionary `{code: id}` for all codes in the list, which may contain duplicates. Missing stations are created, existing ones stay as they are. At most **two** statements are allowed, no matter how many codes there are, and it must also be right if somebody else inserts at the same moment (so no “first look, then insert”). An empty list gives `{}`.", `def ids_for(session, codes):
+    stmt = insert(Station).on_conflict_do_nothing().returning(Station.id)
+    ids = session.scalars(stmt, [{"code": c} for c in codes]).all()
+    return dict(zip(codes, ids))`, `from sqlalchemy import create_engine, event, select
+from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+class Base(DeclarativeBase): pass
+class Station(Base):
+    __tablename__ = "station"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(unique=True)
+globals().update(Station=Station, insert=insert, select=select)
+engine = create_engine("sqlite://")
+Base.metadata.create_all(engine)
+sent = []
+event.listen(engine, "before_cursor_execute", lambda c, k, q, *a: sent.append(q))
+with Session(engine) as s:
+    s.add_all([Station(id=10, code="B"), Station(id=20, code="D")]); s.commit()
+    sent.clear()
+    got = ids_for(s, ["A", "B", "C", "D", "A"])
+    assert set(got) == {"A", "B", "C", "D"} and got["B"] == 10 and got["D"] == 20, got
+    assert len(sent) <= 2, f"{len(sent)} statements"
+    assert sent[0].startswith("INSERT"), "first insert, then look"
+    real = dict(s.execute(select(Station.code, Station.id)).tuples().all())
+    assert real == got
+    sent.clear()
+    many = ids_for(s, [f"S{i}" for i in range(300)])
+    assert len(many) == 300 and len(sent) <= 2
+    assert ids_for(s, []) == {}`, `from sqlalchemy import select
+from sqlalchemy.dialects.sqlite import insert
+
+def ids_for(session, codes):
+    codes = list(dict.fromkeys(codes))
+    if not codes:
+        return {}
+    session.execute(insert(Station).values([{"code": c} for c in codes]).on_conflict_do_nothing(index_elements=["code"]))
+    rows = session.execute(select(Station.code, Station.id).where(Station.code.in_(codes)))
+    return dict(rows.tuples().all())`, {"lib":"SQLAlchemy 2"}],
+  ["c", "Top list of queries", "Write the class `QueryStats`. `add(sql, seconds)` records one call. Queries that differ only in white space, in numbers or in texts within `'…'` count as **the same**; numbers and texts are replaced by `?`. Digits within names such as `t1` stay. `top(n)` returns the `n` most expensive ones by **total** time as tuples `(sql, calls, total)`, `total` rounded to 3 digits, with equal totals in alphabetical order. `suspects(calls)` returns the sorted list of texts that were called at least `calls` times (N+1).", `class QueryStats:
+    def __init__(self):
+        self.data = {}
+    def add(self, sql, seconds):
+        self.data[sql] = (1, seconds)
+    def top(self, n):
+        return [(q, c, t) for q, (c, t) in self.data.items()][:n]
+    def suspects(self, calls):
+        return []`, `s = QueryStats()
+for i in range(30):
+    s.add(f"SELECT * FROM reading\\n  WHERE id = {i}", 0.002)
+s.add("SELECT avg(temp) FROM t1 WHERE station = 'A 7'", 0.03)
+s.add("SELECT avg(temp)  FROM t1 WHERE station = 'It''s'", 0.02)
+s.add("SELECT 1.5", 0.001)
+s.add("DELETE FROM x", 0.001)
+assert s.top(2) == [("SELECT * FROM reading WHERE id = ?", 30, 0.06), ("SELECT avg(temp) FROM t1 WHERE station = ?", 2, 0.05)], s.top(2)
+assert s.top(9)[2:] == [("DELETE FROM x", 1, 0.001), ("SELECT ?", 1, 0.001)]
+assert s.suspects(10) == ["SELECT * FROM reading WHERE id = ?"]
+assert s.suspects(2) == ["SELECT * FROM reading WHERE id = ?", "SELECT avg(temp) FROM t1 WHERE station = ?"]
+assert QueryStats().top(3) == [] and QueryStats().suspects(1) == []`, `import re
+
+class QueryStats:
+    def __init__(self):
+        self.data = {}
+
+    def add(self, sql, seconds):
+        key = re.sub(r"'(?:[^']|'')*'", "?", sql)
+        key = re.sub(r"\\b\\d+(?:\\.\\d+)?\\b", "?", key)
+        key = " ".join(key.split())
+        calls, total = self.data.get(key, (0, 0.0))
+        self.data[key] = calls + 1, total + seconds
+
+    def top(self, n):
+        rows = [(sql, calls, round(total, 3)) for sql, (calls, total) in self.data.items()]
+        return sorted(rows, key=lambda r: (-r[2], r[0]))[:n]
+
+    def suspects(self, calls):
+        return sorted(sql for sql, (c, _) in self.data.items() if c >= calls)`],
+],
+/* == end bulk-performance == */
 };

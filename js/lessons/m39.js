@@ -1533,4 +1533,241 @@ RuntimeError: nobody stands outside who could await this
   cheat: ["`create_async_engine(url)`, `async_sessionmaker(engine, expire_on_commit=False)`.","`await` before execute, scalars, get, flush, commit, refresh, delete; not before `add`.","`(await session.scalars(stmt)).all()`: mind the parentheses.","`MissingGreenlet` = a hidden query. `selectinload`, `awaitable_attrs`, `refresh`.","One session per task; one engine per event loop.","`stream_scalars` with `yield_per` for large results.","`await conn.run_sync(Base.metadata.create_all)`; events on `engine.sync_engine`.","No foreign services while the session is open."],
 }),
 /* == end sqlalchemy-async == */
+/* == bulk-performance == */
+'bulk-performance': lesson({
+  min: 33,
+  learn: ["Write many rows with few statements","Explain insertmanyvalues and RETURNING","Update and delete without loading objects","Write an upsert that is safe under load","Read echo and the marks of the compiled cache","Find the slow place before changing anything"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["py","Python","code","objects, dictionaries"],["session","Session","layers","unit of work, bulk"],["cache","Compiled cache","chart","SQL text, once built"],["db","Database","db","rows, index, plan"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The weather stations", h: "Why does the import take an hour?", 
+      p: ["Four hundred weather stations send their readings: station, hour, temperature. Each night a job takes over about a million rows. The first version makes an object for each line, calls `session.add` and then `session.commit()`. It runs for more than an hour, and in the morning the forecast starts with half of the data. Nobody wrote anything wrong. Each line is correct, there are only too many trips to the database, and each commit waits for the disk.",
+          "In this lesson the job gets quick, step by step: fewer commits, fewer statements, no objects where none are needed. Then the job is run twice by mistake, and that must not do harm either. At the end you learn to look under the bonnet: what does SQLAlchemy send, how often, and does it have to build the SQL text anew each time? For the most important rule about speed is: measure first. Most people optimise the wrong place."],
+      c: ["key","Time is lost on the way: a million small trips instead of a thousand large ones."], on: ["py"], o: {"mem":{"l":"The weather stations","c":["1,000,000 × add + commit","1 trip and 1 disk wait each","more than an hour"],"hl":[2]}},
+      f: [["py","mem","good","1 trip and 1 disk wait each"]], note: "for line in file: session.add(Reading(**line)); session.commit()", m: ["1,000,000 × add + commit","1 trip and 1 disk wait each","more than an hour"] },
+    { tag: "CONCEPT", n: "Four ways to write", h: "How many statements does an import need?", 
+      p: ["From slow to quick. **One**: `add` and `commit` for each row, a transaction each time. **Two**: `add_all(objects)` and one commit at the end. The unit of work collects and sends in groups, but you pay for each object: creating, tracking, sorting. **Three**: `session.execute(insert(Reading), list_of_dictionaries)`. No objects, no tracking, only the statement and the values. **Four**: the bulk command of the database, `COPY` in PostgreSQL, past SQLAlchemy through the driver.",
+          "The step from one to two brings the most, often a factor of fifty, for the waiting for the disk is gone. From two to three it is perhaps a factor of three to five, since Python does less. Four is worth it from millions of rows on. In exchange you lose something with each step. With way three no `relationship` cascades, no `@validates` runs, and events of the mapper stay silent. What the class normally checks, you now have to check yourself."],
+      c: ["key","One commit for many rows first. Then dictionaries instead of objects. `COPY` last."], on: ["session"], o: {"mem":{"l":"Four ways to write","c":["add + commit per row → add_all → insert(…), list → COPY","fewer trips, fewer objects","quicker, but with fewer checks"],"hl":[2]}},
+      f: [["session","mem","good","fewer trips, fewer objects"]], note: "session.execute(insert(Reading), [{\"station\": \"A\", \"hour\": 0, \"temp\": 7}, …])", m: ["add + commit per row → add_all → insert(…), list → COPY","fewer trips, fewer objects","quicker, but with fewer checks"] },
+    { tag: "CONCEPT", n: "insertmanyvalues", h: "How do you get a thousand new ids at once?", 
+      p: ["With `executemany` the driver sends one statement and many sets of values. That is quick, but no rows come back, so you do not learn the new ids. SQLAlchemy 2.0 solves this in another way: `INSERT INTO reading (…) VALUES (…), (…), (…) RETURNING id`. Up to 1,000 rows stand in one statement. This is called **insertmanyvalues**, and it is used by itself as soon as something is to be returned, so also for `add_all`, since each object needs its id.",
+          "There is one difficulty: which id belongs to which row? The database does not promise the order of `RETURNING`. On PostgreSQL SQLAlchemy can sort by the counter of the key. On SQLite it cannot, and there it sends such rows **one by one** to be safe. The program shows it: 1,000 calls. The remedy is an extra column, `orm_insert_sentinel()`, that carries a number per row. If the order does not matter, `returning(Reading.id)` without sorting is enough."],
+      c: ["warn","On SQLite `add_all` with generated ids sends each row on its own. Do not measure there for PostgreSQL."], on: ["session"], o: {"mem":{"l":"insertmanyvalues","c":["1,000 objects without id","VALUES (…), (…), … RETURNING id","1 or 2 statements, all ids known"],"hl":[2]}},
+      f: [["session","mem","good","VALUES (…), (…), … RETURNING id"]], note: "insert(Reading).returning(Reading.id, sort_by_parameter_order=True)", m: ["1,000 objects without id","VALUES (…), (…), … RETURNING id","1 or 2 statements, all ids known"] },
+    { tag: "CONCEPT", n: "Changing many rows", h: "Why load what you only want to change?", 
+      p: ["All readings of station B are one degree too low. The loop loads 9,000 objects, changes them, and the flush sends 9,000 rows of `UPDATE`. `session.execute(update(Reading).where(Reading.station == \"B\").values(temp=Reading.temp + 1))` is one statement, and nothing travels. `result.rowcount` tells how many rows were hit. The same with `delete(...)`. The calculation `Reading.temp + 1` happens in the database, so it is also right if somebody else is writing at the same moment.",
+          "But what about objects that the session already holds? With `synchronize_session=\"auto\"`, the standard, SQLAlchemy checks the condition in Python and changes the loaded ones too. If it cannot do this, it asks for the keys. With `False` it does nothing, and the objects keep the old value until they expire. The second form, `session.execute(update(Reading), [{\"id\": 1, \"temp\": 90}, …])`, is for many rows with **different** values: each dictionary contains the key."],
+      c: ["warn","`delete()` as a statement does not know the ORM cascade. Only `ON DELETE` in the database helps then."], on: ["session"], o: {"mem":{"l":"Changing many rows","c":["9,000 objects","update().where().values()","1 statement, rowcount 9000"],"hl":[2]}},
+      f: [["session","mem","good","update().where().values()"]], note: "session.execute(update(Reading).where(…).values(temp=Reading.temp + 1))", m: ["9,000 objects","update().where().values()","1 statement, rowcount 9000"] },
+    { tag: "CONCEPT", n: "Upsert", h: "What if the job runs twice?", 
+      p: ["The night job broke off and was started again. Half of the rows already exist. “First look, then insert or change” fails, because between looking and inserting somebody else can come. The database can do it in one step: `INSERT … ON CONFLICT (station, hour) DO UPDATE SET temp = excluded.temp`. `excluded` is the row that did not get in. The condition is a unique constraint on exactly these columns. Without it there is no conflict, only double rows.",
+          "Since the syntax differs, `insert` comes from the dialect: `from sqlalchemy.dialects.postgresql import insert`, just the same for `sqlite`. Then `stmt.on_conflict_do_update(index_elements=[\"station\", \"hour\"], set_={\"temp\": stmt.excluded.temp})`. MySQL has `on_duplicate_key_update`. Add `where=Reading.temp != stmt.excluded.temp`, and unchanged rows are not written again, which spares the disk and triggers. In PostgreSQL the same key must not come twice **within one** statement, so remove duplicates in Python first."],
+      c: ["warn","“First SELECT, then INSERT” has a gap between the two. An upsert has none."], bad: ["db"], o: {"mem":{"l":"Upsert","c":["(A, 0) exists","ON CONFLICT DO UPDATE","changed instead of an error"],"hl":[2]}},
+      f: [["db","mem","bad","ON CONFLICT DO UPDATE"]], note: "stmt.on_conflict_do_update(index_elements=[…], set_={\"temp\": stmt.excluded.temp})", m: ["(A, 0) exists","ON CONFLICT DO UPDATE","changed instead of an error"] },
+    { tag: "PROBLEM", n: "RETURNING and its surprises", h: "Why is a row missing from the answer?", 
+      p: ["`RETURNING` gives back what was written, with ids, defaults and calculated columns, and spares a `SELECT` afterwards. With an upsert there is a trap. `on_conflict_do_nothing().returning(Reading.id)` returns only the rows that were really **inserted**. For those that already existed nothing comes. Whoever takes the ids from there has fewer than expected, and `zip` with the list assigns them wrongly, without an error. The same goes for an update with a `where` that did not apply.",
+          "So either fetch the missing ids with a second query by the natural key, `where(tuple_(station, hour).in_(...))`, or use `do_update` with a harmless assignment such as `set_={\"station\": stmt.excluded.station}`. Then each row comes back, but each is also written. With the ORM, `returning(Reading)` gives complete objects. If they are already in the session, they keep their old values, unless you add `.execution_options(populate_existing=True)`."],
+      c: ["warn","`DO NOTHING … RETURNING` is silent about rows that already existed. Never `zip` the result."], on: ["db"], o: {"mem":{"l":"RETURNING and its surprises","c":["3 rows, 2 exist","do_nothing().returning(id)","1 id"],"hl":[2]}},
+      f: [["db","mem","good","do_nothing().returning(id)"]], note: "stmt.returning(Reading).execution_options(populate_existing=True)", m: ["3 rows, 2 exist","do_nothing().returning(id)","1 id"] },
+    { tag: "SOLUTION", n: "Portions", h: "How large should a portion be?", 
+      p: ["A million dictionaries in one list are perhaps 400 MB. So the job reads the file as a generator and works in portions: `for part in itertools.batched(rows, 5000): session.execute(insert(Reading), part)`. Larger portions bring little more, since the trip is no longer what costs. But they need more memory, and a statement may only have a limited number of parameters, 65,535 in PostgreSQL. SQLAlchemy takes care of that itself and divides if necessary.",
+          "And the commit? One at the end means all or nothing, but a long transaction with locks, and after an error at row 990,000 everything begins again. A commit per portion means short transactions, but after a break half is there. Together with an upsert this is no problem: simply start again. If you work with objects, call `session.flush()` and `session.expunge_all()` after each portion, otherwise everything that is still referenced somewhere stays in the session."],
+      c: ["key","Portions of some thousands, a commit per portion, and an upsert so that a restart is harmless."], on: ["py"], o: {"mem":{"l":"Portions","c":["generator","batched(rows, 5000)","200 statements, constant memory"],"hl":[2]}},
+      f: [["py","mem","good","batched(rows, 5000)"]], note: "for part in batched(rows, 5000): session.execute(stmt, part); session.commit()", m: ["generator","batched(rows, 5000)","200 statements, constant memory"] },
+    { tag: "CONCEPT", n: "echo", h: "What is really sent?", 
+      p: ["`create_engine(url, echo=True)` prints each statement with its parameters. That is the quickest way to see an N+1, a missing `where` or an unexpected `SELECT` after a commit. `echo` is only a shortcut for the logger `sqlalchemy.engine` at the level `INFO`. In a real application set the logger itself, then the lines go where the others go. With `DEBUG` the result rows come too, and then your customers' data stand in the log.",
+          "Parameters may contain passwords and addresses, so `hide_parameters=True` belongs in production. It also hides them in error messages. For one single place there is `execution_options(logging_token=\"import\")` on a connection, which writes a word in front of each line. And there is the event `before_cursor_execute`, the best place for counting in tests and for measuring times. You can sum up by SQL text: a query that takes 2 ms but comes 3,000 times is the real problem."],
+      c: ["key","`echo` shows it by eye, the logger in operation, the event in tests."], on: ["cache"], o: {"mem":{"l":"echo","c":["statement","logger sqlalchemy.engine","SQL, parameters, a mark in brackets"],"hl":[2]}},
+      f: [["cache","mem","good","logger sqlalchemy.engine"]], note: "create_engine(url, echo=True, hide_parameters=True)", m: ["statement","logger sqlalchemy.engine","SQL, parameters, a mark in brackets"] },
+    { tag: "THEORY", n: "The compiled cache", h: "What does “cached since” mean?", 
+      p: ["Building the SQL text from the Python expression costs more time than you would think, often more than a small query itself. So the engine keeps the finished text: a dictionary with up to 500 entries, `query_cache_size`. The key is the **structure** of the statement: which columns, which joins, which conditions. The values do not belong to it, they are parameters. In the log you read `[generated in 0.0003s]` the first time and `[cached since 2.1s ago]` from then on.",
+          "`in_([1, 2, 3])` is also stored only once, no matter how many values it has, because the question marks are filled in only at the end. The cache is spoiled by whatever puts values into the text: `text(f\"id = {i}\")` or `literal_column`. Then each statement is new, the cache fills up, and useful entries are thrown out. The mark `[no key]` means that a part, often a type you wrote yourself, cannot be stored: `cache_ok = True` is missing there."],
+      c: ["warn","Values in an f-string give a new SQL text each time. The cache is useless, and SQL injection is possible."], on: ["cache"], o: {"mem":{"l":"The compiled cache","c":["select … where id == 1, id == 2","same structure","generated once, then cached"],"hl":[2]}},
+      f: [["cache","mem","good","same structure"]], note: "[cached since 0.0007s ago] ('A', 2, 0)", m: ["select … where id == 1, id == 2","same structure","generated once, then cached"] },
+    { tag: "PROBLEM", n: "Where is the time?", h: "What do you do before optimising?", 
+      p: ["“The ORM is slow” is seldom the right finding. Measure in this order. **How many** queries does a request send? Fifty are N+1, and no index helps. **How long** does each take in the database? One of 800 ms needs a better plan. **How many rows** come, and what happens to them? If the query takes 10 ms and the line 400 ms, it is the building of objects. A profiler such as `cProfile` shows this at a glance: much time in `loading.py` means too many objects.",
+          "For each finding there is another remedy. Many queries: load in advance, or collect. A slow query: read the plan, set an index, change the query. Many objects: fetch columns instead of entities, `select(Reading.hour, Reading.temp)`, or aggregate in the database. And waiting for a connection: transactions are too long or the pool is too small. If you begin without measuring, you usually put in a cache, and then you have two problems."],
+      c: ["key","Count the queries, then time them, then count the rows. Only then change something."], bad: ["cache"], o: {"mem":{"l":"Where is the time?","c":["400 ms per request","50 queries? slow plan? 20,000 objects?","three findings, three remedies"],"hl":[2]}},
+      f: [["cache","mem","bad","50 queries? slow plan? 20,000 objects?"]], note: "python -m cProfile -s cumtime import_job.py", m: ["400 ms per request","50 queries? slow plan? 20,000 objects?","three findings, three remedies"] },
+    { tag: "CONCEPT", n: "The plan and the index", h: "How does the database find the rows?", 
+      p: ["`EXPLAIN` in front of a query shows the plan: `SCAN reading` means reading everything, `SEARCH … USING INDEX` a jump to the place. In PostgreSQL take `EXPLAIN (ANALYZE, BUFFERS)`, which really runs the query and shows the estimated and actual number of rows. If the two are far apart, statistics are missing. In the model you write an index as `Index(\"ix_station_hour\", \"station\", \"hour\")` in `__table_args__`, or `index=True` on a column.",
+          "The order of the columns matters: first those with `=`, then the one with a range or the sorting. An index on `(station, hour)` helps for “station A” and for “station A since yesterday”, but not for “all since yesterday”. Each index makes writing slower, since it has to be kept up to date. For a very large first import it is worth creating the indexes afterwards. And a foreign key gets no index of its own in PostgreSQL: that is the one most often forgotten."],
+      c: ["warn","PostgreSQL does not create an index for a foreign key. Without it each join and each delete reads the whole table."], on: ["db"], o: {"mem":{"l":"The plan and the index","c":["where station = 'A' and temp > 25","index (station, temp)","SEARCH instead of SCAN"],"hl":[2]}},
+      f: [["db","mem","good","index (station, temp)"]], note: "__table_args__ = (Index(\"ix_station_hour\", \"station\", \"hour\"),)", m: ["where station = 'A' and temp > 25","index (station, temp)","SEARCH instead of SCAN"] },
+    { tag: "CONCEPT", n: "Reading quickly", h: "What if you only need numbers?", 
+      p: ["An entity costs: identity map, state, a history for changes. For a chart with 50,000 points you need none of this. `session.execute(select(Reading.hour, Reading.temp))` gives light rows, several times quicker than objects. `result.mappings()` makes dictionaries of them for JSON, and `result.tuples()` helps the type checker. For reading only, a session without autoflush is enough, or directly a connection of the engine. And of course: `select(func.avg(...)).group_by(...)`, if in the end only the average is shown.",
+          "Wide columns are the second point. If a table has a column with 200 KB of raw data, then `select(Reading)` fetches it with each row. `deferred` in the mapping, or `load_only(Reading.hour, Reading.temp)` in the query, leaves it out until somebody touches it. In a loop this would be N+1 again, so use `raiseload=True`. And for results that are too large for the memory: `yield_per=1000`, as in the lesson on loading."],
+      c: ["key","Entities for changing, columns for showing, aggregates for summing up."], on: ["py"], o: {"mem":{"l":"Reading quickly","c":["50,000 points for a chart","select(columns)","rows without tracking"],"hl":[2]}},
+      f: [["py","mem","good","select(columns)"]], note: "session.execute(select(Reading.hour, Reading.temp)).mappings()", m: ["50,000 points for a chart","select(columns)","rows without tracking"] },
+    { tag: "RECAP", n: "The job after the change", h: "What do we keep?", 
+      p: ["The job reads the file as a generator, removes duplicates within a portion, and sends 5,000 rows each with an upsert. It commits per portion. If it breaks off, it is started again, and nothing happens twice. From more than an hour it has come down to about a minute, with constant memory. A test counts the statements, so that nobody brings back the loop by mistake. The night shift no longer gets any calls.",
+          "In an interview tell it in this order: first the commit in the loop, then the number of statements, then the objects, last the special command. Explain `insertmanyvalues` with the question of how to get the ids. For “the job must be repeatable” say unique constraint and upsert. And with every question about speed, begin with the same sentence: “I would first measure how many queries there are and how long each one takes.” This is what the other person wants to hear."],
+      c: ["key","Measure, collect, no objects for mass data, upsert against repetition."], on: ["session"], o: {"mem":{"l":"The job after the change","c":["file","batched → upsert → commit","a minute, repeatable"],"hl":[2]}},
+      f: [["session","mem","good","batched → upsert → commit"]], note: "for part in batched(rows, 5000): session.execute(upsert, part); session.commit()", m: ["file","batched → upsert → commit","a minute, repeatable"],
+      table: [["Task","Tool"],["insert many rows","`session.execute(insert(X), rows)`"],["with new ids","`.returning(X.id, sort_by_parameter_order=True)`"],["change many in the same way","`update(X).where(…).values(…)`"],["change many differently","`update(X)` with a list including keys"],["insert or change","`on_conflict_do_update`"],["see what happens","`echo`, events, `EXPLAIN`"]] },
+  ],
+  code: { title: 'PYTHON', name: "stations.py", lib: "SQLAlchemy 2", src: `from sqlalchemy import UniqueConstraint, create_engine, event, insert, select, update
+from sqlalchemy.dialects.sqlite import insert as upsert
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, orm_insert_sentinel
+
+class Base(DeclarativeBase):
+    pass
+
+class Reading(Base):
+    __tablename__ = "reading"
+    __table_args__ = (UniqueConstraint("station", "hour"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    station: Mapped[str]
+    hour: Mapped[int]
+    temp: Mapped[int]
+
+class Marked(Base):                                      # the same with a helper column
+    __tablename__ = "marked"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    temp: Mapped[int]
+    _nr: Mapped[int] = orm_insert_sentinel()
+
+engine = create_engine("sqlite://", insertmanyvalues_page_size=500)
+Base.metadata.create_all(engine)
+sent = []                                                # (number of calls to the driver, executemany?)
+
+@event.listens_for(engine, "before_cursor_execute")
+def remember(conn, cursor, sql, params, context, many):
+    sent.append((" ".join(sql.split())[:34], many))
+
+def show(title):
+    print(f"{title:<22}{len(sent):>5} calls  executemany={sent[-1][1]}")
+    sent.clear()
+
+def rows(station, n=1000):
+    return [{"station": station, "hour": h, "temp": h % 30} for h in range(n)]
+
+with Session(engine) as s:
+    for r in rows("A"):                                  # each row on its own
+        s.add(Reading(**r))
+        s.flush()
+    show("flush in the loop")
+
+    s.add_all([Reading(**r) for r in rows("B")])         # objects, one flush
+    s.flush()
+    show("add_all, one flush")
+
+    s.add_all([Marked(temp=r["temp"]) for r in rows("B")])
+    s.flush()
+    show("the same + sentinel")
+
+    s.execute(insert(Reading), rows("C"))                # dictionaries, no objects
+    show("insert with a list")
+
+    ids = s.scalars(insert(Reading).returning(Reading.id), rows("D")).all()
+    show("list + returning")
+    print("   ids:", min(ids), "to", max(ids))
+    s.commit()
+
+    b0 = s.scalars(select(Reading).where(Reading.station == "B", Reading.hour == 0)).one()
+    sent.clear()
+    result = s.execute(update(Reading).where(Reading.station == "B").values(temp=Reading.temp + 1))
+    show("update with where")
+    print("   changed:", result.rowcount, "rows, the loaded object knows:", b0.temp)
+    s.execute(update(Reading), [{"id": 1, "temp": 90}, {"id": 2, "temp": 91}])
+    show("update by key")
+
+    new = [{"station": "A", "hour": 0, "temp": 5}, {"station": "A", "hour": 1, "temp": 91}, {"station": "A", "hour": 5000, "temp": 7}]
+    stmt = upsert(Reading).values(new)
+    stmt = stmt.on_conflict_do_update(index_elements=["station", "hour"], set_={"temp": stmt.excluded.temp},
+                                      where=Reading.temp != stmt.excluded.temp).returning(Reading.hour, Reading.temp)
+    print("upsert, really changed:", s.execute(stmt).all())
+    same = upsert(Reading).values(new).on_conflict_do_nothing().returning(Reading.id)
+    print("do nothing returns:", s.execute(same).all())
+    s.commit()`, out: `flush in the loop      1000 calls  executemany=False
+add_all, one flush     1000 calls  executemany=True
+the same + sentinel       2 calls  executemany=True
+insert with a list        1 calls  executemany=True
+list + returning          2 calls  executemany=True
+   ids: 3001 to 4000
+update with where         1 calls  executemany=False
+   changed: 1000 rows, the loaded object knows: 1
+update by key             1 calls  executemany=True
+upsert, really changed: [(0, 5), (5000, 7)]
+do nothing returns: []
+` },
+  codes: [{ title: 'PYTHON', name: "under_the_bonnet.py", lib: "SQLAlchemy 2", src: `import logging, re, sys, time
+from sqlalchemy import column, create_engine, event, func, select, table, text
+
+engine = create_engine("sqlite://", echo=False)
+reading = table("reading", column("id"), column("station"), column("temp"))
+with engine.begin() as c:
+    c.execute(text("CREATE TABLE reading (id INTEGER PRIMARY KEY, station TEXT, temp INTEGER)"))
+    c.execute(reading.insert(), [{"station": "ABCD"[i % 4], "temp": i % 30} for i in range(20_000)])
+
+compiled = []
+event.listen(engine, "after_cursor_execute", lambda conn, cur, sql, p, ctx, many: compiled.append(ctx.cache_hit.name))
+
+def hits(title, statements):
+    compiled.clear()
+    with engine.connect() as c:
+        for stmt in statements:
+            c.execute(stmt).all()
+    print(f"{title:<28}", {k: compiled.count(k) for k in dict.fromkeys(compiled)})
+
+hits("value as a parameter", [select(reading.c.id).where(reading.c.id == i) for i in range(50)])
+hits("in_ with 1 to 50 values", [select(reading.c.id).where(reading.c.id.in_(range(n))) for n in range(1, 51)])
+hits("f-string in text()", [select(reading.c.id).where(text(f"id = {i}")) for i in range(50)])
+
+# --- a stopwatch for every query ---
+stats = {}
+
+@event.listens_for(engine, "before_cursor_execute")
+def start(conn, cursor, sql, params, context, many):
+    context.started = time.perf_counter()
+
+@event.listens_for(engine, "after_cursor_execute")
+def stop(conn, cursor, sql, params, context, many):
+    n, total = stats.get(sql, (0, 0.0))
+    stats[sql] = n + 1, total + time.perf_counter() - context.started
+
+with engine.connect() as c:
+    for i in range(300):
+        c.execute(select(reading.c.temp).where(reading.c.id == i)).all()
+    for s in "ABCD":
+        c.execute(select(func.avg(reading.c.temp)).where(reading.c.station == s)).all()
+for sql, (n, total) in sorted(stats.items(), key=lambda kv: -kv[1][0]):
+    print(f"{n:>4} times  {' '.join(sql.split())}")
+
+def plan(stmt):
+    sql = str(stmt.compile(engine, compile_kwargs={"literal_binds": True}))
+    with engine.connect() as c:
+        return c.execute(text("EXPLAIN QUERY PLAN " + sql)).all()[0][-1]
+query = select(func.count()).select_from(reading).where(reading.c.station == "A", reading.c.temp > 25)
+print("before:", plan(query))
+with engine.begin() as c:
+    c.execute(text("CREATE INDEX ix_station_temp ON reading (station, temp)"))
+print("after: ", plan(query))
+
+# --- what echo prints ---
+log = logging.getLogger("sqlalchemy.engine.Engine")
+handler = logging.StreamHandler(sys.stdout)
+handler.format = lambda r: re.sub(r"\\d[\\d.e-]*s", "…s", "   " + " ".join(r.getMessage().split()))    # one line, without the times
+handler.addFilter(lambda r: not r.getMessage().startswith(("BEGIN", "ROLLBACK")))
+log.addHandler(handler); log.setLevel(logging.INFO); log.propagate = False
+with engine.connect() as c:
+    for i in (1, 2):
+        c.execute(select(reading.c.temp).where(reading.c.station == "A").limit(i))`, out: `value as a parameter         {'CACHE_MISS': 1, 'CACHE_HIT': 49}
+in_ with 1 to 50 values      {'CACHE_MISS': 1, 'CACHE_HIT': 49}
+f-string in text()           {'CACHE_MISS': 50}
+ 300 times  SELECT reading."temp" FROM reading WHERE reading.id = ?
+   4 times  SELECT avg(reading."temp") AS avg_1 FROM reading WHERE reading.station = ?
+before: SCAN reading
+after:  SEARCH reading USING COVERING INDEX ix_station_temp (station=? AND temp>?)
+   SELECT reading."temp" FROM reading WHERE reading.station = ? LIMIT ? OFFSET ?
+   [generated in …s] ('A', 1, 0)
+   SELECT reading."temp" FROM reading WHERE reading.station = ? LIMIT ? OFFSET ?
+   [cached since …s ago] ('A', 2, 0)
+` }],
+  quiz: [["An import calls `session.commit()` after each of 100,000 rows. What helps most?",["A larger pool","One commit for many rows","An index"],1,"Each commit waits for the disk. That waiting disappears first."],["`insert(…).on_conflict_do_nothing().returning(X.id)` for three rows, two already exist. How many ids come back?",["Three","One","None"],1,"Only rows that were really inserted are returned."],["The log shows `[generated in …]` for each query of a loop, never `[cached since …]`. What is the likely reason?",["Values are written into the SQL text","The database is slow","The session was closed"],0,"The key of the cache is the structure. Values belong in parameters."]],
+  cheat: ["`session.execute(insert(X), rows)`: many rows, no objects.","`returning(X.id, sort_by_parameter_order=True)`: ids in the right order.","`update(X).where(…).values(n=X.n + 1)`: one statement, `rowcount`.","Upsert: `insert` of the dialect, unique constraint, `stmt.excluded`.","`DO NOTHING … RETURNING` leaves out rows that already existed.","`batched(rows, 5000)`, a commit per portion.","`echo=True`; `[generated in]` new, `[cached since]` from the cache.","First count queries, then time them, then count rows."],
+}),
+/* == end bulk-performance == */
 };
