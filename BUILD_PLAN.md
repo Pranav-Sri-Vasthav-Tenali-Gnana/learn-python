@@ -1,6 +1,6 @@
 # Build plan & resume notes: Dunder (Python in depth, 3.8 → 3.15)
 
-Status 2026-12-26: S00 to S07 done, others in parallel (see SESSIONS.md). 17 parts, 66 modules, 413 lessons: 293 in `READY` (45 modules). Browser check of all question banks (`verify-tests.js`, 24 files): 1,787 questions checked, 0 problems; m26 (51), m28 (88), m27 (17, the rest is `local`) and m29 (95) passed on their own.
+Status 2026-12-26: S00 to S07 done, others in parallel (see SESSIONS.md). 17 parts, 66 modules, 413 lessons: 304 in `READY` (47 modules). Browser check of all question banks (`verify-tests.js`, 24 files): 1,787 questions checked, 0 problems; m26 (51), m28 (88), m27 (17, the rest is `local`) and m29 (95) passed on their own.
 Animations use the learn-java engine. Work queue: `SESSIONS.md`, the next one is the first unticked line (add its modules to PLAYS and READY in js/course.js).
 
 ## Session routine (every session follows this)
@@ -41,6 +41,13 @@ Animations use the learn-java engine. Work queue: `SESSIONS.md`, the next one is
 - Full `verify-python` of the 72 old lessons takes about 5 minutes: run it in the background.
 - Pyodide has no threads or subprocesses; Pyodide 314 needs a module worker (js/pyworker.js).
 - Raw apostrophes inside single-quoted JS strings break files; code is a template literal (`\\n` inside Python strings, no backticks, no `${`).
+
+## Gotchas from S26 (m64)
+- In anaconda3 as well: openpyxl 3.1, xlsxwriter, pypdf 6, PyMuPDF, filelock, platformdirs, typer 0.9, rich 13, PyQt5. Not installed, so their code is only shown (`norun`): reportlab, WeasyPrint, APScheduler, Paramiko, Fabric, Ansible, Textual, PySide6, PyInstaller.
+- `one.sh` skips `lib:` questions: run `node tools/verify-python.mjs --lib=<anaconda python> <lesson>` too. `drafts/bin/l64.sh` does both side by side.
+- A lesson program with `zoneinfo` needs `PYTHONTZPATH` (anaconda3/share/zoneinfo) when `author.mjs` runs it; `verify-python.mjs` sets it by itself.
+- tkinter programs run in the checks with `root.withdraw()`, `button.invoke()` and `root.update()`, a clock of their own and no `mainloop()`; mark them `local: opens a window`.
+- `r.set(id, { v: longer text })` keeps the old width and shrinks the text until nobody can read it: give `w` as well. Notes of `seq` near the edge have to be short.
 
 ---
 
@@ -218,3 +225,10 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - `ET.register_namespace` applies to the whole process: use a different URN for the “before” picture, or a second run in the playground prints something else. `ET.ParseError` is a SyntaxError, not a ValueError.
 - `tomllib` reads TOML 1.1 only since 3.15: questions about multi-line inline tables or times without seconds differ between 3.14 and 3.15.
 - A lesson page is `#/<lesson id>/<step>`; `#/lesson/<id>` silently shows the start page.
+
+## Gotchas from S20 (m48)
+- grpcio, strawberry, websockets, fastapi and standardwebhooks are not installed: real code as `norun`, beside it a small standard-library version (mini RPC, mini executor with DataLoader, frames, hub, SSE, signatures, inbox). The SDK client runs with `lib: httpx 0.28`.
+- Pyodide allows `asyncio.run()` inside a running loop: a question about its RuntimeError is `local`.
+- The browser clock is coarse: `deadline - now` can equal the full time plus a float rounding error. Compare with a small margin (`< 0.301`, not `<= 0.3`).
+- Several blanks in a scene text collapse to one in the SVG: separate with “ · ”.
+- `M:` and `norun` texts with `str | None`: write `Optional[str]`, see S14.

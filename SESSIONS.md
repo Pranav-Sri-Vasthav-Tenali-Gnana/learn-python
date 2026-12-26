@@ -40,13 +40,13 @@ Model hint: **O** = use Opus, **S** = Sonnet is fine. The number in brackets is 
 - [x] **S17** · S · m23 Files, Processes & the Operating System + m25 Networking & HTTP Clients (13) · 13 lessons, 169 hand-made scenes · done 2026-12-26
 - [ ] **S18** · O · m30 Native Extensions + m31 Profiling & Troubleshooting (11)
 - [ ] **S19** · S · m42 Flask + m40 NoSQL, Cache & Search from Python (13)
-- [ ] **S20** · S · m62 LLD Case Studies in Python + m48 API Styles beyond REST (17) · partial: m62 ready (12 lessons), m48 not started (all 5 lessons left)
+- [x] **S20** · S · m62 LLD Case Studies in Python + m48 API Styles beyond REST (17) · 17 lessons, 221 hand-made scenes · done 2026-12-26
 - [ ] **S21** · S · m49 Observability + m50 Containers & Kubernetes for Python + m51 CI/CD & Release Engineering (12)
 - [ ] **S22** · S · m52 AWS for Python Developers + m53 Performance & Reliability Engineering + m54 Security Engineering in Python (14)
 - [ ] **S23** · S · m55 NumPy + m56 pandas (12)
 - [ ] **S24** · S · m57 Polars, Arrow & Visualisation + m58 Data Engineering (10)
 - [ ] **S25** · S · m59 Machine Learning for Backend Developers + m60 LLM Applications in Python (13)
-- [ ] **S26** · S · m63 High-Level Design for Python Engineers + m64 Automation, CLIs & Desktop (12) · partial: m63 done and READY (6 lessons); m64: `typer-rich` done and browser-checked, not in READY; left: `automation-scripts`, `excel-pdf-email`, `scheduling-python`, `ssh-fabric-ansible`, `gui-textual`
+- [x] **S26** · S · m63 High-Level Design for Python Engineers + m64 Automation, CLIs & Desktop (12) · both ready (6 + 6 lessons); m64: 82 hand-made scenes, 270 questions · done 2026-12-26
 
 ## Deepen the 72 existing lessons
 Each goes from 10–12 to 13–15 steps, gets a verified `out` on every code block, a second code tab where it helps, version tags and
