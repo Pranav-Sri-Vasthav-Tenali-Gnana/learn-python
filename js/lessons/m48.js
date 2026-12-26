@@ -858,283 +858,6 @@ async def deliver(delivery):
   cheat: ["Envelope: `id` (same at each attempt), `type`, `time`, `data`. No secrets, additions only.","Signature: `v1,` + base64(HMAC-SHA256(secret, `id.timestamp.body`)), compared by `hmac.compare_digest`.","Check the raw bytes: `await request.body()`. First check, then `json.loads`.","Older than 5 minutes: refuse. The rest of the doubles: id as primary key, `ON CONFLICT DO NOTHING`.","Receiver: check → store → 202 → work later. Database down: 503.","Order is not guaranteed: compare versions, or fetch the current state.","Sender: outbox in the same transaction, pauses from 5 s to a day, then “failed” + resend button.","Address of the customer: only https and public IPs, no redirects, a network of its own (SSRF)."],
 }),
 /* == end webhooks-python == */
-/* == building-sdks == */
-'building-sdks': lesson({
-  min: 36,
-  learn: ["Give a client library a shape that people can guess","Offer sync and async without writing everything twice","Turn answers into typed objects that survive new fields","Design errors that callers can react to","Build in retries, time limits and pagination","Change, test and publish the library without breaking users"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["user","The caller","user","writes three lines"],["api","The surface","plug","client.sales.list()"],["core","The core","gear","decides, sends nothing"],["net","The transport","net","httpx, sync or async"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "Forty pages", h: "Why does every customer write the same bugs?", 
-      p: ["The auction house has a good REST interface and a documentation of 40 pages. Twelve galleries use it from Python, and each has written its own little client. Eleven have no time limit. Nine read only the first page of the sales, and nobody noticed until the yearly accounts. Four repeat a payment after a timeout. When the auction house introduces a new field, three of them break. The questions all land in the same support mailbox.",
-          "A **client library**, also called an *SDK*, writes these things once and correctly. The caller writes `for sale in client.sales.list(state=\"open\")` and gets objects with types, all the pages, sensible repetitions and errors with names. That is a lot of help, and a promise too: the library runs in the programs of other people, with their Python version and their other packages. You cannot repair it there. So this lesson is about two things: what goes inside, and how little of it you show."],
-      c: ["key","A client library makes the right way the easy one. But it lives in foreign programs, so every public name is a promise."], on: ["user"], o: {"mem":{"l":"Forty pages","c":["12 galleries, 12 clients of their own","time limit, pages, retry each time anew","the same bugs twelve times"],"hl":[2]}},
-      f: [["user","mem","good","time limit, pages, retry each time anew"]], note: "for sale in client.sales.list(state=\"open\"): print(sale.lot, sale.amount)", m: ["12 galleries, 12 clients of their own","time limit, pages, retry each time anew","the same bugs twelve times"] },
-    { tag: "CONCEPT", n: "The surface", h: "What does the caller see?", 
-      p: ["One class, `Auction`, and below it one attribute per kind of thing: `client.sales`, `client.lots`. The methods have the same names everywhere: `list`, `get`, `create`, `update`, `delete`. Whoever knows one knows all, and the editor completes the rest. The client is created once, holds the connections, and is closed by `with`. The key comes from a parameter or, if it is missing, from the environment variable `AUCTION_API_KEY`; if both are missing, complain at once with a sentence that helps, not later with a 401.",
-          "Parameters are **keyword-only**: `def list(self, *, state=None, limit=50)`. Then you can add more later and change their order. Only the one obvious thing may be positional, `client.sales.get(\"s_7\")`. Take Python types and convert them yourself: a `datetime` and not a text in a certain format, a `Decimal` or whole cents and not a float. Reject a `datetime` without a time zone, or you will guess wrong. And everything that is not meant for others begins with an underscore, for people build on whatever they can reach."],
-      c: ["key","One client, resources as attributes, the same verbs everywhere, keyword-only parameters."], on: ["api"], o: {"mem":{"l":"The surface","c":["client.sales.list(state=\"open\")","the editor suggests list, get, create","nobody opens page 23 of the documentation"],"hl":[2]}},
-      f: [["api","mem","good","the editor suggests list, get, create"]], note: "def list(self, *, state: State | None = None, limit: int = 50) -> Pages[Sale]: …", m: ["client.sales.list(state=\"open\")","the editor suggests list, get, create","nobody opens page 23 of the documentation"] },
-    { tag: "CONCEPT", n: "One way through", h: "Where do login, limit and log live?", 
-      p: ["Every method does the same around the outside: put together the address, add the key, set the time limit, send, check the status, repeat, parse. If this stands in each of 60 methods, then 60 places have to be changed. So there is exactly **one** way out: a function `_request(method, path, …)`. The method of a resource is then three lines long: it names the address, passes on the parameters, and says which type comes back.",
-          "Leave the transport to a proven package. **httpx** has the same interface for sync and async, connection pooling and time limits, and that is why most SDKs use it. Look at its state before you decide: it has had no stable release since December 2024, and `httpx2` is a maintained fork with the same interface. So hide it: your errors must not be its errors, your types not its types. Then you can change it one day without breaking anybody. But let the caller pass a ready `http_client`, for proxies, own certificates and tests."],
-      c: ["key","One function through which every call goes. The HTTP package is a detail that callers do not see."], on: ["core"], o: {"mem":{"l":"One way through","c":["a new header for all 60 methods","changed in _request","one line instead of sixty"],"hl":[2]}},
-      f: [["core","mem","good","changed in _request"]], note: "return self._client._request(\"GET\", f\"/sales/{sale_id}\", cast=Sale)", m: ["a new header for all 60 methods","changed in _request","one line instead of sixty"] },
-    { tag: "PROBLEM", n: "Two worlds", h: "How do you offer sync and async?", 
-      p: ["One gallery uses Flask, the other one FastAPI. The first wants `client.sales.get(…)`, the second `await client.sales.get(…)`. A function is either one or the other, and `async` is contagious: if the lowest function is asynchronous, all above it have to be. Three quick solutions go wrong. Only sync blocks the event loop of the second one. Only async forces the first one to build a loop. And `asyncio.run()` inside a sync method raises `RuntimeError` as soon as a loop is already running, for example in a notebook.",
-          "Writing everything twice works, and many do it. But then the correction for the pause after a 429 goes into one version and is forgotten in the other. Tests have to run twice, and for 60 methods it is thousands of lines. The common shape is right all the same: two classes, `Auction` and `AsyncAuction`, with the same resources and names, so that the documentation is valid for both. The question is only how the **decisions** inside, which are what is difficult, exist just once."],
-      c: ["warn","Do not hide asyncio.run in a sync method, and do not maintain the logic twice. Two surfaces, one core."], bad: ["api"], o: {"mem":{"l":"Two worlds","c":["asyncio.run(…) inside client.sales.get","called in a notebook, where a loop is running","RuntimeError"],"hl":[2]}},
-      f: [["api","mem","bad","called in a notebook, where a loop is running"]], note: "class Auction: …    class AsyncAuction: …   # the same names in both", m: ["asyncio.run(…) inside client.sales.get","called in a notebook, where a loop is running","RuntimeError"] },
-    { tag: "SOLUTION", n: "The core sends nothing", h: "How do you write the logic only once?", 
-      p: ["Separate deciding from sending. The core never touches the network and never sleeps. It is a **generator** that says what it wants: `response = yield Request(\"GET\", \"/sales/7\")`, and `yield Sleep(0.5)`. It gets the answer, decides whether to repeat, and returns the result in the end. This style is called *sans-I/O*. The libraries `h11`, which speaks HTTP/1.1, and `websockets` are built like this inside. The core contains no `await` and no `time.sleep`, so it does not care who drives it.",
-          "Around it are two small **drivers**. The sync one: a loop that takes the wish, calls `httpx.Client` or `time.sleep`, and sends the result back in. The async one is the same loop with three `await`s more. Fifteen lines each, and they never change again. The bonus: the core can be tested without any network and any waiting. You step through it by hand: “503 came, what do you want now? A pause of 0.5 seconds. Good.” Another way is `unasync`, a tool that generates the sync code from the async code by replacing names."],
-      c: ["key","The core is a generator that asks for requests and pauses. Two short drivers carry the wishes out."], on: ["core"], o: {"mem":{"l":"The core sends nothing","c":["core: yield Request(…)","driver sends it, core.send(response)","the same logic for sync and async"],"hl":[2]}},
-      f: [["core","mem","good","driver sends it, core.send(response)"]], note: "response = yield Request(\"GET\", \"/sales/7\")", m: ["core: yield Request(…)","driver sends it, core.send(response)","the same logic for sync and async"] },
-    { tag: "CONCEPT", n: "Typed answers", h: "dict or object?", 
-      p: ["A dict makes the caller guess: is it `sale[\"amount\"]` or `sale[\"price\"]`, and is it cents or euros? So return objects: `sale.amount`, with types, so that editor and mypy help. Dataclasses are enough and need no dependency; **Pydantic** converts dates and nested things by itself, but it is a dependency that has to fit the version in the program of the caller. Whatever you take, make the objects immutable, and keep the raw answer reachable for things that you have not thought of.",
-          "The most important rule: be **generous when reading**. The server will send new fields, so ignore unknown ones and never raise for them. It will send new values too: if `state` was “open” or “sold” and one day “withdrawn” comes, an `Enum` raises `ValueError`, and all installed versions of your library break at the same moment, although nobody changed anything. So type it as `Literal[\"open\", \"sold\"] | str`, and let unknown values through. A missing field, on the other hand, is a true error, and it should be noticed."],
-      c: ["key","Objects instead of dicts, but tolerant: ignore new fields, let new values through."], on: ["api"], o: {"mem":{"l":"Typed answers","c":["the server sends state \"withdrawn\" for the first time","State(\"withdrawn\")","ValueError in every installed version"],"hl":[2]}},
-      f: [["api","mem","good","State(\"withdrawn\")"]], note: "Sale(**{k: v for k, v in data.items() if k in KNOWN})", m: ["the server sends state \"withdrawn\" for the first time","State(\"withdrawn\")","ValueError in every installed version"] },
-    { tag: "CONCEPT", n: "Errors", h: "What may the caller catch?", 
-      p: ["Give all your errors one common ancestor, `AuctionError`, so that one `except` is enough. Below it two branches: `ConnectionFailed`, meaning that no answer came, and `StatusError` with `status`, `message`, `code` and `request_id`. For the frequent cases there are subclasses: `NotFound`, `RateLimited` with `retry_after`, `AuthenticationError`, `Invalid` with the wrong fields. So the caller writes `except auction.NotFound` and need not compare numbers. A new status that you do not know simply becomes a `StatusError`.",
-          "Never let errors of the HTTP package through: whoever catches `httpx.ReadTimeout` depends on httpx, and you can never exchange it. Use `raise … from error`, so that the cause remains visible. The message should help the person who reads it at night: what was asked, what did the server say, and the `request_id`, with which your support finds the call in the log. The key must never be in it. And `None` for “not found” is a trap, because the next line then fails with an `AttributeError`."],
-      c: ["key","One common ancestor, subclasses for what one reacts to, and never the errors of the HTTP package."], on: ["api"], o: {"mem":{"l":"Errors","c":["httpx.ReadTimeout inside","raise ConnectionFailed(…) from error","the caller knows only your names"],"hl":[2]}},
-      f: [["api","mem","good","raise ConnectionFailed(…) from error"]], note: "except auction.RateLimited as error: wait(error.retry_after)", m: ["httpx.ReadTimeout inside","raise ConnectionFailed(…) from error","the caller knows only your names"],
-      table: [["AuctionError","everything"],["ConnectionFailed","no answer, timeout"],["StatusError","the server refused"],["NotFound, Invalid, RateLimited","subclasses of it"]] },
-    { tag: "CONCEPT", n: "Retries built in", h: "What does the library do by itself?", 
-      p: ["Good defaults are the largest gift of a client library, for hardly anybody changes them. A **time limit**, always, for example 30 seconds, and 5 for connecting. **Two repetitions** after connection errors, 429, and 5xx, with growing random pauses, obeying `Retry-After`. The caller can change both, for the client and for a single call: `client.with_options(timeout=5, max_retries=0)`. This matters because the caller may repeat too, and then the attempts multiply.",
-          "With `POST` a repetition is dangerous: the first attempt may have worked. The library can solve this better than any caller. It creates an **idempotency key** with `uuid4()` once per call, not per attempt, and sends it along each time. The server recognises it and executes only once. So `client.sales.create(…)` is safe, and nobody needs to know why. If the server does not support this, do not repeat a `POST` after a timeout. And say in the documentation what you do: an invisible repetition can surprise people."],
-      c: ["key","Time limit and two retries by default, both adjustable. One idempotency key per call makes POST safe."], on: ["core"], o: {"mem":{"l":"Retries built in","c":["POST /sales ends with a timeout","second attempt with the same Idempotency-Key","one sale, not two"],"hl":[2]}},
-      f: [["core","mem","good","second attempt with the same Idempotency-Key"]], note: "headers[\"Idempotency-Key\"] = str(uuid.uuid4())   # once per call, not per attempt", m: ["POST /sales ends with a timeout","second attempt with the same Idempotency-Key","one sale, not two"] },
-    { tag: "CONCEPT", n: "Pages", h: "How does nobody forget page two?", 
-      p: ["The server gives out 50 sales and a cursor for the next ones. If your library returns just this page, then somebody will forget the rest; remember the nine galleries. So `list()` returns an object over which one can **iterate**, and it fetches the next page when it is needed: `for sale in client.sales.list():` runs over all of them. It is a generator: whoever stops after ten entries has loaded one page and not 4,000. For async it is the same with `async for`.",
-          "Three things still belong to it. Whoever builds a web page needs a **single** page and its cursor, so offer `.page()` or `.pages()` too. Never return a plain list of everything without asking: with two million sales the program hangs for an hour and then has no memory. And think about changes in between: with a cursor nothing is missing and nothing comes twice when new sales arrive, with page numbers it does. The parameter `limit` is the size of a page, so say so clearly, since many take it for the total."],
-      c: ["key","`list()` returns something lazy that fetches the next page by itself. A single page and its cursor stay reachable."], on: ["api"], o: {"mem":{"l":"Pages","c":["4,000 sales, break after 10","the generator has fetched one page","1 request instead of 80"],"hl":[2]}},
-      f: [["api","mem","good","the generator has fetched one page"]], note: "yield from page.items; cursor = page.next_cursor", m: ["4,000 sales, break after 10","the generator has fetched one page","1 request instead of 80"] },
-    { tag: "CONCEPT", n: "A good guest", h: "How does a library behave in a foreign program?", 
-      p: ["It uses `logging.getLogger(\"auction\")` and adds no handler, sets no level, and prints nothing. It does not change global things: no `signal`, no `basicConfig`, no monkey patches. Importing does nothing that takes time or needs the network. The key does not appear in the log, not in an error, and not in `repr(client)`; show at most the last four characters. It sends a `User-Agent` such as `auction-python/1.4.0`, so that the server sees which versions are still in use. Whoever collects more than that asks beforehand.",
-          "Its **dependencies** are a burden for others. Each one can contradict another package of the caller. So take few, and give wide ranges: `httpx>=0.27,<1`, never `httpx==0.28.1`. The exact versions belong into the lock file of an application. Support the Python versions that still get updates, and say it with `requires-python`. Put a file `py.typed` into the package, otherwise mypy ignores all your hints. Things that few need go into an *extra*: `pip install auction[pandas]`."],
-      c: ["key","Be quiet, change nothing global, hide the key, and demand little: few dependencies with wide ranges."], on: ["core"], o: {"mem":{"l":"A good guest","c":["httpx==0.28.1 in your library","another package of the caller needs 0.27","the installer finds no solution"],"hl":[2]}},
-      f: [["core","mem","good","another package of the caller needs 0.27"]], note: "logging.getLogger(\"auction\").addHandler(logging.NullHandler())", m: ["httpx==0.28.1 in your library","another package of the caller needs 0.27","the installer finds no solution"] },
-    { tag: "PROBLEM", n: "Version 1.5", h: "What breaks the callers?", 
-      p: ["After a year you want to rename `list(state=…)` to `list(status=…)`. For you it is a small thing, for 300 programs it is a `TypeError` on Monday morning. A change is **breaking** if it touches something that others use: names, order of positional parameters, types of return values, type of an error, defaults, and even the minimum Python version. With *semantic versioning* that means a new first number: 2.0. New methods and optional parameters are 1.5, corrections are 1.4.1.",
-          "Most breaks can be avoided. Accept the old name for some time and **warn**: `warnings.warn(\"state is now status\", DeprecationWarning, stacklevel=2)`. With `stacklevel=2` the warning points at the line of the caller and not at yours. Remove it in the next main version, not earlier. A changelog says what to do. Tools such as *griffe* compare the public interface of two versions in the build. And separate the version of the library from that of the server: the library sends a fixed `API-Version`, so an old library keeps getting the old answers."],
-      c: ["warn","Names, order, types, errors and defaults are all promises. Warn first, remove only with the next main version."], bad: ["api"], o: {"mem":{"l":"Version 1.5","c":["list(state=\"open\") in version 1.5","DeprecationWarning, works all the same","nobody has a broken Monday"],"hl":[2]}},
-      f: [["api","mem","bad","DeprecationWarning, works all the same"]], note: "warnings.warn(\"use status=\", DeprecationWarning, stacklevel=2)", m: ["list(state=\"open\") in version 1.5","DeprecationWarning, works all the same","nobody has a broken Monday"] },
-    { tag: "TRADE-OFF", n: "By hand or generated?", h: "Who writes 200 methods?", 
-      p: ["If the server has a clean **OpenAPI** description, a generator can write the library: openapi-python-client, Kiota, Fern or Speakeasy, often for several languages at once. It never forgets a field, and it is up to date after each change. But it knows only what the description says: with bad names in it you get `get_sales_api_v1_sales_get`. For a large interface with several languages, generate. For ten methods and a good feeling, write by hand. In between: generated types and addresses, with a surface written by hand on top.",
-          "**Test** on three levels. The core as a generator, without network and clock. The client with `httpx.MockTransport`: a function that takes a request and returns an answer, so 429, broken JSON and three pages are quickly made. And a few tests against the real server in a test environment, every night, because your fake believes the same errors as you do. Users would like to test too, so tell them how: a `http_client` that can be passed in, or a ready fake. Publish from the build with *trusted publishing*, so that no PyPI token lies around."],
-      c: ["key","Generate for large interfaces and many languages, by hand for small ones. Test the core, the client and the real server."], on: ["net"], o: {"mem":{"l":"By hand or generated?","c":["MockTransport answers 503, then 200","client.sales.get(\"s_7\")","a sale, two requests, no network"],"hl":[2]}},
-      f: [["net","mem","good","client.sales.get(\"s_7\")"]], note: "httpx.Client(transport=httpx.MockTransport(handler))", m: ["MockTransport answers 503, then 200","client.sales.get(\"s_7\")","a sale, two requests, no network"] },
-    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
-      p: ["One client, resources below it, the same verbs, keyword-only parameters. Each call goes through one place. The logic is a core that sends nothing, driven by a sync and an async driver. Answers are objects that ignore what is new. Errors have one ancestor and names of your own. Time limit, retries, idempotency key and pages work without being asked for. The library is a quiet guest with few dependencies. And what is public changes only with a warning and time.",
-          "Twelve galleries now write three lines. When the auction house gets a new pause rule, it stands in one function, and version 1.4.1 brings it to all. This module has shown four ways to speak with other programs: gRPC inside the house, GraphQL for clients with many wishes, WebSocket and SSE when the server has to speak, webhooks from house to house. A good library makes all of them look like ordinary Python. As a next step, watch your services at work: the module “Observability” begins with logs."],
-      c: ["key","Small outside, careful inside. Whoever uses it should not have to know what can go wrong."], on: ["user"], o: {"mem":{"l":"The rules","c":["client.sales.list() in twelve programs","pages, retry and limits written once","the support mailbox gets quiet"],"hl":[2]}},
-      f: [["user","mem","good","pages, retry and limits written once"]], note: "with Auction() as client: total = sum(s.amount for s in client.sales.list())", m: ["client.sales.list() in twelve programs","pages, retry and limits written once","the support mailbox gets quiet"] },
-  ],
-  code: { title: 'PYTHON', name: "sans_io.py", src: `import asyncio, random
-from dataclasses import dataclass, field
-
-@dataclass(frozen=True)
-class Request: method: str; path: str; params: dict = field(default_factory=dict)
-@dataclass(frozen=True)
-class Response: status: int; body: dict; retry_after: float | None = None
-@dataclass(frozen=True)
-class Sleep: seconds: float
-
-class AuctionError(Exception): pass
-class ConnectionFailed(AuctionError): pass
-class StatusError(AuctionError):
-    def __init__(self, response):
-        super().__init__(f"{response.status}: {response.body.get('message', 'no message')}")
-        self.status = response.status
-class NotFound(StatusError): pass
-class RateLimited(StatusError): pass
-KINDS = {404: NotFound, 429: RateLimited}
-
-# ---- the core: decides everything, sends nothing, never waits ------------------------
-def call(request, retries=2, rng=random.Random(1)):
-    for attempt in range(retries + 1):
-        response = yield request                                # “please send this”; None: no answer came
-        if response is None: error = ConnectionFailed(request.path)
-        elif response.status < 400: return response.body
-        else: error = KINDS.get(response.status, StatusError)(response)
-        again = response is None or response.status in (429, 500, 502, 503, 504)
-        if not again or attempt == retries: raise error
-        pause = 0.5 * 2 ** attempt * rng.uniform(0.5, 1)
-        yield Sleep(round(max(pause, response.retry_after or 0) if response else pause, 2))
-
-# ---- two drivers: they never change again ---------------------------------------------
-def drive(steps, send, sleep):
-    answer = None
-    while True:
-        try: wish = steps.send(answer)
-        except StopIteration as done: return done.value
-        answer = sleep(wish.seconds) if isinstance(wish, Sleep) else send(wish)
-
-async def drive_async(steps, send, sleep):
-    answer = None
-    while True:
-        try: wish = steps.send(answer)
-        except StopIteration as done: return done.value
-        answer = await (sleep(wish.seconds) if isinstance(wish, Sleep) else send(wish))
-
-# ---- a server with a plan: what it answers one after the other -------------------------
-class FakeServer:
-    def __init__(self, *answers): self.answers, self.log = list(answers), []
-    def send(self, request): self.log.append(request.path); return self.answers.pop(0)
-    def sleep(self, seconds): self.log.append(f"sleep {seconds}")
-    async def send_async(self, request): return self.send(request)
-    async def sleep_async(self, seconds): self.sleep(seconds)
-
-OK, BUSY = Response(200, {"id": "s_7", "amount": 900}), Response(429, {"message": "slowly"}, retry_after=3)
-request = Request("GET", "/sales/s_7")
-
-for name, answers in {"works": [OK], "no answer, then ok": [None, OK], "busy": [BUSY, OK],
-                      "unknown": [Response(404, {"message": "no such sale"})], "down": [None] * 3}.items():
-    server = FakeServer(*answers)
-    try: result = drive(call(request), server.send, server.sleep)
-    except AuctionError as error: result = f"{type(error).__name__}({error})"
-    print(f"{name:19} {result}\\n{'':19} {server.log}")
-
-async def main():
-    server = FakeServer(BUSY, OK)
-    print("async, same core:  ", await drive_async(call(request), server.send_async, server.sleep_async), server.log)
-await main()
-
-steps = call(request)                                              # a test without network and without waiting
-print(next(steps)); print(steps.send(Response(503, {}))); print(steps.send(None) == request)`, out: `works               {'id': 's_7', 'amount': 900}
-                    ['/sales/s_7']
-no answer, then ok  {'id': 's_7', 'amount': 900}
-                    ['/sales/s_7', 'sleep 0.28', '/sales/s_7']
-busy                {'id': 's_7', 'amount': 900}
-                    ['/sales/s_7', 'sleep 3', '/sales/s_7']
-unknown             NotFound(404: no such sale)
-                    ['/sales/s_7']
-down                ConnectionFailed(/sales/s_7)
-                    ['/sales/s_7', 'sleep 0.44', '/sales/s_7', 'sleep 0.63', '/sales/s_7']
-async, same core:   {'id': 's_7', 'amount': 900} ['/sales/s_7', 'sleep 3', '/sales/s_7']
-Request(method='GET', path='/sales/s_7', params={})
-Sleep(seconds=0.36)
-True
-` },
-  codes: [{ title: 'PYTHON', name: "client.py", lib: "httpx 0.28", src: `import os, uuid, warnings
-from dataclasses import dataclass, field, fields
-import httpx
-
-class AuctionError(Exception): """Everything that this library raises."""
-class ConnectionFailed(AuctionError): """No answer came."""
-class StatusError(AuctionError):
-    def __init__(self, status, message, request_id):
-        super().__init__(f"{status}: {message} (request {request_id})")
-        self.status, self.request_id = status, request_id
-class NotFound(StatusError): pass
-
-@dataclass(frozen=True)
-class Sale:
-    id: str
-    amount: int                                                     # cents
-    state: str = "open"                                             # new values may come: no Enum
-    raw: dict = field(default_factory=dict, repr=False, compare=False)
-    @classmethod
-    def parse(cls, data):                                           # ignores fields that it does not know
-        known = {f.name for f in fields(cls)} - {"raw"}
-        return cls(**{k: v for k, v in data.items() if k in known}, raw=data)
-
-class Sales:
-    def __init__(self, client): self._client = client
-    def get(self, sale_id: str) -> Sale:
-        return Sale.parse(self._client._request("GET", f"/sales/{sale_id}"))
-    def create(self, *, lot: int, amount: int) -> Sale:
-        return Sale.parse(self._client._request("POST", "/sales", json={"lot": lot, "amount": amount}))
-    def list(self, *, status=None, limit=50, state=None):
-        if state is not None:
-            warnings.warn("state= is now status=", DeprecationWarning, stacklevel=2)
-            status = state
-        return self._pages({"limit": limit} | ({"status": status} if status else {}))
-    def _pages(self, params):                                       # lazy: a page is fetched when it is needed
-        while True:
-            page = self._client._request("GET", "/sales", params=params)
-            yield from map(Sale.parse, page["items"])
-            if not page.get("next"): return
-            params = params | {"cursor": page["next"]}
-
-class Auction:
-    def __init__(self, api_key=None, *, base_url="https://api.auction.example/v1", timeout=30, max_retries=2, http_client=None):
-        self._key = api_key or os.environ.get("AUCTION_API_KEY")
-        if not self._key: raise AuctionError("No key: pass api_key= or set AUCTION_API_KEY")
-        self._base, self._retries = base_url, max_retries
-        self._http = http_client or httpx.Client(timeout=httpx.Timeout(timeout, connect=5))
-        self.sales = Sales(self)
-    def __repr__(self): return f"Auction(api_key='…{self._key[-4:]}')"
-    def __enter__(self): return self
-    def __exit__(self, *_): self._http.close()
-
-    def _request(self, method, path, **options):                    # the only way out (pauses left out here)
-        headers = {"Authorization": f"Bearer {self._key}", "User-Agent": "auction-python/1.4.0"}
-        if method == "POST": headers["Idempotency-Key"] = str(uuid.uuid4())      # once per call, not per attempt
-        for attempt in range(self._retries + 1):
-            last = attempt == self._retries
-            try: answer = self._http.request(method, self._base + path, headers=headers, **options)
-            except httpx.TransportError as error:
-                if last: raise ConnectionFailed(f"{method} {path}: {type(error).__name__}") from error
-                continue
-            if answer.is_success: return answer.json()
-            if last or answer.status_code not in (429, 502, 503, 504): break
-        try: message = answer.json()["message"]
-        except (ValueError, KeyError, TypeError): message = "no message"         # HTML of a proxy, for example
-        kind = NotFound if answer.status_code == 404 else StatusError
-        raise kind(answer.status_code, message, answer.headers.get("x-request-id"))
-
-# ---- the tests: a function plays the server ------------------------------------------------
-seen, keys, trouble = [], set(), []
-def server(request):
-    seen.append(f"{request.method} {request.url.raw_path.decode().removeprefix('/v1')}")
-    if trouble:
-        if (t := trouble.pop(0)) == "timeout":
-            keys.add(request.headers.get("idempotency-key")); raise httpx.ReadTimeout("late")
-        return httpx.Response(t, text="<html>Bad Gateway</html>")
-    if request.method == "POST":
-        keys.add(request.headers["idempotency-key"])
-        return httpx.Response(201, json={"id": "s_9", "amount": 500, "state": "open"})
-    if request.url.path.endswith("/sales"):
-        start = int(request.url.params.get("cursor", 0))
-        return httpx.Response(200, json={"items": [{"id": f"s_{i}", "amount": i * 100} for i in range(start, start + 2)],
-                                         "next": str(start + 2) if start < 4 else None})
-    if request.url.path.endswith("/s_7"):
-        return httpx.Response(200, json={"id": "s_7", "amount": 900, "state": "withdrawn", "brand_new_field": 1})
-    return httpx.Response(404, json={"message": "no such sale"}, headers={"x-request-id": "req_5"})
-
-with Auction("sk_live_abcd1234", http_client=httpx.Client(transport=httpx.MockTransport(server))) as client:
-    print(client)
-    print(client.sales.get("s_7"), client.sales.get("s_7").raw["brand_new_field"])
-    seen.clear()
-    print("first three:", [s.id for s, _ in zip(client.sales.list(limit=2), range(3))], seen)
-    print("total of all pages:", sum(s.amount for s in client.sales.list(limit=2)))
-    trouble[:] = ["timeout"]
-    print(client.sales.create(lot=7, amount=500).id, "attempts with", len(keys), "key")
-    for plan, sale in ([], "s_0"), ([502] * 3, "s_7"), (["timeout"] * 3, "s_7"):
-        trouble[:] = plan
-        try: client.sales.get(sale)
-        except AuctionError as error: print(f"{type(error).__name__}: {error}; cause: {type(error.__cause__).__name__}")
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        next(client.sales.list(state="open"))
-    print(caught[0].category.__name__, caught[0].message)`, out: `Auction(api_key='…1234')
-Sale(id='s_7', amount=900, state='withdrawn') 1
-first three: ['s_0', 's_1', 's_2'] ['GET /sales?limit=2', 'GET /sales?limit=2&cursor=2']
-total of all pages: 1500
-s_9 attempts with 1 key
-NotFound: 404: no such sale (request req_5); cause: NoneType
-StatusError: 502: no message (request None); cause: NoneType
-ConnectionFailed: GET /sales/s_7: ReadTimeout; cause: ReadTimeout
-DeprecationWarning state= is now status=
-` }],
-  quiz: [["The core of the library is a generator that yields requests and pauses. What is that good for?",["It is faster than httpx","The same logic serves sync and async, and tests need no network","It saves memory for large answers"],1,"Two short drivers carry the wishes out. This style is called sans-I/O."],["The server sends a new value for state. What should an installed version do?",["Let the unknown value through","Raise ValueError","Return None"],0,"Otherwise all installed versions break at the same moment."],["Which dependency line belongs into a library?",["httpx==0.28.1","httpx","httpx>=0.27,<1"],2,"A wide range leaves the installer room. Exact versions belong into the lock file of an application."]],
-  cheat: ["Surface: one client, `client.sales.list/get/create`, keyword-only parameters, key from the environment.","One `_request` for all: login, time limit, retry, status, log. The HTTP package stays hidden.","Sync and async: the logic as a generator (`yield Request`, `yield Sleep`), two short drivers. Never `asyncio.run` inside.","Answers: typed objects, ignore new fields, let new values through, keep the raw data.","Errors: one ancestor, `ConnectionFailed`, `StatusError` + subclasses, `request_id`, `raise … from`.","Defaults: time limit, two retries, one idempotency key per call. `list()` is lazy and fetches all the pages.","Good guest: `NullHandler`, no global changes, key hidden, few dependencies with wide ranges, `py.typed`.","Changes: SemVer, `DeprecationWarning` with `stacklevel=2`, remove only with the next main version."],
-}),
-/* == end building-sdks == */
 /* == grpc-python == */
 'grpc-python': lesson({
   min: 36,
@@ -1425,4 +1148,281 @@ async def client(token):
   cheat: ["Field number = identity. Never change or reuse it: `reserved 3;`. Names may change.","proto3: a missing field has the default value. `optional` + `HasField` if “not sent” matters.","Kinds: unary, server stream (`yield` / `async for`), client stream, both. Unary by default.","One channel per program, created after the fork. Balance calls: `dns:///` + `round_robin`, or Envoy.","`await stub.GetStock(request, timeout=0.5)`: there is no default limit. Pass on `context.time_remaining()`.","Errors: `await context.abort(grpc.StatusCode.NOT_FOUND, \"…\")`; client: `error.code()`, `error.details()`.","Retry: `retryPolicy` in the service config, for `UNAVAILABLE`; others only if idempotent.","Interceptors: login, log, metrics, errors. Metadata = headers. Browsers need gRPC-Web."],
 }),
 /* == end grpc-python == */
+/* == building-sdks == */
+'building-sdks': lesson({
+  min: 36,
+  learn: ["Give a client library a shape that people can guess","Offer sync and async without writing everything twice","Turn answers into typed objects that survive new fields","Design errors that callers can react to","Build in retries, time limits and pagination","Change, test and publish the library without breaking users"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["user","The caller","user","writes three lines"],["api","The surface","plug","client.sales.list()"],["core","The core","gear","decides, sends nothing"],["net","The transport","net","httpx, sync or async"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Forty pages", h: "Why does every customer write the same bugs?", 
+      p: ["The auction house has a good REST interface and a documentation of 40 pages. Twelve galleries use it from Python, and each has written its own little client. Eleven have no time limit. Nine read only the first page of the sales, and nobody noticed until the yearly accounts. Four repeat a payment after a timeout. When the auction house introduces a new field, three of them break. The questions all land in the same support mailbox.",
+          "A **client library**, also called an *SDK*, writes these things once and correctly. The caller writes `for sale in client.sales.list(state=\"open\")` and gets objects with types, all the pages, sensible repetitions and errors with names. That is a lot of help, and a promise too: the library runs in the programs of other people, with their Python version and their other packages. You cannot repair it there. So this lesson is about two things: what goes inside, and how little of it you show."],
+      c: ["key","A client library makes the right way the easy one. But it lives in foreign programs, so every public name is a promise."], on: ["user"], o: {"mem":{"l":"Forty pages","c":["12 galleries, 12 clients of their own","time limit, pages, retry each time anew","the same bugs twelve times"],"hl":[2]}},
+      f: [["user","mem","good","time limit, pages, retry each time anew"]], note: "for sale in client.sales.list(state=\"open\"): print(sale.lot, sale.amount)", m: ["12 galleries, 12 clients of their own","time limit, pages, retry each time anew","the same bugs twelve times"] },
+    { tag: "CONCEPT", n: "The surface", h: "What does the caller see?", 
+      p: ["One class, `Auction`, and below it one attribute per kind of thing: `client.sales`, `client.lots`. The methods have the same names everywhere: `list`, `get`, `create`, `update`, `delete`. Whoever knows one knows all, and the editor completes the rest. The client is created once, holds the connections, and is closed by `with`. The key comes from a parameter or, if it is missing, from the environment variable `AUCTION_API_KEY`; if both are missing, complain at once with a sentence that helps, not later with a 401.",
+          "Parameters are **keyword-only**: `def list(self, *, state=None, limit=50)`. Then you can add more later and change their order. Only the one obvious thing may be positional, `client.sales.get(\"s_7\")`. Take Python types and convert them yourself: a `datetime` and not a text in a certain format, a `Decimal` or whole cents and not a float. Reject a `datetime` without a time zone, or you will guess wrong. And everything that is not meant for others begins with an underscore, for people build on whatever they can reach."],
+      c: ["key","One client, resources as attributes, the same verbs everywhere, keyword-only parameters."], on: ["api"], o: {"mem":{"l":"The surface","c":["client.sales.list(state=\"open\")","the editor suggests list, get, create","nobody opens page 23 of the documentation"],"hl":[2]}},
+      f: [["api","mem","good","the editor suggests list, get, create"]], note: "def list(self, *, state: State | None = None, limit: int = 50) -> Pages[Sale]: …", m: ["client.sales.list(state=\"open\")","the editor suggests list, get, create","nobody opens page 23 of the documentation"] },
+    { tag: "CONCEPT", n: "One way through", h: "Where do login, limit and log live?", 
+      p: ["Every method does the same around the outside: put together the address, add the key, set the time limit, send, check the status, repeat, parse. If this stands in each of 60 methods, then 60 places have to be changed. So there is exactly **one** way out: a function `_request(method, path, …)`. The method of a resource is then three lines long: it names the address, passes on the parameters, and says which type comes back.",
+          "Leave the transport to a proven package. **httpx** has the same interface for sync and async, connection pooling and time limits, and that is why most SDKs use it. Look at its state before you decide: between 0.28.1 (December 2024) and 0.29 (November 2026) lay almost two years, and meanwhile `httpx2` came up, a fork with the same interface. So hide it: your errors must not be its errors, your types not its types. Then you can change it one day without breaking anybody. But let the caller pass a ready `http_client`, for proxies, own certificates and tests."],
+      c: ["key","One function through which every call goes. The HTTP package is a detail that callers do not see."], on: ["core"], o: {"mem":{"l":"One way through","c":["a new header for all 60 methods","changed in _request","one line instead of sixty"],"hl":[2]}},
+      f: [["core","mem","good","changed in _request"]], note: "return self._client._request(\"GET\", f\"/sales/{sale_id}\", cast=Sale)", m: ["a new header for all 60 methods","changed in _request","one line instead of sixty"] },
+    { tag: "PROBLEM", n: "Two worlds", h: "How do you offer sync and async?", 
+      p: ["One gallery uses Flask, the other one FastAPI. The first wants `client.sales.get(…)`, the second `await client.sales.get(…)`. A function is either one or the other, and `async` is contagious: if the lowest function is asynchronous, all above it have to be. Three quick solutions go wrong. Only sync blocks the event loop of the second one. Only async forces the first one to build a loop. And `asyncio.run()` inside a sync method raises `RuntimeError` as soon as a loop is already running, for example in a notebook.",
+          "Writing everything twice works, and many do it. But then the correction for the pause after a 429 goes into one version and is forgotten in the other. Tests have to run twice, and for 60 methods it is thousands of lines. The common shape is right all the same: two classes, `Auction` and `AsyncAuction`, with the same resources and names, so that the documentation is valid for both. The question is only how the **decisions** inside, which are what is difficult, exist just once."],
+      c: ["warn","Do not hide asyncio.run in a sync method, and do not maintain the logic twice. Two surfaces, one core."], bad: ["api"], o: {"mem":{"l":"Two worlds","c":["asyncio.run(…) inside client.sales.get","called in a notebook, where a loop is running","RuntimeError"],"hl":[2]}},
+      f: [["api","mem","bad","called in a notebook, where a loop is running"]], note: "class Auction: …    class AsyncAuction: …   # the same names in both", m: ["asyncio.run(…) inside client.sales.get","called in a notebook, where a loop is running","RuntimeError"] },
+    { tag: "SOLUTION", n: "The core sends nothing", h: "How do you write the logic only once?", 
+      p: ["Separate deciding from sending. The core never touches the network and never sleeps. It is a **generator** that says what it wants: `response = yield Request(\"GET\", \"/sales/7\")`, and `yield Sleep(0.5)`. It gets the answer, decides whether to repeat, and returns the result in the end. This style is called *sans-I/O*. The libraries `h11`, which speaks HTTP/1.1, and `websockets` are built like this inside. The core contains no `await` and no `time.sleep`, so it does not care who drives it.",
+          "Around it are two small **drivers**. The sync one: a loop that takes the wish, calls `httpx.Client` or `time.sleep`, and sends the result back in. The async one is the same loop with three `await`s more. Fifteen lines each, and they never change again. The bonus: the core can be tested without any network and any waiting. You step through it by hand: “503 came, what do you want now? A pause of 0.5 seconds. Good.” Another way is `unasync`, a tool that generates the sync code from the async code by replacing names."],
+      c: ["key","The core is a generator that asks for requests and pauses. Two short drivers carry the wishes out."], on: ["core"], o: {"mem":{"l":"The core sends nothing","c":["core: yield Request(…)","driver sends it, core.send(response)","the same logic for sync and async"],"hl":[2]}},
+      f: [["core","mem","good","driver sends it, core.send(response)"]], note: "response = yield Request(\"GET\", \"/sales/7\")", m: ["core: yield Request(…)","driver sends it, core.send(response)","the same logic for sync and async"] },
+    { tag: "CONCEPT", n: "Typed answers", h: "dict or object?", 
+      p: ["A dict makes the caller guess: is it `sale[\"amount\"]` or `sale[\"price\"]`, and is it cents or euros? So return objects: `sale.amount`, with types, so that editor and mypy help. Dataclasses are enough and need no dependency; **Pydantic** converts dates and nested things by itself, but it is a dependency that has to fit the version in the program of the caller. Whatever you take, make the objects immutable, and keep the raw answer reachable for things that you have not thought of.",
+          "The most important rule: be **generous when reading**. The server will send new fields, so ignore unknown ones and never raise for them. It will send new values too: if `state` was “open” or “sold” and one day “withdrawn” comes, an `Enum` raises `ValueError`, and all installed versions of your library break at the same moment, although nobody changed anything. So type it as `Literal[\"open\", \"sold\"] | str`, and let unknown values through. A missing field, on the other hand, is a true error, and it should be noticed."],
+      c: ["key","Objects instead of dicts, but tolerant: ignore new fields, let new values through."], on: ["api"], o: {"mem":{"l":"Typed answers","c":["the server sends state \"withdrawn\" for the first time","State(\"withdrawn\")","ValueError in every installed version"],"hl":[2]}},
+      f: [["api","mem","good","State(\"withdrawn\")"]], note: "Sale(**{k: v for k, v in data.items() if k in KNOWN})", m: ["the server sends state \"withdrawn\" for the first time","State(\"withdrawn\")","ValueError in every installed version"] },
+    { tag: "CONCEPT", n: "Errors", h: "What may the caller catch?", 
+      p: ["Give all your errors one common ancestor, `AuctionError`, so that one `except` is enough. Below it two branches: `ConnectionFailed`, meaning that no answer came, and `StatusError` with `status`, `message`, `code` and `request_id`. For the frequent cases there are subclasses: `NotFound`, `RateLimited` with `retry_after`, `AuthenticationError`, `Invalid` with the wrong fields. So the caller writes `except auction.NotFound` and need not compare numbers. A new status that you do not know simply becomes a `StatusError`.",
+          "Never let errors of the HTTP package through: whoever catches `httpx.ReadTimeout` depends on httpx, and you can never exchange it. Use `raise … from error`, so that the cause remains visible. The message should help the person who reads it at night: what was asked, what did the server say, and the `request_id`, with which your support finds the call in the log. The key must never be in it. And `None` for “not found” is a trap, because the next line then fails with an `AttributeError`."],
+      c: ["key","One common ancestor, subclasses for what one reacts to, and never the errors of the HTTP package."], on: ["api"], o: {"mem":{"l":"Errors","c":["httpx.ReadTimeout inside","raise ConnectionFailed(…) from error","the caller knows only your names"],"hl":[2]}},
+      f: [["api","mem","good","raise ConnectionFailed(…) from error"]], note: "except auction.RateLimited as error: wait(error.retry_after)", m: ["httpx.ReadTimeout inside","raise ConnectionFailed(…) from error","the caller knows only your names"],
+      table: [["AuctionError","everything"],["ConnectionFailed","no answer, timeout"],["StatusError","the server refused"],["NotFound, Invalid, RateLimited","subclasses of it"]] },
+    { tag: "CONCEPT", n: "Retries built in", h: "What does the library do by itself?", 
+      p: ["Good defaults are the largest gift of a client library, for hardly anybody changes them. A **time limit**, always, for example 30 seconds, and 5 for connecting. **Two repetitions** after connection errors, 429, and 5xx, with growing random pauses, obeying `Retry-After`. The caller can change both, for the client and for a single call: `client.with_options(timeout=5, max_retries=0)`. This matters because the caller may repeat too, and then the attempts multiply.",
+          "With `POST` a repetition is dangerous: the first attempt may have worked. The library can solve this better than any caller. It creates an **idempotency key** with `uuid4()` once per call, not per attempt, and sends it along each time. The server recognises it and executes only once. So `client.sales.create(…)` is safe, and nobody needs to know why. If the server does not support this, do not repeat a `POST` after a timeout. And say in the documentation what you do: an invisible repetition can surprise people."],
+      c: ["key","Time limit and two retries by default, both adjustable. One idempotency key per call makes POST safe."], on: ["core"], o: {"mem":{"l":"Retries built in","c":["POST /sales ends with a timeout","second attempt with the same Idempotency-Key","one sale, not two"],"hl":[2]}},
+      f: [["core","mem","good","second attempt with the same Idempotency-Key"]], note: "headers[\"Idempotency-Key\"] = str(uuid.uuid4())   # once per call, not per attempt", m: ["POST /sales ends with a timeout","second attempt with the same Idempotency-Key","one sale, not two"] },
+    { tag: "CONCEPT", n: "Pages", h: "How does nobody forget page two?", 
+      p: ["The server gives out 50 sales and a cursor for the next ones. If your library returns just this page, then somebody will forget the rest; remember the nine galleries. So `list()` returns an object over which one can **iterate**, and it fetches the next page when it is needed: `for sale in client.sales.list():` runs over all of them. It is a generator: whoever stops after ten entries has loaded one page and not 4,000. For async it is the same with `async for`.",
+          "Three things still belong to it. Whoever builds a web page needs a **single** page and its cursor, so offer `.page()` or `.pages()` too. Never return a plain list of everything without asking: with two million sales the program hangs for an hour and then has no memory. And think about changes in between: with a cursor nothing is missing and nothing comes twice when new sales arrive, with page numbers it does. The parameter `limit` is the size of a page, so say so clearly, since many take it for the total."],
+      c: ["key","`list()` returns something lazy that fetches the next page by itself. A single page and its cursor stay reachable."], on: ["api"], o: {"mem":{"l":"Pages","c":["4,000 sales, break after 10","the generator has fetched one page","1 request instead of 80"],"hl":[2]}},
+      f: [["api","mem","good","the generator has fetched one page"]], note: "yield from page.items; cursor = page.next_cursor", m: ["4,000 sales, break after 10","the generator has fetched one page","1 request instead of 80"] },
+    { tag: "CONCEPT", n: "A good guest", h: "How does a library behave in a foreign program?", 
+      p: ["It uses `logging.getLogger(\"auction\")` and adds no handler, sets no level, and prints nothing. It does not change global things: no `signal`, no `basicConfig`, no monkey patches. Importing does nothing that takes time or needs the network. The key does not appear in the log, not in an error, and not in `repr(client)`; show at most the last four characters. It sends a `User-Agent` such as `auction-python/1.4.0`, so that the server sees which versions are still in use. Whoever collects more than that asks beforehand.",
+          "Its **dependencies** are a burden for others. Each one can contradict another package of the caller. So take few, and give wide ranges: `httpx>=0.27,<1`, never `httpx==0.28.1`. The exact versions belong into the lock file of an application. Support the Python versions that still get updates, and say it with `requires-python`. Put a file `py.typed` into the package, otherwise mypy ignores all your hints. Things that few need go into an *extra*: `pip install auction[pandas]`."],
+      c: ["key","Be quiet, change nothing global, hide the key, and demand little: few dependencies with wide ranges."], on: ["core"], o: {"mem":{"l":"A good guest","c":["httpx==0.28.1 in your library","another package of the caller needs 0.27","the installer finds no solution"],"hl":[2]}},
+      f: [["core","mem","good","another package of the caller needs 0.27"]], note: "logging.getLogger(\"auction\").addHandler(logging.NullHandler())", m: ["httpx==0.28.1 in your library","another package of the caller needs 0.27","the installer finds no solution"] },
+    { tag: "PROBLEM", n: "Version 1.5", h: "What breaks the callers?", 
+      p: ["After a year you want to rename `list(state=…)` to `list(status=…)`. For you it is a small thing, for 300 programs it is a `TypeError` on Monday morning. A change is **breaking** if it touches something that others use: names, order of positional parameters, types of return values, type of an error, defaults, and even the minimum Python version. With *semantic versioning* that means a new first number: 2.0. New methods and optional parameters are 1.5, corrections are 1.4.1.",
+          "Most breaks can be avoided. Accept the old name for some time and **warn**: `warnings.warn(\"state is now status\", DeprecationWarning, stacklevel=2)`. With `stacklevel=2` the warning points at the line of the caller and not at yours. Remove it in the next main version, not earlier. A changelog says what to do. Tools such as *griffe* compare the public interface of two versions in the build. And separate the version of the library from that of the server: the library sends a fixed `API-Version`, so an old library keeps getting the old answers."],
+      c: ["warn","Names, order, types, errors and defaults are all promises. Warn first, remove only with the next main version."], bad: ["api"], o: {"mem":{"l":"Version 1.5","c":["list(state=\"open\") in version 1.5","DeprecationWarning, works all the same","nobody has a broken Monday"],"hl":[2]}},
+      f: [["api","mem","bad","DeprecationWarning, works all the same"]], note: "warnings.warn(\"use status=\", DeprecationWarning, stacklevel=2)", m: ["list(state=\"open\") in version 1.5","DeprecationWarning, works all the same","nobody has a broken Monday"] },
+    { tag: "TRADE-OFF", n: "By hand or generated?", h: "Who writes 200 methods?", 
+      p: ["If the server has a clean **OpenAPI** description, a generator can write the library: openapi-python-client, Kiota, Fern or Speakeasy, often for several languages at once. It never forgets a field, and it is up to date after each change. But it knows only what the description says: with bad names in it you get `get_sales_api_v1_sales_get`. For a large interface with several languages, generate. For ten methods and a good feeling, write by hand. In between: generated types and addresses, with a surface written by hand on top.",
+          "**Test** on three levels. The core as a generator, without network and clock. The client with `httpx.MockTransport`: a function that takes a request and returns an answer, so 429, broken JSON and three pages are quickly made. And a few tests against the real server in a test environment, every night, because your fake believes the same errors as you do. Users would like to test too, so tell them how: a `http_client` that can be passed in, or a ready fake. Publish from the build with *trusted publishing*, so that no PyPI token lies around."],
+      c: ["key","Generate for large interfaces and many languages, by hand for small ones. Test the core, the client and the real server."], on: ["net"], o: {"mem":{"l":"By hand or generated?","c":["MockTransport answers 503, then 200","client.sales.get(\"s_7\")","a sale, two requests, no network"],"hl":[2]}},
+      f: [["net","mem","good","client.sales.get(\"s_7\")"]], note: "httpx.Client(transport=httpx.MockTransport(handler))", m: ["MockTransport answers 503, then 200","client.sales.get(\"s_7\")","a sale, two requests, no network"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["One client, resources below it, the same verbs, keyword-only parameters. Each call goes through one place. The logic is a core that sends nothing, driven by a sync and an async driver. Answers are objects that ignore what is new. Errors have one ancestor and names of your own. Time limit, retries, idempotency key and pages work without being asked for. The library is a quiet guest with few dependencies. And what is public changes only with a warning and time.",
+          "Twelve galleries now write three lines. When the auction house gets a new pause rule, it stands in one function, and version 1.4.1 brings it to all. This module has shown four ways to speak with other programs: gRPC inside the house, GraphQL for clients with many wishes, WebSocket and SSE when the server has to speak, webhooks from house to house. A good library makes all of them look like ordinary Python. As a next step, watch your services at work: the module “Observability” begins with logs."],
+      c: ["key","Small outside, careful inside. Whoever uses it should not have to know what can go wrong."], on: ["user"], o: {"mem":{"l":"The rules","c":["client.sales.list() in twelve programs","pages, retry and limits written once","the support mailbox gets quiet"],"hl":[2]}},
+      f: [["user","mem","good","pages, retry and limits written once"]], note: "with Auction() as client: total = sum(s.amount for s in client.sales.list())", m: ["client.sales.list() in twelve programs","pages, retry and limits written once","the support mailbox gets quiet"] },
+  ],
+  code: { title: 'PYTHON', name: "sans_io.py", src: `import asyncio, random
+from dataclasses import dataclass, field
+
+@dataclass(frozen=True)
+class Request: method: str; path: str; params: dict = field(default_factory=dict)
+@dataclass(frozen=True)
+class Response: status: int; body: dict; retry_after: float | None = None
+@dataclass(frozen=True)
+class Sleep: seconds: float
+
+class AuctionError(Exception): pass
+class ConnectionFailed(AuctionError): pass
+class StatusError(AuctionError):
+    def __init__(self, response):
+        super().__init__(f"{response.status}: {response.body.get('message', 'no message')}")
+        self.status = response.status
+class NotFound(StatusError): pass
+class RateLimited(StatusError): pass
+KINDS = {404: NotFound, 429: RateLimited}
+
+# ---- the core: decides everything, sends nothing, never waits ------------------------
+def call(request, retries=2, rng=random.Random(1)):
+    for attempt in range(retries + 1):
+        response = yield request                                # “please send this”; None: no answer came
+        if response is None: error = ConnectionFailed(request.path)
+        elif response.status < 400: return response.body
+        else: error = KINDS.get(response.status, StatusError)(response)
+        again = response is None or response.status in (429, 500, 502, 503, 504)
+        if not again or attempt == retries: raise error
+        pause = 0.5 * 2 ** attempt * rng.uniform(0.5, 1)
+        yield Sleep(round(max(pause, response.retry_after or 0) if response else pause, 2))
+
+# ---- two drivers: they never change again ---------------------------------------------
+def drive(steps, send, sleep):
+    answer = None
+    while True:
+        try: wish = steps.send(answer)
+        except StopIteration as done: return done.value
+        answer = sleep(wish.seconds) if isinstance(wish, Sleep) else send(wish)
+
+async def drive_async(steps, send, sleep):
+    answer = None
+    while True:
+        try: wish = steps.send(answer)
+        except StopIteration as done: return done.value
+        answer = await (sleep(wish.seconds) if isinstance(wish, Sleep) else send(wish))
+
+# ---- a server with a plan: what it answers one after the other -------------------------
+class FakeServer:
+    def __init__(self, *answers): self.answers, self.log = list(answers), []
+    def send(self, request): self.log.append(request.path); return self.answers.pop(0)
+    def sleep(self, seconds): self.log.append(f"sleep {seconds}")
+    async def send_async(self, request): return self.send(request)
+    async def sleep_async(self, seconds): self.sleep(seconds)
+
+OK, BUSY = Response(200, {"id": "s_7", "amount": 900}), Response(429, {"message": "slowly"}, retry_after=3)
+request = Request("GET", "/sales/s_7")
+
+for name, answers in {"works": [OK], "no answer, then ok": [None, OK], "busy": [BUSY, OK],
+                      "unknown": [Response(404, {"message": "no such sale"})], "down": [None] * 3}.items():
+    server = FakeServer(*answers)
+    try: result = drive(call(request), server.send, server.sleep)
+    except AuctionError as error: result = f"{type(error).__name__}({error})"
+    print(f"{name:19} {result}\\n{'':19} {server.log}")
+
+async def main():
+    server = FakeServer(BUSY, OK)
+    print("async, same core:  ", await drive_async(call(request), server.send_async, server.sleep_async), server.log)
+await main()
+
+steps = call(request)                                              # a test without network and without waiting
+print(next(steps)); print(steps.send(Response(503, {}))); print(steps.send(None) == request)`, out: `works               {'id': 's_7', 'amount': 900}
+                    ['/sales/s_7']
+no answer, then ok  {'id': 's_7', 'amount': 900}
+                    ['/sales/s_7', 'sleep 0.28', '/sales/s_7']
+busy                {'id': 's_7', 'amount': 900}
+                    ['/sales/s_7', 'sleep 3', '/sales/s_7']
+unknown             NotFound(404: no such sale)
+                    ['/sales/s_7']
+down                ConnectionFailed(/sales/s_7)
+                    ['/sales/s_7', 'sleep 0.44', '/sales/s_7', 'sleep 0.63', '/sales/s_7']
+async, same core:   {'id': 's_7', 'amount': 900} ['/sales/s_7', 'sleep 3', '/sales/s_7']
+Request(method='GET', path='/sales/s_7', params={})
+Sleep(seconds=0.36)
+True
+` },
+  codes: [{ title: 'PYTHON', name: "client.py", lib: "httpx 0.28", src: `import os, uuid, warnings
+from dataclasses import dataclass, field, fields
+import httpx
+
+class AuctionError(Exception): """Everything that this library raises."""
+class ConnectionFailed(AuctionError): """No answer came."""
+class StatusError(AuctionError):
+    def __init__(self, status, message, request_id):
+        super().__init__(f"{status}: {message} (request {request_id})")
+        self.status, self.request_id = status, request_id
+class NotFound(StatusError): pass
+
+@dataclass(frozen=True)
+class Sale:
+    id: str
+    amount: int                                                     # cents
+    state: str = "open"                                             # new values may come: no Enum
+    raw: dict = field(default_factory=dict, repr=False, compare=False)
+    @classmethod
+    def parse(cls, data):                                           # ignores fields that it does not know
+        known = {f.name for f in fields(cls)} - {"raw"}
+        return cls(**{k: v for k, v in data.items() if k in known}, raw=data)
+
+class Sales:
+    def __init__(self, client): self._client = client
+    def get(self, sale_id: str) -> Sale:
+        return Sale.parse(self._client._request("GET", f"/sales/{sale_id}"))
+    def create(self, *, lot: int, amount: int) -> Sale:
+        return Sale.parse(self._client._request("POST", "/sales", json={"lot": lot, "amount": amount}))
+    def list(self, *, status=None, limit=50, state=None):
+        if state is not None:
+            warnings.warn("state= is now status=", DeprecationWarning, stacklevel=2)
+            status = state
+        return self._pages({"limit": limit} | ({"status": status} if status else {}))
+    def _pages(self, params):                                       # lazy: a page is fetched when it is needed
+        while True:
+            page = self._client._request("GET", "/sales", params=params)
+            yield from map(Sale.parse, page["items"])
+            if not page.get("next"): return
+            params = params | {"cursor": page["next"]}
+
+class Auction:
+    def __init__(self, api_key=None, *, base_url="https://api.auction.example/v1", timeout=30, max_retries=2, http_client=None):
+        self._key = api_key or os.environ.get("AUCTION_API_KEY")
+        if not self._key: raise AuctionError("No key: pass api_key= or set AUCTION_API_KEY")
+        self._base, self._retries = base_url, max_retries
+        self._http = http_client or httpx.Client(timeout=httpx.Timeout(timeout, connect=5))
+        self.sales = Sales(self)
+    def __repr__(self): return f"Auction(api_key='…{self._key[-4:]}')"
+    def __enter__(self): return self
+    def __exit__(self, *_): self._http.close()
+
+    def _request(self, method, path, **options):                    # the only way out (pauses left out here)
+        headers = {"Authorization": f"Bearer {self._key}", "User-Agent": "auction-python/1.4.0"}
+        if method == "POST": headers["Idempotency-Key"] = str(uuid.uuid4())      # once per call, not per attempt
+        for attempt in range(self._retries + 1):
+            last = attempt == self._retries
+            try: answer = self._http.request(method, self._base + path, headers=headers, **options)
+            except httpx.TransportError as error:
+                if last: raise ConnectionFailed(f"{method} {path}: {type(error).__name__}") from error
+                continue
+            if answer.is_success: return answer.json()
+            if last or answer.status_code not in (429, 502, 503, 504): break
+        try: message = answer.json()["message"]
+        except (ValueError, KeyError, TypeError): message = "no message"         # HTML of a proxy, for example
+        kind = NotFound if answer.status_code == 404 else StatusError
+        raise kind(answer.status_code, message, answer.headers.get("x-request-id"))
+
+# ---- the tests: a function plays the server ------------------------------------------------
+seen, keys, trouble = [], set(), []
+def server(request):
+    seen.append(f"{request.method} {request.url.raw_path.decode().removeprefix('/v1')}")
+    if trouble:
+        if (t := trouble.pop(0)) == "timeout":
+            keys.add(request.headers.get("idempotency-key")); raise httpx.ReadTimeout("late")
+        return httpx.Response(t, text="<html>Bad Gateway</html>")
+    if request.method == "POST":
+        keys.add(request.headers["idempotency-key"])
+        return httpx.Response(201, json={"id": "s_9", "amount": 500, "state": "open"})
+    if request.url.path.endswith("/sales"):
+        start = int(request.url.params.get("cursor", 0))
+        return httpx.Response(200, json={"items": [{"id": f"s_{i}", "amount": i * 100} for i in range(start, start + 2)],
+                                         "next": str(start + 2) if start < 4 else None})
+    if request.url.path.endswith("/s_7"):
+        return httpx.Response(200, json={"id": "s_7", "amount": 900, "state": "withdrawn", "brand_new_field": 1})
+    return httpx.Response(404, json={"message": "no such sale"}, headers={"x-request-id": "req_5"})
+
+with Auction("sk_live_abcd1234", http_client=httpx.Client(transport=httpx.MockTransport(server))) as client:
+    print(client)
+    print(client.sales.get("s_7"), client.sales.get("s_7").raw["brand_new_field"])
+    seen.clear()
+    print("first three:", [s.id for s, _ in zip(client.sales.list(limit=2), range(3))], seen)
+    print("total of all pages:", sum(s.amount for s in client.sales.list(limit=2)))
+    trouble[:] = ["timeout"]
+    print(client.sales.create(lot=7, amount=500).id, "attempts with", len(keys), "key")
+    for plan, sale in ([], "s_0"), ([502] * 3, "s_7"), (["timeout"] * 3, "s_7"):
+        trouble[:] = plan
+        try: client.sales.get(sale)
+        except AuctionError as error: print(f"{type(error).__name__}: {error}; cause: {type(error.__cause__).__name__}")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        next(client.sales.list(state="open"))
+    print(caught[0].category.__name__, caught[0].message)`, out: `Auction(api_key='…1234')
+Sale(id='s_7', amount=900, state='withdrawn') 1
+first three: ['s_0', 's_1', 's_2'] ['GET /sales?limit=2', 'GET /sales?limit=2&cursor=2']
+total of all pages: 1500
+s_9 attempts with 1 key
+NotFound: 404: no such sale (request req_5); cause: NoneType
+StatusError: 502: no message (request None); cause: NoneType
+ConnectionFailed: GET /sales/s_7: ReadTimeout; cause: ReadTimeout
+DeprecationWarning state= is now status=
+` }],
+  quiz: [["The core of the library is a generator that yields requests and pauses. What is that good for?",["It is faster than httpx","The same logic serves sync and async, and tests need no network","It saves memory for large answers"],1,"Two short drivers carry the wishes out. This style is called sans-I/O."],["The server sends a new value for state. What should an installed version do?",["Let the unknown value through","Raise ValueError","Return None"],0,"Otherwise all installed versions break at the same moment."],["Which dependency line belongs into a library?",["httpx==0.28.1","httpx","httpx>=0.27,<1"],2,"A wide range leaves the installer room. Exact versions belong into the lock file of an application."]],
+  cheat: ["Surface: one client, `client.sales.list/get/create`, keyword-only parameters, key from the environment.","One `_request` for all: login, time limit, retry, status, log. The HTTP package stays hidden.","Sync and async: the logic as a generator (`yield Request`, `yield Sleep`), two short drivers. Never `asyncio.run` inside.","Answers: typed objects, ignore new fields, let new values through, keep the raw data.","Errors: one ancestor, `ConnectionFailed`, `StatusError` + subclasses, `request_id`, `raise … from`.","Defaults: time limit, two retries, one idempotency key per call. `list()` is lazy and fetches all the pages.","Good guest: `NullHandler`, no global changes, key hidden, few dependencies with wide ranges, `py.typed`.","Changes: SemVer, `DeprecationWarning` with `stacklevel=2`, remove only with the next main version."],
+}),
+/* == end building-sdks == */
 };
