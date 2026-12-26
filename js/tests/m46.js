@@ -1368,4 +1368,281 @@ def reconcile(orders, payments, today, grace=1):
     return {name: sorted(ids) for name, ids in result.items()}`],
 ],
 /* == end sagas-outbox-python == */
+/* == cqrs-event-sourcing == */
+'cqrs-event-sourcing': [
+  ["m", "What does CQRS separate?", ["The model for changing from the model for reading","Frontend and backend","Python and SQL","Events and messages"], 0, "Commands pass through the rules, queries go past them."],
+  ["m", "Does CQRS need two databases?", ["Yes, always","No, the smallest form is two kinds of functions on one database","Only with PostgreSQL","Yes, and a broker too"], 1, "A second model is a question of the form, not of the server."],
+  ["m", "What is a read model?", ["A Pydantic class for requests","A copy of the entire database","A table or similar in the form that one page needs","A read-only user"], 2, "Without joins, and rebuilt from the events at any time."],
+  ["m", "What does a projection do?", ["It draws diagrams","It checks the rules","It encrypts events","It goes through events and updates a read model with them"], 3, "It remembers its position in the log."],
+  ["m", "A customer orders and does not see the order in the overview. What is the likely reason?", ["The read model lags a little behind","The order was refused","The browser is too old","The event was deleted"], 0, "Eventual consistency. Use the answer of the command or wait for the version."],
+  ["m", "What does event sourcing store?", ["The state after each request as a copy","The events from which the state is calculated","Only errors","The SQL statements"], 1, "Like the entries of an account. The balance is a sum."],
+  ["m", "What may `apply(state, event)` not do?", ["Return a new state","Ignore unknown events","Refuse an event because of a rule","Be a pure function"], 2, "It has already happened. Rules are checked in decide."],
+  ["m", "How do you correct a wrong event?", ["With UPDATE","With DELETE","By restoring a backup","With a further event that offsets it"], 3, "As in bookkeeping. The mistake remains visible."],
+  ["m", "What protects against two simultaneous writers in an event store?", ["A unique key made of stream and version","The time stamp","A longer pause","Kafka"], 0, "Both want version 42, and only one gets it."],
+  ["m", "What do you do after such a conflict?", ["Append with version 43 without looking","Load again, decide again, append again","Give up and return 500","Delete the other event"], 1, "The state has changed, so the decision can turn out differently."],
+  ["m", "What is a snapshot?", ["A backup of the server","A picture of the page","A stored state at a certain version, so that fewer events have to be applied","The first event of a stream"], 2, "A cache. It can be deleted at any time."],
+  ["m", "Which is often better than snapshots for long streams?", ["Fewer events per day","A faster processor","Deleting old events","Streams that end, for example one per month with a carried-over balance"], 3, "Closing the books, as in accounting."],
+  ["m", "What is an upcaster?", ["A function that turns old event formats into the newest one when loading","A projection for customers","A larger server","A command with higher rights"], 0, "Only it knows the old forms. The rest of the code does not."],
+  ["m", "Which is the best name for an event type in the store?", ["`shop.stock.events.Sold`","`sold`","`Event42`","`CustomerUpdated`"], 1, "Stable, short, from the business. A Python path would prevent any renaming."],
+  ["m", "How do you make sure that personal data can be deleted?", ["Overwrite the events every night","Do nothing, events are exempt from it","Do not write them into events, or encrypt them with a key per customer","Delete the entire stream table"], 2, "When the key is deleted, the fields are unreadable: crypto shredding."],
+  ["m", "Why must a projection not send mails?", ["Mails are too slow","It has no access to the network","The order would be lost","When it is rebuilt, all the old mails would go out again"], 3, "Reactions are kept apart and never replayed."],
+  ["m", "Is Kafka suitable as an event store for aggregates?", ["Hardly: no check of an expected version, and no quick loading of a single stream","Yes, it is a log","Yes, with one topic per order","Only with compaction"], 0, "For carrying the events on to others it is very suitable."],
+  ["m", "“Who changed the price, and when?” What is the most sensible solution?", ["Event sourcing for the whole shop","An audit table","A read model in Redis","Kafka with endless retention"], 1, "Half a day of work instead of a new kind of storage."],
+  ["m", "For which part does event sourcing suit best?", ["The list of countries","The login page","Accounts and bookings that are audited","The product pictures"], 2, "There the history is the business itself."],
+  ["m", "What is a real advantage of event sourcing over an ordinary table?", ["It needs less memory","It is easier for beginners","Queries need no preparation","New questions can be asked of the past as well"], 3, "A new projection runs over all events from the beginning."],
+  ["o", `from functools import reduce
+events = [("received", 50), ("sold", 3), ("sold", 2), ("returned", 1)]
+def apply(count, event):
+    kind, n = event
+    return count - n if kind == "sold" else count + n
+print(reduce(apply, events, 0), reduce(apply, events[:2], 0))`, ["46 47","56 53","46 50","44 47"], 0, "The second value is the state after two events: a look into the past."],
+  ["o", `stream = ["e1", "e2"]
+def append(expected, event):
+    if len(stream) != expected: return "conflict"
+    stream.append(event); return len(stream)
+version = len(stream)
+print(append(version, "ann"), append(version, "bob"), stream[-1])`, ["3 4 bob","3 conflict ann","conflict conflict e2","3 conflict bob"], 1, "Both had loaded version 2. Bob has to load and decide again."],
+  ["o", `UPCAST = {1: lambda e: e | {"v": 2, "price": None}, 2: lambda e: e | {"v": 3, "currency": "EUR"}}
+def upcast(e):
+    while e["v"] in UPCAST: e = UPCAST[e["v"]](e)
+    return e
+print(upcast({"v": 1, "n": 3}))`, ["{'v': 2, 'n': 3, 'price': None}","{'v': 3, 'n': 3, 'currency': 'EUR'}","{'v': 3, 'n': 3, 'price': None, 'currency': 'EUR'}","{'v': 1, 'n': 3}"], 2, "From 1 to 2 and from 2 to 3. Everything else only knows version 3."],
+  ["o", `log = [("placed", 1), ("placed", 2), ("sent", 1)]
+table, position = {}, 0
+def catch_up(limit):
+    global position
+    for kind, i in log[position:position + limit]:
+        table[i] = kind; position += 1
+catch_up(2)
+before = dict(table)
+catch_up(9)
+print(before, table, position)`, ["{1: 'placed', 2: 'placed'} {1: 'placed', 2: 'placed'} 2","{1: 'sent', 2: 'placed'} {1: 'sent', 2: 'placed'} 3","{1: 'placed', 2: 'placed'} {1: 'sent', 2: 'placed'} 11","{1: 'placed', 2: 'placed'} {1: 'sent', 2: 'placed'} 3"], 3, "First behind, then up to date. The position goes only as far as events exist."],
+  ["o", `events = list(range(1, 1001))
+snapshot = (sum(events[:900]), 900)
+applied = 0
+state, version = snapshot
+for e in events[version:]:
+    state += e; applied += 1
+print(state == sum(events), applied)`, ["True 100","True 1000","False 100","True 900"], 0, "The same result with a tenth of the work."],
+  ["o", `mails = []
+def projection(log):
+    table = {}
+    for i in log:
+        table[i] = "sent"
+        mails.append(i)
+    return table
+a = projection([1, 2]); b = projection([1, 2])
+print(a == b, len(mails))`, ["True 2","True 4","False 4","True 0"], 1, "The table is the same after rebuilding. But the mails went out twice."],
+  ["o", `def decide(balance, command, n):
+    if command == "withdraw" and n > balance: raise ValueError("not enough")
+    return [(command, n)]
+def apply(balance, e): return balance + e[1] if e[0] == "deposit" else balance - e[1]
+
+events = []
+for c, n in (("deposit", 10), ("withdraw", 7), ("withdraw", 7)):
+    balance = 0
+    for e in events: balance = apply(balance, e)
+    try: events += decide(balance, c, n)
+    except ValueError: pass
+print(len(events), balance)`, ["3 -4","2 10","2 3","3 3"], 2, "The third command was refused with a balance of 3, so no event arises."],
+  ["o", `keys = {3: "k3", 4: "k4"}
+events = [{"customer": 3, "name": "enc:k3:Ada"}, {"customer": 4, "name": "enc:k4:Bob"}]
+def name(e):
+    key = keys.get(e["customer"])
+    return e["name"].removeprefix(f"enc:{key}:") if key else "[deleted]"
+del keys[3]
+print([name(e) for e in events], len(events))`, ["['Ada', 'Bob'] 2","['Bob'] 1","['[deleted]', '[deleted]'] 2","['[deleted]', 'Bob'] 2"], 3, "Crypto shredding: the event stays, but nobody can read the name any more."],
+  ["o", `write = {"version": 7}
+read = {"version": 5}
+def query(after):
+    waited = 0
+    while read["version"] < after and waited < 5:
+        read["version"] += 1; waited += 1      # the projection catches up
+    return read["version"], waited
+print(query(0), query(write["version"]), query(6))`, ["(5, 0) (7, 2) (7, 0)","(7, 2) (7, 0) (7, 0)","(5, 0) (5, 0) (6, 1)","(5, 0) (7, 2) (6, 0)"], 0, "Whoever has just written waits for their version. Everybody else reads at once."],
+  ["o", `from collections import Counter
+log = [("sold", "cup"), ("returned", "cup"), ("sold", "pen"), ("sold", "cup"), ("returned", "cup")]
+c = Counter(log)
+print({sku: c["returned", sku] / c["sold", sku] for sku in ("cup", "pen")})`, ["{'cup': 0.5, 'pen': 0.0}","{'cup': 1.0, 'pen': 0.0}","{'cup': 2.0, 'pen': 1.0}","{'cup': 1.0, 'pen': None}"], 1, "A new question answered afterwards from old events."],
+  ["o", `may = [("carried over", 46), ("sold", 3)]
+june = [("carried over", 43), ("received", 20)]
+def balance(events): return sum(-n if k == "sold" else n for k, n in events)
+print(balance(may), balance(june), june[0][1] == balance(may))`, ["49 63 False","46 43 True","43 63 True","43 20 False"], 2, "Each month begins with the balance of the one before. So streams stay short."],
+  ["o", `rows = {"cup": 12}
+history = []
+def update(sku, count, who):
+    history.append((sku, rows[sku], count, who))
+    rows[sku] = count
+update("cup", 9, "ann"); update("cup", 40, "bob")
+print(rows["cup"], [who for _, old, new, who in history if new > old])`, ["40 ['ann', 'bob']","9 ['bob']","40 ['ann']","40 ['bob']"], 3, "An audit table: the state is stored as usual, and the history lies beside it."],
+  ["t", "Explain CQRS and event sourcing. How are they connected?", "CQRS separates changing from reading: commands go through aggregates with rules, queries go directly to data in the form that a page needs. The smallest form is two kinds of functions on the same database; larger ones have their own read models. Event sourcing is a way of storing: not the state but the events are stored, and the state is calculated from them. They are independent. CQRS without event sourcing is common and sensible. Event sourcing nearly always needs CQRS, since one cannot ask a stream of events “all customers in Pune”, so projections have to build tables for that."],
+  ["t", "What happens in an event-sourced system when a command is executed?", "The events of the stream are loaded, passed through the upcasters, and applied in order, so that the current state arises. The pure function decide gets state and command, checks the rules, and returns new events or refuses. These are appended with the next version numbers. If somebody has been faster, the unique key of stream and version is violated; then everything begins again with the new state. After the commit, projections pick up the events and update read models, and reactions trigger mails or further commands. The state itself is not stored, except perhaps as a snapshot."],
+  ["t", "How do you handle the delay between command and read model?", "First I measure it, and clarify with the business where it disturbs. Other people’s data may usually be some hundred milliseconds old. For the user’s own change I use the answer of the command and insert it into the page, or I give the version back, and the query waits briefly until the projection has reached it. Single critical pages read directly from the write model, or their read model is updated in the same transaction. I also have an alarm on the delay in seconds, since a projection that stands still produces no errors but only old data."],
+  ["t", "How do you change the format of events when there are already millions of them?", "I do not change the stored ones. New events get a higher format number, and when loading, upcasters turn old ones into the new form, step by step from version to version. All other code knows only the newest one. New fields for which old events have no value get an honest “unknown” and not an invented one. If the meaning changes, I introduce a new event type instead of bending the old one. Only if there is no other way do I copy the streams into new ones with a program. A test loads examples of every old format, so that this keeps working."],
+  ["t", "How does the right to deletion fit with events that are never deleted?", "It has to be planned beforehand. My first choice: no personal data in events but only a customer number; name and address are in an ordinary table, and are deleted there. If an event needs them, I encrypt the fields with a key per customer, and deleting the key makes them unreadable. In both cases I also have to think of projections, snapshots, backups, logs and copies at other services. At the same time some records have to be kept by law. So I note for each type of event which data it contains and how long they are allowed or required to remain, and clarify this with somebody responsible for data protection."],
+  ["t", "When would you use event sourcing, and when advise against it?", "I would use it for limited parts in which the history itself is what matters: accounts, stock movements, bookings, contracts that are audited, or where one wants to try out new evaluations on old data. I would advise against it for a whole system, for master data, content and everything that is just displayed and edited. The costs are old formats for ever, projections for each question, delay and training. If only a history of changes is wanted, an audit table does it; for states at certain times rows with validity periods; for informing others an outbox."],
+  ["t", "What is the difference between a projection and a reaction (process manager), and why does it matter?", "A projection turns events into a table and has no other effect. So it may be thrown away and rebuilt from the first event, for example after a bug. A reaction does something: it sends a mail, triggers a payment, starts another command. It must happen once for each event and never again when rebuilding. If one mixes them, a harmless correction of a table sends a hundred thousand old mails. So I keep them in separate components with their own positions; the reactions remember handled events, use idempotency keys, and begin with new events only."],
+  ["t", "How do you rebuild a read model without the application standing still?", "I build a new version beside the old one, `overview_v2`, with its own position from zero. The old one goes on being updated and read. The new projection goes through the history in large batches, which may take minutes or hours, and finally catches up with the present. Then I compare a sample of both, and switch reading over with a setting. The old one stays for a few days as a way back and is then deleted. Conditions for this are that the projection has no effects outside and that events of old formats can still be read, so upcasters are in place."],
+  ["t", "Your colleague wants to use Kafka as an event store for orders. What do you say?", "Kafka is a log, so the idea is natural, but two things are missing for aggregates. I cannot say “append only if the stream is still at version 41”, so two simultaneous commands could both succeed although their rules contradict each other. And I cannot quickly load the twenty events of order 17, since they lie in a partition among those of all other orders. So I would store the events in PostgreSQL with stream and version as a key, or in a specialised event store, and carry them on to Kafka through an outbox or change data capture, for the other services and evaluations."],
+  ["t", "A page with an overview takes 900 ms because of nine joins. Which steps do you take before building a read model?", "First EXPLAIN ANALYZE: is an index missing, are too many rows loaded, does the ORM cause N+1 queries? Then the page itself: does it need all columns and the exact total number? A query with plain SQL past the aggregates often solves it already. Next would be a materialized view that is refreshed every few minutes, or a cache with a short lifetime, if the data may be somewhat old. Only if that is not enough do I build a read model with a projection, since then I have a further component that can lag behind, has to be monitored, and must be rebuilt after changes."],
+  ["c", "Decide and apply", "An account is event-sourced. Write `apply(state, event)` and `decide(state, command)`. State: `{\"open\": bool, \"balance\": int}`, the start is `START`. Events: `(\"opened\",)`, `(\"deposited\", n)`, `(\"withdrawn\", n)`, `(\"closed\",)`; unknown ones do not change the state; `apply` returns a **new** dict. Commands: `(\"open\",)`, `(\"deposit\", n)`, `(\"withdraw\", n)`, `(\"close\",)`. `decide` returns a list of events or raises `Refused`: opening an open account; everything else on one that is not open; n < 1; withdrawing more than the balance. When closing with a remaining balance, first `(\"withdrawn\", balance)` and then `(\"closed\",)`. A closed account can be opened again.", `class Refused(Exception): pass
+
+START = {"open": False, "balance": 0}
+
+def apply(state, event):
+    return state
+
+def decide(state, command):
+    return []`, `from functools import reduce
+def run(*commands):
+    events, refused = [], 0
+    for c in commands:
+        try: events += decide(reduce(apply, events, START), c)
+        except Refused: refused += 1
+    return events, refused, reduce(apply, events, START)
+assert run(("open",), ("deposit", 10), ("withdraw", 7)) == ([("opened",), ("deposited", 10), ("withdrawn", 7)], 0, {"open": True, "balance": 3})
+assert run(("deposit", 1), ("open",), ("open",), ("withdraw", 1), ("deposit", 0), ("deposit", -5))[1:] == (5, {"open": True, "balance": 0})
+e, r, s = run(("open",), ("deposit", 10), ("close",), ("deposit", 1), ("close",), ("open",))
+assert e == [("opened",), ("deposited", 10), ("withdrawn", 10), ("closed",), ("opened",)] and r == 2 and s == {"open": True, "balance": 0}
+assert run(("open",), ("close",))[0] == [("opened",), ("closed",)]
+assert START == {"open": False, "balance": 0}, "apply must not change the old state"
+s = {"open": True, "balance": 5}
+assert apply(s, ("renamed", "x")) == s and apply(s, ("withdrawn", 9))["balance"] == -4, "apply checks no rules"
+assert run(("open",), ("deposit", 5), ("withdraw", 5))[2]["balance"] == 0`, `class Refused(Exception): pass
+
+START = {"open": False, "balance": 0}
+
+def apply(state, event):
+    match event:
+        case ("opened",): return state | {"open": True}
+        case ("closed",): return state | {"open": False}
+        case ("deposited", n): return state | {"balance": state["balance"] + n}
+        case ("withdrawn", n): return state | {"balance": state["balance"] - n}
+        case _: return state
+
+def decide(state, command):
+    if command == ("open",):
+        if state["open"]:
+            raise Refused("already open")
+        return [("opened",)]
+    if not state["open"]:
+        raise Refused("not open")
+    match command:
+        case ("deposit", n) if n >= 1:
+            return [("deposited", n)]
+        case ("withdraw", n) if 1 <= n <= state["balance"]:
+            return [("withdrawn", n)]
+        case ("close",):
+            rest = [("withdrawn", state["balance"])] if state["balance"] else []
+            return rest + [("closed",)]
+    raise Refused(command)`],
+  ["c", "An event store with snapshots", "Write the class `Store(apply, start, every=100)`. `append(stream, expected, events)` appends and returns the new version; if the current version is not `expected`, raise `Conflict` and append nothing. `load(stream)` returns `(state, version)`; an unknown stream gives `(start, 0)`. After loading, store a snapshot if at least `every` events had to be applied, and start from the last snapshot next time. `at(stream, version)` returns the state at an earlier version (also without a suitable snapshot). `drop_snapshots()` deletes all snapshots. States are unchangeable.", `class Conflict(Exception): pass
+
+class Store:
+    def __init__(self, apply, start, every=100):
+        self.apply, self.start, self.streams = apply, start, {}
+    def append(self, stream, expected, events): return 0
+    def load(self, stream): return self.start, 0
+    def at(self, stream, version): return self.start
+    def drop_snapshots(self): pass`, `n = [0]
+def add(s, e): n[0] += 1; return s + (e,)
+s = Store(add, (), every=5)
+assert s.load("a") == ((), 0) and s.append("a", 0, [1, 2, 3]) == 3 and s.append("a", 3, []) == 3
+try: s.append("a", 2, [9])
+except Conflict: pass
+else: raise SystemExit("must raise Conflict")
+assert s.load("a") == ((1, 2, 3), 3) and s.append("b", 0, [7]) == 1 and s.load("b") == ((7,), 1)
+n[0] = 0; s.load("a"); assert n[0] == 3, "three events are too few for a snapshot"
+s.append("a", 3, [4, 5, 6]); n[0] = 0
+assert s.load("a") == ((1, 2, 3, 4, 5, 6), 6) and n[0] == 6
+s.append("a", 6, [7]); n[0] = 0
+assert s.load("a") == (tuple(range(1, 8)), 7) and n[0] == 1, "only one event after the snapshot"
+assert s.at("a", 2) == (1, 2) and s.at("a", 0) == () and s.at("a", 7) == tuple(range(1, 8))
+s.drop_snapshots(); n[0] = 0; assert s.load("a")[1] == 7 and n[0] == 7
+given = [1]; s.append("c", 0, given); given.append(2); assert s.load("c") == ((1,), 1), "store a copy"`, `from functools import reduce
+
+class Conflict(Exception): pass
+
+class Store:
+    def __init__(self, apply, start, every=100):
+        self.apply, self.start, self.every = apply, start, every
+        self.streams, self.snapshots = {}, {}
+
+    def append(self, stream, expected, events):
+        saved = self.streams.setdefault(stream, [])
+        if len(saved) != expected:
+            raise Conflict(f"{stream}: expected {expected}, found {len(saved)}")
+        saved.extend(events)
+        return len(saved)
+
+    def load(self, stream):
+        state, version = self.snapshots.get(stream, (self.start, 0))
+        events = self.streams.get(stream, [])[version:]
+        result = reduce(self.apply, events, state), version + len(events)
+        if len(events) >= self.every:
+            self.snapshots[stream] = result
+        return result
+
+    def at(self, stream, version):
+        return reduce(self.apply, self.streams.get(stream, [])[:version], self.start)
+
+    def drop_snapshots(self):
+        self.snapshots.clear()`],
+  ["c", "A projection with a position", "Events are dicts with `\"position\"` (ascending, starting at 1, gaps are possible), `\"type\"`, and further data. Write the class `Overview` with `handle(event)`, which updates `self.rows` and `self.position`. Events with a position that is not greater than the last one are ignored (double delivery). `placed` (order, customer, cents): new row `{\"customer\", \"cents\", \"status\": \"placed\"}`. `sent` (order): status \"sent\". `cancelled` (order): the row disappears. `customer_renamed` (old, new): in all rows. Other types only move the position. `totals()` returns a dict customer → sum of cents. The class method `rebuild(events)` returns a new, complete projection; the events may be in any order there.", `class Overview:
+    def __init__(self):
+        self.rows, self.position = {}, 0
+    def handle(self, event): pass
+    def totals(self): return {}
+    @classmethod
+    def rebuild(cls, events): return cls()`, `E = lambda p, t, **d: {"position": p, "type": t, **d}
+log = [E(1, "placed", order=17, customer="ann", cents=100), E(2, "placed", order=18, customer="bob", cents=50),
+       E(4, "sent", order=17), E(5, "login", user="x"), E(6, "customer_renamed", old="ann", new="Ann"),
+       E(7, "placed", order=19, customer="Ann", cents=5), E(9, "cancelled", order=18)]
+o = Overview()
+for e in log[:3]: o.handle(e)
+assert o.rows == {17: {"customer": "ann", "cents": 100, "status": "sent"}, 18: {"customer": "bob", "cents": 50, "status": "placed"}} and o.position == 4
+o.handle(log[0]); assert o.rows[17]["status"] == "sent" and o.position == 4, "ignore a double"
+o.handle(log[3]); assert o.position == 5
+for e in log[4:]: o.handle(e)
+assert o.totals() == {"Ann": 105} and set(o.rows) == {17, 19} and o.position == 9
+r = Overview.rebuild(reversed(log))
+assert r.rows == o.rows and r.position == 9 and isinstance(r, Overview) and r is not o
+o.handle(E(10, "sent", order=18)); assert set(o.rows) == {17, 19} and o.position == 10, "sent for a cancelled order"
+assert Overview().totals() == {} and Overview.rebuild([]).position == 0
+assert log[0] == E(1, "placed", order=17, customer="ann", cents=100)`, `from collections import Counter
+
+class Overview:
+    def __init__(self):
+        self.rows, self.position = {}, 0
+
+    def handle(self, event):
+        if event["position"] <= self.position:
+            return
+        self.position = event["position"]
+        match event:
+            case {"type": "placed", "order": order, "customer": customer, "cents": cents}:
+                self.rows[order] = {"customer": customer, "cents": cents, "status": "placed"}
+            case {"type": "sent", "order": order} if order in self.rows:
+                self.rows[order]["status"] = "sent"
+            case {"type": "cancelled", "order": order}:
+                self.rows.pop(order, None)
+            case {"type": "customer_renamed", "old": old, "new": new}:
+                for row in self.rows.values():
+                    if row["customer"] == old:
+                        row["customer"] = new
+
+    def totals(self):
+        sums = Counter()
+        for row in self.rows.values():
+            sums[row["customer"]] += row["cents"]
+        return dict(sums)
+
+    @classmethod
+    def rebuild(cls, events):
+        projection = cls()
+        for event in sorted(events, key=lambda e: e["position"]):
+            projection.handle(event)
+        return projection`],
+],
+/* == end cqrs-event-sourcing == */
 };

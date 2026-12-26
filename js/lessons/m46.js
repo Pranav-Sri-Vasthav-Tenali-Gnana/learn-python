@@ -1121,4 +1121,211 @@ async def relay(engine, exchange, wake_up: asyncio.Event):
   cheat: ["Dual write: commit and publish can never be atomic. Write one place, derive the other.","Outbox: event as a row in the same transaction. Relay: read, send, wait for confirmation, mark.","Not “id > last id”: numbers are assigned at INSERT and visible at COMMIT. Mark rows, `SKIP LOCKED`.","Inbox: `INSERT … ON CONFLICT DO NOTHING` with the event id, in the same transaction as the work.","API: `Idempotency-Key` from the client. Same body: stored answer. Different: 422. Still running: 409.","Saga: compensatable → pivot → retriable. Choreography for 2 to 3 steps, orchestration for more.","Visible state PENDING, reservations with expiry, time limit for each waiting state.","Every night: only here, only there, different. And who is right for which field?"],
 }),
 /* == end sagas-outbox-python == */
+/* == cqrs-event-sourcing == */
+'cqrs-event-sourcing': lesson({
+  min: 35,
+  learn: ["Separate writing and reading where they need different things","Build a read model and live with its delay","Store events instead of the state, and rebuild the state from them","Append with an expected version, and use snapshots","Change old events with upcasters, and delete personal data","Say when event sourcing is worth its price"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["cmd","Commands","gear","rules, few rows"],["store","Event store","layers","only appended"],["proj","Projections","refresh","turn events into tables"],["read","Read models","database","made for one page"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Where have the 40 cups gone?", h: "What does a table not know?", 
+      p: ["In the warehouse table it says `cup: 12`. On the shelf there are 52. Somebody asks: “When did this go wrong?” The table does not know. It holds the last value, and each `UPDATE` has overwritten the one before. Was it a wrong delivery note, a return that was booked twice, or a bug last Tuesday? The history was there once, in the moment of each change, and has been thrown away.",
+          "At the same time the overview page is slow: it joins nine tables, since they are cut for correct writing and not for quick reading. These are two different problems with two different answers, which are often mixed up. **CQRS** separates the model for writing from the one for reading. **Event sourcing** stores what has happened instead of what is. Each works without the other. In this lesson you see both, and mostly learn when *not* to use them."],
+      c: ["key","A table knows the last value, not the way to it. CQRS separates reading and writing, event sourcing keeps the way."], on: ["store"], o: {"mem":{"l":"Where have the 40 cups gone?","c":["cup: 12, on the shelf 52","UPDATE has overwritten the history","nobody can say since when it is wrong"],"hl":[2]}},
+      f: [["store","mem","good","UPDATE has overwritten the history"]], note: "UPDATE items SET count = 12   # and what was there before?", m: ["cup: 12, on the shelf 52","UPDATE has overwritten the history","nobody can say since when it is wrong"], hub: [["kafka","event-sourcing-cqrs"]] },
+    { tag: "CONCEPT", n: "Two models", h: "Why should reading and writing look different?", 
+      p: ["Writing asks: may this order be cancelled? For that you need one aggregate, all its rules, and a transaction. Reading asks: show me the last fifty orders with customer name, number of items and parcel status. For that you need no rule at all, but data from five places, sorted and quick. If one model has to do both, it does both badly: aggregates with extra fields for the page, and pages that load a thousand aggregates.",
+          "**CQRS**, *command query responsibility segregation*, simply separates the two. A **command** changes something and passes through the rules. A **query** changes nothing and goes past them. The smallest form costs nothing: in the same database, use cases with aggregates for writing, and beside them functions with plain SQL that return simple rows. You have already seen it with the repositories. For most applications that is the whole of CQRS, and there is no delay, no broker and no second database in it."],
+      c: ["key","Command: rules, one aggregate. Query: plain SQL past the rules. The small form needs no second database."], on: ["cmd"], o: {"mem":{"l":"Two models","c":["list with 50 orders","through aggregates: 50 × rules and lines","through a query: one SELECT"],"hl":[2]}},
+      f: [["cmd","mem","good","through aggregates: 50 × rules and lines"]], note: "def order_list(session, page) -> list[OrderRow]: …   # no aggregate", m: ["list with 50 orders","through aggregates: 50 × rules and lines","through a query: one SELECT"] },
+    { tag: "CONCEPT", n: "Read models", h: "What if the query gets too expensive?", 
+      p: ["If the join over nine tables stays slow with indexes too, calculate beforehand. A **read model** is a table that looks exactly like the page: `order_overview(order_id, customer_name, items, total, parcel_status)`. No joins any more, one index, one millisecond. It is filled from events: with `OrderPlaced` a row is inserted, with `ParcelSent` a column is changed. The code that does so is called a **projection**.",
+          "A read model contains nothing that could not be made again. If you need another column, or the projection had a bug, you drop the table and build it anew. Therefore you may have several, each for one purpose: one in PostgreSQL for the overview, one in a search engine, one in Redis for the counter on the start page. The rule: a read model belongs to one page or one question, and nobody writes to it except its projection. Before you start on this, try an index and a materialized view, as they are cheaper."],
+      c: ["key","A table in the form of the page, filled by a projection, thrown away and rebuilt at any time."], on: ["read"], o: {"mem":{"l":"Read models","c":["overview: join over 9 tables, 900 ms","order_overview with one index","1 ms, and one projection more to look after"],"hl":[2]}},
+      f: [["read","mem","good","order_overview with one index"]], note: "OrderPlaced → INSERT,  ParcelSent → UPDATE order_overview", m: ["overview: join over 9 tables, 900 ms","order_overview with one index","1 ms, and one projection more to look after"] },
+    { tag: "PROBLEM", n: "The delay", h: "Why does the customer not see their own order?", 
+      p: ["The customer presses “order”, is taken to the overview, and it is empty. The projection needs 300 milliseconds. They press again. This is called **eventual consistency**: the read model is right, but soon and not now. For other people’s data nobody notices. For what one has just done oneself everybody notices. Technicians underestimate it, and support gets the calls.",
+          "There are simple remedies. Show the result of the command itself: the answer to `POST` contains the new order, and the page inserts it. Or let the command return a version, and the query waits for up to a second until the read model has reached it. Or read this one page from the write model. Or update this one read model in the same transaction as the command, then there is no delay, but writing gets slower. And measure the delay, since a projection that has stood still for an hour looks just like one that works."],
+      c: ["warn","A read model lags behind. Whoever has just changed something must see it: from the answer, by waiting for the version, or from the write model."], bad: ["read"], o: {"mem":{"l":"The delay","c":["order, redirect to the overview, empty","300 ms delay","the customer orders a second time"],"hl":[2]}},
+      f: [["read","mem","bad","300 ms delay"]], note: "GET /orders?after_version=42   # waits until the projection is there", m: ["order, redirect to the overview, empty","300 ms delay","the customer orders a second time"] },
+    { tag: "CONCEPT", n: "Event sourcing", h: "What if the events are the truth?", 
+      p: ["Now the bigger step. You no longer store the state but **only the events**: `Received(50)`, `Sold(3)`, `Sold(2)`, `Returned(1)`. The stock is not stored anywhere; it is calculated: start at zero and apply one after the other. Banks have done this for ever: your account is the list of its entries, and the balance is a sum. Nobody would delete an entry; a mistake is corrected with a further one.",
+          "In Python it is a function and a loop: `apply(state, event) -> state`, and `functools.reduce(apply, events, start)`. The function contains no rules and never fails, since what has happened has happened. The rules come before that: a command loads the events, calculates the state, decides, and either appends new events or refuses. So there are two halves, *decide* and *apply*, both pure functions. That is easy to test: given these events, when this command, then those events."],
+      c: ["key","Only events are stored. State = all events applied in order. Decide checks the rules, apply only calculates."], on: ["store"], o: {"mem":{"l":"Event sourcing","c":["Received 50, Sold 3, Sold 2, Returned 1","reduce(apply, events, 0)","46, and the way to it is known"],"hl":[2]}},
+      f: [["store","mem","good","reduce(apply, events, 0)"]], note: "state = reduce(apply, events, Stock())", m: ["Received 50, Sold 3, Sold 2, Returned 1","reduce(apply, events, 0)","46, and the way to it is known"] },
+    { tag: "CONCEPT", n: "The event store", h: "How do you append safely?", 
+      p: ["A table is enough: `stream` such as `stock-cup`, `version` within this stream, type, content, time. Only `INSERT`, never `UPDATE`. The important thing is `PRIMARY KEY (stream, version)`. Somebody loads the stream up to version 41, decides, and appends 42. If two do this at the same time, both want 42, and the second one gets a conflict. This is optimistic locking without a further column. Then: load again, decide again.",
+          "In PostgreSQL this works well up to many millions of events. For Python there is the library *eventsourcing*, and as a specialised database *KurrentDB*, formerly EventStoreDB. Kafka is **not** suitable as an event store for aggregates, although it is a log: it cannot check an expected version, and you cannot quickly load the events of a single order. It is right for carrying the events on afterwards. A stream belongs to one aggregate, and is best short."],
+      c: ["key","Table with (stream, version) as key, only INSERT. The conflict is the lock. Kafka carries on, but is no store for aggregates."], on: ["store"], o: {"mem":{"l":"The event store","c":["two sales at version 41","both append 42","the second one gets a conflict and decides anew"],"hl":[2]}},
+      f: [["store","mem","good","both append 42"]], note: "PRIMARY KEY (stream, version)", m: ["two sales at version 41","both append 42","the second one gets a conflict and decides anew"] },
+    { tag: "CONCEPT", n: "Snapshots", h: "What if there are a million events?", 
+      p: ["An order has perhaps twenty events, so loading them is quicker than a join. A warehouse article sold a thousand times a day has 365,000 after a year. Then you store a **snapshot** now and then: the state after version 360,000. Loading means: take the last snapshot and apply only the events after it. The snapshot is a cache; you may delete it at any time. If `apply` changes, you *must* delete it, so keep a version of the code in it.",
+          "But first ask whether the stream is cut correctly. Better than snapshots are streams that **end**. Instead of “stock of the cup, for ever” a stream per month, which begins with an entry `CarriedOver(46)`, as in bookkeeping: closing the books. An order ends by itself. If a stream grows without an end, its aggregate usually has no natural border in time. Measure before you build snapshots: a few hundred small events are loaded and applied in a few milliseconds."],
+      c: ["key","Snapshot = cached state at a version, deletable at any time. Streams that end are better."], on: ["store"], o: {"mem":{"l":"Snapshots","c":["365,000 events per article and year","snapshot at 360,000","only 5,000 are to be applied"],"hl":[2]}},
+      f: [["store","mem","good","snapshot at 360,000"]], note: "state, version = snapshot;  events WHERE version > :version", m: ["365,000 events per article and year","snapshot at 360,000","only 5,000 are to be applied"] },
+    { tag: "PROBLEM", n: "Old events for ever", h: "What if the format changes?", 
+      p: ["Events are never changed. So the code must be able to read what somebody wrote three years ago: `Sold(count)` without a price, `customer` as a name instead of a number. If you put `if \"price\" in event` into each projection, you soon have twenty of them. The answer is an **upcaster**: small functions directly behind the loading, which turn version 1 into 2, and 2 into 3. All the rest of the code knows only the newest form.",
+          "Choose events for the business and not for the technology: `AddressCorrected` and `CustomerMoved` are two different things, whereas `CustomerUpdated(fields)` has already lost the reason. Do not store what can be calculated. And do not hang the exact class name of Python on it, `shop.stock.events.Sold`, for then you can never rename the module: a stable text such as `\"sold\"` belongs there. If the format has been completely wrong, you copy the whole stream into a new one with a program, as with a migration."],
+      c: ["warn","Events live longer than your code. Stable names, a version number, and upcasters from old to new."], bad: ["store"], o: {"mem":{"l":"Old events for ever","c":["event of 2023 without a price","upcaster v1 → v2 adds price: None","projections know only v2"],"hl":[2]}},
+      f: [["store","mem","bad","upcaster v1 → v2 adds price: None"]], note: "UPCAST = {(\"sold\", 1): lambda e: e | {\"price\": None}}", m: ["event of 2023 without a price","upcaster v1 → v2 adds price: None","projections know only v2"] },
+    { tag: "PROBLEM", n: "“Please delete my data”", h: "How do you delete from something that never forgets?", 
+      p: ["A customer demands that their data be deleted, and by law you have to. Name and address stand in forty events that must never be changed. If you think of this only then, you have a problem. The simplest solution is prevention: **no personal data in events**, only the customer number. Name and address are in an ordinary table that can be deleted. The history remains, but nobody can be recognised in it any more.",
+          "If they have to be in the event, encrypt these fields with a key per customer, and delete the key when they leave: *crypto shredding*. The events are then still there but unreadable; do not forget the projections, snapshots, backups and log files. Whether that is legally enough is to be clarified with somebody who knows about it. And there is the opposite duty as well: some entries, such as invoices, must be kept for years. So decide for each type of event before you store the first one."],
+      c: ["key","Personal data outside of the events, or encrypted with a key per customer that can be deleted."], bad: ["read"], o: {"mem":{"l":"“Please delete my data”","c":["customer leaves","delete the key","40 events remain, but name and address are unreadable"],"hl":[2]}},
+      f: [["read","mem","bad","delete the key"]], note: "{\"type\": \"ordered\", \"customer_id\": 381}   # no name, no address", m: ["customer leaves","delete the key","40 events remain, but name and address are unreadable"] },
+    { tag: "SOLUTION", n: "Rebuilding projections", h: "What do you win with it?", 
+      p: ["Now the profit. The new question “how often are cups returned within a week?” can be answered for the **past** too: write a projection, and let it run over all events from the beginning. With ordinary tables you could only start counting from today. A bug in a projection is no disaster: correct it, build it anew, done. And for the 40 cups you go through the stream and see the return that was booked twice, on Tuesday at 14:03.",
+          "Practically: each projection remembers its position. A new version is built beside the old one, `order_overview_v2`, catches up, and then you switch over. While rebuilding, nothing outside may happen: whoever sends mails in a projection sends a hundred thousand of them. So keep apart: **projections** only write their table and may run again; **reactions** (*process managers*) do something, run once per event, and are never replayed. Mixing the two is the most expensive mistake with event sourcing."],
+      c: ["key","New questions to old events, bugs repaired by rebuilding. Projections may run again, reactions never."], on: ["proj"], o: {"mem":{"l":"Rebuilding projections","c":["rebuild with a mail in the projection","100,000 old events","100,000 mails"],"hl":[2]}},
+      f: [["proj","mem","good","100,000 old events"]], note: "projection(name=\"overview_v2\", position=0) → catch up → switch", m: ["rebuild with a mail in the projection","100,000 old events","100,000 mails"] },
+    { tag: "TRADE-OFF", n: "Is it worth it?", h: "When yes, when no?", 
+      p: ["The price is high. Each change of the format concerns old data. Simple questions such as “all customers in Pune” need a projection. Everybody new has to learn to think differently. Tools for ordinary tables fit poorly. And you do not get rid of it easily, since the whole of the storage depends on it. So **never for a whole system**, but for single parts in which the history is the business: accounts, stock, bookings, insurance contracts, everything that is audited.",
+          "For most wishes there is something smaller. “Who changed what, and when?” An audit table, filled by the application or a trigger. “How did it look last month?” Rows with `valid_from` and `valid_to`; PostgreSQL 18 supports this with `WITHOUT OVERLAPS`. “Other services should hear of it?” An outbox. “The page is slow.” An index, a materialized view, or CQRS in the small form. Only if you want to *work* with the history and not merely look at it does event sourcing begin to pay."],
+      c: ["key","Only for parts in which the history is the business. Otherwise: audit table, valid_from/valid_to, outbox."], on: ["cmd"], o: {"mem":{"l":"Is it worth it?","c":["“who has changed the price?”","an audit table","half a day instead of a new way of storing"],"hl":[2]}},
+      f: [["cmd","mem","good","an audit table"]], note: "Do we want to work with the history, or only look at it sometimes?", m: ["“who has changed the price?”","an audit table","half a day instead of a new way of storing"],
+      table: [["Wish","Smaller solution"],["who changed it","audit table"],["state at a time","valid_from, valid_to"],["tell others","outbox"],["quick page","index, view, read model"]] },
+    { tag: "INTERVIEW", n: "“CQRS and event sourcing: the same?”", h: "Which mix-ups do they test?", 
+      p: ["“No. CQRS separates the model for writing from the one for reading; the small form is two kinds of functions on one database. Event sourcing stores events instead of the state. CQRS works well without event sourcing. The other way round hardly, because you cannot query a pile of events, so you need read models.” And then: “I would use the small form of CQRS nearly everywhere, and event sourcing only where the history is the business, such as an account.”",
+          "Further questions: “How do you prevent two writers?” Expected version, unique key. “How do you change an event?” Not at all: a correcting event, and upcasters for the format. “What about data protection?” No personal data, or a key per customer. “Is Kafka an event store?” Not for aggregates. “What does the user see right after the command?” The answer of the command. “Where did it go wrong?” Projections that send mails."],
+      c: ["key","Two independent ideas. Say what each costs, and name a place where you would not use it."], on: ["proj"], o: {"mem":{"l":"“CQRS and event sourcing: the same?”","c":["“Is Kafka an event store?”","no check of the version, no quick loading per aggregate","for carrying on: yes"],"hl":[2]}},
+      f: [["proj","mem","good","no check of the version, no quick loading per aggregate"]], note: "CQRS without ES: often. ES without CQRS: hardly.", m: ["“Is Kafka an event store?”","no check of the version, no quick loading per aggregate","for carrying on: yes"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Writing and reading may have different models. Start with functions on the same database, and take a read model with a projection when it is really necessary; then show the user their own change without a delay. Event sourcing keeps events as the truth: decide, append with the expected version, apply. Old formats go through upcasters, personal data stays outside, and projections must have no effects outside of their table.",
+          "With this the module is complete. Rules inside and technology outside. The language of the business in the code. Walls between modules before networks between services. Time limits and substitutes for everything foreign. One place that is written, and everything else derived. In all six lessons it was the same question: what may change without everything else having to change too? Whoever asks it before each decision needs few patterns."],
+      c: ["key","The small form of CQRS often, event sourcing rarely and only for parts. Projections calculate, reactions act."], on: ["store"], o: {"mem":{"l":"The rules","c":["cup: 12, on the shelf 52","stream stock-cup, Tuesday 14:03","a return was booked twice"],"hl":[2]}},
+      f: [["store","mem","good","stream stock-cup, Tuesday 14:03"]], note: "decide(state, command) → events;  apply(state, event) → state", m: ["cup: 12, on the shelf 52","stream stock-cup, Tuesday 14:03","a return was booked twice"] },
+  ],
+  code: { title: 'PYTHON', name: "event_sourcing.py", src: `from dataclasses import dataclass, replace
+from functools import reduce
+
+class Refused(Exception): pass
+class Conflict(Exception): pass
+
+@dataclass(frozen=True)
+class Stock:                                                # never stored, always calculated
+    count: int = 0
+    returned: frozenset = frozenset()
+
+def apply(state, event):                                    # no rules, never fails: it has already happened
+    match event:
+        case {"type": "received", "count": n}: return replace(state, count=state.count + n)
+        case {"type": "sold", "count": n}: return replace(state, count=state.count - n)
+        case {"type": "returned", "count": n, "order": order}:
+            return replace(state, count=state.count + n, returned=state.returned | {order})
+        case _: return state
+
+def decide(state, command):                                 # the rules: returns new events or refuses
+    match command:
+        case ("receive", n): return [{"type": "received", "count": n}]
+        case ("sell", n) if n > state.count: raise Refused(f"only {state.count} left")
+        case ("sell", n): return [{"type": "sold", "count": n, "price": 1250}]
+        case ("return", n, order) if order in state.returned: return []        # booked already
+        case ("return", n, order): return [{"type": "returned", "count": n, "order": order}]
+
+def upcast(event):                                          # events from the first year had no price
+    return event | {"price": None} if event["type"] == "sold" and "price" not in event else event
+
+class Store:
+    def __init__(self): self.streams = {}
+    def load(self, stream):
+        events = [upcast(e) for e in self.streams.get(stream, [])]
+        return events, len(events)
+    def append(self, stream, expected, events):
+        saved = self.streams.setdefault(stream, [])
+        if len(saved) != expected: raise Conflict(f"expected version {expected}, found {len(saved)}")
+        saved += events
+
+def handle(store, stream, command):
+    events, version = store.load(stream)
+    new = decide(reduce(apply, events, Stock()), command)
+    store.append(stream, version, new)
+    return new
+
+store = Store()
+store.streams["stock-cup"] = [{"type": "received", "count": 5}, {"type": "sold", "count": 1}]     # old format
+for command in ("sell", 3), ("sell", 3), ("return", 1, 17), ("return", 1, 17):
+    try: print(f"{command!s:18} -> {handle(store, 'stock-cup', command)}")
+    except Refused as error: print(f"{command!s:18} -> refused: {error}")
+
+events, version = store.load("stock-cup")
+print("version", version, "| stock", reduce(apply, events, Stock()).count, "| after two events", reduce(apply, events[:2], Stock()).count)
+_, ann = store.load("stock-cup"); _, bob = store.load("stock-cup")
+store.append("stock-cup", bob, [{"type": "sold", "count": 1, "price": 1250}])
+try: store.append("stock-cup", ann, [{"type": "sold", "count": 1, "price": 1250}])
+except Conflict as error: print("ann:", error)`, out: `('sell', 3)        -> [{'type': 'sold', 'count': 3, 'price': 1250}]
+('sell', 3)        -> refused: only 1 left
+('return', 1, 17)  -> [{'type': 'returned', 'count': 1, 'order': 17}]
+('return', 1, 17)  -> []
+version 4 | stock 2 | after two events 4
+ann: expected version 4, found 5
+` },
+  codes: [{ title: 'PYTHON', name: "projections.py", src: `LOG = [("placed", 17, {"customer": 3, "total": 5990}), ("placed", 18, {"customer": 4, "total": 1200}), ("sent", 17, {}),
+       ("returned", 17, {}), ("placed", 19, {"customer": 3, "total": 300}), ("sent", 19, {})]
+
+class Projection:
+    """Fills one table and remembers its position. It has no effect outside, so it may start from zero at any time."""
+    def __init__(self, on): self.on, self.table, self.position = on, {}, 0
+    def catch_up(self, log, limit=None):
+        for type_, order, data in log[self.position:][:limit]:
+            if type_ in self.on: self.on[type_](self.table, order, data)
+            self.position += 1
+        return self
+
+def overview():
+    return Projection({
+        "placed": lambda t, i, d: t.update({i: {"total": d["total"], "status": "placed"}}),
+        "sent": lambda t, i, d: t[i].update(status="sent"),
+        "returned": lambda t, i, d: t[i].update(status="returned")})
+
+page = overview().catch_up(LOG, limit=4)
+def read(order, after_version):
+    if page.position < after_version: page.catch_up(LOG)               # really: wait a little for the projection
+    return page.table.get(order, "not there yet")
+print("delay:", len(LOG) - page.position, "events |", page.table.get(19, "order 19 is not there yet"))
+print("with after_version:", read(19, after_version=5))
+
+def count(t, i, d, key, n=1): t[key] = t.get(key, 0) + n                # a new question to old events
+returns = Projection({"sent": lambda t, i, d: count(t, i, d, "sent"), "returned": lambda t, i, d: count(t, i, d, "returned")})
+print("new question, answered from the beginning:", returns.catch_up(LOG).table)
+
+mails = []
+def careless(t, i, d): t[i] = "sent"; mails.append(i)                   # an effect in a projection
+Projection({"sent": careless}).catch_up(LOG)
+Projection({"sent": careless}).catch_up(LOG)                            # rebuilt because of a small bug
+print("mails sent:", mails)`, out: `delay: 2 events | order 19 is not there yet
+with after_version: {'total': 300, 'status': 'sent'}
+new question, answered from the beginning: {'sent': 2, 'returned': 1}
+mails sent: [17, 19, 17, 19]
+` }, { title: 'PYTHON', name: "event_store.py", norun: true, src: `CREATE = """
+CREATE TABLE events (
+    position  bigint GENERATED ALWAYS AS IDENTITY,        -- for the projections
+    stream    text   NOT NULL,                            -- 'stock-cup'
+    version   int    NOT NULL,                            -- 1, 2, 3 … within the stream
+    type      text   NOT NULL,                            -- 'sold', a stable name and not a Python class
+    format    int    NOT NULL DEFAULT 1,                  -- for the upcasters
+    body      jsonb  NOT NULL,                            -- no names, no addresses
+    at        timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (stream, version)                         -- this is the lock
+);
+REVOKE UPDATE, DELETE ON events FROM shop_app;            -- only appended
+"""
+
+def handle(session, stream: str, command, attempts: int = 3) -> int:
+    for _ in range(attempts):
+        rows = session.execute(LOAD, {"stream": stream}).all()
+        version = rows[-1].version if rows else 0
+        new = decide(reduce(apply, map(upcast, rows), Stock()), command)
+        try:
+            for number, event in enumerate(new, version + 1):
+                session.execute(INSERT, {"stream": stream, "version": number, **event})
+            session.commit()
+            return version + len(new)                     # the client passes this on when reading
+        except IntegrityError:                            # somebody was faster: load and decide anew
+            session.rollback()
+    raise Conflict(stream)` }],
+  quiz: [["What is the smallest form of CQRS?",["Two databases and a broker","Use cases for writing and plain queries for reading on the same database","A log in Kafka"],1,"For most applications that is enough, and there is no delay."],["How do two writers avoid overwriting each other in an event store?",["The primary key (stream, version) refuses the second one","The events are sorted by time","Each writer has its own table"],0,"Then it loads again and decides again."],["What must a projection never do?",["Be rebuilt","Remember its position","Send mails"],2,"When it is rebuilt, all of them would be sent again."]],
+  cheat: ["CQRS: command through rules, query past them. Small form: same database, plain SELECT.","Read model: table in the form of the page, filled by a projection, rebuilt at any time.","Delay: use the answer of the command, wait for the version, or read from the write model.","Event sourcing: `decide(state, command) → events`, `apply(state, event) → state`, `reduce`.","Store: only INSERT, `PRIMARY KEY (stream, version)`. Conflict: load and decide anew.","Snapshots are a cache. Better are streams that end.","Old formats: upcasters, stable type names. Mistakes: a correcting event. Personal data stays outside.","Projections may run again, reactions never. Only for parts in which the history is the business."],
+}),
+/* == end cqrs-event-sourcing == */
 };
