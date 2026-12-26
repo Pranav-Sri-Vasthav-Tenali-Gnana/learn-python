@@ -252,4 +252,226 @@ def with_request_id(handler, new_id=lambda: "new"):
     return wrapped`],
 ],
 /* == end structured-logging == */
+/* == metrics-python == */
+'metrics-python': [
+  ["m", "Which question do metrics answer better than logs?", ["What did customer 4711 do?","How many requests failed per minute in the last month?","What was the traceback?","Which SQL ran in this request?"], 1, "Metrics are numbers over time at a constant price. Single cases are found in logs and traces."],
+  ["m", "How does Prometheus usually get the numbers?", ["It fetches `/metrics` from each instance at fixed intervals","The service sends every `inc()` by HTTP","It reads the log files","By a message queue"], 0, "Pull: the service only adds up in memory."],
+  ["m", "Which type fits the number of requests since the start?", ["Gauge","Info","Counter","Enum"], 2, "It only rises. The speed is calculated with `rate`."],
+  ["m", "Which type fits the length of a queue?", ["Counter","Histogram","Summary","Gauge"], 3, "It rises and falls, it is a state."],
+  ["m", "A counter falls from 160 to 20. What does `rate()` conclude?", ["An error in the data, it returns nothing","The process was restarted, and the 20 count in full","140 events were taken back","It uses the mean"], 1, "Counters never fall otherwise."],
+  ["m", "Why `sum(rate(x_total[5m]))` and not `rate(sum(x_total)[5m:])`?", ["Restarts of single instances can only be recognised before the sum","It is only a matter of style","`sum` works only on gauges","`rate` needs labels"], 0, "After the sum a restart looks like a huge jump."],
+  ["m", "What does the bucket `le=\"0.5\"` of a histogram contain?", ["All values between the previous limit and 0.5","Exactly the values 0.5","All values up to and including 0.5","The mean of the values below 0.5"], 2, "Buckets are cumulative in the output."],
+  ["m", "How exact is a percentile from a classic histogram?", ["Exact to the millisecond","It is always too low","Exact if there are over 1,000 values","At most as exact as the width of the bucket in which it lies"], 3, "An even spread within the bucket is assumed."],
+  ["m", "Two instances have a p99 of 0.1 s and 9 s. How do you get the p99 of both?", ["By the mean of the two","By adding the buckets of both and estimating from them","By the maximum","By adding the two"], 1, "Percentiles cannot be averaged."],
+  ["m", "You promise “99 % below 300 ms”. What does that mean for the buckets?", ["Nothing","There must be a hundred of them","0.3 should be one of the limits","The highest limit must be 0.3"], 2, "Then the share below 0.3 s is an exact number."],
+  ["m", "Which label creates a cardinality problem?", ["`method`","`region`","`status_class`","`user_id`"], 3, "Each value is a time series of its own, in the memory of Prometheus and of your service."],
+  ["m", "Which value for the label `route` is right for the request `/bookings/4711?lang=de`?", ["`/bookings/{id}`","`/bookings/4711`","`/bookings/4711?lang=de`","`4711`"], 0, "The template has few values, the path has as many as there are bookings."],
+  ["m", "What does RED stand for?", ["Read, Execute, Delete","Rate, Errors, Duration","Retry, Escalate, Drop","Requests, Events, Data"], 1, "The three basic numbers for everything that answers requests."],
+  ["m", "Why does the client raise `Duplicated timeseries in CollectorRegistry`?", ["Two threads count at the same time","A label has the same value twice","A metric with the same name was created a second time","Prometheus asked twice"], 2, "Create metrics once at module level. In tests use a registry of their own."],
+  ["m", "Four Gunicorn workers without multiprocess mode. What does Prometheus see?", ["The sum of the four","Always the first worker","An error","The numbers of whichever worker happens to answer"], 3, "The value jumps back and forth, and `rate` believes in restarts."],
+  ["m", "What does the multiprocess mode of the Python client need?", ["The variable `PROMETHEUS_MULTIPROC_DIR` with an empty directory","A Redis server","The Pushgateway","One port per label"], 0, "Each process writes files there, and a collector adds them up."],
+  ["m", "Which `multiprocess_mode` fits a gauge “requests in progress”?", ["`max`","`livesum`","`min`","`mostrecent`"], 1, "The sum over the processes that are alive."],
+  ["m", "A nightly job should be watched. What do you export?", ["Its age in seconds as a gauge that the job updates","The number of its lines of code","The time stamp of its last success","Only its failures"], 2, "`time() - timestamp` also grows when the job is never started."],
+  ["m", "What is the Pushgateway for?", ["For all services, so that pull is not needed","For storing logs","For alarms","For short jobs that are gone before Prometheus asks"], 3, "It keeps old values, so it does not suit services with many instances."],
+  ["m", "98 requests take 20 ms, two take 5 s. What is true?", ["The mean is about 120 ms, a duration that no request had","The median is 120 ms","p99 is 20 ms","The mean shows the usual case"], 0, "Median 20 ms, p99 5 s."],
+  ["o", `from bisect import bisect_left
+limits = [0.1, 0.5, 1.0, float("inf")]
+counts = [0] * 4
+for v in (0.05, 0.1, 0.3, 0.5, 0.7, 9): counts[bisect_left(limits, v)] += 1
+cumulative = [sum(counts[:i + 1]) for i in range(4)]
+print(counts, cumulative)`, ["[1, 2, 2, 1] [1, 3, 5, 6]","[2, 2, 1, 1] [2, 4, 5, 6]","[2, 2, 1, 1] [6, 4, 2, 1]","[2, 4, 5, 6] [2, 2, 1, 1]"], 1, "`le` means less or equal: 0.1 and 0.5 still belong to their own bucket."],
+  ["o", `def increase(xs): return sum(b - a if b >= a else b for a, b in zip(xs, xs[1:]))
+print(increase([100, 160, 20, 50]), increase([5, 5, 5]), increase([7]))`, ["110 0 0","-50 0 7","50 0 0","90 5 7"], 0, "60, then a restart (20), then 30."],
+  ["o", `def increase(xs): return sum(b - a if b >= a else b for a, b in zip(xs, xs[1:]))
+a, b = [100, 160, 220], [900, 960, 20]
+print(increase(a) + increase(b), increase([x + y for x, y in zip(a, b)]))`, ["200 200","200 -760","200 360","1080 360"], 2, "Summed first: 1000, 1120, 240. The fall counts as a restart with 240, although one instance never stopped."],
+  ["o", `def quantile(q, buckets):
+    rank, low, before = q * buckets[-1][1], 0, 0
+    for limit, n in buckets:
+        if n >= rank: return low + (limit - low) * (rank - before) / (n - before)
+        low, before = limit, n
+b = [(0.1, 60), (0.5, 90), (1.0, 100)]
+print([round(quantile(q, b), 3) for q in (0.3, 0.75, 0.95)])`, ["[0.1, 0.5, 1.0]","[0.03, 0.375, 0.95]","[0.05, 0.5, 0.75]","[0.05, 0.3, 0.75]"], 3, "Rank 30 is half of the first 60; 75 is half of 60 … 90; 95 is half of 90 … 100."],
+  ["o", `times = [20] * 98 + [5000] * 2
+mean = sum(times) / len(times)
+print(round(mean, 1), sorted(times)[50], sorted(times)[98], times.count(round(mean)))`, ["119.6 20 5000 0","119.6 119 5000 0","20.0 20 20 98","2510.0 20 5000 0"], 0, "The mean is a value that never occurred."],
+  ["o", `series = set()
+for customer in range(1000):
+    for status in ("ok", "failed"):
+        series.add(("bookings_total", customer, status))
+        series.add(("bookings_by_class_total", customer % 3, status))
+print(len(series), len({s for s in series if s[0] == "bookings_by_class_total"}))`, ["4000 2000","2006 6","2000 6","1003 3"], 1, "1,000 × 2 series for the id, but only 3 × 2 for the class."],
+  ["o", `from collections import defaultdict
+class Counter:
+    def __init__(self): self.values = defaultdict(int)
+    def inc(self, n=1, **labels): self.values[tuple(sorted(labels.items()))] += n
+c = Counter()
+c.inc(route="a", status="ok"); c.inc(status="ok", route="a"); c.inc(route="a", status="OK")
+print(len(c.values), max(c.values.values()))`, ["3 1","1 3","2 2","2 1"], 2, "The order of the labels does not matter, but `ok` and `OK` are two series."],
+  ["o", `def share_ok(buckets, limit): return dict(buckets)[limit] / buckets[-1][1]
+b = [(0.1, 700), (0.3, 985), (1.0, 998), (float("inf"), 1000)]
+print(share_ok(b, 0.3), share_ok(b, 0.3) >= 0.99, b[-1][1] - b[-2][1])`, ["0.985 True 2","0.7 False 2","0.285 False 998","0.985 False 2"], 3, "98.5 % are below 0.3 s, so the promise of 99 % is broken. Two took longer than 1 s."],
+  ["o", `running, seen = 0, []
+from contextlib import contextmanager
+@contextmanager
+def track():
+    global running
+    running += 1
+    try: yield
+    finally: running -= 1
+for bad in (False, True):
+    try:
+        with track():
+            seen.append(running)
+            if bad: raise ValueError
+    except ValueError: pass
+print(seen, running)`, ["[1, 1] 0","[1, 2] 1","[1, 1] 1","[1, 2] 0"], 0, "`finally` counts down after an exception as well."],
+  ["o", `p_slow = 0.02
+for calls in (1, 10, 50):
+    print(f"{1 - (1 - p_slow) ** calls:.0%}", end=" ")`, ["2% 20% 100%","2% 18% 64%","2% 2% 2%","98% 82% 36%"], 1, "The more calls a page makes, the more surely it meets the slow end."],
+  ["o", `last_success, now = 1_000_000, 1_000_000 + 26 * 3600 + 1
+def alarm(now, last, limit_hours=26): return now - last > limit_hours * 3600
+print(alarm(now, last_success), alarm(now - 1, last_success), alarm(now, now))`, ["True True False","False False False","True False False","True True True"], 2, "Exactly 26 hours are still allowed."],
+  ["o", `workers = [120, 95, 131, 122]
+def increase(xs): return sum(b - a if b >= a else b for a, b in zip(xs, xs[1:]))
+print(increase(workers), sum(workers))`, ["2 468","27 468","468 468","253 468"], 3, "95 (taken as a restart) + 36 + 122 (a restart again). Nothing of that happened."],
+  ["t", "Explain counter, gauge and histogram with an example for each.", "A counter only rises, for example requests or failed mails; the absolute value matters little, and rate() gives the speed and recognises restarts. A gauge is a state that rises and falls, for example the length of a queue, connections in use or the time stamp of the last successful backup. A histogram counts observations in buckets with fixed limits and also keeps the sum and the number, for example the duration of requests; from it one gets the share below a limit, the mean and an estimate of percentiles. The buckets are counters, so they can be added over instances and used with rate()."],
+  ["t", "Why must percentiles not be averaged?", "A percentile describes the position in one distribution and does not contain how many values stand behind it or what the rest looks like. If instance A has 9,900 requests with a p99 of 0.1 s and B has 100 with 9 s, the mean of 4.55 s describes nobody; the p99 of all requests is 0.1 s. The same is true for hourly percentiles of a day. The right way is to add up the buckets of the histogram over all instances or hours, since they are counters, and to calculate the percentile once from the sum. This is the reason to prefer histograms to summaries."],
+  ["t", "What is cardinality, and how do you keep it small?", "Cardinality is the number of time series: every combination of label values is one, and with histograms it is multiplied by the number of buckets. Prometheus keeps the active series in memory, so a label with user ids can bring it down, and the memory of the service grows too. I only allow labels with few values known beforehand: method, route template instead of the path, class of the status, region. Unknown routes get one common value. Ids go into logs and traces. In addition I look at the top metrics by series regularly and set a sample_limit for each scrape."],
+  ["t", "How do you choose the buckets of a histogram?", "I begin with the question. If there is a promise such as 99 % below 300 ms, then 0.3 must be a limit, because the share below a limit is exact while everything between two limits is an estimate. Around it I put about ten limits that cover the usual range, closer together where decisions are made. The default limits from 5 ms to 10 s suit web requests, but not jobs that take minutes or sizes in bytes. Each bucket multiplies the number of series, so I do not take fifty. Changing them later makes old and new data hard to compare. Native histograms solve much of that, where they are supported."],
+  ["t", "What do you measure for a new web service?", "First RED for each route: rate, errors and duration, with one histogram in a middleware that has the labels route template, method and status class. Then USE for the resources that can run out: connection pool, thread pool, queues, memory, each with how full it is and how many are waiting. For calls to other services I measure the same as for my own routes, so I can see who is slow. And a few business numbers such as bookings per minute, since they show errors that are technically invisible. Finally the version as an info metric, to connect changes in the curves with deployments."],
+  ["t", "Your service runs with four Gunicorn workers, and the curves are nonsense. Why?", "Each worker is a process with its own memory, so there are four independent counters. A scrape is answered by any one of them, the value jumps up and down, and rate() takes each fall for a restart. The Python client has a multiprocess mode for this: PROMETHEUS_MULTIPROC_DIR points to a directory that is emptied at the start, each process writes its values into files, and /metrics uses a MultiProcessCollector that adds them up. Gauges need a multiprocess_mode, and child_exit must call mark_process_dead. The alternative is one process per container and more replicas, so that each has its own address."],
+  ["t", "Pull or push: what are the arguments?", "With pull Prometheus fetches the numbers. The service does not need to know where its monitoring is, does not suffer when it is down, and an instance that does not answer is noticed at once by up == 0. Everybody can look at the page with a browser. The limits are jobs shorter than the interval and programs behind a firewall. Push, as with OpenTelemetry, StatsD or a gateway, suits those, and serverless functions, but one needs a receiver that can stand the load, and silence can mean that all is well or that the program is dead. The Pushgateway is only meant for batch jobs, since it keeps old values."],
+  ["t", "How do you monitor a nightly batch job?", "The most important number is the time stamp of the last success, set at the very end. The alarm compares it with the current time, for example more than 26 hours, and so it finds all cases: the job failed, hangs, was never started, or the machine is gone. In addition I export the duration and the number of processed rows, because a job that succeeds with zero rows is often broken as well. As the job is short I send this through the Pushgateway or write it into a file for the node exporter. An alarm only on failures would miss the job that never ran."],
+  ["t", "How do metrics, logs and traces work together?", "A metric tells me that something is wrong and how much: the error rate rises since 21:58. It is cheap and complete, so alarms are built on it. A trace shows for one request where the time went and which service failed. The logs give the details of single events, with the message, the ids and the traceback. The bridges are common fields: the trace id stands in each log line, an exemplar attaches a trace id to a histogram bucket, and names such as service, route and version are the same everywhere. So one goes from the alarm to the trace and from there to the lines in a few clicks."],
+  ["t", "What are typical mistakes when instrumenting a service?", "Labels with ids or raw paths, which blow up the number of series. Rates or errors in the last minute calculated in the program as a gauge, which loses events between two scrapes. Means instead of percentiles, or percentiles averaged over instances. Default buckets for jobs that run for minutes. Metrics created inside functions, which gives duplicated time series. A counter that appears only with the first error, so that the first rise is missing: initialise known label values with 0. Forgetting the multiprocess mode. And measuring everything without a question behind it, so that nobody finds what matters."],
+  ["c", "A registry with text output", "Write `Registry` with `counter(name, labels=())`. It returns an object with `inc(n=1, **labels)`; a negative `n`, or label names other than the declared ones, raise ValueError, and so does a second `counter` with the same name. `text()` returns the lines joined by `\\n`: for each counter in order of creation `# TYPE <name>_total counter`, then its series sorted by label values: `<name>_total{a=\"1\",b=\"2\"} 3`, labels in the declared order, without braces if there are none. A counter without labels appears with 0 from the start. In values, `\\` becomes `\\\\`, `\"` becomes `\\\"`, a line break `\\n` (two characters).", `class Registry:
+    def counter(self, name, labels=()):
+        return self
+    def inc(self, n=1, **labels):
+        pass
+    def text(self):
+        return ""`, `def bad(f):
+    try: f()
+    except ValueError: return True
+    return False
+r = Registry()
+mails = r.counter("mails", ["result", "lang"])
+plain = r.counter("starts")
+assert r.text() == "# TYPE mails_total counter\\n# TYPE starts_total counter\\nstarts_total 0"
+mails.inc(result="ok", lang="de"); mails.inc(2, lang="de", result="ok"); mails.inc(result="failed", lang="en"); plain.inc()
+assert r.text().split("\\n") == ["# TYPE mails_total counter", 'mails_total{result="failed",lang="en"} 1',
+    'mails_total{result="ok",lang="de"} 3', "# TYPE starts_total counter", "starts_total 1"]
+assert bad(lambda: mails.inc(-1, result="ok", lang="de")), "only up"
+assert bad(lambda: mails.inc()) and bad(lambda: mails.inc(result="ok")) and bad(lambda: plain.inc(x=1))
+assert bad(lambda: r.counter("mails")), "duplicate"
+q = Registry(); q.counter("x", ["v"]).inc(v='a"b\\\\c\\nd')
+assert q.text().split("\\n")[1] == 'x_total{v="a\\\\"b\\\\\\\\c\\\\nd"} 1'`, `class Counter:
+    def __init__(self, name, labels):
+        self.name, self.labels, self.values = name, tuple(labels), {}
+        if not self.labels:
+            self.values[()] = 0
+
+    def inc(self, n=1, **labels):
+        if n < 0:
+            raise ValueError("counters only go up")
+        if set(labels) != set(self.labels):
+            raise ValueError("wrong labels")
+        key = tuple(str(labels[k]) for k in self.labels)
+        self.values[key] = self.values.get(key, 0) + n
+
+    def lines(self):
+        yield f"# TYPE {self.name}_total counter"
+        for key in sorted(self.values):
+            inner = ",".join(f'{k}="{escape(v)}"' for k, v in zip(self.labels, key))
+            yield f"{self.name}_total" + (f"{{{inner}}}" if inner else "") + f" {self.values[key]}"
+
+def escape(v):
+    return v.replace("\\\\", "\\\\\\\\").replace('"', '\\\\"').replace("\\n", "\\\\n")
+
+class Registry:
+    def __init__(self):
+        self.metrics = {}
+
+    def counter(self, name, labels=()):
+        if name in self.metrics:
+            raise ValueError("duplicate " + name)
+        self.metrics[name] = Counter(name, labels)
+        return self.metrics[name]
+
+    def text(self):
+        return "\\n".join(line for m in self.metrics.values() for line in m.lines())`],
+  ["c", "Percentiles from buckets", "Write `merge(*histograms)` and `quantile(q, histogram)`. A histogram is a dict from the upper limit to the **cumulative** number, with `float(\"inf\")` as the last limit. `merge` adds histograms with the same limits (otherwise ValueError). `quantile` works like Prometheus: rank = q × number; take the first bucket whose number is at least the rank and go in a straight line between its lower limit (0 for the first) and its upper limit. If it lies in the last bucket, return the highest finite limit. Without observations return None.", `def merge(*histograms):
+    return histograms[0]
+
+def quantile(q, histogram):
+    return max(histogram)`, `INF = float("inf")
+h = {0.1: 60, 0.5: 90, 1.0: 100, INF: 100}
+assert round(quantile(0.95, h), 6) == 0.75 and round(quantile(0.3, h), 6) == 0.05 and round(quantile(0.6, h), 6) == 0.1
+assert quantile(0.99, {0.1: 50, 10.0: 60, INF: 100}) == 10.0, "in +Inf: the highest finite limit"
+assert quantile(0.5, {0.1: 0, INF: 0}) is None
+assert round(quantile(0.5, {INF: 10, 1.0: 10, 0.5: 0}), 6) == 0.75, "order of the dict does not matter"
+a, b = {0.1: 9900, 1.0: 9900, 10.0: 9900, INF: 9900}, {0.1: 0, 1.0: 0, 10.0: 100, INF: 100}
+m = merge(a, b)
+assert m == {0.1: 9900, 1.0: 9900, 10.0: 10000, INF: 10000} and a[INF] == 9900, "inputs unchanged"
+assert round(quantile(0.99, m), 6) == 0.1 and (quantile(0.99, a) + quantile(0.99, b)) / 2 > 4
+assert merge(a) == a and merge(a) is not a
+try: merge(a, {0.1: 1, INF: 1})
+except ValueError: pass
+else: assert False, "different limits"`, `def merge(*histograms):
+    if any(set(h) != set(histograms[0]) for h in histograms):
+        raise ValueError("different limits")
+    return {limit: sum(h[limit] for h in histograms) for limit in sorted(histograms[0])}
+
+def quantile(q, histogram):
+    buckets = sorted(histogram.items())
+    total = buckets[-1][1]
+    if not total:
+        return None
+    rank, low, before = q * total, 0, 0
+    for limit, n in buckets:
+        if n >= rank and n > before:
+            if limit == float("inf"):
+                return low
+            return low + (limit - low) * (rank - before) / (n - before)
+        low, before = limit, n`],
+  ["c", "A guard against too many series", "Write `Guarded(allowed, limit=100)` for label values. `allowed` is a dict from the label name to the set of allowed values, or to None if any value may come. `clean(**labels)` returns the dict of labels with which you may count: a value that is not allowed becomes `\"other\"`. For labels with None at most `limit` different values per label are let through, in the order of their arrival; every further new one becomes `\"other\"`, known ones stay. Values are turned into text. An unknown label name raises KeyError. `dropped` counts how many values were replaced.", `class Guarded:
+    def __init__(self, allowed, limit=100):
+        self.allowed, self.limit, self.dropped = allowed, limit, 0
+    def clean(self, **labels):
+        return labels`, `g = Guarded({"method": {"GET", "POST"}, "route": None, "status": {"2xx", "5xx"}}, limit=2)
+assert g.clean(method="GET", route="/a", status="2xx") == {"method": "GET", "route": "/a", "status": "2xx"} and g.dropped == 0
+assert g.clean(method="BREW", route="/b") == {"method": "other", "route": "/b"} and g.dropped == 1
+assert g.clean(route="/c") == {"route": "other"} and g.clean(route="/d") == {"route": "other"} and g.dropped == 3
+assert g.clean(route="/a") == {"route": "/a"} and g.clean(route="/b") == {"route": "/b"} and g.dropped == 3
+try: g.clean(user_id=7)
+except KeyError: pass
+else: assert False, "undeclared label"
+h = Guarded({"a": None, "b": None}, limit=1)
+assert h.clean(a=1, b=2) == {"a": "1", "b": "2"} and h.clean(a=2, b=2) == {"a": "other", "b": "2"}, "a limit per label"
+assert h.clean(a="other") == {"a": "other"}
+many = Guarded({"path": None}, limit=50)
+assert len({many.clean(path=f"/bookings/{n}")["path"] for n in range(10_000)}) == 51 and many.dropped == 9_950`, `class Guarded:
+    def __init__(self, allowed, limit=100):
+        self.allowed, self.limit, self.dropped = allowed, limit, 0
+        self.seen = {name: set() for name, values in allowed.items() if values is None}
+
+    def clean(self, **labels):
+        return {name: self._one(name, str(value)) for name, value in labels.items()}
+
+    def _one(self, name, value):
+        values = self.allowed[name]
+        if values is not None:
+            ok = value in values
+        else:
+            seen = self.seen[name]
+            ok = value in seen or len(seen) < self.limit
+            if ok:
+                seen.add(value)
+        if ok:
+            return value
+        self.dropped += 1
+        return "other"`],
+],
+/* == end metrics-python == */
 };
