@@ -320,4 +320,276 @@ def has_perm(backends, user, perm):
     return False`],
 ],
 /* == end django-auth == */
+/* == django-middleware-security == */
+'django-middleware-security': [
+  ["m", "In which order does a response pass the middleware?", ["From top to bottom, like the request","From bottom to top","All at the same time","In the order in which they were installed"], 1, "It is an onion: in through all layers, and out again the other way round."],
+  ["m", "Why does `SessionMiddleware` stand above `AuthenticationMiddleware`?", ["Because the user is found by means of the session","Because of the alphabet","Because sessions are slower","The order does not matter here"], 0, "Each layer may only use what stands above it."],
+  ["m", "A middleware answers with a redirect by itself. What happens to the view?", ["It runs afterwards","It runs, but its response is thrown away","It gets the redirect as its request","It does not run at all"], 3, "Everything below is skipped. The layers above still get the response."],
+  ["m", "How often does the outer function of a middleware run?", ["Once for each request","Twice for each request","Once at the start","Once for each view"], 2, "Only the inner function runs per request. Work done once belongs outside."],
+  ["m", "What does the CSRF token prove?", ["That the user is logged in","That the form comes from a page of your own","That the data are correct","That the connection is encrypted"], 1, "A foreign page can send, but it cannot read the token."],
+  ["m", "Why does the token in the form look different each time?", ["Because the secret changes with each request","Because it contains the time","Because it is encrypted with the password","Because it is masked with a new random value"], 3, "The secret stays the same, only the mask changes. That makes it harder to guess from compressed responses."],
+  ["m", "Which requests does the CSRF middleware not check?", ["`GET`, `HEAD`, `OPTIONS`, `TRACE`","`GET` and `POST`","`PUT` and `DELETE`","All requests from JavaScript"], 0, "Therefore a GET must never change anything."],
+  ["m", "How does `fetch()` send the token?", ["In the address as `?token=`","It does not need one","In the header `X-CSRFToken`","In the header `Authorization`"], 2, "The value is that of the cookie `csrftoken`."],
+  ["m", "Where is `@csrf_exempt` right?", ["In all views that are called by JavaScript","In a webhook that checks a signature and uses no cookie","In the view for the login","In views that change nothing"], 1, "The browser adds nothing by itself there, so nobody can misuse it."],
+  ["m", "`CSRF_TRUSTED_ORIGINS = [\"office.lantern.example\"]` gives an error. What is missing?", ["A dot at the beginning","The port","A slash at the end","The scheme, `https://`"], 3, "Since Django 4.0 the scheme belongs to it."],
+  ["m", "What does a Content Security Policy do?", ["It tells the browser from which sources scripts and other things may be loaded","It encrypts the scripts","It filters `<script>` out of the input","It forbids requests without a token"], 0, "The server only sends a header. The browser enforces it."],
+  ["m", "What is a nonce in a policy?", ["The hash of a script","The key of the session","A random value for one response, which your own scripts carry","The number of allowed scripts"], 2, "A script that was slipped in does not know the value."],
+  ["m", "How do you introduce a policy on a running site?", ["Switch it on at the weekend","First `SECURE_CSP_REPORT_ONLY`, sort the reports, then `SECURE_CSP`","First with `'unsafe-inline'`, and leave it that way","Only for logged-in users"], 1, "Report-only blocks nothing, but reports every violation."],
+  ["m", "Why is `'unsafe-inline'` in `script-src` a bad idea?", ["It makes the page slow","Browsers no longer know it","It forbids your own scripts","It allows just those scripts against which the policy should protect"], 3, "With it a script slipped into the page runs."],
+  ["m", "Which attack does `X-Frame-Options: DENY` stop?", ["Clickjacking: your page invisible in a foreign frame","Forms sent from a foreign page","Reading along in the café","Guessing passwords"], 0, "The browser refuses to show the page in a frame."],
+  ["m", "What can happen with `ALLOWED_HOSTS = [\"*\"]`?", ["The site becomes slower","Nobody can log in","A forged Host header gets into the links of your mails","The CSRF check is switched off"], 2, "`build_absolute_uri` takes the name from the request."],
+  ["m", "Which condition belongs to `SECURE_PROXY_SSL_HEADER`?", ["HSTS must be off","The proxy must always overwrite this header","The proxy must run on the same computer","DEBUG must be on"], 1, "Otherwise any client can claim to come by HTTPS."],
+  ["m", "Why should you start with a short time for HSTS?", ["Because long times cost memory","Because browsers accept at most a week","Because otherwise the cookie expires","Because browsers remember it, and a mistake locks out visitors for as long"], 3, "First an hour, at the end a year."],
+  ["m", "What are `SECRET_KEY_FALLBACKS` for?", ["Old signatures stay valid while the key is being changed","Several servers may have different keys","They replace a missing SECRET_KEY","They encrypt the settings"], 0, "After a theft you leave them empty, so that everything old becomes invalid."],
+  ["m", "What does `manage.py check --deploy` look at?", ["The headers of the running site","The rights of the files","The settings","The versions of the packages"], 2, "So give it the settings of production, and check the headers separately."],
+  ["o", `log = []
+def ring(name):
+    def factory(nxt):
+        def mw(req): log.append(name); r = nxt(req); log.append(name.lower()); return r
+        return mw
+    return factory
+app = lambda req: log.append("*")
+for layer in reversed([ring("A"), ring("B")]): app = layer(app)
+app(1)
+print("".join(log))`, ["AB*ab","BA*ab","AB*ba","Aa*Bb"], 2, "In from outside, out from inside: the last one in is the first one out."],
+  ["o", `calls = []
+def factory(nxt):
+    calls.append("start")
+    def mw(req): calls.append("req"); return nxt(req)
+    return mw
+app = factory(lambda r: r)
+app(1); app(2)
+print(calls)`, ["['start', 'req', 'req']","['start', 'req', 'start', 'req']","['req', 'req']","['start', 'start', 'req', 'req']"], 0, "The outer function runs once, when the chain is built."],
+  ["o", `def stop(nxt): return lambda req: 403 if req == "bad" else nxt(req)
+seen = []
+def count(nxt):
+    def mw(req): r = nxt(req); seen.append(r); return r
+    return mw
+def view(req): seen.append("view"); return 200
+app = count(stop(view))
+app("bad"); app("good")
+print(seen)`, ["['view', 403, 'view', 200]","[403, 200]","['view', 200]","[403, 'view', 200]"], 3, "The layer that stops spares the view, but the one outside still sees the 403."],
+  ["o", `key = [3, 1, 2]
+def mask(s, k): return k + [(a + b) % 10 for a, b in zip(s, k)]
+def unmask(t): h = len(t) // 2; return [(a - b) % 10 for a, b in zip(t[h:], t[:h])]
+a, b = mask([7, 7, 7], [3, 1, 2]), mask([7, 7, 7], [5, 5, 5])
+print(a, a == b, unmask(a) == unmask(b))`, ["[3, 1, 2, 0, 8, 9] True True","[3, 1, 2, 0, 8, 9] False True","[7, 7, 7, 3, 1, 2] False True","[3, 1, 2, 10, 8, 9] False False"], 1, "Mask and masked secret stand side by side. Two tokens differ, the secret is the same."],
+  ["o", `def allowed(host, patterns):
+    return any(p == "*" or host == p or (p[0] == "." and (host == p[1:] or host.endswith(p))) for p in patterns)
+P = [".lantern.example"]
+print(allowed("lantern.example", P), allowed("a.lantern.example", P), allowed("evil-lantern.example", P))`, ["True True True","False True False","True True False","True False False"], 2, "The dot in front includes the domain itself and its subdomains, but no similar name."],
+  ["o", `def check(method, origin, host="https://lantern", trusted=("https://office",)):
+    if method in ("GET", "HEAD", "OPTIONS", "TRACE"): return True
+    return origin == host or origin in trusted
+print(check("GET", "https://cats"), check("POST", "https://cats"), check("POST", "http://lantern"), check("POST", "https://office"))`, ["True False False True","False False True True","True False True True","True True False True"], 0, "GET is not checked. `http` and `https` are two different origins."],
+  ["o", `def policy(rules, nonce): return "; ".join(f"{k} {' '.join(v)}" for k, v in rules.items()).replace("NONCE", f"'nonce-{nonce}'")
+print(policy({"default-src": ["'self'"], "script-src": ["'self'", "NONCE"]}, "a1"))`, ["default-src self; script-src self nonce-a1","default-src 'self', script-src 'self', 'nonce-a1'","default-src: 'self'; script-src: 'self' 'nonce-a1'","default-src 'self'; script-src 'self' 'nonce-a1'"], 3, "Blanks between the values, a semicolon between the rules, quotes around the keywords."],
+  ["o", `import hashlib, hmac
+def sign(v, key): return v + ":" + hmac.new(key, v.encode(), hashlib.sha256).hexdigest()[:8]
+def read(s, keys): v = s.rsplit(":", 1)[0]; return v if any(hmac.compare_digest(sign(v, k), s) for k in keys) else None
+old = sign("user=1", b"old")
+print(read(old, [b"new", b"old"]), read(old, [b"new"]), read(old.replace("1:", "2:"), [b"new", b"old"]))`, ["user=1 None None","user=1 user=1 None","None None None","user=1 None user=2"], 0, "With the old key as a fallback the signature still holds. A changed value never does."],
+  ["o", `from django.conf import settings
+settings.configure()
+from django.utils.csp import CSP, build_policy
+print(build_policy({"script-src": [CSP.SELF, CSP.NONCE]}, "a1"), "|", build_policy({"script-src": [CSP.SELF, CSP.NONCE], "img-src": None}))`, ["script-src 'self' 'nonce-a1' | script-src 'self'; img-src","script-src self nonce-a1 | script-src self","script-src 'self' 'nonce-a1' | script-src 'self'","script-src 'self' 'nonce-a1' | script-src 'self' 'nonce-None'"], 2, "If the nonce was never used in the page, it is left out. A rule with `None` is dropped.", {"lib":"Django 6.1"}],
+  ["o", `import logging, django
+from django.conf import settings
+settings.configure(ALLOWED_HOSTS=["lantern.example"], ROOT_URLCONF=__name__, MIDDLEWARE=[])
+django.setup(); logging.disable()
+from django.http import HttpResponse
+from django.test import Client
+from django.urls import path
+urlpatterns = [path("a/", lambda r: HttpResponse("a")), path("b/", lambda r: HttpResponse(r.get_host()))]
+get = lambda url, host: Client(headers={"host": host}).get(url).status_code
+print(get("/a/", "evil.example"), get("/b/", "evil.example"), get("/b/", "lantern.example"))`, ["400 400 200","200 400 200","200 200 200","400 400 400"], 1, "The host is checked when somebody asks for it. Normally CommonMiddleware does so for each request.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.conf import settings
+settings.configure(ALLOWED_HOSTS=["*"], ROOT_URLCONF=__name__, SECURE_PROXY_SSL_HEADER=("HTTP_X_FORWARDED_PROTO", "https"), MIDDLEWARE=[])
+django.setup()
+from django.http import HttpResponse
+from django.test import Client
+from django.urls import path
+urlpatterns = [path("", lambda r: HttpResponse(r.scheme))]
+c = Client()
+print(c.get("/").content.decode(), c.get("/", headers={"X-Forwarded-Proto": "https"}).content.decode(), c.get("/", headers={"X-Forwarded-Proto": "http"}).content.decode())`, ["http http http","https https http","http https https","http https http"], 3, "Django believes the header. So the proxy must delete what the client sends.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.conf import settings
+D = "django.middleware."
+settings.configure(ALLOWED_HOSTS=["*"], ROOT_URLCONF=__name__, MIDDLEWARE=[D + "security.SecurityMiddleware", D + "clickjacking.XFrameOptionsMiddleware"])
+django.setup()
+from django.http import HttpResponse
+from django.test import Client
+from django.urls import path
+from django.views.decorators.clickjacking import xframe_options_exempt
+urlpatterns = [path("a/", lambda r: HttpResponse("")), path("b/", xframe_options_exempt(lambda r: HttpResponse("")))]
+a, b = Client().get("/a/"), Client().get("/b/")
+print(a.get("X-Frame-Options"), b.get("X-Frame-Options"), b.get("X-Content-Type-Options"), a.get("Strict-Transport-Security"))`, ["DENY None nosniff None","DENY None None None","SAMEORIGIN None nosniff max-age=3600","DENY DENY nosniff None"], 0, "nosniff is on by default, HSTS is not. The decorator frees just one view.", {"lib":"Django 6.1"}],
+  ["t", "Explain how Django’s CSRF protection works.", "The browser gets a cookie with a secret, and csrf_token writes the same secret, masked with a random value, into the form. For every method that changes data the middleware takes the mask off and compares both. In addition the Origin header, or the Referer with HTTPS, must be the own host or a trusted origin. A foreign page can send a request with the cookies of the visitor, but it cannot read the secret and so cannot fill the field. That is why GET must not change anything: it is not checked."],
+  ["t", "A colleague solves a 403 with csrf_exempt. What do you say in the review?", "That the protection is gone while the cause is still there. I ask how the view is called. From a form the tag csrf_token is missing, or render got no request. From JavaScript the header X-CSRFToken is missing. Behind a proxy often SECURE_PROXY_SSL_HEADER or CSRF_TRUSTED_ORIGINS is not set, and the message in the log names the reason. Exempting is fine only if the view does not rely on cookies at all, for instance a webhook that checks a signature or an API with a token in the header."],
+  ["t", "How would you introduce a Content Security Policy in an existing Django project?", "With Django 6.0 or later I add ContentSecurityPolicyMiddleware and first set SECURE_CSP_REPORT_ONLY with default-src self and script-src self plus nonce. Browsers report violations without blocking. Meanwhile I move inline scripts into files or give them the nonce, replace onclick attributes, and list the external sources that are really needed. After one or two quiet weeks the same dict becomes SECURE_CSP. Single pages, such as the payment, get csp_override. I avoid unsafe-inline, and do not cache pages with a nonce as a whole."],
+  ["t", "Why is the order in MIDDLEWARE important? Give two examples.", "The request passes the list from top to bottom and the response from bottom to top, so each layer can rely only on those above it. AuthenticationMiddleware reads the session, so SessionMiddleware must stand above it. SecurityMiddleware stands at the top so that an unencrypted request is redirected before any other work is done. GZip must stand high so that it compresses the finished response last. And a layer that answers by itself skips everything below it, but not the ones above."],
+  ["t", "What is a Host header attack, and how does Django prevent it?", "The name of the site in absolute links is taken from the Host header, which the client can choose freely. An attacker requests a password reset for somebody else and sends their own domain as the host; the victim gets a genuine mail with a link to the foreign domain, and a click reveals the token. ALLOWED_HOSTS lists the permitted names, everything else gives 400. The star switches this off. X-Forwarded-Host should only be used if the proxy always sets it itself."],
+  ["t", "Your site hangs in an endless redirect after moving behind a load balancer. Why?", "The load balancer ends TLS and speaks plain HTTP with Django. SECURE_SSL_REDIRECT sees an insecure request and redirects to https; the browser comes back by https, the balancer again passes on http, and so on. The solution is SECURE_PROXY_SSL_HEADER with X-Forwarded-Proto, so that Django knows how the visitor came. The balancer must overwrite this header on every request, or clients could forge it. Alternatively only the balancer does the redirect and the setting in Django stays off."],
+  ["t", "How do you rotate SECRET_KEY without logging everybody out, and when do you not want that?", "I generate a new key, set it as SECRET_KEY and move the old one to SECRET_KEY_FALLBACKS. New signatures use the new key, while sessions, reset links and signed cookies made with the old one are still accepted. After the longest lifetime, usually the two weeks of a session, I remove the old key. If the key has leaked, I leave out the fallback on purpose: everything signed with it must become invalid at once, since an attacker could forge it, and all users have to log in again."],
+  ["t", "When do you write a middleware, and when a decorator or mixin?", "Middleware is for things that concern every request: numbers for tracing, language, security headers, a page for maintenance. It costs time at each request, so there should be no query in it. If only some views are concerned, a decorator or a mixin is clearer, since you can see it at the view. I also check whether Django already has such a middleware. If the project runs with ASGI, mine supports sync and async, otherwise each request pays for a change of thread."],
+  ["t", "What does check --deploy find, and what does it not find?", "It compares the settings with a list: HSTS, redirect, secure cookies, DEBUG, the strength of the secret key, hosts, and a missing middleware. I run it in the pipeline with the settings of production and let warnings fail the build; exceptions are silenced with a reason. It does not see the code or the infrastructure: csrf_exempt, mark_safe, raw SQL, missing checks of ownership, a proxy that passes on forged headers or old packages. For that I need reviews, a look at the real headers and a scan of the dependencies."],
+  ["t", "Which security headers does Django send by default, and which must you switch on?", "With SecurityMiddleware and XFrameOptionsMiddleware, which are in every new project, responses carry X-Content-Type-Options nosniff, Referrer-Policy same-origin, Cross-Origin-Opener-Policy same-origin and X-Frame-Options DENY. Strict-Transport-Security appears only when SECURE_HSTS_SECONDS is greater than zero, and only on secure requests. A Content-Security-Policy needs its own middleware since Django 6.0 and the setting SECURE_CSP. Secure flags for the session and CSRF cookies are off by default as well and belong in the settings for production."],
+  ["c", "Build the onion", "Write `build(view, layers)`. Each layer is a factory `layer(get_response)` which returns a function `middleware(request)`; the first in the list is the outermost. If a factory raises `NotUsed`, the layer is left out. An exception in a layer or in the view must not break the chain: every layer sees a response. For this, wrap the view and each layer so that an exception becomes `{\"status\": s, \"error\": text}`: `s` is the attribute `status` of the exception if it has one, otherwise 500, and `text` is `str(exception)`. If a layer or the view returns `None`, that is an error as well: 500 with the text `\"<name> returned None\"`, where `<name>` is the `__name__` of the view or of the **factory**.", `class NotUsed(Exception): pass
+
+def build(view, layers):
+    for layer in layers:
+        view = layer(view)
+    return view`, `log = []
+def ring(name):
+    def factory(nxt):
+        def mw(req): log.append(name); r = nxt(req); log.append((name, r["status"])); return r
+        return mw
+    return factory
+def view(req): log.append("view"); return {"status": 200}
+assert build(view, [ring("a"), ring("b")])(1) == {"status": 200}
+assert log == ["a", "b", "view", ("b", 200), ("a", 200)], log
+def off(nxt): raise NotUsed()
+assert build(view, [off])(1) == {"status": 200}
+class Missing(Exception): status = 404
+def broken(req): raise Missing("no show")
+log.clear(); assert build(broken, [ring("a")])(1) == {"status": 404, "error": "no show"} and log == ["a", ("a", 404)]
+def crash(nxt):
+    def mw(req): raise ValueError("oops")
+    return mw
+log.clear(); assert build(view, [ring("a"), crash, ring("c")])(1) == {"status": 500, "error": "oops"} and log == ["a", ("a", 500)]
+def forgets(nxt): return lambda req: (nxt(req), None)[1]
+assert build(view, [forgets])(1) == {"status": 500, "error": "forgets returned None"}
+def lazy(req): pass
+log.clear(); assert build(lazy, [ring("a")])(1)["error"] == "lazy returned None" and log[-1] == ("a", 500)
+made = []
+def once(nxt): made.append(1); return nxt
+app = build(view, [once]); app(1); app(2); assert made == [1]
+try: build(view, [lambda n: 1 / 0])
+except ZeroDivisionError: pass
+else: raise AssertionError("other errors at the start must be seen")`, `class NotUsed(Exception): pass
+
+def build(view, layers):
+    def safe(function, name):
+        def call(request):
+            try:
+                response = function(request)
+            except Exception as e:
+                return {"status": getattr(e, "status", 500), "error": str(e)}
+            if response is None:
+                return {"status": 500, "error": f"{name} returned None"}
+            return response
+        return call
+
+    app = safe(view, view.__name__)
+    for factory in reversed(layers):
+        try:
+            layer = factory(app)
+        except NotUsed:
+            continue
+        app = safe(layer, factory.__name__)
+    return app`],
+  ["c", "The CSRF check", "Write `new_token(secret)` and `csrf_check(request, trusted=())`. Secrets consist of 32 characters from `CHARS`. `new_token` returns 64 characters: a random mask and the secret moved by it (position of the secret + position of the mask, modulo `len(CHARS)`). `request` is a dict with `method`, `host`, `secure` (bool), `cookie` (or `None`), `form` (dict) and `headers` (dict with names in lower case). Return `None` if everything is right, otherwise a reason. Order: safe methods → `None`. `origin` in the headers: must be scheme + `://` + host or stand in `trusted`, otherwise `\"origin\"`. Without `origin` and with `secure`: `referer` must be there and have the same scheme and host as your own site or as a trusted origin, otherwise `\"referer\"`. No cookie → `\"cookie\"`. The token stands in `form[\"csrfmiddlewaretoken\"]`, or else in the header `x-csrftoken`; it has 64 characters or, unmasked, 32; missing, wrong or with foreign characters → `\"token\"`.", `import secrets, string
+from urllib.parse import urlsplit
+CHARS = string.ascii_letters + string.digits
+
+def new_token(secret):
+    return secret + secret
+
+def csrf_check(request, trusted=()):
+    if request["form"].get("csrfmiddlewaretoken") != request["cookie"]:
+        return "token"`, `S = "Q7rT2mZk9LwX4bNcQ7rT2mZk9LwX4bNc"
+t, u = new_token(S), new_token(S)
+assert len(t) == 64 and t != u and set(t) <= set(CHARS)
+i = CHARS.index; assert all(CHARS[(i(b) - i(a)) % 62] == s for a, b, s in zip(t[:32], t[32:], S))
+def go(form=t, method="POST", secure=True, cookie=S, trusted=(), **headers):
+    return csrf_check({"method": method, "host": "lantern", "secure": secure, "cookie": cookie, "form": {"csrfmiddlewaretoken": form} if form else {}, "headers": {k.replace("_", "-"): v for k, v in headers.items()}}, trusted)
+own = "https://lantern"
+assert go(origin=own) is None and go(u, origin=own) is None and go(None, method="GET", cookie=None) is None
+assert go(origin="https://cats") == "origin" and go(origin="http://lantern") == "origin" and go(origin="null") == "origin"
+assert go(origin="https://office", trusted=["https://office"]) is None
+assert go() == "referer" and go(referer="https://lantern/book/?x=1") is None and go(referer="https://lantern.evil/") == "referer" and go(referer="http://lantern/") == "referer"
+assert go(referer="https://office/x", trusted=["https://office"]) is None and go(secure=False) is None
+assert go(origin=own, cookie=None) == "cookie"
+assert go(None, origin=own) == "token" and go(None, origin=own, x_csrftoken=S) is None and go(None, origin=own, x_csrftoken=u) is None
+assert go(S, origin=own) is None and go("a" * 64, origin=own) == "token" and go(S[:-1], origin=own) == "token" and go("ü" * 64, origin=own) == "token" and go("", origin=own, x_csrftoken="x") == "token"`, `import secrets, string
+from urllib.parse import urlsplit
+CHARS = string.ascii_letters + string.digits
+SAFE = {"GET", "HEAD", "OPTIONS", "TRACE"}
+
+def shift(text, key, sign):
+    return "".join(CHARS[(CHARS.index(a) + sign * CHARS.index(b)) % len(CHARS)] for a, b in zip(text, key))
+
+def new_token(secret):
+    key = "".join(secrets.choice(CHARS) for _ in secret)
+    return key + shift(secret, key, 1)
+
+def csrf_check(request, trusted=()):
+    if request["method"] in SAFE:
+        return None
+    own = f"{'https' if request['secure'] else 'http'}://{request['host']}"
+    good, headers = {own, *trusted}, request["headers"]
+    if "origin" in headers:
+        if headers["origin"] not in good:
+            return "origin"
+    elif request["secure"]:
+        parts = urlsplit(headers.get("referer", ""))
+        if f"{parts.scheme}://{parts.netloc}" not in good:
+            return "referer"
+    if not request["cookie"]:
+        return "cookie"
+    token = request["form"].get("csrfmiddlewaretoken") or headers.get("x-csrftoken", "")
+    if len(token) not in (32, 64) or not set(token) <= set(CHARS):
+        return "token"
+    if len(token) == 64:
+        token = shift(token[32:], token[:32], -1)
+    return None if secrets.compare_digest(token, request["cookie"]) else "token"`],
+  ["c", "Does the policy allow this script?", "Write `parse(header)` and `allows(header, kind, source, own=\"https://lantern.example\", nonce=None)`. `parse` returns a dict directive → list of values; directives are written in lower case, and if one occurs twice, the first counts. `kind` is `\"script\"`, `\"style\"` or `\"img\"`, its directive is `kind + \"-src\"`; if it is missing, `default-src` holds; if that is missing too, everything is allowed. `source` is an address or `None` for code in the middle of the page. An address is allowed if the list contains `*`, `'self'` with the same scheme and host as `own`, exactly this origin (`https://cdn.example`), a scheme (`https:`, `data:`), or a pattern `https://*.cdn.example` (only subdomains). Code in the page is allowed by the right nonce (`'nonce-…'`) or by `'unsafe-inline'`; but as soon as the list contains any nonce, `'unsafe-inline'` does not count. The right nonce also allows an address. `'none'` allows nothing.", `from urllib.parse import urlsplit
+
+def parse(header):
+    return {p.split()[0]: p.split()[1:] for p in header.split(";")}
+
+def allows(header, kind, source, own="https://lantern.example", nonce=None):
+    values = parse(header)[kind + "-src"]
+    return "'self'" in values or source in values`, `H = "Default-Src 'self'; script-src 'self' 'nonce-a1' https://cdn.example; ; img-src https: data:;script-src *;"
+assert parse(H) == {"default-src": ["'self'"], "script-src": ["'self'", "'nonce-a1'", "https://cdn.example"], "img-src": ["https:", "data:"]} and parse("") == {}
+assert allows(H, "script", "https://lantern.example/a.js") and allows(H, "script", "https://cdn.example/x/y.js") and not allows(H, "script", "https://evil.example/a.js")
+assert not allows(H, "script", "http://lantern.example/a.js") and allows(H, "script", "https://evil.example/a.js", nonce="a1")
+assert allows(H, "script", None, nonce="a1") and not allows(H, "script", None) and not allows(H, "script", None, nonce="b2")
+assert allows(H, "style", "https://lantern.example/a.css") and not allows(H, "style", None)
+assert allows(H, "img", "https://any.example/a.png") and allows(H, "img", "data:image/png;base64,xx") and not allows(H, "img", "http://any.example/a.png")
+assert allows("script-src 'unsafe-inline'", "script", None) and not allows("script-src 'unsafe-inline' 'nonce-a'", "script", None)
+assert not allows("script-src 'unsafe-inline'", "script", "https://x.example/a.js") and allows("script-src *", "script", "https://x.example/a.js") and not allows("script-src *", "script", None)
+assert allows("script-src https://*.cdn.example", "script", "https://a.b.cdn.example/x") and not allows("script-src https://*.cdn.example", "script", "https://cdn.example/x")
+assert not allows("script-src https://*.cdn.example", "script", "https://evilcdn.example/x")
+assert not allows("default-src 'none'", "img", "https://lantern.example/a.png") and allows("img-src 'self'", "script", "https://x.example/") is True and allows("", "script", None) is True`, `from urllib.parse import urlsplit
+
+def parse(header):
+    rules = {}
+    for part in header.split(";"):
+        words = part.split()
+        if words:
+            rules.setdefault(words[0].lower(), words[1:])
+    return rules
+
+def allows(header, kind, source, own="https://lantern.example", nonce=None):
+    rules = parse(header)
+    values = rules.get(kind + "-src", rules.get("default-src"))
+    if values is None:
+        return True
+    if nonce is not None and f"'nonce-{nonce}'" in values:
+        return True
+    if source is None:
+        return "'unsafe-inline'" in values and not any(v.startswith("'nonce-") for v in values)
+    parts = urlsplit(source)
+    origin = f"{parts.scheme}://{parts.netloc}"
+    for value in values:
+        if value == "*" and parts.scheme in ("http", "https"): return True
+        if value == "'self'" and origin == own: return True
+        if value == origin or value == parts.scheme + ":": return True
+        scheme, star, domain = value.partition("://*")
+        if star and parts.scheme == scheme and parts.netloc.endswith(domain): return True
+    return False`],
+],
+/* == end django-middleware-security == */
 };
