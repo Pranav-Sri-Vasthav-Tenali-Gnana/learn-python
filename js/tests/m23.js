@@ -753,4 +753,457 @@ assert simulate([], 1, "wait") == "done" and simulate([("out", 0)], 0, "wait") =
     return "done"`],
 ],
 /* == end subprocess-deep == */
+/* == mmap-compression == */
+'mmap-compression': [
+  ["m", "Why does compressing JPEG files bring almost nothing?", ["They are already compressed, no repetitions are left","Pictures may not be compressed","They are too small","`gzip` works only with text encodings"], 0, "The result can even become a few bytes larger."],
+  ["m", "Which compression is the best choice for your own large logs in Python 3.14?", ["`bz2`","`zstd`","`lzma` at the highest level","None, logs do not shrink"], 1, "Much faster than gzip at about the same or a smaller size, and in the standard library."],
+  ["m", "When is `xz` (lzma) a good choice?", ["For live logs","For encrypted data","For something that is packed once and downloaded very often","For small network messages"], 2, "Packing takes long, but the file becomes the smallest."],
+  ["m", "What does `gzip` level 9 compared with 6 usually bring?", ["Half the size","Faster decompression","A better checksum","Hardly any smaller files at several times the time"], 3, "That is why Python 3.15 changed its default to 6."],
+  ["m", "How do you compress a file of 50 GB with little memory?", ["`gzip.open(dst, \"wb\")` and `shutil.copyfileobj`","`gzip.compress(open(src, \"rb\").read())`","`zlib.compress` in a thread","Read it with `readlines`"], 0, "The data goes through in pieces."],
+  ["m", "Why is `seek` in a `.gz` file expensive?", ["The file has to be written anew","Everything before the position has to be decompressed","It needs administrator rights","gzip does not know `seek`"], 1, "Compressed data has no fixed places to jump to."],
+  ["m", "What is the main difference between ZIP and `tar.gz`?", ["ZIP cannot contain folders","tar is encrypted","ZIP compresses each file alone, `tar.gz` everything together in one stream","ZIP is limited to Windows"], 2, "So ZIP can take out single files, and tar.gz shrinks small similar files better."],
+  ["m", "Where does a ZIP file keep its directory?", ["At the beginning","In a second file","In each entry only","At the end"], 3, "That is why it cannot be read properly before it has arrived completely."],
+  ["m", "What is “zip slip”?", ["Names such as `../../x` in an archive lead out of the target folder","A ZIP that is missing its end","Unpacking too slowly","A wrong checksum"], 0, "Check each path after resolving it, or use filters."],
+  ["m", "What does `tarfile`’s `filter=\"data\"` do?", ["It unpacks only text files","It refuses paths and links that lead outside, and devices, and tames rights","It checks for viruses","It limits the size"], 1, "It has been the default only since Python 3.14. It does not limit the size."],
+  ["m", "Why does looking at `info.file_size` not protect against a bomb?", ["It is always 0","It counts only folders","It is a claim by whoever made the archive","It is given in bits"], 2, "Count while unpacking and stop at your own limit."],
+  ["m", "Which limits belong to unpacking foreign archives?", ["Only the size of the upload","Only the time","The length of the names","Total bytes, number of files and ratio"], 3, "Ten million empty files are also an attack."],
+  ["m", "Why is an archive unpacked into a temporary folder first?", ["So that either everything or nothing becomes visible","Because it is faster","Because `zipfile` demands it","To save space"], 0, "After an error the folder simply disappears."],
+  ["m", "Two archives of the same files have different hashes. What is a typical reason?", ["SHA-256 is random","Times of creation and the order of files","The compression is lossy","The files are encrypted"], 1, "Sort the names, set fixed times, `mtime=0`."],
+  ["m", "What does `mmap.mmap(f.fileno(), 0, access=ACCESS_READ)` do at first?", ["It reads the whole file","It copies it to `/tmp`","It only sets up the mapping; pages are read when touched","It locks the file"], 2, "So even a huge file opens at once."],
+  ["m", "When does `mmap` pay off least?", ["For a binary search in a large sorted file","When 20 processes read the same model","For an index with many jumps","When reading a file once from front to back"], 3, "There `read` in pieces is as fast and simpler."],
+  ["m", "What happens if somebody shortens a file that you have mapped, and you access the missing part?", ["The process can crash with `SIGBUS`","An `IndexError`","You get zeros","The file grows again"], 0, "No Python exception, that is the danger of mmap with changing files."],
+  ["m", "In which order do you compress and encrypt?", ["First encrypt, then compress","First compress, then encrypt","The order does not matter","Never both"], 1, "Encrypted data looks like chance and no longer shrinks."],
+  ["m", "1000 small JSON files each compressed alone hardly shrink. Why?", ["JSON cannot be compressed","The level is too low","The repetitions lie between the files, not within one","Small files are not allowed"], 2, "Together in one stream, as in `tar.gz`, they shrink to a fraction."],
+  ["m", "Which program keeps Linux rights and links completely?", ["ZIP","gzip","zlib","tar"], 3, "ZIP knows only a part of them, gzip none at all: it has just one stream."],
+  ["o", `import zlib
+data = b"ab" * 5000
+print(len(zlib.compress(data)) < 100, zlib.decompress(zlib.compress(data)) == data)`, ["True True","False True","True False","False False"], 0, "Many repetitions, and nothing is lost."],
+  ["o", `import zlib, random
+noise = random.Random(1).randbytes(10_000)
+print(len(zlib.compress(noise)) > len(noise))`, ["False","True","zlib.error","None"], 1, "Chance has no repetitions. The header makes it even larger."],
+  ["o", `import gzip, io
+raw = io.BytesIO()
+with gzip.open(raw, "wt", encoding="utf-8", newline="\\n") as f:
+    f.write("a\\nb\\n")
+raw.seek(0)
+with gzip.open(raw, "rt", encoding="utf-8") as f:
+    print([line.strip() for line in f])`, ["['a\\nb\\n']","[b'a', b'b']","['a', 'b']","['a', 'b', '']"], 2, "In text mode a compressed file behaves like a normal one."],
+  ["o", `import zlib
+d = zlib.decompressobj()
+out = d.decompress(zlib.compress(bytes(1000)), 10)
+print(len(out), d.eof)`, ["1000 True","10 True","1000 False","10 False"], 3, "`max_length` limits the output, there is more to come."],
+  ["o", `import io, zipfile
+b = io.BytesIO()
+with zipfile.ZipFile(b, "w") as z:
+    z.writestr("a.txt", "one"); z.writestr("d/b.txt", "two")
+with zipfile.ZipFile(b) as z:
+    print(z.namelist(), z.read("d/b.txt"))`, ["['a.txt', 'd/b.txt'] b'two'","['a.txt', 'd/', 'd/b.txt'] b'two'","['a.txt', 'b.txt'] b'two'","['a.txt', 'd/b.txt'] 'two'"], 0, "A single file is read directly, as bytes. Folders need no entry of their own."],
+  ["o", `import io, zipfile
+b = io.BytesIO()
+with zipfile.ZipFile(b, "w") as z:
+    z.writestr("../x.txt", "hi")
+with zipfile.ZipFile(b) as z:
+    print(z.namelist())`, ["['x.txt']","['../x.txt']","[]","ValueError"], 1, "The dangerous name is really in there. Only `extract` cleans it; whoever joins it by hand is hit."],
+  ["o", `import io, tarfile, tempfile
+b = io.BytesIO()
+with tarfile.open(fileobj=b, mode="w") as t:
+    t.addfile(tarfile.TarInfo("../x"))
+b.seek(0)
+try:
+    with tarfile.open(fileobj=b) as t: t.extractall(tempfile.mkdtemp(), filter="data")
+    print("done")
+except tarfile.FilterError as e:
+    print(type(e).__name__)`, ["done","AbsolutePathError","OutsideDestinationError","FileNotFoundError"], 2, "The data filter refuses names that lead out of the target."],
+  ["o", `import gzip
+a = gzip.compress(b"x", mtime=0); b = gzip.compress(b"x", mtime=1)
+print(a == b, gzip.decompress(a) == gzip.decompress(b))`, ["True True","False False","True False","False True"], 3, "The time stands in the header. The content is the same."],
+  ["o", `import io, zipfile
+b = io.BytesIO()
+with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("zeros", bytes(100_000))
+with zipfile.ZipFile(b) as z:
+    i = z.getinfo("zeros")
+    print(i.file_size, i.compress_size < 1000)`, ["100000 True","100000 False","0 True","1000 True"], 0, "More than a hundred to one. That is how a bomb works."],
+  ["o", `import io, tarfile
+b = io.BytesIO()
+with tarfile.open(fileobj=b, mode="w") as t:
+    for n in ("b", "a"):
+        i = tarfile.TarInfo(n); i.size = 1; t.addfile(i, io.BytesIO(n.encode()))
+b.seek(0)
+with tarfile.open(fileobj=b) as t:
+    print(t.getnames(), t.extractfile("a").read())`, ["['a', 'b'] b'a'","['b', 'a'] b'a'","['b', 'a'] a","['b', 'a'] None"], 1, "tar keeps the order in which files were added. For equal bytes sort yourself."],
+  ["o", `import mmap, os, tempfile
+p = os.path.join(tempfile.mkdtemp(), "f")
+open(p, "wb").write(b"hello world")
+with open(p, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+    print(m[0:5], m.find(b"world"), len(m))`, ["hello 6 11","b'hello' 7 11","b'hello' 6 11","b'hello' 6 4096"], 2, "A mapped file behaves like bytes and has exactly its length.", {"local":"mmap"}],
+  ["o", `import mmap, os, tempfile
+p = os.path.join(tempfile.mkdtemp(), "f")
+open(p, "wb").write(b"abc")
+with open(p, "r+b") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_COPY) as m:
+    m[0:1] = b"X"
+    print(m[:], open(p, "rb").read())`, ["b'Xbc' b'Xbc'","b'abc' b'abc'","TypeError","b'Xbc' b'abc'"], 3, "ACCESS_COPY changes only your own view, ACCESS_WRITE would change the file.", {"local":"mmap"}],
+  ["t", "How do you choose a compression method?", "By three questions: who has to read it, how often is it packed and unpacked, and what kind of data is it? For exchange with unknown partners I take gzip, since everybody knows it. For my own logs, backups and caches zstd: at a similar size much faster in both directions, in the standard library since 3.14. For something that is packed once and downloaded very often, xz may pay off. I do not compress already compressed data. I hardly ever take the highest level, and I measure with my own data before deciding."],
+  ["t", "Compare ZIP and `tar.gz`.", "ZIP compresses each file separately and has a directory at the end. So single files can be listed and read quickly, and it is familiar on every system. `tar` strings files together with their rights, owners and links, and the compression goes over the whole stream. That yields smaller archives with many similar files, and it can be unpacked while it is still arriving, but for a single file everything before it must be read. For Linux backups I take tar with zstd, for downloads by users ZIP, for photos without compression."],
+  ["t", "Which dangers do foreign archives hold, and how do you unpack them safely?", "First, names and links that lead out of the target folder and overwrite files. I resolve each path and check that it lies below the target, or use `filter=\"data\"` with `tarfile`. Second, bombs: small archives with huge contents or millions of entries. I limit bytes, number and ratio, and count while unpacking, because the stated sizes are claims. Third, special things such as devices, which I refuse. I unpack into an empty temporary folder and rename it only when everything was fine. The contents remain foreign afterwards too."],
+  ["t", "What is a decompression bomb, and where can it hit you besides ZIP uploads?", "A small amount of data that becomes enormous when decompressed, because repetitions such as zeros can be represented extremely briefly; with gzip about a thousand to one, with others much more. It fills memory or the disk. Besides archives it hits web servers that accept compressed request bodies, HTTP clients that decompress answers automatically, image libraries, PDF and Office files, which are ZIPs themselves. The remedy is always the same: decompress in pieces with an upper limit, for example with `max_length`, and stop."],
+  ["t", "How do you compress large amounts of data with constant memory?", "As a stream. `gzip.open`, `lzma.open` or `zstd.open` return file objects that compress while I write. With `shutil.copyfileobj` I push the source through in pieces. The layers can be put on top of each other: tar into the compressor, this into a file or a socket. For reading it works in the same way, in text mode even line by line. Without a file object I use `compressobj` and at the end call `flush`. Jumping is not possible in this way; if I need it, I compress in blocks and note where they begin."],
+  ["t", "What does `mmap` do, and when do you use it?", "It maps a file into the address space of the process. Access works like with bytes, and the operating system loads the pages only when they are touched, and drops them again if memory is scarce. Several processes share the pages. I use it for large files that do not change, with many jumps: indices, binary search in sorted records, big matrices or models used by several workers. For reading once in order it brings nothing. Disadvantages: a file that is shortened leads to a crash, and waiting for the disk is invisible in the code."],
+  ["t", "Why can two archives with the same files be different, and why does that matter?", "The formats store more than the content: times of the files and of creation, owners, the order in which the file system delivered them. In addition other versions of the compressor produce other, equally correct bytes. It matters if hashes serve to recognise changes, for caches, and for builds that others are to verify. I sort the names, set times and owners to fixed values, use `mtime=0` with gzip, and pin the tools. If only the content is of interest, I calculate the hash over the uncompressed data instead."],
+  ["t", "A nightly backup takes nine hours. How do you look for the cause?", "I measure where the time goes: reading, compressing or writing. If one processor core is at 100 percent, it is the compression. Then I look at the level, since the highest costs several times as much for almost nothing, at the method, zstd instead of gzip, and at the data: photos and videos should only be stored. After that I would use several cores, zstd can do it by itself. If the disk is the limit instead, a faster compression even helps, since less is written. And only changed files should be read at all."],
+  ["t", "How does compression work in principle?", "Most general methods combine two ideas. First, passages that have appeared before are replaced by a reference with distance and length. How far back the method looks and how thoroughly it searches is determined by window and level. Second, frequent symbols get short codes and rare ones long codes. Both exploit regularity, so text and logs shrink well, while already compressed, encrypted or random data does not. It is lossless: decompressing restores exactly the same bytes, unlike JPEG or MP3."],
+  ["t", "How should a web service accept compressed uploads?", "It limits the size of the request itself before reading it completely. The decompression runs in pieces with an upper limit, and beyond that the request is refused with 413. The stated sizes do not count. For archives there are the checks of names, types and number, and unpacking into a temporary folder that is deleted on failure. The work belongs in a worker process with limited memory and time, not in the event loop. Results are stored under my own names, and what is delivered later gets a fixed content type."],
+  ["c", "Decompress with a limit", "Write `gunzip(chunks, limit)`: `chunks` is an iterable of `bytes` pieces of a gzip stream, cut anywhere. Yield decompressed pieces (never empty ones, each at most 65536 bytes). As soon as more than `limit` bytes in total would come out, raise `ValueError` without having yielded more than `limit` bytes. Never hold more than about 64 KiB of output at once (use `max_length`). A stream that ends too early raises `EOFError`; bytes after the end are ignored.", `import gzip
+def gunzip(chunks, limit):
+    data = gzip.decompress(b"".join(chunks))
+    if len(data) > limit:
+        raise ValueError("too big")
+    yield data`, `import gzip, random
+data = random.Random(3).randbytes(3000) + bytes(300_000); packed = gzip.compress(data)
+def cut(b, n): return [b[i:i + n] for i in range(0, len(b), n)]
+for n in (1, 7, 10_000):
+    got = list(gunzip(cut(packed, n), 303_000))
+    assert b"".join(got) == data and all(0 < len(g) <= 65536 for g in got)
+seen = 0
+try:
+    for piece in gunzip([gzip.compress(bytes(20_000_000))], 100_000): seen += len(piece)
+except ValueError: assert seen <= 100_000
+else: raise AssertionError("bomb")
+try: list(gunzip(cut(packed, 50)[:-1], 10**9))
+except EOFError: pass
+else: raise AssertionError("cut off")
+assert b"".join(gunzip([gzip.compress(b"abc") + b"rest"], 3)) == b"abc"
+assert list(gunzip([gzip.compress(b"")], 0)) == []`, `import zlib
+def gunzip(chunks, limit):
+    d, total = zlib.decompressobj(wbits=31), 0
+    for data in chunks:
+        while data and not d.eof:
+            piece = d.decompress(data, 65536)
+            data = d.unconsumed_tail
+            total += len(piece)
+            if total > limit:
+                raise ValueError(f"more than {limit} bytes")
+            if piece:
+                yield piece
+        while not d.eof:
+            piece = d.decompress(b"", 65536)
+            if not piece:
+                break
+            total += len(piece)
+            if total > limit:
+                raise ValueError(f"more than {limit} bytes")
+            yield piece
+        if d.eof:
+            return
+    raise EOFError("the stream ends too early")`],
+  ["c", "Check an archive", "Write `problems(entries, max_files, max_bytes, max_ratio)`. `entries` is a list of dicts with `name`, `kind` (`\"file\"`, `\"dir\"`, `\"link\"`, `\"device\"`), `size`, `packed`. Return a sorted list of `(name, reason)`; reasons: `\"outside\"` (absolute, a drive such as `C:`, or leaving the root by `..` at any point; `\\` counts like `/`), `\"kind\"` (link or device), `\"twice\"` (a path that already appeared, compared without regard to case after removing `.` and empty parts; reported for each repetition), `\"ratio\"` (size > max_ratio * packed, only from 1000 bytes on). For the whole archive `(\"*\", \"files\")` if there are more entries than allowed and `(\"*\", \"bytes\")` if the sum of sizes is too large.", `def problems(entries, max_files, max_bytes, max_ratio):
+    return [(e["name"], "outside") for e in entries if e["name"].startswith("..")]`, `def E(name, kind="file", size=10, packed=10): return dict(name=name, kind=kind, size=size, packed=packed)
+P = lambda *e, f=10, b=10**6, r=100: problems(list(e), f, b, r)
+assert P(E("a/b.txt"), E("a/../c"), E("d", "dir")) == []
+assert P(E("../x"), E("/etc/x"), E("a/../../b"), E("C:\\\\x"), E("a\\\\..\\\\..\\\\y")) == sorted([(n, "outside") for n in ("../x", "/etc/x", "a/../../b", "C:\\\\x", "a\\\\..\\\\..\\\\y")])
+assert P(E("l", "link"), E("n", "device")) == [("l", "kind"), ("n", "kind")]
+assert P(E("A/x"), E("a/./X"), E("a//x")) == [("a/./X", "twice"), ("a//x", "twice")]
+assert P(E("z", size=100_000, packed=100), E("s", size=900, packed=1)) == [("z", "ratio")]
+assert P(E("1"), E("2"), f=1) == [("*", "files")] and P(E("1", size=60, packed=60), E("2", size=60, packed=60), b=100) == [("*", "bytes")]
+assert P(E("../l", "link")) == [("../l", "kind"), ("../l", "outside")]`, `import re
+def problems(entries, max_files, max_bytes, max_ratio):
+    out, seen = [], set()
+    for e in entries:
+        name = e["name"]
+        path = name.replace("\\\\", "/")
+        parts, outside = [], path.startswith("/") or bool(re.match(r"[A-Za-z]:", path))
+        for p in path.split("/"):
+            if p in ("", "."):
+                continue
+            if p == "..":
+                if parts:
+                    parts.pop()
+                else:
+                    outside = True
+            else:
+                parts.append(p)
+        if outside:
+            out.append((name, "outside"))
+        if e["kind"] not in ("file", "dir"):
+            out.append((name, "kind"))
+        key = "/".join(parts).lower()
+        if key in seen:
+            out.append((name, "twice"))
+        seen.add(key)
+        if e["size"] >= 1000 and e["size"] > max_ratio * e["packed"]:
+            out.append((name, "ratio"))
+    if len(entries) > max_files:
+        out.append(("*", "files"))
+    if sum(e["size"] for e in entries) > max_bytes:
+        out.append(("*", "bytes"))
+    return sorted(out)`],
+  ["c", "Blocks to jump in", "Write `pack(data, block)` and the class `Reader(packed)`. `pack` compresses `data` in blocks of `block` bytes, so that single parts can be read later, and returns one `bytes` object (choose your own format, it must contain everything). `Reader(packed).read(start, stop)` returns `data[start:stop]` (0 ≤ start, borders beyond the end are cut) and decompresses only the blocks it needs. Count the decompressed blocks in the attribute `unpacked`. `len(reader)` is the original length. Use `zlib`.", `import zlib
+def pack(data, block):
+    return zlib.compress(data)
+class Reader:
+    def __init__(self, packed): self.data, self.unpacked = zlib.decompress(packed), 1
+    def __len__(self): return len(self.data)
+    def read(self, start, stop): return self.data[start:stop]`, `data = "".join(f"line {i}\\n" for i in range(20_000)).encode(); p = pack(data, 4096)
+assert isinstance(p, bytes) and len(p) < len(data) / 2
+r = Reader(p); assert len(r) == len(data) and r.unpacked == 0
+assert r.read(100_000, 100_010) == data[100_000:100_010] and r.unpacked == 1
+assert r.read(4090, 4100) == data[4090:4100] and r.unpacked == 3
+assert Reader(p).read(0, 10**9) == data
+assert r.read(len(data) - 3, len(data) + 50) == data[-3:] and r.read(50, 50) == b"" and r.read(10**9, 10**9 + 1) == b""
+assert Reader(pack(b"", 10)).read(0, 5) == b"" and len(Reader(pack(b"", 10))) == 0
+q = Reader(pack(data, 4096)); q.read(4096, 8192); assert q.unpacked == 1, "exactly one block"`, `import struct, zlib
+def pack(data, block):
+    blocks = [zlib.compress(data[i:i + block]) for i in range(0, len(data), block)]
+    head = struct.pack("<QII", len(data), block, len(blocks))
+    return head + struct.pack(f"<{len(blocks)}I", *map(len, blocks)) + b"".join(blocks)
+class Reader:
+    def __init__(self, packed):
+        self.packed, self.unpacked = packed, 0
+        self.size, self.block, n = struct.unpack_from("<QII", packed)
+        lengths = struct.unpack_from(f"<{n}I", packed, 16)
+        self.at = [16 + 4 * n]
+        for length in lengths:
+            self.at.append(self.at[-1] + length)
+    def __len__(self):
+        return self.size
+    def read(self, start, stop):
+        stop = min(stop, self.size)
+        if start >= stop:
+            return b""
+        first, last = start // self.block, (stop - 1) // self.block
+        out = []
+        for i in range(first, last + 1):
+            out.append(zlib.decompress(self.packed[self.at[i]:self.at[i + 1]]))
+            self.unpacked += 1
+        skip = start - first * self.block
+        return b"".join(out)[skip:skip + stop - start]`],
+],
+/* == end mmap-compression == */
+/* == signals-exit == */
+'signals-exit': [
+  ["m", "`KEEP_DRY_RUN=false` is set. What does `if os.environ.get(\"KEEP_DRY_RUN\"):` do?", ["The branch is executed, since the text \"false\" is not empty","The branch is skipped","A `ValueError` is raised","It depends on the shell"], 0, "Everything in the environment is text and has to be converted."],
+  ["m", "A script sets `os.environ[\"X\"] = \"1\"`. Who sees it?", ["The terminal that started it","The process itself and children it starts afterwards","All processes of the user","Only new terminals"], 1, "The environment is copied downwards, never back to the parent."],
+  ["m", "What is `sys.exit(2)` in truth?", ["A system call that ends the process at once","A signal","`raise SystemExit(2)`","`os._exit(2)` with a message"], 2, "So `finally` runs, and a bare `except:` can catch it by mistake."],
+  ["m", "A program without a handler gets `SIGTERM`. What is executed?", ["`finally` and `atexit`","Only `atexit`","Only `finally`","Neither of them"], 3, "The default action ends the process immediately."],
+  ["m", "What does Python do by default at Ctrl+C?", ["It raises `KeyboardInterrupt` in the main thread","It calls `os._exit`","It ignores it","It ends all threads by force"], 0, "So `finally` and `with` blocks run."],
+  ["m", "Which signal can no program catch?", ["`SIGTERM`","`SIGKILL`","`SIGINT`","`SIGHUP`"], 1, "The system takes the process away. Only a state that is always valid helps."],
+  ["m", "Why should a signal handler only set a sign?", ["It has only one millisecond","It runs in a second thread","It interrupts the main thread anywhere, perhaps while that holds a lock","Functions cannot be called in it"], 2, "If it wants the same lock, it waits for itself."],
+  ["m", "In which thread does Python call signal handlers?", ["In the one that is just running","In a thread of its own","In all of them","In the main thread"], 3, "So it must not be blocked in a long C call."],
+  ["m", "What is better than `time.sleep(60)` in a service?", ["`stop.wait(60)` with an `Event`","`time.sleep(1)` sixty times","`while True: pass`","`signal.pause()` in a thread"], 0, "It wakes up as soon as the handler sets the sign."],
+  ["m", "In which order does a clean shutdown go?", ["Close connections, then finish the work","Take nothing new, finish with a limit, give back the rest, close","Finish everything, no matter how long it takes","End all threads, then save"], 1, "After the time limit comes `SIGKILL`."],
+  ["m", "`docker stop` always takes exactly 10 seconds. What is the reason?", ["Docker always needs that long","The image is too large","`SIGTERM` does not arrive or is ignored, then `SIGKILL` follows","The network is slow"], 2, "Often a shell is process 1, or there is no handler."],
+  ["m", "What is special about process number 1 in a container?", ["It runs as another user","It has no environment","It cannot start children","Default actions of signals do not apply to it, so without a handler `SIGTERM` does nothing"], 3, "Set a handler or start with `--init`."],
+  ["m", "Which form of `CMD` lets the signal reach Python?", ["`CMD [\"python\", \"-m\", \"keep\"]`","`CMD python -m keep`","`CMD sh -c \"python -m keep\"`","`CMD nohup python -m keep`"], 0, "The list form starts the program without a shell."],
+  ["m", "What does exit code 137 mean?", ["137 errors","128 + 9: ended by `SIGKILL`, often because of too little memory","Wrong arguments","A Python exception"], 1, "143 would be 128 + 15, `SIGTERM`."],
+  ["m", "What does `sys.exit(\"disk full\")` do?", ["Exit code 0 and the text on stdout","A `TypeError`","The text goes to stderr, the exit code is 1","The text becomes the exit code"], 2, "Handy for short messages at the end of small tools."],
+  ["m", "A job logs its errors and ends normally. What does the monitoring see?", ["The errors in the log","Exit code 1","Nothing at all","Exit code 0, so a success"], 3, "Cron and CI read only the number."],
+  ["m", "In which order do functions registered with `atexit` run?", ["The last one registered first","In the order of registration","At the same time","Alphabetically"], 0, "Like a stack, so that later things are cleaned up before their foundations."],
+  ["m", "When does `atexit` NOT run?", ["After `sys.exit(1)`","After `os._exit(1)`","After an uncaught exception","After the last line"], 1, "It leaves at once, without cleaning up."],
+  ["m", "Why should `load(environ)` get the table as a parameter?", ["`os.environ` is slow","So that it works in threads","A test can simply pass a dict","Because `os.environ` cannot be read twice"], 2, "No patching of global state, and it is clear where the settings are read."],
+  ["m", "What must hold even if the clean shutdown never happens?", ["The log is complete","No temporary files are left","The exit code is 0","The stored state is valid, and jobs can be repeated"], 3, "`kill -9` and power failures ask nobody."],
+  ["o", `print(bool("false"), bool(""), bool("0"))`, ["True False True","False False False","False False True","True True True"], 0, "Only the empty text is false."],
+  ["o", `try:
+    raise SystemExit(3)
+except Exception:
+    print("caught")
+except BaseException as e:
+    print(type(e).__name__, e.code)`, ["caught","SystemExit 3","SystemExit None","BaseException 3"], 1, "`SystemExit` is not an `Exception`, so that normal handlers let it through."],
+  ["o", `import sys
+def main():
+    try:
+        sys.exit(1)
+    finally:
+        print("clean", end=" ")
+try:
+    main()
+except SystemExit as e:
+    print(e.code)`, ["1","clean","clean 1","1 clean"], 2, "`sys.exit` is an exception, so `finally` runs first."],
+  ["o", `import sys
+try:
+    sys.exit("disk full")
+except SystemExit as e:
+    print(repr(e.code))`, ["1","None","'SystemExit'","'disk full'"], 3, "Only at the very end it becomes a message on stderr and the code 1."],
+  ["o", `import os
+os.environ["KEEP_N"] = "8"
+print(os.environ["KEEP_N"] * 2, int(os.environ["KEEP_N"]) * 2)`, ["88 16","16 16","88 88","TypeError"], 0, "Values are texts. Convert them once."],
+  ["o", `import os
+try:
+    os.environ["KEEP_N"] = 8
+except TypeError:
+    print("text only")
+else:
+    print(os.environ["KEEP_N"])`, ["8","text only","'8'","KeyError"], 1, "Only `str` is allowed, there is no silent conversion."],
+  ["o", `import threading
+stop = threading.Event()
+stop.set()
+print(stop.wait(60), stop.is_set())`, ["False True","None True","True True","True False"], 2, "wait returns at once, since the sign is already set."],
+  ["o", `import threading
+stop, done = threading.Event(), []
+for job in "abcd":
+    if stop.is_set():
+        break
+    done.append(job)
+    if job == "b":
+        stop.set()
+print(done)`, ["['a']","['a', 'b', 'c']","['a', 'b', 'c', 'd']","['a', 'b']"], 3, "What was begun is finished, nothing new is taken."],
+  ["o", `log = []
+try:
+    try:
+        raise KeyboardInterrupt
+    except Exception:
+        log.append("except")
+    finally:
+        log.append("finally")
+except KeyboardInterrupt:
+    log.append("outside")
+print(log)`, ["['finally', 'outside']","['except', 'finally']","['finally']","['except', 'finally', 'outside']"], 0, "`KeyboardInterrupt` is not an `Exception` either."],
+  ["o", `import subprocess, sys
+code = "import atexit; atexit.register(print, 'a'); atexit.register(print, 'b'); print('end')"
+r = subprocess.run([sys.executable, "-c", code], capture_output=True, encoding="utf-8")
+print(r.stdout.split())`, ["['end', 'a', 'b']","['end', 'b', 'a']","['a', 'b', 'end']","['end']"], 1, "First the program, then the functions, the last registered one first.", {"local":"starts a process"}],
+  ["o", `import subprocess, sys
+code = "import os\\ntry:\\n    print('x'); os._exit(4)\\nfinally:\\n    print('y')"
+r = subprocess.run([sys.executable, "-c", code], capture_output=True, encoding="utf-8")
+print(repr(r.stdout), r.returncode)`, ["'x\\n' 4","'x\\ny\\n' 4","'' 4","'x\\ny\\n' 0"], 2, "Not even the buffer is written: the x was still waiting in it.", {"local":"starts a process"}],
+  ["o", `import signal
+got = []
+signal.signal(signal.SIGTERM, lambda n, f: got.append(signal.Signals(n).name))
+signal.raise_signal(signal.SIGTERM)
+signal.raise_signal(signal.SIGTERM)
+signal.signal(signal.SIGTERM, signal.SIG_DFL)
+print(got)`, ["['SIGTERM']","[15, 15]","[]","['SIGTERM', 'SIGTERM']"], 3, "With a handler of your own the process lives on. The handler stays set.", {"local":"signals"}],
+  ["t", "What does each way of ending a Python program still execute?", "At the last line, with `sys.exit`, with an uncaught exception and with Ctrl+C the stack is unwound: `finally` and `with` blocks run, then the `atexit` functions, and buffers are written. `sys.exit` is just the exception `SystemExit`. With `os._exit`, `SIGKILL` and a crash in C nothing of this happens. The same holds for `SIGTERM` if no handler has been set, since its default action ends the process directly. That is why a service needs a handler, and why the stored state must be valid without any cleaning up."],
+  ["t", "How do you implement a graceful shutdown for a worker?", "The handler for `SIGTERM` and `SIGINT` only sets a `threading.Event`. The loop checks it before each new job and uses `stop.wait(n)` for pauses. When it is set, the worker takes no more jobs, finishes the current one within a time limit that is shorter than that of the orchestrator, and gives back what it cannot finish. Then it closes connections in `finally` blocks, empties the log and ends with 0. A second signal ends at once. Because `SIGKILL` can always come, the jobs are also repeatable."],
+  ["t", "Why should a signal handler do as little as possible?", "Python calls it in the main thread between any two instructions. At this moment the program may hold a lock, for instance that of the logging module; if the handler wants the same lock, it waits for itself for ever. It can also see data structures that are half changed, and an exception raised in it appears in the middle of any line, for example within a `finally` block. So the handler only sets an event or a variable, and the normal code reacts to it at a place where everything is consistent."],
+  ["t", "Your container always takes ten seconds to stop. How do you proceed?", "Ten seconds is the time limit of Docker before `SIGKILL`, so `SIGTERM` has no effect. I first look at which process is number 1. If `CMD` was written as text, it is a shell that does not pass the signal on; I change to the list form or use `exec` in the start script. Then I check whether the program sets a handler, since for number 1 the default action does not apply. If it has one and still takes long, the main thread is blocked, for instance in a `sleep` or a call without a timeout. The exit code 137 confirms the hard end."],
+  ["t", "How do you handle configuration through environment variables?", "At the start one function reads all variables with my prefix, converts them into the right types and checks them. It collects all problems and ends the program with one message and a code other than 0, so that errors show up at the start and not in the middle of the work. The result is an immutable object that is passed on; no other place reads `os.environ`. Unknown names are reported because of typing errors. Secrets are left out of the repr. In tests I pass a dict. For bigger projects I take `pydantic-settings`."],
+  ["t", "What do you use `atexit` for, and what not?", "For things that exist once per program and are to be done at the normal end: writing statistics, flushing a log buffer, removing a temporary working folder. Functions run in reverse order of registration. I do not use it for resources with a clear lifetime; there `with` is better, since it cleans up earlier and also in long-running services. And I do not rely on it for correct data: with `os._exit`, `SIGKILL`, a crash or a signal without a handler it does not run. At this point no new threads can be started either."],
+  ["t", "Which exit codes should a command line tool return?", "0 only if the task was completely fulfilled. 1 for a general failure, 2 for wrong arguments or settings, as `argparse` does. If callers have to distinguish cases, further numbers up to about 100, documented, for example 3 for “finished, but some files were skipped”. Numbers from 128 on are used by shells for signals. `main()` returns the number, and `sys.exit(main())` stands only at the bottom, so tests can call `main` directly. Errors that are only logged must also change the code, since automatic systems read nothing else."],
+  ["t", "How do signals and threads work together in Python?", "The handler is always executed in the main thread, no matter which thread is running at the moment, and `signal.signal` may be called only there. If the main thread waits in a blocking C call without a time limit, the handler is delayed, although many waiting functions of the standard library are interrupted. Other threads learn nothing of the signal; they have to look at a shared `Event`. At the end the main thread waits for all threads that are not daemons. That is why each worker loop needs a way to notice the stop sign."],
+  ["t", "Why is a clean shutdown not enough for correct data?", "Because it does not always happen. `SIGKILL` from the orchestrator or the OOM killer, a crash in an extension, a failing computer: none of them gives my code a chance. So the data must be valid at every moment: files are replaced atomically, changes run in transactions, jobs are confirmed only after they are done, and can be repeated without harm. The start cleans up the remains of earlier runs. Then the graceful shutdown is an improvement: faster restarts, no lost work, no error messages. I test both, also with random `kill -9`."],
+  ["t", "How do you test the shutdown of a program?", "I start it as a child process, wait until it reports that it is ready, and send `SIGTERM` with `send_signal`. Then I check that it ends within a few seconds, that the exit code is right, that a begun job is finished or was given back, and that no temporary files and locks remain. A second test kills it hard at random moments and starts it again; the state must be valid afterwards. The logic of the loop itself I test without signals, by setting the `Event` directly. On Windows the signals differ, so these tests run on Linux in CI."],
+  ["c", "Settings from texts", "Write `load(environ, spec, prefix)`. `spec`: name → `(type, default)`, with type `int`, `str`, `bool` or `list` (separated by commas, blanks removed, empty parts left out); default `...` means required. Variables are called `prefix + NAME` in upper case. `bool` accepts `1 true yes on` and `0 false no off` in any case. Return a dict with all names. Collect all problems and raise one `ValueError` whose `args[0]` is a sorted list of the affected variable names (missing, not convertible, or unknown with the prefix).", `def load(environ, spec, prefix):
+    return {n: t(environ.get(prefix + n.upper(), d)) for n, (t, d) in spec.items()}`, `spec = {"target": (str, ...), "workers": (int, 4), "dry": (bool, False), "skip": (list, [])}
+assert load({"K_TARGET": "/d", "HOME": "x"}, spec, "K_") == {"target": "/d", "workers": 4, "dry": False, "skip": []}
+got = load({"K_TARGET": "", "K_WORKERS": " 8 ", "K_DRY": "Off", "K_SKIP": "a, b,,c "}, spec, "K_")
+assert got == {"target": "", "workers": 8, "dry": False, "skip": ["a", "b", "c"]}, got
+assert load({"K_TARGET": "x", "K_DRY": "YES"}, spec, "K_")["dry"] is True
+try: load({"K_TAGRET": "x", "K_WORKERS": "many", "K_DRY": "perhaps"}, spec, "K_")
+except ValueError as e: assert e.args[0] == ["K_DRY", "K_TAGRET", "K_TARGET", "K_WORKERS"], e.args
+else: raise AssertionError
+a = load({"K_TARGET": "x"}, spec, "K_"); a["skip"].append(1)
+assert load({"K_TARGET": "x"}, spec, "K_")["skip"] == [], "do not share the default"`, `import copy
+def load(environ, spec, prefix):
+    def convert(kind, text):
+        if kind is bool:
+            t = text.strip().lower()
+            if t in ("1", "true", "yes", "on"):
+                return True
+            if t in ("0", "false", "no", "off"):
+                return False
+            raise ValueError(text)
+        if kind is list:
+            return [p.strip() for p in text.split(",") if p.strip()]
+        return kind(text)
+    names = {prefix + n.upper(): n for n in spec}
+    bad = {k for k in environ if k.startswith(prefix) and k not in names}
+    out = {}
+    for var, name in names.items():
+        kind, default = spec[name]
+        if var in environ:
+            try:
+                out[name] = convert(kind, environ[var])
+            except ValueError:
+                bad.add(var)
+        elif default is ...:
+            bad.add(var)
+        else:
+            out[name] = copy.copy(default)
+    if bad:
+        raise ValueError(sorted(bad))
+    return out`],
+  ["c", "A worker that stops cleanly", "Write `work(queue, handle, stop, clock, limit)`. `queue` is a list of jobs, taken from the front. `stop.is_set()` tells whether to stop, `clock()` returns the time in seconds. Each job is a list of steps; `handle(step)` executes one. Before a new job check `stop`. If the stop sign appears during a job, go on with its steps, but only as long as less than `limit` seconds have passed since you first noticed the sign (checked before each step); otherwise put the remaining steps as a job back to the front of the queue. If `handle` raises an exception, put the whole job back at the front and pass the exception on. Return the number of finished jobs.", `def work(queue, handle, stop, clock, limit):
+    n = 0
+    while queue:
+        for step in queue.pop(0):
+            handle(step)
+        n += 1
+    return n`, `class Stop:
+    on = False
+    def is_set(self): return self.on
+def run(jobs, stop_at=None, cost=1, limit=10, fail=None):
+    s, t, seen = Stop(), [0], []
+    def handle(x):
+        if x == fail: raise RuntimeError(x)
+        seen.append(x); t[0] += cost
+        if x == stop_at: s.on = True
+    try: n = work(jobs, handle, s, lambda: t[0], limit)
+    except RuntimeError: n = "error"
+    return n, seen, jobs
+assert run([[1, 2], [3]]) == (2, [1, 2, 3], [])
+assert run([[1, 2, 3], [4]], stop_at=1) == (1, [1, 2, 3], [[4]])
+assert run([[1, 2, 3, 4], [5]], stop_at=1, limit=2) == (0, [1, 2, 3], [[4], [5]])
+assert run([[1, 2], [3]], stop_at=2) == (1, [1, 2], [[3]])
+assert run([[1, 2, 3], [4]], fail=2) == ("error", [1], [[1, 2, 3], [4]])
+assert run([[1, 2]], stop_at=1, limit=0) == (0, [1], [[2]])`, `def work(queue, handle, stop, clock, limit):
+    finished, noticed = 0, None
+    while queue and not stop.is_set():
+        job = queue.pop(0)
+        for i, step in enumerate(job):
+            if stop.is_set():
+                if noticed is None:
+                    noticed = clock()
+                if clock() - noticed >= limit:
+                    queue.insert(0, job[i:])
+                    return finished
+            try:
+                handle(step)
+            except BaseException:
+                queue.insert(0, job)
+                raise
+        finished += 1
+    return finished`],
+  ["c", "Clean up in the right order", "Write the class `Cleanup` as a context manager, a small `atexit` for one block. `add(function, *args)` registers a call and returns the function. When leaving, all are called in reverse order, even if some of them raise. If the block itself raised an exception, it goes on to the outside unchanged, and errors while cleaning up are only collected in the list `errors`. If the block was fine but cleaning up raised errors, raise an `ExceptionGroup(\"cleanup\", errors)`. Functions registered during the cleaning up are executed as well. Leaving calls each function once.", `class Cleanup:
+    def __init__(self): self.calls, self.errors = [], []
+    def add(self, function, *args): self.calls.append((function, args))
+    def __enter__(self): return self
+    def __exit__(self, *exc):
+        for f, a in self.calls: f(*a)`, `log = []
+with Cleanup() as c:
+    assert c.add(log.append, 1) == log.append; c.add(log.append, 2)
+assert log == [2, 1]
+def boom(x): raise ValueError(x)
+log.clear()
+try:
+    with Cleanup() as c:
+        c.add(log.append, "first"); c.add(boom, 1); c.add(boom, 2); c.add(log.append, "last")
+except ExceptionGroup as g: assert [str(e) for e in g.exceptions] == ["2", "1"]
+else: raise AssertionError("report the errors")
+assert log == ["last", "first"]
+try:
+    with Cleanup() as c:
+        c.add(boom, 1); raise KeyError("work")
+except KeyError: assert [str(e) for e in c.errors] == ["1"]
+log.clear()
+with Cleanup() as c: c.add(lambda: c.add(log.append, "late"))
+assert log == ["late"] and c.calls == []`, `class Cleanup:
+    def __init__(self):
+        self.calls, self.errors = [], []
+    def add(self, function, *args):
+        self.calls.append((function, args))
+        return function
+    def __enter__(self):
+        return self
+    def __exit__(self, kind, error, tb):
+        while self.calls:
+            function, args = self.calls.pop()
+            try:
+                function(*args)
+            except Exception as e:
+                self.errors.append(e)
+        if error is None and self.errors:
+            raise ExceptionGroup("cleanup", self.errors)
+        return False`],
+],
+/* == end signals-exit == */
 };
