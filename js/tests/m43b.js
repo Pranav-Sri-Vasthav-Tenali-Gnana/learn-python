@@ -1118,4 +1118,305 @@ class Throttle:
         return entries[-min(proxies, len(entries))]`],
 ],
 /* == end drf-views-routers == */
+/* == drf-auth-permissions == */
+'drf-auth-permissions': [
+  ["m", "What does authentication decide in DRF?", ["Whether the caller may do something","Who the caller is","Which rows exist","How often somebody may ask"], 1, "It sets `request.user` and `request.auth`. The permission decides about yes or no."],
+  ["m", "What does an authenticator return if the header is not of its kind?", ["`None`","`False`","`(None, None)`","It raises `AuthenticationFailed`"], 0, "Then the next class is asked."],
+  ["m", "A token has the right scheme but is unknown. What should the class do?", ["Return `None`","Return an anonymous user","Raise `AuthenticationFailed`","Create the token"], 2, "Otherwise the caller goes on as a stranger, and public pages answer as if all were well."],
+  ["m", "Which proof fits a website on the same domain best?", ["A JWT in `localStorage`","Basic authentication","An API key in the JavaScript","The session cookie"], 3, "No script can read it, and a logout works at once. Changes need the CSRF header."],
+  ["m", "`SessionAuthentication` answers “CSRF Failed”. What is missing?", ["The cookie `sessionid`","The header `X-CSRFToken`","`ALLOWED_HOSTS`","The scheme `Bearer`"], 1, "For logged-in users DRF checks the token itself for each change."],
+  ["m", "What is weak about `rest_framework.authtoken`?", ["One token per user, without expiry, stored in plain text","It is too long","It works only over HTTP","It cannot be deleted"], 0, "For operation take several tokens per user, hashed and with an expiry date."],
+  ["m", "Why is SHA-256 enough for tokens, but not for passwords?", ["Tokens are not secret","SHA-256 is slower with long texts","32 random bytes cannot be guessed, passwords of people can","Tokens carry a salt"], 2, "Slow hashes protect weak secrets. A random token is not weak."],
+  ["m", "When does a JWT pay off?", ["Always, since it is modern","When users must be blocked at once","When there is only one server","When other services check it without your database"], 3, "Its signature replaces the query. In return it cannot be withdrawn until it expires."],
+  ["m", "Which key does another service need to check an RS256 token?", ["The private one","The public one","`SECRET_KEY`","None"], 1, "With HS256 it would need the secret itself and could make tokens of its own."],
+  ["m", "When is `has_object_permission` asked?", ["When `get_object()` or `check_object_permissions()` is called","Before each request","For every row in a list","When the serializer runs"], 0, "In an `APIView` that fetches the object itself, nobody asks it."],
+  ["m", "Why does DRF not check object permissions in lists?", ["By mistake","Lists are always public","It would have to check each row in Python; the rows are limited by `get_queryset`","Because of the pagination"], 2, "A list protected only by `IsOwner` shows everything."],
+  ["m", "What right does `DjangoModelPermissions` demand for GET?", ["`view`","`change`","`is_staff`","None, being logged in is enough"], 3, "If you want `view`, extend `perms_map` in a subclass."],
+  ["m", "What does `IsAdminUser` check?", ["`is_superuser`","`is_staff`","The group “Admin”","Whether the admin is installed"], 1, "The name is misleading. Staff status is enough."],
+  ["m", "What is lost when you combine permissions with `&` or `|`?", ["Your own `message`","`has_object_permission`","The order","`request.auth`"], 0, "The client only reads the general sentence."],
+  ["m", "No login, and yet 403 instead of 401. Why?", ["The user is blocked","The token has expired","The first authentication class has no `authenticate_header`","`AllowAny` is missing"], 2, "`SessionAuthentication` has none. Put the token class first."],
+  ["m", "What should a client do at 403?", ["Log in again","Repeat the request","Wait for `Retry-After`","Show a message and not repeat it"], 3, "It is known who is asking, but it is not permitted. At 401 a new proof would help."],
+  ["m", "Which rights does a token with scopes have?", ["All of its scopes, even if the user has fewer","Those that both the user and the token have","All of the user","Those of the group “API”"], 1, "A token may only narrow what its owner may do."],
+  ["m", "What happens to API tokens when the password is changed?", ["Nothing, unless you delete them","They expire at once","They are hashed anew","They become read-only"], 0, "Sessions contain a hash of the password, your tokens do not."],
+  ["m", "What does an open login endpoint need in any case?", ["`IsAuthenticated`","A JWT","A throttle, by address and by account","A cache"], 2, "It is an invitation to guess passwords."],
+  ["m", "Which test finds a forgotten `permission_classes`?", ["A test with the superuser","A test of the serializer","A test for the number of queries","One that calls all routes without a login and expects 401"], 3, "Except for a short list of public addresses."],
+  ["o", `def token(h): return ("ada", "t1") if h == "Bearer good" else None
+def key(h): return ("till", "k1") if h.startswith("Key ") else None
+def who(h):
+    for f in (token, key):
+        if r := f(h): return r[0]
+    return "anonymous"
+print(who("Bearer good"), who("Key 5"), who("Bearer bad"))`, ["ada till 401","ada till anonymous","ada anonymous anonymous","ada till till"], 1, "The wrong token gives `None` here and passes as “no proof”. It should raise an exception."],
+  ["o", `class P:
+    def has(self, u): return True
+    def has_obj(self, u, o): return True
+class Owner(P):
+    def has_obj(self, u, o): return o == u
+class Staff(P):
+    def has(self, u): return u == "boss"
+def either(u, ps): return any(p.has(u) for p in ps)
+print(either("eve", [Owner(), Staff()]), either("eve", [Staff()]), Owner().has_obj("eve", "ada"))`, ["True False False","False False False","True True False","True False True"], 0, "For the first question `Owner` says yes by default. So a list with Owner OR Staff is open."],
+  ["o", `rows = {1: "ada", 2: "ben"}
+def detail(user, pk): return 200 if rows[pk] == user else 403
+def listing(user): return list(rows)
+def own(user, pk=None):
+    mine = [k for k, v in rows.items() if v == user]
+    return mine if pk is None else 200 if pk in mine else 404
+print(detail("ada", 2), listing("ada"), own("ada"), own("ada", 2))`, ["403 [1] [1] 404","403 [1, 2] [1, 2] 403","403 [1, 2] [1] 404","404 [1, 2] [1] 404"], 2, "The object is protected, the list is not. Limited rows solve both."],
+  ["o", `import hashlib
+table = {hashlib.sha256(b"t-1").hexdigest(): "ada"}
+def user(token): return table.get(hashlib.sha256(token.encode()).hexdigest())
+stolen = next(iter(table))
+print(user("t-1"), user(stolen), len(stolen))`, ["ada ada 64","None None 64","ada None 32","ada None 64"], 3, "Whoever steals the table has only hashes, and a hash is no token."],
+  ["o", `def allowed(user_rights, scopes, need): return need in user_rights and (scopes is None or need in scopes)
+R = {"read", "write"}
+print(allowed(R, {"read"}, "write"), allowed({"read"}, {"read", "write"}, "write"), allowed(R, None, "write"))`, ["True False True","False False True","False True True","False False False"], 1, "User and token must both have it. Without a token (session) only the user counts."],
+  ["o", `def status(header_of_first, user, permitted, found):
+    if user is None: return 401 if header_of_first else 403
+    if not found: return 404
+    return 200 if permitted else 403
+print(status("Bearer", None, 0, 1), status(None, None, 0, 1), status("Bearer", "ada", 0, 1), status("Bearer", "ada", 1, 0))`, ["401 403 403 404","401 401 403 404","403 403 401 404","401 403 403 403"], 0, "A 401 must say how to log in. If the first class cannot do that, it becomes a 403."],
+  ["o", `now = 0
+blocked = set()
+def jwt_ok(t): return t["exp"] > now
+def opaque_ok(t): return t["user"] not in blocked
+jwt = {"user": "ada", "exp": 300}
+opaque = {"user": "ada"}
+blocked.add("ada"); now = 100
+a = jwt_ok(jwt), opaque_ok(opaque); now = 300
+print(a, jwt_ok(jwt))`, ["(False, False) False","(True, True) False","(True, False) False","(True, False) True"], 2, "The block works for the opaque token at once, for the JWT only when it expires."],
+  ["o", `import django
+from django.conf import settings
+settings.configure(INSTALLED_APPS=["rest_framework"]); django.setup()
+from rest_framework import permissions as p
+from types import SimpleNamespace as N
+class Owner(p.BasePermission):
+    def has_object_permission(self, r, v, o): return o == r.user.name
+user = lambda name, staff=False: N(user=N(name=name, is_staff=staff, is_authenticated=True), method="GET")
+rule = (p.IsAuthenticated & (Owner | p.IsAdminUser))()
+print(rule.has_permission(user("eve"), None), rule.has_object_permission(user("eve"), None, "ada"), rule.has_object_permission(user("boss", True), None, "ada"))`, ["False False True","True False False","True True True","True False True"], 3, "On the list Eve gets through, on the object not. The staff member gets through both.", {"lib":"Django REST framework 3.18"}],
+  ["o", `import django
+from django.conf import settings
+settings.configure(INSTALLED_APPS=["rest_framework"]); django.setup()
+from rest_framework.permissions import DjangoModelPermissions, IsAuthenticatedOrReadOnly, SAFE_METHODS
+m = DjangoModelPermissions.perms_map
+print(m["GET"], m["POST"], m["DELETE"], sorted(SAFE_METHODS))`, ["['%(app_label)s.view_%(model_name)s'] ['%(app_label)s.add_%(model_name)s'] ['%(app_label)s.delete_%(model_name)s'] ['GET', 'HEAD', 'OPTIONS']","[] ['%(app_label)s.add_%(model_name)s'] ['%(app_label)s.delete_%(model_name)s'] ['GET', 'HEAD', 'OPTIONS']","[] ['add'] ['delete'] ['GET', 'HEAD']","[] ['%(app_label)s.change_%(model_name)s'] ['%(app_label)s.delete_%(model_name)s'] ['GET', 'HEAD', 'OPTIONS']"], 1, "For GET the list is empty: no right is demanded.", {"lib":"Django REST framework 3.18"}],
+  ["o", `import django
+from django.conf import settings
+settings.configure(INSTALLED_APPS=["rest_framework"], REST_FRAMEWORK={"UNAUTHENTICATED_USER": None}); django.setup()
+from rest_framework.authentication import BaseAuthentication
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.test import APIRequestFactory
+from rest_framework.views import APIView
+class A(BaseAuthentication):
+    def authenticate(self, request): return None
+class B(A):
+    def authenticate_header(self, request): return "Bearer"
+def status(*classes):
+    class V(APIView):
+        authentication_classes, permission_classes = classes, [IsAuthenticated]
+        def get(self, request): return Response()
+    return V.as_view()(APIRequestFactory().get("/")).status_code
+print(status(A, B), status(B, A), status(A))`, ["401 401 403","403 401 401","403 401 403","401 401 401"], 2, "Only the first class is asked for the header `WWW-Authenticate`.", {"lib":"Django REST framework 3.18"}],
+  ["o", `import django
+from django.conf import settings
+settings.configure(INSTALLED_APPS=["rest_framework"]); django.setup()
+from rest_framework import exceptions as e
+print([x().status_code for x in (e.NotAuthenticated, e.AuthenticationFailed, e.PermissionDenied, e.Throttled)], e.PermissionDenied("no").detail)`, ["[401, 401, 403, 429] no","[401, 403, 403, 429] no","[403, 401, 403, 503] no","[401, 401, 404, 429] {'detail': 'no'}"], 0, "No proof and a wrong proof are both 401. In the view DRF turns this into 403 if the header is missing.", {"lib":"Django REST framework 3.18"}],
+  ["o", `actions = {"list": "open", "retrieve": "open"}
+def rule(action): return actions.get(action, "locked")
+def careless(action): return "locked" if action in ("create", "destroy") else "open"
+print([(rule(a), careless(a)) for a in ("list", "create", "refund")])`, ["[('open', 'open'), ('locked', 'locked'), ('locked', 'locked')]","[('open', 'open'), ('locked', 'locked'), ('locked', 'open')]","[('open', 'open'), ('open', 'locked'), ('locked', 'open')]","[('locked', 'open'), ('locked', 'locked'), ('open', 'open')]"], 1, "List what is open. The new action `refund` is then locked by itself."],
+  ["t", "How would you secure an API that serves a website, a mobile app and a partner?", "For the website on the same domain the session cookie with CSRF check, for the app an opaque token per device in the key store of the phone, for the partner an API key with scopes that belongs to a technical user. All three only set request.user and request.auth; the permissions stay the same. The default is IsAuthenticated, rows are limited in get_queryset, tokens are stored as hashes with expiry. The login has a throttle. A table of callers and actions with expected status codes is tested."],
+  ["t", "Object permission is set, and still customers see foreign data. Where do you look?", "First at lists: has_object_permission is only asked by get_object, so a list needs get_queryset limited to the user. Then at actions and APIViews that fetch the object with objects.get instead of get_object. Then at the way in: a client may send the id of a foreign customer or booking in the data, so the querysets of related fields must be limited too. Also filters, exports, counts and nested serializers can reveal foreign rows. I write tests with a second user for each address."],
+  ["t", "Session, opaque token or JWT: how do you decide?", "I ask who the client is and who checks the proof. Browser on the same domain: session, because scripts cannot read it and it ends at once. App or program talking to one backend: an opaque random token, looked up in the database by its hash, which can be withdrawn at any time. JWT only if other services must check without asking my database; then short lives, an asymmetric key, checked audience and issuer, and refresh tokens with rotation. The saved query alone is no reason, since the user is loaded anyway."],
+  ["t", "What is the difference between 401, 403 and 404 in an API, and how does DRF choose?", "401 means that the proof is missing or invalid, and it must carry WWW-Authenticate; the client should log in or fetch a new token. 403 means that the caller is known but not allowed; repeating is pointless. 404 for foreign rows hides that they exist, and results from a limited queryset. DRF takes the header from the first authentication class; if it has none, as with SessionAuthentication, 401 becomes 403. So I put the token class first and fix the three cases in tests."],
+  ["t", "How do you store API tokens, and why not like passwords?", "I generate at least 32 random bytes, show the token once and store only its SHA-256, with owner, name, scopes, expiry, last use and a visible prefix. A stolen table then contains no usable token. A slow hash such as Argon2 is not necessary, because a random value of this length cannot be guessed, and it would make each request slow; also one could not look up the row by the hash because of the salt. Passwords are chosen by people and are therefore weak, so they need the slow method."],
+  ["t", "How do you withdraw access when a phone is stolen?", "With opaque tokens I delete the row of this device, and the next request gets 401; the other devices stay logged in. Therefore there is one token per device with a name that the user recognises. With sessions, changing the password ends all of them, but API tokens do not notice that, so my code deletes them as well. With JWT I can only stop the refresh token; the access token works until it expires, so it lives just a few minutes, or I keep a list of blocked ids, which costs the query that I wanted to save."],
+  ["t", "How do you write and combine permission classes well?", "A class has one task and a clear name, returns True or False, and has a message. has_permission answers what can be decided without the object, has_object_permission the rest. I combine simple ones with the operators, but I know that my message is then lost and that a class without has_permission says yes to lists. For rules with several conditions I write one class with readable ifs, which calls a function in the domain that the admin and commands can use too. The default for new actions is strict."],
+  ["t", "What do you have to watch when writing an authentication class of your own?", "It returns None only if the request does not contain its kind of proof; a wrong or expired one raises AuthenticationFailed. It checks that the user is active. It loads the user with the token in one query. It implements authenticate_header, so that 401 is possible. It compares secrets by their hash or in constant time, writes nothing secret into the log, and updates the time of the last use only now and then, or every read becomes a write. And I test it with real headers, not with force_authenticate."],
+  ["t", "Why does SessionAuthentication need CSRF protection and token authentication not?", "The browser attaches cookies by itself to each request to the domain, depending on SameSite, even if a foreign page has started it. So the server cannot conclude that the user wanted the request, and needs a second value that a foreign page cannot know. A token in the Authorization header must be added by the script of the client; a foreign page does not have it and cannot make the browser send it. If you put a token into a cookie, however, the problem is back, and the CSRF check has to be as well."],
+  ["t", "How do you make sure that no endpoint is open by mistake?", "The global default is IsAuthenticated, so forgetting something locks it. Public views carry AllowAny visibly. A test goes through all routes of the router and the url patterns, calls each without a login and expects 401, apart from a short list in the test. A second table lists callers and actions with the expected status, including a user with few rights and a read-only token. New routes that are not in the table make the test fail, so nobody can add an address without deciding who may use it."],
+  ["c", "Several authenticators", "Write the exception `Failed(text)` and `authenticate(classes, headers)`. Each class is a function with an attribute `scheme` or none (then `scheme` counts as `None`); it gets the text behind the scheme, or the dict `headers` if it has no scheme. It returns `(user, auth)`, `None`, or raises `Failed`. The scheme of the header `authorization` is compared without regard to case; if a scheme matches but nothing or more than one word follows, that is `Failed(\"malformed\")`, without the function being called. Return `(status, user, auth, challenge)`: recognised → `(200, user, auth, None)`; `Failed` → `(401, None, text, challenge)`; nobody recognises it → `(401, None, \"missing\", challenge)`. `challenge` is the scheme of the **first** class. If it has none, the status is 403 and `challenge` is `None`. A user with `active == False` counts as `Failed(\"inactive\")`.", `class Failed(Exception): pass
+
+def authenticate(classes, headers):
+    for f in classes:
+        result = f(headers.get("authorization", "").split()[-1])
+        if result:
+            return 200, *result, None
+    return 401, None, "missing", None`, `ada, old = {"name": "ada", "active": True}, {"name": "old", "active": False}
+calls = []
+def bearer(t):
+    calls.append(t)
+    if t == "good": return ada, "t1"
+    if t == "old": return old, "t2"
+    raise Failed("invalid")
+bearer.scheme = "Bearer"
+def key(t): return (ada, "k") if t == "5" else None
+key.scheme = "Key"
+def session(h): return (ada, None) if h.get("cookie") == "s1" else None
+A = lambda classes, **h: authenticate(classes, h)
+assert A([bearer, key, session], authorization="bearer good") == (200, ada, "t1", None)
+assert A([bearer, key, session], authorization="Key 5") == (200, ada, "k", None) and A([bearer, session], cookie="s1") == (200, ada, None, None)
+assert A([bearer, session], authorization="Bearer bad", cookie="s1") == (401, None, "invalid", "Bearer"), "a wrong proof ends the search"
+calls.clear(); assert A([bearer], authorization="Bearer") == (401, None, "malformed", "Bearer") and A([bearer], authorization="Bearer a b")[2] == "malformed" and calls == []
+assert A([bearer], authorization="Bearer old") == (401, None, "inactive", "Bearer")
+assert A([bearer, session]) == (401, None, "missing", "Bearer") and A([session, bearer]) == (403, None, "missing", None)
+assert A([session, bearer], authorization="Bearer bad") == (403, None, "invalid", None) and A([key], authorization="Key 6") == (401, None, "missing", "Key")
+assert A([bearer], authorization="Basic abc")[2] == "missing" and A([]) == (403, None, "missing", None)`, `class Failed(Exception): pass
+
+def authenticate(classes, headers):
+    scheme, _, rest = headers.get("authorization", "").partition(" ")
+    challenge = getattr(classes[0], "scheme", None) if classes else None
+
+    def refuse(text):
+        return (401 if challenge else 403), None, text, challenge
+
+    try:
+        for f in classes:
+            wanted = getattr(f, "scheme", None)
+            if wanted is None:
+                result = f(headers)
+            elif wanted.lower() == scheme.lower():
+                if len(rest.split()) != 1:
+                    raise Failed("malformed")
+                result = f(rest.strip())
+            else:
+                continue
+            if result is not None:
+                user, auth = result
+                if not user["active"]:
+                    raise Failed("inactive")
+                return 200, user, auth, None
+    except Failed as e:
+        return refuse(str(e))
+    return refuse("missing")`],
+  ["c", "Keys with rights and expiry", "Write the class `Keys(clock)`. `issue(user, name, scopes, seconds)` returns the key as text once: `\"lt_\"` plus at least 32 random characters. In the attribute `rows` (list of dicts with `user`, `name`, `prefix`, `digest`, `scopes`, `expires`, `last_used`) the key itself must not occur; `digest` is the SHA-256 in hex, `prefix` the first 8 characters. `check(raw, scope)` returns the user, or raises `PermissionError` with the text `\"unknown\"`, `\"expired\"` or `\"scope\"`, in this order; a key expires exactly at `clock() >= expires`. A scope `\"bookings:*\"` allows everything that begins with `bookings:`, `\"*\"` everything. When a check succeeds, `last_used` is set, but at most every 60 seconds. `revoke(user, name=None)` deletes one or all keys of the user and returns the number. `rotate(raw, keep)` issues a new key with the same user, name and scopes and the same lifetime as at the issue, and lets the old one expire in `keep` seconds, but never later than before; an invalid key raises `PermissionError`.", `import hashlib, secrets
+
+class Keys:
+    def __init__(self, clock): self.clock, self.rows = clock, []
+    def issue(self, user, name, scopes, seconds):
+        raw = "lt_" + secrets.token_hex(4)
+        self.rows.append({"user": user, "name": name, "raw": raw, "scopes": scopes})
+        return raw
+    def check(self, raw, scope): return next(r["user"] for r in self.rows if r["raw"] == raw)`, `now = 0
+k = Keys(lambda: now)
+def why(raw, scope="x"):
+    try: return k.check(raw, scope)
+    except PermissionError as e: return "!" + str(e)
+a = k.issue("ada", "phone", ["bookings:*", "shows:read"], 1000)
+assert a.startswith("lt_") and len(a) >= 35 and a != k.issue("ada", "tablet", ["*"], 1000)
+row = k.rows[0]; assert a not in str(k.rows) and row["prefix"] == a[:8] and row["digest"] == hashlib.sha256(a.encode()).hexdigest() and row["last_used"] is None
+assert why(a, "bookings:create") == "ada" and why(a, "shows:read") == "ada" and why(a, "shows:write") == "!scope" and why(a, "bookingsx") == "!scope" and why("lt_x") == "!unknown"
+now = 30; why(a, "shows:read"); assert row["last_used"] == 0
+now = 60; why(a, "shows:read"); assert row["last_used"] == 60
+now = 100; why(a, "nix"); assert row["last_used"] == 60
+b = k.rotate(a, 50); assert why(a, "shows:read") == "ada" and why(b, "shows:read") == "ada" and k.rows[-1]["expires"] == 1100 and k.rows[-1]["name"] == "phone"
+now = 150; assert why(a, "shows:read") == "!expired" and why(b, "shows:read") == "ada" and why(a, "nix") == "!expired"
+try: k.rotate(a, 10)
+except PermissionError: pass
+else: raise AssertionError("expired keys cannot be renewed")
+now = 1090; c = k.rotate(b, 500); now = 1100; assert why(b, "shows:read") == "!expired", "never later than before"
+k.issue("ben", "phone", [], 10)
+assert k.revoke("ada", "phone") == 3 and why(c, "shows:read") == "!unknown" and k.revoke("ada") == 1 and len(k.rows) == 1 and k.revoke("eve") == 0`, `import hashlib, secrets
+
+class Keys:
+    def __init__(self, clock): self.clock, self.rows = clock, []
+
+    def issue(self, user, name, scopes, seconds):
+        raw = "lt_" + secrets.token_urlsafe(32)
+        self.rows.append({"user": user, "name": name, "prefix": raw[:8], "digest": self._digest(raw), "scopes": list(scopes),
+                          "expires": self.clock() + seconds, "last_used": None, "seconds": seconds})
+        return raw
+
+    @staticmethod
+    def _digest(raw): return hashlib.sha256(raw.encode()).hexdigest()
+
+    def _find(self, raw):
+        digest = self._digest(raw)
+        row = next((r for r in self.rows if r["digest"] == digest), None)
+        if row is None:
+            raise PermissionError("unknown")
+        if self.clock() >= row["expires"]:
+            raise PermissionError("expired")
+        return row
+
+    def check(self, raw, scope):
+        row = self._find(raw)
+        if not any(s == scope or s == "*" or s.endswith(":*") and scope.startswith(s[:-1]) for s in row["scopes"]):
+            raise PermissionError("scope")
+        if row["last_used"] is None or self.clock() - row["last_used"] >= 60:
+            row["last_used"] = self.clock()
+        return row["user"]
+
+    def revoke(self, user, name=None):
+        before = len(self.rows)
+        self.rows = [r for r in self.rows if r["user"] != user or name is not None and r["name"] != name]
+        return before - len(self.rows)
+
+    def rotate(self, raw, keep):
+        row = self._find(raw)
+        new = self.issue(row["user"], row["name"], row["scopes"], row["seconds"])
+        row["expires"] = min(row["expires"], self.clock() + keep)
+        return new`],
+  ["c", "Permissions with operators", "Write the class `Rule(has=None, has_object=None, message=\"denied\")`. `has(user)` and `has_object(user, obj)` are functions; without them the answer is yes. Rules can be combined with `&`, `|` and `~`. `check(user)` returns `None` if it is permitted, otherwise the message of the rule that is to blame, and `check_object(user, obj)` the same for the object (it includes the question `has`). For `&` the first rule that refuses is to blame. For `|` one is enough; if both refuse, the messages are joined by `\" and \"`. `~rule` permits exactly what the rule refuses, separately for each of the two questions; its message is `\"not: \"` plus the message of the rule. In `|` each side must fulfil both questions **itself** for an object: having the first from one and the second from the other does not count.", `class Rule:
+    def __init__(self, has=None, has_object=None, message="denied"): self.has, self.has_object, self.message = has, has_object, message
+    def check(self, user): return None if self.has(user) else self.message
+    def check_object(self, user, obj): return None if self.has_object(user, obj) else self.message
+    def __and__(self, other): return Rule(lambda u: self.has(u) and other.has(u), message=self.message)`, `login = Rule(lambda u: u is not None, message="log in")
+owner = Rule(has_object=lambda u, o: o == u, message="not yours")
+staff = Rule(lambda u: u == "boss", message="staff only")
+assert login.check(None) == "log in" and login.check("ada") is None and owner.check("eve") is None and Rule().check(None) is None
+assert owner.check_object("eve", "ada") == "not yours" and owner.check_object("ada", "ada") is None and staff.check_object("eve", 1) == "staff only"
+both = login & owner
+assert both.check(None) == "log in" and both.check("eve") is None and both.check_object("eve", "ada") == "not yours" and both.check_object(None, "ada") == "log in"
+r = login & (owner | staff)
+assert r.check("eve") is None and r.check_object("eve", "ada") == "not yours and staff only" and r.check_object("boss", "ada") is None and r.check_object("ada", "ada") is None
+odd = Rule(lambda u: u == "a", lambda u, o: False, "A") | Rule(lambda u: False, lambda u, o: True, "B")
+assert odd.check("a") is None and odd.check_object("a", 1) == "A and B", "half from each side does not count"
+n = ~staff
+assert n.check("boss") == "not: staff only" and n.check("ada") is None and (login & ~staff).check("boss") == "not: staff only"
+assert (~owner).check_object("ada", "ada") == "not: not yours" and (~owner).check_object("eve", "ada") is None and (~~staff).check("boss") is None`, `class Rule:
+    def __init__(self, has=None, has_object=None, message="denied"):
+        self.has, self.has_object, self.message = has, has_object, message
+
+    def check(self, user):
+        return None if self.has is None or self.has(user) else self.message
+
+    def check_object(self, user, obj):
+        first = self.check(user)
+        if first is not None:
+            return first
+        return None if self.has_object is None or self.has_object(user, obj) else self.message
+
+    def __and__(self, other): return And(self, other)
+    def __or__(self, other): return Or(self, other)
+    def __invert__(self): return Not(self)
+
+class And(Rule):
+    def __init__(self, a, b): self.a, self.b = a, b
+    def _ask(self, question):
+        first = question(self.a)
+        return first if first is not None else question(self.b)
+    def check(self, user): return self._ask(lambda r: r.check(user))
+    def check_object(self, user, obj): return self._ask(lambda r: r.check_object(user, obj))
+
+class Or(And):
+    def _ask(self, question):
+        answers = question(self.a), question(self.b)
+        return None if None in answers else " and ".join(answers)
+
+class Not(Rule):
+    def __init__(self, rule): self.rule = rule
+    def __getattr__(self, name):
+        if name == "message": return "not: " + self.rule.message
+        raise AttributeError(name)
+    def check(self, user):
+        if type(self.rule) is Rule and self.rule.has is None: return None
+        return self.message if self.rule.check(user) is None else None
+    def check_object(self, user, obj):
+        return self.message if self.rule.check_object(user, obj) is None else None`],
+],
+/* == end drf-auth-permissions == */
 };

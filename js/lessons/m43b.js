@@ -1081,4 +1081,282 @@ class BookingApiTest(APITestCase):
   cheat: ["`APIView.dispatch`: format → login → right → limit → method. `request.data`, `request.query_params`, `Response(data, status=201)`.","Generic: `queryset`, `serializer_class`; hooks `get_queryset`, `get_serializer_class`, `perform_create`. Never `self.queryset` in a method.","`router.register(\"shows\", ShowViewSet, basename=\"show\")` → `show-list`, `show-detail`. `ModelViewSet` contains PUT and DELETE.","`@action(detail=True, methods=[\"post\"])`, object with `self.get_object()`, then the service.","Default `AllowAny`: set `IsAuthenticated` in `REST_FRAMEWORK`; only `JSONRenderer` in production.","`search_fields`, `ordering_fields`, django-filter. Never `filter(**query_params)`.","Pages: numbers (`COUNT`, `OFFSET`) or `CursorPagination` (unique order). `max_page_size` always.","Throttle: 429 + `Retry-After`, needs a shared cache, `NUM_PROXIES`. Errors in one shape by `EXCEPTION_HANDLER`."],
 }),
 /* == end drf-views-routers == */
+/* == drf-auth-permissions == */
+'drf-auth-permissions': lesson({
+  min: 36,
+  learn: ["Separate who is asking from what they may do, and place both in DRF","Choose between session, token and JWT for a given client","Store tokens so that a stolen database is worth little","Write permissions for tables and objects, and combine them","Close the gap that object permissions leave in lists","Explain why the same mistake gives 401 once and 403 another time"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["cred","Credentials","lock","cookie, token, JWT"],["auth","Authentication","user","sets request.user"],["perm","Permission","shield","True or False"],["rows","Queryset","filter","which rows exist"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Three clients", h: "Who is calling the API?", 
+      p: ["Three kinds of callers want into the API of the Lantern Theatre. The website, in the same browser in which Ada is logged in. The app on her phone, which knows no page for the login. And the till of a partner, a program without any person behind it. Each brings different proof: the browser its session cookie, the app a token, the partner a key that somebody once gave them.",
+          "DRF separates two questions strictly. **Authentication**: who is it? It reads the proof and sets `request.user` and `request.auth`. **Permission**: may they? It says yes or no, and never asks where the user came from. So the same view can serve all three, and a new way to log in changes not a single rule. In this lesson we go through both, and at the end look at the most frequent gap: the list that shows everything although each object is protected."],
+      c: ["key","Authentication says who, permission says whether. Two lists of classes, independent of each other."], on: ["cred"], o: {"mem":{"l":"Three clients","c":["browser, app, partner","cookie, token, key","request.user and request.auth"],"hl":[2]}},
+      f: [["cred","mem","good","cookie, token, key"]], note: "authentication_classes = [...]; permission_classes = [...]", m: ["browser, app, partner","cookie, token, key","request.user and request.auth"] },
+    { tag: "THEORY", n: "Authentication classes", h: "What does an authenticator return?", 
+      p: ["Each class has a method `authenticate(self, request)` with three possible results. A pair `(user, auth)`: recognised, stop searching. `None`: “that is not my kind of proof”, ask the next one. An exception `AuthenticationFailed`: the proof is of my kind, but **wrong**, end at once. The difference between the last two matters: if a wrong token gives only `None`, the caller goes on as a stranger, and public pages answer as if everything were fine.",
+          "The search runs lazily, but before the permissions at the latest. If nobody recognises the caller, `request.user` is an `AnonymousUser` and `request.auth` is `None`. In `auth` goes what belongs to the proof and not to the person: the token with its rights, its expiry date, the device. Later a permission can look there: this token may only read, although Ada herself may do more."],
+      c: ["key","A pair, `None` or `AuthenticationFailed`. Wrong proof must never count as “no proof”."], on: ["auth"], o: {"mem":{"l":"Authentication classes","c":["Authorization: Bearer nix","AppToken: known scheme, unknown token","AuthenticationFailed → 401"],"hl":[2]}},
+      f: [["auth","mem","good","AppToken: known scheme, unknown token"]], note: "def authenticate(self, request): return (user, token)   # or None, or raise AuthenticationFailed(…)", m: ["Authorization: Bearer nix","AppToken: known scheme, unknown token","AuthenticationFailed → 401"] },
+    { tag: "CONCEPT", n: "Session", h: "What does the website take?", 
+      p: ["`SessionAuthentication` uses the login of Django: the cookie `sessionid`, and nothing else is needed. If your front end runs under the same domain, this is the simplest and safest way. Nothing lies in `localStorage`, where a script that got in could read it, a logout works at once, and there is no refreshing of tokens.",
+          "Because the browser sends the cookie along by itself, the CSRF check belongs to it. DRF views are exempt from the middleware, but `SessionAuthentication` makes up for it: for a logged-in user each `POST`, `PUT`, `PATCH` and `DELETE` needs the header `X-CSRFToken`. Otherwise you read “CSRF Failed” with status 403, and many then switch off the session or the check. Send the header instead. By the way: for an **anonymous** request it is not checked, so a login view of your own with DRF needs `@csrf_protect`."],
+      c: ["key","Same domain: take the session. In return each change needs `X-CSRFToken`."], on: ["cred"], o: {"mem":{"l":"Session","c":["PATCH /bookings/1/ with a cookie, without the header","“CSRF Failed: CSRF cookie not set.”","403"],"hl":[2]}},
+      f: [["cred","mem","good","“CSRF Failed: CSRF cookie not set.”"]], note: "fetch(\"/bookings/1/\", {method: \"PATCH\", headers: {\"X-CSRFToken\": token}, credentials: \"same-origin\"})", m: ["PATCH /bookings/1/ with a cookie, without the header","“CSRF Failed: CSRF cookie not set.”","403"] },
+    { tag: "THEORY", n: "Tokens", h: "What is wrong with the built-in one?", 
+      p: ["A token is a long random text that the client sends in the header: `Authorization: Token 9944b…`. The server looks it up in a table and finds the user. That costs one query, but you can delete the row, and the token is worthless **at once**. `rest_framework.authtoken` brings a simple version: 40 characters, exactly one per user, without an expiry date, and stored in plain text.",
+          "For a prototype that is enough, in operation not. Whoever reads the database, a backup or a log of queries has all tokens. If the phone is lost, logging out one device logs out all. Better write a small model of your own, or take `django-rest-knox`: store only the **SHA-256 hash**, several tokens per user with name, right and expiry, and show the token exactly once. A slow password hash is not needed: 32 random bytes cannot be guessed, unlike “hamlet1”."],
+      c: ["key","Store the hash of the token, several per user, with expiry and right."], on: ["cred"], o: {"mem":{"l":"Tokens","c":["secrets.token_urlsafe(32) → client, sha256(token) → table","table stolen","hashes, no usable token"],"hl":[2]}},
+      f: [["cred","mem","good","table stolen"]], note: "Key.objects.create(user=user, digest=sha256(raw.encode()).hexdigest(), scope=\"read\", expires=…)", m: ["secrets.token_urlsafe(32) → client, sha256(token) → table","table stolen","hashes, no usable token"] },
+    { tag: "TRADE-OFF", n: "JWT", h: "When is a signed token worth it?", 
+      p: ["A **JWT** contains the user id and an expiry date, signed by the server. For checking, the key is enough, no query. That is its advantage, and it counts when **other** services check it that cannot reach your database. Within one Django project you load the user anyway, so the saved query is not saved. In return you cannot call it back: who is blocked may continue until the token expires.",
+          "The usual package is `djangorestframework-simplejwt`: an access token for 5 minutes and a refresh token for 1 day, those are its defaults. With `ROTATE_REFRESH_TOKENS` and the blacklist app each refresh token holds only once. But then you have a table again. So ask first: is there really a second service that checks? If not, an opaque token is simpler and can be withdrawn. If yes, sign with RS256 or EdDSA, so that the other service gets only the public key."],
+      c: ["key","JWT pays off when others check it without your database. Its price: no withdrawal until it expires."], on: ["cred"], o: {"mem":{"l":"JWT","c":["Ada is blocked at 10:00, token valid until 10:05","signature right, not expired","five more minutes of access"],"hl":[2]}},
+      f: [["cred","mem","good","signature right, not expired"]], note: "SIMPLE_JWT = {\"ACCESS_TOKEN_LIFETIME\": timedelta(minutes=5), \"ROTATE_REFRESH_TOKENS\": True, \"BLACKLIST_AFTER_ROTATION\": True}", m: ["Ada is blocked at 10:00, token valid until 10:05","signature right, not expired","five more minutes of access"], hub: [["rest","jwt"],["fast","oauth2-password-jwt"]] },
+    { tag: "THEORY", n: "Permission classes", h: "When is which method asked?", 
+      p: ["A permission has two methods. `has_permission(self, request, view)` runs **before** the view, for every request. `has_object_permission(self, request, view, obj)` runs only when somebody calls `check_object_permissions`, and that is done by `get_object()`. All classes in the list must agree. Ready ones are `IsAuthenticated`, `IsAdminUser` (it means `is_staff`), `IsAuthenticatedOrReadOnly`, and `DjangoModelPermissions`, which translates `POST` into `add`, `PATCH` into `change`, `DELETE` into `delete`.",
+          "Your own are short: `def has_object_permission(self, request, view, obj): return obj.customer_id == request.user.pk`. Set `message`, and the client learns the reason. Note that `DjangoModelPermissions` asks no right for `GET`: everybody who is logged in may read. If you want the `view` right, make a subclass and extend `perms_map`. And in a function view or an `APIView` that fetches the object itself nobody asks the second method, unless you do it."],
+      c: ["key","`has_permission` for each request, `has_object_permission` only through `get_object()`."], on: ["perm"], o: {"mem":{"l":"Permission classes","c":["APIView with Booking.objects.get(pk=pk)","IsOwner.has_object_permission is never called","foreign booking: 200"],"hl":[2]}},
+      f: [["perm","mem","good","IsOwner.has_object_permission is never called"]], note: "self.check_object_permissions(request, booking)   # if you fetched the object yourself", m: ["APIView with Booking.objects.get(pk=pk)","IsOwner.has_object_permission is never called","foreign booking: 200"] },
+    { tag: "PROBLEM", n: "The open list", h: "Why does Ada see Ben’s bookings?", 
+      p: ["`permission_classes = [IsAuthenticated, IsOwner]`, and `GET /bookings/2/` gives 403 for a foreign booking. Test green, everybody content. Then somebody calls `GET /bookings/`, and there stand all bookings of all customers. For a list there is no `get_object()`, so nobody asks for object rights, and DRF cannot do it either: checking 100,000 objects one by one in Python would be far too slow.",
+          "Therefore the queryset is the real protection: `get_queryset()` returns only `Booking.objects.filter(customer=self.request.user)`. Then the list is right, the detail page too, the filters, the count, and each `@action`. The foreign booking gives 404 instead of 403, and so does not reveal that it exists. The object permission stays for finer rules: the owner may read, but cancel only until the evening before. And do not forget the way in: `show` or `customer` in the data must be limited as well."],
+      c: ["warn","Object permissions do not hold for lists. `get_queryset()` must limit the rows."], bad: ["rows"], o: {"mem":{"l":"The open list","c":["GET /bookings/ with IsOwner","has_object_permission is not asked","[1, 2], also Ben’s"],"hl":[2]}},
+      f: [["rows","mem","bad","has_object_permission is not asked"]], note: "def get_queryset(self): return Booking.objects.filter(customer=self.request.user)", m: ["GET /bookings/ with IsOwner","has_object_permission is not asked","[1, 2], also Ben’s"], hub: [["rest","owasp-api"]] },
+    { tag: "CONCEPT", n: "Rights per action", h: "Who may read, who may write?", 
+      p: ["Often reading is public and writing is not. `get_permissions(self)` returns the objects for the current action: `if self.action in (\"list\", \"retrieve\"): return [AllowAny()]`, otherwise `[IsBoxOffice()]`. For an `@action` it stands directly in the decorator. Write it so that the **default** is the strict one: list what is open and lock everything else, not the other way round, for a new action is easily forgotten.",
+          "Permissions can be combined: `IsAuthenticated & (IsOwner | IsBoxOffice)`, with `~` for the opposite. This is easy to read, but has two traps. Your own `message` is lost, and the client reads only the general sentence. And with `|` both questions belong together: `IsOwner` without a `has_permission` of its own says “yes” to the first one, and only on the object does it decide. For a list it therefore means: everybody. For complicated rules write one class with a clear `if`."],
+      c: ["key","List the open actions, lock the rest. Combine with `&`, `|`, `~`, but keep it short."], on: ["perm"], o: {"mem":{"l":"Rights per action","c":["IsOwner OR IsBoxOffice on a list","IsOwner.has_permission is True by default","everybody gets through"],"hl":[2]}},
+      f: [["perm","mem","good","IsOwner.has_permission is True by default"]], note: "def get_permissions(self): return [AllowAny()] if self.action in (\"list\", \"retrieve\") else [IsBoxOffice()]", m: ["IsOwner OR IsBoxOffice on a list","IsOwner.has_permission is True by default","everybody gets through"] },
+    { tag: "PROBLEM", n: "401 or 403", h: "Why does the app not show the login?", 
+      p: ["The app opens its login page at 401. But the API answers 403, although nobody is logged in, and the app shows “forbidden”. The reason: 401 must, according to the HTTP standard, carry a header `WWW-Authenticate` that says **how** to log in. DRF asks the **first** class in `authentication_classes` for it, by `authenticate_header()`. `SessionAuthentication` has none, for there is no such scheme for cookies, and so DRF turns 401 into 403.",
+          "Put the token class first, and give your own class the method `authenticate_header(self, request)`, which returns `\"Bearer\"`. Then: no proof or a wrong one, 401; known, but not permitted, 403; not one of your rows, 404. Clients can work with that: at 401 fetch a new token or show the login, at 403 show a message and do **not** repeat. Hold these three in a test, since a change of the order alters them silently."],
+      c: ["warn","The first class decides between 401 and 403. Without `authenticate_header` there is no 401."], bad: ["auth"], o: {"mem":{"l":"401 or 403","c":["[SessionAuthentication, AppToken] without login","first class has no scheme","403 instead of 401"],"hl":[2]}},
+      f: [["auth","mem","bad","first class has no scheme"]], note: "def authenticate_header(self, request): return \"Bearer\"", m: ["[SessionAuthentication, AppToken] without login","first class has no scheme","403 instead of 401"], hub: [["rest","client-errors"]] },
+    { tag: "CONCEPT", n: "What a token may do", h: "Must the till be able to do everything?", 
+      p: ["The partner’s till only books seats. If its key is stolen, it should not be able to read customer data. So give a key **scopes**: `bookings:create`, `shows:read`. The authenticator puts the key into `request.auth`, and a permission checks it: `view.required_scope in request.auth.scopes`. What counts is the intersection: Ada must have the right, **and** the token must have it. A token can never do more than its owner.",
+          "For programs create a user of their own, without a password and without staff status, and give it a group. Then you see in the history who it was, and can block it without hitting a person. Give each key a name (“till north”), the time of the last use, an expiry date and a visible beginning, such as `lt_live_7kQ…`. By this beginning people find the key in the list, and scanners for secrets find it in a public repository."],
+      c: ["key","Rights of the owner **and** of the token. A key of its own for each program, with name and expiry."], on: ["perm"], o: {"mem":{"l":"What a token may do","c":["key “till north” with bookings:create","GET /customers/","403, although the user may"],"hl":[2]}},
+      f: [["perm","mem","good","GET /customers/"]], note: "return view.required_scope in getattr(request.auth, \"scopes\", ())", m: ["key “till north” with bookings:create","GET /customers/","403, although the user may"], hub: [["rest","api-keys"],["fast","scopes-refresh"]] },
+    { tag: "CASE", n: "Handing out and taking back", h: "What belongs to a login for the app?", 
+      p: ["The app sends e-mail and password to `POST /auth/login/`. This view is open (`AllowAny`), so it needs a throttle of its own, by address **and** by account, otherwise it is an invitation to guess. Inside it calls `authenticate()`, the function from the first lesson, so blocked accounts and all backends are respected. Then it makes a token for this device, stores the hash, and returns the text once.",
+          "Logout deletes this one row, “log out everywhere” all rows of the user, and a new password should do the same: tokens do not contain the hash of the password as sessions do, so they survive the change unless you delete them. On the phone the token belongs into the key store of the system, not into a file. In a browser take the session, or an `HttpOnly` cookie; whatever a script can read, a foreign script can read too. And never write the header `Authorization` into the log."],
+      c: ["key","The login gets a throttle, a token per device, and a new password deletes all tokens."], on: ["auth"], o: {"mem":{"l":"Handing out and taking back","c":["password changed after a theft","sessions end by themselves, tokens do not","Key.objects.filter(user=user).delete()"],"hl":[2]}},
+      f: [["auth","mem","good","sessions end by themselves, tokens do not"]], note: "throttle_classes = [LoginByAddress, LoginByAccount]; permission_classes = [AllowAny]", m: ["password changed after a theft","sessions end by themselves, tokens do not","Key.objects.filter(user=user).delete()"] },
+    { tag: "CONCEPT", n: "A table of rights", h: "How do you test all this?", 
+      p: ["Rights go wrong silently: too much is permitted, and nobody complains. Therefore write a table: down the side the callers (nobody, Ben, Ada, box office, read-only token), across the top the actions (list, read own, read foreign, change, delete), and in each field the expected status. A test goes through it with `subTest`. The table is at the same time the documentation that somebody from outside can read and check.",
+          "Use `force_authenticate(user=…, token=…)` for the many cases, since it skips the authentication. In addition test each authentication class two or three times **genuinely**, with a header: right, wrong, expired, blocked account. And add one general test over all routes: without a login each address answers 401, except those on a short list. This one catches the forgotten `permission_classes` in the new view, and it will do so more often than you think."],
+      c: ["key","Callers × actions = expected status. And one test: everything is locked without a login."], on: ["perm"], o: {"mem":{"l":"A table of rights","c":["5 callers × 5 actions","25 numbers in a table","one loop, 25 checks"],"hl":[2]}},
+      f: [["perm","mem","good","25 numbers in a table"]], note: "for (who, method, url), expected in TABLE.items(): with self.subTest(who=who, url=url): …", m: ["5 callers × 5 actions","25 numbers in a table","one loop, 25 checks"] },
+    { tag: "RECAP", n: "Two questions", h: "What do you take along?", 
+      p: ["Authentication answers who, with a pair, `None` or an exception; permission answers whether, before the view and on the object. The website takes the session with its CSRF check, apps and programs take tokens of which you store only the hash, and JWT is for other services that cannot ask you. The queryset limits rows, for the list too. The first class decides whether there is a 401. And a table of tests holds all of it.",
+          "“How would you secure this API?” is a favourite question in interviews. Go through it in this order: which clients, which proof for each, how it is withdrawn, which rights, which rows, which limits, and how you test it. Say **why** no JWT if there is only one server; that shows more judgement than a list of libraries. The next lesson turns to speed: caching, and with it the danger of showing Ada’s page to Ben."],
+      c: ["key","Who, whether, which rows. A proof you can withdraw, and a test for each field of the table."], on: ["auth"], o: {"mem":{"l":"Two questions","c":["no proof · known, not permitted · foreign row","401 · 403 · 404","login · message · “not found”"],"hl":[2]}},
+      f: [["auth","mem","good","401 · 403 · 404"]], note: "permission_classes = [IsAuthenticated]; def get_queryset(self): return self.request.user.bookings.all()", m: ["no proof · known, not permitted · foreign row","401 · 403 · 404","login · message · “not found”"],
+      table: [["Client","Proof","Pay attention"],["website, same domain","session cookie","X-CSRFToken for changes"],["app on the phone","opaque token","hash in the table, one per device"],["program of a partner","API key with scopes","user of its own, expiry"],["other services check it","JWT, asymmetric","short life, no withdrawal"],["“may they at all?”","has_permission","default IsAuthenticated"],["“this object?”","has_object_permission","only through get_object()"],["“which rows?”","get_queryset","the only protection for lists"]] },
+  ],
+  code: { title: 'PYTHON', name: "three_answers.py", lib: "Django REST framework 3.18", src: `# Tokens with a hash and a scope, owner rights, the open list, and 401 / 403 / 404
+import logging, secrets
+from hashlib import sha256
+import django
+from django.apps import AppConfig
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+C = "django.contrib."
+settings.configure(SECRET_KEY="x" * 50, ROOT_URLCONF=__name__, ALLOWED_HOSTS=["*"], USE_TZ=True,
+    DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}},
+    INSTALLED_APPS=[C + "contenttypes", C + "auth", C + "sessions", f"{__name__}.Box", "rest_framework"],
+    MIDDLEWARE=[C + "sessions.middleware.SessionMiddleware", C + "auth.middleware.AuthenticationMiddleware"],
+    REST_FRAMEWORK={"DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"]})
+django.setup(); logging.disable()
+from django.contrib.auth.models import User
+from django.core.management import call_command
+from django.db import connection, models
+from rest_framework import permissions, serializers, viewsets
+from rest_framework.authentication import BaseAuthentication, SessionAuthentication, get_authorization_header
+from rest_framework.exceptions import AuthenticationFailed
+from rest_framework.routers import SimpleRouter
+from rest_framework.test import APIClient
+
+class Key(models.Model):
+    user, scope = models.ForeignKey(User, on_delete=models.CASCADE), models.CharField(max_length=9)
+    digest = models.CharField(max_length=64, unique=True)
+class Booking(models.Model):
+    customer, name = models.ForeignKey(User, on_delete=models.CASCADE), models.CharField(max_length=20)
+call_command("migrate", verbosity=0)
+with connection.schema_editor() as editor: editor.create_model(Key); editor.create_model(Booking)
+
+class AppToken(BaseAuthentication):
+    def authenticate(self, request):
+        scheme, _, raw = get_authorization_header(request).partition(b" ")
+        if scheme.lower() != b"bearer": return None                   # not my kind: ask the next class
+        key = Key.objects.select_related("user").filter(digest=sha256(raw).hexdigest(), user__is_active=True).first()
+        if key is None: raise AuthenticationFailed("Invalid token.")  # my kind, but wrong: stop
+        return key.user, key
+    def authenticate_header(self, request): return "Bearer"
+class ScopeAllows(permissions.BasePermission):
+    message = "This token may only read."
+    def has_permission(self, request, view): return request.method in permissions.SAFE_METHODS or getattr(request.auth, "scope", "write") == "write"
+class IsOwner(permissions.BasePermission):
+    message = "This booking belongs to somebody else."
+    def has_object_permission(self, request, view, obj): return obj.customer_id == request.user.pk
+class BookingSerializer(serializers.ModelSerializer):
+    class Meta: model, fields = Booking, ["id", "name"]
+class BookingViewSet(viewsets.ModelViewSet):
+    authentication_classes = [AppToken, SessionAuthentication]
+    permission_classes = [permissions.IsAuthenticated, ScopeAllows, IsOwner]
+    queryset, serializer_class = Booking.objects.order_by("id"), BookingSerializer
+router = SimpleRouter(); router.register("bookings", BookingViewSet); urlpatterns = router.urls
+
+ada, ben = (User.objects.create_user(n) for n in ("ada", "ben"))
+for user in (ada, ben): Booking.objects.create(customer=user, name=user.username)
+def new_key(user, scope):
+    raw = secrets.token_urlsafe(32)
+    Key.objects.create(user=user, scope=scope, digest=sha256(raw.encode()).hexdigest()); return raw
+write, read = new_key(ada, "write"), new_key(ada, "read")
+print("in the table:", len(Key.objects.first().digest), "characters, the token itself:", Key.objects.filter(digest=write).exists())
+
+def call(title, method, url, token=None, client=None):
+    headers = {"authorization": f"Bearer {token}"} if token else {}
+    r = getattr(client or APIClient(), method)(url, {"name": "new"}, format="json", headers=headers)
+    data = [b["name"] for b in r.data] if isinstance(r.data, list) else r.data
+    print(f"{title}: {r.status_code}", data.get("detail", data) if isinstance(data, dict) else data)
+call("no token", "get", "/bookings/1/")
+call("wrong token", "get", "/bookings/1/", "nix")
+call("own booking", "get", "/bookings/1/", write)
+call("change, read-only token", "patch", "/bookings/1/", read)
+call("foreign booking", "get", "/bookings/2/", write)
+call("the list", "get", "/bookings/", write)
+BookingViewSet.get_queryset = lambda self: Booking.objects.filter(customer=self.request.user).order_by("id")
+call("list, own rows", "get", "/bookings/", write)
+call("foreign, own rows", "get", "/bookings/2/", write)
+browser = APIClient(enforce_csrf_checks=True); browser.force_login(ada)
+call("session, change", "patch", "/bookings/1/", client=browser)
+BookingViewSet.authentication_classes = [SessionAuthentication, AppToken]
+call("no token, session first", "get", "/bookings/1/")
+ada.is_active = False; ada.save(); call("blocked", "get", "/bookings/1/", write)`, out: `in the table: 64 characters, the token itself: False
+no token: 401 Authentication credentials were not provided.
+wrong token: 401 Invalid token.
+own booking: 200 {'id': 1, 'name': 'ada'}
+change, read-only token: 403 This token may only read.
+foreign booking: 403 This booking belongs to somebody else.
+the list: 200 ['ada', 'ben']
+list, own rows: 200 ['ada']
+foreign, own rows: 404 No Booking matches the given query.
+session, change: 403 CSRF Failed: CSRF cookie not set.
+no token, session first: 403 Authentication credentials were not provided.
+blocked: 403 Invalid token.
+` },
+  codes: [{ title: 'PYTHON', name: "mini_access.py", src: `# Authenticators in a row, permissions that combine with & and |, a table of rights (standard library)
+import base64, hashlib, hmac, json
+
+class Failed(Exception): pass
+class Permission:
+    def has(self, req): return True
+    def has_object(self, req, obj): return True
+    def __and__(self, other): return Both(self, other)
+    def __or__(self, other): return Either(self, other)
+class Both(Permission):
+    def __init__(self, a, b): self.a, self.b = a, b
+    def has(self, req): return self.a.has(req) and self.b.has(req)
+    def has_object(self, req, obj): return self.a.has_object(req, obj) and self.b.has_object(req, obj)
+class Either(Both):
+    def has(self, req): return self.a.has(req) or self.b.has(req)
+    def has_object(self, req, obj): return any(p.has(req) and p.has_object(req, obj) for p in (self.a, self.b))
+class LoggedIn(Permission):
+    def has(self, req): return req["user"] is not None
+class Owner(Permission):
+    def has_object(self, req, obj): return obj["owner"] == req["user"]
+class Office(Permission):
+    def has(self, req): return req["user"] == "office"
+
+def b64(data): return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+def sign(text, key=b"secret"): return b64(hmac.new(key, text.encode(), hashlib.sha256).digest())
+def make_jwt(user, expires):
+    text = ".".join(b64(json.dumps(part).encode()) for part in ({"alg": "HS256"}, {"sub": user, "exp": expires}))
+    return f"{text}.{sign(text)}"
+def jwt_user(req):
+    scheme, _, token = req["header"].partition(" ")
+    if scheme != "Bearer": return None
+    text, _, signature = token.rpartition(".")
+    if not hmac.compare_digest(sign(text), signature): raise Failed("signature")
+    body = text.split(".")[1]; data = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+    if data["exp"] <= req["now"]: raise Failed("expired")
+    return data["sub"]
+keys = {hashlib.sha256(b"k-1").hexdigest(): "office"}                 # only hashes in the table
+def key_user(req):
+    scheme, _, key = req["header"].partition(" ")
+    if scheme != "Key": return None
+    if (user := keys.get(hashlib.sha256(key.encode()).hexdigest())) is None: raise Failed("unknown key")
+    return user
+
+rows = {1: {"id": 1, "owner": "ada"}, 2: {"id": 2, "owner": "ben"}}
+def view(header, pk=None, now=0, rule=LoggedIn() & (Owner() | Office())):
+    req = {"header": header, "now": now, "user": None}
+    try: req["user"] = next((u for f in (jwt_user, key_user) if (u := f(req))), None)
+    except Failed as e: return f"401 {e}"
+    if not rule.has(req): return 403 if req["user"] else "401 who?"
+    if pk is None: return [r["id"] for r in rows.values()]            # nobody asks for the objects here
+    return 200 if rule.has_object(req, rows[pk]) else 403
+ada = "Bearer " + make_jwt("ada", 300)
+forged = "Bearer " + ".".join([ada.split(".")[0][7:], b64(b'{"sub": "office", "exp": 999}'), ada.split(".")[2]])
+print("nobody:", view(""), "| wrong key:", view("Key k-9"))
+print("ada:", view(ada, 1), view(ada, 2), "| office:", view("Key k-1", 1), view("Key k-1", 2))
+print("after 301 seconds:", view(ada, 1, now=301), "| changed content:", view(forged, 1))
+print("the list for ada:", view(ada))
+TABLE = {("", 1): "401 who?", (ada, 1): 200, (ada, 2): 403, ("Key k-1", 2): 200}
+print("table:", all(view(*case) == expected for case, expected in TABLE.items()))
+del keys[hashlib.sha256(b"k-1").hexdigest()]
+print("withdrawn at once:", view("Key k-1", 1), "| the JWT lives on:", view(ada, 1, now=299))`, out: `nobody: 401 who? | wrong key: 401 unknown key
+ada: 200 403 | office: 200 200
+after 301 seconds: 401 expired | changed content: 401 signature
+the list for ada: [1, 2]
+table: True
+withdrawn at once: 401 unknown key | the JWT lives on: 200
+` }, { title: 'PYTHON', name: "access.py", norun: true, src: `# accounts/models.py
+class ApiKey(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="keys")
+    name = models.CharField(max_length=50)                             # "Ada's phone", "till north"
+    prefix = models.CharField(max_length=12)                           # lt_live_7kQ…, to find it again
+    digest = models.CharField(max_length=64, unique=True)
+    scopes = models.JSONField(default=list)
+    expires = models.DateTimeField()
+    last_used = models.DateTimeField(null=True)
+
+    @classmethod
+    def issue(cls, user, name, scopes, days=90):
+        raw = "lt_live_" + secrets.token_urlsafe(32)
+        cls.objects.create(user=user, name=name, scopes=scopes, prefix=raw[:12],
+                           digest=sha256(raw.encode()).hexdigest(), expires=timezone.now() + timedelta(days=days))
+        return raw                                                     # shown once, never stored
+
+# box_office/permissions.py
+class HasScope(BasePermission):
+    def has_permission(self, request, view):
+        if request.auth is None: return True                           # session: the rights of the person count
+        return view.required_scopes.get(view.action) in request.auth.scopes
+
+class CanCancel(BasePermission):
+    message = "Cancelling is possible until the evening before."
+    def has_object_permission(self, request, view, booking):
+        return booking.show.starts.date() > timezone.localdate()
+
+# box_office/views.py
+class BookingViewSet(CreateModelMixin, ListModelMixin, RetrieveModelMixin, GenericViewSet):
+    authentication_classes = [ApiKeyAuthentication, SessionAuthentication]     # the first one gives the 401
+    permission_classes = [IsAuthenticated, HasScope]
+    required_scopes = {"list": "bookings:read", "retrieve": "bookings:read", "create": "bookings:create"}
+    def get_queryset(self):
+        return Booking.objects.filter(customer=self.request.user)      # list, detail and actions
+
+# JWT, if other services check the token: pip install djangorestframework-simplejwt
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=5), "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
+    "ROTATE_REFRESH_TOKENS": True, "BLACKLIST_AFTER_ROTATION": True,   # needs the app token_blacklist
+    "ALGORITHM": "RS256", "SIGNING_KEY": PRIVATE_KEY, "VERIFYING_KEY": PUBLIC_KEY, "AUDIENCE": "lantern-api"}` }],
+  quiz: [["GET /bookings/2/ gives 403 for Ada, but GET /bookings/ shows her all bookings. Why?",["IsAuthenticated is missing","Object permissions are only asked in get_object(), not for lists","The serializer is wrong"],1,"The rows must be limited in get_queryset()."],["Without a login the API answers 403 instead of 401. What do you check?",["Whether the first authentication class has an authenticate_header()","Whether ALLOWED_HOSTS is right","Whether the token has expired"],0,"SessionAuthentication has none. Put the token class first."],["Which advantage of a JWT is lost if only one Django project checks it?",["It is signed","It saves the query, but the user is loaded anyway","It has an expiry date"],1,"In return withdrawing it is difficult. An opaque token is then simpler."]],
+  cheat: ["Authenticator: returns `(user, auth)`, `None` (not my kind) or raises `AuthenticationFailed`. `authenticate_header()` makes 401 possible.","Website: `SessionAuthentication` + `X-CSRFToken`. App, partner: opaque token, only `sha256` in the table, name, scopes, expiry.","JWT only if others check without your database: 5 minutes, refresh with rotation, asymmetric key. No withdrawal.","`has_permission` for each request, `has_object_permission` only by `get_object()` or `check_object_permissions()`.","Lists: `get_queryset()` limits the rows. Foreign ones then give 404.","Combine: `IsAuthenticated & (IsOwner | IsOffice)`; `message` is lost, and `IsOwner` alone lets lists through.","401: who are you? 403: known, not permitted. 404: does not exist for you.","Login view: throttle by address and account. A new password deletes all tokens. Table of callers × actions as a test."],
+}),
+/* == end drf-auth-permissions == */
 };
