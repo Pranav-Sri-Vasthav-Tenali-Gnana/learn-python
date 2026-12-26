@@ -1,6 +1,6 @@
 # Build plan & resume notes: Dunder (Python in depth, 3.8 → 3.15)
 
-Status 2026-12-26: S00 to S07 done, others in parallel (see SESSIONS.md). 17 parts, 66 modules, 413 lessons: 268 in `READY` (42 modules). Browser check of all question banks (`verify-tests.js`, 24 files): 1,787 questions checked, 0 problems; m26 (51), m28 (88), m27 (17, the rest is `local`) and m29 (95) passed on their own.
+Status 2026-12-26: S00 to S07 done, others in parallel (see SESSIONS.md). 17 parts, 66 modules, 413 lessons: 287 in `READY` (44 modules). Browser check of all question banks (`verify-tests.js`, 24 files): 1,787 questions checked, 0 problems; m26 (51), m28 (88), m27 (17, the rest is `local`) and m29 (95) passed on their own.
 Animations use the learn-java engine. Work queue: `SESSIONS.md`, the next one is the first unticked line (add its modules to PLAYS and READY in js/course.js).
 
 ## Session routine (every session follows this)
@@ -201,3 +201,12 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - Red dots at odd places in a contact sheet are no mistake: the moving dots of `bad` edges use path ids that repeat between scenes.
 - An `=o` option is one line: print everything with one `print`. `str()` of a whole number with more than 4,300 digits is a ValueError.
 - Quick recheck of one bank in the browser: a worker of your own with only the coding tasks of the lesson, instead of `start([module])`.
+
+## Gotchas from S20 (m62)
+- Count the steps before running `one.sh`: `grep -c "^#STEP"` must give 13 to 15, and as many scenes.
+- `obj` boxes grow downwards: leave 120 px below a cell above them.
+- `vars(cls)` contains `__firstlineno__`, an int, since Python 3.13: skip names with `_` when filtering by type.
+- An empty option (`- ` alone) in a bank makes checktests crash with “bad question”.
+- `dict.values()` cannot be indexed: pass `list(...)` to helpers that use `weights[i]`.
+- Chrome puts background tabs to sleep (“zero size”): run verify-tests in the front tab.
+- A rejected push may only be another session pushing at the same moment: `git fetch`, look, push again.
