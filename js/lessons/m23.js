@@ -197,4 +197,184 @@ x: nothing overwritten
   cheat: ["Layers: `TextIOWrapper` (str) → `BufferedWriter` (bytes) → `FileIO` (system calls); `f.buffer`, `f.buffer.raw`.","Always: `with open(p, \"w\", encoding=\"utf-8\", newline=\"\\n\") as f:`; the default is UTF-8 only since 3.15.","Buffer: 128 KiB since 3.14; emptied when full, by `flush()`, `close()` and a normal end.","Safe against power failure: `f.flush(); os.fsync(f.fileno())`, in this order.","Modes: `r` read · `w` empties at once · `a` always at the end · `x` only new · `+` both · `b` bytes.","Big files: `for line in f`, `while chunk := f.read(1 << 20)`, `hashlib.file_digest(f, \"sha256\")`.","`newline=\"\"` for csv; `utf-8-sig` for files from Excel; `errors=\"surrogateescape\"` keeps strange bytes.","Position: `f.seek(-n, os.SEEK_END)` only in binary mode; the second `read()` gives an empty result."],
 }),
 /* == end files-text-binary == */
+/* == pathlib-shutil == */
+'pathlib-shutil': lesson({
+  min: 30,
+  learn: ["Work with paths as objects instead of texts","Find files with glob, rglob and walk","Copy, move and delete whole folders safely","Write code that runs on Windows and Linux","Keep foreign paths inside a folder","Say what an operation costs and what it loses"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["pure","Pure path","code","only calculates"],["path","Path","user","asks the system"],["tree","Folder tree","layers","glob, walk"],["target","Target","db","copy, move, delete"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Paths as text", h: "Why does the backup land in the wrong place?", 
+      p: ["`keep` builds its targets like this: `target + \"/\" + name`. On the first computer that works. On the second one the user writes `D:\\backup\\`, and out comes `D:\\backup\\/photo.jpg`. On the third `name` begins with a slash. Somebody replaces `.jpg` with `.png` by `replace`, and the folder `my.jpgs` gets a new name too. And the line `path.split(\"/\")[-1]` returns on Windows the whole path, since the separators there look different.",
+          "Paths look like texts, but they have a structure: a drive, folders, a name, an ending. Whoever works with `+`, `split` and `replace` has to rebuild this structure in each line and forgets a case each time. `pathlib` has it built in. In this lesson `keep` gets a proper heart: find all files of a folder, decide what is new, copy, and clean up old copies, on Windows and on Linux with the same code."],
+      c: ["key","A path is a structure with drive, folders, name and ending, not a text with slashes."], bad: ["target"], o: {"mem":{"l":"Paths as text","c":["\"D:\\\\backup\\\\\" + \"/\" + \"photo.jpg\"","join texts","D:\\backup\\/photo.jpg"],"hl":[2]}},
+      f: [["target","mem","bad","join texts"]], note: "Path(\"D:/backup\") / \"photo.jpg\"", m: ["\"D:\\\\backup\\\\\" + \"/\" + \"photo.jpg\"","join texts","D:\\backup\\/photo.jpg"] },
+    { tag: "CONCEPT", n: "Paths as objects", h: "What can a Path do?", 
+      p: ["`Path(\"photos\") / \"2026\" / \"sea.jpg\"` joins, the operator `/` puts in the separator. The parts are attributes: `p.name` is `sea.jpg`, `p.stem` is `sea`, `p.suffix` is `.jpg`, `p.parent` is the folder, `p.parts` a tuple of all parts. To change something, there is `p.with_suffix(\".png\")`, `p.with_name(…)` and `p.with_stem(…)`. Each returns a new path. Paths are immutable, so they can be put into sets and used as keys.",
+          "None of this touches the disk. `Path(\"does/not/exist\")` is no error, it is only a calculation. Two traps: with `backup.tar.gz` the `suffix` is only `.gz`, `suffixes` returns both. And if the right side of `/` is absolute, it wins: `Path(\"/data\") / \"/etc\"` is `/etc`. This is intended, but dangerous when the right side comes from outside. Every function of the standard library that wants a path takes a `Path`; for old libraries there is `str(p)`."],
+      c: ["key","`/` joins, name, stem, suffix and parent take apart, with_… returns a new path."], on: ["pure"], o: {"mem":{"l":"Paths as objects","c":["Path(\"photos\") / \"sea.jpg\"",".with_suffix(\".png\")","photos/sea.png"],"hl":[2]}},
+      f: [["pure","mem","good",".with_suffix(\".png\")"]], note: "p.name  p.stem  p.suffix  p.parent  p.parts", m: ["Path(\"photos\") / \"sea.jpg\"",".with_suffix(\".png\")","photos/sea.png"] },
+    { tag: "THEORY", n: "Pure and concrete", h: "Who asks the disk?", 
+      p: ["There are two families. `PurePosixPath` and `PureWindowsPath` only calculate, on every system: so on a Linux server you can take apart a path of a Windows customer. `Path` is the one for your own system and adds everything that talks to the disk: `exists()`, `stat()`, `read_text()`, `iterdir()`, `mkdir()`. You recognise it by the brackets: an attribute such as `.name` calculates, a method such as `.exists()` usually asks the system.",
+          "The difference matters for `..`. `Path(\"a/../b\")` stays exactly like this, because if `a` is a link to another place, `a/..` is not the folder you are in. Only `resolve()` goes to the disk, follows the links and returns the real absolute path. `absolute()` only puts the current folder in front. So for comparing two paths take `resolve()`, or `p.samefile(q)`. Paths that differ only in upper and lower case are equal on Windows and different on Linux."],
+      c: ["key","Attributes calculate, methods ask the disk. Only resolve() knows where a path really leads."], on: ["path"], o: {"mem":{"l":"Pure and concrete","c":["Path(\"a/../b\")","a may be a link","only resolve() decides"],"hl":[2]}},
+      f: [["path","mem","good","a may be a link"]], note: "PureWindowsPath(r\"C:\\a\\b.txt\").name → 'b.txt', on Linux too", m: ["Path(\"a/../b\")","a may be a link","only resolve() decides"] },
+    { tag: "CONCEPT", n: "Finding files", h: "glob, rglob or walk?", v: "Python 3.13", 
+      p: ["`folder.iterdir()` returns the direct contents. `folder.glob(\"*.jpg\")` filters by a pattern, and `folder.rglob(\"*.jpg\")` goes through all subfolders. `**` in a pattern stands for any number of folders: `glob(\"2026/**/*.jpg\")`. Since 3.13 a `**` at the end also returns files, before that it returned only folders. All of them are generators: they deliver one path after the other, even with a million files, and in no particular order. If the order counts, put `sorted` around it.",
+          "`folder.walk()`, since 3.12, gives you a folder at each step: the path, the list of subfolders, the list of files. The clever thing about it: you may change the list of subfolders, and `walk` does not go into what you remove. For `keep` that decides, since `node_modules` and `.git` contain more files than the whole rest. With `rglob` they would all be visited first and thrown away afterwards."],
+      c: ["key","One pattern: rglob. Leave out whole branches: walk, and shorten the list of folders."], on: ["tree"], o: {"mem":{"l":"Finding files","c":["project with node_modules","dirs.remove(\"node_modules\")","90,000 files not even visited"],"hl":[2]}},
+      f: [["tree","mem","good","dirs.remove(\"node_modules\")"]], note: "for folder, dirs, files in root.walk(): dirs[:] = [d for d in dirs if d not in SKIP]", m: ["project with node_modules","dirs.remove(\"node_modules\")","90,000 files not even visited"] },
+    { tag: "CONCEPT", n: "Facts about a file", h: "How do I notice that something has changed?", 
+      p: ["`p.stat()` gives size, times and rights in a single system call. `st_size` in bytes, `st_mtime` the time of the last change in seconds, `st_mtime_ns` in nanoseconds without rounding. `keep` compares size and time with the last run: both equal, then the file is taken as unchanged. `git` and `rsync` do the same. It is not a proof, since a program can set the time back. Whoever needs certainty compares hashes, but has to read each file for this.",
+          "Each question costs a system call, over a network drive a few milliseconds. `p.exists()`, `p.is_file()` and `p.stat()` in a row are three of them for the same information. One `stat` is enough. When going through large folders `os.scandir` saves most of them, it gets the type together with the name, and `walk` uses it. Since 3.14 `p.info` remembers such answers. But every answer is already old: between `exists()` and `open()` somebody can delete the file."],
+      c: ["key","Ask once and keep the answer. And be prepared for it to be no longer true."], on: ["path"], o: {"mem":{"l":"Facts about a file","c":["size and mtime as last time","regard it as unchanged","nothing copied, nothing read"],"hl":[2]}},
+      f: [["path","mem","good","regard it as unchanged"]], note: "s = p.stat(); key = (s.st_size, s.st_mtime_ns)", m: ["size and mtime as last time","regard it as unchanged","nothing copied, nothing read"] },
+    { tag: "SOLUTION", n: "Copying and moving", h: "Which function takes along what?", v: "Python 3.14", 
+      p: ["From `shutil`: `copyfile` copies only the content, `copy` the rights as well, `copy2` also the times. For a backup it is `copy2`, otherwise each copy looks new at the next run. `copytree(src, dst)` does a whole folder, `ignore=shutil.ignore_patterns(\"*.tmp\")` leaves things out, `dirs_exist_ok=True` allows an existing target. Since 3.14 `Path` can do it itself: `p.copy(target)` and `p.copy_into(folder)`, also for whole folders; for the times there is `preserve_metadata=True`.",
+          "Moving is two different things. Within a drive only the name is changed, `p.rename`, that takes the same time for 30 GB as for one byte. To another drive everything has to be copied and then deleted; `rename` refuses with an `OSError`, `shutil.move` and `p.move` do it for you. An existing target: `rename` overwrites on Linux without a word and raises an error on Windows. `replace` overwrites on both. So always say which one you mean."],
+      c: ["key","Backup: copy2. Move within a drive: only a new name. replace overwrites on every system."], on: ["target"], o: {"mem":{"l":"Copying and moving","c":["p.rename(target), target exists","Linux overwrites, Windows refuses","take replace() or check with x"],"hl":[2]}},
+      f: [["target","mem","good","Linux overwrites, Windows refuses"]], note: "shutil.copy2(src, dst)   ·   src.replace(dst)   ·   shutil.move(src, other_drive)", m: ["p.rename(target), target exists","Linux overwrites, Windows refuses","take replace() or check with x"],
+      table: [["Function","Content","Rights","Times"],["`shutil.copyfile`","yes","no","no"],["`shutil.copy`","yes","yes","no"],["`shutil.copy2`","yes","yes","yes"]] },
+    { tag: "PROBLEM", n: "Deleting", h: "What does rmtree delete?", 
+      p: ["`shutil.rmtree(folder)` deletes a folder with everything in it. No recycle bin, no question. The classic accident: `rmtree(base / name)`, and `name` is empty. `base / \"\"` is `base`, and everything is gone. Or `name` begins with `/`. So before each `rmtree` there should be a check in the code: is the path really below the folder that belongs to us, and is it not this folder itself? Two lines that have saved whole companies.",
+          "On links `rmtree` is careful: it deletes the link, not what it points to, and refuses if the folder itself is a link. On Windows it often stops at files that are write-protected, for instance from a `.git` folder, or that are still open in another program. There is `onexc=` for this, a function that gets the failing operation and can take away the write protection. For single things: `p.unlink(missing_ok=True)` for files, `p.rmdir()` for empty folders. The latter is the more harmless tool."],
+      c: ["warn","rmtree asks nobody. Check first that the path lies below your own folder."], bad: ["target"], o: {"mem":{"l":"Deleting","c":["rmtree(base / name), name is \"\"","base / \"\" is base","everything deleted"],"hl":[2]}},
+      f: [["target","mem","bad","base / \"\" is base"]], note: "if not (p != base and p.is_relative_to(base)): raise ValueError(p)", m: ["rmtree(base / name), name is \"\"","base / \"\" is base","everything deleted"] },
+    { tag: "PROBLEM", n: "Foreign names", h: "Can ../../etc/passwd come out of a name?", 
+      p: ["`keep` gets a web interface: `GET /files/<name>`, and the code does `root / name`. Somebody asks for `../../etc/passwd`. `Path` dutifully joins, and the server delivers the password file. This attack is called path traversal and is among the oldest ones on the web. `replace(\"..\", \"\")` does not help, since `....//` becomes `../`. An absolute name replaces the whole path anyway, and on Windows there are drives and backslashes in addition.",
+          "The right way: join, then resolve, then check. `target = (root / name).resolve()`, and then `target.is_relative_to(root.resolve())`. `resolve` clears away the `..` and follows links, so that no link leads outside either. Do not compare as text: `str(target).startswith(\"/data\")` also accepts `/data-secret`. Better still is not to use foreign names for files at all: store them under your own number, and put the original name into the database."],
+      c: ["key","Join, resolve, then is_relative_to. Never compare paths as text."], bad: ["pure"], o: {"mem":{"l":"Foreign names","c":["name = \"../../etc/passwd\"","(root / name).resolve()","not below root: refused"],"hl":[2]}},
+      f: [["pure","mem","bad","(root / name).resolve()"]], note: "target = (root / name).resolve(); target.is_relative_to(root.resolve())", m: ["name = \"../../etc/passwd\"","(root / name).resolve()","not below root: refused"] },
+    { tag: "CONCEPT", n: "Windows and Linux", h: "What is different there?", 
+      p: ["Upper and lower case: on Linux `A.txt` and `a.txt` are two files, on Windows and usually on macOS one. A backup from Linux can therefore lose a file on Windows. Names: Windows forbids `< > : \" | ? *`, a dot or blank at the end, and old device names such as `NUL` or `CON`. On Linux only `/` and the zero byte are forbidden. And an open file cannot be deleted or renamed on Windows; on Linux it disappears from the folder and lives on until the last one closes it.",
+          "In code write paths always with `/`, `Path` understands it on Windows as well. In data that travels, such as a list of the saved files, store `p.as_posix()`, otherwise `a\\b` from Windows is a single file name on Linux. Get special places by function: `Path.home()`, `Path(__file__).parent` for files beside your code, never the current folder, since that depends on where somebody starts the program. For umlauts: macOS and Linux may write the same `ü` with different characters."],
+      c: ["key","Write with /, store as_posix(), and start from __file__ or home, never from the current folder."], on: ["path"], o: {"mem":{"l":"Windows and Linux","c":["list.txt written on Windows with a\\b","read on Linux","one file called “a\\b”"],"hl":[2]}},
+      f: [["path","mem","good","read on Linux"]], note: "ROOT = Path(__file__).resolve().parent", m: ["list.txt written on Windows with a\\b","read on Linux","one file called “a\\b”"] },
+    { tag: "TRADE-OFF", n: "pathlib or os", h: "When is os.path better?", 
+      p: ["`pathlib` is easier to read and makes fewer errors possible. It costs time: creating an object takes about a microsecond, and with a million files that is a second. Usually the disk takes much longer anyway. If a profile shows that paths are the bottleneck, work with `os.scandir` and texts at this one point. `os.path.join`, `basename` and `splitext` are not outdated, they do the same with texts, and in old code there is no hurry to replace them.",
+          "More important is what stands at the edge of your functions. Take `str | os.PathLike` and make a `Path` of it immediately: `path = Path(path)`. Then callers can pass whatever they like. Return `Path`. In JSON, databases and logs write text, with `as_posix()`. And in tests take the `tmp_path` of pytest, a fresh folder for each test, instead of replacing the file system with mocks. A real folder finds the errors that your mock does not know."],
+      c: ["key","Inside Path, at the edges text. Optimise only what a profile shows."], on: ["tree"], o: {"mem":{"l":"pathlib or os","c":["def save(path): path = Path(path)","caller passes str or Path","inside always a Path"],"hl":[2]}},
+      f: [["tree","mem","good","caller passes str or Path"]], note: "with os.scandir(folder) as it: big = [e.name for e in it if e.stat().st_size > 10**6]", m: ["def save(path): path = Path(path)","caller passes str or Path","inside always a Path"] },
+    { tag: "CASE", n: "The mirror", h: "Copy only what is new", 
+      p: ["`keep` puts it together. Go through the source with `walk` and leave out `SKIP`. For each file calculate the path relative to the source, `p.relative_to(source)`, and put it behind the target. Compare size and time. If something is missing or different: create the folder with `mkdir(parents=True, exist_ok=True)`, then `copy2`. At the end look for files in the target that no longer exist in the source, and report them. Not delete: whoever deletes by accident wants their backup.",
+          "Then the decisions which only become visible with real data. Links: follow or copy as a link? We copy them as links, otherwise a circle can run forever. Files that change while copying: compare the `stat` before and after, repeat if they differ. No permission: note it and go on, do not stop at file 3 of 90,000. And first show what would happen, `--dry-run`. That is why planning and doing are two functions: `plan()` returns a list, `apply()` works through it."],
+      c: ["key","Separate planning from doing. Then a dry run costs nothing and tests are easy."], on: ["target"], o: {"mem":{"l":"The mirror","c":["90,000 files, 12 changed","compare size and time","12 copies"],"hl":[2]}},
+      f: [["target","mem","good","compare size and time"]], note: "rel = p.relative_to(source); dst = target / rel", m: ["90,000 files, 12 changed","compare size and time","12 copies"] },
+    { tag: "INTERVIEW", n: "Safe with paths", h: "“How do you store files that users upload?”", 
+      p: ["First the name: never use it as a path. My own number as the name, the original only as text in the database. If a name has to be used, then join, `resolve`, `is_relative_to`. Then where: a folder outside the web root, many subfolders if there are millions, since huge folders are slow to list. How: write into a temporary file, limit the size, rename at the end. And the content: do not trust the ending, look at the first bytes.",
+          "Follow-ups: “How do you find all large files?” `walk` with one `stat` each, as a generator. “rename or move?” `rename` is a new name on the same drive, `move` copies if necessary. “Why does your test fail only on Windows?” Case, open files, line endings, separators in stored paths. “exists() and then open(), what is wrong with it?” The gap between them: just open and catch `FileNotFoundError`. And if they ask about pathlib: attributes calculate, methods ask the disk."],
+      c: ["key","Foreign names are data, not paths."], on: ["target"], o: {"mem":{"l":"Safe with paths","c":["“How do you store uploads?”","own name, outside, temporary, checked","no path from outside"],"hl":[2]}},
+      f: [["target","mem","good","own name, outside, temporary, checked"]], note: "store / id[:2] / id   ← original name only in the database", m: ["“How do you store uploads?”","own name, outside, temporary, checked","no path from outside"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Paths are objects with a structure, not texts: join them with `/`, take them apart by attributes, change them with `with_…`. `rglob` for a pattern, `walk` when branches are to be left out. One `stat` instead of three questions, and never trust that the answer still holds. For a backup `copy2`, for overwriting `replace`, before `rmtree` a check.",
+          "Paths from outside are resolved and compared as paths. What travels is stored with `as_posix()`. And plan before you do something, so that a dry run is possible. `keep` now finds and copies its files. But what does the target look like if the power fails in the middle of a copy? Half a file, with the right name. The next lesson deals with that."],
+      c: ["key","Calculate with paths, ask the disk rarely, check before deleting, and plan before doing."], on: ["tree"], o: {"mem":{"l":"The rules","c":["source, target","walk, stat, copy2","only what is new"],"hl":[2]}},
+      f: [["tree","mem","good","walk, stat, copy2"]], note: "plan(source, target) → list   ·   apply(list)", m: ["source, target","walk, stat, copy2","only what is new"],
+      table: [["Task","Tool"],["join, take apart","`/`, `.name`, `.stem`, `.suffix`, `.parent`"],["search with a pattern","`rglob(\"*.jpg\")`, `sorted` if the order counts"],["leave out branches","`walk()` and `dirs[:] = …`"],["copy with times","`shutil.copy2`, `copytree`"],["overwrite on every system","`p.replace(target)`"],["name from outside","`(root / name).resolve()`, `is_relative_to`"]] },
+  ],
+  code: { title: 'PYTHON', name: "paths.py", src: `# Paths calculate: the same results on every system
+from pathlib import PurePosixPath as P, PureWindowsPath as W
+
+p = P("photos") / "2026" / "sea.tar.gz"
+print(p, "|", p.name, "|", p.stem, "|", p.suffix, p.suffixes, "|", p.parent, "|", p.parts)
+print(p.with_suffix(".zip"), p.with_name("mountain.jpg"), p.with_stem("lake"))
+print("absolute wins:", P("/data") / "/etc", "| .. stays:", P("a/../b"))
+
+w = W(r"C:\\Users\\ann\\list.txt")
+print("Windows path on any system:", w.name, w.drive, w.as_posix())
+print("same path?", W("A/b.TXT") == W("a/B.txt"), P("A/b.TXT") == P("a/B.txt"))
+
+print(P("/data/a/b.txt").relative_to("/data"), P("/data/a").relative_to("/data/c", walk_up=True))
+print("as text:", str(P("/data-secret/x")).startswith("/data"), "| as path:", P("/data-secret/x").is_relative_to("/data"))
+print("pattern:", P("src/a/b.py").full_match("src/**/*.py"), P("src/b.py").full_match("src/**/*.py"), P("src/a/b.py").full_match("src/*.py"))`, out: `photos/2026/sea.tar.gz | sea.tar.gz | sea.tar | .gz ['.tar', '.gz'] | photos/2026 | ('photos', '2026', 'sea.tar.gz')
+photos/2026/sea.tar.zip photos/2026/mountain.jpg photos/2026/lake.gz
+absolute wins: /etc | .. stays: a/../b
+Windows path on any system: list.txt C: C:/Users/ann/list.txt
+same path? True False
+a/b.txt ../a
+as text: True | as path: False
+pattern: True True False
+` },
+  codes: [{ title: 'PYTHON', name: "mirror.py", src: `# The heart of keep: plan first, then do
+import os
+import shutil
+import tempfile
+from pathlib import Path
+
+SKIP = {".git", "node_modules", "__pycache__"}
+
+def files(root):
+    for folder, dirs, names in root.walk():
+        dirs[:] = sorted(d for d in dirs if d not in SKIP)      # do not even go in
+        for name in sorted(names):
+            yield (folder / name).relative_to(root)
+
+def fingerprint(path):
+    s = path.stat()                                            # one question, two answers
+    return s.st_size, int(s.st_mtime)
+
+def plan(source, target):
+    wanted = list(files(source))
+    for rel in wanted:
+        if not (target / rel).exists():
+            yield "new", rel
+        elif fingerprint(source / rel) != fingerprint(target / rel):
+            yield "changed", rel
+    if target.exists():
+        for rel in sorted(set(files(target)) - set(wanted)):
+            yield "only in the backup", rel                    # report, do not delete
+
+def apply(steps, source, target):
+    for what, rel in steps:
+        if what != "only in the backup":
+            (target / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source / rel, target / rel)           # copy2: the times come along
+        print(f"  {what}: {rel.as_posix()}")
+
+def inside(root, name):
+    """A path from outside: join, resolve, check."""
+    path = (root / name).resolve()
+    if not path.is_relative_to(root.resolve()):
+        raise PermissionError(name)
+    return path
+
+base = Path(tempfile.mkdtemp())
+source, target = base / "source", base / "backup"
+for name in ("a.txt", "photos/sea.jpg", "photos/old/lake.jpg", "node_modules/x/y.js"):
+    p = source / name
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(name, encoding="utf-8")
+    os.utime(p, (1_700_000_000, 1_700_000_000))
+
+print("first run"); apply(list(plan(source, target)), source, target)
+print("second run"); apply(list(plan(source, target)), source, target)
+(source / "a.txt").write_text("changed text", encoding="utf-8")
+(source / "photos/sea.jpg").unlink()
+print("third run"); apply(list(plan(source, target)), source, target)
+
+for name in ("photos/old/lake.jpg", "../source/a.txt", "photos/../../x", str(base / "source")):
+    try:
+        print("ok     ", inside(target, name).relative_to(target.resolve()).as_posix())
+    except PermissionError:
+        print("refused")
+shutil.rmtree(base)
+print("cleaned up:", not base.exists())`, out: `first run
+  new: a.txt
+  new: photos/sea.jpg
+  new: photos/old/lake.jpg
+second run
+third run
+  changed: a.txt
+  only in the backup: photos/sea.jpg
+ok      photos/old/lake.jpg
+refused
+refused
+refused
+cleaned up: True
+` }],
+  quiz: [["What is `Path(\"/data\") / \"/etc/passwd\"`?",["/data/etc/passwd","A ValueError","/etc/passwd"],2,"An absolute right side wins. With names from outside: resolve and is_relative_to."],["How do you leave out `node_modules` without visiting it?",["`walk()` and removing the name from `dirs`","`rglob` and an `if` in the loop","`glob(\"!node_modules\")`"],0,"walk goes only into what is still in the list."],["Which function also takes the times along?",["shutil.copy","shutil.copy2","shutil.copyfile"],1,"Without the times every copy looks changed at the next run."]],
+  cheat: ["Join `a / b`; take apart `.name .stem .suffix .suffixes .parent .parts`; change `.with_name .with_stem .with_suffix`.","Attributes calculate, methods ask the disk; `Pure…Path` works for foreign systems; `resolve()` follows links and `..`.","Search: `iterdir()`, `glob(\"*.x\")`, `rglob`, `walk()` with `dirs[:] = …`; the order is not fixed, use `sorted`.","Copy: `copyfile` content, `copy` + rights, `copy2` + times, `copytree(…, dirs_exist_ok=True)`, since 3.14 `p.copy(…)`.","`rename`: Linux overwrites, Windows refuses; `replace` always overwrites; `shutil.move` also to other drives.","Before `rmtree`: `p != base and p.is_relative_to(base)`; single files `unlink(missing_ok=True)`.","From outside: `t = (root / name).resolve()`, then `t.is_relative_to(root.resolve())`, never `startswith`.","Travelling: `as_posix()`; beside the code: `Path(__file__).parent`; `mkdir(parents=True, exist_ok=True)`."],
+}),
+/* == end pathlib-shutil == */
 };

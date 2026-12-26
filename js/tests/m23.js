@@ -179,4 +179,174 @@ assert r2.calls == [b"z"] and r2.closed == 1`, `class Buffered:
         self.close()`],
 ],
 /* == end files-text-binary == */
+/* == pathlib-shutil == */
+'pathlib-shutil': [
+  ["m", "What does `Path(\"a\") / \"b\"` do?", ["It joins the parts with the separator of the system, without touching the disk","It creates the folder b in a","It divides the text at the slash","It checks whether a/b exists"], 0, "The operator only calculates and returns a new path."],
+  ["m", "What is `Path(\"/data\") / \"/etc\"`?", ["`/data/etc`","`/etc`","`/data//etc`","A `ValueError`"], 1, "An absolute right side replaces everything in front of it."],
+  ["m", "What does `Path(\"x.tar.gz\").suffix` return?", ["`.tar.gz`","`tar.gz`","`.gz`","`gz`"], 2, "Only the last ending, with the dot. `suffixes` returns both."],
+  ["m", "What is `PureWindowsPath` good for on Linux?", ["Opening files on Windows","Mounting drives","It is not available there","Taking apart paths that come from Windows"], 3, "Pure paths only calculate, so they work for any system everywhere."],
+  ["m", "What does `resolve()` do?", ["It makes the path absolute, follows links and clears away `..`","It only puts the current folder in front","It creates missing folders","It checks the rights"], 0, "For that it asks the disk. `absolute()` does only the first part."],
+  ["m", "Why does `Path(\"a/../b\")` not become `b` by itself?", ["That is an oversight in pathlib","`a` could be a link, then `a/..` is another folder","Because `..` is forbidden","Because a does not exist"], 1, "Without asking the disk that cannot be decided."],
+  ["m", "How do you go through a tree without entering `node_modules`?", ["`rglob` with an `if`","`glob(\"**/[!node_modules]\")`","`walk()` and removing the name from the list of folders","`iterdir()` twice"], 2, "`rglob` visits all files first, only then you throw them away."],
+  ["m", "In which order does `glob` deliver?", ["Alphabetically","By date","By size","In no guaranteed one"], 3, "It depends on the file system. Use `sorted` if it matters."],
+  ["m", "Which function is right for a backup that compares times?", ["`shutil.copy2`","`shutil.copy`","`shutil.copyfile`","`shutil.copyfileobj`"], 0, "It takes the times along, so the next comparison is right."],
+  ["m", "`p.rename(target)` and the target exists. What happens?", ["An error on both systems","Linux overwrites a file, Windows raises an error","Both ask first","Both overwrite"], 1, "`replace` overwrites on both and says so."],
+  ["m", "Why is moving within a drive so fast?", ["The data is copied in parallel","The system compresses it","Only the entry in the folder changes, not the data","It happens later in the background"], 2, "To another drive everything has to be copied."],
+  ["m", "What does `shutil.rmtree(p)` do if p is a normal folder with content?", ["It moves it to the recycle bin","It asks for each file","It fails because it is not empty","It deletes everything in it for good"], 3, "So check first that the path is really the one you mean."],
+  ["m", "What is `base / \"\"`?", ["`base` itself","An error","`base/` with an empty file","`None`"], 0, "That is how an empty name turns “delete the subfolder” into “delete everything”."],
+  ["m", "How do you check that a path from outside stays in `root`?", ["`\"..\" not in name`","`(root / name).resolve().is_relative_to(root.resolve())`","`str(root / name).startswith(str(root))`","`(root / name).exists()`"], 1, "As text `/data-secret` begins with `/data` too, and links can lead outside."],
+  ["m", "How do you store a path in a file that is read on another system?", ["`str(p)`","`repr(p)`","`p.as_posix()`, relative to a root","`p.absolute()`"], 2, "With `\\` it would be a single strange name on Linux."],
+  ["m", "Where should a program look for files that lie beside its code?", ["In `Path.cwd()`","In `Path(\".\")`","In the home folder","In `Path(__file__).parent`"], 3, "The current folder depends on where somebody starts the program."],
+  ["m", "What is different with open files?", ["Windows refuses to delete them, Linux allows it","Linux refuses, Windows allows it","Both refuse","Both close them first"], 0, "On Linux the content lives on until the last one closes it."],
+  ["m", "What is wrong with `if p.exists(): f = open(p)`?", ["`exists` is slow on folders","Between the two lines the file can disappear","`open` needs a str","Nothing"], 1, "Just open it and catch `FileNotFoundError`."],
+  ["m", "`keep` compares size and change time. What does it not notice?", ["New files","Files that have grown","A changed file of equal size whose time was set back","Deleted files"], 2, "For certainty you need hashes, and for that every file has to be read."],
+  ["m", "Why should planning and doing be two functions?", ["It saves memory","`shutil` demands it","The disk is asked less often","A dry run is possible, and the plan can be tested without copying"], 3, "The plan is a simple list."],
+  ["o", `from pathlib import PurePosixPath as P
+p = P("a/b.tar.gz")
+print(p.stem, p.suffix, p.suffixes)`, ["b.tar .gz ['.tar', '.gz']","b .tar.gz ['.tar', '.gz']","a/b .gz ['.gz']","b.tar .tar ['.tar', '.gz']"], 0, "Only the last ending is cut off."],
+  ["o", `from pathlib import PurePosixPath as P
+print(P("/data") / "a" / "/b" / "c")`, ["/data/a/b/c","/b/c","/data/b/c","b/c"], 1, "An absolute part throws away everything in front of it."],
+  ["o", `from pathlib import PurePosixPath as P
+print(P("a//b/./c/"), P("a/../b"))`, ["a//b/./c/ a/../b","a/b/c b","a/b/c a/../b","a/b/./c b"], 2, "Double separators and `.` are cleaned up, `..` stays because of links."],
+  ["o", `from pathlib import PureWindowsPath as W, PurePosixPath as P
+print(W("A/x") == W("a/X"), P("A/x") == P("a/X"))`, ["True True","False False","False True","True False"], 3, "Windows paths are compared without regard to upper and lower case."],
+  ["o", `from pathlib import PurePosixPath as P
+print(P("/data-x/f").is_relative_to("/data"), str(P("/data-x/f")).startswith("/data"))`, ["False True","True True","False False","True False"], 0, "As a path the parts are compared, as text only the letters."],
+  ["o", `from pathlib import PurePosixPath as P
+p = P("photos/sea.jpg")
+print(p.with_suffix(".png"), p)`, ["photos/sea.png photos/sea.png","photos/sea.png photos/sea.jpg","sea.png photos/sea.jpg","photos/sea.jpg.png photos/sea.jpg"], 1, "Paths are immutable, `with_suffix` returns a new one."],
+  ["o", `from pathlib import PureWindowsPath as W
+p = W(r"C:\\a\\b.txt")
+print(p.name, p.as_posix(), len(p.parts))`, ["b.txt C:\\a\\b.txt 3","a\\b.txt C:/a/b.txt 2","b.txt C:/a/b.txt 3","b.txt /a/b.txt 2"], 2, "The parts are `C:\\`, `a` and `b.txt`."],
+  ["o", `import tempfile
+from pathlib import Path
+d = Path(tempfile.mkdtemp())
+(d / "a" / "b").mkdir(parents=True)
+(d / "a" / "x.py").touch(); (d / "a" / "b" / "y.py").touch(); (d / "z.py").touch()
+print(sorted(p.name for p in d.glob("*/*.py")), len(list(d.rglob("*.py"))))`, ["['x.py', 'y.py'] 3","['z.py'] 3","['x.py', 'z.py'] 2","['x.py'] 3"], 3, "`*` stands for exactly one folder, `rglob` goes through all depths."],
+  ["o", `import tempfile
+from pathlib import Path
+d = Path(tempfile.mkdtemp())
+for n in ("a", "skip", "skip/deep"): (d / n).mkdir()
+seen = []
+for folder, dirs, files in d.walk():
+    dirs[:] = [x for x in dirs if x != "skip"]
+    seen.append(folder.name if folder != d else ".")
+print(seen)`, ["['.', 'a']","['.', 'a', 'deep']","['.', 'a', 'skip']","['.', 'a', 'skip', 'deep']"], 0, "What is no longer in the list is not entered, with everything below it."],
+  ["o", `import tempfile
+from pathlib import Path
+d = Path(tempfile.mkdtemp())
+(d / "x").mkdir()
+for kw in ({}, {"exist_ok": True}):
+    try:
+        (d / "x").mkdir(**kw); print("ok", end=" ")
+    except OSError as e:
+        print(type(e).__name__, end=" ")`, ["ok ok","FileExistsError ok","FileExistsError FileExistsError","PermissionError ok"], 1, "With `exist_ok=True` an existing folder is no error."],
+  ["o", `from pathlib import PurePosixPath as P
+print(P("/a/b/c.txt").relative_to("/a"), P("/a/b").relative_to("/a/c", walk_up=True))`, ["/b/c.txt ../b","b/c.txt b","b/c.txt ../b","c.txt ../../b"], 2, "Without `walk_up=True` the second one would be a ValueError."],
+  ["o", `from pathlib import PurePosixPath as P
+paths = {P("a/b"), P("a//b"), P("a/./b"), P("a/b/")}
+print(len(paths))`, ["4","3","2","1"], 3, "All four are cleaned up to the same path, and equal paths have the same hash."],
+  ["t", "What are the advantages of `pathlib` over working with texts?", "A path has a structure, and `Path` knows it. Joining with `/` sets the right separator, `name`, `stem`, `suffix` and `parent` take it apart without `split`, and `with_suffix` changes only the ending and not a folder of a similar name. The same code runs on Windows and Linux. Comparisons such as `is_relative_to` work by parts instead of letters. And the operations on the disk sit on the same object. It costs a little time per object, which matters only with very many files."],
+  ["t", "What is path traversal, and how do you prevent it?", "If a program builds a path from a foreign name, `../../etc/passwd` or an absolute path can lead out of the intended folder, for reading or overwriting. I do not filter characters, since that is easily bypassed. I join, call `resolve()`, which clears away `..` and follows links, and check with `is_relative_to` against the resolved root. Comparing as text is wrong, since `/data-secret` begins with `/data`. Even better, I give files my own names and keep the foreign name only as data."],
+  ["t", "Compare `glob`, `rglob` and `walk`.", "`glob` finds paths by a pattern, `*` for a single level, `**` for any number. `rglob(p)` is `glob(\"**/\" + p)`. Both are convenient when I know what I am looking for, but they visit all subfolders. `walk` delivers each folder with the lists of its subfolders and files. I can change the list of subfolders and thereby leave out whole branches such as `.git` or `node_modules`, which often saves most of the time. All three work lazily and guarantee no order, so I sort if it counts."],
+  ["t", "What do you have to consider when moving files?", "Within the same file system it is a change of name, fast and in one step. To another one the data has to be copied and the original deleted; it takes time and can stop halfway. `Path.rename` works only in the first case. With an existing target it overwrites on Linux and fails on Windows; `replace` overwrites on both. `shutil.move` copies when necessary. If nothing may ever be half there, I copy next to the target under a temporary name and rename at the end."],
+  ["t", "How do you delete a folder tree safely?", "`shutil.rmtree` deletes for good and without a question, so the check stands before it: resolve the path, make sure that it lies below a folder that belongs to my program and is not this folder itself. This catches empty names, absolute names and `..`. I prefer to build the path from my own values, not from input. For tests I use `tmp_path`. On Windows I expect write-protected or open files and handle them with `onexc`. For empty folders `rmdir` is enough and cannot do any damage."],
+  ["t", "Which differences between Windows and Linux have you met with files?", "Separators, solved by `Path` and `as_posix()` for stored paths. Upper and lower case: two files on Linux are one on Windows. Forbidden characters and reserved names such as `NUL`. Open files cannot be deleted or renamed on Windows, so forgotten `close` calls show up there first. Line endings and, up to Python 3.14, the default encoding. `rename` onto an existing target. Rights: the executable bit exists only on Linux. So the tests run in CI on both systems."],
+  ["t", "How does an incremental backup recognise changed files, and how reliable is it?", "It compares size and change time with the last state, in a single `stat` per file and without reading the content. That is fast and right in practice; `rsync` and `git` do the same. It fails if a program changes the content, keeps the size and resets the time, or if the times on the target are coarser, as on FAT with two seconds. For certainty you compare hashes, but then each file must be read. A compromise is a complete check from time to time. Copies need `copy2`, so that the times match."],
+  ["t", "Why is “check first, then act” dangerous with files?", "Between `exists()` and `open()` other processes can delete, create or exchange the file. This gap is called TOCTOU, time of check to time of use. The program then fails in spite of the check or overwrites something, and an attacker can exploit it with links. It is better to do the operation and handle the error: `open(p, \"x\")` creates only if nothing is there, `unlink(missing_ok=True)`, `mkdir(exist_ok=True)`. The system checks and acts in one step, and the code usually becomes shorter as well."],
+  ["t", "How would you design a function that takes a path so that it is convenient and testable?", "It accepts `str` or `os.PathLike` and makes a `Path` of it in the first line, so inside there is only one type. It does not use the current folder and no global paths; the root is a parameter. Reading and processing are separated: the actual logic works on lines or open files and can be tested without a disk. The rest is tested with the real folder from `tmp_path`, since mocks do not know the peculiarities of a file system. What it returns are `Path` objects, texts only at the edges."],
+  ["t", "A program has to go through ten million files. What do you pay attention to?", "It must be lazy: a generator, no list of all paths. I use `walk` or `os.scandir`, since they get the type of an entry without a further system call, and leave out unnecessary branches early. For each file at most one `stat`. If a profile shows that creating `Path` objects matters, I work with texts in this loop. Errors for single files are noted, not raised. On network drives waiting dominates, there a few threads help. And progress is saved so that a restart does not begin anew."],
+  ["c", "Safe join", "Write `safe_join(root, *parts)` working only on `PurePosixPath` values (no disk). Return the cleaned path below `root`. `..` and `.` in the parts are calculated away. Raise `ValueError` if the result lies outside `root`, if a part is absolute, contains a backslash or a zero byte, or if the path leaves the root in between and comes back (`a/../../root/x`). The result may be `root` itself. `root` contains no `..`.", `from pathlib import PurePosixPath
+def safe_join(root, *parts):
+    p = PurePosixPath(root, *parts)
+    if not str(p).startswith(str(root)):
+        raise ValueError(p)
+    return p`, `from pathlib import PurePosixPath as P
+r = P("/srv/data")
+assert safe_join(r, "a", "b.txt") == P("/srv/data/a/b.txt")
+assert safe_join(r, "a/../b") == P("/srv/data/b") and safe_join(r, "x/.//y/") == P("/srv/data/x/y")
+assert safe_join(r) == r and safe_join(r, "a/..") == r and safe_join("/srv/data", "..a", "b..") == P("/srv/data/..a/b..")
+for bad in (["../x"], ["/etc/passwd"], ["a", "/b"], ["a/../../data/x"], ["..", "data", "x"], ["a\\\\..\\\\b"], ["a\\0b"], ["../data-secret/x"]):
+    try: got = safe_join(r, *bad)
+    except ValueError: continue
+    raise AssertionError((bad, got))`, `from pathlib import PurePosixPath
+def safe_join(root, *parts):
+    out = []
+    for part in parts:
+        if part.startswith("/") or "\\\\" in part or "\\0" in part:
+            raise ValueError(part)
+        for piece in part.split("/"):
+            if piece in ("", "."):
+                continue
+            if piece == "..":
+                if not out:
+                    raise ValueError(part)
+                out.pop()
+            else:
+                out.append(piece)
+    return PurePosixPath(root, *out)`],
+  ["c", "Plan a mirror", "Write `plan(source, target)` for two folders (`Path`). Return a sorted list of `(action, relative path as posix text)`: `\"copy\"` if the file is missing in the target or has another size or another `int(st_mtime)`, `\"extra\"` for files that exist only in the target. Folders named `.git` are not entered on either side. If the target does not exist, everything is `\"copy\"`. Change nothing on the disk.", `def plan(source, target):
+    return sorted(("copy", p.name) for p in source.rglob("*") if p.is_file())`, `import os, tempfile
+from pathlib import Path
+d = Path(tempfile.mkdtemp()); s, t = d / "s", d / "t"
+def put(root, name, text="x", when=1000):
+    p = root / name; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(text); os.utime(p, (when, when))
+for n in ("a.txt", "sub/b.txt", ".git/config", "sub/deep/c.txt"): put(s, n)
+assert plan(s, t) == [("copy", "a.txt"), ("copy", "sub/b.txt"), ("copy", "sub/deep/c.txt")]
+assert not t.exists(), "change nothing"
+for n in ("a.txt", "sub/b.txt", "sub/deep/c.txt", "old/z.txt", ".git/x"): put(t, n)
+assert plan(s, t) == [("extra", "old/z.txt")]
+put(s, "a.txt", "yy"); put(s, "sub/b.txt", "x", 2000)
+assert plan(s, t) == [("copy", "a.txt"), ("copy", "sub/b.txt"), ("extra", "old/z.txt")]`, `def plan(source, target):
+    def files(root):
+        found = {}
+        for folder, dirs, names in root.walk():
+            dirs[:] = [d for d in dirs if d != ".git"]
+            for name in names:
+                p = folder / name
+                s = p.stat()
+                found[p.relative_to(root).as_posix()] = (s.st_size, int(s.st_mtime))
+        return found
+    a = files(source)
+    b = files(target) if target.exists() else {}
+    out = [("copy", n) for n, v in a.items() if b.get(n) != v]
+    out += [("extra", n) for n in b if n not in a]
+    return sorted(out)`],
+  ["c", "Free names", "Write `free_name(folder, name)`: return a `Path` in `folder` that does not exist yet, and create it as an empty file in the same step (no gap between checking and creating). If `name` is taken, try `stem (1).suffix`, `stem (2).suffix` and so on. With `x.tar.gz` all endings belong together: `x (1).tar.gz`. Names such as `.bashrc` have no ending: `.bashrc (1)`. `name` must be a single name; otherwise raise `ValueError` (with `/`, `\\`, empty, `.` or `..`).", `def free_name(folder, name):
+    p = folder / name
+    n = 1
+    while p.exists():
+        p = folder / f"{name} ({n})"
+        n += 1
+    return p`, `import tempfile
+from pathlib import Path
+d = Path(tempfile.mkdtemp())
+got = [free_name(d, "a.txt").name for _ in range(3)]
+assert got == ["a.txt", "a (1).txt", "a (2).txt"], got
+assert (d / "a (2).txt").exists(), "create it"
+assert [free_name(d, "x.tar.gz").name for _ in range(2)] == ["x.tar.gz", "x (1).tar.gz"]
+assert [free_name(d, ".bashrc").name for _ in range(2)] == [".bashrc", ".bashrc (1)"]
+assert [free_name(d, "README").name for _ in range(2)] == ["README", "README (1)"]
+(d / "keep.txt").write_text("important"); free_name(d, "keep.txt")
+assert (d / "keep.txt").read_text() == "important"
+for bad in ("", ".", "..", "a/b", "../x", "a\\\\b"):
+    try: free_name(d, bad)
+    except ValueError: continue
+    raise AssertionError(bad)`, `from pathlib import Path
+def free_name(folder, name):
+    if name in ("", ".", "..") or "/" in name or "\\\\" in name:
+        raise ValueError(name)
+    ending = "".join(Path(name).suffixes)
+    stem = name.removesuffix(ending) if ending else name
+    n = 0
+    while True:
+        p = folder / (name if n == 0 else f"{stem} ({n}){ending}")
+        try:
+            with open(p, "x"):
+                return p
+        except FileExistsError:
+            n += 1`],
+],
+/* == end pathlib-shutil == */
 };
