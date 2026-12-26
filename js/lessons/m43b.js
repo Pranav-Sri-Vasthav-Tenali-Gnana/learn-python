@@ -2107,4 +2107,251 @@ def test_no_missing_migrations(db): call_command("makemigrations", check=True, d
   cheat: ["`TestCase`: transaction per test, rolled back; `setUpTestData` once per class. `TransactionTestCase`: real commits, slow.","`with self.captureOnCommitCallbacks(execute=True):` for everything in `on_commit`.","`with self.assertRaises(IntegrityError), transaction.atomic():`, otherwise the frame is broken.","Factories: `make_show(starts_in=…)` names only what matters. No JSON fixtures.","`self.client.force_login(user)`; CSRF off, exceptions come through, no JavaScript.","Queries: `assertNumQueries(n)` or compare two rows with ten by `CaptureQueriesContext`.","Not rolled back: cache, files, settings (`override_settings`), module variables. `--shuffle` finds leaks.","Fast: `--parallel --keepdb`, MD5 hash in test settings, `--durations 10`. Races: threads, own connections, PostgreSQL."],
 }),
 /* == end django-testing == */
+/* == django-deployment == */
+'django-deployment': lesson({
+  min: 36,
+  learn: ["Split settings so that production cannot start with a missing secret","Serve static files with names that contain their content, and keep uploads elsewhere","Choose server, workers and connections by numbers","Write a liveness and a readiness check that do not make an outage worse","Change a table in use without a second of downtime","Separate the data of several tenants so that forgetting is safe"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["conf","Settings","gear","from the environment"],["run","Server","cpu","workers, connections"],["mig","Migration","layers","expand, then contract"],["ten","Tenants","users","whose rows?"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Friday, 18:00", h: "What happens in the 30 seconds of a deployment?", 
+      p: ["A new version of the Lantern Theatre goes live. For half a minute **two versions** run side by side: old processes finish their requests, new ones start. The database exists only once. If the new version has renamed a column, the old one asks for a name that is gone, and every booking of this half minute ends in a 500. If the new one starts without its secret, all of them do.",
+          "So a good deployment is not a single step but a series of small ones, of which each can be taken back. In this last lesson of the module we go along this way: settings, static files, server and connections, health checks, migrations without downtime. Then a question that comes up as soon as a second theatre wants to use your site: how do the data of two customers stay apart? At the end stands a list that you go through before each start."],
+      c: ["key","During a deployment two versions share one database. Every step must bear that."], on: ["run"], o: {"mem":{"l":"Friday, 18:00","c":["v1 and v2 for 30 s, one database","v2 has renamed the column","v1: 500 for each booking"],"hl":[2]}},
+      f: [["run","mem","good","v2 has renamed the column"]], note: "build → test → migrate → start new → ready? → stop old", m: ["v1 and v2 for 30 s, one database","v2 has renamed the column","v1: 500 for each booking"], hub: [["rest","deployments"]] },
+    { tag: "THEORY", n: "Settings", h: "Where does the difference between test and production lie?", 
+      p: ["The code is the same everywhere, only the **environment** differs. So whatever changes from place to place comes from environment variables: database, hosts, keys, the address of Redis. Whatever is always the same stands in the code: apps, middleware, languages. The simplest structure is a package `settings` with `base.py`, and small files `local.py`, `test.py`, `production.py` that import it and change a few lines. `DJANGO_SETTINGS_MODULE` chooses one.",
+          "Two rules prevent bad surprises. First, **the strict value is the default**: `DEBUG` is `False` unless somebody switches it on. Second, a missing secret must stop the start: `os.environ[\"SECRET_KEY\"]` raises a `KeyError`, whereas `os.environ.get(\"SECRET_KEY\", \"dev\")` silently runs with a key everybody knows. And remember that environment variables are texts: `bool(\"False\")` is `True`. Turn them into values in one place, with a small function or a package such as `django-environ`."],
+      c: ["key","Same code, different environment. Strict by default, and no start without a secret."], on: ["conf"], o: {"mem":{"l":"Settings","c":["DEBUG=False in the environment","bool(\"False\") → True","error pages with source code for all"],"hl":[2]}},
+      f: [["conf","mem","good","bool(\"False\") → True"]], note: "DEBUG = os.environ.get(\"DEBUG\", \"\") == \"1\"; SECRET_KEY = os.environ[\"SECRET_KEY\"]", m: ["DEBUG=False in the environment","bool(\"False\") → True","error pages with source code for all"], hub: [["fast","settings-environments"]] },
+    { tag: "THEORY", n: "Static files", h: "Why is the logo gone in production?", 
+      p: ["During development `runserver` finds CSS and pictures by itself. With `DEBUG = False` it does not, and that is intended. `python manage.py collectstatic` gathers all files from the apps into one folder, `STATIC_ROOT`, and something fast hands them out: the web server in front, a CDN, or **WhiteNoise**, a middleware directly behind `SecurityMiddleware`, which is enough for most sites.",
+          "`ManifestStaticFilesStorage` puts a piece of the hash of the content into the name: `site.css` becomes `site.7a1c….css`. If the content changes, so does the name. So the browser may keep the file for a year, and still sees every change at once. `{% static 'site.css' %}` looks the name up in a list, `staticfiles.json`. If a file is missing there, you get a `ValueError` and a 500, not just a missing picture. Therefore run `collectstatic` while **building**, and have one test render a page with this storage."],
+      c: ["key","`collectstatic` while building, the hash in the name, a year in the browser."], on: ["run"], o: {"mem":{"l":"Static files","c":["site.css → site.7a1c….css","Cache-Control: max-age=31536000, immutable","new content, new name, new file"],"hl":[2]}},
+      f: [["run","mem","good","Cache-Control: max-age=31536000, immutable"]], note: "STORAGES = {\"staticfiles\": {\"BACKEND\": \"whitenoise.storage.CompressedManifestStaticFilesStorage\"}, …}", m: ["site.css → site.7a1c….css","Cache-Control: max-age=31536000, immutable","new content, new name, new file"] },
+    { tag: "PROBLEM", n: "Uploads", h: "Where do the posters of the visitors go?", 
+      p: ["Pictures that users upload are something else than static files. They arrive while the site runs, and nobody has checked them. If you put them into a folder of the container, they are **gone** after the next deployment, and with two servers only one has them. So they belong into an object store such as S3, by `STORAGES[\"default\"]` and `django-storages`, or onto a shared disk with a backup.",
+          "And they are foreign content. An uploaded `invoice.html` or an SVG with a script, delivered from your domain, runs with the cookies of your visitors. Hand them out from a **domain of their own**, `lantern-media.example`, check type and size, and give them names of your own instead of those of the client. Private files, such as tickets, never lie openly: the view checks the right and then redirects to an address that is signed and valid for some minutes."],
+      c: ["warn","Uploads do not belong into the container and not on your domain. They are gone, or dangerous."], bad: ["run"], o: {"mem":{"l":"Uploads","c":["poster saved in /app/media, new container","the folder is empty","404 for all posters"],"hl":[2]}},
+      f: [["run","mem","bad","the folder is empty"]], note: "MEDIA_URL = \"https://lantern-media.example/\"", m: ["poster saved in /app/media, new container","the folder is empty","404 for all posters"] },
+    { tag: "CONCEPT", n: "Server and workers", h: "How many processes does it need?", 
+      p: ["`runserver` is for development. In production a WSGI server such as **Gunicorn** starts several worker processes, or **Uvicorn** for ASGI if you hold open connections. A synchronous worker does one request at a time. How many you need follows from Little’s law: requests per second × seconds per request = requests at the same time. With 40 per second and 150 ms that is 6, plus a reserve. A usual start is `2 × cores + 1`.",
+          "Threads help if the workers mostly wait for the database: `--workers 4 --threads 4` does 16 at a time, with the memory of four processes. `--timeout 30` stops a worker that hangs. `--max-requests 1000` with `--max-requests-jitter 100` renews processes from time to time, which hides small memory leaks. More workers do not make a slow database faster: they send it even more work at the same time. So measure first where the time goes."],
+      c: ["key","Rate × duration = number at the same time. More workers do not heal a slow database."], on: ["run"], o: {"mem":{"l":"Server and workers","c":["40 requests/s × 0.15 s","6 at the same time","4 workers × 4 threads: 16, with reserve"],"hl":[2]}},
+      f: [["run","mem","good","6 at the same time"]], note: "gunicorn config.wsgi --workers 4 --threads 4 --timeout 30 --max-requests 1000 --max-requests-jitter 100", m: ["40 requests/s × 0.15 s","6 at the same time","4 workers × 4 threads: 16, with reserve"], hub: [["fast","uvicorn-workers"]] },
+    { tag: "CONCEPT", n: "Connections", h: "Who uses up the database?", 
+      p: ["By default Django opens a new connection for each request and closes it afterwards. With PostgreSQL that costs a few milliseconds and a process on the server. `CONN_MAX_AGE = 60` keeps it open for a minute, per thread. With `CONN_HEALTH_CHECKS = True` a dead one is noticed before use. Since Django 5.1 there is a real **pool** for PostgreSQL: `\"OPTIONS\": {\"pool\": True}` with psycopg 3, instead of `CONN_MAX_AGE`, which must then be 0.",
+          "Now calculate. Three servers × 4 workers × 4 threads are 48 connections, during a deployment twice as many, plus task workers and cron. PostgreSQL allows 100 by default. If they run out, **everything** fails at once, the admin included. Then a pooler such as **PgBouncer** stands in between: a thousand clients share 30 connections. In transaction mode server-side cursors do not work across queries, so set `DISABLE_SERVER_SIDE_CURSORS = True`."],
+      c: ["key","Servers × workers × threads × 2 must stay below the limit of the database."], on: ["run"], o: {"mem":{"l":"Connections","c":["3 × 4 × 4 = 48, during deployment 96","+ 10 task workers","106 > 100: “too many clients”"],"hl":[2]}},
+      f: [["run","mem","good","+ 10 task workers"]], note: "DATABASES = {\"default\": {…, \"OPTIONS\": {\"pool\": {\"min_size\": 2, \"max_size\": 8}}}}", m: ["3 × 4 × 4 = 48, during deployment 96","+ 10 task workers","106 > 100: “too many clients”"] },
+    { tag: "PROBLEM", n: "The health check", h: "Why did the check bring the site down?", 
+      p: ["The platform asks each process regularly: are you still there? People like to test everything at this address: database, Redis, mail server. Then Redis hangs for ten seconds. All processes answer “ill”, the platform **restarts all of them**, at the same time, and when Redis is back, no server is left. A small fault has become an outage.",
+          "So there are two questions. **Liveness**, `/live/`: is this process itself alive? It answers 200 and asks nobody else; only if it fails does a restart help. **Readiness**, `/ready/`: may I get visitors at the moment? It asks the database briefly, `SELECT 1` with a short time limit. If it fails, the process gets no requests, but stays alive. Do not check things there that the site can do without. And keep both before `ALLOWED_HOSTS`, login and logging, best in a small middleware right at the top."],
+      c: ["warn","Whoever checks the database in the liveness probe turns its short failure into a restart of all servers."], bad: ["run"], o: {"mem":{"l":"The health check","c":["database away for 10 s","/live/ 200, /ready/ 503","no restart, back after 10 s"],"hl":[2]}},
+      f: [["run","mem","bad","/live/ 200, /ready/ 503"]], note: "def ready(request): connection.ensure_connection(); return HttpResponse(\"ok\")", m: ["database away for 10 s","/live/ 200, /ready/ 503","no restart, back after 10 s"], hub: [["fast","health-observability"]] },
+    { tag: "PROBLEM", n: "Rename a column", h: "Why can’t you just do it?", 
+      p: ["In the model `guest` becomes `customer_name`. Django makes a migration, on your computer it takes a millisecond. In production there are two gaps. If the migration runs **before** the new code, the old code still asks for `guest`. If it runs afterwards, the new code already asks for `customer_name`. In both cases it breaks for as long as the deployment lasts, and there is no way back: the old version does not fit the new table.",
+          "The rule is **expand, then contract**, spread over several deployments. First: add the new column, allowed to be empty. Second: the code writes both and reads the old one; a task fills old rows in portions. Third: read the new one. Fourth: do not write the old one any more. Last: delete it. Every version fits the state before and after it. That is five small steps instead of one, and often there is a cheaper answer: keep the name in the database, with `db_column=\"guest\"`."],
+      c: ["warn","Never rename or delete a column in the same deployment that changes the code."], bad: ["mig"], o: {"mem":{"l":"Rename a column","c":["v1 reads guest, v2 reads customer_name, one table","no moment fits both","five small steps, or db_column"],"hl":[2]}},
+      f: [["mig","mem","bad","no moment fits both"]], note: "customer_name = models.TextField(db_column=\"guest\")   # new name in Python, old one in the table", m: ["v1 reads guest, v2 reads customer_name, one table","no moment fits both","five small steps, or db_column"] },
+    { tag: "THEORY", n: "Migrations under load", h: "Which statement locks the table?", 
+      p: ["`ALTER TABLE` needs, for a moment, the strongest lock. That is short, but it waits until running queries are done, and **behind it** all others queue up. One long report, and the site stands still. So set `lock_timeout` to two seconds for migrations: better to fail and try again. Adding a column is quick. With `db_default=…` (since Django 5.0) the default value lies in the database, and so the old code, which does not know the column, can go on inserting.",
+          "An ordinary `CREATE INDEX` blocks writing for as long as it runs, with millions of rows for minutes. `AddIndexConcurrently` from `django.contrib.postgres.operations` does not, but needs `atomic = False` in the migration. Constraints are added in two steps: `AddConstraintNotValid`, then `ValidateConstraint`. And data are filled in portions, outside the large transaction, best by a command or a task and not by the migration at all. Read `sqlmigrate` before each one."],
+      c: ["key","Short locks, `lock_timeout`, indexes concurrently, data in portions. Read `sqlmigrate`."], on: ["mig"], o: {"mem":{"l":"Migrations under load","c":["CREATE INDEX on 5 million rows","writing blocked for 3 minutes","AddIndexConcurrently: writing goes on"],"hl":[2]}},
+      f: [["mig","mem","good","writing blocked for 3 minutes"]], note: "class Migration(migrations.Migration): atomic = False; operations = [AddIndexConcurrently(\"booking\", index)]", m: ["CREATE INDEX on 5 million rows","writing blocked for 3 minutes","AddIndexConcurrently: writing goes on"], hub: [["sql","alembic-migrations"],["sql","locking-deadlocks"]] },
+    { tag: "TRADE-OFF", n: "Several theatres", h: "How do you keep tenants apart?", 
+      p: ["Forty theatres want to use the site, each with its own plays and customers. Such a customer is called a **tenant**. Three ways. A **database each**: best separation, own backup, but every migration runs forty times, and so do the connections. A **schema each** in PostgreSQL, with `django-tenants`: one server, separate tables, still forty migrations. **One table with a column** `theatre_id`: cheap, scales to thousands of tenants, one migration, but separation is only a `WHERE`.",
+          "Start with the column, unless law or contract demands more. The tenant comes from the host name, `leeds.lantern.example`, is set by a middleware, and must be in **every** unique constraint and at the front of nearly every index: `UniqueConstraint(fields=[\"theatre\", \"title\"])`. It belongs in cache keys, file names and task arguments as well. A large customer can get a database of its own later, if all your code goes through the same few places."],
+      c: ["key","Column for many small ones, schema or database for few with strict demands."], on: ["ten"], o: {"mem":{"l":"Several theatres","c":["40 tenants, column vs database","1 migration vs 40, 1 pool vs 40","separation: WHERE vs wall"],"hl":[2]}},
+      f: [["ten","mem","good","1 migration vs 40, 1 pool vs 40"]], note: "constraints = [models.UniqueConstraint(fields=[\"theatre\", \"title\"], name=\"one_title_per_theatre\")]", m: ["40 tenants, column vs database","1 migration vs 40, 1 pool vs 40","separation: WHERE vs wall"] },
+    { tag: "PROBLEM", n: "The forgotten filter", h: "How do you make forgetting safe?", 
+      p: ["With the column, one forgotten `.filter(theatre=…)` is enough, and Leeds sees the customers of York. In 200 views this will happen at some time. So the filter must not depend on memory. A **manager** adds it: the middleware puts the tenant into a `ContextVar`, `Show.objects` reads it, and if **none** is set, it raises an exception instead of returning everything. For the few places that really need everything there is a second manager with a conspicuous name.",
+          "The manager has gaps: raw SQL, a foreign key from a form, the admin with `_base_manager`, a task without a middleware. As a second wall PostgreSQL offers **row-level security**: a policy on the table compares `theatre_id` with a setting of the session, and the database itself leaves out foreign rows. The app must then log in with a role that does not own the table. And a test creates two tenants with the same data, calls every address, and looks for a name of the other one."],
+      c: ["warn","A filter that you can forget will be forgotten. Without a tenant there must be an exception, not all rows."], bad: ["ten"], o: {"mem":{"l":"The forgotten filter","c":["task without a tenant, Show.objects.all()","ContextVar is empty","NoTenant instead of 40 theatres"],"hl":[2]}},
+      f: [["ten","mem","bad","ContextVar is empty"]], note: "tenant: ContextVar[Theatre] = ContextVar(\"tenant\")   # .get() raises LookupError if nothing is set", m: ["task without a tenant, Show.objects.all()","ContextVar is empty","NoTenant instead of 40 theatres"] },
+    { tag: "CASE", n: "The way there and back", h: "What does one deployment look like?", 
+      p: ["The pipeline builds **one** image, with `collectstatic` inside, tests it, and moves the same image through all stages. Then: `check --deploy`, `migrate` once, as a step of its own and not when each container starts, for three containers would otherwise migrate at the same time. New processes start; only when `/ready/` answers do they get visitors. Old ones get `SIGTERM`, finish their requests, and end. Task workers are restarted too.",
+          "And back? The previous image is started again, within a minute. That works only because each migration also fits the **previous** code. You do not take back migrations themselves in an emergency: a column deleted is gone with its data. After the deployment watch three numbers for ten minutes: share of errors, response time, age of the oldest task. For dangerous changes use a switch in the settings or the database, so that you can turn a function off without deploying."],
+      c: ["key","One image, migrate once, traffic after readiness, and back by the old image."], on: ["mig"], o: {"mem":{"l":"The way there and back","c":["errors 0.1 % → 4 % after deployment","start the previous image","table still fits: back in a minute"],"hl":[2]}},
+      f: [["mig","mem","good","start the previous image"]], note: "docker run image python manage.py migrate --noinput   # once, before the new processes", m: ["errors 0.1 % → 4 % after deployment","start the previous image","table still fits: back in a minute"] },
+    { tag: "RECAP", n: "In operation", h: "What do you take along?", 
+      p: ["The same code runs everywhere, the environment makes the difference, and a missing secret prevents the start. Static files carry their hash in the name, uploads live elsewhere. The number of workers follows from rate and duration, and the connections of all of them must fit into the database. Liveness asks nobody, readiness asks the database. Tables change in small steps, each of which fits two versions. And a tenant is missing loudly, not quietly.",
+          "Before each start go through the table below, and ask one question at each line: what happens if this fails at 18:00 on a Friday, and who notices it first? With this you have been through Django from the login over the API to operation. The next module looks at a framework that takes the opposite way: little included, much derived from type hints. There we open the machine and see how FastAPI does it."],
+      c: ["key","Small steps, each one reversible, each one fits two versions. And somebody watches the numbers."], on: ["conf"], o: {"mem":{"l":"In operation","c":["settings · static · workers · health · migration · tenant","one question each: what if it fails?","a boring Friday"],"hl":[2]}},
+      f: [["conf","mem","good","one question each: what if it fails?"]], note: "check --deploy · collectstatic · migrate · /ready/ · SIGTERM · watch", m: ["settings · static · workers · health · migration · tenant","one question each: what if it fails?","a boring Friday"],
+      table: [["Topic","Right","Typical outage"],["secret","os.environ[\"KEY\"]","default value in the code"],["static files","manifest, while building","ValueError on the first page"],["connections","servers × workers × threads × 2","too many clients"],["liveness","asks nobody","restart of all servers"],["column","expand, then contract","old code, new table"],["index","concurrently, lock_timeout","writing stands still"],["tenant","ContextVar + exception","Leeds sees York"]] },
+  ],
+  code: { title: 'PYTHON', name: "operation.py", lib: "Django 6.1", src: `# Real parts of operation: hashed static files, two health checks, two versions on one table, and tenants
+import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}, ROOT_URLCONF=__name__, ALLOWED_HOSTS=[".lantern.example"], MIDDLEWARE=[f"{__name__}.health", f"{__name__}.choose_tenant"], STATIC_URL="static/", STATIC_ROOT=f"{__import__('tempfile').mkdtemp()}/out", STATICFILES_DIRS=[__import__('tempfile').mkdtemp()], STORAGES={"staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.ManifestStaticFilesStorage"}})
+django.setup()
+from django.db import connection, models
+import logging, os, shutil
+from contextvars import ContextVar
+from pathlib import Path
+from unittest import mock
+from django.contrib.staticfiles.storage import staticfiles_storage
+from django.db import OperationalError
+from django.http import Http404, HttpResponse, JsonResponse
+from django.test import Client
+from django.urls import path
+logging.disable()
+
+source = Path(settings.STATICFILES_DIRS[0])                           # 1. static files: the content is in the name
+def collect(css):
+    (source / "site.css").write_text(css); staticfiles_storage.delete("site.css"); staticfiles_storage.save("site.css", open(source / "site.css", "rb"))
+    list(staticfiles_storage.post_process({"site.css": (staticfiles_storage, "site.css")})); return staticfiles_storage.url("site.css")
+a, b = collect("body { color: navy }"), collect("body { color: black }")
+print("static:", a, "→", b, "| still there:", len(list(Path(settings.STATIC_ROOT).glob("site.*.css"))))
+try: staticfiles_storage.url("logo.svg")
+except ValueError as e: print("not collected:", type(e).__name__)
+shutil.rmtree(settings.STATICFILES_DIRS[0]); shutil.rmtree(Path(settings.STATIC_ROOT).parent)
+
+class Theatre(models.Model): host = models.TextField(unique=True)     # 2. tenants: without one there is an exception
+tenant = ContextVar("tenant")
+class NoTenant(Exception): pass
+class TenantManager(models.Manager):
+    def get_queryset(self):
+        if tenant.get(None) is None: raise NoTenant(self.model.__name__)
+        return super().get_queryset().filter(theatre=tenant.get())
+class Show(models.Model):
+    theatre, title = models.ForeignKey(Theatre, models.CASCADE), models.TextField()
+    places = models.IntegerField(db_default=80)                       # 3. the default lies in the database
+    objects, all_tenants = TenantManager(), models.Manager()
+    class Meta: constraints = [models.UniqueConstraint(fields=["theatre", "title"], name="one_title_per_theatre")]
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+def health(get_response):                                             # above hosts, login and tenant
+    def middleware(request):
+        if request.path == "/live/": return HttpResponse("ok")
+        if request.path == "/ready/":
+            try:
+                with connection.cursor() as c: c.execute("SELECT 1")
+            except OperationalError: return HttpResponse("database", status=503)
+            return HttpResponse("ok")
+        return get_response(request)
+    return middleware
+def choose_tenant(get_response):
+    def middleware(request):
+        theatre = Theatre.objects.filter(host=request.get_host().partition(".")[0]).first()
+        if theatre is None: return HttpResponse("unknown theatre", status=404)
+        token = tenant.set(theatre)
+        try: return get_response(request)
+        finally: tenant.reset(token)
+    return middleware
+def shows(request): return JsonResponse(list(Show.objects.values_list("title", flat=True)), safe=False)
+urlpatterns = [path("shows/", shows)]
+
+leeds, york = Theatre.objects.create(host="leeds"), Theatre.objects.create(host="york")
+for t, title in ((leeds, "Hamlet"), (york, "Hamlet"), (york, "Medea")): Show.all_tenants.create(theatre=t, title=title)
+for host in ("leeds", "york", "bath"): r = Client().get("/shows/", headers={"host": f"{host}.lantern.example"}); print(f"{host}:", r.status_code, r.content.decode())
+try: Show.objects.count()
+except NoTenant as e: print("task without a tenant: NoTenant", e, "| on purpose:", Show.all_tenants.count())
+with connection.cursor() as c: c.execute("INSERT INTO box_show (theatre_id, title) VALUES (%s, 'Faust')", [leeds.pk])   # v1 does not know “places”
+print("row of the old version:", Show.all_tenants.values("title", "places").last())
+def probe(): return [Client().get(p, headers={"host": "10.0.0.7"}).status_code for p in ("/live/", "/ready/")]
+print("live, ready:", probe())
+with mock.patch.object(connection, "cursor", side_effect=OperationalError): print("database away:", probe())`, out: `static: /static/site.7a97880cabe2.css → /static/site.8a68ffec370c.css | still there: 2
+not collected: ValueError
+leeds: 200 ["Hamlet"]
+york: 200 ["Hamlet", "Medea"]
+bath: 404 unknown theatre
+task without a tenant: NoTenant Show | on purpose: 3
+row of the old version: {'title': 'Faust', 'places': 80}
+live, ready: [200, 200]
+database away: [200, 503]
+` },
+  codes: [{ title: 'PYTHON', name: "two_versions.py", src: `# Two versions on one table: rename at once, or expand and contract; plus settings and numbers (standard library)
+import sqlite3
+def table(): db = sqlite3.connect(":memory:"); db.execute("CREATE TABLE booking (id INTEGER PRIMARY KEY, guest TEXT)"); db.execute("INSERT INTO booking (guest) VALUES ('old')"); return db
+CODE = {                                                              # version: (columns written, column read)
+    "v1": (["guest"], "guest"), "v2": (["guest", "name"], "coalesce(name, guest)"), "v3": (["guest", "name"], "name"), "v4": (["name"], "name"),
+    "rename": (["name"], "name")}
+def works(db, version):
+    writes, reads = CODE[version]
+    try:
+        db.execute(f"INSERT INTO booking ({', '.join(writes)}) VALUES ({', '.join('?' * len(writes))})", ["ada"] * len(writes))
+        names = [n for n, in db.execute(f"SELECT {reads} FROM booking")]; return "NULL read" if None in names else "ok"
+    except sqlite3.OperationalError as e: return str(e)
+def together(db, old, new): return " | ".join(f"{v}: {works(db, v)}" for v in (old, new))
+
+db = table(); db.execute("ALTER TABLE booking RENAME COLUMN guest TO name"); print("renamed:", together(db, "v1", "rename"))
+db = table(); print("expand and contract:")
+def fill(size=1):
+    n = 0
+    while db.execute("UPDATE booking SET name = guest WHERE id IN (SELECT id FROM booking WHERE name IS NULL LIMIT ?)", (size,)).rowcount: n += 1
+    return n
+for sql, old, new in [("ALTER TABLE booking ADD COLUMN name TEXT", "v1", "v2"), ("fill", "v2", "v3"), (None, "v3", "v4"), ("ALTER TABLE booking DROP COLUMN guest", "v4", "v4")]:
+    if sql == "fill": print("   filled in", fill(), "portions")
+    elif sql: db.execute(sql)
+    print("  ", together(db, old, new))
+
+def flag(env, name): return env.get(name, "").lower() in ("1", "true", "yes")
+def load(env):                                                        # collect all problems, then stop
+    missing = [k for k in ("SECRET_KEY", "DATABASE_URL", "ALLOWED_HOSTS") if not env.get(k)]
+    if missing: raise SystemExit(f"missing: {', '.join(missing)}")
+    return {"DEBUG": flag(env, "DEBUG"), "ALLOWED_HOSTS": env["ALLOWED_HOSTS"].split(",")}
+print("bool('False') =", bool("False"), "| flag:", flag({"DEBUG": "False"}, "DEBUG"))
+try: load({"SECRET_KEY": "x"})
+except SystemExit as e: print("no start:", e)
+
+def busy(rate, seconds): return rate * seconds
+def connections(servers, workers, threads, extra=0, deploying=False): return servers * workers * threads * (2 if deploying else 1) + extra
+print("at the same time:", busy(40, .15), "| connections:", connections(3, 4, 4, 10), "during deployment", connections(3, 4, 4, 10, True), "of 100")`, out: `renamed: v1: table booking has no column named guest | rename: ok
+expand and contract:
+   v1: ok | v2: ok
+   filled in 2 portions
+   v2: ok | v3: ok
+   v3: ok | v4: ok
+   v4: ok | v4: ok
+bool('False') = True | flag: False
+no start: missing: DATABASE_URL, ALLOWED_HOSTS
+at the same time: 6.0 | connections: 58 during deployment 106 of 100
+` }, { title: 'PYTHON', name: "production.py", norun: true, src: `# config/settings/production.py
+from .base import *
+DEBUG = False
+SECRET_KEY = os.environ["SECRET_KEY"]                                 # no start without it
+DATABASES = {"default": {"ENGINE": "django.db.backends.postgresql", "NAME": "lantern", "HOST": os.environ["DB_HOST"],
+    "USER": os.environ["DB_USER"], "PASSWORD": os.environ["DB_PASSWORD"], "CONN_HEALTH_CHECKS": True,
+    "OPTIONS": {"pool": {"min_size": 2, "max_size": 8, "timeout": 5}}}}
+STORAGES = {"default": {"BACKEND": "storages.backends.s3.S3Storage"},
+            "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"}}
+LOGGING = {"version": 1, "disable_existing_loggers": False, "handlers": {"console": {"class": "logging.StreamHandler"}},
+           "root": {"handlers": ["console"], "level": "INFO"}}        # to stdout, the platform collects it
+
+# box_office/migrations/0012_index.py: writing goes on meanwhile
+class Migration(migrations.Migration):
+    atomic = False
+    dependencies = [("box_office", "0011_booking_customer_name")]
+    operations = [AddIndexConcurrently("booking", models.Index(fields=["theatre", "created"], name="booking_theatre_created"))]
+
+# box_office/management/commands/fill_names.py: old rows in portions
+while True:
+    pks = list(Booking.objects.filter(customer_name=None).values_list("pk", flat=True)[:1000])
+    if not pks: break
+    Booking.objects.filter(pk__in=pks, customer_name=None).update(customer_name=F("guest"))
+    time.sleep(0.1)                                                   # leave the others some room
+
+# Dockerfile
+# RUN SECRET_KEY=build python manage.py collectstatic --noinput
+# CMD ["gunicorn", "config.wsgi", "--bind", "0.0.0.0:8000", "--workers", "4", "--threads", "4", "--timeout", "30", "--graceful-timeout", "25"]
+
+# deploy.sh
+# python manage.py check --deploy --fail-level WARNING
+# PGOPTIONS="-c lock_timeout=2s" python manage.py migrate --noinput    # once, not in each container
+# start new → wait for /ready/ → SIGTERM to the old ones → restart the task workers
+
+# second wall in PostgreSQL
+# ALTER TABLE box_office_show ENABLE ROW LEVEL SECURITY;
+# CREATE POLICY own_rows ON box_office_show USING (theatre_id = current_setting('app.theatre')::bigint);` }],
+  quiz: [["Redis hangs for ten seconds, and afterwards all servers have been restarted. What was wrong?",["The liveness check asked Redis","There were too few workers","Redis had no password"],0,"Liveness asks only whether the process itself is alive. Neighbours belong, if at all, in readiness."],["You want to rename a column without downtime. What comes first?",["RenameField, then the new code","A new column that may be empty, then code that writes both","The new code, then RenameField"],1,"Expand, then contract. Or leave the name in the table with db_column."],["A task calls Show.objects.all(), and no tenant is set. What should happen?",["It returns all shows","It returns an empty list","An exception"],2,"Everything would be a leak, and an empty list would hide the mistake."]],
+  cheat: ["Settings: `base`, `local`, `test`, `production`; secrets by `os.environ[\"…\"]`; `DEBUG` is off unless switched on; `bool(\"False\")` is `True`.","Static files: `collectstatic` while building, manifest storage, WhiteNoise or CDN. Uploads: object store, own domain.","Workers: rate × duration + reserve. `gunicorn --workers 4 --threads 4 --timeout 30 --max-requests 1000`.","Connections: servers × workers × threads × 2 (deployment) + tasks < limit. Pool: `\"OPTIONS\": {\"pool\": True}`, or PgBouncer.","`/live/` asks nobody; `/ready/` asks the database. Both right at the top of the middleware.","Column: add (may be empty or `db_default`) → write both → fill in portions → read new → stop writing old → delete.","Locks: `lock_timeout`, `AddIndexConcurrently` with `atomic = False`, constraint NOT VALID then validate. Read `sqlmigrate`.","Tenant: `ContextVar` + manager that raises, tenant in constraints, indexes, cache keys, tasks; second wall: row-level security."],
+}),
+/* == end django-deployment == */
 };

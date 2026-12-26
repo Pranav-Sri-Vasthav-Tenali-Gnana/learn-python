@@ -2446,4 +2446,362 @@ def check(page, make, few=2, many=10):
     return {"few": a, "many": b, "grows": b > a, "per_row": (b - a) / (many - few), "suspects": suspects}`],
 ],
 /* == end django-testing == */
+/* == django-deployment == */
+'django-deployment': [
+  ["m", "Why must a new version fit the old state of the database for a while?", ["Because migrations are slow","Because old and new processes run side by side during the deployment","Because Django keeps two databases","Because the cache still holds old pages"], 1, "And because you may want to go back to the old version."],
+  ["m", "What does `bool(\"False\")` give in Python?", ["`True`","`False`","It raises `ValueError`","`None`"], 0, "Every non-empty text is true. Environment variables must be translated."],
+  ["m", "Why `os.environ[\"SECRET_KEY\"]` and not `.get(\"SECRET_KEY\", \"dev\")`?", ["It is faster","`.get` does not work with secrets","Without the variable the process should not start at all","Django demands it"], 2, "A silent default would be a key that everybody can read in the code."],
+  ["m", "What does the manifest storage put into the file name?", ["The date","The version of Django","A random number","A hash of the content"], 3, "New content, new name. So the browser may keep the file for a year."],
+  ["m", "A page gives 500 with “Missing staticfiles manifest entry”. The reason?", ["The browser has an old cache","The file was not there when `collectstatic` ran","`DEBUG` is on","The CDN is down"], 1, "Run it while building, and test a page with this storage."],
+  ["m", "What happens to uploads in the folder of a container?", ["They are gone after the next deployment","Django copies them into the database","They are given to all servers","They become static files"], 0, "Use an object store or a shared disk with a backup."],
+  ["m", "Why serve uploads from a domain of their own?", ["It is cheaper","For better search results","An uploaded HTML or SVG file could otherwise run scripts with the cookies of your site","Because Django demands it"], 2, "A foreign domain has no access to the session."],
+  ["m", "40 requests per second, 150 ms each. How many are being worked on at the same time?", ["40","15","267","6"], 3, "Rate × duration. Add a reserve for peaks."],
+  ["m", "What do more workers do to a slow database?", ["They relieve it","They send it even more work at the same time","Nothing","They cache its answers"], 1, "First find out where the time goes."],
+  ["m", "Which statement about the connection pool (Django 5.1 and later) is right?", ["It works with every database","It replaces PgBouncer in each case","It is for PostgreSQL with psycopg 3, and `CONN_MAX_AGE` must be 0","It is on by default"], 2, "`\"OPTIONS\": {\"pool\": True}` or a dict with sizes."],
+  ["m", "What should a liveness check ask?", ["Only whether the process itself answers","Database and Redis","All neighbours","Whether the user is logged in"], 0, "A restart does not repair a database."],
+  ["m", "What happens if `/ready/` answers 503?", ["The process is restarted","The deployment is rolled back","The database is restarted","The process gets no requests for the moment, but stays alive"], 3, "As soon as it answers 200 again, visitors come back."],
+  ["m", "Which first step fits “expand, then contract” for renaming a column?", ["`RenameField`","Add the new column, allowed to be empty","Delete the old column","Stop all servers"], 1, "Then the code writes both, old rows are filled in, and only at the end is the old one deleted."],
+  ["m", "What is often the cheapest way to give a field a better name?", ["A new table","A view in SQL","`db_column` with the old name","Five deployments"], 2, "The table stays as it is, only Python uses the new name."],
+  ["m", "What is the advantage of `db_default` over `default`?", ["The database fills the value in, also for code that does not know the column","It can be computed in Python","It is shown in forms","It works without a migration"], 0, "With `default` alone the insert of the old version fails for a NOT NULL column."],
+  ["m", "Why does `AddIndexConcurrently` need `atomic = False`?", ["To be faster","Because Django cannot count otherwise","Because of the test database","PostgreSQL does not allow this statement within a transaction"], 3, "In return writing goes on while the index is built."],
+  ["m", "What is `lock_timeout` good for in migrations?", ["It ends idle connections","The statement gives up instead of making all others queue behind it","It speeds up `ALTER TABLE`","It locks the table for longer"], 1, "A failed migration is tried again, a standing site is an outage."],
+  ["m", "What speaks for one table with a tenant column?", ["Best separation","A backup per customer","One migration and one pool for thousands of tenants","No code is needed"], 2, "In return the separation is only a condition in each query."],
+  ["m", "No tenant is set, and the manager is asked. What is best?", ["An exception","An empty list","All rows","The first tenant"], 0, "All rows would be a leak, an empty list a mistake that nobody sees."],
+  ["m", "Where should `migrate` run in a deployment with six containers?", ["In each container at the start","On the computer of a developer","After all old processes have ended","Once, as a step of its own before the new processes"], 3, "Otherwise six processes migrate at the same time."],
+  ["o", `env = {"DEBUG": "False", "WORKERS": "4"}
+def flag(name): return env.get(name, "").lower() in ("1", "true", "yes")
+print(bool(env["DEBUG"]), flag("DEBUG"), env["WORKERS"] * 2, flag("NIX"))`, ["False False 8 False","True False 44 False","True True 44 False","True False 8 False"], 1, "All values are texts: `\"False\"` is true, and `\"4\" * 2` is `\"44\"`."],
+  ["o", `import hashlib
+def name(file, content):
+    stem, ext = file.split(".")
+    return f"{stem}.{hashlib.md5(content.encode()).hexdigest()[:4]}.{ext}"
+a, b, c = name("site.css", "navy"), name("site.css", "black"), name("site.css", "navy")
+print(a == c, a == b, len(a))`, ["True True 13","False False 13","True False 13","True False 8"], 2, "Same content, same name; other content, other name."],
+  ["o", `def connections(servers, workers, threads, extra): return servers * workers * threads + extra
+normal = connections(3, 4, 4, 10)
+deploying = connections(3 * 2, 4, 4, 10)
+print(normal, deploying, deploying > 100)`, ["58 106 True","58 116 True","48 96 False","58 68 False"], 0, "During the deployment old and new processes run at the same time."],
+  ["o", `def cluster(live_asks_redis, redis):
+    alive = 4
+    for up in redis:
+        if live_asks_redis and not up: alive = 0
+        elif alive < 4: alive += 1
+    return alive
+history = [True, False, True, True]
+print(cluster(True, history), cluster(False, history))`, ["4 4","0 4","2 2","2 4"], 3, "After the failure all four restart, and they come back only one by one."],
+  ["o", `table = {"guest"}
+v1, v2, v3 = {"guest"}, {"guest", "name"}, {"name"}
+def fits(*versions): return all(v <= table for v in versions)
+r = [fits(v1, v2)]
+table.add("name"); r += [fits(v1, v2), fits(v2, v3)]
+table.discard("guest"); r += [fits(v2, v3), fits(v3)]
+print(r)`, ["[True, True, True, True, True]","[False, True, True, False, True]","[False, True, True, True, True]","[False, False, True, False, True]"], 1, "First add, then new code. The old column goes only when nobody asks for it any more."],
+  ["o", `from contextvars import ContextVar
+tenant = ContextVar("tenant")
+rows = [("leeds", "Hamlet"), ("york", "Medea")]
+def shows(): return [t for h, t in rows if h == tenant.get()]
+try: a = shows()
+except LookupError: a = "LookupError"
+token = tenant.set("york"); b = shows(); tenant.reset(token)
+print(a, b, tenant.get("nobody"))`, ["LookupError ['Medea'] nobody","[] ['Medea'] york","['Hamlet', 'Medea'] ['Medea'] nobody","LookupError ['Medea'] york"], 0, "Without a default `get` raises an exception: forgetting is loud."],
+  ["o", `def queue(events, lock_timeout):
+    free_at, waits = 0, []
+    for start, length, kind in events:
+        begin = max(start, free_at)
+        if kind == "alter" and begin - start > lock_timeout: waits.append("gave up"); continue
+        free_at = begin + length if kind != "read" else free_at
+        waits.append(begin - start)
+    return waits
+events = [(0, 60, "report"), (1, 1, "alter"), (2, 0, "read")]
+print(queue(events, 999), queue(events[1:], 999), queue(events, 2)[1])`, ["[0, 59, 0] [0, 0] gave up","[0, 0, 0] [0, 0] 59","[0, 59, 59] [0, 0] gave up","[0, 59, 59] [0, 1] 2"], 2, "Behind the waiting `ALTER` everybody waits. With a limit it gives up."],
+  ["o", `from django.conf import settings
+settings.configure(DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+import django; django.setup()
+from django.db import connection, models
+class Show(models.Model):
+    title = models.TextField()
+    places = models.IntegerField(db_default=80)
+    price = models.IntegerField(default=18)
+    class Meta: app_label = "box"
+with connection.schema_editor() as e: e.create_model(Show)
+def insert(names, values):
+    with connection.cursor() as c:
+        try: c.execute(f"INSERT INTO box_show ({names}) VALUES ({values})"); return "ok"
+        except Exception as e: return type(e).__name__
+print(insert("title", "'Hamlet'"), insert("title, price", "'Hamlet', 5"), Show.objects.get().places)`, ["ok ok 80","IntegrityError ok 80","IntegrityError IntegrityError 80","ok ok None"], 1, "`default` lives only in Python, `db_default` in the table.", {"lib":"Django 6.1"}],
+  ["o", `from django.conf import settings
+settings.configure()
+from django.core.checks import run_checks
+import django; django.setup()
+before = {m.id for m in run_checks(tags=["security"], include_deployment_checks=True)}
+print(settings.DEBUG, settings.ALLOWED_HOSTS, "security.W018" in before, "security.W009" in before)`, ["True [] True True","False ['*'] False True","False [] False False","False [] False True"], 3, "`DEBUG` is off by default (W018 would be “DEBUG is on”). The missing key is reported as W009.", {"lib":"Django 6.1"}],
+  ["o", `from django.conf import settings
+settings.configure(ROOT_URLCONF=__name__, ALLOWED_HOSTS=["lantern.example"], MIDDLEWARE=[f"{__name__}.live", "django.middleware.common.CommonMiddleware"])
+import django, logging; django.setup(); logging.disable()
+from django.http import HttpResponse
+from django.test import Client
+from django.urls import path
+def live(get_response): return lambda request: HttpResponse("ok") if request.path == "/live/" else get_response(request)
+urlpatterns = [path("ready/", lambda request: HttpResponse("ok"))]
+probe = Client(headers={"host": "10.0.0.7"})
+print([probe.get(p).status_code for p in ("/live/", "/ready/")])`, ["[200, 400]","[400, 400]","[200, 200]","[200, 404]"], 0, "The middleware at the top answers before anybody looks at the host. The other address fails at `ALLOWED_HOSTS`.", {"lib":"Django 6.1"}],
+  ["o", `from django.conf import settings
+settings.configure(DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+import django; django.setup()
+from django.db import connection, models
+class Booking(models.Model):
+    customer_name = models.TextField(db_column="guest")
+    class Meta: app_label = "box"
+with connection.schema_editor() as e: e.create_model(Booking)
+Booking.objects.create(customer_name="Ada")
+with connection.cursor() as c:
+    c.execute("SELECT guest FROM box_booking"); row = c.fetchone()
+print(row, Booking.objects.filter(customer_name="Ada").count(), Booking._meta.get_field("customer_name").column)`, ["('Ada',) 0 customer_name","(None,) 1 guest","('Ada',) 1 guest","('Ada',) 1 customer_name"], 2, "The new name exists only in Python, so no migration of the table is necessary.", {"lib":"Django 6.1"}],
+  ["o", `from django.conf import settings
+settings.configure(DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+import django; django.setup()
+from django.db import IntegrityError, connection, models
+class Show(models.Model):
+    theatre, title = models.TextField(), models.TextField()
+    class Meta: app_label = "box"; constraints = [models.UniqueConstraint(fields=["theatre", "title"], name="u")]
+with connection.schema_editor() as e: e.create_model(Show)
+out = []
+for t, title in (("leeds", "Hamlet"), ("york", "Hamlet"), ("leeds", "Hamlet")):
+    try: Show.objects.create(theatre=t, title=title); out.append("ok")
+    except IntegrityError: out.append("IntegrityError")
+print(out)`, ["['ok', 'IntegrityError', 'IntegrityError']","['ok', 'ok', 'ok']","['ok', 'IntegrityError', 'ok']","['ok', 'ok', 'IntegrityError']"], 3, "With the tenant in the constraint, York may play Hamlet too.", {"lib":"Django 6.1"}],
+  ["t", "How do you structure settings for several environments?", "One package with base for everything common and small modules for local, test and production, chosen by DJANGO_SETTINGS_MODULE. What differs from place to place comes from environment variables, above all secrets. The strict value is the default: DEBUG off, no hosts. A missing secret stops the start with a clear message, ideally all missing ones at once. Texts are translated in one place, because bool(\"False\") is True. Production settings are checked in the pipeline by check --deploy. Secrets never stand in Git and differ between the environments."],
+  ["t", "Describe a zero-downtime deployment of a Django application.", "One image is built with collectstatic inside and tested. check --deploy runs, then migrate exactly once, with migrations that also fit the running old version. New processes start, and only after their readiness check answers do they receive traffic. Old ones get SIGTERM, finish their requests and end; task workers are restarted as well. Afterwards I watch error rate, response time and the age of the oldest task. Going back means starting the previous image, which works because the table still fits it."],
+  ["t", "How do you rename a column that is in constant use?", "First I ask whether db_column is enough: a new name in Python, the old one in the table. If not, expand and contract over several deployments: add the new column that may be empty; deploy code that writes both and still reads the old one; fill old rows in small portions; deploy code that reads the new one; then code that no longer writes the old one; finally remove the column. Each state fits the version before and after, so I can go back at any point except after the last step."],
+  ["t", "Which migrations are dangerous on a large table, and what do you do instead?", "Everything that holds a strong lock for long: CREATE INDEX without CONCURRENTLY blocks writing, a constraint that checks all rows, a changed column type that rewrites the table. And even a short ALTER TABLE is dangerous if it waits behind a long query, since all others queue up behind it. So I set lock_timeout, use AddIndexConcurrently with atomic False, add constraints as NOT VALID and validate them later, use db_default for new columns, and fill data in portions outside the migration. I read sqlmigrate before each one."],
+  ["t", "What is the difference between liveness and readiness, and what goes wrong if you mix them?", "Liveness asks whether the process itself is alive; if not, the platform restarts it. So it must not ask neighbours, since a restart does not repair them. Readiness asks whether the process can take requests now, for example whether the database answers; if not, it merely gets no traffic. If the database stands in the liveness check, a short failure makes the platform restart all processes at once, and a small fault becomes an outage. Both should be cheap, have a short time limit and need no login or host check."],
+  ["t", "How do you calculate the number of workers and database connections?", "Requests at the same time are rate times duration: 40 per second with 150 milliseconds are 6, and I plan two to three times that. For waiting on the database threads are enough, for computing I need processes, about the number of cores. Then I check the other side: servers times workers times threads gives the connections, doubled during deployments, plus task workers, cron and the admin of the database. If this comes near the limit, I use a pool in Django or PgBouncer. More workers never repair slow queries."],
+  ["t", "Which ways are there to separate tenants, and how do you choose?", "A database per tenant separates best, with its own backup and place, but migrations and connections multiply. A schema per tenant lies in the middle. One table with a tenant column is the cheapest and scales to thousands, but a forgotten condition shows foreign data. I choose the column unless law, contract or very large customers demand more. Then the tenant belongs into every unique constraint, index, cache key, file path and task, and I leave open the way to move a large customer to a database of its own."],
+  ["t", "How do you prevent a forgotten filter from showing foreign data?", "The filter must not depend on memory. A middleware sets the tenant in a ContextVar and resets it, the default manager filters by it and raises an exception if none is set. For work across tenants there is a second manager with a conspicuous name. Because raw SQL, related fields of forms and the admin can go round it, row-level security in PostgreSQL is the second wall, with a role that does not own the tables. A test creates two tenants, calls all addresses and looks for data of the other one."],
+  ["t", "How do you deal with static files and uploads in production?", "Static files belong to the code: collectstatic runs while building, the manifest storage puts a hash into the names, and WhiteNoise or a CDN hands them out with a year of caching. Uploads belong to the data: they go to an object store by the default storage, since a container forgets them. They are foreign content, so they come from a domain of their own, with checked type and size and with names I choose. Private files are given out by a view that checks the right and redirects to a signed address that is valid for a short time."],
+  ["t", "A deployment raises the error rate from 0.1 to 4 percent. What do you do?", "First back: I start the previous image, which is possible because the migrations fit it, and tell the team. If the function is behind a switch, turning it off may be enough. I do not take migrations back in a hurry, for that could delete data. When the rate is normal again, I look into logs and traces of these minutes, find the request that fails, write a test that shows it, and repair it. Afterwards I ask why the tests and the check before full traffic did not find it, and improve that."],
+  ["c", "Settings from the environment", "Write `load(env, spec)`. `spec` is a dict from name to `Var(kind, default=REQUIRED, secret=False)`; `kind` is `str`, `int`, `bool`, `list` or a function. `bool`: `1 true yes on` and `0 false no off`, regardless of case, everything else is an error. `list`: separated by commas, without blanks at the edges and without empty parts. Blanks around every value are removed; an empty value counts as missing. Missing with a default: the default as it is. Collect **all** problems and raise one `ConfigError` whose attribute `problems` is a sorted list of texts: `\"NAME: missing\"` or `\"NAME: invalid 'value'\"`, with `***` instead of the value for secrets (`\"NAME: invalid ***\"`). For names in `env` that begin with `LANTERN_` and are not in `spec`, `\"NAME: unknown\"` is added. The result is an object whose attributes are the names in lower case; its `repr` shows `***` for secrets, in the form `Config(debug=False, key=***)`, in the order of `spec`.", `REQUIRED = object()
+class ConfigError(Exception): pass
+
+class Var:
+    def __init__(self, kind, default=REQUIRED, secret=False): self.kind, self.default, self.secret = kind, default, secret
+
+def load(env, spec):
+    class Config: pass
+    c = Config()
+    for name, var in spec.items():
+        setattr(c, name.lower(), var.kind(env[name]))
+    return c`, `spec = {"DEBUG": Var(bool, False), "KEY": Var(str, secret=True), "PORT": Var(int, 8000), "HOSTS": Var(list, None), "RATE": Var(float, 0.5)}
+c = load({"KEY": " s3 ", "HOSTS": "a.example, b.example,,"}, spec)
+assert (c.debug, c.key, c.port, c.hosts, c.rate) == (False, "s3", 8000, ["a.example", "b.example"], 0.5)
+assert repr(c) == "Config(debug=False, key=***, port=8000, hosts=['a.example', 'b.example'], rate=0.5)"
+for text, value in {"False": False, "0": False, "off": False, "YES": True, " on ": True, "1": True}.items(): assert load({"KEY": "k", "DEBUG": text}, spec).debug is value, text
+assert load({"KEY": "k", "PORT": "  ", "RATE": "0.25"}, spec).port == 8000
+def problems(env, s=spec):
+    try: load(env, s)
+    except ConfigError as e: return e.problems
+    return []
+assert problems({}) == ["KEY: missing"] and problems({"KEY": ""}) == ["KEY: missing"]
+assert problems({"PORT": "80a", "DEBUG": "maybe", "LANTERN_X": "1", "PATH": "/"}) == ["DEBUG: invalid 'maybe'", "KEY: missing", "LANTERN_X: unknown", "PORT: invalid '80a'"]
+assert problems({"PIN": "12x"}, {"PIN": Var(int, secret=True)}) == ["PIN: invalid ***"]
+assert problems({"LANTERN_A": "1"}, {"LANTERN_A": Var(int)}) == []`, `REQUIRED = object()
+
+class ConfigError(Exception):
+    def __init__(self, problems):
+        super().__init__("; ".join(problems))
+        self.problems = problems
+
+class Var:
+    def __init__(self, kind, default=REQUIRED, secret=False): self.kind, self.default, self.secret = kind, default, secret
+
+class Config:
+    def __init__(self, values, secrets):
+        self.__dict__.update(values)
+        self._names, self._secrets = list(values), secrets
+
+    def __repr__(self):
+        return f"Config({', '.join(f'{n}=' + ('***' if n in self._secrets else repr(getattr(self, n))) for n in self._names)})"
+
+def convert(kind, text):
+    if kind is bool:
+        if text.lower() in ("1", "true", "yes", "on"):
+            return True
+        if text.lower() in ("0", "false", "no", "off"):
+            return False
+        raise ValueError(text)
+    if kind is list:
+        return [part.strip() for part in text.split(",") if part.strip()]
+    return kind(text)
+
+def load(env, spec):
+    values, problems = {}, [f"{name}: unknown" for name in env if name.startswith("LANTERN_") and name not in spec]
+    for name, var in spec.items():
+        text = env.get(name, "").strip()
+        if not text:
+            if var.default is REQUIRED:
+                problems.append(f"{name}: missing")
+            else:
+                values[name.lower()] = var.default
+            continue
+        try:
+            values[name.lower()] = convert(var.kind, text)
+        except ValueError:
+            problems.append(f"{name}: invalid {'***' if var.secret else repr(text)}")
+    if problems:
+        raise ConfigError(sorted(problems))
+    return Config(values, {name.lower() for name, var in spec.items() if var.secret})`],
+  ["c", "Does each step fit two versions?", "Write `check(columns, steps)`, which looks at a rollout. `columns` is a dict from column to `\"null\"`, `\"default\"` or `\"required\"` (NOT NULL without a default in the table). A step is `(\"deploy\", name, reads, writes)` with two sets of columns, or one of the changes `(\"add\", column, kind)`, `(\"drop\", column)`, `(\"rename\", old, new)`, `(\"require\", column)` (now `\"required\"`). During a `deploy` the previous **and** the new version run at the same time, afterwards only the new one. A change happens while the version deployed last is running. A version fits if all columns that it reads or writes exist and it writes every column that is `\"required\"`. Return a list of problems `(number of the step from 0, version, text)`, with `\"no column X\"` or `\"must write X\"`; per step first the previous and then the new version, for each version sorted alphabetically by text. Before the first `deploy` there is no version.", `def check(columns, steps):
+    problems = []
+    for i, step in enumerate(steps):
+        if step[0] == "add": columns[step[1]] = step[2]
+        elif step[0] == "drop": del columns[step[1]]
+    return problems`, `v1 = ("deploy", "v1", {"guest"}, {"guest"}); start = {"guest": "required"}
+assert check(start, [v1]) == [] and start == {"guest": "required"}, "do not change the argument"
+assert check(start, [v1, ("rename", "guest", "name"), ("deploy", "v2", {"name"}, {"name"})]) == [(1, "v1", "must write name"), (1, "v1", "no column guest"), (2, "v1", "must write name"), (2, "v1", "no column guest")]
+assert check(start, [v1, ("deploy", "v2", {"name"}, {"name"})]) == [(1, "v2", "must write guest"), (1, "v2", "no column name")]
+good = [v1, ("add", "name", "null"), ("deploy", "v2", {"guest"}, {"guest", "name"}), ("deploy", "v3", {"name"}, {"guest", "name"}), ("add", "x", "default")]
+assert check(start, good) == []
+early = good[:4] + [("deploy", "v4", {"name"}, {"name"}), ("drop", "guest")]
+assert check(start, early) == [(4, "v4", "must write guest")], "guest must become voluntary first"
+opt = {"guest": "null"}
+assert check(opt, good[:4] + [("deploy", "v4", {"name"}, {"name"}), ("drop", "guest"), ("require", "name")]) == []
+assert check(opt, [v1, ("add", "name", "required")]) == [(1, "v1", "must write name")] and check(opt, [v1, ("add", "name", "default")]) == []
+assert check(opt, [v1, ("add", "name", "null"), ("deploy", "v2", {"name"}, {"name"}), ("drop", "guest")]) == [] and check(opt, [("add", "z", "required")]) == []`, `def check(columns, steps):
+    columns, problems, current = dict(columns), [], None
+
+    def test(i, version):
+        _, name, reads, writes = version
+        texts = [f"no column {c}" for c in reads | writes if c not in columns]
+        texts += [f"must write {c}" for c, kind in columns.items() if kind == "required" and c not in writes]
+        problems.extend((i, name, text) for text in sorted(texts))
+
+    for i, step in enumerate(steps):
+        match step:
+            case ("add", column, kind):
+                columns[column] = kind
+            case ("drop", column):
+                del columns[column]
+            case ("rename", old, new):
+                columns[new] = columns.pop(old)
+            case ("require", column):
+                columns[column] = "required"
+        if current:
+            test(i, current)
+        if step[0] == "deploy":
+            current = step
+            test(i, current)
+    return problems`],
+  ["c", "Tables with tenants", "Write the class `Tenants` with `use(name)` (context manager) and `table(unique=())`. Without a tenant every access to a table raises `NoTenant`. `use` can be nested, and afterwards the previous one holds again, also after an exception; the tenant must be separate for each thread and each asyncio task (`contextvars`). A table has `add(**row)` → id (from 1, common to all tenants; a value `tenant` in the row is a `ValueError`), `get(id)` → copy of the row with `id` (for foreign and missing ones `KeyError`), `find(**where)` → list of copies in order of the ids, `change(id, **values)` and `remove(id)` (foreign ones: `KeyError`). `unique` is a tuple of columns that must be unique **together per tenant**; violating it raises `ValueError` and changes nothing. No returned row contains the tenant. `table.all_tenants()` returns, without any tenant set, a list of `(tenant, row)`; if a tenant **is** set, that raises `RuntimeError`, so that nobody uses it by accident in a request.", `class NoTenant(Exception): pass
+
+class Tenants:
+    def __init__(self): self.current = None
+    def use(self, name): self.current = name
+    def table(self, unique=()): return Table()
+
+class Table:
+    def __init__(self): self.rows = {}
+    def add(self, **row): self.rows[len(self.rows) + 1] = row; return len(self.rows)
+    def get(self, pk): return self.rows[pk]
+    def find(self, **where): return list(self.rows.values())`, `import asyncio
+t = Tenants(); shows = t.table(unique=("title",)); free = t.table()
+def raises(kind, f, *a, **k):
+    try: f(*a, **k)
+    except kind: return True
+    return False
+assert raises(NoTenant, shows.find) and raises(NoTenant, shows.add, title="x") and raises(NoTenant, shows.get, 1) and shows.all_tenants() == []
+with t.use("leeds"):
+    a = shows.add(title="Hamlet", places=80); assert shows.get(a) == {"id": a, "title": "Hamlet", "places": 80}
+    with t.use("york"):
+        b = shows.add(title="Hamlet", places=5); c = shows.add(title="Medea", places=5)
+        assert [r["id"] for r in shows.find()] == [b, c] and raises(KeyError, shows.get, a) and raises(KeyError, shows.change, a, places=1) and raises(KeyError, shows.remove, a)
+    assert [r["title"] for r in shows.find()] == ["Hamlet"] and shows.find(places=5) == []
+    assert raises(ValueError, shows.add, title="Hamlet") and raises(ValueError, shows.add, title="x", tenant="york") and len(shows.find()) == 1
+    d = shows.add(title="Faust", places=80); assert d == 4 and raises(ValueError, shows.change, d, title="Hamlet") and shows.get(d)["title"] == "Faust"
+    shows.change(d, title="Faust", places=1); row = shows.get(d); row["places"] = 99; assert shows.find(title="Faust")[0]["places"] == 1
+    assert raises(ValueError, shows.change, d, tenant="york") and raises(RuntimeError, shows.all_tenants)
+    shows.remove(d); assert raises(KeyError, shows.get, d) and shows.find(nix=1) == []
+    free.add(x=1); free.add(x=1); assert len(free.find()) == 2
+def boom():
+    with t.use("york"): raise OSError
+assert raises(OSError, boom) and raises(NoTenant, shows.find)
+assert [(x, r["title"]) for x, r in shows.all_tenants()] == [("leeds", "Hamlet"), ("york", "Hamlet"), ("york", "Medea")]
+async def ask(name):
+    with t.use(name): await asyncio.sleep(0); return len(shows.find())
+async def both(): return await asyncio.gather(ask("leeds"), ask("york"), ask("bath"))
+assert asyncio.run(both()) == [1, 2, 0]`, `from contextlib import contextmanager
+from contextvars import ContextVar
+
+class NoTenant(Exception): pass
+
+class Tenants:
+    def __init__(self): self.current = ContextVar("tenant")
+
+    @contextmanager
+    def use(self, name):
+        token = self.current.set(name)
+        try:
+            yield
+        finally:
+            self.current.reset(token)
+
+    def table(self, unique=()):
+        return Table(self.current, unique)
+
+class Table:
+    def __init__(self, current, unique):
+        self.current, self.unique, self.rows, self.last = current, unique, {}, 0
+
+    def _tenant(self):
+        try:
+            return self.current.get()
+        except LookupError:
+            raise NoTenant from None
+
+    def _own(self, pk):
+        tenant = self._tenant()
+        owner, row = self.rows[pk]
+        if owner != tenant:
+            raise KeyError(pk)
+        return row
+
+    def _check(self, new, pk=None):
+        if "tenant" in new:
+            raise ValueError("tenant is set by the context")
+        if self.unique:
+            key = [new.get(c) for c in self.unique]
+            for n, (owner, row) in self.rows.items():
+                if owner == self._tenant() and n != pk and [row.get(c) for c in self.unique] == key:
+                    raise ValueError(f"not unique: {key}")
+
+    def add(self, **row):
+        tenant = self._tenant()
+        self._check(row)
+        self.last += 1
+        self.rows[self.last] = tenant, dict(row)
+        return self.last
+
+    def get(self, pk):
+        return {"id": pk, **self._own(pk)}
+
+    def find(self, **where):
+        tenant, missing = self._tenant(), object()
+        return [{"id": pk, **row} for pk, (owner, row) in self.rows.items()
+                if owner == tenant and all(row.get(k, missing) == v for k, v in where.items())]
+
+    def change(self, pk, **values):
+        row = self._own(pk)
+        new = {**row, **values}
+        self._check(new, pk)
+        row.update(values)
+
+    def remove(self, pk):
+        self._own(pk)
+        del self.rows[pk]
+
+    def all_tenants(self):
+        if self.current.get(None) is not None:
+            raise RuntimeError("a tenant is set")
+        return [(owner, {"id": pk, **row}) for pk, (owner, row) in self.rows.items()]`],
+],
+/* == end django-deployment == */
 };
