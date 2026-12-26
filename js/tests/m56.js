@@ -650,4 +650,124 @@ assert w.shape == (2, 4)`, `def per_year(wide):
     return long.pivot_table(index="drink", columns="year", values="n", aggfunc="sum", fill_value=0)`, {"lib":"pandas 2.2"}],
 ],
 /* == end pandas-merge-reshape == */
+/* == pandas-time-series == */
+'pandas-time-series': [
+  ["m", "What does `s.loc[\"2026-06\"]` give with a DatetimeIndex?", ["All values of June 2026","The value of 1 June 2026","An error, since the day is missing","The sum of the month"], 0, "Parts of a date stand for the whole period."],
+  ["m", "How does `resample(\"h\")` differ from a groupby by hour?", ["It sorts the values by size","It can only calculate means","It also produces periods without any row","It needs no Index with moments"], 2, "These empty periods are often the interesting ones."],
+  ["m", "What is the sum of an empty period with `resample(\"h\").sum()`?", ["NaN","0","the value before it","an error"], 1, "`sum(min_count=1)` keeps the hole."],
+  ["m", "What does `rolling(\"2h\")` count?", ["Two rows","Two periods of the Index frequency","Two hours into the future","All rows of the last two hours, however many there are"], 3, "`rolling(2)` counts rows."],
+  ["m", "Why does `center=True` not belong in a forecast?", ["The window then contains later values","It calculates more slowly","It removes the first values","It works only with even windows"], 0, "In a chart it is fine, as an input for a model it is leakage."],
+  ["m", "How do you find missing hours?", ["`s.isna()`","`s.dropna()`","`pd.date_range(a, b, freq=\"h\").difference(s.index)`","`s.index.is_unique`"], 2, "Missing rows are not NaN. Compare with the Index that should exist."],
+  ["m", "What does `s.asfreq(\"h\")` do with a missing hour?", ["It interpolates","It inserts a row with NaN","It raises an error","It writes 0"], 1, "After that you decide what to do with the hole."],
+  ["m", "What is the difference between `tz_localize` and `tz_convert`?", ["None, convert is the newer name","localize converts to local time, convert to UTC","localize works only with UTC","localize states the zone of a naive time, convert converts a known moment"], 3, "With localize the clock stays the same."],
+  ["m", "Why does `resample(\"D\")` give 23 values for 29 March 2026 in Europe/Berlin?", ["The clocks go forward, one hour does not exist","February was too short","The first hour belongs to the day before","pandas has a rounding error"], 0, "In October there is a day with 25 hours."],
+  ["m", "When does pandas raise an `AmbiguousTimeError`?", ["When day and month could be swapped","When the time zone is unknown","When a local time occurs twice, as at the end of summer time","When a time does not exist"], 2, "With `ambiguous=\"infer\"` the order of the rows decides."],
+  ["m", "12:00 before the clocks go forward, plus `pd.Timedelta(\"1D\")`: what is the local time then?", ["12:00","13:00","11:00","00:00"], 1, "24 real hours. `pd.DateOffset(days=1)` gives 12:00."],
+  ["m", "A table contains several panels below each other. How do you get the previous value?", ["`df[\"kwh\"].shift(1)`","`df[\"kwh\"].diff()`","`df.sort_values(\"kwh\").shift(1)`","`df.groupby(\"panel\")[\"kwh\"].shift(1)`"], 3, "Without groupby the first value of a panel comes from the panel before it."],
+  ["m", "What does `s.shift(1, freq=\"D\")` do?", ["It moves the times by one day, the values stay with them","It moves the values by one row","It deletes the first day","It adds up per day"], 0, "So `s - s.shift(1, freq=\"D\")` compares by time."],
+  ["m", "Which label does the period from 10:00 to 12:00 get by default in `resample(\"2h\")`?", ["12:00","11:00","10:00","the first value contained"], 2, "The left edge. With `label=\"right\"` it is 12:00."],
+  ["m", "A device reports at 10:00 the consumption from 9 to 10. What do you use for periods?", ["The default","`closed=\"right\", label=\"right\"`","`closed=\"left\", label=\"right\"`","`center=True`"], 1, "The time names the end, so the right edge belongs to the period."],
+  ["m", "In which zone do you calculate the yield per day?", ["Always in UTC","In the zone of the server","Without a zone","In local time, after converting"], 3, "A day is a local matter. Storing takes place in UTC."],
+  ["m", "What is leakage in a forecast?", ["Information from the future has got into the inputs","Rows were lost when reading","The memory grows during training","The time zone was forgotten"], 0, "In the test the model is brilliant, in operation useless."],
+  ["m", "How do you divide data with a time into training and test?", ["At random","Every second row","By time: earlier data for training, later ones for the test","By the size of the values"], 2, "Otherwise the model knows the day after."],
+  ["m", "What applies to `datetime64` in pandas 3?", ["Moments are stored as text","Texts are read with microseconds by default","Time zones have been removed","Only nanoseconds are possible"], 1, "Code that turns moments into whole numbers must name the unit."],
+  ["m", "`s.loc[\"2026-06-01\":\"2026-06-03\"]` raises a KeyError about a non-monotonic Index. What helps?", ["`s.reset_index()`","`s.dropna()`","`s.tz_localize(\"UTC\")`","`s.sort_index()`"], 3, "Slices by label need a sorted Index."],
+  ["o", `import pandas as pd
+s = pd.Series([1.0, 2.0, 4.0], index=pd.to_datetime(["2026-01-01 08:00", "2026-01-01 20:00", "2026-01-03 09:00"]))
+print(s.resample("D").sum().tolist(), s.resample("D").count().tolist())`, ["[3.0, 4.0] [2, 1]","[3.0, nan, 4.0] [2, 0, 1]","[3.0, 0.0, 4.0] [2, 0, 1]","[1.5, 0.0, 4.0] [2, 1, 1]"], 2, "2 January is produced as well, with the sum 0 and the count 0.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+s = pd.Series([1.0, 3.0, 8.0], index=pd.to_datetime(["2026-01-01 08:00", "2026-01-01 09:00", "2026-01-01 12:00"]))
+print(s.rolling(2).sum().tolist(), s.rolling("2h").sum().tolist())`, ["[nan, 4.0, 11.0] [1.0, 4.0, 8.0]","[1.0, 4.0, 11.0] [1.0, 4.0, 8.0]","[nan, 4.0, 11.0] [nan, 4.0, 8.0]","[nan, 4.0, 11.0] [1.0, 4.0, 11.0]"], 0, "With a duration one value is enough, and at 12:00 the 9 o'clock value is too old.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+s = pd.Series([2, 4, 6, 3], index=pd.to_datetime(["2026-06-01 09:00", "2026-06-01 10:00", "2026-06-01 12:00", "2026-06-01 13:00"]))
+print(s.resample("2h").sum().tolist(), s.resample("2h", closed="right", label="right").sum().tolist())`, ["[6, 9] [6, 6, 3]","[2, 4, 9] [2, 4, 9]","[6, 6, 3] [2, 4, 9]","[2, 4, 9] [6, 6, 3]"], 3, "Default 8–10, 10–12, 12–14 without the end. With closed=\"right\" 10:00 belongs to 8–10.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+t = pd.Timestamp("2026-01-15 12:00")
+a = t.tz_localize("Europe/Berlin")
+b = t.tz_localize("UTC").tz_convert("Europe/Berlin")
+print(a.hour, b.hour, (b - a).total_seconds() / 3600)`, ["12 14 2.0","12 13 1.0","13 12 -1.0","12 12 0.0"], 1, "In winter Berlin is one hour ahead of UTC.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+s = pd.Series([10, 20, 30], index=pd.to_datetime(["2026-01-01", "2026-01-02", "2026-01-04"]))
+print(s.asfreq("D").isna().sum(), s.asfreq("D").interpolate().tolist(), s.diff().tolist())`, ["1 [10.0, 20.0, 25.0, 30.0] [nan, 10.0, 10.0]","1 [10.0, 20.0, 20.0, 30.0] [nan, 10.0, 10.0]","0 [10.0, 20.0, 30.0] [nan, 10.0, 10.0]","1 [10.0, 20.0, 25.0, 30.0] [nan, 10.0, 5.0]"], 0, "diff counts rows and does not notice that two days lie between them.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+df = pd.DataFrame({"p": ["A", "A", "B", "B"], "v": [1, 5, 2, 9]})
+print(df["v"].diff().tolist(), df.groupby("p")["v"].diff().tolist())`, ["[nan, 4.0, nan, 7.0] [nan, 4.0, nan, 7.0]","[nan, 4.0, -3.0, 7.0] [nan, 4.0, -3.0, 7.0]","[nan, 4.0, -3.0, 7.0] [nan, 4.0, nan, 7.0]","[0.0, 4.0, -3.0, 7.0] [0.0, 4.0, 0.0, 7.0]"], 2, "The −3 compares two different panels.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+print(pd.Timestamp("2026-01-31") + pd.DateOffset(months=1), (pd.Timestamp("2026-03-01") - pd.Timestamp("2026-02-01")).days)`, ["2026-03-03 00:00:00 28","2026-02-28 00:00:00 31","2026-03-01 00:00:00 28","2026-02-28 00:00:00 28"], 3, "DateOffset knows the calendar and stops at the end of the month.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+h = pd.date_range("2026-10-24", "2026-10-27", freq="h", tz="Europe/Berlin", inclusive="left")
+print(pd.Series(1, index=h).resample("D").sum().tolist())`, ["[24, 24, 24]","[24, 25, 24]","[24, 23, 24]","[23, 25, 24]"], 1, "On 25 October 2026 the clocks go back.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+s = pd.Series([1.0, 2.0, 3.0, 4.0])
+print(s.rolling(2).mean().tolist(), s.shift(1).rolling(2).mean().tolist())`, ["[nan, 1.5, 2.5, 3.5] [nan, nan, 1.5, 2.5]","[nan, 1.5, 2.5, 3.5] [nan, 1.5, 2.5, 3.5]","[1.0, 1.5, 2.5, 3.5] [nan, 1.0, 1.5, 2.5]","[nan, 1.5, 2.5, 3.5] [1.5, 2.5, 3.5, nan]"], 0, "After shift(1) the window contains only earlier values.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+s = pd.Series([2, 4, 5], index=pd.to_datetime(["2026-06-01 09:00", "2026-06-01 10:00", "2026-06-02 09:00"]))
+d = s - s.shift(1, freq="D")
+print(d.dropna().tolist(), s.groupby(s.index.hour).mean().to_dict())`, ["[2.0, 1.0] {9: 3.5, 10: 4.0}","[3.0] {9: 2.0, 10: 4.0}","[3.0] {9: 3.5, 10: 4.0}","[1.0] {9: 3.5, 10: 4.0}"], 2, "Only 2 June 9:00 has a partner the day before: 5 − 2.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+s = pd.Series(1, index=pd.date_range("2026-06-01", "2026-06-10"))
+w = s.resample("W").sum()
+print(w.tolist(), w.index[0].day_name(), w.index[0].day)`, ["[7, 3] Monday 1","[7, 3] Sunday 7","[6, 4] Sunday 7","[7, 3] Sunday 1"], 1, "1 June 2026 is a Monday. Weeks are labelled with their end, the Sunday.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+i = pd.DatetimeIndex(["2026-06-01T09:00Z"])
+t = pd.Series(i).dt
+print(t.tz_convert("Asia/Kolkata").dt.strftime("%H:%M")[0], int(t.as_unit("s").astype("int64")[0]) % 3600)`, ["09:00 0","14:30 1800","03:30 0","14:30 0"], 3, "India is 5:30 ahead of UTC. In seconds since 1970 it is a full hour in UTC.", {"lib":"pandas 2.2"}],
+  ["t", "How do you prepare a table with moments for evaluation?", "I read the time with a fixed format or, if offsets are included, with utc=True, so that the column has a real type. If the times are naive, I find out in which zone they were recorded and say so with tz_localize. Then I set the time as the Index, sort it and check that it is unique. I compare it with a date_range of the expected frequency to find gaps. I also ask whether a time names the beginning or the end of a measurement. For evaluations per day I convert to local time. Only then do I use resample, rolling or shift."],
+  ["t", "Explain resample and its traps.", "resample divides time into even periods and calculates one value per period, like a groupby by time. In contrast to groupby it also creates periods in which there is no row. Their sum is 0 by default, which looks like a measurement, so I use min_count=1 and always output the count. The second trap are the edges: by default the left edge belongs to the period and names it, except for weeks and ends of months. If a device reports the end of a measurement, closed and label must be set to right. The third is the time zone, since days in UTC are not local days."],
+  ["t", "What is the difference between a window of 3 rows and one of 3 hours?", "rolling(3) always takes three rows, no matter how much time lies between them. If rows are missing, the window covers four or forty hours and mixes values that do not belong together; the first two results are missing. rolling(\"3h\") takes all rows whose time lies in the last three hours, whether that is one or thirty, and needs a sorted DatetimeIndex. For irregular data the duration is the right choice, with min_periods so that a mean does not rest on one value. For regular data without gaps both give the same after the beginning."],
+  ["t", "How do you deal with gaps in a time series?", "First I make them visible: I compare with the expected Index or look at the differences between neighbouring times. Then I ask for the cause, since a broken sensor is different from a shop that is closed at night. With asfreq gaps become rows with NaN. Short ones I may interpolate for quantities that change evenly, with a limit, or carry forward for states; long ones stay empty. Periods with too few values are marked or left out of the evaluation, and the share of values is stated. Filled values are marked. For forecasts I do not fill with later values."],
+  ["t", "Which rules do you follow for time zones?", "I store and exchange moments in UTC or with an offset, and never naive times. When reading I state the zone with tz_localize, if it is not given in the data, and I convert only at the edge, for display and for evaluations by day, weekday or hour, as these depend on the local clock. I use names such as Europe/Berlin instead of fixed offsets, since these know the changes of the clocks. For the hours that do not exist or occur twice I decide explicitly with nonexistent and ambiguous. Future appointments I store with local time and zone, because rules can change."],
+  ["t", "What happens on days on which the clocks are changed, and which mistakes result?", "In spring one local hour is missing, in autumn one occurs twice, so days have 23 or 25 hours. Sums per day are then not comparable, a fixed table with 24 columns has a hole or a double entry, and grouping by the naive hour mixes two hours. Adding 24 hours is not the same as adding a day. If local times are stored without an offset, the doubled hour can no longer be assigned unambiguously. I avoid this by storing UTC, by resampling with an aware Index, by comparing means per hour, and by tests with exactly these two dates."],
+  ["t", "How does leakage arise with time series, and how do you prevent it?", "Leakage means that the inputs contain information that would not yet have been known at the time of the prediction. Typical sources: a moving mean that includes the current day, centred windows, filling with later values, scaling with the mean of the whole period, a random split, or a table that was corrected later. I shift by one step before calculating a window, use only backward joins, fit all parameters on the training period only, and split by time, perhaps with several successive periods. I am suspicious if a simple model is suddenly much better than yesterday's value as a forecast."],
+  ["t", "How do you compare this year with last year per day?", "I shift by time, not by rows, as gaps and leap years would otherwise lead to wrong partners. For the same date I use shift with a DateOffset of one year or join by month and day; 29 February needs a decision. In many businesses the weekday matters more, so I shift by 364 days, that is 52 weeks, and compare Monday with Monday. Holidays such as Easter move and must be marked. Then I calculate the difference and the ratio, state how many days have a partner, and smooth over 7 days, so that the weekly pattern disappears."],
+  ["t", "What do you watch when storing many time series in one table?", "I use the long form with the columns series, time and value, and the combination of series and time must be unique. All methods that look at neighbouring rows, such as shift, diff, rolling, ffill and interpolate, need a groupby by the series, and the table must be sorted by series and time beforehand. After groupby with rolling the result has an additional level in the Index, which I remove before assigning. For resample I use groupby with pd.Grouper or resample after groupby. The name of the series becomes a category, and I store it as Parquet, divided by period."],
+  ["t", "What changes for moments with pandas 3, and what do you check?", "Up to version 2 most moments were stored in nanoseconds, which limits the range to about 1677 to 2262. Version 3 reads texts and Python datetimes in microseconds by default, or keeps the unit of the input. Results of the usual methods stay the same, but conversions to whole numbers change: a division by ten to the power of nine no longer gives seconds. I search for astype int64 and view on such columns and name the unit with as_unit. Tests that compare the dtype exactly with datetime64[ns] fail. Also old abbreviations such as H and M for periods have to be replaced."],
+  ["c", "Moving mean by time", "Plain Python: write `moving(rows, span)` as a generator. `rows` is an iterable of `(time, value)`, sorted by time (`datetime`), `span` a `timedelta`. For each row yield the mean of all values whose time lies in `(time - span, time]`. Each value may be added and removed only once.", `def moving(rows, span):
+    rows = list(rows)
+    for t, v in rows:
+        yield sum(w for s, w in rows) / len(rows)`, `from datetime import datetime, timedelta
+import time
+D = datetime(2026, 6, 1)
+H = lambda h: D + timedelta(hours=h)
+assert list(moving([(H(9), 2), (H(10), 4), (H(12), 6), (H(13), 3)], timedelta(hours=2))) == [2, 3, 6, 4.5]
+assert list(moving([], timedelta(hours=1))) == []
+assert list(moving([(H(1), 1), (H(1), 3)], timedelta(hours=1))) == [1, 2], "two values at the same time"
+a = time.perf_counter()
+n = sum(1 for _ in moving(((H(i), 1) for i in range(20_000)), timedelta(hours=10_000)))
+assert n == 20_000 and time.perf_counter() - a < 3, "do not add up the whole window each time"`, `from collections import deque
+
+def moving(rows, span):
+    window, total = deque(), 0
+    for t, v in rows:
+        window.append((t, v))
+        total += v
+        while window[0][0] <= t - span:
+            total -= window.popleft()[1]
+        yield total / len(window)`],
+  ["c", "Honest days", "Write `per_day(s, zone, least)`. `s` is a Series of hourly values with **naive** times in UTC, possibly unsorted. The result: the sum per **local** day in `zone`, but `NaN` if the day has fewer than `least` values.", `def per_day(s, zone, least):
+    return s.resample("D").sum()`, `import pandas as pd
+i = pd.date_range("2026-06-01 22:00", periods=27, freq="h")
+r = per_day(pd.Series(1.0, index=i).iloc[::-1], "Europe/Berlin", 20)
+assert [str(t.date()) for t in r.index] == ["2026-06-02", "2026-06-03"], list(r.index)
+assert r.iloc[0] == 24 and pd.isna(r.iloc[1])
+assert str(r.index.tz) == "Europe/Berlin"
+q = per_day(pd.Series([1.0, 2.0], index=pd.to_datetime(["2026-06-01 10:00", "2026-06-03 10:00"])), "UTC", 1)
+assert len(q) == 3 and pd.isna(q.iloc[1]), "an empty day is not 0"`, `def per_day(s, zone, least):
+    days = s.sort_index().tz_localize("UTC").tz_convert(zone).resample("D")
+    return days.sum().where(days.count() >= max(least, 1))`, {"lib":"pandas 2.2"}],
+  ["c", "Report the gaps", "Write `gaps(s, step)`. `s` has a DatetimeIndex, possibly unsorted and with double times; `step` is a text such as `\"1h\"`. Return a list of tuples `(last time before, first time after, number of missing steps)` for each gap that is larger than `step`.", `def gaps(s, step):
+    return s.index[s.isna()].tolist()`, `import pandas as pd
+T = pd.Timestamp
+i = pd.to_datetime(["2026-06-01 12:00", "2026-06-01 09:00", "2026-06-01 10:00", "2026-06-01 10:00", "2026-06-01 16:00"])
+r = gaps(pd.Series(range(5), index=i), "1h")
+assert r == [(T("2026-06-01 10:00"), T("2026-06-01 12:00"), 1), (T("2026-06-01 12:00"), T("2026-06-01 16:00"), 3)], r
+assert gaps(pd.Series([1, 2], index=i[1:3]), "1h") == []
+assert gaps(pd.Series([], index=pd.DatetimeIndex([]), dtype=float), "1h") == []`, `import pandas as pd
+
+def gaps(s, step):
+    step = pd.Timedelta(step)
+    times = s.index.unique().sort_values()
+    return [(a, b, int((b - a) / step) - 1) for a, b in zip(times[:-1], times[1:]) if b - a > step]`, {"lib":"pandas 2.2"}],
+],
+/* == end pandas-time-series == */
 };
