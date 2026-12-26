@@ -819,4 +819,288 @@ assert bus.queues == [], "also if the consumer stops early"`, `async def follow(
         bus.unsubscribe(queue)`],
 ],
 /* == end websockets-python == */
+/* == webhooks-python == */
+'webhooks-python': [
+  ["m", "What is a webhook?", ["An HTTP request that a server sends to an address of yours when something happens","A WebSocket that stays open","A program that tests web pages","A database trigger"], 0, "You give the address, the other side calls."],
+  ["m", "What stays the same when a sender repeats a message?", ["The timestamp","The id of the event","The signature","The duration"], 1, "By the id the receiver recognises doubles. Time and signature are new at each attempt."],
+  ["m", "What does an HMAC signature prove?", ["That nobody could read the message","That the message arrives only once","That it comes from somebody who knows the secret and was not changed","That the receiver is online"], 2, "It hides nothing. Encryption is the job of HTTPS."],
+  ["m", "Why `hmac.compare_digest(a, b)` instead of `a == b`?", ["It also compares numbers","It is shorter","It decodes base64","Its duration does not reveal how many characters were right"], 3, "`==` stops at the first difference."],
+  ["m", "Over which data does the receiver calculate the HMAC?", ["Over the raw bytes of the body as they arrived","Over the parsed dict","Over `json.dumps(event)`","Over the names of the keys"], 0, "Writing the JSON again changes blanks and escapes."],
+  ["m", "Why is the timestamp part of the signed content?", ["So that the message is longer","So that an attacker cannot replace it by a new one","To measure the network","HMAC demands a number"], 1, "Outside the signature it would be worthless against replays."],
+  ["m", "Which age does a receiver usually accept?", ["A few milliseconds","One day","About five minutes in both directions","Any age"], 2, "Clocks differ a little, and networks have delays."],
+  ["m", "Your processing takes 20 seconds, and the sender waits 10. What happens?", ["The sender waits longer","Nothing","The event is deleted","The sender counts it as failed and sends it again"], 3, "So store first, answer at once and work later."],
+  ["m", "When may you answer with 2xx?", ["When the event is safely stored","Immediately on arrival, before anything else","Only after all the work","Never, always 204 after a day"], 0, "After 2xx the sender forgets the event."],
+  ["m", "Your database is down. What do you answer to a webhook?", ["200, so that the sender is content","503, so that the sender tries again later","410","301 to another server"], 1, "The sender then keeps the message for you."],
+  ["m", "What does “at least once” mean?", ["Each message arrives exactly once","A message can get lost","A message can arrive several times","Messages arrive in order"], 2, "The answer can get lost, so the sender must repeat."],
+  ["m", "How do you recognise doubles safely, also with several servers?", ["A set in memory","SELECT, and if nothing is there, INSERT","By the time of arrival","The id as primary key and `INSERT … ON CONFLICT DO NOTHING`"], 3, "Between SELECT and INSERT the second attempt can slip in."],
+  ["m", "`lot.cancelled` arrives before `lot.sold`. How do you cope?", ["Compare a version in the event and ignore older ones","Always apply the last message received","Refuse the first with 400","Sort all messages by their id"], 0, "Or take the event as a hint and fetch the current state."],
+  ["m", "What is the outbox good for?", ["It makes sending faster","The event is stored in the same transaction as the change, so neither can get lost alone","It encrypts the events","It replaces the signature"], 1, "A crash between COMMIT and the POST would otherwise lose the event."],
+  ["m", "Which code means by custom “never send anything here again”?", ["404","429","410","500"], 2, "Gone. Many senders switch off the address then."],
+  ["m", "How do you replace a secret without lost messages?", ["Both sides switch at midnight","Switch the checks off for an hour","Send all the messages twice","The sender signs with the old and the new one for a time; one valid signature is enough"], 3, "The header can contain several signatures, separated by blanks."],
+  ["m", "Why does each receiver get a secret of its own?", ["With a common one a customer could send messages to the others in your name","Because the length depends on the address","HMAC allows only one receiver per key","To save memory"], 0, "And if one leaks, only one has to be replaced."],
+  ["m", "A customer enters `http://169.254.169.254/` as the address. What is this?", ["A typing error","An attempt at SSRF: your server is to call the metadata service of the cloud","A test address of Standard Webhooks","The address of a DNS server"], 1, "Allow only public addresses, and check at each sending."],
+  ["m", "Why does a sender not follow redirects?", ["They are too slow","POST knows no redirects","They could lead around the check of the address, into your own network","The signature would become longer"], 2, "The first address is public, the second one localhost."],
+  ["m", "What do careful receivers do in addition to webhooks?", ["They keep a second secret","They answer every event with an event","They ask the sender every second","They compare regularly with the API of the sender"], 3, "Webhooks bring speed, the comparison completeness."],
+  ["o", `import json
+body = b'{"amount":900,"name":"\\xc3\\x89douard"}'
+again = json.dumps(json.loads(body)).encode()
+print(again == body, json.loads(again) == json.loads(body), len(again) - len(body))`, ["True True 0","False False 7","False True 7","False True 3"], 2, "The same content, but other bytes: three blanks more, and É becomes \\u00c9 (six characters instead of two bytes)."],
+  ["o", `import hashlib, hmac
+def sign(secret, text): return hmac.new(secret, text.encode(), hashlib.sha256).hexdigest()
+
+a = sign(b"s1", "900")
+print(a == sign(b"s1", "900"), a == sign(b"s1", "901"), a == sign(b"s2", "900"), len(a))`, ["True False False 64","True True False 64","False False False 64","True False False 32"], 0, "The same secret and text always give the same value; any change gives another one. 32 bytes are 64 hex characters."],
+  ["o", `def fresh(timestamp, now, tolerance=300):
+    return abs(now - timestamp) <= tolerance
+
+now = 10_000
+print([fresh(t, now) for t in (10_000, 9_700, 9_699, 10_200, 13_600)])`, ["[True, True, True, True, True]","[True, True, False, False, False]","[True, False, False, True, False]","[True, True, False, True, False]"], 3, "Exactly 300 seconds still pass, and a clock that is a little fast does too."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE inbox (id TEXT PRIMARY KEY)")
+def receive(id):
+    return db.execute("INSERT INTO inbox VALUES (?) ON CONFLICT DO NOTHING", (id,)).rowcount
+
+print([receive(i) for i in ("e1", "e2", "e1")], db.execute("SELECT count(*) FROM inbox").fetchone())`, ["[1, 1, 1] (3,)","[1, 1, 0] (2,)","[1, 1, -1] (2,)","[1, 2, 1] (2,)"], 1, "For the double no row is added. This is how you know that there is nothing to do."],
+  ["o", `state = {"value": None, "version": 0}
+def apply(value, version):
+    if version > state["version"]:
+        state.update(value=value, version=version)
+
+for event in [("listed", 1), ("cancelled", 3), ("sold", 2), ("cancelled", 3)]:
+    apply(*event)
+print(state)`, ["{'value': 'sold', 'version': 2}","{'value': 'listed', 'version': 1}","{'value': 'cancelled', 'version': 3}","{'value': 'sold', 'version': 3}"], 2, "The delayed “sold” is older than what is known and changes nothing."],
+  ["o", `import ipaddress
+addresses = ["10.0.0.5", "127.0.0.1", "169.254.169.254", "8.8.8.8", "192.168.1.1", "::1"]
+print([a for a in addresses if ipaddress.ip_address(a).is_global])`, ["['8.8.8.8']","['169.254.169.254', '8.8.8.8']","['10.0.0.5', '8.8.8.8', '192.168.1.1']","['8.8.8.8', '::1']"], 0, "Private, local and link-local addresses must never be reached by a webhook."],
+  ["o", `PAUSES = [5, 300, 1800, 7200, 18000]
+def attempts(up_again):
+    now = 0
+    for n in range(len(PAUSES) + 1):
+        if now >= up_again:
+            return n + 1, now
+        if n < len(PAUSES):
+            now += PAUSES[n]
+    return "failed"
+
+print(attempts(0), attempts(60), attempts(100_000))`, ["(0, 0) (2, 305) failed","(1, 0) (2, 60) failed","(1, 0) (3, 300) (6, 27305)","(1, 0) (3, 305) failed"], 3, "After one minute the receiver is back, and the third attempt after 305 seconds finds it."],
+  ["o", `def verify(mine, header):
+    return any(m == h for h in header.split() for m in mine)
+
+print(verify(["v1,new"], "v1,old"), verify(["v1,new"], "v1,old v1,new"), verify(["v1,old", "v1,new"], "v1,old"))`, ["False False True","False True True","True True True","False True False"], 1, "One match is enough, whichever side knows both keys."],
+  ["o", `log = []
+def crash_after(step):
+    db, sent = {"lot": "open", "outbox": []}, []
+    try:
+        new = {"lot": "sold", "outbox": ["evt_81"]}
+        if step == 1: raise RuntimeError
+        db = new                                    # COMMIT
+        if step == 2: raise RuntimeError
+        sent.append("evt_81")
+    except RuntimeError:
+        sent += db["outbox"]                        # the worker after the restart
+    return db["lot"], sent
+
+print(crash_after(1), crash_after(2))`, ["('sold', []) ('sold', [])","('open', ['evt_81']) ('sold', ['evt_81'])","('open', []) ('sold', ['evt_81'])","('open', []) ('sold', [])"], 2, "Either nothing happened and nothing is sent, or both."],
+  ["o", `import base64
+secret = "whsec_" + base64.b64encode(b"k" * 24).decode()
+key = base64.b64decode(secret.removeprefix("whsec_"))
+print(len(key), key[:3], secret[:8])`, ["24 b'kkk' whsec_a2","32 b'kkk' whsec_kk","24 b'a2t' whsec_a2","38 b'whs' whsec_a2"], 0, "The prefix only says what kind of secret it is. The key is the decoded rest."],
+  ["o", `def answer(signature_ok, stored, seen):
+    if not signature_ok: return 401
+    if seen: return 200
+    return 202 if stored else 503
+
+print(answer(False, True, False), answer(True, False, False), answer(True, True, False), answer(True, True, True))`, ["401 202 202 409","401 503 202 409","403 500 200 200","401 503 202 200"], 3, "A double is no error, so it gets 2xx, otherwise it would come again and again."],
+  ["o", `from urllib.parse import urlsplit
+def allowed(url):
+    u = urlsplit(url)
+    return u.scheme == "https" and u.hostname not in (None, "localhost") and u.port in (None, 443)
+
+print([allowed(u) for u in ("https://ship.example/hook", "http://ship.example/hook", "https://localhost/", "https://ship.example:9200/", "https://user@LOCALHOST/")])`, ["[True, False, False, True, True]","[True, False, False, False, False]","[True, True, False, False, False]","[True, False, False, False, True]"], 1, "hostname is in lower case and without the user. The IP address behind the name still has to be checked."],
+  ["t", "How do you verify a webhook correctly?", "I read the raw bytes of the body before anything parses them. From the headers I take id, time and signature. If the time differs by more than five minutes from now, I refuse, which prevents later replays. Then I calculate HMAC-SHA256 with the shared secret over id, time and body and compare it with compare_digest, so that the duration reveals nothing. If the header contains several signatures, one valid one is enough, which allows changing the secret. Only then do I parse the JSON. For the format I use Standard Webhooks or the library of the provider instead of my own invention."],
+  ["t", "Why does the signature check often fail although the secret is right?", "Because the check is not made over the bytes that were sent. Many parse the body first and write it again with json.dumps, which changes blanks, escapes for special characters and number formats. Frameworks and middleware can change the body too. The solution is to take the raw body, in FastAPI await request.body(). Further causes are: a secret that has to be decoded from base64 first, the wrong secret of another environment, a clock that is wrong, or the timestamp and id missing from the signed text. For finding it I compare length and hash of the bytes on both sides."],
+  ["t", "Design the receiver of webhooks for payments.", "The endpoint checks the signature and the time over the raw body and refuses with 401. Then it stores the event with its id as primary key in an inbox table and answers 202; if the id is already there, 200. If the database is down, it answers 503, so the sender keeps the event. A worker reads the inbox and processes each event in a transaction together with the mark that it is done. It compares versions or fetches the current state of the payment, because the order is not certain. Failed events are repeated and finally shown to people. At night a job compares all payments with the API of the provider."],
+  ["t", "Design the sending side of webhooks for a platform with many customers.", "The event is written into an outbox in the same transaction as the change. A worker creates one delivery per subscribed address, with a state and the time of the next attempt. It signs with the secret of this customer, sends with a limit of ten seconds and without redirects, and only to public addresses. Anything other than 2xx is repeated with growing pauses and jitter for some days, then the delivery is marked as failed. Calls per customer are limited, so that a slow one does not occupy all workers. Customers see their deliveries, can send them again, and get a mail before an address is switched off."],
+  ["t", "What is a replay attack on webhooks, and how do you prevent it?", "An attacker gets hold of a genuine message with its valid signature, for example out of a log, and sends it again to cause the effect a second time. They cannot change it, but the signature alone does not tell when it was sent. So the timestamp is part of the signed content, and the receiver accepts only messages of the last five minutes. Within this window the id helps: it is stored with a unique key, and a known id has no effect. Both together close the gap. Besides, HTTPS prevents reading along, and signatures do not belong into logs."],
+  ["t", "Can webhooks be delivered exactly once and in order?", "No, not with justifiable effort. The sender only knows that a message arrived if the answer comes back; if it is lost, the sender must send again, so at least once is the best guarantee. The order gets mixed up by repetitions and parallel workers. One could hold back all later messages of an object until the first is accepted, but then a single failure blocks everything. So the receiver is built accordingly: the id as a unique key against doubles, a version number or the current state from the API against the wrong order, and operations that are harmless when repeated."],
+  ["t", "What is SSRF, and what does it have to do with webhooks?", "With server-side request forgery an attacker makes a server call an address that the attacker cannot reach, such as internal services or the metadata service of the cloud. With webhooks customers enter addresses that my server will call, so it is a natural target. I allow only https, resolve the name at each sending, refuse private, local and link-local addresses, and connect to exactly the checked address, since the DNS answer may change in between. I do not follow redirects and do not show the full answer. The best protection is a network or proxy for the workers that reaches only the internet."],
+  ["t", "When do you take webhooks, when polling, and when a message broker?", "Webhooks fit between systems of different owners when events are rare and should arrive quickly. Polling is simpler when the receiver has no public address, when delays do not matter, or when very many events occur and it is better to fetch them in blocks; an interface with a cursor is robust, because the receiver determines the pace. A broker such as Kafka or RabbitMQ is right within one organisation, for it stores, sorts and distributes messages without signatures and public addresses. Often I combine: webhooks as a quick hint, and an events interface with a cursor for everything that was missed."],
+  ["t", "How do you replace a webhook secret without losing messages?", "There must be a time in which both secrets are valid. The sender creates the new one and signs every message with both; the header then contains two signatures. The customer enters the new secret whenever it suits them, and until then their check succeeds with the old one, afterwards with the new one. After an agreed time, for example 24 hours, the sender leaves out the old signature. If the secret was stolen, I shorten this time or end it at once and accept failures. The code of the receiver should be able to hold a list of secrets, so it also works the other way round."],
+  ["t", "How do you test and debug webhooks?", "For automatic tests I store real messages with body and headers and send them to my endpoint with a fixed clock: valid, changed by one byte, too old, twice, and in the wrong order. I check the state of the database and not only the status. For trying things out on my own machine I use a tunnel or the command line tool of the provider, which passes events on to localhost. In operation I log the id, the type and the result of the check, never the secret, and measure the refused signatures and the age of the oldest event that has not been processed. The delivery log of the sender with its resend button helps a lot."],
+  ["c", "Verify a signature", "Write `verify(secrets, headers, body, now, tolerance=300)`. The header names are in lower case: `webhook-id`, `webhook-timestamp` (whole seconds), `webhook-signature` (one or more values such as `v1,<base64>`, separated by blanks). The signed content is `id.timestamp.body`, HMAC-SHA256, the key is one of `secrets` (bytes). Return the parsed JSON if any `v1` signature fits with any secret. Raise `Invalid` if a header is missing, the time is not a number or is more than `tolerance` away, or nothing fits. The body is parsed only after the check.", `import base64, hashlib, hmac, json
+
+class Invalid(Exception): pass
+
+def verify(secrets, headers, body, now, tolerance=300):
+    return json.loads(body)`, `def make(secret, id="e1", t=1000, body=b'{"a":1}'):
+    return "v1," + base64.b64encode(hmac.new(secret, f"{id}.{t}.".encode() + body, hashlib.sha256).digest()).decode()
+def h(signature, id="e1", t="1000"): return {"webhook-id": id, "webhook-timestamp": t, "webhook-signature": signature}
+def bad(*a):
+    try: verify(*a)
+    except Invalid: return True
+    return False
+B, S, N = b'{"a":1}', b"old", b"new"
+assert verify([S], h(make(S)), B, 1000) == {"a": 1}
+assert verify([S], h(make(S)), B, 1300) == {"a": 1} and verify([S], h(make(S)), B, 700) == {"a": 1}
+assert bad([S], h(make(S)), B, 1301) and bad([S], h(make(S)), B, 699)
+assert bad([S], h(make(S)), b'{"a":2}', 1000), "changed body"
+assert bad([S], h(make(S)), b'{"a": 1}', 1000), "one blank more"
+assert bad([S], h(make(S), id="e2"), B, 1000) and bad([S], h(make(S), t="1001"), B, 1000), "id and time are signed too"
+assert verify([N], h(make(S) + " " + make(N)), B, 1000) == {"a": 1}, "several signatures"
+assert verify([N, S], h(make(S)), B, 1000) == {"a": 1}, "several secrets"
+assert bad([N], h(make(S)), B, 1000) and bad([], h(make(S)), B, 1000)
+assert bad([S], h("v2" + make(S)[2:]), B, 1000), "only v1"
+assert bad([S], {}, B, 1000) and bad([S], h(make(S), t="soon"), B, 1000) and bad([S], h(""), B, 1000)
+assert bad([S], h(make(S)), b"no json", 1000), "Invalid before the parser sees it"`, `import base64, hashlib, hmac, json
+
+class Invalid(Exception): pass
+
+def verify(secrets, headers, body, now, tolerance=300):
+    try:
+        msg_id = headers["webhook-id"]
+        timestamp = int(headers["webhook-timestamp"])
+        received = headers["webhook-signature"].split()
+    except (KeyError, ValueError):
+        raise Invalid("headers") from None
+    if abs(now - timestamp) > tolerance:
+        raise Invalid("time")
+    content = f"{msg_id}.{timestamp}.".encode() + body
+    for secret in secrets:
+        mac = hmac.new(secret, content, hashlib.sha256).digest()
+        expected = "v1," + base64.b64encode(mac).decode()
+        if any(hmac.compare_digest(expected.encode(), r.encode()) for r in received):
+            return json.loads(body)
+    raise Invalid("signature")`],
+  ["c", "Inbox with versions", "Write the class `Inbox` with `sqlite3`. `receive(event)` stores an event `{\"id\", \"lot\", \"state\", \"version\"}` and returns 202, or 200 if the id is already known. `work()` applies all events that are not done, in the order of arrival: the state of a lot changes only if the version is higher than the stored one. It returns the list of the ids that changed something. If `on_change(lot, state)` raises, neither the state nor the mark “done” may be stored for this event, and `work()` goes on with the next one; at the next `work()` it is tried again. `state(lot)` returns the state or None.", `import sqlite3
+
+class Inbox:
+    def __init__(self, on_change=lambda lot, state: None):
+        self.db, self.on_change = sqlite3.connect(":memory:"), on_change
+    def receive(self, event):
+        return 202
+    def work(self):
+        return []
+    def state(self, lot):
+        return None`, `def e(id, lot, state, version): return {"id": id, "lot": lot, "state": state, "version": version}
+calls, broken = [], set()
+def on_change(lot, state):
+    if lot in broken: raise RuntimeError("carrier is down")
+    calls.append((lot, state))
+box = Inbox(on_change)
+assert box.receive(e("a", 7, "sold", 2)) == 202 and box.receive(e("a", 7, "sold", 2)) == 200
+assert box.state(7) is None, "receiving does not work yet"
+assert box.work() == ["a"] and box.state(7) == "sold" and calls == [(7, "sold")]
+assert box.receive(e("a", 7, "sold", 2)) == 200 and box.work() == [] and len(calls) == 1
+box.receive(e("c", 8, "cancelled", 3)); box.receive(e("b", 8, "sold", 2))
+assert box.work() == ["c"] and box.state(8) == "cancelled", "the older one is ignored"
+broken.add(9)
+box.receive(e("d", 9, "sold", 1)); box.receive(e("f", 10, "sold", 1))
+assert box.work() == ["f"] and box.state(9) is None and box.state(10) == "sold"
+broken.clear()
+assert box.work() == ["d"] and box.state(9) == "sold" and box.work() == []
+assert calls == [(7, "sold"), (8, "cancelled"), (10, "sold"), (9, "sold")]`, `import sqlite3
+
+class Inbox:
+    def __init__(self, on_change=lambda lot, state: None):
+        self.db, self.on_change = sqlite3.connect(":memory:"), on_change
+        self.db.executescript("""
+            CREATE TABLE inbox (n INTEGER PRIMARY KEY, id TEXT UNIQUE, lot, state, version, done DEFAULT 0);
+            CREATE TABLE lot (id PRIMARY KEY, state, version);
+        """)
+
+    def receive(self, event):
+        with self.db:
+            added = self.db.execute(
+                "INSERT INTO inbox (id, lot, state, version) VALUES (:id, :lot, :state, :version) ON CONFLICT (id) DO NOTHING",
+                event).rowcount
+        return 202 if added else 200
+
+    def work(self):
+        applied = []
+        rows = self.db.execute("SELECT id, lot, state, version FROM inbox WHERE done = 0 ORDER BY n").fetchall()
+        for id, lot, state, version in rows:
+            try:
+                with self.db:
+                    changed = self.db.execute(
+                        "INSERT INTO lot VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET state = excluded.state, "
+                        "version = excluded.version WHERE excluded.version > lot.version", (lot, state, version)).rowcount
+                    self.db.execute("UPDATE inbox SET done = 1 WHERE id = ?", (id,))
+                    if changed:
+                        self.on_change(lot, state)
+            except Exception:
+                continue
+            if changed:
+                applied.append(id)
+        return applied
+
+    def state(self, lot):
+        row = self.db.execute("SELECT state FROM lot WHERE id = ?", (lot,)).fetchone()
+        return row and row[0]`],
+  ["c", "Sending with patience", "Write the class `Deliveries(post, pauses)`. `add(url, event)` plans a delivery for time 0 or later (`add(url, event, now)`). `run(now)` makes all the attempts that are due at `now` (in the order of adding) with `post(url, event)`, which returns a status or raises `ConnectionError`. 2xx: state \"delivered\". 410: \"gone\", and all other waiting deliveries to this url become \"gone\" too, without an attempt. Otherwise the next attempt is due after `pauses[n]` seconds (n = number of failures before), and when there are no pauses left the state is \"failed\". `state(url, event)` gives \"waiting\", \"delivered\", \"failed\" or \"gone\". `resend(url, event, now)` starts from the beginning, due at once.", `class Deliveries:
+    def __init__(self, post, pauses):
+        self.post, self.pauses = post, pauses
+    def add(self, url, event, now=0):
+        pass
+    def run(self, now):
+        pass
+    def state(self, url, event):
+        return "delivered"
+    def resend(self, url, event, now):
+        pass`, `answers, calls = {}, []
+def post(url, event):
+    calls.append((url, event))
+    a = answers.get(url, 202)
+    if a is None: raise ConnectionError
+    return a
+d = Deliveries(post, [5, 300])
+d.add("good", "e1"); d.add("bad", "e1"); answers["bad"] = 503
+assert d.state("good", "e1") == "waiting" and calls == []
+d.run(0)
+assert calls == [("good", "e1"), ("bad", "e1")] and d.state("good", "e1") == "delivered" and d.state("bad", "e1") == "waiting"
+calls.clear(); d.run(4); assert calls == [], "not due yet"
+answers["bad"] = None
+d.run(6); assert calls == [("bad", "e1")]
+d.run(305); assert len(calls) == 1, "300 s after the attempt at 6"
+d.run(306); assert len(calls) == 2 and d.state("bad", "e1") == "failed"
+d.run(99999); assert len(calls) == 2
+answers["bad"] = 200
+d.resend("bad", "e1", 100000); assert d.state("bad", "e1") == "waiting"
+d.run(100000); assert d.state("bad", "e1") == "delivered"
+calls.clear(); answers["left"] = 410
+d.add("left", "e1", 100000); d.add("left", "e2", 100000); d.add("good", "e2", 100500)
+d.run(100000)
+assert calls == [("left", "e1")] and d.state("left", "e2") == "gone" and d.state("good", "e2") == "waiting"`, `class Deliveries:
+    def __init__(self, post, pauses):
+        self.post, self.pauses, self.rows = post, pauses, {}
+
+    def add(self, url, event, now=0):
+        self.rows[url, event] = {"state": "waiting", "due": now, "failures": 0}
+
+    resend = add
+
+    def state(self, url, event):
+        return self.rows[url, event]["state"]
+
+    def run(self, now):
+        for (url, event), row in list(self.rows.items()):
+            if row["state"] != "waiting" or row["due"] > now:
+                continue
+            try:
+                status = self.post(url, event)
+            except ConnectionError:
+                status = 0
+            if 200 <= status < 300:
+                row["state"] = "delivered"
+            elif status == 410:
+                for (other, _), r in self.rows.items():
+                    if other == url and r["state"] == "waiting":
+                        r["state"] = "gone"
+            elif row["failures"] >= len(self.pauses):
+                row["state"] = "failed"
+            else:
+                row["due"] = now + self.pauses[row["failures"]]
+                row["failures"] += 1`],
+],
+/* == end webhooks-python == */
 };
