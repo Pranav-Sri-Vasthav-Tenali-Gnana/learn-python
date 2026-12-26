@@ -692,4 +692,171 @@ async def run_all(calls, read, write):
     return [(i, results[i]) for i, _, _ in calls]`],
 ],
 /* == end tool-calling-python == */
+/* == rag-python == */
+'rag-python': [
+  ["m", "What are the two halves of a RAG service?", ["Training and testing","Prompt and temperature","Frontend and backend","Ingestion of documents and answering of questions"], 3, "They run at different times and share a table."],
+  ["m", "Where do you cut a document best?", ["In the middle, so that both halves are equal","After each word","At headings, paragraphs and ends of sentences","Every 500 characters, exactly"], 2, "Each piece should be understandable by itself."],
+  ["m", "Why is the heading put in front of a chunk before embedding?", ["It gives the piece the context that it lacks alone","So that the model writes headings","Postgres needs it for the index","It makes the vector shorter"], 0, "“They take 2 days longer” says nothing without “Islands”."],
+  ["m", "What must be the same for question and documents?", ["The time of embedding","The embedding model","The length of the text","The number of sentences"], 1, "Vectors of different models cannot be compared."],
+  ["m", "What does `input_type=\"query\"` do in some embedding models?", ["It embeds the text as a question, to match documents","It asks a language model","It sends an SQL query","It switches off the cache"], 0, "Questions and documents are treated a little differently."],
+  ["m", "What is the hash of model name and text good for?", ["It encrypts the text","Only new or changed pieces are embedded","It sorts the hits","It replaces the vector"], 1, "The same content has the same key, so nothing has to be done."],
+  ["m", "A document was changed, and the program only inserts. What is the result?", ["Nothing is found any more","The old one is overwritten","Old and new rules stand side by side, and either may be found","An error because of double keys"], 2, "A synchronisation must also delete."],
+  ["m", "Why do delete and insert belong in one transaction?", ["So that the index is not used","So that embedding becomes cheaper","Because pgvector demands it","So that no search sees a gap or half a state"], 3, "Embed first, outside, and then change everything at once."],
+  ["m", "Which operator of pgvector is the cosine distance?", ["`<=>`","`@@`","`<->`","`<#>`"], 0, "`<->` is the straight line, `<#>` the negative dot product."],
+  ["m", "What is true of an HNSW index?", ["It replaces the column with the vectors","It is fast, but it may miss a neighbour","It always gives the exact result","It works only up to 100 rows"], 1, "Without an index the search is exact and slower."],
+  ["m", "Your HNSW index was made with `vector_l2_ops`, the query uses `<=>`. What happens?", ["The result is wrong","An error","The index is not used","Postgres converts the index"], 2, "Class and operator must fit. EXPLAIN shows it."],
+  ["m", "Which question is better answered by word search than by vectors?", ["“When will it finally come?”","“My vase is in pieces”","“I am annoyed about the delay”","“What does E-4711 mean?”"], 3, "Codes, numbers and names have no meaning that could be embedded."],
+  ["m", "Why does reciprocal rank fusion use places and not points?", ["The points of the two searches have different scales","Points are secret","Because SQL has no fractions","Places need less memory"], 0, "Places are comparable without any tuning."],
+  ["m", "Where do rights belong in a RAG system?", ["In the prompt","In the choice of the model","In the answer check","In the condition of the search query"], 3, "What a user may not see must not reach the prompt."],
+  ["m", "What is the danger of filtering after the LIMIT?", ["The query becomes slower","Few or no permitted hits may be left","The order is reversed","The vectors change"], 1, "Permitted ones further down were never fetched."],
+  ["m", "What does a reranker do?", ["It embeds the documents again","It writes the answer","It reads question and text together and orders the candidates anew","It deletes old chunks"], 2, "More exact, but too slow for all texts, so only for some dozens."],
+  ["m", "What does the hit rate@5 measure?", ["How often the right paragraph is among the first five hits","How often the answer is right","How many of five users are satisfied","The speed of five queries"], 0, "It judges the search without the language model."],
+  ["m", "What should the prompt allow explicitly?", ["To invent sources","To say that the sources do not contain the answer","To answer without sources if it is sure","To use general knowledge"], 1, "Otherwise the model fills the gap by itself."],
+  ["m", "“And if it was glass?” finds nothing. What helps?", ["Use another index","Delete the history","Raise the LIMIT to 500","Make a complete question out of the conversation first"], 3, "The search knows only what stands in the query."],
+  ["m", "The answer says “14 days [2]”, source 2 says “7 days”. How do you find this cheaply?", ["With a larger model","Not at all","Compare the numbers of the sentence with those of the source","By counting the tokens"], 2, "A citation is only text that the model has written."],
+  ["o", `texts = [f"t{i}" for i in range(10)]
+batches = [texts[i:i + 4] for i in range(0, len(texts), 4)]
+print([len(b) for b in batches], batches[-1])`, ["[3, 3, 4] ['t6', 't7', 't8', 't9']","[4, 4] ['t4', 't5', 't6', 't7']","[4, 4, 2] ['t8', 't9']","[4, 4, 4] ['t8', 't9', 't10']"], 2, "The last batch may be smaller."],
+  ["o", `import hashlib
+def key(model, text): return hashlib.sha256(f"{model}\\n{text}".encode()).hexdigest()
+print(key("m1", "a") == key("m1", "a"), key("m1", "a") == key("m2", "a"), key("m1", "a") == key("m1", "a "), len(key("m", "")))`, ["True True False 64","True False False 64","False False False 64","True False True 32"], 1, "A blank is enough for another key, so normalise first if it should not count."],
+  ["o", `old, new = {"a", "b", "c"}, {"b", "c", "d"}
+print(sorted(new - old), sorted(old - new), sorted(old & new))`, ["['d', 'a'] [] ['b', 'c']","['d'] ['a'] ['a', 'b', 'c', 'd']","['a'] ['d'] ['b', 'c']","['d'] ['a'] ['b', 'c']"], 3, "Embed d, delete a, leave b and c alone."],
+  ["o", `import math
+def unit(v): n = math.hypot(*v); return [x / n for x in v]
+def cos(a, b): return round(sum(x * y for x, y in zip(unit(a), unit(b))), 2)
+print(cos([1, 0], [10, 0]), cos([1, 0], [0, 3]), cos([1, 0], [-2, 0]), cos([1, 1], [1, 0]))`, ["1.0 0.0 -1.0 0.71","1.0 0.0 1.0 0.5","0.1 0.0 -0.5 0.71","10.0 0.0 -2.0 1.0"], 0, "Only the direction counts, not the length."],
+  ["o", `from collections import Counter
+def fuse(*lists, k=60):
+    s = Counter()
+    for l in lists:
+        for r, i in enumerate(l, 1): s[i] += 1 / (k + r)
+    return [i for i, _ in sorted(s.items(), key=lambda x: (-x[1], x[0]))]
+print(fuse(["a", "b", "c"], ["d", "b"]))`, ["['b', 'a', 'd', 'c']","['a', 'b', 'c', 'd']","['b', 'd', 'a', 'c']","['a', 'd', 'b', 'c']"], 0, "b is only second twice, but two times 1/62 is more than once 1/61."],
+  ["o", `rows = [("int", 1), ("int", 2), ("pub", 3), ("int", 4), ("pub", 5)]
+after = [n for who, n in rows[:2] if who == "pub"]
+before = [n for who, n in rows if who == "pub"][:2]
+print(after, before)`, ["[3] [3, 5]","[] [3, 5]","[3, 5] [3, 5]","[] [3]"], 1, "Filter first, then limit."],
+  ["o", `import re
+sentence, source = "You have 14 days and get 500 euros.", "At most 500 euros within 7 days."
+nums = lambda t: set(re.findall(r"\\d+", t))
+print(nums(sentence) - nums(source), nums(source) - nums(sentence))`, ["{'14', '500'} {'7'}","set() {'7'}","{'14'} {'7'}","{'7'} {'14'}"], 2, "The first set shows what the answer has invented."],
+  ["o", `hits = {"q1": ["a", "b", "c"], "q2": ["x", "y", "z"], "q3": ["k", "l", "m"], "q4": ["d"]}
+right = {"q1": "b", "q2": "z", "q3": "q", "q4": "d"}
+def rate(k): return sum(right[q] in h[:k] for q, h in hits.items()) / len(hits)
+print(rate(1), rate(2), rate(3))`, ["0.25 0.5 1.0","0.25 0.25 0.75","0.5 0.75 1.0","0.25 0.5 0.75"], 3, "q3 is never found: no reranker can help there."],
+  ["o", `texts, vectors = ["a", "b", "c"], [[1], [2]]
+try: print(dict(zip(texts, vectors, strict=True)))
+except ValueError as e: print("ValueError", end=" ")
+print(len(dict(zip(texts, vectors))))`, ["{'a': [1], 'b': [2]} 2","ValueError 0","ValueError 3","ValueError 2"], 3, "Without strict the third text disappears silently."],
+  ["o", `text = "Rules.\\nIslands take 2 days longer. No refund."
+start = text.index("Islands"); end = text.index(".", start) + 1
+chunk = text[start:end]
+print(chunk, start, text[start:end] == chunk, end - start == len(chunk))`, ["Rules. 0 True True","Islands take 2 days longer. 6 True True","Islands take 2 days longer. 7 True True","Islands take 2 days longer 7 True True"], 2, "With start and end the original place can always be found again."],
+  ["o", `import re
+answer = "You get 500 euros. [1] Write within 7 days. [2][3] Good luck."
+parts = re.findall(r"[^.!?]+[.!?](?:\\s*\\[\\w+\\])*", answer)
+print(len(parts), [re.findall(r"\\[(\\w+)\\]", p) for p in parts])`, ["4 [['1'], ['2'], ['3'], []]","3 [['1'], ['2', '3'], []]","2 [['1'], ['2', '3']]","3 [['1'], ['2'], []]"], 1, "The last sentence has no source."],
+  ["o", `import re
+def codes(t): return set(re.findall(r"\\b[A-Z]+-\\d+\\b", t))
+docs = {1: "Code E-4711: address.", 2: "Code E-47110: weight.", 3: "error e-4711"}
+print([i for i, t in docs.items() if codes("What is E-4711?") & codes(t)])`, ["[1]","[1, 3]","[1, 2]","[1, 2, 3]"], 0, "E-47110 is another code, and small letters do not match the pattern."],
+  ["t", "Describe the architecture of a RAG service.", "It consists of two parts. Ingestion runs in the background whenever documents change: extract text, cut it at headings and sentences, embed new pieces in batches, and synchronise the table in one transaction. Answering runs with each question: make a complete question, embed it, search by vector and words with the user's rights in the query, merge, perhaps rerank, build a prompt with numbered sources, ask the model, and check the citations. Between them stands a database, often Postgres with pgvector. I measure search and answer separately."],
+  ["t", "How do you find a good way of chunking?", "I begin with the structure of the documents: headings, paragraphs, lists, and tables as a whole. A size of a few hundred tokens is my starting point. Each piece gets its heading or a short context in front so that it can be understood alone, and I store document, position and version. Then I look at fifty pieces by eye, because errors in extraction are often visible at once. After that I measure hit rates with real questions for two or three sizes. Overlap I use only if the measurement shows that it helps, because it makes more pieces and duplicates."],
+  ["t", "How do you keep the index in step with the documents?", "I treat ingestion as a synchronisation. Each piece has a key made of the hash of model and text. I compare the keys of the new version with those in the table: embed new ones, leave existing ones, delete the rest, in a single transaction after embedding. Changes come by events or by a regular comparison, one job per document in a queue, idempotent and repeatable. Deleted documents must be removed as well, also for reasons of data protection. I monitor the age of the last synchronisation and the number of pieces per document."],
+  ["t", "When is pgvector enough, and when do you take a special vector database?", "pgvector is enough for most applications up to some millions of vectors. The advantages are transactions, joins, rights and backups in a system that I already operate; text and vector cannot drift apart. A special system I consider with very many vectors, a high rate of queries and changes, or when vector search would disturb the main database. Before that I try halfvec, fewer dimensions, partitions, or a separate Postgres instance. A second store always means synchronisation between two systems, and this is a permanent cost that is often underestimated."],
+  ["t", "Explain hybrid search and reciprocal rank fusion.", "Vector search finds similar meaning, also with different words, but it is weak at codes, names and rare terms. Word search finds exact words but no synonyms. Hybrid search asks both and merges the lists. Because the scores have different scales, reciprocal rank fusion uses only places: each hit gets one divided by sixty plus its place, summed over the lists. What is good in both rises. It needs no training and hardly any tuning. In Postgres both can be done in one query with pgvector and full-text search. After that a reranker can order the best candidates."],
+  ["t", "How do you ensure that a RAG system reveals nothing to unauthorised users?", "Each piece carries the rights of its document, and the search filters by the rights of the signed-in user in the WHERE clause, or by row-level security in Postgres. So forbidden text never reaches the prompt. Filtering afterwards or an instruction in the prompt is not enough. If rights change in the source system, the table must follow quickly. Caches of answers need the rights in the key, too. With an approximate index I check that a strict filter still gives enough hits. I test with a user who has few rights and with questions about forbidden content."],
+  ["t", "The system gives a wrong answer. How do you search for the error?", "I go backwards through the recorded steps. First: did the right paragraph stand in the prompt? If yes, the error is in the prompt, in the model, or in too many distracting sources. If not: was it among the hits further down? Then ranking, word search or a reranker help. If it was not found at all: is it in the table, sensibly cut and in the current version? Then ingestion or extraction is to blame. For that I must store question, rewritten question, hits with scores, and prompt version for each answer. The case then goes into my test set."],
+  ["t", "How do you check whether an answer is supported by its sources?", "In stages. By code I check that each statement has a source, that the source exists, and that numbers, dates and codes in the sentence occur in it. This is cheap and runs on every answer. Providers can supply exact citations, which makes the place reliable but not yet the interpretation. For the meaning I use a second model with the question whether the sentence follows from the source, on a sample or for critical topics, and calibrate it against human judgements. Unsupported statements are removed, marked, or the case goes to a person."],
+  ["t", "Why not simply put all documents into the long context of the model?", "For a small, stable set of documents that may be right: with prompt caching it is simple and has no search errors. But the costs grow with each question, the time to the first token rises, and important things can be overlooked among much irrelevant text. Rights per user are hard, and for a large collection the context is not enough. With RAG only a few matching paragraphs are sent, and the sources can be named. I decide by size, rate of change, rights and measurement, and I often begin with the simple way as a comparison."],
+  ["t", "How do you evaluate a RAG system?", "Separately in two parts. For the search I collect real questions with the paragraphs that contain the answer and measure hit rate at k and the place of the first right hit. For the answer I check correctness against a reference, whether it is supported by the sources, and whether the system says honestly that it does not know when nothing fits; for this I include questions without an answer. I change one thing at a time and compare on the same set. In operation I look at feedback, the share without an answer, latency and cost, and put failures into the set."],
+  ["c", "Chunks with places", "Write `chunks(text, size)`. A sentence ends with `.`, `!` or `?`, followed by white space or the end of the text; text after the last end of sentence is a sentence too. Put consecutive sentences together as long as the piece (from the beginning of its first to the end of its last sentence) is at most `size` long. A single longer sentence stays whole. Return a list `(start, end)`, so that `text[start:end]` has no white space at the edges. No sentence may get lost.", `def chunks(text, size):
+    return [(i, i + size) for i in range(0, len(text), size)]`, `t = "One. Two is here!  Three?\\nFour costs 2.50 euros. End"
+got = [t[a:b] for a, b in chunks(t, 18)]
+assert got == ["One. Two is here!", "Three?", "Four costs 2.50 euros.", "End"], got
+assert [t[a:b] for a, b in chunks(t, 1000)] == [t]
+assert [t[a:b] for a, b in chunks(t, 1)] == ["One.", "Two is here!", "Three?", "Four costs 2.50 euros.", "End"]
+assert chunks("", 10) == [] and chunks("  \\n ", 10) == []
+assert chunks("  Hi.  ", 10) == [(2, 5)]
+assert [t[a:b] for a, b in chunks(t, 25)][0] == "One. Two is here!  Three?"`, `import re
+
+def chunks(text, size):
+    out = []
+    for m in re.finditer(r"\\S.*?(?:[.!?](?=\\s|$)|$(?![\\s\\S]))", text, re.S):
+        a, b = m.start(), m.start() + len(m[0].rstrip())
+        if out and b - out[-1][0] <= size:
+            out[-1] = (out[-1][0], b)
+        else:
+            out.append((a, b))
+    return out`],
+  ["c", "Synchronise", "Write `async def sync(table, doc, texts, embed, size=2)`. `table` is a dictionary `(doc, text) -> vector`. Afterwards it must contain exactly the `texts` for `doc`; rows of other documents stay. Embed only new texts, each once, in batches of at most `size` with `await embed(list)`, which returns a list of vectors. If `embed` raises or returns a wrong number, the table must be unchanged and an exception must come out. Return `(new, kept, gone)` as numbers.", `async def sync(table, doc, texts, embed, size=2):
+    for k in [k for k in table if k[0] == doc]: del table[k]
+    for t in texts: table[(doc, t)] = (await embed([t]))[0]`, `calls = []
+async def embed(ts): calls.append(list(ts)); return [len(t) for t in ts]
+table = {("other", "x"): 1}
+assert await sync(table, "a", ["one", "three", "one", "seven7"], embed) == (3, 0, 0)
+assert table == {("other", "x"): 1, ("a", "one"): 3, ("a", "three"): 5, ("a", "seven7"): 6}
+assert calls == [["one", "three"], ["seven7"]], calls
+calls.clear()
+assert await sync(table, "a", ["one", "three", "seven7"], embed) == (0, 3, 0) and calls == []
+assert await sync(table, "a", ["one", "nw"], embed) == (1, 1, 2) and calls == [["nw"]]
+before = dict(table)
+async def broken(ts):
+    if "p3" in ts: raise RuntimeError("429")
+    return [0 for _ in ts]
+async def short(ts): return [0]
+for e in (broken, short):
+    try: await sync(table, "a", ["p1", "p2", "p3"], e)
+    except Exception: pass
+    else: assert False
+    assert table == before, "nothing may change if embedding fails"
+assert await sync(table, "a", [], embed) == (0, 0, 2) and table == {("other", "x"): 1}`, `async def sync(table, doc, texts, embed, size=2):
+    wanted = list(dict.fromkeys(texts))
+    old = {t for d, t in table if d == doc}
+    new = [t for t in wanted if t not in old]
+    vectors = []
+    for i in range(0, len(new), size):
+        batch = new[i:i + size]
+        part = await embed(batch)
+        if len(part) != len(batch):
+            raise ValueError("wrong number of vectors")
+        vectors += part
+    gone = old - set(wanted)
+    for t in gone:
+        del table[(doc, t)]
+    for t, v in zip(new, vectors, strict=True):
+        table[(doc, t)] = v
+    return len(new), len(wanted) - len(new), len(gone)`],
+  ["c", "Hybrid search with rights", "`docs` is a list of dictionaries with `id`, `audience`, `vector` (length 1), `text`. Write `search(docs, vector, words, roles, k)`. Only documents whose `audience` is in `roles` count. List 1: by dot product with `vector`, falling, only values > 0. List 2: by the number of different `words` (small letters) that occur in `text.lower().split()`, falling, only > 0. On a tie the smaller id comes first, in both lists and at the end. Each list at most 10 long. Merge with `1 / (60 + place)` and return the `k` best ids.", `def search(docs, vector, words, roles, k):
+    best = sorted(docs, key=lambda d: -sum(a * b for a, b in zip(d["vector"], vector)))[:k]
+    return [d["id"] for d in best if d["audience"] in roles]`, `D = [{"id": 1, "audience": "public", "vector": [1, 0], "text": "broken goods"},
+     {"id": 2, "audience": "staff", "vector": [1, 0], "text": "secret broken E-1"},
+     {"id": 3, "audience": "public", "vector": [0.6, 0.8], "text": "code E-1 address"},
+     {"id": 4, "audience": "public", "vector": [0, 1], "text": "islands"},
+     {"id": 5, "audience": "public", "vector": [-1, 0], "text": "nothing at all"}]
+assert search(D, [1, 0], [], {"public"}, 5) == [1, 3]
+assert search(D, [1, 0], ["e-1"], {"public"}, 5) == [3, 1], "found by both"
+assert search(D, [1, 0], ["e-1"], {"public", "staff"}, 1) == [2]
+assert search(D, [1, 0], [], {"public"}, 1) == [1], "filter before the limit"
+assert search(D, [-1, 0], ["islands", "islands"], {"public"}, 5) == [4, 5]
+assert search(D, [1, 0], ["broken"], set(), 5) == []
+many = [{"id": i, "audience": "p", "vector": [1, 0], "text": "x"} for i in range(30, 0, -1)]
+assert search(many, [1, 0], [], {"p"}, 50) == list(range(1, 11))`, `def search(docs, vector, words, roles, k):
+    allowed = [d for d in docs if d["audience"] in roles]
+    wanted = set(words)
+
+    def ranked(points):
+        scored = [(points(d), d["id"]) for d in allowed]
+        return [i for s, i in sorted((x for x in scored if x[0] > 0), key=lambda x: (-x[0], x[1]))][:10]
+
+    by_vector = ranked(lambda d: sum(a * b for a, b in zip(d["vector"], vector)))
+    by_words = ranked(lambda d: len(wanted & set(d["text"].lower().split())))
+    score = {}
+    for hits in (by_vector, by_words):
+        for place, i in enumerate(hits, 1):
+            score[i] = score.get(i, 0) + 1 / (60 + place)
+    return sorted(score, key=lambda i: (-score[i], i))[:k]`],
+],
+/* == end rag-python == */
 };
