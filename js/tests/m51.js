@@ -195,4 +195,224 @@ def audit(workflow):
     return sorted(found)`],
 ],
 /* == end github-actions-python == */
+/* == quality-gates-python == */
+'quality-gates-python': [
+  ["m", "Which place is binding for quality checks?", ["The editor","The commit hook","The pipeline with branch protection","The review"], 2, "Editor and hook can be missing or skipped."],
+  ["m", "What does `ruff format --check` do in the pipeline?", ["It changes nothing and ends with 1 if a file is not formatted","It formats and commits","It checks the types","It counts lines"], 0, "The correction is made by the author, or by the hook."],
+  ["m", "What is `.git-blame-ignore-revs` for?", ["Files that Git ignores","Forbidden commits","Exceptions for the linter","So that a large formatting commit does not hide the real authors"], 3, "GitHub reads this file by itself."],
+  ["m", "How does a linter find problems?", ["It runs the program with random input","It looks for patterns in the syntax tree","It reads the log","It asks the type checker"], 1, "Therefore it is quick and needs no tests."],
+  ["m", "Why not `select = [\"ALL\"]` in Ruff?", ["It is too slow","It works only for new projects","Rules contradict each other, and every new version adds some","It switches off the formatter"], 2, "Start with F, E, I, B, UP and extend with a reason."],
+  ["m", "What is wrong with a bare `# noqa`?", ["It also hides all future findings in this line","It is a syntax error","It works only in tests","It slows Ruff down"], 0, "Name the rule and the reason."],
+  ["m", "What does a type checker see that tests often miss?", ["Slow functions","Wrong business rules","Missing documentation","Paths that no test runs, such as a None in a rare case"], 3, "It looks at all branches, not only at those that were tried."],
+  ["m", "What does `Any` do to type checking?", ["It makes it stricter","It switches it off for everything derived from it","Nothing","It creates tests"], 1, "`json.loads` returns Any, so convert the data into a model."],
+  ["m", "A test calls a function without an assert. What about the coverage?", ["It does not count","It counts half","The lines count as covered","It lowers the coverage"], 2, "Executed is not checked."],
+  ["m", "What does `branch = true` in coverage add?", ["It checks whether both ways of an `if` have been taken","It measures other Git branches","It counts asserts","It runs tests in parallel"], 0, "With lines alone an `if` without `else` is complete after one way."],
+  ["m", "What does a surviving mutant mean?", ["The program is wrong","The test is too slow","The mutant is harmless in any case","A bug built in was not noticed by any test"], 3, "There a real bug would not be noticed either."],
+  ["m", "Where do mutation tests belong?", ["Into the commit hook","Into a nightly run, for modules with expensive mistakes","Into every push, for the whole code","Into production"], 1, "They run the tests hundreds of times."],
+  ["m", "How long may a commit hook take?", ["Five minutes","As long as the tests","A few seconds","It does not matter"], 2, "Otherwise everybody uses `--no-verify`."],
+  ["m", "Hooks run on every laptop. Why does the pipeline repeat them?", ["They can be skipped or not installed","To warm up the cache","Because they give other results there","It should not repeat them"], 0, "`pre-commit run --all-files`."],
+  ["m", "An access key was pushed by mistake. What comes first?", ["Rewrite the history","Delete the file","Inform the team","Revoke the key"], 3, "It may already have been copied."],
+  ["m", "Why check the packages for holes at night as well?", ["Because the list is only available then","New holes become known without a change of yours","Because it is cheaper","Because the tests sleep"], 1, "Your last commit may be weeks ago."],
+  ["m", "What does an SBOM help with?", ["With faster builds","With formatting","With the question which services contain a certain package","With writing tests"], 2, "A parts list for each image."],
+  ["m", "What is the purpose of `exclude-newer = \"7 days\"` in uv?", ["Not to take versions that have just been uploaded, since malicious ones are often found soon","To delete old packages","To check licences","To shorten the lock file"], 0, "For urgent security updates there are exceptions."],
+  ["m", "What is a ratchet for quality?", ["A test that is repeated","A tool for locks","A rule for names","Known findings are tolerated, new ones are not, and the number may only sink"], 3, "So old code gets better without a standstill."],
+  ["m", "Which check should not block a merge?", ["A found secret","A hole for which there is no repaired version","A red unit test","A type error"], 1, "Nobody could do anything about it. It becomes a ticket."],
+  ["o", `import ast
+source = "import os, sys\\nimport json as j\\nprint(sys.path, j)"
+tree = ast.parse(source)
+imported = {a.asname or a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+print(sorted(imported - used))`, ["['json', 'os']","['os']","[]","['os', 'print']"], 1, "`json` is called `j` here, and is used."],
+  ["o", `def add(ride, rides=[]):
+    rides.append(ride)
+    return rides
+print(add(1), add(2), add.__defaults__)`, ["[1] [2] ([],)","[1] [1, 2] ([1, 2],)","[1, 2] [1, 2] ([1, 2],)","[1] [2] ([1, 2],)"], 2, "B006: all calls share one list. Both names show the same one when it is printed."],
+  ["o", `def price(minutes, limit=30): return 1 + max(0, minutes - limit) * 0.5
+def mutant(minutes, limit=31): return 1 + max(0, minutes - limit) * 0.5
+def killed(cases): return any(price(m) != mutant(m) for m in cases)
+print(killed([10, 20]), killed([30]), killed([10, 31]), killed([60]))`, ["False False True True","False True True True","True True True True","False False False True"], 0, "Up to 30 both are equal. From 31 the difference shows."],
+  ["o", `import re
+def hidden(line, code):
+    m = re.search(r"# noqa(?::\\s*([A-Z0-9, ]+))?", line)
+    return bool(m) and (m[1] is None or code in re.split(r"[,\\s]+", m[1]))
+print(hidden("import os  # noqa: F401", "F401"), hidden("import os  # noqa: F401", "S110"), hidden("x = 1  # noqa", "S110"))`, ["True True True","False False True","True False False","True False True"], 3, "With a code only this rule is silent, without one all of them."],
+  ["o", `import sys
+seen = set()
+def f(x):
+    if x:
+        x = 2
+    return x
+def trace(frame, event, arg):
+    if frame.f_code is f.__code__ and event == "line": seen.add(frame.f_lineno - f.__code__.co_firstlineno)
+    return trace
+old = sys.gettrace(); sys.settrace(trace); f(1); a = len(seen); seen.clear(); f(0); sys.settrace(old)
+print(a, len(seen))`, ["3 3","3 2","2 3","4 3"], 1, "f(1) covers all three lines, though the way past the `if` was never taken."],
+  ["o", `from collections import Counter
+baseline = Counter({"E501": 3, "B006": 1})
+now = ["E501", "E501", "B006", "B006", "F401"]
+new = Counter(now) - baseline
+fixed = baseline - Counter(now)
+print(dict(new), dict(fixed))`, ["{'F401': 1} {}","{'B006': 2, 'F401': 1} {'E501': 2}","{'B006': 1, 'F401': 1} {'E501': 1}","{'B006': 1} {'E501': 1}"], 2, "Counter subtraction keeps only positive numbers."],
+  ["o", `import re
+KEY = re.compile(r"\\bAKIA[0-9A-Z]{16}\\b")
+texts = ["AKIA" + "X" * 16, "key=AKIA" + "1" * 16 + ";", "AKIA" + "x" * 16, "MAKIA" + "X" * 16]
+print([bool(KEY.search(t)) for t in texts])`, ["[True, True, False, False]","[True, True, True, True]","[True, False, False, True]","[True, True, False, True]"], 0, "Small letters do not fit, and `\\b` demands the beginning of a word."],
+  ["o", `def grade(finding):
+    if not finding["fix"]: return "ticket"
+    return "block" if finding["severity"] >= 7 and finding["reachable"] else "weekly"
+findings = [dict(fix=True, severity=9, reachable=True), dict(fix=False, severity=10, reachable=True), dict(fix=True, severity=9, reachable=False)]
+print([grade(f) for f in findings])`, ["['block', 'block', 'weekly']","['block', 'ticket', 'block']","['weekly', 'ticket', 'weekly']","['block', 'ticket', 'weekly']"], 3, "What cannot be repaired does not block, however serious it is."],
+  ["o", `from datetime import date, timedelta
+versions = {"1.0": date(2026, 11, 2), "1.1": date(2026, 12, 10), "1.2": date(2026, 12, 25)}
+def newest(today, wait): return max(v for v, d in versions.items() if d <= today - timedelta(days=wait))
+print(newest(date(2026, 12, 26), 7), newest(date(2026, 12, 26), 0), newest(date(2026, 12, 12), 7))`, ["1.2 1.2 1.1","1.1 1.2 1.0","1.1 1.1 1.0","1.0 1.2 1.0"], 1, "1.2 is one day old and has to wait."],
+  ["o", `import ast
+class Swap(ast.NodeTransformer):
+    def visit_Compare(self, node):
+        if isinstance(node.ops[0], ast.Gt): node.ops[0] = ast.GtE()
+        return node
+tree = Swap().visit(ast.parse("30 > 30"))
+print(ast.unparse(tree), eval(ast.unparse(tree)))`, ["30 > 30 False","30 >= 30 False","30 >= 30 True","30 < 30 False"], 2, "Exactly at the limit the mutant gives another result."],
+  ["o", `changed = {"price.py": {10, 11, 12, 13}, "util.py": {5}}
+covered = {"price.py": {1, 2, 10, 11, 12}, "util.py": set()}
+hit = sum(len(lines & covered[f]) for f, lines in changed.items())
+total = sum(map(len, changed.values()))
+print(f"{hit}/{total} = {hit / total:.0%}")`, ["3/5 = 60%","5/5 = 100%","3/4 = 75%","5/6 = 83%"], 0, "Only the changed lines count."],
+  ["o", `def strip(x: int | None) -> int:
+    return x + 1
+try: result = strip("a")
+except TypeError: result = "TypeError"
+print(strip(1), result, strip.__annotations__["return"].__name__)`, ["2 a1 int","2 None int","2 TypeError str","2 TypeError int"], 3, "Python itself does not check types, only the type checker does."],
+  ["t", "How do you arrange checks from the editor to production?", "By speed and by certainty. In the editor linter and types report while typing. At the commit a hook checks the changed files in a few seconds: format, lint, secrets. In the pull request everything quick runs on a clean machine: format, lint, types, tests with a real database, lock file. At night slow checks run: mutation tests, end-to-end tests, holes in packages and images. All use the same versions and settings from pyproject.toml. Only the pipeline is binding, by branch protection. What remains is found by a gradual release and by monitoring."],
+  ["t", "What does test coverage tell you, and what does it not?", "It tells which lines or branches have run during the tests. What has not run is certainly not tested, so the report is useful for finding gaps, especially in error handling. It does not tell whether anybody checked a result or whether limits and combinations were tried; a test without an assert reaches 100 percent. As a target it leads to worthless tests. I measure branches, look at the missing places of important modules, demand coverage for changed lines, and use mutation tests or property-based tests to judge the quality."],
+  ["t", "How does mutation testing work, and when is it worth it?", "A tool builds small bugs into the code, one at a time, such as another comparison, another constant or a removed return, and runs the tests for each. If a test fails, the mutant is killed; if all stay green, it survives and shows a place where a real bug would go unnoticed. It is worth it for modules in which mistakes are expensive, such as prices, rights and billing, and as a nightly run, because the effort is the number of mutants times the running time of the tests. Some survivors are equivalent to the original, so 100 percent is no goal."],
+  ["t", "You are to introduce Ruff and mypy into a large old project. How do you proceed?", "First the formatter in one commit of its own, listed in git-blame-ignore-revs. Then a small set of rules, F first, since these are often real bugs. For the rest I take a baseline: present findings get an exception, new ones make the pipeline red, and the number may only sink. With mypy I begin with loose settings for everything and strict ones for new and for the most important modules, with overrides whose list gets shorter. The steps are small pull requests without other changes. I explain each rule to the team by a bug it would have prevented."],
+  ["t", "What are the advantages and limits of pre-commit hooks?", "They report small mistakes before others see them, and prevent some things that can hardly be undone, such as a key in the history. They work only on changed files and are therefore quick. But they are installed voluntarily and can be skipped with --no-verify, so the pipeline must run them again. They have to stay below a few seconds, thus no tests and usually no types. Their tool versions must be the same as in the project, or hook and pipeline contradict each other; local hooks with uv run solve this."],
+  ["t", "How do you secure the supply chain of a Python project?", "All versions with hashes are fixed in the lock file, and installation is done with --locked. New versions are taken only after some days, by a bot with small pull requests and tests. pip-audit or uv audit checks known holes, at each change and every night, because holes become known later. Few dependencies, and a look at who maintains a new one; watch out for names that are similar to known ones. Actions of the pipeline are fixed too. An SBOM for each image answers quickly where a package is used. Uploading is done with trusted publishing instead of tokens."],
+  ["t", "A scanner reports 61 vulnerabilities. What do you do?", "I do not let all of them block, because then the scanner is soon switched off. I sort by three questions: is there a repaired version, how serious is it, and is the code reachable in our use and from outside. Serious, reachable and repairable ones are updated today. Others go into the normal weekly update. For those without a repair I look for a workaround and write an exception with a reason and an end date. A smaller base image removes many at once. Then the gate is set so that only new findings of the serious and repairable kind stop a merge."],
+  ["t", "What do you do when a secret has been committed?", "I revoke the key immediately and create a new one; that comes before everything else, because the repository may have been cloned or indexed. Then I check in the logs of the provider whether it was used. After that I clean up: the secret goes into a secret store or is replaced by OIDC, and if necessary the history is rewritten, knowing that this does not reach copies. I inform the team or the security people without blame. Finally I add a hook and a check in the pipeline as well as push protection on the platform, so that it does not happen again."],
+  ["t", "Which properties must a check have so that it may block a merge?", "It must be clear, that is, give the same answer each time and hardly any false alarms. It must be quick, so that nobody goes round it. And the author of the change must be able to repair the finding at once. Format, lint, types, tests and secret detection have these properties. Numbers such as coverage or complexity should inform the reviewer but not decide. Slow or uncertain checks run at night and create tickets. I look at the gates regularly and remove those that never find anything or are always skipped, because each one costs time on every change."],
+  ["t", "Why do you still need code reviews when all the tools are green?", "Tools check form and known patterns. They do not know whether the change solves the right problem, whether the business rule is meant like that, whether a name is understandable, whether there is a simpler solution, or whether the design will still fit in a year. A review also spreads knowledge, so that more than one person knows the place. Because tools take over blanks, imports and simple mistakes, the reviewer can concentrate on these questions. For this the change must be small, and the description should say why it is made and how it was tried."],
+  ["c", "A small linter", "Write `lint(source)`: a sorted list of `(line, code)` without repetitions. Rules: `\"F401\"` an imported name (with `as` its new name, for `import a.b` it is `a`) that is never used as a name in the file, reported at the line of the import, unless it stands in a list or tuple `__all__` of constants; `\"B006\"` a list, dict or set, also a comprehension, or a call of `list()`, `dict()` or `set()` as a default of a parameter, keyword-only ones and `lambda` included, at the line of the default; `\"E722\"` an `except:` without a type. A line with `# noqa: CODE` (several with commas) suppresses exactly these codes in this line; a bare `# noqa` suppresses all.", `import ast
+
+def lint(source):
+    return [(n.lineno, "E722") for n in ast.walk(ast.parse(source)) if isinstance(n, ast.ExceptHandler)]`, `assert lint("import os\\nimport sys\\nprint(sys.path)") == [(1, "F401")]
+assert lint("import os.path\\nos.path.join('a')") == [] and lint("import json as j\\nprint(json)") == [(1, "F401")]
+assert lint("from a import b, c\\nc()") == [(1, "F401")] and lint("from a import b\\n__all__ = ['b']") == []
+assert lint("def f(a, b=[], *, c={}, d=()): pass") == [(1, "B006")]
+assert lint("f = lambda x=set(): x\\ndef g(a=[i for i in 'a'],\\n      b=dict(), c=None, d=frozenset()): pass") == [(1, "B006"), (2, "B006"), (3, "B006")]
+assert lint("try: pass\\nexcept ValueError: pass\\nexcept: pass") == [(3, "E722")]
+assert lint("import os  # noqa: F401\\nimport re  # noqa: E722\\nimport sys  # noqa") == [(2, "F401")]
+assert lint("def f(a=[]): pass  # noqa: E722, B006") == []
+assert lint("async def f(a=[]):\\n    x = '# noqa'\\n    try: pass\\n    except: pass") == [(1, "B006"), (4, "E722")]`, `import ast
+import re
+
+NOQA = re.compile(r"# noqa(?::\\s*([A-Z]+[0-9]+(?:\\s*,\\s*[A-Z]+[0-9]+)*))?")
+MUTABLE = (ast.List, ast.Dict, ast.Set, ast.ListComp, ast.DictComp, ast.SetComp)
+
+def _mutable(node):
+    return isinstance(node, MUTABLE) or (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ("list", "dict", "set"))
+
+def lint(source):
+    found, imports, used = set(), {}, set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            for alias in node.names:
+                imports[(alias.asname or alias.name).split(".")[0]] = node.lineno
+        elif isinstance(node, ast.Name):
+            used.add(node.id)
+        elif isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "__all__" for t in node.targets):
+            used |= {e.value for e in getattr(node.value, "elts", []) if isinstance(e, ast.Constant)}
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            for default in [*node.args.defaults, *node.args.kw_defaults]:
+                if default is not None and _mutable(default):
+                    found.add((default.lineno, "B006"))
+        elif isinstance(node, ast.ExceptHandler) and node.type is None:
+            found.add((node.lineno, "E722"))
+    found |= {(line, "F401") for name, line in imports.items() if name not in used}
+    lines = source.splitlines()
+    def visible(finding):
+        line, code = finding
+        m = NOQA.search(lines[line - 1])
+        return not m or (m[1] is not None and code not in re.split(r"\\s*,\\s*", m[1]))
+    return sorted(filter(visible, found))`],
+  ["c", "The ratchet", "Write `check(baseline, findings)`. `baseline` is a dict from `(file, code)` to the tolerated number, `findings` a list of `(file, line, code)`. Return `(ok, new, updated)`: `new` is the sorted list of those findings that exceed the tolerated number; since nobody knows which are the new ones, take of each `(file, code)` those with the **highest** line numbers. `ok` is True if `new` is empty. `updated` is the baseline for the future: for each key the smaller of the old number and the present one, without zeros; it never contains new keys and never larger numbers. Do not change the arguments.", `def check(baseline, findings):
+    new = [f for f in findings if (f[0], f[2]) not in baseline]
+    return not new, new, baseline`, `base = {("a.py", "E501"): 2, ("a.py", "B006"): 1, ("b.py", "E501"): 1}
+f = [("a.py", 30, "E501"), ("a.py", 10, "E501"), ("a.py", 20, "E501"), ("c.py", 5, "F401"), ("a.py", 3, "B006")]
+ok, new, updated = check(base, f)
+assert not ok and new == [("a.py", 30, "E501"), ("c.py", 5, "F401")], new
+assert updated == {("a.py", "E501"): 2, ("a.py", "B006"): 1}, "b.py is clean now"
+assert base == {("a.py", "E501"): 2, ("a.py", "B006"): 1, ("b.py", "E501"): 1} and len(f) == 5
+assert check(base, [("a.py", 1, "E501")]) == (True, [], {("a.py", "E501"): 1})
+assert check({}, []) == (True, [], {}) and check({}, [("x", 2, "A"), ("x", 1, "A")]) == (False, [("x", 1, "A"), ("x", 2, "A")], {})
+_, _, small = check(base, [("a.py", 1, "E501")])
+assert check(small, [("a.py", 1, "E501"), ("a.py", 2, "E501")])[0] is False, "it turns in one direction only"`, `from collections import defaultdict
+
+def check(baseline, findings):
+    lines = defaultdict(list)
+    for file, line, code in findings:
+        lines[file, code].append(line)
+    new, updated = [], {}
+    for (file, code), found in lines.items():
+        found.sort()
+        allowed = baseline.get((file, code), 0)
+        new += [(file, line, code) for line in found[allowed:]]
+        if min(allowed, len(found)):
+            updated[file, code] = min(allowed, len(found))
+    return not new, sorted(new), updated`],
+  ["c", "Kill the mutants", "Write `surviving(source, name, tests)`. `source` contains a function called `name`. Create the mutants one after another, in the order of `ast.walk` over the parsed source, **one change per mutant**: each comparison operator (all of a chain) is exchanged: `<` ↔ `<=`, `>` ↔ `>=`, `==` ↔ `!=`; each integer constant (no bool) becomes one larger; `and` ↔ `or`. `tests` is a function that receives the (mutated) function and raises an exception if something is wrong. Return the list of the sources (`ast.unparse`) of all mutants for which `tests` raises nothing. If the unchanged function already fails, raise `ValueError`.", `import ast
+
+def surviving(source, name, tests):
+    return []`, `SRC = "def price(m):\\n    if m > 30:\\n        return m - 28\\n    return 1"
+def weak(p): assert p(10) == 1 and p(60) == 32
+def strong(p): weak(p); assert p(30) == 1 and p(31) == 3
+alive = surviving(SRC, "price", weak)
+assert len(alive) == 2 and "m >= 30" in alive[0] and "m > 31" in alive[1], alive
+assert "m >= 30" not in "".join(surviving(SRC, "price", strong)) and surviving(SRC, "price", lambda p: (strong(p), None)[1]) == []
+assert len(surviving(SRC, "price", lambda p: p(1))) == 4, "without an assert all survive"
+two = "def ok(a, b):\\n    return 0 < a < 5 and b == True"
+all_alive = surviving(two, "ok", lambda f: None)
+assert len(all_alive) == 6 and all(s != two for s in all_alive), all_alive
+assert any("0 <= a < 5" in s for s in all_alive) and any("0 < a <= 5" in s for s in all_alive) and any("or b == True" in s for s in all_alive)
+try: surviving(SRC, "price", lambda p: 1 / 0)
+except ValueError: pass
+else: assert False`, `import ast
+import copy
+
+SWAP = {ast.Lt: ast.LtE, ast.LtE: ast.Lt, ast.Gt: ast.GtE, ast.GtE: ast.Gt, ast.Eq: ast.NotEq, ast.NotEq: ast.Eq, ast.And: ast.Or, ast.Or: ast.And}
+
+def _changes(node):
+    if isinstance(node, ast.Compare):
+        for i, op in enumerate(node.ops):
+            if type(op) in SWAP:
+                yield lambda n, i=i: n.ops.__setitem__(i, SWAP[type(n.ops[i])]())
+    elif isinstance(node, ast.BoolOp):
+        yield lambda n: setattr(n, "op", SWAP[type(n.op)]())
+    elif isinstance(node, ast.Constant) and type(node.value) is int:
+        yield lambda n: setattr(n, "value", n.value + 1)
+
+def _passes(tree, name, tests):
+    space = {}
+    try:
+        exec(compile(tree, "<mutant>", "exec"), space)
+        tests(space[name])
+    except Exception:
+        return False
+    return True
+
+def surviving(source, name, tests):
+    tree = ast.parse(source)
+    if not _passes(tree, name, tests):
+        raise ValueError("the tests fail without a change")
+    alive = []
+    for i, node in enumerate(ast.walk(tree)):
+        for change in _changes(node):
+            mutant = copy.deepcopy(tree)
+            change(list(ast.walk(mutant))[i])
+            if _passes(mutant, name, tests):
+                alive.append(ast.unparse(mutant))
+    return alive`],
+],
+/* == end quality-gates-python == */
 };
