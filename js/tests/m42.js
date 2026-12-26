@@ -1200,4 +1200,280 @@ assert breaking(old, P(name=["str", True])) == ["POST /t in note: removed"]`, `d
     return sorted(found)`],
 ],
 /* == end flask-rest-apis == */
+/* == flask-sqlalchemy == */
+'flask-sqlalchemy': [
+  ["m", "How long should a database session live in a web application?", ["As long as the process","As long as one request","As long as the user is logged in","One session per query"], 1, "All functions of a request share it, and it is closed at the end."],
+  ["m", "How many engines does an app need for one database?", ["One per request","One per table","One per process","One per user"], 2, "The engine holds the pool of connections."],
+  ["m", "What happens to changes that were not committed when the session is closed?", ["They are rolled back","They are saved","They go to the next request","They stay in the pool"], 0, "So an exception in a view needs no special treatment."],
+  ["m", "Why is a commit in the teardown a bad idea?", ["It is forbidden by Flask","It is too fast","The session is None there","The answer has already been decided, so a failure is not noticed by the visitor"], 3, "The visitor would read “saved” although nothing was saved."],
+  ["m", "A service function needs the id of a new row. What does it call?", ["`commit()`","`flush()`","`close()`","`refresh()` before `add`"], 1, "flush sends the INSERT, but the transaction stays open."],
+  ["m", "What is the N+1 problem in a template?", ["A page has one row too many","The loop begins at 1","For every row of a list a further query loads a related object","Two templates include each other"], 2, "`loan.member.name` in the loop is a query each time."],
+  ["m", "Which option loads the members of all loans with one second query?", ["`lazy=\"select\"`","`limit(1)`","`expire_on_commit=False`","`selectinload(Loan.member)`"], 3, "It asks for all needed ids with one `IN (…)`."],
+  ["m", "What does `lazy=\"raise\"` on a relationship do?", ["Touching an attribute that was not loaded raises an error","It loads immediately","It raises the limit of the pool","It forbids writing"], 0, "So a forgotten loading option is found in the test."],
+  ["m", "Why does a paginated query need `ORDER BY name, id` and not only `name`?", ["Otherwise LIMIT is a syntax error","Rows with the same name could change places between two pages","The id makes it faster","Because of umlauts"], 1, "The order must be unique, or else rows appear twice or never."],
+  ["m", "Why is `OFFSET 100000` slow?", ["The number is too large for an int","The database sorts backwards","The database reads 100,000 rows and throws them away","The connection is opened anew"], 2, "A cursor begins behind the last row by means of the index."],
+  ["m", "What can pages by cursor NOT do?", ["Go to the next page","Cope with new rows","Use an index","Jump directly to page 37"], 3, "There are no numbers, only “continue behind this row”."],
+  ["m", "How do you find out without `count(*)` whether there is another page?", ["Fetch one row more than you show","Guess","Ask for the last id","Look into the cache"], 0, "51 fetched, 50 shown: the 51st says “there is more”."],
+  ["m", "What does `db.create_all()` do with a table that already exists but lacks a column?", ["It adds the column","Nothing","It deletes and creates it anew","It raises an error"], 1, "Changes are the job of migrations."],
+  ["m", "When does `flask db upgrade` run in a deployment?", ["In `create_app()`","After the first error","Once, as a step before the new version starts","In every worker"], 2, "In the factory it would run several times at once."],
+  ["m", "You rename a column in the model. What does autogenerate write?", ["A renaming","Nothing","An error","Dropping the old column and adding a new one"], 3, "The data would be gone. So read each file and use `alter_column`."],
+  ["m", "“QueuePool limit of size 5 overflow 10 reached”: what is the usual cause?", ["Connections are held too long or never returned","The hard disk is full","Too many tables","A wrong password"], 0, "For example a slow foreign call between query and commit."],
+  ["m", "What does `pool_pre_ping=True` do?", ["It opens all connections at the start","It tests a connection before it is used","It measures queries","It keeps the session open"], 1, "Connections that the database closed overnight are replaced."],
+  ["m", "SQLite in memory shows empty tables in the test. Why?", ["SQLite cannot create tables in memory","The commit is missing","A second connection sees a database of its own","The test is too fast"], 2, "`StaticPool` uses one connection for all."],
+  ["m", "Two requests want the last drill at the same time. What is reliable?", ["`if tool.free:` in Python","A global variable","A short `sleep`","A unique constraint or `UPDATE … WHERE lent = false` with a look at `rowcount`"], 3, "The database decides, not a look into the past."],
+  ["m", "When should the confirmation mail be sent?", ["After the commit","Before the commit","During the flush","In the constructor of the model"], 0, "Otherwise a mail may go out for a loan that was rolled back."],
+  ["o", `from sqlalchemy import create_engine, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+from sqlalchemy.pool import StaticPool
+class Base(DeclarativeBase): pass
+class Tool(Base):
+    __tablename__ = "tool"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str]
+e = create_engine("sqlite://", poolclass=StaticPool)
+Base.metadata.create_all(e)
+with Session(e) as s:
+    s.add(t := Tool(name="Drill")); s.flush(); n = t.id
+with Session(e) as s: print(n, s.scalars(select(Tool)).all())`, ["1 []","None []","1 ['Drill']","1 [None]"], 0, "flush gives the id, but without commit closing rolls everything back.", {"lib":"SQLAlchemy 2"}],
+  ["o", `from sqlalchemy import create_engine, event
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+class Base(DeclarativeBase): pass
+class Tool(Base):
+    __tablename__ = "tool"
+    id: Mapped[int] = mapped_column(primary_key=True)
+e = create_engine("sqlite://")
+Base.metadata.create_all(e)
+s = Session(e)
+s.add(Tool(id=1)); s.commit(); s.expunge_all()
+n = []
+event.listen(e, "before_cursor_execute", lambda *a: n.append(1))
+a, b = s.get(Tool, 1), s.get(Tool, 1)
+print(len(n), a is b)`, ["2 True","2 False","1 True","0 True"], 2, "The session knows the object already. That is why all functions of a request should share it.", {"lib":"SQLAlchemy 2"}],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE tool (id INTEGER PRIMARY KEY, lent INTEGER DEFAULT 0)")
+db.execute("INSERT INTO tool (id) VALUES (7)")
+def take(id): return db.execute("UPDATE tool SET lent = 1 WHERE id = ? AND lent = 0", (id,)).rowcount
+print(take(7), take(7), take(8))`, ["1 1 0","1 0 0","1 0 -1","0 1 0"], 1, "rowcount says who was faster. The second one finds no free tool any more."],
+  ["o", `rows = [(1, "Axe"), (2, "Drill"), (3, "Drill"), (4, "Saw")]
+def after(last): return [r[0] for r in sorted(rows, key=lambda r: (r[1], r[0])) if (r[1], r[0]) > last][:2]
+print(after(("", 0)), after(("Drill", 2)), after(("Saw", 4)))`, ["[1, 2] [4] []","[1, 2] [2, 3] [4]","[1, 2] [3, 4] [4]","[1, 2] [3, 4] []"], 3, "The pair of name and id is unique, so no drill is lost."],
+  ["o", `def pages(total, per_page): return -(-total // per_page)
+def offset(page, per_page): return (page - 1) * per_page
+print(pages(3000, 50), pages(3001, 50), pages(0, 50), offset(1, 50), offset(3, 50))`, ["60 61 0 0 100","60 60 1 50 150","60 61 1 0 100","60 60 0 0 100"], 0, "-(-a // b) rounds up. Page 1 begins at row 0."],
+  ["o", `data = list("ABCDEF")
+first = data[0:3]
+data.insert(0, "Z")
+second = data[3:6]
+print(first, second)`, ["['A', 'B', 'C'] ['D', 'E', 'F']","['A', 'B', 'C'] ['C', 'D', 'E']","['Z', 'A', 'B'] ['C', 'D', 'E']","['A', 'B', 'C'] ['E', 'F']"], 1, "With OFFSET a new row at the front moves everything: C comes twice."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE loan (tool INTEGER, returned TEXT)")
+db.execute("CREATE UNIQUE INDEX open_loan ON loan (tool) WHERE returned IS NULL")
+log = []
+for returned in (None, "2026-12-01", None, "2026-12-02"):
+    try: db.execute("INSERT INTO loan VALUES (7, ?)", (returned,)); log.append("ok")
+    except sqlite3.IntegrityError: log.append("409")
+print(log)`, ["['ok', '409', '409', '409']","['ok', 'ok', 'ok', 'ok']","['ok', 'ok', '409', 'ok']","['ok', '409', '409', 'ok']"], 2, "Only open loans must be unique per tool. Finished ones may occur as often as they like."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:", isolation_level=None)
+db.execute("CREATE TABLE t (what TEXT)")
+def action(crash):
+    db.execute("BEGIN")
+    try:
+        db.execute("INSERT INTO t VALUES ('lend')")
+        if crash: raise RuntimeError
+        db.execute("INSERT INTO t VALUES ('book')")
+        db.execute("COMMIT")
+    except RuntimeError: db.execute("ROLLBACK")
+action(True); action(False)
+print([w for w, in db.execute("SELECT what FROM t")])`, ["['lend', 'lend', 'book']","['lend']","[]","['lend', 'book']"], 3, "One transaction: both or none. The first attempt leaves nothing behind."],
+  ["o", `queries = []
+members = {1: "Mia", 2: "Ben"}
+loans = [(1, 1), (2, 2), (3, 1)]
+def one(id): queries.append("one"); return members[id]
+def many(ids): queries.append("many"); return {i: members[i] for i in ids}
+a = [one(m) for _, m in loans]; n = len(queries); queries.clear()
+found = many({m for _, m in loans}); b = [found[m] for _, m in loans]
+print(a == b, n, len(queries))`, ["True 3 1","True 3 3","True 2 1","False 3 1"], 0, "The same result with one query for all ids. This is what selectinload does."],
+  ["o", `from flask import Flask, g
+app, log = Flask("a"), []
+app.logger.disabled = True
+def session():
+    if "s" not in g: g.s = "session"; log.append("open")
+    return g.s
+@app.teardown_appcontext
+def close(e):
+    if g.pop("s", None): log.append("close")
+@app.get("/a")
+def a(): session(); session(); return ""
+@app.get("/b")
+def b(): return ""
+@app.get("/c")
+def c(): session(); raise ValueError
+for p in "abc": app.test_client().get("/" + p)
+print(log)`, ["['open', 'close', 'open']","['open', 'open', 'close', 'open', 'close']","['open', 'close', 'open', 'close']","['open', 'close', 'open', 'close', 'open', 'close']"], 2, "/b needs none, and /c closes although it failed.", {"lib":"Flask 3.1"}],
+  ["o", `import base64, json
+def enc(v): return base64.urlsafe_b64encode(json.dumps(v).encode()).decode()
+def dec(t): return json.loads(base64.urlsafe_b64decode(t))
+c = enc(["Drill", 7])
+print(dec(c), type(dec(c)).__name__, "Drill" in c)`, ["('Drill', 7) tuple False","['Drill', 7] list False","['Drill', 7] list True","['Drill', '7'] list False"], 1, "A cursor hides nothing really, but it signals: do not look inside. JSON makes lists of tuples."],
+  ["o", `SIZE, OVERFLOW = 5, 10
+workers, servers, allowed = 4, 3, 100
+print((SIZE + OVERFLOW) * workers * servers, SIZE * workers * servers <= allowed, (SIZE + OVERFLOW) * workers * servers <= allowed)`, ["60 True True","15 True True","180 False False","180 True False"], 3, "Each worker process has a pool of its own. At peak load the database would refuse."],
+  ["t", "How do you tie a SQLAlchemy session to a Flask request?", "The engine is created once per process in the factory. A function returns the session from `g` and creates it if there is none yet, so a request without a query opens nothing. In `teardown_appcontext` I take it out with `g.pop` and close it. Closing rolls back what was not committed and returns the connection to the pool, also after an exception. Everything within a request thus works with the same objects. Flask-SQLAlchemy does exactly this with `db.session`, bound to the application context. In workers and scripts I use `with Session(engine) as session` for each piece of work."],
+  ["t", "Where do you commit, and why?", "In the view, once, after all the work is done and before the answer is built. So an action of the user is one transaction: either lent and booked, or neither. Service functions only call flush if they need an id, because otherwise they could not be combined. A commit in the teardown would be too late, since the visitor has already read “saved” when it fails. An IntegrityError at the commit is caught in the view, rolled back and answered with 409. Mails and jobs start after the commit; if they must never be lost, I write them into an outbox table in the same transaction."],
+  ["t", "What is the N+1 problem, how do you find it, and how do you solve it?", "A query fetches n rows, and for each row a further query fetches a related object, because the attribute is loaded only when it is touched, often in the template or while writing JSON. With 50 rows there are 51 queries. I find it with the log of SQL, the debug toolbar or a tracing tool, and in tests by counting the queries with an event listener. The solution is to load in the view: `selectinload` for collections, `joinedload` for single objects. To prevent it in future I set `lazy=\"raise\"` on relationships, so a forgotten option fails immediately."],
+  ["t", "Compare pages by OFFSET with pages by cursor.", "With OFFSET one can jump to any page and show “page 3 of 60”, and it is easy to build. But the database reads all the skipped rows, so late pages are slow, and if rows are added or removed, some appear twice or not at all. A cursor remembers the values of the last row and continues with `WHERE (name, id) > (…)`. With an index on these columns it is equally fast everywhere and stable. In return there is no jump and no total. I take numbers for admin tables with few pages, cursors for endless lists and interfaces. In both cases the order must be unique and the size limited."],
+  ["t", "How do you bring a change of the tables into operation without downtime?", "In steps that old and new code can both live with, because for a while both run. To rename a column I add the new one, may be empty, and deploy code that writes both. Then I copy the old values in portions, switch reading to the new column, and remove the old one in a later deployment. `flask db migrate` writes the file, but I read and correct it, since a renaming looks like delete and add. `flask db upgrade` runs once as a step before the start and not in the factory. On large PostgreSQL tables I create indexes concurrently and set a lock timeout."],
+  ["t", "The site reports that the pool limit is reached. What do you do?", "First I look for who holds connections. A session occupies one from the first query to commit, rollback or close. Typical causes are sessions in threads or scripts that are never closed, slow queries, and calls of foreign services in the middle of a transaction. I move such calls before the first query or after the commit and set time limits. In PostgreSQL `pg_stat_activity` shows connections that are “idle in transaction”. Only then do I think about the size: pool plus overflow, times processes, times servers, must stay below the limit of the database. With very many processes a pooler such as PgBouncer helps."],
+  ["t", "Do you use Flask-SQLAlchemy or plain SQLAlchemy?", "Both work, and the extension is mainly comfort: session per context, configuration, `get_or_404`, `paginate`, and Flask-Migrate builds on it. Its disadvantage is that models and queries become attached to Flask, which bothers workers and other services. It is also developed slowly. My compromise: models with a plain DeclarativeBase in a package without Flask, given to the extension by `model_class`, and service functions that receive the session as an argument. Then only the views know `db.session`. In a small app I use the extension without hesitation; with several programs on the same models I write the few lines myself."],
+  ["t", "How do you test views that work with the database?", "The factory gets the address of a test database. For quick tests that is SQLite in memory with StaticPool, so that all sessions see the same database. For everything that depends on constraints, locks or special SQL I use PostgreSQL in a container and roll back each test. The tables are created in an application context that ends before the client is used, otherwise requests share `g`. After a POST I check with a new session, because the old one shows objects that were never committed. In addition one test counts the queries of important lists."],
+  ["t", "Two people book the last tool at the same time. How do you prevent a double loan?", "Not with a check in Python, because both requests read “free” before one of them writes. The database has to decide. Either a partial unique index allows only one open loan per tool, and the second INSERT ends in an IntegrityError that I turn into 409. Or I use a conditional UPDATE, `SET lent = true WHERE id = 7 AND lent = false`, and look at rowcount. Or I lock the row with `SELECT … FOR UPDATE`, when several checks depend on it. The index is the most reliable, since it holds for every program. For long forms I use a version column, so nobody overwrites the changes of others."],
+  ["t", "Why should a template not start any queries?", "Because nobody sees it. An attribute such as `loan.member.name` looks harmless, but loads from the database, once per row. The number of queries then depends on the design of the page. Errors of the database appear in the middle of rendering, and the connection is held longer. In addition the template can no longer be tested with simple objects. So the view loads everything the page needs, with suitable loading options, and passes finished objects or dicts. `lazy=\"raise\"` enforces this. If a count is needed, it is calculated in the query and not with `loans|length` over a loaded collection."],
+  ["c", "One session per request", "Write the class `Requests(factory)`. `factory()` creates a session with `commit()`, `rollback()` and `close()`. `get()` returns the session of the current request, created at the first call; outside of a request it raises `RuntimeError`. `handle(view)` runs a request: it calls `view()`; if it returns normally and a session was opened, `commit()` is called and then the result returned. If the view or the commit raises, `rollback()` is called and the exception goes on. In every case an opened session is closed at the end, exactly once. Requests in different threads or contexts must not share a session: use a `ContextVar`. Requests may be nested; the inner one has its own session.", `class Requests:
+    def __init__(self, factory):
+        self.factory, self.session = factory, None
+    def get(self):
+        self.session = self.session or self.factory()
+        return self.session
+    def handle(self, view):
+        return view()`, `log = []
+class S:
+    n = 0; fail = False
+    def __init__(self): S.n += 1; self.id = S.n; log.append(f"open{self.id}")
+    def commit(self):
+        if S.fail: raise ValueError("conflict")
+        log.append(f"commit{self.id}")
+    def rollback(self): log.append(f"rollback{self.id}")
+    def close(self): log.append(f"close{self.id}")
+def flush(): x = log[:]; log.clear(); return x
+r = Requests(S)
+try: r.get(); raise SystemExit("outside")
+except RuntimeError: pass
+assert r.handle(lambda: "static") == "static" and flush() == [], "no session, no commit"
+assert r.handle(lambda: r.get() is r.get()) is True and flush() == ["open1", "commit1", "close1"]
+def bad(): r.get(); raise KeyError("x")
+try: r.handle(bad); raise SystemExit("swallowed")
+except KeyError: pass
+assert flush() == ["open2", "rollback2", "close2"]
+S.fail = True
+try: r.handle(lambda: r.get() and "saved"); raise SystemExit("said saved")
+except ValueError: pass
+assert flush() == ["open3", "rollback3", "close3"]
+S.fail = False
+def outer(): a = r.get(); b = r.handle(lambda: r.get().id); return a.id, b, r.get().id
+assert r.handle(outer) == (4, 5, 4) and flush() == ["open4", "open5", "commit5", "close5", "commit4", "close4"]
+try: r.get(); raise SystemExit("left over")
+except RuntimeError: pass`, `from contextvars import ContextVar
+
+class Requests:
+    def __init__(self, factory):
+        self.factory = factory
+        self.current = ContextVar("current", default=None)
+
+    def get(self):
+        box = self.current.get()
+        if box is None:
+            raise RuntimeError("outside of a request")
+        if not box:
+            box.append(self.factory())
+        return box[0]
+
+    def handle(self, view):
+        box = []
+        token = self.current.set(box)
+        try:
+            result = view()
+            if box:
+                box[0].commit()
+            return result
+        except BaseException:
+            if box:
+                box[0].rollback()
+            raise
+        finally:
+            self.current.reset(token)
+            if box:
+                box[0].close()`],
+  ["c", "Pages with a cursor", "Write `page(db, limit, cursor=None)` for the table `tool (id, name)` of an `sqlite3` connection. It returns `{\"items\": [(id, name), …], \"next\": cursor or None}`, sorted by name and then id. `limit` is brought into the range 1 to 100. The cursor is an opaque text (base64 of JSON) with the values of the last row shown. `next` is None if nothing follows: do not deliver an empty last page. A damaged cursor raises `ValueError`. Use SQL for the comparison, and never read more than `limit + 1` rows. Rows that are added in between must not cause doubles.", `import base64, json, sqlite3
+
+def page(db, limit, cursor=None):
+    rows = db.execute("SELECT id, name FROM tool ORDER BY name LIMIT ?", (limit,)).fetchall()
+    return {"items": rows, "next": None}`, `db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE tool (id INTEGER PRIMARY KEY, name TEXT)")
+db.executemany("INSERT INTO tool VALUES (?, ?)", [(1, "Saw"), (2, "Drill"), (3, "Drill"), (4, "Axe"), (5, "Drill"), (6, "Ünimog")])
+def walk(limit):
+    out, c, n = [], None, 0
+    while True:
+        p = page(db, limit, c); n += 1; out += [i for i, _ in p["items"]]; c = p["next"]
+        if c is None: return out, n
+assert walk(2) == ([4, 2, 3, 5, 1, 6], 3), "no empty page at the end"
+assert walk(4) == ([4, 2, 3, 5, 1, 6], 2) and walk(100)[1] == 1 and walk(6)[1] == 1
+p = page(db, 2); assert p["items"] == [(4, "Axe"), (2, "Drill")] and isinstance(p["next"], str) and "Drill" not in p["next"]
+db.execute("INSERT INTO tool VALUES (7, 'Aaa')")
+assert [i for i, _ in page(db, 2, p["next"])["items"]] == [3, 5], "a new row in front moves nothing"
+assert len(page(db, 0)["items"]) == 1 and len(page(db, -5)["items"]) == 1
+db.executemany("INSERT INTO tool (name) VALUES (?)", [("Z",)] * 200)
+assert len(page(db, 10**9)["items"]) == 100
+for bad in ("%%%", "abc", base64.urlsafe_b64encode(b"[1]").decode(), base64.urlsafe_b64encode(b"{}").decode()):
+    try: page(db, 2, bad); raise SystemExit(f"accepted {bad}")
+    except ValueError: pass`, `import base64, json, sqlite3
+
+def encode(id, name):
+    return base64.urlsafe_b64encode(json.dumps([name, id]).encode()).decode()
+
+def decode(cursor):
+    try:
+        name, id = json.loads(base64.urlsafe_b64decode(cursor.encode()))
+    except Exception:
+        raise ValueError("damaged cursor") from None
+    if type(name) is not str or type(id) is not int:
+        raise ValueError("damaged cursor")
+    return name, id
+
+def page(db, limit, cursor=None):
+    limit = max(1, min(limit, 100))
+    where, values = "", ()
+    if cursor is not None:
+        where, values = "WHERE (name, id) > (?, ?)", decode(cursor)
+    rows = db.execute(f"SELECT id, name FROM tool {where} ORDER BY name, id LIMIT ?", (*values, limit + 1)).fetchall()
+    items = rows[:limit]
+    return {"items": items, "next": encode(*items[-1]) if len(rows) > limit else None}`],
+  ["c", "Load without N+1", "The class `Db` counts its queries. Write `loans_with_names(db)`: it returns a list of dicts `{\"id\", \"tool\", \"member\"}` for all loans, in the order of `db.loans()`, with the names. `db.loans()` returns tuples `(id, tool_id, member_id)`; `db.tools(ids)` and `db.members(ids)` return a dict id → name for a set of ids. At most three queries are allowed, and none for an empty list of ids. `member_id` can be None (then the name is None), and a member who was deleted is missing in the result (then `\"unknown\"`). At most 100 ids may be asked per call; with more of them the ids are divided into as few calls as possible.", `def loans_with_names(db):
+    return [{"id": i, "tool": db.tools({t})[t], "member": db.members({m})[m]} for i, t, m in db.loans()]`, `class Db:
+    def __init__(self, loans, tools, members): self.d, self.t, self.m, self.n, self.sizes = loans, tools, members, 0, []
+    def loans(self): self.n += 1; return list(self.d)
+    def _ask(self, table, ids):
+        assert ids, "a query without ids"
+        assert len(ids) <= 100, "too many ids"
+        self.n += 1; self.sizes.append(len(ids)); return {i: table[i] for i in ids if i in table}
+    def tools(self, ids): return self._ask(self.t, set(ids))
+    def members(self, ids): return self._ask(self.m, set(ids))
+db = Db([(1, 7, 5), (2, 8, 5), (3, 7, None), (4, 7, 99)], {7: "Drill", 8: "Saw"}, {5: "Mia"})
+assert loans_with_names(db) == [{"id": 1, "tool": "Drill", "member": "Mia"}, {"id": 2, "tool": "Saw", "member": "Mia"},
+                                {"id": 3, "tool": "Drill", "member": None}, {"id": 4, "tool": "Drill", "member": "unknown"}]
+assert db.n == 3, f"{db.n} queries"
+db = Db([], {}, {}); assert loans_with_names(db) == [] and db.n == 1
+db = Db([(1, 7, None)], {7: "Drill"}, {}); loans_with_names(db); assert db.n == 2, "nobody to ask for"
+db = Db([(i, 1, i) for i in range(1, 251)], {1: "Drill"}, {i: f"m{i}" for i in range(1, 251)})
+r = loans_with_names(db); assert r[249]["member"] == "m250" and db.n == 1 + 1 + 3 and sorted(db.sizes) == [1, 50, 100, 100]`, `from itertools import batched
+
+def load(ask, ids):
+    found = {}
+    for part in batched(sorted(ids), 100):
+        found |= ask(set(part))
+    return found
+
+def loans_with_names(db):
+    loans = db.loans()
+    tools = load(db.tools, {t for _, t, _ in loans if t is not None})
+    members = load(db.members, {m for _, _, m in loans if m is not None})
+
+    def name(table, id):
+        return None if id is None else table.get(id, "unknown")
+
+    return [{"id": i, "tool": name(tools, t), "member": name(members, m)} for i, t, m in loans]`],
+],
+/* == end flask-sqlalchemy == */
 };
