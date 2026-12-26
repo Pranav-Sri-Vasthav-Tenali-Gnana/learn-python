@@ -407,4 +407,119 @@ def to_number(s, limit=0.1):
     return n`, {"lib":"pandas 2.2"}],
 ],
 /* == end pandas-cleaning == */
+/* == pandas-groupby == */
+'pandas-groupby': [
+  ["m", "What has `df.groupby(\"shop\")` calculated on its own?", ["The sum per shop","A sorted copy of the table","No key figures yet, it only knows how the rows are divided","A dictionary of tables"], 2, "Only the method after it calculates."],
+  ["m", "Each row is to show the mean of its group. Which method?", ["transform","agg","filter","unstack"], 0, "transform has the length and the Index of the original."],
+  ["m", "What is the difference between `size` and `count`?", ["size counts columns, count rows","size is slower","There is none","size counts rows, count only values that are not missing"], 3, "`nunique` counts different values."],
+  ["m", "What does named aggregation look like?", ["`agg({\"euro\": [\"sum\"]})`","`agg(total=(\"euro\", \"sum\"))`","`agg(\"total\", \"euro\", \"sum\")`","`agg(sum=\"euro\")`"], 1, "The new name on the left, a pair of column and function on the right."],
+  ["m", "What happens by default with rows whose key is NaN?", ["They get a group of their own","There is an error","They are left out silently","They are added to the first group"], 2, "`dropna=False` keeps them. Compare the totals."],
+  ["m", "What does `observed=True` do?", ["It lists only categories that occur in the data","It shows the progress","It keeps missing keys","It sorts by frequency"], 0, "It is the default in pandas 3. In 2.2 there is a warning if you leave it out."],
+  ["m", "Why is `agg(lambda s: s.sum())` slow with many groups?", ["The sum is calculated twice","lambda functions cannot use decimals","pandas first sorts by the lambda","For each group a Series is built and Python is called"], 3, "The name \"sum\" uses a single pass in C."],
+  ["m", "`df.groupby(\"shop\").max()` is to give the best sale per shop. What is wrong?", ["max works only with whole numbers","It takes the maximum of each column separately","It gives only one shop","It removes shops with one row"], 1, "Take `sort_values` + `head(1)` or `idxmax` with `loc`."],
+  ["m", "How do you keep only the rows of customers with at least 3 orders, and fast?", ["`df[df.groupby(\"customer\")[\"id\"].transform(\"size\") >= 3]`","`df.groupby(\"customer\").head(3)`","`df[df[\"customer\"].count() >= 3]`","`df.groupby(\"customer\").size() >= 3`"], 0, "`filter` with a lambda gives the same, but calls Python per customer."],
+  ["m", "What does `groupby([\"shop\", \"drink\"])` have as groups?", ["All possible combinations of shops and drinks","First the shops, then separately the drinks","The combinations that occur","Only shops with several drinks"], 2, "Except for categories with `observed=False`."],
+  ["m", "What does `.unstack()` do after a groupby with two keys?", ["It moves the inner level of the Index into the columns","It deletes the second key","It undoes the groupby","It sorts by the second key"], 0, "Missing combinations become NaN, or what you give as `fill_value`."],
+  ["m", "You have the mean per shop and want the mean over all sales. What is right?", ["The mean of the means","The largest mean","The median of the means","Weight with the number of rows, or calculate from sums and counts"], 3, "Otherwise a shop with one row counts as much as one with a thousand."],
+  ["m", "How do you calculate the price per cup for each shop?", ["`mean` of the column euro / cups","Sum of the euros divided by the sum of the cups","`max(euro) / max(cups)`","`apply` with the median"], 1, "Carry sums along, divide at the end."],
+  ["m", "What does `as_index=False` do?", ["The result has no order","The key is left out","The key stays an ordinary column of the result","The groups get numbers"], 2, "The same as `reset_index()` afterwards."],
+  ["m", "What does `df.groupby(\"k\")[\"v\"].shift()` return?", ["For each row the value of the previous row of the same group","The previous group","The table moved down by a row","The difference between the groups"], 0, "The first row of each group gets a hole."],
+  ["m", "Why can a category as the key be faster than text?", ["Categories are always sorted by size","Text cannot be grouped","Categories need no result","It already contains a small number per row, so nothing has to be hashed"], 3, "These codes are exactly what groupby needs."],
+  ["m", "How do you fill holes with the median of the respective group?", ["`df.x.fillna(df.x.median())`","`df.x.fillna(df.groupby(\"g\").x.transform(\"median\"))`","`df.x.fillna(df.groupby(\"g\").x.median())`","`df.groupby(\"g\").x.agg(\"fillna\")`"], 1, "With agg the Index would be the groups, and the labels would not fit the rows."],
+  ["m", "What does `df.groupby(\"shop\").head(2)` return?", ["The first two shops","The two largest values per shop","The first two rows of each shop in the order of the table","Two random rows per shop"], 2, "For the largest ones sort first."],
+  ["m", "Which question do you ask first when choosing between agg, transform and filter?", ["Which shape does the result have?","How many rows has the table?","Which type has the key?","Is the table sorted?"], 0, "One row per group, one value per row, or a selection of the rows."],
+  ["m", "What does `df.groupby(df[\"euro\"] > 50)` do?", ["An error, since the key must be a column","It filters the rows above 50","It groups by the value of euro","It makes two groups, True and False"], 3, "Any Series of fitting labels can be the key."],
+  ["o", `import pandas as pd
+df = pd.DataFrame({"k": ["b", "a", "b"], "v": [1, 2, 3]})
+print(df.groupby("k")["v"].sum().to_dict(), df.groupby("k")["v"].transform("sum").tolist())`, ["{'a': 2, 'b': 4} [2, 4]","{'a': 2, 'b': 4} [4, 2, 4]","{'b': 4, 'a': 2} [4, 4, 2]","{'a': 2, 'b': 4} [1, 2, 4]"], 1, "agg: one per group, sorted. transform: one per original row.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+df = pd.DataFrame({"k": ["a", None, "a"], "v": [1, 2, 4]})
+print(df.groupby("k")["v"].sum().sum(), df.groupby("k", dropna=False)["v"].sum().sum(), df["v"].sum())`, ["7 7 7","5 5 7","7 5 7","5 7 7"], 3, "The row without a key is missing by default.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+df = pd.DataFrame({"k": ["a", "a", "b"], "v": [None, 2.0, 3.0]})
+g = df.groupby("k")["v"]
+print(g.size().tolist(), g.count().tolist(), g.sum().tolist())`, ["[2, 1] [1, 1] [2.0, 3.0]","[1, 1] [2, 1] [2.0, 3.0]","[2, 1] [2, 1] [nan, 3.0]","[1, 1] [1, 1] [2.0, 3.0]"], 0, "size counts rows, count values, and sum skips the hole.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+df = pd.DataFrame({"k": ["x", "y", "x", "y"], "v": [1, 5, 3, 2]})
+print(df.groupby("k")["v"].cumsum().tolist(), df.groupby("k")["v"].shift().tolist())`, ["[1, 6, 9, 11] [nan, 1.0, 5.0, 3.0]","[4, 7] [nan, nan]","[1, 5, 4, 7] [nan, nan, 1.0, 5.0]","[1, 5, 4, 7] [nan, 1.0, 5.0, 3.0]"], 2, "Both calculate within the group and keep the order of the rows.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+df = pd.DataFrame({"k": ["a", "a", "b"], "name": ["Ada", "Zoe", "Ben"], "v": [9, 1, 5]})
+m = df.groupby("k").max()
+print([m.loc["a", "name"], int(m.loc["a", "v"])], df.loc[df.groupby("k")["v"].idxmax(), "name"].tolist())`, ["['Ada', 9] ['Ada', 'Ben']","['Zoe', 9] ['Ada', 'Ben']","['Zoe', 1] ['Zoe', 'Ben']","['Zoe', 9] ['Zoe', 'Ben']"], 1, "max per column mixes Zoe with the 9 of Ada. idxmax finds the real row.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+df = pd.DataFrame({"s": ["N", "N", "S"], "d": ["tea", "latte", "tea"], "n": [1, 2, 3]})
+u = df.groupby(["s", "d"])["n"].sum().unstack(fill_value=0)
+print(u.columns.tolist(), u.values.tolist())`, ["['tea', 'latte'] [[1, 2], [3, 0]]","['N', 'S'] [[2, 0], [1, 3]]","['latte', 'tea'] [[2, 1], [3, 0]]","['latte', 'tea'] [[2, 1], [0, 3]]"], 3, "The columns are sorted. S has no latte, so 0.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+c = pd.DataFrame({"k": pd.Categorical(["a", "c"], ["a", "b", "c"]), "v": [1, 2]})
+print(len(c.groupby("k", observed=False)["v"].sum()), len(c.groupby("k", observed=True)["v"].sum()))`, ["3 2","2 2","3 3","2 3"], 0, "b has no row and appears only with observed=False.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+df = pd.DataFrame({"k": ["a", "a", "a", "b"], "v": [1.0, 2.0, 3.0, 10.0]})
+m = df.groupby("k")["v"].mean()
+print(m.mean(), df["v"].mean())`, ["4.0 4.0","4.0 6.0","6.0 4.0","6.0 6.0"], 2, "The group b with a single row counts as much as a in the first number.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+df = pd.DataFrame({"k": ["b", "a", "b", "c"], "v": [1, 2, 3, 4]})
+print(df[df.groupby("k")["v"].transform("size") > 1].index.tolist(), df.groupby("k", sort=False)["v"].sum().index.tolist())`, ["[1, 3] ['a', 'b', 'c']","[0, 2] ['b', 'a', 'c']","[0, 2] ['a', 'b', 'c']","[0, 1] ['b', 'a', 'c']"], 1, "Only b has two rows. Without sorting, the first appearance counts.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+df = pd.DataFrame({"k": ["a", "a", "b"], "v": [3, 5, 4]})
+r = df.groupby("k").agg(low=("v", "min"), n=("v", "size"), span=("v", lambda s: s.max() - s.min()))
+print(r.columns.tolist(), r.loc["a"].tolist())`, ["['low', 'n', 'span'] [3, 2, 2]","['v', 'v', 'v'] [3, 2, 2]","['low', 'n', 'span'] [3, 2, 5]","['min', 'size', 'lambda'] [3, 2, 2]"], 0, "A function of your own is allowed, only slow with many groups.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+df = pd.DataFrame({"k": ["a", "b", "a", "b"], "v": [1, 9, 5, 7]})
+print(df.sort_values("v", ascending=False).groupby("k").head(1).index.tolist(), df.groupby("k").head(1).index.tolist())`, ["[2, 1] [0, 1]","[0, 1] [0, 1]","[1, 3] [0, 1]","[1, 2] [0, 1]"], 3, "head keeps the order of the sorted table: 9 (row 1) before 5 (row 2).", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+df = pd.DataFrame({"euro": [10.0, 90.0], "cups": [1, 30]})
+print((df["euro"] / df["cups"]).mean(), round(df["euro"].sum() / df["cups"].sum(), 2))`, ["3.23 3.23","3.23 6.5","6.5 3.23","6.5 6.5"], 2, "The mean of the ratios lets one single cup count as much as thirty.", {"lib":"pandas 2.2"}],
+  ["t", "Explain split, apply, combine.", "Split means that the rows are divided by the value of a key. pandas turns the keys into small whole numbers for this and does not really cut the table apart. Apply means that for each group something is calculated: a number with agg, a value per row with transform, or a decision with filter. Combine puts the results together to a new object whose Index consists of the keys, or in the case of transform the original Index. groupby alone performs only the preparation. For known names such as sum the last two steps are a single pass in compiled code."],
+  ["t", "When do you use agg, when transform, when filter?", "I ask for the shape of the result. If I want one row per group, for example takings per shop, I use agg, with names for the new columns. If each original row is to get a value of its group, for shares, deviations from the mean or filling holes, I use transform, since the result has the same length and Index and can be assigned as a column. If whole groups are to stay or go, there is filter, but with many groups I prefer a mask from transform(\"size\") or transform(\"sum\"), because it needs no Python call per group."],
+  ["t", "How do you find the two most expensive orders per customer?", "I sort the table by amount in descending order and take groupby(\"customer\").head(2). This gives whole rows, in contrast to max, which would mix values from different rows. If equal amounts must be treated fairly, I use rank within the group, for example method=\"min\" or \"dense\", and keep the rows with rank up to 2. In that case more than two rows can remain. For a reproducible result I add a second sorting key, such as the order number. In SQL this is ROW_NUMBER or RANK with PARTITION BY customer."],
+  ["t", "The total of a grouped evaluation does not match the total of the table. What do you check?", "First rows with a missing key: by default groupby leaves them out, so I count df[\"key\"].isna() and use dropna=False. If the sum is too large, rows have been doubled earlier, usually by a join over a key that is not unique; I compare the number of rows before and after. Then I look at filters that were applied in between, at types, for example text that was turned into holes, and at rounding, if I rounded before adding. In future I put a comparison of both totals as an assert into the program."],
+  ["t", "Why are means of means dangerous?", "Each group gets the same weight, no matter how many rows it has. A shop with one sale then influences the result as much as one with a thousand. It is right only if I really want the average shop, or if all groups are equally large. The same goes for ratios such as price per piece or conversion rate. I therefore carry sums and counts through all the steps and divide at the end. Then the results can be combined further, from days to months and from shops to regions, without going back to the raw data."],
+  ["t", "Why does it make such a difference whether you pass \"sum\" or a lambda?", "With the name pandas knows what is wanted and uses a prepared loop in compiled code, which goes through the rows once and adds each value to the place of its group. With a lambda pandas knows nothing about the content. It must collect the values of each group, build a Series from them and call Python, and this costs some ten microseconds or more per group. With five groups nobody notices, with ten thousand it was eighty times slower in our measurement. So I split tasks into columns, sums by name, and arithmetic with the results."],
+  ["t", "What does a MultiIndex mean after groupby, and how do you deal with it?", "With several keys the Index of the result has one level per key, so a label is a tuple such as (\"Nord\", \"tea\"). With loc I reach a whole shop by the first level or a value by a tuple, and xs picks by an inner level. For further steps such as joins, plots or export I usually turn the levels into columns with reset_index, or say as_index=False from the start. For reading I use unstack, which moves a level into the columns. If agg was called with lists of functions, the columns also have levels, which I avoid by named aggregation."],
+  ["t", "How do you calculate, for each order, the time since the previous order of the same customer?", "I sort by customer and time, then df.groupby(\"customer\")[\"time\"].diff() gives the distance to the previous row of the same group. The first order of each customer gets a missing value, which is right, since there is no previous one. With shift I could also fetch the previous time as a column. A plain shift without groupby would be wrong, because at the border between two customers it takes the time of somebody else. The result has the Index of the table, so I can assign it directly and then group further, for example the median per customer."],
+  ["t", "What do you watch when grouping by categories?", "The categories may contain values that do not occur in the data. With observed=False all of them are listed, with a sum of 0 or a missing mean, which is sometimes desired in a report, for instance months without sales. With several category keys every combination is created, and the memory can explode. With observed=True only those that occur appear; that is the default from pandas 3 on, so I state it explicitly. The advantage of categories is the speed, since the codes exist already, and the order, because the result follows the order of the categories and not the alphabet."],
+  ["t", "How would you replace a slow `groupby.apply`?", "I look at what the function calculates and split it. Columns that depend only on a row I calculate beforehand for the whole table. Sums, counts, minimum and so on I take from agg with names. What combines these results I calculate afterwards on the small table. Conditions such as “sum only of the rows with X” become a column that is 0 elsewhere. If each row needs a value of its group, I use transform with a name, cumsum, shift or rank. Only if an algorithm really works through the rows of a group do I keep apply or use Numba."],
+  ["c", "Sums in one pass", "Plain Python: write `summary(rows)`. `rows` is an iterable of `(key, value)`; it may be a generator, so go through it only once. The result is a dictionary, sorted by key, from key to `(sum, count, mean)`. Values that are `None` are skipped, but the key must still appear; without any value the mean is `None`.", `def summary(rows):
+    keys = {k for k, v in rows}
+    return {k: (sum(v for q, v in rows if q == k), 0, None) for k in keys}`, `r = summary(iter([("b", 2), ("a", 1), ("b", 4), ("c", None)]))
+assert r == {"a": (1, 1, 1.0), "b": (6, 2, 3.0), "c": (0, 0, None)}, r
+assert list(r) == ["a", "b", "c"], "sorted by key"
+assert summary([]) == {}
+assert summary([("x", 0), ("x", None)]) == {"x": (0, 1, 0.0)}, "0 is a value"`, `def summary(rows):
+    acc = {}
+    for key, value in rows:
+        entry = acc.setdefault(key, [0, 0])
+        if value is not None:
+            entry[0] += value
+            entry[1] += 1
+    return {k: (s, n, s / n if n else None) for k, (s, n) in sorted(acc.items())}`],
+  ["c", "Shares and the top", "Write `top_share(df, n)`. The table has the columns `shop`, `drink`, `euro`. First add up `euro` per shop and drink. Then return, for each shop, the `n` drinks with the highest takings, as a table with `shop`, `drink`, `share` (share in the takings of the **whole** shop, rounded to 2 places), sorted by shop and then by share in descending order, with the Index 0, 1, 2 …", `def top_share(df, n):
+    return df.groupby("shop").head(n)`, `import pandas as pd
+df = pd.DataFrame({"shop": ["N", "S", "N", "S", "N", "N"], "drink": ["latte", "latte", "tea", "tea", "latte", "water"],
+                   "euro": [120.0, 80.0, 25.0, 100.0, 80.0, 25.0]})
+r = top_share(df, 1)
+assert r.columns.tolist() == ["shop", "drink", "share"]
+assert r.values.tolist() == [["N", "latte", 0.8], ["S", "tea", 0.56]], r.values.tolist()
+assert r.index.tolist() == [0, 1]
+assert len(top_share(df, 5)) == 5
+assert df.columns.tolist() == ["shop", "drink", "euro"], "leave the table of the caller alone"`, `def top_share(df, n):
+    s = df.groupby(["shop", "drink"], as_index=False)["euro"].sum()
+    s["share"] = (s["euro"] / s.groupby("shop")["euro"].transform("sum")).round(2)
+    s = s.sort_values(["shop", "euro"], ascending=[True, False], kind="stable")
+    return s.groupby("shop").head(n)[["shop", "drink", "share"]].reset_index(drop=True)`, {"lib":"pandas 2.2"}],
+  ["c", "Fill per group", "Write `fill_group(df, key, col)`. It returns a new table in which holes in `col` are filled with the median of the group. If a whole group is empty, take the median of the whole column. Rows with a missing key also get the median of the whole column. No `apply` and no loop over groups.", `def fill_group(df, key, col):
+    return df.fillna(df[col].median())`, `import pandas as pd
+n = None
+df = pd.DataFrame({"g": ["a", "a", "a", "b", "b", n], "x": [1.0, n, 3.0, n, n, n], "y": [n, 1.0, 1.0, 1.0, 1.0, 1.0]}, index=[5, 6, 7, 8, 9, 10])
+r = fill_group(df, "g", "x")
+assert r["x"].tolist() == [1.0, 2.0, 3.0, 2.0, 2.0, 2.0], r["x"].tolist()
+assert r["y"].isna().sum() == 1, "only the column asked for"
+assert df["x"].isna().sum() == 4, "leave the original alone"
+d2 = pd.DataFrame({"g": ["a", "a", "b", "b", "b"], "x": [1.0, n, 10.0, 20.0, n]})
+assert fill_group(d2, "g", "x")["x"].tolist() == [1.0, 1.0, 10.0, 20.0, 15.0]`, `def fill_group(df, key, col):
+    per_group = df.groupby(key)[col].transform("median")
+    return df.assign(**{col: df[col].fillna(per_group).fillna(df[col].median())})`, {"lib":"pandas 2.2"}],
+],
+/* == end pandas-groupby == */
 };

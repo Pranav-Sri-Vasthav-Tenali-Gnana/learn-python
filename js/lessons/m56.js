@@ -624,4 +624,199 @@ two ways to write ü: False True
   cheat: ["Order: holes → text → types → duplicates → outliers → rules. Count before and after.","`df.replace([\"\", \"-\", \"n/a\"], np.nan)`; when reading: `na_values=[…]`.","`dropna(subset=[…])`; `fillna(0)`, `ffill(limit=1)`, `interpolate()`: only with a reason.","Key: `s.str.strip().str.casefold().str.normalize(\"NFC\")`; `str.contains(x, regex=False, na=False)`.","`pd.to_numeric(s, errors=\"coerce\")`, then `s[s.notna() & n.isna()]` = what was lost.","`pd.to_datetime(s, format=\"%d.%m.%Y\", errors=\"coerce\")`: never without a format.","`duplicated(key, keep=False)` to look, `sort_values(…).drop_duplicates(key, keep=\"last\")` to choose.","Rules at the end: `is_unique`, `between`, `isin`, required columns. `raw.pipe(f).pipe(g)`."],
 }),
 /* == end pandas-cleaning == */
+/* == pandas-groupby == */
+'pandas-groupby': lesson({
+  min: 35,
+  learn: ["Explain split, apply, combine and what groupby itself calculates","Name results with agg, and calculate several at once","Decide between agg, transform and filter by the shape of the result","Group by several keys and turn the result into a table","Avoid the traps: missing keys, empty categories, means of means","Recognise the fast paths and avoid slow Python functions per group"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["tab","The sales","db","one row per sale"],["grp","The groups","layers","rows with one key"],["res","The result","chart","one row per group"],["fast","The speed","zap","names, not functions"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Three coffee shops", h: "Which question begins with “per”?", 
+      p: ["A small chain has three shops, Nord, Süd and Hafen. Its table has one row per product and shop: shop, drink, cups sold, takings in euros. The questions of the owner nearly all contain the word **per**: takings per shop, cups per drink and shop, the best drink per shop, the share of each row in the takings of its shop. Everything behind “per” is a key by which rows are put together.",
+          "You could solve it with a loop: for each shop a mask, a sum, a list. With three shops that works. With 10,000 shops the loop searches the whole table 10,000 times. `groupby` goes through it **once** and puts every row into its group. Whoever knows `GROUP BY` from SQL knows the idea already. But pandas can do more: besides one row per group it can also give a value back to **every** row, or let whole groups pass or fail. Which of the three you need is the most important question of this lesson."],
+      c: ["key","“Per” in a question means groupby. What comes after “per” is the key."], on: ["tab"], o: {"mem":{"l":"Three coffee shops","c":["takings per shop","groupby(\"shop\")[\"euro\"].sum()","one number per shop"],"hl":[2]}},
+      f: [["tab","mem","good","groupby(\"shop\")[\"euro\"].sum()"]], note: "df.groupby(\"shop\")[\"euro\"].sum()", m: ["takings per shop","groupby(\"shop\")[\"euro\"].sum()","one number per shop"] },
+    { tag: "CONCEPT", n: "Split, apply, combine", h: "What happens inside?", 
+      p: ["Three steps, one line. **Split**: `df.groupby(\"shop\")` finds out which rows belong to which key. **Apply**: `[\"euro\"].sum()` calculates one number per group. **Combine**: the numbers become a new Series whose Index are the keys. The object after the first step has not calculated anything yet; it only knows the plan. That is why `print(df.groupby(\"shop\"))` shows nothing useful. With `for key, part in df.groupby(\"shop\"):` you can look at the parts, which helps when searching for a mistake.",
+          "The keys end up in the Index and are sorted. Both can be changed: `as_index=False` leaves the key as an ordinary column, which is handy for further joins, and `sort=False` keeps the order of the first appearance and saves some time. A key need not be a column. A Series of the same length works as well, for example a condition: `df.groupby(df[\"euro\"] > 50)[\"cups\"].sum()` compares large and small rows. Choose the columns **before** you calculate, or pandas works on all of them."],
+      c: ["key","groupby only plans. The method after it calculates, and the keys become the Index."], on: ["grp"], o: {"mem":{"l":"Split, apply, combine","c":["6 rows, 3 shops","split by key, sum each, put together","Hafen 12, Nord 229, Süd 180"],"hl":[2]}},
+      f: [["grp","mem","good","split by key, sum each, put together"]], note: "df.groupby(\"shop\", as_index=False)[\"euro\"].sum()", m: ["6 rows, 3 shops","split by key, sum each, put together","Hafen 12, Nord 229, Süd 180"] },
+    { tag: "THEORY", n: "One pass", h: "Why is this so fast?", 
+      p: ["Internally pandas first turns the keys into small whole numbers: Hafen 0, Nord 1, Süd 2. For this it uses a hash table, like a Python dictionary. The result is a column of **codes**, one per row: 1, 2, 1, 2, 1, 0. You can see them with `df.groupby(\"shop\").ngroup()`. Then the sum is a simple loop in C: `total[code[i]] += euro[i]`. One pass, no matter how many groups there are, and nothing has to be sorted or cut apart.",
+          "That explains three things. Text as a key is slower than numbers, since every text must be hashed: in our test with a million rows 115 milliseconds against 11. A **category** already has the codes, so it took only 40. And the fast loop exists only for what pandas knows by name, such as sum, mean, min, count, std. If you pass a function of your own, pandas must really cut out every group as a Series and call Python for each, and the advantage is gone."],
+      c: ["key","Keys become numbers, then one pass in C adds into the right place. Text keys cost hashing."], on: ["grp"], o: {"mem":{"l":"One pass","c":["keys Nord, Süd, Nord, Süd, Nord, Hafen","codes 1, 2, 1, 2, 1, 0","total[code] += euro"],"hl":[2]}},
+      f: [["grp","mem","good","codes 1, 2, 1, 2, 1, 0"]], note: "df.groupby(\"shop\").ngroup()   # shows the codes", m: ["keys Nord, Süd, Nord, Süd, Nord, Hafen","codes 1, 2, 1, 2, 1, 0","total[code] += euro"] },
+    { tag: "SOLUTION", n: "Named results", h: "How do you calculate several things at once?", 
+      p: ["With `agg` you say what each new column is called, what it is made from and how: `df.groupby(\"shop\").agg(euro=(\"euro\", \"sum\"), cups=(\"cups\", \"sum\"), rows=(\"euro\", \"size\"), best=(\"euro\", \"max\"))`. On the left the new name, on the right a pair of column and function name. The result is a flat table with exactly these names, which everybody can read. This is called **named aggregation**, and it is the form that I recommend for programs.",
+          "The older form `agg({\"euro\": [\"sum\", \"mean\"]})` gives columns whose names are pairs, `(\"euro\", \"sum\")`. That looks fine and is a nuisance at the next step, since every access needs both parts. Three relatives that are often mixed up: `size` counts rows, `count` counts values that are **not** missing, `nunique` different values. And before you call `df.groupby(\"shop\").sum()` on everything, look at the text columns: pandas adds texts too, and `latte` + `tea` becomes `lattetea`. `mean` raises an error there. With `numeric_only=True` or chosen columns that does not happen."],
+      c: ["key","`agg(new_name=(\"column\", \"function\"))`: a flat table with names of your own."], on: ["res"], o: {"mem":{"l":"Named results","c":["3 rows of Nord","sum of euro, sum of cups, size","euro 229, cups 60, rows 3"],"hl":[2]}},
+      f: [["res","mem","good","sum of euro, sum of cups, size"]], note: "df.groupby(\"shop\").agg(euro=(\"euro\", \"sum\"), rows=(\"euro\", \"size\"))", m: ["3 rows of Nord","sum of euro, sum of cups, size","euro 229, cups 60, rows 3"] },
+    { tag: "CONCEPT", n: "transform", h: "How does every row get the value of its group?", 
+      p: ["What share does each row have in the takings of its shop? For that the total of the shop must stand **next to each row**. `df.groupby(\"shop\")[\"euro\"].transform(\"sum\")` calculates the same three sums as before, but gives each one back to all the rows of its group: 229, 180, 229, 180, 229, 12. The result has the length and the Index of the original table, so you can calculate with it at once: `df[\"euro\"] / total` gives 0.52, 0.44, 0.11, 0.56, 0.37 and 1.0.",
+          "This saves the detour “group, then join back”. Typical uses: deviation from the mean of the group, share, filling holes with the median of the group, `df[\"x\"].fillna(df.groupby(\"g\")[\"x\"].transform(\"median\"))`. Related to it are methods that give one value per row by nature: `cumsum()` for running totals, `shift()` for the row before **within** the group, `rank()`, `cumcount()` for a number within the group. Whoever knows SQL recognises the window functions, `SUM(...) OVER (PARTITION BY shop)`."],
+      c: ["key","`agg` gives one row per group, `transform` one value per row of the original."], on: ["res"], o: {"mem":{"l":"transform","c":["Nord: 120, 25, 84","transform(\"sum\")","229, 229, 229 next to its rows"],"hl":[2]}},
+      f: [["res","mem","good","transform(\"sum\")"]], note: "df[\"share\"] = df[\"euro\"] / df.groupby(\"shop\")[\"euro\"].transform(\"sum\")", m: ["Nord: 120, 25, 84","transform(\"sum\")","229, 229, 229 next to its rows"] },
+    { tag: "CONCEPT", n: "filter and top", h: "How do you pick rows by their group?", 
+      p: ["Sometimes the group decides whether a row stays: only shops with at least two rows, only customers with more than 100 euros. `df.groupby(\"shop\").filter(lambda g: len(g) >= 2)` calls the function once per group and keeps all the rows of the groups with `True`. It reads well, but it is slow with many groups. The same with a mask: `df[df.groupby(\"shop\")[\"euro\"].transform(\"size\") >= 2]`. This is the fast form, and it can be combined with other conditions.",
+          "The other question is “the best **per** group”. Two ways: sort and take the first, `df.sort_values(\"euro\", ascending=False).groupby(\"shop\").head(1)`, which with `head(3)` also gives the top three. Or `df.loc[df.groupby(\"shop\")[\"euro\"].idxmax()]`, which looks up the label of the largest value. Mind the trap: `groupby(\"shop\").max()` does **not** give the best row. It takes the maximum of each column separately, and so puts together a row that never existed."],
+      c: ["key","Whole rows of the best: sort + `head(1)`, or `idxmax` + `loc`. Not `max()`."], on: ["res"], o: {"mem":{"l":"filter and top","c":["Nord: latte 120, tea 25, latte 84","sorted, head(1) per shop","the complete row latte, 30, 120"],"hl":[2]}},
+      f: [["res","mem","good","sorted, head(1) per shop"]], note: "df[df.groupby(\"shop\")[\"euro\"].transform(\"size\") >= 2]", m: ["Nord: latte 120, tea 25, latte 84","sorted, head(1) per shop","the complete row latte, 30, 120"],
+      table: [["method","result","for"],["agg","one row per group","key figures"],["transform","one value per original row","shares, deviations"],["filter or a mask","some of the original rows","“only groups that …”"],["head, idxmax","whole rows","the best per group"]] },
+    { tag: "THEORY", n: "Order in the group", h: "Which is the second highest sale per shop?", 
+      p: ["Groups also have an **order**, namely that of the rows in the table. Four methods use it and give one value per row, as `transform` does. `cumsum()` adds up from the top: the cups of Nord, 30, 10, 20, become 30, 40, 60. `shift()` fetches the value of the previous row **of the same shop**: a hole, 30, 10. `diff()` subtracts it at once. `cumcount()` numbers the rows of a group from 0. Since they depend on the order, sort first, usually by time, or the result means nothing.",
+          "`rank()` does not look at the order but at the size. `rank(ascending=False)` gives the largest value of each shop a 1, and with `== 2` you have the second highest sale: 84 euros in Nord, 80 in Süd. Hafen has only one row and so no second place; think of that before somebody asks. With equal values `method` decides: `\"min\"` gives both the better place and leaves the next one free, `\"dense\"` leaves no gap, `\"first\"` counts through by position. In SQL these are RANK, DENSE_RANK and ROW_NUMBER."],
+      c: ["key","`cumsum`, `shift`, `diff`, `cumcount` follow the order of the rows, `rank` the size. Sort first."], on: ["grp"], o: {"mem":{"l":"Order in the group","c":["Nord: euro 120, 25, 84","rank(ascending=False) per shop","1, 3, 2, so 84 is the second highest"],"hl":[2]}},
+      f: [["grp","mem","good","rank(ascending=False) per shop"]], note: "df[df.groupby(\"shop\")[\"euro\"].rank(ascending=False, method=\"dense\") == 2]", m: ["Nord: euro 120, 25, 84","rank(ascending=False) per shop","1, 3, 2, so 84 is the second highest"] },
+    { tag: "CONCEPT", n: "Several keys", h: "What does shop and drink together give?", 
+      p: ["`df.groupby([\"shop\", \"drink\"])[\"cups\"].sum()` makes one group per **combination that occurs**: Nord/latte 50, Nord/tea 10, Süd/latte 20, Süd/tea 40, Hafen/tea 5. The Index now has two levels, a `MultiIndex`. You reach into it with the first level, `result.loc[\"Nord\"]`, or with a tuple, `result.loc[(\"Nord\", \"tea\")]`. If you do not want that, `reset_index()` turns the levels back into ordinary columns, and that is usually the more practical form for further steps.",
+          "For people a table with two directions is easier to read: `.unstack(\"drink\", fill_value=0)` moves the inner level up into the columns. Now you see at a glance that Hafen sells no latte. This combination was missing in the long form: groups without rows do not appear there at all. That is a difference in meaning, since “0 cups” and “no row” are not the same for the reader. In the next lesson `pivot_table` does both steps in one."],
+      c: ["key","Several keys give a MultiIndex. `reset_index` for calculating on, `unstack` for looking at."], on: ["grp"], o: {"mem":{"l":"Several keys","c":["5 combinations in a list","unstack(\"drink\", fill_value=0)","3 shops × 2 drinks, Hafen/latte 0"],"hl":[2]}},
+      f: [["grp","mem","good","unstack(\"drink\", fill_value=0)"]], note: "df.groupby([\"shop\", \"drink\"])[\"cups\"].sum().unstack(fill_value=0)", m: ["5 combinations in a list","unstack(\"drink\", fill_value=0)","3 shops × 2 drinks, Hafen/latte 0"] },
+    { tag: "PROBLEM", n: "Lost and extra groups", h: "Why does the total not match?", 
+      p: ["You add up the groups and get less than the total of the table. The cause is almost always a missing key: rows whose key is `NaN` are left out **silently**. In the test the values 1, 2, 4 with the keys a, missing, a gave 5 instead of 7. With `dropna=False` they get a group of their own. So compare each time: `result.sum() == df[\"euro\"].sum()`. This one line finds the most frequent mistake in evaluations.",
+          "The opposite happens with categories. If the key is a `category`, pandas 2 lists **all** categories by default, also those without a single row, with the sum 0. With two such keys each combination is listed, and from 1,000 customers × 1,000 products there will be a million rows, although only a few thousand occur. The parameter is `observed`: with `True` only what really occurs. pandas 2.2 warns if you leave it out, in pandas 3 `True` is the default. Say it explicitly, then the program gives the same result in both."],
+      c: ["warn","Missing keys vanish without a word. Compare the sum of the groups with the sum of the table."], bad: ["grp"], o: {"mem":{"l":"Lost and extra groups","c":["keys a, NaN, a with 1, 2, 4","groupby drops the NaN","5 instead of 7; dropna=False: 5 and 2"],"hl":[2]}},
+      f: [["grp","mem","bad","groupby drops the NaN"]], note: "df.groupby(\"k\", dropna=False, observed=True)[\"v\"].sum()", m: ["keys a, NaN, a with 1, 2, 4","groupby drops the NaN","5 instead of 7; dropna=False: 5 and 2"] },
+    { tag: "PROBLEM", n: "The mean of means", h: "What does the average cup cost?", 
+      p: ["What are the average takings per row? If you calculate a mean per shop, 12, 76.33 and 90, and then the mean of these three, you get 59.44. The mean of all six rows is 70.17. The small Hafen shop with one row counted as much as Nord with three. Neither is wrong as a calculation, but they answer different questions: “per shop” or “per row”. A mean may be averaged further only if the groups are equally large, or if you weight.",
+          "The same happens with **ratios**. The price per cup, calculated in each row and then averaged, gives 3.27 euros. All the takings divided by all the cups gives 3.37 euros, and that is what a cup really brought in. The rule: carry **sums** through all the steps, and divide only at the end: `g = df.groupby(\"shop\")[[\"euro\", \"cups\"]].sum(); g[\"euro\"] / g[\"cups\"]`. Sums can be added further to months and years, means and ratios cannot. That is why data warehouses store sums and counts."],
+      c: ["warn","Do not average means or ratios. Carry sums along, divide at the end."], bad: ["res"], o: {"mem":{"l":"The mean of means","c":["price per cup","mean of the rows 3.27","sum of euros / sum of cups 3.37"],"hl":[2]}},
+      f: [["res","mem","bad","mean of the rows 3.27"]], note: "g = df.groupby(\"shop\")[[\"euro\", \"cups\"]].sum(); g[\"price\"] = g[\"euro\"] / g[\"cups\"]", m: ["price per cup","mean of the rows 3.27","sum of euros / sum of cups 3.37"] },
+    { tag: "TRADE-OFF", n: "Names against functions", h: "What does a lambda cost?", 
+      p: ["`agg(\"sum\")` and `agg(lambda s: s.sum())` give the same result. In our test with a million rows and 10,000 groups, the name took 9 milliseconds and the lambda 740, about 80 times as long. With `transform` it was 27 milliseconds against 2.5 seconds. The reason you know: the name leads to the single pass in C, the function forces pandas to build a Series for every group and to call Python. The cost grows with the **number of groups**, not of rows. With 5 groups you notice nothing.",
+          "`apply` is the most general form: your function gets a whole part of the table and may return a number, a row or a table. It is the last resort and not the first. Usually the task can be split: first new columns, then sums by name, then calculate with the results. “Takings per cup” needs no `apply`, as you have just seen. If it has to be, choose the columns before it, or write `include_groups=False`, since from pandas 3 on the key columns are no longer handed over."],
+      c: ["key","Function names as text take the fast path. `apply` and lambdas pay per group."], on: ["fast"], o: {"mem":{"l":"Names against functions","c":["10,000 groups, 1,000,000 rows","agg(\"sum\") 9 ms","agg(lambda) 740 ms, apply 1,500 ms"],"hl":[2]}},
+      f: [["fast","mem","good","agg(\"sum\") 9 ms"]], note: "g.agg(\"sum\")   # not g.agg(lambda s: s.sum())", m: ["10,000 groups, 1,000,000 rows","agg(\"sum\") 9 ms","agg(lambda) 740 ms, apply 1,500 ms"] },
+    { tag: "CASE", n: "A weekly report", h: "How does everything play together?", 
+      p: ["The owner wants one table: takings, cups and price per cup for each shop, the share of the shop in the whole, its best drink, and shops with fewer than two rows marked as uncertain. First sums with names: `agg(euro=..., cups=..., rows=...)`. Then ordinary column arithmetic on the small result: `price = euro / cups`, `share = euro / euro.sum()`. This runs on three rows, so its speed does not matter at all.",
+          "The best drink per shop needs two steps, since a drink can stand in several rows. First add up per shop and drink, then take the first per shop after sorting. Nord sells 204 euros of latte in two rows. Attach it by label, because both results have the shop as Index: `report[\"best\"] = best.set_index(\"shop\")[\"drink\"]`. The alignment from the first lesson does the join here. At the end the check: the sum of the report must be the sum of the raw table, 421 euros. It is one line, and it belongs in every report."],
+      c: ["key","Sums by name, then calculate on the small result, attach by label, check the total."], on: ["res"], o: {"mem":{"l":"A weekly report","c":["6 rows","sums per shop, best drink, share","3 rows, total 421 as in the raw table"],"hl":[2]}},
+      f: [["res","mem","good","sums per shop, best drink, share"]], note: "assert report[\"euro\"].sum() == df[\"euro\"].sum()", m: ["6 rows","sums per shop, best drink, share","3 rows, total 421 as in the raw table"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["“Per” means groupby. Decide by the **shape** of the result: one row per group is `agg`, one value per original row is `transform`, a selection of the rows is a mask from `transform` or `head`. Name the results, and give functions as text, so that the fast path is used. Mind missing keys and categories without rows, with `dropna=False` and `observed=True`. Carry sums along and divide at the end. And compare the total before you pass a report on.",
+          "In an interview the question often sounds like this: “the second highest order per customer”, “the share of each product in its category”, “customers with more than three purchases”. Behind them are `rank` or `head`, `transform`, and a mask over `transform(\"size\")`. Say first which shape the result has, then the solution almost writes itself. So far everything was in one table. In the next lesson there are several, and we join them, which is where the total can suddenly become **larger**."],
+      c: ["key","Shape first: agg = one row per group, transform = one value per row."], on: ["res"], o: {"mem":{"l":"The rules","c":["a question with “per”","which shape has the answer?","agg, transform, or a mask"],"hl":[2]}},
+      f: [["res","mem","good","which shape has the answer?"]], note: "groupby(key, dropna=False, observed=True).agg(name=(\"col\", \"sum\"))", m: ["a question with “per”","which shape has the answer?","agg, transform, or a mask"] },
+  ],
+  code: { title: 'PYTHON', name: "shops.py", lib: "pandas 2.2", src: `import pandas as pd
+
+df = pd.DataFrame({"shop": ["Nord", "Süd", "Nord", "Süd", "Nord", "Hafen"],
+                   "drink": ["latte", "latte", "tea", "tea", "latte", "tea"],
+                   "cups": [30, 20, 10, 40, 20, 5], "euro": [120.0, 80.0, 25.0, 100.0, 84.0, 12.0]})
+
+print(df.groupby("shop").agg(euro=("euro", "sum"), cups=("cups", "sum"), rows=("euro", "size"), best=("euro", "max")))
+print("\\ncodes:", df.groupby("shop").ngroup().tolist())
+
+total = df.groupby("shop")["euro"].transform("sum")
+print("\\ntransform:", total.tolist())
+print("share:    ", (df["euro"] / total).round(2).tolist())
+print("at least 2 rows:", df[df.groupby("shop")["euro"].transform("size") >= 2].index.tolist())
+
+print("\\n", df.groupby(["shop", "drink"])["cups"].sum().unstack(fill_value=0), sep="")
+
+top = df.sort_values("euro", ascending=False).groupby("shop").head(1)
+print("\\nbest row per shop:", top[["shop", "drink", "euro"]].values.tolist())
+print("max() per column: ", df.groupby("shop").max().loc["Nord"].to_dict(), "<- this row does not exist")
+
+price = df["euro"] / df["cups"]
+print("\\nprice per cup: mean of the rows", round(price.mean(), 2), " sums divided", round(df["euro"].sum() / df["cups"].sum(), 2))`, out: `        euro  cups  rows   best
+shop                           
+Hafen   12.0     5     1   12.0
+Nord   229.0    60     3  120.0
+Süd    180.0    60     2  100.0
+
+codes: [1, 2, 1, 2, 1, 0]
+
+transform: [229.0, 180.0, 229.0, 180.0, 229.0, 12.0]
+share:     [0.52, 0.44, 0.11, 0.56, 0.37, 1.0]
+at least 2 rows: [0, 1, 2, 3, 4]
+
+drink  latte  tea
+shop             
+Hafen      0    5
+Nord      50   10
+Süd       20   40
+
+best row per shop: [['Nord', 'latte', 120.0], ['Süd', 'tea', 100.0], ['Hafen', 'tea', 12.0]]
+max() per column:  {'drink': 'tea', 'cups': 30, 'euro': 120.0} <- this row does not exist
+
+price per cup: mean of the rows 3.27  sums divided 3.37
+` },
+  codes: [{ title: 'PYTHON', name: "report.py", lib: "pandas 2.2", src: `import timeit
+import numpy as np
+import pandas as pd
+
+df = pd.DataFrame({"shop": ["Nord", "Süd", "Nord", "Süd", "Nord", "Hafen"],
+                   "drink": ["latte", "latte", "tea", "tea", "latte", "tea"],
+                   "cups": [30, 20, 10, 40, 20, 5], "euro": [120.0, 80.0, 25.0, 100.0, 84.0, 12.0]})
+
+report = df.groupby("shop").agg(euro=("euro", "sum"), cups=("cups", "sum"), rows=("euro", "size"))
+report["price"] = (report["euro"] / report["cups"]).round(2)
+report["share"] = (report["euro"] / report["euro"].sum()).round(2)
+best = (df.groupby(["shop", "drink"], as_index=False)["euro"].sum()
+          .sort_values("euro", ascending=False).drop_duplicates("shop"))
+report["best"] = best.set_index("shop")["drink"]              # joined by label
+report["uncertain"] = report["rows"] < 2
+assert report["euro"].sum() == df["euro"].sum()               # 421, nothing got lost
+print(report.to_string())
+
+keys = pd.DataFrame({"k": ["a", None, "a"], "v": [1, 2, 4]})
+print("\\nmissing key:", keys.groupby("k")["v"].sum().tolist(), " dropna=False:", keys.groupby("k", dropna=False)["v"].sum().tolist())
+cat = pd.DataFrame({"k": pd.Categorical(["a"], ["a", "b"]), "v": [1]})
+for observed in (False, True):
+    print(f"observed={observed}:", cat.groupby("k", observed=observed)["v"].sum().to_dict())
+
+rng = np.random.default_rng(1)
+big = pd.DataFrame({"k": rng.integers(0, 2_000, 200_000), "v": rng.random(200_000)})
+g = big.groupby("k")["v"]
+ms = lambda f: min(timeit.repeat(f, number=1, repeat=3)) * 1000
+name, function = ms(lambda: g.agg("sum")), ms(lambda: g.agg(lambda s: s.sum()))
+print("\\nname at least ten times as fast as a lambda:", function > 10 * name)`, out: `        euro  cups  rows  price  share   best  uncertain
+shop                                                    
+Hafen   12.0     5     1   2.40   0.03    tea       True
+Nord   229.0    60     3   3.82   0.54  latte      False
+Süd    180.0    60     2   3.00   0.43    tea      False
+
+missing key: [5]  dropna=False: [5, 2]
+observed=False: {'a': 1, 'b': 0}
+observed=True: {'a': 1}
+
+name at least ten times as fast as a lambda: True
+` }, { title: 'PYTHON', name: "onepass.py", src: `"""groupby in plain Python: keys become codes, then one pass adds everything up."""
+
+def factorize(keys):
+    names = sorted(set(keys))
+    number = {name: i for i, name in enumerate(names)}
+    return names, [number[k] for k in keys]
+
+def group_sum(codes, values, n):
+    total = [0.0] * n
+    for c, v in zip(codes, values):                 # one pass, no matter how many groups
+        total[c] += v
+    return total
+
+shops = ["Nord", "Süd", "Nord", "Süd", "Nord", "Hafen"]
+euro = [120.0, 80.0, 25.0, 100.0, 84.0, 12.0]
+cups = [30, 20, 10, 40, 20, 5]
+
+names, codes = factorize(shops)
+print("names:", names, " codes:", codes)
+total = group_sum(codes, euro, len(names))
+print("agg:      ", dict(zip(names, total)))
+print("transform:", [total[c] for c in codes])                       # back to every row by its code
+
+rows = group_sum(codes, [1] * len(codes), len(names))
+means = [t / n for t, n in zip(total, rows)]
+print("mean of the means:", round(sum(means) / len(means), 2), "  real mean:", round(sum(euro) / len(euro), 2))
+print("weighted:         ", round(sum(m * n for m, n in zip(means, rows)) / sum(rows), 2))`, out: `names: ['Hafen', 'Nord', 'Süd']  codes: [1, 2, 1, 2, 1, 0]
+agg:       {'Hafen': 12.0, 'Nord': 229.0, 'Süd': 180.0}
+transform: [229.0, 180.0, 229.0, 180.0, 229.0, 12.0]
+mean of the means: 59.44   real mean: 70.17
+weighted:          70.17
+` }],
+  quiz: [["Each row is to get the total of its group next to it. What do you take?",["agg","transform","filter"],1,"transform returns one value per original row."],["The sum of all groups is smaller than the sum of the table. What is the usual cause?",["Rounding","Too many groups","Rows with a missing key"],2,"They are left out unless you write `dropna=False`."],["Why is `agg(\"sum\")` faster than `agg(lambda s: s.sum())`?",["One pass in C instead of a Python call per group","Text is shorter","The lambda sorts"],0,"The function needs its own Series for each group."]],
+  cheat: ["`df.groupby(\"k\")[\"v\"].sum()`: keys in the Index; `as_index=False` keeps them as a column.","`agg(new=(\"column\", \"sum\"), n=(\"column\", \"size\"))`; `size` rows, `count` values, `nunique` different ones.","`transform(\"sum\")`: one value per original row. Shares, deviations, filling per group.","Pick groups: `df[df.groupby(\"k\")[\"v\"].transform(\"size\") >= 2]`.","Best row per group: `sort_values(…).groupby(\"k\").head(1)` or `loc[idxmax()]`, never `max()`.","Several keys: `reset_index()` to go on, `unstack(fill_value=0)` to look at.","`dropna=False` keeps missing keys, `observed=True` lists only categories that occur.","Do not average means: carry sums, divide at the end. Names instead of lambdas."],
+}),
+/* == end pandas-groupby == */
 };
