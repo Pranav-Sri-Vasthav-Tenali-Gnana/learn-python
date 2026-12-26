@@ -279,13 +279,6 @@ with state.open("w", encoding="utf-8") as f:             # the careless way
         pass
 print("the careless way leaves:", repr(state.read_text(encoding="utf-8")))
 
-deep = "[" * 100_000
-try:
-    json.loads(deep)
-except ValueError:
-    print("ValueError")
-except RecursionError:
-    print("RecursionError: not a ValueError")
 for p in folder.iterdir():
     p.unlink()
 folder.rmdir()`, out: `line 6 is broken: Unterminated string starting at
@@ -294,7 +287,19 @@ one after the other: [{'a': 1}, {'b': 2}, [3], 4]
 not saved: Object of type set is not JSON serializable
 the old file is still whole: {'version': 2, 'town': 'Köln'}
 the careless way leaves: '{"version": 2, "when": '
-RecursionError: not a ValueError
+` }, { title: 'PYTHON', name: "too_deep.py", local: "in the browser such a deep text stops the whole interpreter", src: `import json
+
+deep = "[" * 100_000
+try:
+    json.loads(deep)
+except ValueError:
+    print("ValueError")
+except RecursionError:
+    print("RecursionError: not a ValueError")
+
+shallow = "[" * 1000 + "]" * 1000                        # a thousand levels are no problem
+print("1,000 levels:", len(json.loads(shallow)), "element")`, out: `RecursionError: not a ValueError
+1,000 levels: 1 element
 ` }],
   quiz: [["What does `json.loads(json.dumps({1: \"a\"}))` give?",["{1: 'a'}","A TypeError","{'1': 'a'}"],2,"Keys of a JSON object are always strings, and nothing turns them back."],["When is the function in `default=` called?",["For every value","Only for objects that JSON does not know","Only for dictionaries"],1,"That is why you cannot use it to change a tuple or an int key."],["How do you store ten million records so that you can read them with little memory?",["One JSON object per line","One large array","One array with indent=2"],0,"Each line is a complete value. You can append, split and skip a broken line."]],
   cheat: ["Changed silently: int keys → text, tuple → list, namedtuple → list. Loud: `TypeError` for set, Decimal, datetime.","`json.dumps(x, default=f)`: f translates unknown types, at the end `raise TypeError`.","`json.loads(s, object_hook=f)` for each object, `object_pairs_hook` for duplicate keys, `parse_float=Decimal`.","Strict: `allow_nan=False`. Same text each time: `sort_keys=True, separators=(\",\", \":\")`.","Money as text or cents. IDs above 2⁵³ as text. Dates: ISO 8601 with offset.","Large: JSON Lines, `for line in f: json.loads(line)`. Several values: `raw_decode`.","Save: `dumps` first, temporary file, `os.replace`, UTF-8, version number.","From outside: limit the size, `except (ValueError, RecursionError)`, check the shape."],

@@ -36,7 +36,7 @@ Model hint: **O** = use Opus, **S** = Sonnet is fine. The number in brackets is 
 
 ## Tier 2: everything else
 - [x] **S15** · S · m21 Clean Code & Refactoring + m34 Packaging, Dependencies & Release (14): 14 lessons, 182 hand-made scenes · done 2026-12-26
-- [ ] **S16** · S · m36 Data Structures & Algorithms: Advanced + m24 Serialization & Data Formats (16) ⏸ partial: m36 is ready; m24 (6 lessons) is still to do
+- [ ] **S16** · S · m36 Data Structures & Algorithms: Advanced + m24 Serialization & Data Formats (16) ⏸ partial: m36 is ready; m24 has 1 of 6 lessons (next: csv-excel), then browser check and READY
 - [ ] **S17** · S · m23 Files, Processes & the Operating System + m25 Networking & HTTP Clients (13) ⏸ partial: m23 is ready; m25 (7 lessons) remains
 - [ ] **S18** · O · m30 Native Extensions + m31 Profiling & Troubleshooting (11)
 - [ ] **S19** · S · m42 Flask + m40 NoSQL, Cache & Search from Python (13)

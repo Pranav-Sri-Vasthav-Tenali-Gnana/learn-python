@@ -191,3 +191,11 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - `N:` is one line, a `\n` in it is shown as text.
 - import-linter 2.18: the option is `ignored_imports` (`ignore_imports` is deprecated); contract types layers, forbidden, protected, independence.
 - “UNKNOWN: unknown error, open …” from node on Windows is a short lock by another program: run the same command again.
+
+## Gotchas from S16 (m36, m24)
+- The browser’s stack is small, and an overflow in C code hangs the worker instead of raising RecursionError: deep recursion through `@cache`, `json.loads("[" * 10_000)` (3,000 is fine), freeing a trie 6,000 levels deep. A recursion in plain Python stops cleanly. Mark such a demo `local` and keep it out of tests.
+- `choose(r, [[question, answer, caption], …])`: the third value is the caption, not a state.
+- One id in a scene for two things: checkplays reports a cell and a tag with the same id, but not two cells. The second one silently moves the first (a node of `net` called `g` and a cell `g`): look at the contact sheet.
+- Red dots at odd places in a contact sheet are no mistake: the moving dots of `bad` edges use path ids that repeat between scenes.
+- An `=o` option is one line: print everything with one `print`. `str()` of a whole number with more than 4,300 digits is a ValueError.
+- Quick recheck of one bank in the browser: a worker of your own with only the coding tasks of the lesson, instead of `start([module])`.

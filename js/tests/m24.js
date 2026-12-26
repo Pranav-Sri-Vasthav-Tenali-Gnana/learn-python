@@ -169,8 +169,7 @@ assert f.feed(b'a"\\n7\\n') == [7] and f.errors == 1
 assert f.feed(b'"' + b"b" * 50 + b'"\\n8\\n') == [8] and f.errors == 2
 f = Feed()
 assert f.feed(b'{"a": ') == [] and f.close() == [] and f.errors == 1
-assert Feed().feed('"a\\u2028b"\\n'.encode()) == ["a\\u2028b"], "only \\\\n is a border"
-assert Feed().feed(b"[" * 100_000 + b"\\n5\\n") == [5], "deep nesting is an error too"`, `import json
+assert Feed().feed('"a\\u2028b"\\n'.encode()) == ["a\\u2028b"], "only \\\\n is a border"`, `import json
 
 class Feed:
     def __init__(self, limit=1_000_000):
