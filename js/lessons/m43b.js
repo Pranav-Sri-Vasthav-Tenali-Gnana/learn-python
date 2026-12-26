@@ -1,271 +1,6 @@
 import { lesson } from '../mk.js';
 
 export default {
-/* == django-auth == */
-'django-auth': lesson({
-  min: 36,
-  learn: ["Start a project with a user model of your own, and know why this cannot wait","Explain what authenticate, login and the session do on each request","Read a stored password and let old hashes grow stronger by themselves","Write an authentication backend, and know what a missing one costs","Check rights through groups, for tables and for single objects","End sessions on purpose: logout, new password, blocked account"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["user","User model","user","e-mail, password, flags"],["back","Backends","shield","who are you? may you?"],["sess","Session","db","a row, found by the cookie"],["perm","Groups & rights","lock","app.action_model"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "Ada comes back", h: "How does the theatre know who is asking?", 
-      p: ["Ada wants to see her tickets at the Lantern Theatre. She types her e-mail address and her password, and from then on each page greets her by name. But HTTP has no memory: every request arrives alone, without a past. Something must connect the click at ten past eight with the password typed at eight. Django brings all the parts for this in `django.contrib.auth`, and they are among the best tested parts of the framework.",
-          "Four parts work together. The **user model** is a table with one row per account. A **backend** answers two questions: who is this, and what may they do? The **session** is a row on the server, and the browser only holds its random key in a cookie. **Permissions** belong to a user or a group. In this lesson we follow one login through all four, first from the inside, then to the places where projects go wrong."],
-      c: ["key","User, backend, session, permissions: four parts, one login."], on: ["sess"], o: {"mem":{"l":"Ada comes back","c":["cookie sessionid=bpg44z…","session row → user id 1","request.user is Ada"],"hl":[2]}},
-      f: [["sess","mem","good","session row → user id 1"]], note: "request.user   # set by AuthenticationMiddleware, loaded when first used", m: ["cookie sessionid=bpg44z…","session row → user id 1","request.user is Ada"] },
-    { tag: "CONCEPT", n: "Your own user model", h: "Why on the very first day?", 
-      p: ["Django ships a `User` with `username`, `first_name`, `last_name` and `email`. It fits almost nobody: the theatre wants to log in by e-mail address, and the address must be unique, which it is not in the built-in model. Therefore the documentation advises every new project to have a model of its own, even if it is empty at first: `class User(AbstractUser): pass`, and in the settings `AUTH_USER_MODEL = \"accounts.User\"`. Later you add fields by an ordinary migration.",
-          "What if you do it later? Then foreign keys all over the database point to `auth_user`: the history of the admin, the bookings, tables of foreign packages. Changing them means rewriting migrations and copying rows by hand, and that costs days. So: a class of your own **before the first** `migrate`. In your code never import the built-in `User`. Take `settings.AUTH_USER_MODEL` in foreign keys and `get_user_model()` everywhere else, so that both follow the setting."],
-      c: ["key","A user model of your own before the first migration, even an empty one."], on: ["user"], o: {"mem":{"l":"Your own user model","c":["class User(AbstractUser): pass on day one","later: one normal migration per field","without it: days of work"],"hl":[2]}},
-      f: [["user","mem","good","later: one normal migration per field"]], note: "customer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)", m: ["class User(AbstractUser): pass on day one","later: one normal migration per field","without it: days of work"] },
-    { tag: "THEORY", n: "Two base classes", h: "AbstractUser or AbstractBaseUser?", 
-      p: ["`AbstractUser` is the complete user, only not yet a table: name, e-mail, `is_staff`, `is_active`, groups, everything the admin needs. You add what is missing, and if you want to log in by e-mail you set `username = None`, `email = EmailField(unique=True)`, `USERNAME_FIELD = \"email\"` and `REQUIRED_FIELDS = []`. The manager must then be your own, since `create_user` of the original asks for a username.",
-          "`AbstractBaseUser` has only `password` and `last_login`. Everything else is up to you: the field for the login, `is_active`, the manager, and with `PermissionsMixin` the groups and rights. That is more freedom and more work, and the admin needs an adapted `UserAdmin`. For most projects `AbstractUser` is right. And do not load the user table with everything: address, newsletter, preferred seat belong into a **profile** with a `OneToOneField`, because the user row is read on nearly every request."],
-      c: ["key","`AbstractUser` for most. `AbstractBaseUser` if hardly anything fits. Profile data in a table of its own."], on: ["user"], o: {"mem":{"l":"Two base classes","c":["log in by e-mail","USERNAME_FIELD = \"email\", unique=True","a manager that needs no username"],"hl":[2]}},
-      f: [["user","mem","good","USERNAME_FIELD = \"email\", unique=True"]], note: "class User(AbstractUser): username = None; email = models.EmailField(unique=True); USERNAME_FIELD = \"email\"", m: ["log in by e-mail","USERNAME_FIELD = \"email\", unique=True","a manager that needs no username"] },
-    { tag: "THEORY", n: "The stored password", h: "What is in the column password?", 
-      p: ["`user.set_password(\"correct horse\")` never stores the word itself. In the column stands a text of four parts, separated by dollar signs: `pbkdf2_sha256$1500000$salt$hash`. The method, the number of rounds, a random salt, the result. Django 6.1 makes 1.5 million rounds, and each version raises the number. `check_password` reads method and rounds out of the text, calculates again and compares in constant time. So old and new hashes can live side by side.",
-          "That is also how hashes grow stronger **by themselves**. At a successful login Django has the password in its hands for a moment. If the stored method is not the first one in `PASSWORD_HASHERS`, or has fewer rounds than today, it is hashed anew and saved. You can move to Argon2 in the same way: put `Argon2PasswordHasher` first in the list, install `argon2-cffi`, and leave the old ones below it. If you remove an old one, nobody with such a hash can log in any more."],
-      c: ["key","`method$rounds$salt$hash`. A login brings old hashes up to date."], on: ["user"], o: {"mem":{"l":"The stored password","c":["pbkdf2_sha256$1000$… in the table, today 2000 rounds","Ada logs in","pbkdf2_sha256$2000$…"],"hl":[2]}},
-      f: [["user","mem","good","Ada logs in"]], note: "PASSWORD_HASHERS = [\".Argon2PasswordHasher\", \".PBKDF2PasswordHasher\"]   # first = new ones, others = still readable", m: ["pbkdf2_sha256$1000$… in the table, today 2000 rounds","Ada logs in","pbkdf2_sha256$2000$…"], hub: [["fast","password-hashing"]] },
-    { tag: "CONCEPT", n: "authenticate", h: "What happens before somebody is logged in?", 
-      p: ["`authenticate(request, username=…, password=…)` only asks: does this fit? It goes through `AUTHENTICATION_BACKENDS` from top to bottom, and the first backend that returns a user wins. If a backend returns `None`, the next one is asked; if it raises `PermissionDenied`, the search ends at once. The result is a user or `None`, and nothing is stored yet. The keyword is called `username` even if you log in by e-mail, because the form means the `USERNAME_FIELD`.",
-          "Two details of `ModelBackend` are worth knowing. If the account does not exist, it still hashes the password once, so that an unknown address takes as long as a wrong password and the clock does not tell who is a customer. And inactive users, `is_active=False`, get `None` as well. Say the same sentence in both cases: “E-mail or password is wrong.” What Django does **not** do is count the attempts. A limit for them you have to add yourself."],
-      c: ["key","`authenticate` checks, and stores nothing. It returns a user or `None`."], on: ["back"], o: {"mem":{"l":"authenticate","c":["unknown address, wrong password, blocked account","authenticate(…) → None","one and the same answer"],"hl":[2]}},
-      f: [["back","mem","good","authenticate(…) → None"]], note: "user = authenticate(request, username=email, password=password)", m: ["unknown address, wrong password, blocked account","authenticate(…) → None","one and the same answer"] },
-    { tag: "THEORY", n: "login and session", h: "What does login() write?", 
-      p: ["`login(request, user)` makes the session: a row in `django_session` with a random key, and in it three entries, the id of the user, the path of the backend, and a hash that depends on the password. The browser gets only the key, as the cookie `sessionid`, with `HttpOnly` and `SameSite=Lax`. On the next request the middleware finds the row by the key, and the first access to `request.user` loads the account. If you never touch `request.user`, there is no query.",
-          "At the login the key **changes**. What was in the session before, for instance Ada’s basket, stays, but under a new key. Otherwise somebody could plant a session key of their own in Ada’s browser and wait until she logs in: session fixation. If a different account was logged in, the session is emptied completely. The CSRF token is changed too. All this is in `login()`, so never write a user id into the session with your own hands."],
-      c: ["key","Three entries on the server, one random key in the browser, and a new key at each login."], on: ["sess"], o: {"mem":{"l":"login and session","c":["anonymous session with cart = [7]","login(request, ada)","new key, cart still there"],"hl":[2]}},
-      f: [["sess","mem","good","login(request, ada)"]], note: "request.session → {\"cart\": [7], \"_auth_user_id\": \"1\", \"_auth_user_backend\": \"…\", \"_auth_user_hash\": \"…\"}", m: ["anonymous session with cart = [7]","login(request, ada)","new key, cart still there"] },
-    { tag: "CONCEPT", n: "Which store?", h: "Where do the sessions live?", 
-      p: ["By default they are in the database, one query per request that uses the session. `cached_db` writes to both and reads from the cache, which suits most larger sites. `cache` alone is the fastest, but if Redis is emptied, everybody is logged out. `signed_cookies` stores everything in the browser: no query, but the content is readable for the user, limited to about 4 KB, and you cannot take it back, since the server remembers nothing.",
-          "A session lives for 14 days (`SESSION_COOKIE_AGE`), counted from the last time it was **changed**. Merely reading does not extend it, unless you set `SESSION_SAVE_EVERY_REQUEST`, which writes at every click. If you alter a list inside, as in `request.session[\"cart\"].append(8)`, Django does not notice: assign it anew, or set `request.session.modified = True`. And old rows stay in the table for ever until `manage.py clearsessions` runs, best every night."],
-      c: ["key","Database first, `cached_db` when it grows. `clearsessions` every night."], on: ["sess"], o: {"mem":{"l":"Which store?","c":["request.session[\"cart\"].append(8)","nothing was assigned","not saved"],"hl":[2]}},
-      f: [["sess","mem","good","nothing was assigned"]], note: "request.session[\"cart\"] = [*request.session.get(\"cart\", []), 8]", m: ["request.session[\"cart\"].append(8)","nothing was assigned","not saved"] },
-    { tag: "PROBLEM", n: "The stolen laptop", h: "How do you throw somebody out?", 
-      p: ["Ada’s laptop is stolen, and it is still logged in. She changes her password at home. What happens to the thief? With Django: their next request finds the session, but the hash in it no longer fits the new password. The session is emptied, the thief is anonymous. That is the reason for the third entry. It works for every device at once, **including** the one where she has just typed the new password.",
-          "For this one device there is `update_session_auth_hash(request, user)`; the built-in view for changing passwords calls it. If you forget it in a view of your own, people are logged out right after changing. A blocked account, `is_active = False`, works at once too, because the backend loads the user on every request and refuses inactive ones. But “log out everywhere” without a new password does not exist: for that you need a table which notes the session keys of each user."],
-      c: ["warn","A new password ends all other sessions. Without `update_session_auth_hash` also your own."], bad: ["sess"], o: {"mem":{"l":"The stolen laptop","c":["two devices logged in, ada.set_password(\"…\"); ada.save()","hash in the session ≠ hash of the user","both are anonymous"],"hl":[2]}},
-      f: [["sess","mem","bad","hash in the session ≠ hash of the user"]], note: "form.save(); update_session_auth_hash(request, form.user)", m: ["two devices logged in, ada.set_password(\"…\"); ada.save()","hash in the session ≠ hash of the user","both are anonymous"] },
-    { tag: "THEORY", n: "Rights and groups", h: "What exactly is a permission?", 
-      p: ["A permission is a row: a name such as `box.change_show`, that is app, action, model. For each model `migrate` creates four of them: add, change, delete, view. Your own come into the `Meta` of the model: `permissions = [(\"sell_ticket\", \"Can sell tickets\")]`. A user has those given directly, plus those of all their groups. `user.has_perm(\"box.sell_ticket\")` asks every backend, and one yes is enough. A superuser always gets a yes, even for rights that do not exist, so a typing error is not noticed there.",
-          "In views: `@permission_required(\"box.sell_ticket\", raise_exception=True)` or the `PermissionRequiredMixin`; without `raise_exception` somebody who is logged in is sent to the login page again, which is confusing. In templates `{% if perms.box.sell_ticket %}`. Give rights to **groups**, not to people. And note the cache: the rights are read once per user object. If you change them and ask the same object again, it still gives the old answer."],
-      c: ["key","`app.action_model`, given to groups. Read once per user object."], on: ["perm"], o: {"mem":{"l":"Rights and groups","c":["user.has_perm(…) → True, then group.permissions.clear()","same object: still True","freshly loaded: False"],"hl":[2]}},
-      f: [["perm","mem","good","same object: still True"]], note: "@permission_required(\"box.sell_ticket\", raise_exception=True)", m: ["user.has_perm(…) → True, then group.permissions.clear()","same object: still True","freshly loaded: False"], hub: [["rest","authorization"]] },
-    { tag: "PROBLEM", n: "Somebody else’s ticket", h: "What does has_perm not tell you?", 
-      p: ["`/tickets/17/` shows ticket 17. Ada changes the address to 18 and sees the ticket of Ben. She is logged in, she may view tickets, all checks were green. A permission holds for the **table**, not for the row. This hole, access to foreign objects by a changed number, is the most frequent one in web applications, and no setting of Django closes it for you.",
-          "The best remedy is not a check but a narrower question: `get_object_or_404(request.user.tickets, pk=pk)`. A foreign ticket is then simply not found, and 404 does not reveal that it exists. In generic views it stands in `get_queryset()`. For more complicated rules write a function `can_edit(user, show)` and use it everywhere. `has_perm(perm, obj)` exists, but `ModelBackend` answers `False` for every object; packages such as django-guardian or django-rules fill in this place."],
-      c: ["warn","Rights hold for tables. For rows, always start from the user: `request.user.tickets`."], bad: ["perm"], o: {"mem":{"l":"Somebody else’s ticket","c":["/tickets/18/ belongs to Ben","Ticket.objects.get(pk=18): 200","request.user.tickets.get(pk=18): 404"],"hl":[2]}},
-      f: [["perm","mem","bad","Ticket.objects.get(pk=18): 200"]], note: "ticket = get_object_or_404(request.user.tickets, pk=pk)", m: ["/tickets/18/ belongs to Ben","Ticket.objects.get(pk=18): 200","request.user.tickets.get(pk=18): 404"] },
-    { tag: "CASE", n: "A backend of your own", h: "How do the ushers log in with a code?", 
-      p: ["The ushers have no e-mail address but a card with a number. For this you write a class with two methods: `authenticate(self, request, card=None)` returns the user or `None`, and `get_user(self, user_id)` loads them on each later request. Inherit from `BaseBackend`, add it to `AUTHENTICATION_BACKENDS`, and call `authenticate(request, card=\"…\")`. Django passes a call only to those backends whose signature fits the keywords, so the two ways do not disturb one another.",
-          "Mistakes that hurt: the backend forgets `is_active`, and blocked people come in by the side door. Or `ModelBackend` is no longer in the list, and suddenly all rights are gone, since it answers `has_perm`. If you remove a backend from the settings, everybody who logged in through it is logged out. For Google, Microsoft or the login of a company do not write anything yourself: django-allauth or mozilla-django-oidc know the protocols, and also bring the second factor."],
-      c: ["key","Two methods: `authenticate` and `get_user`. Check `is_active`, and keep `ModelBackend` for the rights."], on: ["back"], o: {"mem":{"l":"A backend of your own","c":["authenticate(request, card=\"A-17\")","ModelBackend does not know card and is skipped","CardBackend → usher"],"hl":[2]}},
-      f: [["back","mem","good","ModelBackend does not know card and is skipped"]], note: "AUTHENTICATION_BACKENDS = [\"accounts.backends.CardBackend\", \"django.contrib.auth.backends.ModelBackend\"]", m: ["authenticate(request, card=\"A-17\")","ModelBackend does not know card and is skipped","CardBackend → usher"] },
-    { tag: "TRADE-OFF", n: "What to add", h: "What does Django not do for you?", 
-      p: ["Django checks new passwords against a list of 20,000 common ones, for length and for similarity with the name, but only if `AUTH_PASSWORD_VALIDATORS` is filled; `startproject` does this with a minimum of 8 characters. Raise it to 12. The reset by e-mail is included: the link is signed, valid for three days, and dies as soon as the password changes. `LoginRequiredMiddleware` turns the rule round: every page needs a login, and exceptions are marked with `@login_not_required`.",
-          "Missing are: a limit for attempts (django-axes, or your proxy), a **second factor**, passkeys, registration with a confirmed address, login through others. django-allauth covers the last four. Do not build these yourself, for each has traps that only show up when somebody is looking for them. And decide early whether an app needs tokens instead of cookies. For a website on the same domain the session is simpler and can be withdrawn at any time."],
-      c: ["key","Built in: hashing, sessions, reset, validators. To be added: a limit for attempts, second factor, login through others."], on: ["back"], o: {"mem":{"l":"What to add","c":["10,000 guesses for ada@…","Django answers each of them","django-axes blocks after 3"],"hl":[2]}},
-      f: [["back","mem","good","Django answers each of them"]], note: "MIDDLEWARE += [\"django.contrib.auth.middleware.LoginRequiredMiddleware\"]   # since Django 5.1", m: ["10,000 guesses for ada@…","Django answers each of them","django-axes blocks after 3"], hub: [["rest","jwt"]] },
-    { tag: "RECAP", n: "One login, four parts", h: "What do you take along?", 
-      p: ["Start with a user model of your own. The password is stored as method, rounds, salt and hash, and grows stronger at the login. `authenticate` asks the backends, `login` writes the session under a new key, the browser holds only this key. A new password ends all sessions, a blocked account takes effect at once. Rights are given to groups and hold for tables. Rows you limit yourself, by starting from `request.user`.",
-          "In an interview you can tell all of this along one request: cookie, session row, hash compared, user loaded, right checked, query limited to the user. Whoever then mentions session fixation, `update_session_auth_hash` and the changed number in the address has shown that they have run it, not only read it. The next lesson looks at the layers around it: the middleware that protects every page, and the headers with which the browser helps."],
-      c: ["key","Who are you: backend and session. What may you do: groups. Which rows: your query."], on: ["sess"], o: {"mem":{"l":"One login, four parts","c":["cookie → session → user → right → own rows","each step can say no","302, 403 or 404"],"hl":[2]}},
-      f: [["sess","mem","good","each step can say no"]], note: "login: 302 to the form · right missing: 403 · foreign row: 404", m: ["cookie → session → user → right → own rows","each step can say no","302, 403 or 404"],
-      table: [["You want","Take","Pay attention"],["log in by e-mail","own User, USERNAME_FIELD = \"email\"","before the first migrate"],["check a password","authenticate(…)","one answer for all failures"],["keep somebody logged in","login(request, user)","never write the id yourself"],["change a password","set_password + update_session_auth_hash","other devices are logged out"],["give rights","groups, permission_required(…, raise_exception=True)","cached per user object"],["protect rows","request.user.tickets","404 instead of 403"],["another way to log in","BaseBackend with two methods","is_active, keep ModelBackend"]] },
-  ],
-  code: { title: 'PYTHON', name: "box_office_login.py", lib: "Django 6.1", src: `# One login from the inside: own user model, hash upgrade, new session key, rights, thrown out by a new password
-import logging
-import django
-from django.apps import AppConfig, apps
-from django.conf import settings
-class Box(AppConfig):                                                 # this file is the app
-    name, label, path = __name__, "box", "."
-    def import_models(self):                                          # in a project: the file models.py
-        super().import_models(); global User
-        from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
-        from django.contrib.auth.models import PermissionsMixin
-        from django.db import models
-        class UserManager(BaseUserManager):
-            def create_user(self, email, password=None, **extra):
-                user = self.model(email=self.normalize_email(email).lower(), **extra)
-                user.set_password(password); user.save(using=self._db); return user
-        class User(AbstractBaseUser, PermissionsMixin):
-            email = models.EmailField(unique=True)
-            is_active = models.BooleanField(default=True)
-            USERNAME_FIELD, objects = "email", UserManager()
-C = "django.contrib."
-settings.configure(SECRET_KEY="x" * 50, ROOT_URLCONF=__name__, ALLOWED_HOSTS=["*"], USE_TZ=True, AUTH_USER_MODEL="box.User",
-    DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}},
-    INSTALLED_APPS=[C + "contenttypes", C + "auth", C + "sessions", f"{__name__}.Box"],
-    MIDDLEWARE=[C + "sessions.middleware.SessionMiddleware", C + "auth.middleware.AuthenticationMiddleware"],
-    PASSWORD_HASHERS=[C + "auth.hashers.PBKDF2PasswordHasher"])
-django.setup(); logging.disable()
-from django.contrib.auth import authenticate, login
-from django.contrib.auth.decorators import login_required, permission_required
-from django.contrib.auth.hashers import PBKDF2PasswordHasher
-from django.contrib.auth.models import Group, Permission
-from django.contrib.contenttypes.models import ContentType
-from django.db import connection
-from django.http import HttpResponse
-from django.test import Client
-from django.urls import path
-
-def enter(request):
-    user = authenticate(request, username=request.POST["email"], password=request.POST["password"])
-    if user is None: return HttpResponse("e-mail or password is wrong", status=400)
-    login(request, user); return HttpResponse("welcome")
-@login_required
-def me(request): return HttpResponse(request.user.email)
-@permission_required("box.sell_ticket", raise_exception=True)
-def sell(request): return HttpResponse("sold")
-urlpatterns = [path("login/", enter), path("me/", me), path("sell/", sell)]
-with connection.schema_editor() as editor:                            # creates the tables, without migrations
-    for model in apps.get_models():
-        if not model._meta.proxy: editor.create_model(model)
-
-stored = lambda: User.objects.get(pk=1).password.split("$")[:2]
-PBKDF2PasswordHasher.iterations = 1000                                # small numbers for the demo, 6.1 takes 1,500,000
-ada = User.objects.create_user("Ada@Lantern.EXAMPLE", "correct horse")
-print("account:", ada.email, stored())
-
-laptop, phone = Client(), Client()
-form = {"email": "ada@lantern.example", "password": "correct horse"}
-print("anonymous:", laptop.get("/me/").status_code, laptop.get("/me/").headers["Location"])
-session = laptop.session; session["cart"] = [7]; session.save(); old_key = session.session_key
-print("wrong:", laptop.post("/login/", {**form, "password": "nope"}).status_code)
-PBKDF2PasswordHasher.iterations = 2000                                # a new version of Django raises the rounds
-print("login:", laptop.post("/login/", form).status_code, "| new key:", laptop.session.session_key != old_key, "| cart:", laptop.session["cart"])
-print("in the session:", sorted(k for k in laptop.session.keys() if k[0] == "_"))
-print("hash after the login:", stored())
-phone.post("/login/", form)
-
-print("sell without the right:", laptop.get("/sell/").status_code)
-right = Permission.objects.create(codename="sell_ticket", name="Can sell tickets", content_type=ContentType.objects.get_for_model(User))
-group = Group.objects.create(name="Box office"); group.permissions.add(right)
-ada = User.objects.get(pk=1); ada.groups.add(group)
-print("in the group:", laptop.get("/sell/").status_code, ada.has_perm("box.sell_ticket"))
-group.permissions.clear()
-print("right removed:", laptop.get("/sell/").status_code, "| same object still says", ada.has_perm("box.sell_ticket"))
-
-ada.set_password("new battery staple"); ada.save()
-print("after a new password:", laptop.get("/me/").status_code, phone.get("/me/").status_code)
-ada.is_active = False; ada.save()
-print("blocked:", authenticate(username=ada.email, password="new battery staple"))`, out: `account: ada@lantern.example ['pbkdf2_sha256', '1000']
-anonymous: 302 /accounts/login/?next=/me/
-wrong: 400
-login: 200 | new key: True | cart: [7]
-in the session: ['_auth_user_backend', '_auth_user_hash', '_auth_user_id']
-hash after the login: ['pbkdf2_sha256', '2000']
-sell without the right: 403
-in the group: 200 True
-right removed: 403 | same object still says True
-after a new password: 302 302
-blocked: None
-` },
-  codes: [{ title: 'PYTHON', name: "mini_auth.py", src: `# The same ideas in small: hashes with rounds, backends in a row, sessions that die with the password (standard library)
-import hashlib, hmac, secrets
-
-ROUNDS, users, sessions = 1000, {}, {}
-def make(password, rounds=None, salt=None):
-    rounds, salt = rounds or ROUNDS, salt or secrets.token_hex(8)
-    return f"pbkdf2\${rounds}\${salt}\${hashlib.pbkdf2_hmac('sha256', password.encode(), salt.encode(), rounds).hex()}"
-def check(password, stored):
-    _, rounds, salt, _ = stored.split("$")
-    return hmac.compare_digest(make(password, int(rounds), salt), stored)
-def fingerprint(user): return hashlib.sha256(user["password"].encode()).hexdigest()
-
-class ModelBackend:
-    def authenticate(self, email, password):
-        user = users.get(email)
-        if user is None: make(password); return None                  # same amount of work for an unknown address
-        if not check(password, user["password"]) or not user["active"]: return None
-        if int(user["password"].split("$")[1]) < ROUNDS: user["password"] = make(password)      # stronger from now on
-        return user
-class CardBackend:
-    def authenticate(self, card): return next((u for u in users.values() if u.get("card") == card and u["active"]), None)
-
-def authenticate(**credentials):
-    for backend in (CardBackend(), ModelBackend()):
-        try: user = backend.authenticate(**credentials)
-        except TypeError: continue                                    # this backend does not know these keywords
-        if user: return user, type(backend).__name__
-    return None, None
-def login(user, old_key=None):
-    data = sessions.pop(old_key, {})                                  # content stays, the key changes
-    key = secrets.token_urlsafe(16)
-    sessions[key] = {**data, "user": user["email"], "hash": fingerprint(user)}
-    return key
-def request_user(key):
-    data = sessions.get(key, {}); user = users.get(data.get("user"))
-    if user and user["active"] and hmac.compare_digest(data["hash"], fingerprint(user)): return user["email"]
-    sessions.pop(key, None); return "anonymous"
-
-users["ada"] = {"email": "ada", "password": make("correct horse"), "active": True}
-users["usher"] = {"email": "usher", "password": "", "active": True, "card": "A-17"}
-sessions["guest"] = {"cart": [7]}
-ROUNDS = 3000
-user, by = authenticate(email="ada", password="correct horse")
-print("found by", by, "| rounds now", user["password"].split("$")[1])
-key = login(user, "guest")
-print("new key:", key != "guest", "| old one:", request_user("guest"), "| cart:", sessions[key]["cart"])
-print("card:", authenticate(card="A-17")[1], "| wrong card:", authenticate(card="B-1"))
-print("unknown:", authenticate(email="eve", password="x"), "| wrong:", authenticate(email="ada", password="x"))
-phone = login(user)
-print("before:", request_user(key), request_user(phone))
-users["ada"]["password"] = make("new battery staple")
-print("after a new password:", request_user(key), request_user(phone), "| sessions left:", len(sessions))`, out: `found by ModelBackend | rounds now 3000
-new key: True | old one: anonymous | cart: [7]
-card: CardBackend | wrong card: (None, None)
-unknown: (None, None) | wrong: (None, None)
-before: ada ada
-after a new password: anonymous anonymous | sessions left: 0
-` }, { title: 'PYTHON', name: "accounts.py", norun: true, src: `# accounts/models.py: before the first migrate
-class UserManager(BaseUserManager):
-    use_in_migrations = True
-    def create_user(self, email, password=None, **extra):
-        user = self.model(email=self.normalize_email(email).lower(), **extra)
-        user.set_password(password)
-        user.save(using=self._db)
-        return user
-    def create_superuser(self, email, password=None, **extra):
-        return self.create_user(email, password, is_staff=True, is_superuser=True, **extra)
-
-class User(AbstractUser):
-    username = None
-    email = models.EmailField(unique=True)
-    USERNAME_FIELD, REQUIRED_FIELDS = "email", []
-    objects = UserManager()
-
-# accounts/backends.py
-class CardBackend(BaseBackend):
-    def authenticate(self, request, card=None):
-        return User.objects.filter(usher__card=card, is_active=True).first() if card else None
-    def get_user(self, user_id):
-        return User.objects.filter(pk=user_id, is_active=True).first()
-
-# settings.py
-AUTH_USER_MODEL = "accounts.User"
-AUTHENTICATION_BACKENDS = ["accounts.backends.CardBackend", "django.contrib.auth.backends.ModelBackend"]
-SESSION_ENGINE = "django.contrib.sessions.backends.cached_db"
-SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = True
-P = "django.contrib.auth.password_validation."
-AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": P + "MinimumLengthValidator", "OPTIONS": {"min_length": 12}},
-    {"NAME": P + "CommonPasswordValidator"},
-    {"NAME": P + "UserAttributeSimilarityValidator", "OPTIONS": {"user_attributes": ["email"]}}]
-
-# tickets/views.py
-@login_required
-def ticket(request, pk):
-    ticket = get_object_or_404(request.user.tickets.select_related("show__play"), pk=pk)   # foreign ones: 404
-    return render(request, "tickets/detail.html", {"ticket": ticket})` }],
-  quiz: [["Ada changes her password in a view of yours and is logged out at once. What is missing?",["login_required","update_session_auth_hash(request, user)","SESSION_SAVE_EVERY_REQUEST"],1,"The session contains a hash that depends on the password. It must be renewed for this device."],["Ben opens /tickets/18/, which belongs to Ada, and sees it. Which change is best?",["permission_required('box.view_ticket')","get_object_or_404(request.user.tickets, pk=pk)","A longer number in the address"],1,"A permission holds for the whole table. The query must start from the user."],["Why does login() change the session key?",["So that the row is found faster","Because the old one has expired","So that a key planted before the login is worth nothing"],2,"That is protection against session fixation. The content of the session stays."]],
-  cheat: ["First day: `class User(AbstractUser)`, `AUTH_USER_MODEL = \"accounts.User\"`; foreign keys to `settings.AUTH_USER_MODEL`, elsewhere `get_user_model()`.","Password column: `method$rounds$salt$hash`. `set_password` + `save`, never assign it. First hasher in the list = new hashes, upgrade at the login.","`authenticate(request, username=…, password=…)` → user or `None`, stores nothing. `login(request, user)` writes the session under a new key.","Session: `_auth_user_id`, `_auth_user_backend`, `_auth_user_hash`. 14 days, `clearsessions` every night. Lists inside: assign anew.","New password → all sessions end; `update_session_auth_hash(request, user)` keeps this one. `is_active=False` takes effect at once.","Rights: `app.action_model`, to groups, `permission_required(…, raise_exception=True)`; cached per user object; superuser: always yes.","Rows: `get_object_or_404(request.user.tickets, pk=pk)`. Permissions hold only for tables.","Backend: `authenticate` + `get_user`, check `is_active`, keep `ModelBackend`. To add: a limit for attempts, second factor (allauth, axes)."],
-}),
-/* == end django-auth == */
 /* == django-middleware-security == */
 'django-middleware-security': lesson({
   min: 36,
@@ -1081,284 +816,6 @@ class BookingApiTest(APITestCase):
   cheat: ["`APIView.dispatch`: format → login → right → limit → method. `request.data`, `request.query_params`, `Response(data, status=201)`.","Generic: `queryset`, `serializer_class`; hooks `get_queryset`, `get_serializer_class`, `perform_create`. Never `self.queryset` in a method.","`router.register(\"shows\", ShowViewSet, basename=\"show\")` → `show-list`, `show-detail`. `ModelViewSet` contains PUT and DELETE.","`@action(detail=True, methods=[\"post\"])`, object with `self.get_object()`, then the service.","Default `AllowAny`: set `IsAuthenticated` in `REST_FRAMEWORK`; only `JSONRenderer` in production.","`search_fields`, `ordering_fields`, django-filter. Never `filter(**query_params)`.","Pages: numbers (`COUNT`, `OFFSET`) or `CursorPagination` (unique order). `max_page_size` always.","Throttle: 429 + `Retry-After`, needs a shared cache, `NUM_PROXIES`. Errors in one shape by `EXCEPTION_HANDLER`."],
 }),
 /* == end drf-views-routers == */
-/* == drf-auth-permissions == */
-'drf-auth-permissions': lesson({
-  min: 36,
-  learn: ["Separate who is asking from what they may do, and place both in DRF","Choose between session, token and JWT for a given client","Store tokens so that a stolen database is worth little","Write permissions for tables and objects, and combine them","Close the gap that object permissions leave in lists","Explain why the same mistake gives 401 once and 403 another time"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["cred","Credentials","lock","cookie, token, JWT"],["auth","Authentication","user","sets request.user"],["perm","Permission","shield","True or False"],["rows","Queryset","filter","which rows exist"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "Three clients", h: "Who is calling the API?", 
-      p: ["Three kinds of callers want into the API of the Lantern Theatre. The website, in the same browser in which Ada is logged in. The app on her phone, which knows no page for the login. And the till of a partner, a program without any person behind it. Each brings different proof: the browser its session cookie, the app a token, the partner a key that somebody once gave them.",
-          "DRF separates two questions strictly. **Authentication**: who is it? It reads the proof and sets `request.user` and `request.auth`. **Permission**: may they? It says yes or no, and never asks where the user came from. So the same view can serve all three, and a new way to log in changes not a single rule. In this lesson we go through both, and at the end look at the most frequent gap: the list that shows everything although each object is protected."],
-      c: ["key","Authentication says who, permission says whether. Two lists of classes, independent of each other."], on: ["cred"], o: {"mem":{"l":"Three clients","c":["browser, app, partner","cookie, token, key","request.user and request.auth"],"hl":[2]}},
-      f: [["cred","mem","good","cookie, token, key"]], note: "authentication_classes = [...]; permission_classes = [...]", m: ["browser, app, partner","cookie, token, key","request.user and request.auth"] },
-    { tag: "THEORY", n: "Authentication classes", h: "What does an authenticator return?", 
-      p: ["Each class has a method `authenticate(self, request)` with three possible results. A pair `(user, auth)`: recognised, stop searching. `None`: “that is not my kind of proof”, ask the next one. An exception `AuthenticationFailed`: the proof is of my kind, but **wrong**, end at once. The difference between the last two matters: if a wrong token gives only `None`, the caller goes on as a stranger, and public pages answer as if everything were fine.",
-          "The search runs lazily, but before the permissions at the latest. If nobody recognises the caller, `request.user` is an `AnonymousUser` and `request.auth` is `None`. In `auth` goes what belongs to the proof and not to the person: the token with its rights, its expiry date, the device. Later a permission can look there: this token may only read, although Ada herself may do more."],
-      c: ["key","A pair, `None` or `AuthenticationFailed`. Wrong proof must never count as “no proof”."], on: ["auth"], o: {"mem":{"l":"Authentication classes","c":["Authorization: Bearer nix","AppToken: known scheme, unknown token","AuthenticationFailed → 401"],"hl":[2]}},
-      f: [["auth","mem","good","AppToken: known scheme, unknown token"]], note: "def authenticate(self, request): return (user, token)   # or None, or raise AuthenticationFailed(…)", m: ["Authorization: Bearer nix","AppToken: known scheme, unknown token","AuthenticationFailed → 401"] },
-    { tag: "CONCEPT", n: "Session", h: "What does the website take?", 
-      p: ["`SessionAuthentication` uses the login of Django: the cookie `sessionid`, and nothing else is needed. If your front end runs under the same domain, this is the simplest and safest way. Nothing lies in `localStorage`, where a script that got in could read it, a logout works at once, and there is no refreshing of tokens.",
-          "Because the browser sends the cookie along by itself, the CSRF check belongs to it. DRF views are exempt from the middleware, but `SessionAuthentication` makes up for it: for a logged-in user each `POST`, `PUT`, `PATCH` and `DELETE` needs the header `X-CSRFToken`. Otherwise you read “CSRF Failed” with status 403, and many then switch off the session or the check. Send the header instead. By the way: for an **anonymous** request it is not checked, so a login view of your own with DRF needs `@csrf_protect`."],
-      c: ["key","Same domain: take the session. In return each change needs `X-CSRFToken`."], on: ["cred"], o: {"mem":{"l":"Session","c":["PATCH /bookings/1/ with a cookie, without the header","“CSRF Failed: CSRF cookie not set.”","403"],"hl":[2]}},
-      f: [["cred","mem","good","“CSRF Failed: CSRF cookie not set.”"]], note: "fetch(\"/bookings/1/\", {method: \"PATCH\", headers: {\"X-CSRFToken\": token}, credentials: \"same-origin\"})", m: ["PATCH /bookings/1/ with a cookie, without the header","“CSRF Failed: CSRF cookie not set.”","403"] },
-    { tag: "THEORY", n: "Tokens", h: "What is wrong with the built-in one?", 
-      p: ["A token is a long random text that the client sends in the header: `Authorization: Token 9944b…`. The server looks it up in a table and finds the user. That costs one query, but you can delete the row, and the token is worthless **at once**. `rest_framework.authtoken` brings a simple version: 40 characters, exactly one per user, without an expiry date, and stored in plain text.",
-          "For a prototype that is enough, in operation not. Whoever reads the database, a backup or a log of queries has all tokens. If the phone is lost, logging out one device logs out all. Better write a small model of your own, or take `django-rest-knox`: store only the **SHA-256 hash**, several tokens per user with name, right and expiry, and show the token exactly once. A slow password hash is not needed: 32 random bytes cannot be guessed, unlike “hamlet1”."],
-      c: ["key","Store the hash of the token, several per user, with expiry and right."], on: ["cred"], o: {"mem":{"l":"Tokens","c":["secrets.token_urlsafe(32) → client, sha256(token) → table","table stolen","hashes, no usable token"],"hl":[2]}},
-      f: [["cred","mem","good","table stolen"]], note: "Key.objects.create(user=user, digest=sha256(raw.encode()).hexdigest(), scope=\"read\", expires=…)", m: ["secrets.token_urlsafe(32) → client, sha256(token) → table","table stolen","hashes, no usable token"] },
-    { tag: "TRADE-OFF", n: "JWT", h: "When is a signed token worth it?", 
-      p: ["A **JWT** contains the user id and an expiry date, signed by the server. For checking, the key is enough, no query. That is its advantage, and it counts when **other** services check it that cannot reach your database. Within one Django project you load the user anyway, so the saved query is not saved. In return you cannot call it back: who is blocked may continue until the token expires.",
-          "The usual package is `djangorestframework-simplejwt`: an access token for 5 minutes and a refresh token for 1 day, those are its defaults. With `ROTATE_REFRESH_TOKENS` and the blacklist app each refresh token holds only once. But then you have a table again. So ask first: is there really a second service that checks? If not, an opaque token is simpler and can be withdrawn. If yes, sign with RS256 or EdDSA, so that the other service gets only the public key."],
-      c: ["key","JWT pays off when others check it without your database. Its price: no withdrawal until it expires."], on: ["cred"], o: {"mem":{"l":"JWT","c":["Ada is blocked at 10:00, token valid until 10:05","signature right, not expired","five more minutes of access"],"hl":[2]}},
-      f: [["cred","mem","good","signature right, not expired"]], note: "SIMPLE_JWT = {\"ACCESS_TOKEN_LIFETIME\": timedelta(minutes=5), \"ROTATE_REFRESH_TOKENS\": True, \"BLACKLIST_AFTER_ROTATION\": True}", m: ["Ada is blocked at 10:00, token valid until 10:05","signature right, not expired","five more minutes of access"], hub: [["rest","jwt"],["fast","oauth2-password-jwt"]] },
-    { tag: "THEORY", n: "Permission classes", h: "When is which method asked?", 
-      p: ["A permission has two methods. `has_permission(self, request, view)` runs **before** the view, for every request. `has_object_permission(self, request, view, obj)` runs only when somebody calls `check_object_permissions`, and that is done by `get_object()`. All classes in the list must agree. Ready ones are `IsAuthenticated`, `IsAdminUser` (it means `is_staff`), `IsAuthenticatedOrReadOnly`, and `DjangoModelPermissions`, which translates `POST` into `add`, `PATCH` into `change`, `DELETE` into `delete`.",
-          "Your own are short: `def has_object_permission(self, request, view, obj): return obj.customer_id == request.user.pk`. Set `message`, and the client learns the reason. Note that `DjangoModelPermissions` asks no right for `GET`: everybody who is logged in may read. If you want the `view` right, make a subclass and extend `perms_map`. And in a function view or an `APIView` that fetches the object itself nobody asks the second method, unless you do it."],
-      c: ["key","`has_permission` for each request, `has_object_permission` only through `get_object()`."], on: ["perm"], o: {"mem":{"l":"Permission classes","c":["APIView with Booking.objects.get(pk=pk)","IsOwner.has_object_permission is never called","foreign booking: 200"],"hl":[2]}},
-      f: [["perm","mem","good","IsOwner.has_object_permission is never called"]], note: "self.check_object_permissions(request, booking)   # if you fetched the object yourself", m: ["APIView with Booking.objects.get(pk=pk)","IsOwner.has_object_permission is never called","foreign booking: 200"] },
-    { tag: "PROBLEM", n: "The open list", h: "Why does Ada see Ben’s bookings?", 
-      p: ["`permission_classes = [IsAuthenticated, IsOwner]`, and `GET /bookings/2/` gives 403 for a foreign booking. Test green, everybody content. Then somebody calls `GET /bookings/`, and there stand all bookings of all customers. For a list there is no `get_object()`, so nobody asks for object rights, and DRF cannot do it either: checking 100,000 objects one by one in Python would be far too slow.",
-          "Therefore the queryset is the real protection: `get_queryset()` returns only `Booking.objects.filter(customer=self.request.user)`. Then the list is right, the detail page too, the filters, the count, and each `@action`. The foreign booking gives 404 instead of 403, and so does not reveal that it exists. The object permission stays for finer rules: the owner may read, but cancel only until the evening before. And do not forget the way in: `show` or `customer` in the data must be limited as well."],
-      c: ["warn","Object permissions do not hold for lists. `get_queryset()` must limit the rows."], bad: ["rows"], o: {"mem":{"l":"The open list","c":["GET /bookings/ with IsOwner","has_object_permission is not asked","[1, 2], also Ben’s"],"hl":[2]}},
-      f: [["rows","mem","bad","has_object_permission is not asked"]], note: "def get_queryset(self): return Booking.objects.filter(customer=self.request.user)", m: ["GET /bookings/ with IsOwner","has_object_permission is not asked","[1, 2], also Ben’s"], hub: [["rest","owasp-api"]] },
-    { tag: "CONCEPT", n: "Rights per action", h: "Who may read, who may write?", 
-      p: ["Often reading is public and writing is not. `get_permissions(self)` returns the objects for the current action: `if self.action in (\"list\", \"retrieve\"): return [AllowAny()]`, otherwise `[IsBoxOffice()]`. For an `@action` it stands directly in the decorator. Write it so that the **default** is the strict one: list what is open and lock everything else, not the other way round, for a new action is easily forgotten.",
-          "Permissions can be combined: `IsAuthenticated & (IsOwner | IsBoxOffice)`, with `~` for the opposite. This is easy to read, but has two traps. Your own `message` is lost, and the client reads only the general sentence. And with `|` both questions belong together: `IsOwner` without a `has_permission` of its own says “yes” to the first one, and only on the object does it decide. For a list it therefore means: everybody. For complicated rules write one class with a clear `if`."],
-      c: ["key","List the open actions, lock the rest. Combine with `&`, `|`, `~`, but keep it short."], on: ["perm"], o: {"mem":{"l":"Rights per action","c":["IsOwner OR IsBoxOffice on a list","IsOwner.has_permission is True by default","everybody gets through"],"hl":[2]}},
-      f: [["perm","mem","good","IsOwner.has_permission is True by default"]], note: "def get_permissions(self): return [AllowAny()] if self.action in (\"list\", \"retrieve\") else [IsBoxOffice()]", m: ["IsOwner OR IsBoxOffice on a list","IsOwner.has_permission is True by default","everybody gets through"] },
-    { tag: "PROBLEM", n: "401 or 403", h: "Why does the app not show the login?", 
-      p: ["The app opens its login page at 401. But the API answers 403, although nobody is logged in, and the app shows “forbidden”. The reason: 401 must, according to the HTTP standard, carry a header `WWW-Authenticate` that says **how** to log in. DRF asks the **first** class in `authentication_classes` for it, by `authenticate_header()`. `SessionAuthentication` has none, for there is no such scheme for cookies, and so DRF turns 401 into 403.",
-          "Put the token class first, and give your own class the method `authenticate_header(self, request)`, which returns `\"Bearer\"`. Then: no proof or a wrong one, 401; known, but not permitted, 403; not one of your rows, 404. Clients can work with that: at 401 fetch a new token or show the login, at 403 show a message and do **not** repeat. Hold these three in a test, since a change of the order alters them silently."],
-      c: ["warn","The first class decides between 401 and 403. Without `authenticate_header` there is no 401."], bad: ["auth"], o: {"mem":{"l":"401 or 403","c":["[SessionAuthentication, AppToken] without login","first class has no scheme","403 instead of 401"],"hl":[2]}},
-      f: [["auth","mem","bad","first class has no scheme"]], note: "def authenticate_header(self, request): return \"Bearer\"", m: ["[SessionAuthentication, AppToken] without login","first class has no scheme","403 instead of 401"], hub: [["rest","client-errors"]] },
-    { tag: "CONCEPT", n: "What a token may do", h: "Must the till be able to do everything?", 
-      p: ["The partner’s till only books seats. If its key is stolen, it should not be able to read customer data. So give a key **scopes**: `bookings:create`, `shows:read`. The authenticator puts the key into `request.auth`, and a permission checks it: `view.required_scope in request.auth.scopes`. What counts is the intersection: Ada must have the right, **and** the token must have it. A token can never do more than its owner.",
-          "For programs create a user of their own, without a password and without staff status, and give it a group. Then you see in the history who it was, and can block it without hitting a person. Give each key a name (“till north”), the time of the last use, an expiry date and a visible beginning, such as `lt_live_7kQ…`. By this beginning people find the key in the list, and scanners for secrets find it in a public repository."],
-      c: ["key","Rights of the owner **and** of the token. A key of its own for each program, with name and expiry."], on: ["perm"], o: {"mem":{"l":"What a token may do","c":["key “till north” with bookings:create","GET /customers/","403, although the user may"],"hl":[2]}},
-      f: [["perm","mem","good","GET /customers/"]], note: "return view.required_scope in getattr(request.auth, \"scopes\", ())", m: ["key “till north” with bookings:create","GET /customers/","403, although the user may"], hub: [["rest","api-keys"],["fast","scopes-refresh"]] },
-    { tag: "CASE", n: "Handing out and taking back", h: "What belongs to a login for the app?", 
-      p: ["The app sends e-mail and password to `POST /auth/login/`. This view is open (`AllowAny`), so it needs a throttle of its own, by address **and** by account, otherwise it is an invitation to guess. Inside it calls `authenticate()`, the function from the first lesson, so blocked accounts and all backends are respected. Then it makes a token for this device, stores the hash, and returns the text once.",
-          "Logout deletes this one row, “log out everywhere” all rows of the user, and a new password should do the same: tokens do not contain the hash of the password as sessions do, so they survive the change unless you delete them. On the phone the token belongs into the key store of the system, not into a file. In a browser take the session, or an `HttpOnly` cookie; whatever a script can read, a foreign script can read too. And never write the header `Authorization` into the log."],
-      c: ["key","The login gets a throttle, a token per device, and a new password deletes all tokens."], on: ["auth"], o: {"mem":{"l":"Handing out and taking back","c":["password changed after a theft","sessions end by themselves, tokens do not","Key.objects.filter(user=user).delete()"],"hl":[2]}},
-      f: [["auth","mem","good","sessions end by themselves, tokens do not"]], note: "throttle_classes = [LoginByAddress, LoginByAccount]; permission_classes = [AllowAny]", m: ["password changed after a theft","sessions end by themselves, tokens do not","Key.objects.filter(user=user).delete()"] },
-    { tag: "CONCEPT", n: "A table of rights", h: "How do you test all this?", 
-      p: ["Rights go wrong silently: too much is permitted, and nobody complains. Therefore write a table: down the side the callers (nobody, Ben, Ada, box office, read-only token), across the top the actions (list, read own, read foreign, change, delete), and in each field the expected status. A test goes through it with `subTest`. The table is at the same time the documentation that somebody from outside can read and check.",
-          "Use `force_authenticate(user=…, token=…)` for the many cases, since it skips the authentication. In addition test each authentication class two or three times **genuinely**, with a header: right, wrong, expired, blocked account. And add one general test over all routes: without a login each address answers 401, except those on a short list. This one catches the forgotten `permission_classes` in the new view, and it will do so more often than you think."],
-      c: ["key","Callers × actions = expected status. And one test: everything is locked without a login."], on: ["perm"], o: {"mem":{"l":"A table of rights","c":["5 callers × 5 actions","25 numbers in a table","one loop, 25 checks"],"hl":[2]}},
-      f: [["perm","mem","good","25 numbers in a table"]], note: "for (who, method, url), expected in TABLE.items(): with self.subTest(who=who, url=url): …", m: ["5 callers × 5 actions","25 numbers in a table","one loop, 25 checks"] },
-    { tag: "RECAP", n: "Two questions", h: "What do you take along?", 
-      p: ["Authentication answers who, with a pair, `None` or an exception; permission answers whether, before the view and on the object. The website takes the session with its CSRF check, apps and programs take tokens of which you store only the hash, and JWT is for other services that cannot ask you. The queryset limits rows, for the list too. The first class decides whether there is a 401. And a table of tests holds all of it.",
-          "“How would you secure this API?” is a favourite question in interviews. Go through it in this order: which clients, which proof for each, how it is withdrawn, which rights, which rows, which limits, and how you test it. Say **why** no JWT if there is only one server; that shows more judgement than a list of libraries. The next lesson turns to speed: caching, and with it the danger of showing Ada’s page to Ben."],
-      c: ["key","Who, whether, which rows. A proof you can withdraw, and a test for each field of the table."], on: ["auth"], o: {"mem":{"l":"Two questions","c":["no proof · known, not permitted · foreign row","401 · 403 · 404","login · message · “not found”"],"hl":[2]}},
-      f: [["auth","mem","good","401 · 403 · 404"]], note: "permission_classes = [IsAuthenticated]; def get_queryset(self): return self.request.user.bookings.all()", m: ["no proof · known, not permitted · foreign row","401 · 403 · 404","login · message · “not found”"],
-      table: [["Client","Proof","Pay attention"],["website, same domain","session cookie","X-CSRFToken for changes"],["app on the phone","opaque token","hash in the table, one per device"],["program of a partner","API key with scopes","user of its own, expiry"],["other services check it","JWT, asymmetric","short life, no withdrawal"],["“may they at all?”","has_permission","default IsAuthenticated"],["“this object?”","has_object_permission","only through get_object()"],["“which rows?”","get_queryset","the only protection for lists"]] },
-  ],
-  code: { title: 'PYTHON', name: "three_answers.py", lib: "Django REST framework 3.18", src: `# Tokens with a hash and a scope, owner rights, the open list, and 401 / 403 / 404
-import logging, secrets
-from hashlib import sha256
-import django
-from django.apps import AppConfig
-from django.conf import settings
-class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
-C = "django.contrib."
-settings.configure(SECRET_KEY="x" * 50, ROOT_URLCONF=__name__, ALLOWED_HOSTS=["*"], USE_TZ=True,
-    DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}},
-    INSTALLED_APPS=[C + "contenttypes", C + "auth", C + "sessions", f"{__name__}.Box", "rest_framework"],
-    MIDDLEWARE=[C + "sessions.middleware.SessionMiddleware", C + "auth.middleware.AuthenticationMiddleware"],
-    REST_FRAMEWORK={"DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"]})
-django.setup(); logging.disable()
-from django.contrib.auth.models import User
-from django.core.management import call_command
-from django.db import connection, models
-from rest_framework import permissions, serializers, viewsets
-from rest_framework.authentication import BaseAuthentication, SessionAuthentication, get_authorization_header
-from rest_framework.exceptions import AuthenticationFailed
-from rest_framework.routers import SimpleRouter
-from rest_framework.test import APIClient
-
-class Key(models.Model):
-    user, scope = models.ForeignKey(User, on_delete=models.CASCADE), models.CharField(max_length=9)
-    digest = models.CharField(max_length=64, unique=True)
-class Booking(models.Model):
-    customer, name = models.ForeignKey(User, on_delete=models.CASCADE), models.CharField(max_length=20)
-call_command("migrate", verbosity=0)
-with connection.schema_editor() as editor: editor.create_model(Key); editor.create_model(Booking)
-
-class AppToken(BaseAuthentication):
-    def authenticate(self, request):
-        scheme, _, raw = get_authorization_header(request).partition(b" ")
-        if scheme.lower() != b"bearer": return None                   # not my kind: ask the next class
-        key = Key.objects.select_related("user").filter(digest=sha256(raw).hexdigest(), user__is_active=True).first()
-        if key is None: raise AuthenticationFailed("Invalid token.")  # my kind, but wrong: stop
-        return key.user, key
-    def authenticate_header(self, request): return "Bearer"
-class ScopeAllows(permissions.BasePermission):
-    message = "This token may only read."
-    def has_permission(self, request, view): return request.method in permissions.SAFE_METHODS or getattr(request.auth, "scope", "write") == "write"
-class IsOwner(permissions.BasePermission):
-    message = "This booking belongs to somebody else."
-    def has_object_permission(self, request, view, obj): return obj.customer_id == request.user.pk
-class BookingSerializer(serializers.ModelSerializer):
-    class Meta: model, fields = Booking, ["id", "name"]
-class BookingViewSet(viewsets.ModelViewSet):
-    authentication_classes = [AppToken, SessionAuthentication]
-    permission_classes = [permissions.IsAuthenticated, ScopeAllows, IsOwner]
-    queryset, serializer_class = Booking.objects.order_by("id"), BookingSerializer
-router = SimpleRouter(); router.register("bookings", BookingViewSet); urlpatterns = router.urls
-
-ada, ben = (User.objects.create_user(n) for n in ("ada", "ben"))
-for user in (ada, ben): Booking.objects.create(customer=user, name=user.username)
-def new_key(user, scope):
-    raw = secrets.token_urlsafe(32)
-    Key.objects.create(user=user, scope=scope, digest=sha256(raw.encode()).hexdigest()); return raw
-write, read = new_key(ada, "write"), new_key(ada, "read")
-print("in the table:", len(Key.objects.first().digest), "characters, the token itself:", Key.objects.filter(digest=write).exists())
-
-def call(title, method, url, token=None, client=None):
-    headers = {"authorization": f"Bearer {token}"} if token else {}
-    r = getattr(client or APIClient(), method)(url, {"name": "new"}, format="json", headers=headers)
-    data = [b["name"] for b in r.data] if isinstance(r.data, list) else r.data
-    print(f"{title}: {r.status_code}", data.get("detail", data) if isinstance(data, dict) else data)
-call("no token", "get", "/bookings/1/")
-call("wrong token", "get", "/bookings/1/", "nix")
-call("own booking", "get", "/bookings/1/", write)
-call("change, read-only token", "patch", "/bookings/1/", read)
-call("foreign booking", "get", "/bookings/2/", write)
-call("the list", "get", "/bookings/", write)
-BookingViewSet.get_queryset = lambda self: Booking.objects.filter(customer=self.request.user).order_by("id")
-call("list, own rows", "get", "/bookings/", write)
-call("foreign, own rows", "get", "/bookings/2/", write)
-browser = APIClient(enforce_csrf_checks=True); browser.force_login(ada)
-call("session, change", "patch", "/bookings/1/", client=browser)
-BookingViewSet.authentication_classes = [SessionAuthentication, AppToken]
-call("no token, session first", "get", "/bookings/1/")
-ada.is_active = False; ada.save(); call("blocked", "get", "/bookings/1/", write)`, out: `in the table: 64 characters, the token itself: False
-no token: 401 Authentication credentials were not provided.
-wrong token: 401 Invalid token.
-own booking: 200 {'id': 1, 'name': 'ada'}
-change, read-only token: 403 This token may only read.
-foreign booking: 403 This booking belongs to somebody else.
-the list: 200 ['ada', 'ben']
-list, own rows: 200 ['ada']
-foreign, own rows: 404 No Booking matches the given query.
-session, change: 403 CSRF Failed: CSRF cookie not set.
-no token, session first: 403 Authentication credentials were not provided.
-blocked: 403 Invalid token.
-` },
-  codes: [{ title: 'PYTHON', name: "mini_access.py", src: `# Authenticators in a row, permissions that combine with & and |, a table of rights (standard library)
-import base64, hashlib, hmac, json
-
-class Failed(Exception): pass
-class Permission:
-    def has(self, req): return True
-    def has_object(self, req, obj): return True
-    def __and__(self, other): return Both(self, other)
-    def __or__(self, other): return Either(self, other)
-class Both(Permission):
-    def __init__(self, a, b): self.a, self.b = a, b
-    def has(self, req): return self.a.has(req) and self.b.has(req)
-    def has_object(self, req, obj): return self.a.has_object(req, obj) and self.b.has_object(req, obj)
-class Either(Both):
-    def has(self, req): return self.a.has(req) or self.b.has(req)
-    def has_object(self, req, obj): return any(p.has(req) and p.has_object(req, obj) for p in (self.a, self.b))
-class LoggedIn(Permission):
-    def has(self, req): return req["user"] is not None
-class Owner(Permission):
-    def has_object(self, req, obj): return obj["owner"] == req["user"]
-class Office(Permission):
-    def has(self, req): return req["user"] == "office"
-
-def b64(data): return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
-def sign(text, key=b"secret"): return b64(hmac.new(key, text.encode(), hashlib.sha256).digest())
-def make_jwt(user, expires):
-    text = ".".join(b64(json.dumps(part).encode()) for part in ({"alg": "HS256"}, {"sub": user, "exp": expires}))
-    return f"{text}.{sign(text)}"
-def jwt_user(req):
-    scheme, _, token = req["header"].partition(" ")
-    if scheme != "Bearer": return None
-    text, _, signature = token.rpartition(".")
-    if not hmac.compare_digest(sign(text), signature): raise Failed("signature")
-    body = text.split(".")[1]; data = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
-    if data["exp"] <= req["now"]: raise Failed("expired")
-    return data["sub"]
-keys = {hashlib.sha256(b"k-1").hexdigest(): "office"}                 # only hashes in the table
-def key_user(req):
-    scheme, _, key = req["header"].partition(" ")
-    if scheme != "Key": return None
-    if (user := keys.get(hashlib.sha256(key.encode()).hexdigest())) is None: raise Failed("unknown key")
-    return user
-
-rows = {1: {"id": 1, "owner": "ada"}, 2: {"id": 2, "owner": "ben"}}
-def view(header, pk=None, now=0, rule=LoggedIn() & (Owner() | Office())):
-    req = {"header": header, "now": now, "user": None}
-    try: req["user"] = next((u for f in (jwt_user, key_user) if (u := f(req))), None)
-    except Failed as e: return f"401 {e}"
-    if not rule.has(req): return 403 if req["user"] else "401 who?"
-    if pk is None: return [r["id"] for r in rows.values()]            # nobody asks for the objects here
-    return 200 if rule.has_object(req, rows[pk]) else 403
-ada = "Bearer " + make_jwt("ada", 300)
-forged = "Bearer " + ".".join([ada.split(".")[0][7:], b64(b'{"sub": "office", "exp": 999}'), ada.split(".")[2]])
-print("nobody:", view(""), "| wrong key:", view("Key k-9"))
-print("ada:", view(ada, 1), view(ada, 2), "| office:", view("Key k-1", 1), view("Key k-1", 2))
-print("after 301 seconds:", view(ada, 1, now=301), "| changed content:", view(forged, 1))
-print("the list for ada:", view(ada))
-TABLE = {("", 1): "401 who?", (ada, 1): 200, (ada, 2): 403, ("Key k-1", 2): 200}
-print("table:", all(view(*case) == expected for case, expected in TABLE.items()))
-del keys[hashlib.sha256(b"k-1").hexdigest()]
-print("withdrawn at once:", view("Key k-1", 1), "| the JWT lives on:", view(ada, 1, now=299))`, out: `nobody: 401 who? | wrong key: 401 unknown key
-ada: 200 403 | office: 200 200
-after 301 seconds: 401 expired | changed content: 401 signature
-the list for ada: [1, 2]
-table: True
-withdrawn at once: 401 unknown key | the JWT lives on: 200
-` }, { title: 'PYTHON', name: "access.py", norun: true, src: `# accounts/models.py
-class ApiKey(models.Model):
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="keys")
-    name = models.CharField(max_length=50)                             # "Ada's phone", "till north"
-    prefix = models.CharField(max_length=12)                           # lt_live_7kQ…, to find it again
-    digest = models.CharField(max_length=64, unique=True)
-    scopes = models.JSONField(default=list)
-    expires = models.DateTimeField()
-    last_used = models.DateTimeField(null=True)
-
-    @classmethod
-    def issue(cls, user, name, scopes, days=90):
-        raw = "lt_live_" + secrets.token_urlsafe(32)
-        cls.objects.create(user=user, name=name, scopes=scopes, prefix=raw[:12],
-                           digest=sha256(raw.encode()).hexdigest(), expires=timezone.now() + timedelta(days=days))
-        return raw                                                     # shown once, never stored
-
-# box_office/permissions.py
-class HasScope(BasePermission):
-    def has_permission(self, request, view):
-        if request.auth is None: return True                           # session: the rights of the person count
-        return view.required_scopes.get(view.action) in request.auth.scopes
-
-class CanCancel(BasePermission):
-    message = "Cancelling is possible until the evening before."
-    def has_object_permission(self, request, view, booking):
-        return booking.show.starts.date() > timezone.localdate()
-
-# box_office/views.py
-class BookingViewSet(CreateModelMixin, ListModelMixin, RetrieveModelMixin, GenericViewSet):
-    authentication_classes = [ApiKeyAuthentication, SessionAuthentication]     # the first one gives the 401
-    permission_classes = [IsAuthenticated, HasScope]
-    required_scopes = {"list": "bookings:read", "retrieve": "bookings:read", "create": "bookings:create"}
-    def get_queryset(self):
-        return Booking.objects.filter(customer=self.request.user)      # list, detail and actions
-
-# JWT, if other services check the token: pip install djangorestframework-simplejwt
-SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=5), "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
-    "ROTATE_REFRESH_TOKENS": True, "BLACKLIST_AFTER_ROTATION": True,   # needs the app token_blacklist
-    "ALGORITHM": "RS256", "SIGNING_KEY": PRIVATE_KEY, "VERIFYING_KEY": PUBLIC_KEY, "AUDIENCE": "lantern-api"}` }],
-  quiz: [["GET /bookings/2/ gives 403 for Ada, but GET /bookings/ shows her all bookings. Why?",["IsAuthenticated is missing","Object permissions are only asked in get_object(), not for lists","The serializer is wrong"],1,"The rows must be limited in get_queryset()."],["Without a login the API answers 403 instead of 401. What do you check?",["Whether the first authentication class has an authenticate_header()","Whether ALLOWED_HOSTS is right","Whether the token has expired"],0,"SessionAuthentication has none. Put the token class first."],["Which advantage of a JWT is lost if only one Django project checks it?",["It is signed","It saves the query, but the user is loaded anyway","It has an expiry date"],1,"In return withdrawing it is difficult. An opaque token is then simpler."]],
-  cheat: ["Authenticator: returns `(user, auth)`, `None` (not my kind) or raises `AuthenticationFailed`. `authenticate_header()` makes 401 possible.","Website: `SessionAuthentication` + `X-CSRFToken`. App, partner: opaque token, only `sha256` in the table, name, scopes, expiry.","JWT only if others check without your database: 5 minutes, refresh with rotation, asymmetric key. No withdrawal.","`has_permission` for each request, `has_object_permission` only by `get_object()` or `check_object_permissions()`.","Lists: `get_queryset()` limits the rows. Foreign ones then give 404.","Combine: `IsAuthenticated & (IsOwner | IsOffice)`; `message` is lost, and `IsOwner` alone lets lists through.","401: who are you? 403: known, not permitted. 404: does not exist for you.","Login view: throttle by address and account. A new password deletes all tokens. Table of callers × actions as a test."],
-}),
-/* == end drf-auth-permissions == */
 /* == django-caching == */
 'django-caching': lesson({
   min: 36,
@@ -1841,272 +1298,6 @@ transaction.on_commit(lambda: async_to_sync(get_channel_layer().group_send)(f"sh
   cheat: ["`@task` from `django.tasks`, `task.enqueue(17)`, `task.using(priority=50, run_after=…)`. Arguments: JSON only.","Django contains only `ImmediateBackend` (default, works at once) and `DummyBackend`. Queue + worker: `django-tasks-db`, `db_worker`.","`transaction.on_commit(partial(task.enqueue, pk))`; Celery: `delay_on_commit`.","Hand over the id, load the newest state, end quietly if the row is gone. Small jobs, new parameters with a default.","At least once: `if not …filter(mailed_at=None).update(mailed_at=now()): return`.","Retry: 10, 20, 40, 80 s + chance, limited, only for passing errors. A timeout on every call to the outside.","Watch: age of the oldest job, number of failed ones. Restart workers on deployment. Separate queue for urgent work.","Way back: polling, then SSE (ASGI), then websockets (Channels + Redis). Whole state on connecting, then numbered changes."],
 }),
 /* == end django-tasks-channels == */
-/* == django-testing == */
-'django-testing': lesson({
-  min: 36,
-  learn: ["Say what TestCase does with transactions, and when you need TransactionTestCase","Test code in on_commit, mails, tasks and time without waiting","Build data with factories that show only what matters","Hold the number of queries, so that an N+1 never comes back","Write the same tests with pytest-django and its fixtures","Keep a suite fast and free of tests that fail now and then"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["case","TestCase","flask","a transaction per test"],["data","Factories","box","only what matters"],["query","Queries","db","counted and fixed"],["suite","Suite","check","fast, reliable"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "Green, and yet broken", h: "What should a test of a Django site prove?", 
-      p: ["The Lantern Theatre has 300 tests, all green. On Friday nobody can cancel a booking any more. The tests had checked that `Booking.__str__` returns a text and that a view answers with 200, but nobody had asked: may Ada cancel, may Ben cancel for her, is the seat free afterwards? A test is worth as much as the mistake it would find. Everything Django itself has tested you need not test again.",
-          "So test **behaviour**, from the outside where possible. Most tests of a Django site go through one of two doors: the service function, for rules with many cases, and the test client, for the way from the address to the database. Both use a real database, because constraints, transactions and queries are where the mistakes lie. This lesson shows how that stays fast, and which traps the test tools of Django bring with them."],
-      c: ["key","Test behaviour through the service or the client, with a real database. Not Django itself."], on: ["suite"], o: {"mem":{"l":"Green, and yet broken","c":["test: status 200","the page may be empty, or Ben’s","also check content, user and rows"],"hl":[2]}},
-      f: [["suite","mem","good","the page may be empty, or Ben’s"]], note: "python manage.py test --parallel", m: ["test: status 200","the page may be empty, or Ben’s","also check content, user and rows"] },
-    { tag: "THEORY", n: "TestCase", h: "Why is the database empty after each test?", 
-      p: ["`django.test.TestCase` opens a transaction before each test and rolls it back afterwards. Nothing has to be deleted, and that is fast: a rollback takes less than a millisecond. A second transaction lies around the whole class. In `setUpTestData` you create the data that all tests of the class share, **once** instead of forty times. If a test changes an object from it, the next test gets a fresh copy again; for that Django copies such attributes when they are read.",
-          "The runner first creates a database of its own, `test_lantern`, runs all migrations and deletes it at the end. Your data are never touched. `--keepdb` keeps it for the next run and saves the migrations, `--parallel` distributes the classes over several processes, each with its own copy. Four classes stand on top of each other: `SimpleTestCase` forbids queries, `TransactionTestCase` empties tables, `TestCase` rolls back, `LiveServerTestCase` starts a server."],
-      c: ["key","A transaction per test, rolled back. Shared data once per class in `setUpTestData`."], on: ["case"], o: {"mem":{"l":"TestCase","c":["40 tests, 5 objects each","setUp: 200 INSERTs, setUpTestData: 5","the class runs many times faster"],"hl":[2]}},
-      f: [["case","mem","good","setUp: 200 INSERTs, setUpTestData: 5"]], note: "@classmethod def setUpTestData(cls): cls.ada = make_user(\"ada\")", m: ["40 tests, 5 objects each","setUp: 200 INSERTs, setUpTestData: 5","the class runs many times faster"] },
-    { tag: "PROBLEM", n: "The commit that never comes", h: "Why is no ticket sent in the test?", 
-      p: ["The service books and enqueues the task in `transaction.on_commit`. In production the mail arrives, in the test it does not: `len(mail.outbox) == 0`. The reason is the frame. Within `TestCase` the outer transaction is never committed, so Django never calls the functions that wait for the commit. Many then remove `on_commit`, and with it the protection from the last lesson.",
-          "Instead write `with self.captureOnCommitCallbacks(execute=True):` around the call. It collects the waiting functions and runs them at the end of the block. Without `execute=True` you only get the list, and can check that **nothing** waits after an error. The second possibility is `TransactionTestCase`: it commits for real and empties all tables afterwards, ten to a hundred times slower. You need it only when the test needs real commits: two threads, `select_for_update` between connections, isolation levels."],
-      c: ["warn","In `TestCase` nothing is ever committed. `on_commit` runs only with `captureOnCommitCallbacks(execute=True)`."], bad: ["case"], o: {"mem":{"l":"The commit that never comes","c":["book(...) in TestCase","the hook waits for the commit of the frame","mail.outbox is empty"],"hl":[2]}},
-      f: [["case","mem","bad","the hook waits for the commit of the frame"]], note: "with self.captureOnCommitCallbacks(execute=True): book(user=ada, show=show, seats=2)", m: ["book(...) in TestCase","the hook waits for the commit of the frame","mail.outbox is empty"] },
-    { tag: "PROBLEM", n: "The broken transaction", h: "Why does the query after it fail?", 
-      p: ["You check that a seat cannot be sold twice: `with self.assertRaises(IntegrityError): Ticket.objects.create(…)`. That works. In the next line you want to count the tickets, and get `TransactionManagementError: You can't execute queries until the end of the 'atomic' block`. The database has refused a statement, and with it the whole transaction is spoiled, that is, the frame around your test.",
-          "Put the forbidden statement into an `atomic` of its own: `with self.assertRaises(IntegrityError), transaction.atomic():`. This makes a savepoint, only the inner part is rolled back, and the test may go on. The same rule holds in production code: whoever catches an `IntegrityError` needs an `atomic` around exactly this statement. Usually the test should rather look at the behaviour: the service turns the error into `SeatTaken`, and the test expects that. Then it stays right if the constraint is later called something else."],
-      c: ["warn","After an IntegrityError the transaction is unusable. Enclose the statement in its own `atomic()`."], bad: ["case"], o: {"mem":{"l":"The broken transaction","c":["IntegrityError caught, then .count()","the frame is broken","TransactionManagementError"],"hl":[2]}},
-      f: [["case","mem","bad","the frame is broken"]], note: "with self.assertRaises(IntegrityError), transaction.atomic(): Ticket.objects.create(show=show, seat=\"C4\")", m: ["IntegrityError caught, then .count()","the frame is broken","TransactionManagementError"] },
-    { tag: "CONCEPT", n: "Factories", h: "Where do the data come from?", 
-      p: ["A test about cancelling needs a booking, for that a show, a play, a hall, a user. Written out these are twelve lines, of which one is important: that the show begins in three hours. **Factories** turn this round. `make_show(starts_in=hours(3))` fills in everything else with sensible values. Whoever reads the test sees only what matters, and if a mandatory field is added, you change one function and not 80 tests.",
-          "A function with keyword arguments is enough for the beginning. `factory_boy` does more: `SubFactory` for related objects, `Sequence` for unique names, traits for typical states. **Fixtures**, that is JSON files with data, look comfortable, but age badly: every new field breaks them, and nobody knows which test needs row 14. Avoid random values, unless the seed is fixed and shown. And beware of hidden defaults: a test that depends on the default price of 18 should set it itself."],
-      c: ["key","The test names only what matters, the factory fills in the rest."], on: ["data"], o: {"mem":{"l":"Factories","c":["new mandatory field Hall.city","one change in make_hall()","80 tests stay untouched"],"hl":[2]}},
-      f: [["data","mem","good","one change in make_hall()"]], note: "def make_show(*, play=None, starts_in=timedelta(days=7), **more): …", m: ["new mandatory field Hall.city","one change in make_hall()","80 tests stay untouched"] },
-    { tag: "THEORY", n: "The test client", h: "How far does a request go in the test?", 
-      p: ["`self.client.get(\"/bookings/\")` calls the whole chain, without a network: middleware, address, view, template. The answer has a few extras: `response.context`, `response.templates`, `resolver_match`. `client.force_login(user)` logs in without computing the slow password hash. `assertRedirects`, `assertContains(response, \"Hamlet\")` and `assertFormError` say more on failure than a bare `assertEqual`. `assertContains` checks the status as well, so it cannot be content with the text of an error page.",
-          "Three things are different from the browser. CSRF is switched off, `Client(enforce_csrf_checks=True)` turns it on. An exception from the view comes **through** to the test, instead of becoming a 500; that is usually what you want, otherwise `raise_request_exception=False`. And nobody runs JavaScript: for this you need a real browser, for example Playwright with `StaticLiveServerTestCase`, for the three or four most important ways only. For a view alone there is `RequestFactory`, which leaves out middleware."],
-      c: ["key","The client goes through everything except network, CSRF and JavaScript."], on: ["case"], o: {"mem":{"l":"The test client","c":["client.get(\"/bookings/2/\") as Ben","middleware, URL, view, template","404, as intended"],"hl":[2]}},
-      f: [["case","mem","good","middleware, URL, view, template"]], note: "self.client.force_login(self.ada); response = self.client.post(url, {\"seats\": 2})", m: ["client.get(\"/bookings/2/\") as Ben","middleware, URL, view, template","404, as intended"] },
-    { tag: "CONCEPT", n: "Counting queries", h: "How do you hold an N+1 in check?", 
-      p: ["`with self.assertNumQueries(3):` around a call fails if there are more **or fewer**, and shows every SQL statement that ran. So the N+1 you repaired cannot come back by a small change in the template. But mind the amount of data: with one show, one and N+1 look almost the same. Create at least two or three rows, with **different** related objects.",
-          "A fixed number is strict. If somebody adds a harmless query, a test breaks that has nothing to do with it. Therefore the best form says what you really mean: the number does not grow. Measure with two rows, measure with ten, and compare. `CaptureQueriesContext(connection)` gives you the list, also for a check such as “no query fetches the column `password`”. Queries count in every door: a page, a serializer, the change list of the admin."],
-      c: ["key","Not “three queries”, but “as many with ten rows as with two”."], on: ["query"], o: {"mem":{"l":"Counting queries","c":["2 shows: 3 queries, 10 shows: 11","grows with the rows","N+1 found"],"hl":[2]}},
-      f: [["query","mem","good","grows with the rows"]], note: "with CaptureQueriesContext(connection) as few: self.client.get(\"/programme/\")", m: ["2 shows: 3 queries, 10 shows: 11","grows with the rows","N+1 found"], hub: [["rest","n-plus-one"]] },
-    { tag: "CONCEPT", n: "Time, mail, neighbours", h: "What must not be real in a test?", 
-      p: ["“Cancelling until 24 hours before” cannot be tested if the code asks for the time in the middle. Pass it in, `cancel(booking, now=now)`, or replace it: the package `time-machine`, or `mock.patch(\"django.utils.timezone.now\", return_value=…)`. Test the edges: one second before, exactly, one second after. And one test in the week of the clock change, for a day then has 23 or 25 hours.",
-          "Django already exchanges the mail backend: everything lands in `django.core.mail.outbox`. For tasks set `ImmediateBackend`, and the task runs at once, or `DummyBackend`, and you only check that it was enqueued. Payment services are replaced at the **border**: your own small class `Payments` gets a double, not `requests.post` deep inside. Whoever replaces too much tests only the replacement. So once a day a test speaks with the real test system of the provider."],
-      c: ["key","Time comes in from the outside, mails land in the outbox, foreign services are replaced at the border."], on: ["suite"], o: {"mem":{"l":"Time, mail, neighbours","c":["now = start − 24 h, exactly","one second before, exactly, one after","three tests, one border"],"hl":[2]}},
-      f: [["suite","mem","good","one second before, exactly, one after"]], note: "with mock.patch(\"django.utils.timezone.now\", return_value=start - timedelta(hours=24)): …", m: ["now = start − 24 h, exactly","one second before, exactly, one after","three tests, one border"] },
-    { tag: "CONCEPT", n: "Settings and cache", h: "What leaks from test to test?", 
-      p: ["The database is rolled back. Everything else is not: the cache, class variables, files in `MEDIA_ROOT`, a changed setting, a counter in a module. The result are tests that pass alone and fail in the row, or the other way round. Find them with `--shuffle`, which mixes the order and names the seed, and `--reverse`. `--shuffle 1234` repeats exactly this order.",
-          "Change settings only with `@override_settings(…)` or `with self.settings(…)`: both put the old value back. Clear the cache in `setUp`, or give the tests `DummyCache`. Files go to a temporary folder, or `InMemoryStorage`. In the test settings a fast password hash saves a lot: PBKDF2 is slow on purpose, and with 1,500 users in the tests that is minutes. `MD5PasswordHasher` stands there, and only there. With `addCleanup` you undo something right where you did it."],
-      c: ["key","Only the database is rolled back. Cache, files and settings you must reset yourself."], on: ["suite"], o: {"mem":{"l":"Settings and cache","c":["test A fills the cache, test B reads it","passes in one order, fails in the other","--shuffle finds it"],"hl":[2]}},
-      f: [["suite","mem","good","passes in one order, fails in the other"]], note: "PASSWORD_HASHERS = [\"django.contrib.auth.hashers.MD5PasswordHasher\"]   # settings/test.py only", m: ["test A fills the cache, test B reads it","passes in one order, fails in the other","--shuffle finds it"] },
-    { tag: "TRADE-OFF", n: "pytest-django", h: "The same with less writing?", 
-      p: ["`pytest-django` runs your old `TestCase` classes unchanged, and allows plain functions with `assert`. Access to the database must be asked for: `@pytest.mark.django_db` for a test, or the fixture `db`. Without it a query fails, and that shows you which tests need no database. With `transaction=True` you get the behaviour of `TransactionTestCase`. Fixtures such as `client`, `admin_client`, `settings`, `mailoutbox`, `django_assert_num_queries` and `django_capture_on_commit_callbacks` replace the methods.",
-          "The gain lies in `parametrize`, a table of cases as one test, and in fixtures that you combine freely. The price is a second world beside the documentation of Django, and fixtures from six files, whose origin nobody can see. What suits the team is right; but do not mix both styles in one file. `--reuse-db` corresponds to `--keepdb`, `-n auto` from `pytest-xdist` to `--parallel`."],
-      c: ["key","pytest-django: ask for the database, table tests with `parametrize`, fixtures instead of methods."], on: ["suite"], o: {"mem":{"l":"pytest-django","c":["4 callers × 3 actions","@pytest.mark.parametrize","12 tests in one function"],"hl":[2]}},
-      f: [["suite","mem","good","@pytest.mark.parametrize"]], note: "@pytest.mark.django_db def test_cancel(client, make_booking, settings): …", m: ["4 callers × 3 actions","@pytest.mark.parametrize","12 tests in one function"], hub: [["rest","api-testing"]] },
-    { tag: "CASE", n: "Two at the same time", h: "How do you test a race?", 
-      p: ["Two people take the last seat at the same moment. In an ordinary `TestCase` you cannot show this, since both would use the same connection and the same transaction. You need `TransactionTestCase`, two threads, each with its own connection, and a `Barrier`, so that both really start together. At the end close the connection in each thread, otherwise deleting the test database fails.",
-          "And you need the **same database as in production**. SQLite locks the whole file, knows no `SELECT … FOR UPDATE`, and compares text differently from PostgreSQL. A suite on SQLite is green and says little about it. A PostgreSQL in a container starts in two seconds; with `fsync=off` and a memory disk it is nearly as fast. One such test per critical place is enough. It should prove that exactly **one** wins and the other gets a clear answer."],
-      c: ["key","Races need TransactionTestCase, threads with connections of their own, and the real database."], on: ["case"], o: {"mem":{"l":"Two at the same time","c":["2 threads, 1 seat, Barrier(2)","both read “free”, the constraint decides","one booking, one SeatTaken"],"hl":[2]}},
-      f: [["case","mem","good","both read “free”, the constraint decides"]], note: "class LastSeat(TransactionTestCase): …", m: ["2 threads, 1 seat, Barrier(2)","both read “free”, the constraint decides","one booking, one SeatTaken"], hub: [["sql","locking-deadlocks"]] },
-    { tag: "CASE", n: "Migrations and settings too", h: "What else belongs in the suite?", 
-      p: ["Four short tests find what no test of a view finds. `makemigrations --check --dry-run` ends with an error if somebody changed a model and forgot the migration. `check --deploy --fail-level WARNING` looks at the settings of production. A test that calls all addresses without a login finds forgotten rights. And a data migration deserves a test that moves an example from the old state to the new one, for it runs only once, but on real data.",
-          "Watch the time. Over ten minutes nobody waits for the result any more. `--durations 10` (Python 3.12 and later) names the slowest tests; the reasons are nearly always the same: `setUp` instead of `setUpTestData`, real password hashes, `TransactionTestCase` without need, waiting with `sleep`. And a test that fails now and then is repaired or deleted **on the same day**. If people are used to pressing “again”, they also press it for a real mistake."],
-      c: ["key","Check migrations, settings and rights too. A flaky test is a broken test."], on: ["suite"], o: {"mem":{"l":"Migrations and settings too","c":["suite takes 14 minutes","--durations 10","setUp, PBKDF2, sleep: 3 minutes remain"],"hl":[2]}},
-      f: [["suite","mem","good","--durations 10"]], note: "python manage.py test --parallel --shuffle --durations 10", m: ["suite takes 14 minutes","--durations 10","setUp, PBKDF2, sleep: 3 minutes remain"] },
-    { tag: "RECAP", n: "Trust in green", h: "What do you take along?", 
-      p: ["`TestCase` puts a transaction around each test and rolls it back. From this follow its speed and its two traps: `on_commit` never runs by itself, and after an `IntegrityError` the frame is broken. Factories show what matters, the client goes through all layers, and the number of queries must not grow with the rows. Time, mail and foreign services come in at borders, where you can exchange them.",
-          "Think before each test: which mistake would it find? If you cannot name one, leave it. If a mistake happened in operation, first write the test that shows it, then the repair. In this way the suite grows just where your site really breaks. And if you trust its green, you can roll out on a Friday, which brings us to the next and last lesson of this module: Django in production."],
-      c: ["key","First the test that shows the mistake, then the repair. A suite you trust lets you deploy."], on: ["suite"], o: {"mem":{"l":"Trust in green","c":["mistake in operation","test red → repair → test green","never again unnoticed"],"hl":[2]}},
-      f: [["suite","mem","good","test red → repair → test green"]], note: "1 red  2 repair  3 green  4 deploy", m: ["mistake in operation","test red → repair → test green","never again unnoticed"],
-      table: [["You want to test","Tool","Trap"],["a rule with many cases","service function, subTest","time inside the code"],["the whole way","self.client, force_login","CSRF is off"],["something after the commit","captureOnCommitCallbacks(execute=True)","without it nothing runs"],["a constraint","assertRaises + atomic()","broken transaction"],["no N+1","assertNumQueries, 2 and 10 rows","one row shows nothing"],["a race","TransactionTestCase, threads, PostgreSQL","SQLite proves nothing"],["settings","override_settings","changing settings directly"]] },
-  ],
-  code: { title: 'PYTHON', name: "suite.py", lib: "Django 6.1", src: `# A real suite in one file: isolation, on_commit, a broken transaction, query counts and mails
-import django
-from django.apps import AppConfig, apps
-from django.conf import settings
-class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
-settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
-    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}, SECRET_KEY="k" * 50, ROOT_URLCONF=__name__, ALLOWED_HOSTS=["testserver"], DEFAULT_FROM_EMAIL="box@lantern.example")
-django.setup()
-from django.db import connection, models
-import io, logging, unittest
-from datetime import timedelta
-from functools import partial
-from unittest import mock
-from django.core import mail
-from django.db import IntegrityError, transaction
-from django.http import HttpResponse, JsonResponse
-from django.test import TestCase, TransactionTestCase
-from django.test.utils import CaptureQueriesContext, setup_test_environment
-from django.urls import path
-from django.utils import timezone
-
-class Play(models.Model): title = models.TextField(unique=True)
-class Show(models.Model): play = models.ForeignKey(Play, models.CASCADE); starts = models.DateTimeField()
-class Ticket(models.Model):
-    show, seat, guest = models.ForeignKey(Show, models.CASCADE), models.TextField(), models.TextField()
-    class Meta: constraints = [models.UniqueConstraint(fields=["show", "seat"], name="one_seat")]
-with connection.schema_editor() as editor:                          # creates the tables, without migrations
-    for model in apps.get_models():
-        if not model._meta.proxy: editor.create_model(model)
-class SeatTaken(Exception): pass
-def book(*, show, seat, guest):                                       # the service
-    try:
-        with transaction.atomic(): ticket = Ticket.objects.create(show=show, seat=seat, guest=guest)
-    except IntegrityError: raise SeatTaken(seat) from None
-    transaction.on_commit(partial(mail.send_mail, "Your ticket", seat, None, [guest])); return ticket
-def may_cancel(show): return timezone.now() <= show.starts - timedelta(hours=24)
-def slow(request): return JsonResponse([s.play.title for s in Show.objects.all()], safe=False)
-def fast(request): return JsonResponse([s.play.title for s in Show.objects.select_related("play")], safe=False)
-urlpatterns = [path("slow/", slow), path("fast/", fast)]
-
-number = iter(range(1, 1000))
-def make_show(*, title=None, starts_in=timedelta(days=7)):            # a factory: only what matters is named
-    return Show.objects.create(play=Play.objects.create(title=title or f"Play {next(number)}"), starts=timezone.now() + starts_in)
-seen = []
-class Booking(TestCase):
-    @classmethod
-    def setUpTestData(cls): seen.append("setUpTestData"); cls.show = make_show(title="Hamlet")
-    def test_1_change(self):
-        self.show.play.title = "Medea"; self.show.play.save(); make_show(); seen.append(f"{Play.objects.count()} plays")
-    def test_2_isolated(self): seen.append(f"{Play.objects.count()} play: {self.show.play.title}")
-    def test_3_no_commit(self): book(show=self.show, seat="C4", guest="ada@x.example"); seen.append(f"mails {len(mail.outbox)}")
-    def test_4_commit(self):
-        with self.captureOnCommitCallbacks(execute=True) as waiting: book(show=self.show, seat="C4", guest="ada@x.example")
-        seen.append(f"waiting {len(waiting)}, mails {len(mail.outbox)}")
-    def test_5_twice(self):
-        book(show=self.show, seat="C4", guest="ada")
-        with self.assertRaises(SeatTaken): book(show=self.show, seat="C4", guest="ben")
-        self.assertEqual(Ticket.objects.count(), 1)                   # works: the service has a savepoint
-    def test_6_broken(self):
-        for _ in range(2):
-            try: Ticket.objects.create(show=self.show, seat="C4", guest="x")
-            except IntegrityError: Ticket.objects.count()             # the frame is broken now
-    def test_7_border(self):
-        edge = self.show.starts - timedelta(hours=24)
-        for name, now, expected in [("before", edge - timedelta(seconds=1), True), ("exactly", edge, True), ("after", edge + timedelta(seconds=1), False)]:
-            with self.subTest(name), mock.patch("django.utils.timezone.now", return_value=now): self.assertIs(may_cancel(self.show), expected)
-class Queries(TestCase):
-    def count(self, url):
-        with CaptureQueriesContext(connection) as c: self.client.get(url)
-        return len(c)
-    def grows(self, url):
-        for _ in range(2): make_show()
-        two = self.count(url)
-        for _ in range(8): make_show()
-        seen.append(f"{url} {two} → {self.count(url)}"); self.assertEqual(self.count(url), two)
-    def test_fast(self): self.grows("/fast/")
-    def test_slow(self): self.grows("/slow/")
-class Real(TransactionTestCase):
-    def test_commit(self): book(show=make_show(), seat="A1", guest="ada@x.example"); seen.append(f"real commit: mails {len(mail.outbox)}")
-
-setup_test_environment(); load = unittest.defaultTestLoader.loadTestsFromTestCase
-result = unittest.TextTestRunner(io.StringIO()).run(unittest.TestSuite(load(c) for c in (Booking, Queries, Real)))
-print(*seen, sep="\\n")
-for kind, bad in (("error", result.errors), ("failure", result.failures)):
-    for test, text in bad: print(f"{kind}: {test.id().split('.', 1)[1]}:", text.strip().splitlines()[-1][:95])
-print("tests:", result.testsRun, "| rows left:", Play.objects.count())`, out: `setUpTestData
-2 plays
-1 play: Hamlet
-mails 0
-waiting 1, mails 1
-/fast/ 1 → 1
-/slow/ 3 → 11
-real commit: mails 1
-error: Booking.test_6_broken: django.db.transaction.TransactionManagementError: An error occurred in the current transaction.
-failure: Queries.test_slow: AssertionError: 11 != 3
-tests: 10 | rows left: 0
-` },
-  codes: [{ title: 'PYTHON', name: "frames.py", src: `# Savepoints around tests, a shuffled order that finds a leak, and a race with a barrier (standard library)
-import random, sqlite3, threading
-db = sqlite3.connect(":memory:", isolation_level=None)
-db.execute("CREATE TABLE ticket (seat TEXT UNIQUE, guest TEXT)")
-cache = {}
-class Rollback(Exception): pass
-class atomic:
-    depth = 0
-    def __enter__(self):
-        self.name = f"s{atomic.depth}"; db.execute("BEGIN" if atomic.depth == 0 else f"SAVEPOINT {self.name}"); atomic.depth += 1
-    def __exit__(self, kind, *_):
-        atomic.depth -= 1
-        if atomic.depth == 0: db.execute("ROLLBACK" if kind else "COMMIT")
-        else: db.execute(f"ROLLBACK TO {self.name}" if kind else f"RELEASE {self.name}")
-        return kind is Rollback
-def count(): return db.execute("SELECT count(*) FROM ticket").fetchone()[0]
-def book(seat, guest): db.execute("INSERT INTO ticket VALUES (?, ?)", (seat, guest))
-
-def test_book(): book("C4", "ada"); assert count() == 2
-def test_empty(): assert count() == 1, count()                        # only the row of the class
-def test_fills_cache(): cache["seats"] = 2
-def test_reads_cache(): assert "seats" not in cache, "leak"
-def run(tests):
-    bad = []
-    with atomic():                                                    # frame of the class
-        book("A1", "setUpTestData")
-        for test in tests:
-            with atomic():                                            # frame of the test
-                try: test()
-                except AssertionError as e: bad.append(f"{test.__name__}: {e}")
-                raise Rollback
-        raise Rollback
-    return bad or "green"
-tests = [test_book, test_empty, test_reads_cache, test_fills_cache]
-print("in this order:", run(tests), "| rows left:", count()); cache.clear()
-for seed in range(5):
-    cache.clear(); order = tests[:]; random.Random(seed).shuffle(order); outcome = run(order)
-    if outcome != "green": print("shuffle, seed", seed, "→", outcome); break
-
-class Hall:                                                           # check and take, with and without a lock
-    def __init__(self, safe): self.free, self.lock, self.barrier, self.sold = 1, threading.Lock() if safe else None, threading.Barrier(2), []
-    def take(self, guest):
-        self.barrier.wait()                                           # both start together
-        if self.lock:
-            with self.lock: self.sell(guest, wait=False)
-        else: self.sell(guest, wait=True)
-    def sell(self, guest, wait):
-        if self.free:
-            if wait: self.barrier.wait()                              # both have read “free”: the worst case, on purpose
-            self.free -= 1; self.sold.append(guest)
-for safe in (False, True):
-    hall = Hall(safe); threads = [threading.Thread(target=hall.take, args=(g,)) for g in ("ada", "ben")]
-    for t in threads: t.start()
-    for t in threads: t.join()
-    print("with lock:" if safe else "without lock:", len(hall.sold), "sold, free", hall.free)`, out: `in this order: green | rows left: 0
-shuffle, seed 1 → ['test_reads_cache: leak']
-without lock: 2 sold, free -1
-with lock: 1 sold, free 0
-` }, { title: 'PYTHON', name: "test_bookings.py", norun: true, src: `# pip install pytest-django factory_boy time-machine; pytest.ini: DJANGO_SETTINGS_MODULE = config.settings.test
-class ShowFactory(factory.django.DjangoModelFactory):
-    class Meta: model = Show
-    play = factory.SubFactory(PlayFactory)
-    starts = factory.LazyFunction(lambda: timezone.now() + timedelta(days=7))
-    class Params: tonight = factory.Trait(starts=factory.LazyFunction(lambda: timezone.now() + timedelta(hours=3)))
-
-@pytest.mark.django_db
-@pytest.mark.parametrize(("who", "status"), [(None, 302), ("ben", 404), ("ada", 302), ("office", 302)])
-def test_cancel(client, users, who, status):
-    booking = BookingFactory(customer=users["ada"])
-    if who: client.force_login(users[who])
-    assert client.post(f"/bookings/{booking.pk}/cancel/").status_code == status
-    assert Booking.objects.filter(pk=booking.pk, status="cancelled").exists() is (who in ("ada", "office"))
-
-def test_ticket_is_mailed(db, django_capture_on_commit_callbacks, mailoutbox):
-    with django_capture_on_commit_callbacks(execute=True):
-        book(user=UserFactory(email="ada@x.example"), show=ShowFactory(), seats=2)
-    assert mailoutbox[0].to == ["ada@x.example"]
-
-@pytest.mark.django_db(transaction=True)                              # real commits, PostgreSQL
-def test_last_seat():
-    show, start = ShowFactory(free=1), threading.Barrier(2)
-    def take(user):
-        try:
-            start.wait(); return book(user=user, show=show, seats=1)
-        except SeatTaken: return None
-        finally: connection.close()                                   # a connection per thread
-    with ThreadPoolExecutor() as pool: results = list(pool.map(take, UserFactory.create_batch(2)))
-    assert sum(r is not None for r in results) == 1
-
-def test_no_missing_migrations(db): call_command("makemigrations", check=True, dry_run=True)` }],
-  quiz: [["In a TestCase the service books and sends a mail in on_commit. mail.outbox stays empty. Why?",["The mail backend is wrong","The frame of the test is never committed","send_mail needs a server"],1,"captureOnCommitCallbacks(execute=True) runs the waiting functions."],["After assertRaises(IntegrityError) the next query fails with TransactionManagementError. What helps?",["with transaction.atomic() around the forbidden statement","A second database","Calling connection.commit()"],0,"The savepoint saves the frame."],["Which test proves best that a page has no N+1?",["assertNumQueries(2) with one row","Same number of queries with two rows and with ten","A time limit of 100 ms"],1,"With one row N+1 and one query hardly differ. What counts is that the number does not grow."]],
-  cheat: ["`TestCase`: transaction per test, rolled back; `setUpTestData` once per class. `TransactionTestCase`: real commits, slow.","`with self.captureOnCommitCallbacks(execute=True):` for everything in `on_commit`.","`with self.assertRaises(IntegrityError), transaction.atomic():`, otherwise the frame is broken.","Factories: `make_show(starts_in=…)` names only what matters. No JSON fixtures.","`self.client.force_login(user)`; CSRF off, exceptions come through, no JavaScript.","Queries: `assertNumQueries(n)` or compare two rows with ten by `CaptureQueriesContext`.","Not rolled back: cache, files, settings (`override_settings`), module variables. `--shuffle` finds leaks.","Fast: `--parallel --keepdb`, MD5 hash in test settings, `--durations 10`. Races: threads, own connections, PostgreSQL."],
-}),
-/* == end django-testing == */
 /* == django-deployment == */
 'django-deployment': lesson({
   min: 36,
@@ -2354,4 +1545,819 @@ while True:
   cheat: ["Settings: `base`, `local`, `test`, `production`; secrets by `os.environ[\"…\"]`; `DEBUG` is off unless switched on; `bool(\"False\")` is `True`.","Static files: `collectstatic` while building, manifest storage, WhiteNoise or CDN. Uploads: object store, own domain.","Workers: rate × duration + reserve. `gunicorn --workers 4 --threads 4 --timeout 30 --max-requests 1000`.","Connections: servers × workers × threads × 2 (deployment) + tasks < limit. Pool: `\"OPTIONS\": {\"pool\": True}`, or PgBouncer.","`/live/` asks nobody; `/ready/` asks the database. Both right at the top of the middleware.","Column: add (may be empty or `db_default`) → write both → fill in portions → read new → stop writing old → delete.","Locks: `lock_timeout`, `AddIndexConcurrently` with `atomic = False`, constraint NOT VALID then validate. Read `sqlmigrate`.","Tenant: `ContextVar` + manager that raises, tenant in constraints, indexes, cache keys, tasks; second wall: row-level security."],
 }),
 /* == end django-deployment == */
+/* == drf-auth-permissions == */
+'drf-auth-permissions': lesson({
+  min: 36,
+  learn: ["Separate who is asking from what they may do, and place both in DRF","Choose between session, token and JWT for a given client","Store tokens so that a stolen database is worth little","Write permissions for tables and objects, and combine them","Close the gap that object permissions leave in lists","Explain why the same mistake gives 401 once and 403 another time"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["cred","Credentials","lock","cookie, token, JWT"],["auth","Authentication","user","sets request.user"],["perm","Permission","shield","True or False"],["rows","Queryset","filter","which rows exist"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Three clients", h: "Who is calling the API?", 
+      p: ["Three kinds of callers want into the API of the Lantern Theatre. The website, in the same browser in which Ada is logged in. The app on her phone, which knows no page for the login. And the till of a partner, a program without any person behind it. Each brings different proof: the browser its session cookie, the app a token, the partner a key that somebody once gave them.",
+          "DRF separates two questions strictly. **Authentication**: who is it? It reads the proof and sets `request.user` and `request.auth`. **Permission**: may they? It says yes or no, and never asks where the user came from. So the same view can serve all three, and a new way to log in changes not a single rule. In this lesson we go through both, and at the end look at the most frequent gap: the list that shows everything although each object is protected."],
+      c: ["key","Authentication says who, permission says whether. Two lists of classes, independent of each other."], on: ["cred"], o: {"mem":{"l":"Three clients","c":["browser, app, partner","cookie, token, key","request.user and request.auth"],"hl":[2]}},
+      f: [["cred","mem","good","cookie, token, key"]], note: "authentication_classes = [...]; permission_classes = [...]", m: ["browser, app, partner","cookie, token, key","request.user and request.auth"] },
+    { tag: "THEORY", n: "Authentication classes", h: "What does an authenticator return?", 
+      p: ["Each class has a method `authenticate(self, request)` with three possible results. A pair `(user, auth)`: recognised, stop searching. `None`: “that is not my kind of proof”, ask the next one. An exception `AuthenticationFailed`: the proof is of my kind, but **wrong**, end at once. The difference between the last two matters: if a wrong token gives only `None`, the caller goes on as a stranger, and public pages answer as if everything were fine.",
+          "The search runs lazily, but before the permissions at the latest. If nobody recognises the caller, `request.user` is an `AnonymousUser` and `request.auth` is `None`. In `auth` goes what belongs to the proof and not to the person: the token with its rights, its expiry date, the device. Later a permission can look there: this token may only read, although Ada herself may do more."],
+      c: ["key","A pair, `None` or `AuthenticationFailed`. Wrong proof must never count as “no proof”."], on: ["auth"], o: {"mem":{"l":"Authentication classes","c":["Authorization: Bearer nix","AppToken: known scheme, unknown token","AuthenticationFailed → 401"],"hl":[2]}},
+      f: [["auth","mem","good","AppToken: known scheme, unknown token"]], note: "def authenticate(self, request): return (user, token)   # or None, or raise AuthenticationFailed(…)", m: ["Authorization: Bearer nix","AppToken: known scheme, unknown token","AuthenticationFailed → 401"] },
+    { tag: "CONCEPT", n: "Session", h: "What does the website take?", 
+      p: ["`SessionAuthentication` uses the login of Django: the cookie `sessionid`, and nothing else is needed. If your front end runs under the same domain, this is the simplest and safest way. Nothing lies in `localStorage`, where a script that got in could read it, a logout works at once, and there is no refreshing of tokens.",
+          "Because the browser sends the cookie along by itself, the CSRF check belongs to it. DRF views are exempt from the middleware, but `SessionAuthentication` makes up for it: for a logged-in user each `POST`, `PUT`, `PATCH` and `DELETE` needs the header `X-CSRFToken`. Otherwise you read “CSRF Failed” with status 403, and many then switch off the session or the check. Send the header instead. By the way: for an **anonymous** request it is not checked, so a login view of your own with DRF needs `@csrf_protect`."],
+      c: ["key","Same domain: take the session. In return each change needs `X-CSRFToken`."], on: ["cred"], o: {"mem":{"l":"Session","c":["PATCH /bookings/1/ with a cookie, without the header","“CSRF Failed: CSRF cookie not set.”","403"],"hl":[2]}},
+      f: [["cred","mem","good","“CSRF Failed: CSRF cookie not set.”"]], note: "fetch(\"/bookings/1/\", {method: \"PATCH\", headers: {\"X-CSRFToken\": token}, credentials: \"same-origin\"})", m: ["PATCH /bookings/1/ with a cookie, without the header","“CSRF Failed: CSRF cookie not set.”","403"] },
+    { tag: "THEORY", n: "Tokens", h: "What is wrong with the built-in one?", 
+      p: ["A token is a long random text that the client sends in the header: `Authorization: Token 9944b…`. The server looks it up in a table and finds the user. That costs one query, but you can delete the row, and the token is worthless **at once**. `rest_framework.authtoken` brings a simple version: 40 characters, exactly one per user, without an expiry date, and stored in plain text.",
+          "For a prototype that is enough, in operation not. Whoever reads the database, a backup or a log of queries has all tokens. If the phone is lost, logging out one device logs out all. Better write a small model of your own, or take `django-rest-knox`: store only the **SHA-256 hash**, several tokens per user with name, right and expiry, and show the token exactly once. A slow password hash is not needed: 32 random bytes cannot be guessed, unlike “hamlet1”."],
+      c: ["key","Store the hash of the token, several per user, with expiry and right."], on: ["cred"], o: {"mem":{"l":"Tokens","c":["secrets.token_urlsafe(32) → client, sha256(token) → table","table stolen","hashes, no usable token"],"hl":[2]}},
+      f: [["cred","mem","good","table stolen"]], note: "Key.objects.create(user=user, digest=sha256(raw.encode()).hexdigest(), scope=\"read\", expires=…)", m: ["secrets.token_urlsafe(32) → client, sha256(token) → table","table stolen","hashes, no usable token"] },
+    { tag: "TRADE-OFF", n: "JWT", h: "When is a signed token worth it?", 
+      p: ["A **JWT** contains the user id and an expiry date, signed by the server. For checking, the key is enough, no query. That is its advantage, and it counts when **other** services check it that cannot reach your database. Within one Django project you load the user anyway, so the saved query is not saved. In return you cannot call it back: who is blocked may continue until the token expires.",
+          "The usual package is `djangorestframework-simplejwt`: an access token for 5 minutes and a refresh token for 1 day, those are its defaults. With `ROTATE_REFRESH_TOKENS` and the blacklist app each refresh token holds only once. But then you have a table again. So ask first: is there really a second service that checks? If not, an opaque token is simpler and can be withdrawn. If yes, sign with RS256 or EdDSA, so that the other service gets only the public key."],
+      c: ["key","JWT pays off when others check it without your database. Its price: no withdrawal until it expires."], on: ["cred"], o: {"mem":{"l":"JWT","c":["Ada is blocked at 10:00, token valid until 10:05","signature right, not expired","five more minutes of access"],"hl":[2]}},
+      f: [["cred","mem","good","signature right, not expired"]], note: "SIMPLE_JWT = {\"ACCESS_TOKEN_LIFETIME\": timedelta(minutes=5), \"ROTATE_REFRESH_TOKENS\": True, \"BLACKLIST_AFTER_ROTATION\": True}", m: ["Ada is blocked at 10:00, token valid until 10:05","signature right, not expired","five more minutes of access"], hub: [["rest","jwt"],["fast","oauth2-password-jwt"]] },
+    { tag: "THEORY", n: "Permission classes", h: "When is which method asked?", 
+      p: ["A permission has two methods. `has_permission(self, request, view)` runs **before** the view, for every request. `has_object_permission(self, request, view, obj)` runs only when somebody calls `check_object_permissions`, and that is done by `get_object()`. All classes in the list must agree. Ready ones are `IsAuthenticated`, `IsAdminUser` (it means `is_staff`), `IsAuthenticatedOrReadOnly`, and `DjangoModelPermissions`, which translates `POST` into `add`, `PATCH` into `change`, `DELETE` into `delete`.",
+          "Your own are short: `def has_object_permission(self, request, view, obj): return obj.customer_id == request.user.pk`. Set `message`, and the client learns the reason. Note that `DjangoModelPermissions` asks no right for `GET`: everybody who is logged in may read. If you want the `view` right, make a subclass and extend `perms_map`. And in a function view or an `APIView` that fetches the object itself nobody asks the second method, unless you do it."],
+      c: ["key","`has_permission` for each request, `has_object_permission` only through `get_object()`."], on: ["perm"], o: {"mem":{"l":"Permission classes","c":["APIView with Booking.objects.get(pk=pk)","IsOwner.has_object_permission is never called","foreign booking: 200"],"hl":[2]}},
+      f: [["perm","mem","good","IsOwner.has_object_permission is never called"]], note: "self.check_object_permissions(request, booking)   # if you fetched the object yourself", m: ["APIView with Booking.objects.get(pk=pk)","IsOwner.has_object_permission is never called","foreign booking: 200"] },
+    { tag: "PROBLEM", n: "The open list", h: "Why does Ada see Ben’s bookings?", 
+      p: ["`permission_classes = [IsAuthenticated, IsOwner]`, and `GET /bookings/2/` gives 403 for a foreign booking. Test green, everybody content. Then somebody calls `GET /bookings/`, and there stand all bookings of all customers. For a list there is no `get_object()`, so nobody asks for object rights, and DRF cannot do it either: checking 100,000 objects one by one in Python would be far too slow.",
+          "Therefore the queryset is the real protection: `get_queryset()` returns only `Booking.objects.filter(customer=self.request.user)`. Then the list is right, the detail page too, the filters, the count, and each `@action`. The foreign booking gives 404 instead of 403, and so does not reveal that it exists. The object permission stays for finer rules: the owner may read, but cancel only until the evening before. And do not forget the way in: `show` or `customer` in the data must be limited as well."],
+      c: ["warn","Object permissions do not hold for lists. `get_queryset()` must limit the rows."], bad: ["rows"], o: {"mem":{"l":"The open list","c":["GET /bookings/ with IsOwner","has_object_permission is not asked","[1, 2], also Ben’s"],"hl":[2]}},
+      f: [["rows","mem","bad","has_object_permission is not asked"]], note: "def get_queryset(self): return Booking.objects.filter(customer=self.request.user)", m: ["GET /bookings/ with IsOwner","has_object_permission is not asked","[1, 2], also Ben’s"], hub: [["rest","owasp-api"]] },
+    { tag: "CONCEPT", n: "Rights per action", h: "Who may read, who may write?", 
+      p: ["Often reading is public and writing is not. `get_permissions(self)` returns the objects for the current action: `if self.action in (\"list\", \"retrieve\"): return [AllowAny()]`, otherwise `[IsBoxOffice()]`. For an `@action` it stands directly in the decorator. Write it so that the **default** is the strict one: list what is open and lock everything else, not the other way round, for a new action is easily forgotten.",
+          "Permissions can be combined: `IsAuthenticated & (IsOwner | IsBoxOffice)`, with `~` for the opposite. This is easy to read, but has two traps. Your own `message` is lost, and the client reads only the general sentence. And with `|` both questions belong together: `IsOwner` without a `has_permission` of its own says “yes” to the first one, and only on the object does it decide. For a list it therefore means: everybody. For complicated rules write one class with a clear `if`."],
+      c: ["key","List the open actions, lock the rest. Combine with `&`, `|`, `~`, but keep it short."], on: ["perm"], o: {"mem":{"l":"Rights per action","c":["IsOwner OR IsBoxOffice on a list","IsOwner.has_permission is True by default","everybody gets through"],"hl":[2]}},
+      f: [["perm","mem","good","IsOwner.has_permission is True by default"]], note: "def get_permissions(self): return [AllowAny()] if self.action in (\"list\", \"retrieve\") else [IsBoxOffice()]", m: ["IsOwner OR IsBoxOffice on a list","IsOwner.has_permission is True by default","everybody gets through"] },
+    { tag: "PROBLEM", n: "401 or 403", h: "Why does the app not show the login?", 
+      p: ["The app opens its login page at 401. But the API answers 403, although nobody is logged in, and the app shows “forbidden”. The reason: 401 must, according to the HTTP standard, carry a header `WWW-Authenticate` that says **how** to log in. DRF asks the **first** class in `authentication_classes` for it, by `authenticate_header()`. `SessionAuthentication` has none, for there is no such scheme for cookies, and so DRF turns 401 into 403.",
+          "Put the token class first, and give your own class the method `authenticate_header(self, request)`, which returns `\"Bearer\"`. Then: no proof or a wrong one, 401; known, but not permitted, 403; not one of your rows, 404. Clients can work with that: at 401 fetch a new token or show the login, at 403 show a message and do **not** repeat. Hold these three in a test, since a change of the order alters them silently."],
+      c: ["warn","The first class decides between 401 and 403. Without `authenticate_header` there is no 401."], bad: ["auth"], o: {"mem":{"l":"401 or 403","c":["[SessionAuthentication, AppToken] without login","first class has no scheme","403 instead of 401"],"hl":[2]}},
+      f: [["auth","mem","bad","first class has no scheme"]], note: "def authenticate_header(self, request): return \"Bearer\"", m: ["[SessionAuthentication, AppToken] without login","first class has no scheme","403 instead of 401"], hub: [["rest","client-errors"]] },
+    { tag: "CONCEPT", n: "What a token may do", h: "Must the till be able to do everything?", 
+      p: ["The partner’s till only books seats. If its key is stolen, it should not be able to read customer data. So give a key **scopes**: `bookings:create`, `shows:read`. The authenticator puts the key into `request.auth`, and a permission checks it: `view.required_scope in request.auth.scopes`. What counts is the intersection: Ada must have the right, **and** the token must have it. A token can never do more than its owner.",
+          "For programs create a user of their own, without a password and without staff status, and give it a group. Then you see in the history who it was, and can block it without hitting a person. Give each key a name (“till north”), the time of the last use, an expiry date and a visible beginning, such as `lt_live_7kQ…`. By this beginning people find the key in the list, and scanners for secrets find it in a public repository."],
+      c: ["key","Rights of the owner **and** of the token. A key of its own for each program, with name and expiry."], on: ["perm"], o: {"mem":{"l":"What a token may do","c":["key “till north” with bookings:create","GET /customers/","403, although the user may"],"hl":[2]}},
+      f: [["perm","mem","good","GET /customers/"]], note: "return view.required_scope in getattr(request.auth, \"scopes\", ())", m: ["key “till north” with bookings:create","GET /customers/","403, although the user may"], hub: [["rest","api-keys"],["fast","scopes-refresh"]] },
+    { tag: "CASE", n: "Handing out and taking back", h: "What belongs to a login for the app?", 
+      p: ["The app sends e-mail and password to `POST /auth/login/`. This view is open (`AllowAny`), so it needs a throttle of its own, by address **and** by account, otherwise it is an invitation to guess. Inside it calls `authenticate()`, the function from the first lesson, so blocked accounts and all backends are respected. Then it makes a token for this device, stores the hash, and returns the text once.",
+          "Logout deletes this one row, “log out everywhere” all rows of the user, and a new password should do the same: tokens do not contain the hash of the password as sessions do, so they survive the change unless you delete them. On the phone the token belongs into the key store of the system, not into a file. In a browser take the session, or an `HttpOnly` cookie; whatever a script can read, a foreign script can read too. And never write the header `Authorization` into the log."],
+      c: ["key","The login gets a throttle, a token per device, and a new password deletes all tokens."], on: ["auth"], o: {"mem":{"l":"Handing out and taking back","c":["password changed after a theft","sessions end by themselves, tokens do not","Key.objects.filter(user=user).delete()"],"hl":[2]}},
+      f: [["auth","mem","good","sessions end by themselves, tokens do not"]], note: "throttle_classes = [LoginByAddress, LoginByAccount]; permission_classes = [AllowAny]", m: ["password changed after a theft","sessions end by themselves, tokens do not","Key.objects.filter(user=user).delete()"] },
+    { tag: "CONCEPT", n: "A table of rights", h: "How do you test all this?", 
+      p: ["Rights go wrong silently: too much is permitted, and nobody complains. Therefore write a table: down the side the callers (nobody, Ben, Ada, box office, read-only token), across the top the actions (list, read own, read foreign, change, delete), and in each field the expected status. A test goes through it with `subTest`. The table is at the same time the documentation that somebody from outside can read and check.",
+          "Use `force_authenticate(user=…, token=…)` for the many cases, since it skips the authentication. In addition test each authentication class two or three times **genuinely**, with a header: right, wrong, expired, blocked account. And add one general test over all routes: without a login each address answers 401, except those on a short list. This one catches the forgotten `permission_classes` in the new view, and it will do so more often than you think."],
+      c: ["key","Callers × actions = expected status. And one test: everything is locked without a login."], on: ["perm"], o: {"mem":{"l":"A table of rights","c":["5 callers × 5 actions","25 numbers in a table","one loop, 25 checks"],"hl":[2]}},
+      f: [["perm","mem","good","25 numbers in a table"]], note: "for (who, method, url), expected in TABLE.items(): with self.subTest(who=who, url=url): …", m: ["5 callers × 5 actions","25 numbers in a table","one loop, 25 checks"] },
+    { tag: "RECAP", n: "Two questions", h: "What do you take along?", 
+      p: ["Authentication answers who, with a pair, `None` or an exception; permission answers whether, before the view and on the object. The website takes the session with its CSRF check, apps and programs take tokens of which you store only the hash, and JWT is for other services that cannot ask you. The queryset limits rows, for the list too. The first class decides whether there is a 401. And a table of tests holds all of it.",
+          "“How would you secure this API?” is a favourite question in interviews. Go through it in this order: which clients, which proof for each, how it is withdrawn, which rights, which rows, which limits, and how you test it. Say **why** no JWT if there is only one server; that shows more judgement than a list of libraries. The next lesson turns to speed: caching, and with it the danger of showing Ada’s page to Ben."],
+      c: ["key","Who, whether, which rows. A proof you can withdraw, and a test for each field of the table."], on: ["auth"], o: {"mem":{"l":"Two questions","c":["no proof · known, not permitted · foreign row","401 · 403 · 404","login · message · “not found”"],"hl":[2]}},
+      f: [["auth","mem","good","401 · 403 · 404"]], note: "permission_classes = [IsAuthenticated]; def get_queryset(self): return self.request.user.bookings.all()", m: ["no proof · known, not permitted · foreign row","401 · 403 · 404","login · message · “not found”"],
+      table: [["Client","Proof","Pay attention"],["website, same domain","session cookie","X-CSRFToken for changes"],["app on the phone","opaque token","hash in the table, one per device"],["program of a partner","API key with scopes","user of its own, expiry"],["other services check it","JWT, asymmetric","short life, no withdrawal"],["“may they at all?”","has_permission","default IsAuthenticated"],["“this object?”","has_object_permission","only through get_object()"],["“which rows?”","get_queryset","the only protection for lists"]] },
+  ],
+  code: { title: 'PYTHON', name: "three_answers.py", lib: "Django REST framework 3.18", src: `# Tokens with a hash and a scope, owner rights, the open list, and 401 / 403 / 404
+import logging, secrets
+from hashlib import sha256
+import django
+from django.apps import AppConfig
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+C = "django.contrib."
+settings.configure(SECRET_KEY="x" * 50, ROOT_URLCONF=__name__, ALLOWED_HOSTS=["*"], USE_TZ=True,
+    DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}},
+    INSTALLED_APPS=[C + "contenttypes", C + "auth", C + "sessions", f"{__name__}.Box", "rest_framework"],
+    MIDDLEWARE=[C + "sessions.middleware.SessionMiddleware", C + "auth.middleware.AuthenticationMiddleware"],
+    REST_FRAMEWORK={"DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"]})
+django.setup(); logging.disable()
+from django.contrib.auth.models import User
+from django.core.management import call_command
+from django.db import connection, models
+from rest_framework import permissions, serializers, viewsets
+from rest_framework.authentication import BaseAuthentication, SessionAuthentication, get_authorization_header
+from rest_framework.exceptions import AuthenticationFailed
+from rest_framework.routers import SimpleRouter
+from rest_framework.test import APIClient
+
+class Key(models.Model):
+    user, scope = models.ForeignKey(User, on_delete=models.CASCADE), models.CharField(max_length=9)
+    digest = models.CharField(max_length=64, unique=True)
+class Booking(models.Model):
+    customer, name = models.ForeignKey(User, on_delete=models.CASCADE), models.CharField(max_length=20)
+call_command("migrate", verbosity=0)
+with connection.schema_editor() as editor: editor.create_model(Key); editor.create_model(Booking)
+
+class AppToken(BaseAuthentication):
+    def authenticate(self, request):
+        scheme, _, raw = get_authorization_header(request).partition(b" ")
+        if scheme.lower() != b"bearer": return None                   # not my kind: ask the next class
+        key = Key.objects.select_related("user").filter(digest=sha256(raw).hexdigest(), user__is_active=True).first()
+        if key is None: raise AuthenticationFailed("Invalid token.")  # my kind, but wrong: stop
+        return key.user, key
+    def authenticate_header(self, request): return "Bearer"
+class ScopeAllows(permissions.BasePermission):
+    message = "This token may only read."
+    def has_permission(self, request, view): return request.method in permissions.SAFE_METHODS or getattr(request.auth, "scope", "write") == "write"
+class IsOwner(permissions.BasePermission):
+    message = "This booking belongs to somebody else."
+    def has_object_permission(self, request, view, obj): return obj.customer_id == request.user.pk
+class BookingSerializer(serializers.ModelSerializer):
+    class Meta: model, fields = Booking, ["id", "name"]
+class BookingViewSet(viewsets.ModelViewSet):
+    authentication_classes = [AppToken, SessionAuthentication]
+    permission_classes = [permissions.IsAuthenticated, ScopeAllows, IsOwner]
+    queryset, serializer_class = Booking.objects.order_by("id"), BookingSerializer
+router = SimpleRouter(); router.register("bookings", BookingViewSet); urlpatterns = router.urls
+
+ada, ben = (User.objects.create_user(n) for n in ("ada", "ben"))
+for user in (ada, ben): Booking.objects.create(customer=user, name=user.username)
+def new_key(user, scope):
+    raw = secrets.token_urlsafe(32)
+    Key.objects.create(user=user, scope=scope, digest=sha256(raw.encode()).hexdigest()); return raw
+write, read = new_key(ada, "write"), new_key(ada, "read")
+print("in the table:", len(Key.objects.first().digest), "characters, the token itself:", Key.objects.filter(digest=write).exists())
+
+def call(title, method, url, token=None, client=None):
+    headers = {"authorization": f"Bearer {token}"} if token else {}
+    r = getattr(client or APIClient(), method)(url, {"name": "new"}, format="json", headers=headers)
+    data = [b["name"] for b in r.data] if isinstance(r.data, list) else r.data
+    print(f"{title}: {r.status_code}", data.get("detail", data) if isinstance(data, dict) else data)
+call("no token", "get", "/bookings/1/")
+call("wrong token", "get", "/bookings/1/", "nix")
+call("own booking", "get", "/bookings/1/", write)
+call("change, read-only token", "patch", "/bookings/1/", read)
+call("foreign booking", "get", "/bookings/2/", write)
+call("the list", "get", "/bookings/", write)
+BookingViewSet.get_queryset = lambda self: Booking.objects.filter(customer=self.request.user).order_by("id")
+call("list, own rows", "get", "/bookings/", write)
+call("foreign, own rows", "get", "/bookings/2/", write)
+browser = APIClient(enforce_csrf_checks=True); browser.force_login(ada)
+call("session, change", "patch", "/bookings/1/", client=browser)
+BookingViewSet.authentication_classes = [SessionAuthentication, AppToken]
+call("no token, session first", "get", "/bookings/1/")
+ada.is_active = False; ada.save(); call("blocked", "get", "/bookings/1/", write)`, out: `in the table: 64 characters, the token itself: False
+no token: 401 Authentication credentials were not provided.
+wrong token: 401 Invalid token.
+own booking: 200 {'id': 1, 'name': 'ada'}
+change, read-only token: 403 This token may only read.
+foreign booking: 403 This booking belongs to somebody else.
+the list: 200 ['ada', 'ben']
+list, own rows: 200 ['ada']
+foreign, own rows: 404 No Booking matches the given query.
+session, change: 403 CSRF Failed: CSRF cookie not set.
+no token, session first: 403 Authentication credentials were not provided.
+blocked: 403 Invalid token.
+` },
+  codes: [{ title: 'PYTHON', name: "mini_access.py", src: `# Authenticators in a row, permissions that combine with & and |, a table of rights (standard library)
+import base64, hashlib, hmac, json
+
+class Failed(Exception): pass
+class Permission:
+    def has(self, req): return True
+    def has_object(self, req, obj): return True
+    def __and__(self, other): return Both(self, other)
+    def __or__(self, other): return Either(self, other)
+class Both(Permission):
+    def __init__(self, a, b): self.a, self.b = a, b
+    def has(self, req): return self.a.has(req) and self.b.has(req)
+    def has_object(self, req, obj): return self.a.has_object(req, obj) and self.b.has_object(req, obj)
+class Either(Both):
+    def has(self, req): return self.a.has(req) or self.b.has(req)
+    def has_object(self, req, obj): return any(p.has(req) and p.has_object(req, obj) for p in (self.a, self.b))
+class LoggedIn(Permission):
+    def has(self, req): return req["user"] is not None
+class Owner(Permission):
+    def has_object(self, req, obj): return obj["owner"] == req["user"]
+class Office(Permission):
+    def has(self, req): return req["user"] == "office"
+
+def b64(data): return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+def sign(text, key=b"secret"): return b64(hmac.new(key, text.encode(), hashlib.sha256).digest())
+def make_jwt(user, expires):
+    text = ".".join(b64(json.dumps(part).encode()) for part in ({"alg": "HS256"}, {"sub": user, "exp": expires}))
+    return f"{text}.{sign(text)}"
+def jwt_user(req):
+    scheme, _, token = req["header"].partition(" ")
+    if scheme != "Bearer": return None
+    text, _, signature = token.rpartition(".")
+    if not hmac.compare_digest(sign(text), signature): raise Failed("signature")
+    body = text.split(".")[1]; data = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+    if data["exp"] <= req["now"]: raise Failed("expired")
+    return data["sub"]
+keys = {hashlib.sha256(b"k-1").hexdigest(): "office"}                 # only hashes in the table
+def key_user(req):
+    scheme, _, key = req["header"].partition(" ")
+    if scheme != "Key": return None
+    if (user := keys.get(hashlib.sha256(key.encode()).hexdigest())) is None: raise Failed("unknown key")
+    return user
+
+rows = {1: {"id": 1, "owner": "ada"}, 2: {"id": 2, "owner": "ben"}}
+def view(header, pk=None, now=0, rule=LoggedIn() & (Owner() | Office())):
+    req = {"header": header, "now": now, "user": None}
+    try: req["user"] = next((u for f in (jwt_user, key_user) if (u := f(req))), None)
+    except Failed as e: return f"401 {e}"
+    if not rule.has(req): return 403 if req["user"] else "401 who?"
+    if pk is None: return [r["id"] for r in rows.values()]            # nobody asks for the objects here
+    return 200 if rule.has_object(req, rows[pk]) else 403
+ada = "Bearer " + make_jwt("ada", 300)
+forged = "Bearer " + ".".join([ada.split(".")[0][7:], b64(b'{"sub": "office", "exp": 999}'), ada.split(".")[2]])
+print("nobody:", view(""), "| wrong key:", view("Key k-9"))
+print("ada:", view(ada, 1), view(ada, 2), "| office:", view("Key k-1", 1), view("Key k-1", 2))
+print("after 301 seconds:", view(ada, 1, now=301), "| changed content:", view(forged, 1))
+print("the list for ada:", view(ada))
+TABLE = {("", 1): "401 who?", (ada, 1): 200, (ada, 2): 403, ("Key k-1", 2): 200}
+print("table:", all(view(*case) == expected for case, expected in TABLE.items()))
+del keys[hashlib.sha256(b"k-1").hexdigest()]
+print("withdrawn at once:", view("Key k-1", 1), "| the JWT lives on:", view(ada, 1, now=299))`, out: `nobody: 401 who? | wrong key: 401 unknown key
+ada: 200 403 | office: 200 200
+after 301 seconds: 401 expired | changed content: 401 signature
+the list for ada: [1, 2]
+table: True
+withdrawn at once: 401 unknown key | the JWT lives on: 200
+` }, { title: 'PYTHON', name: "access.py", norun: true, src: `# accounts/models.py
+class ApiKey(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="keys")
+    name = models.CharField(max_length=50)                             # "Ada's phone", "till north"
+    prefix = models.CharField(max_length=12)                           # lt_live_7kQ…, to find it again
+    digest = models.CharField(max_length=64, unique=True)
+    scopes = models.JSONField(default=list)
+    expires = models.DateTimeField()
+    last_used = models.DateTimeField(null=True)
+
+    @classmethod
+    def issue(cls, user, name, scopes, days=90):
+        raw = "lt_live_" + secrets.token_urlsafe(32)
+        cls.objects.create(user=user, name=name, scopes=scopes, prefix=raw[:12],
+                           digest=sha256(raw.encode()).hexdigest(), expires=timezone.now() + timedelta(days=days))
+        return raw                                                     # shown once, never stored
+
+# box_office/permissions.py
+class HasScope(BasePermission):
+    def has_permission(self, request, view):
+        if request.auth is None: return True                           # session: the rights of the person count
+        return view.required_scopes.get(view.action) in request.auth.scopes
+
+class CanCancel(BasePermission):
+    message = "Cancelling is possible until the evening before."
+    def has_object_permission(self, request, view, booking):
+        return booking.show.starts.date() > timezone.localdate()
+
+# box_office/views.py
+class BookingViewSet(CreateModelMixin, ListModelMixin, RetrieveModelMixin, GenericViewSet):
+    authentication_classes = [ApiKeyAuthentication, SessionAuthentication]     # the first one gives the 401
+    permission_classes = [IsAuthenticated, HasScope]
+    required_scopes = {"list": "bookings:read", "retrieve": "bookings:read", "create": "bookings:create"}
+    def get_queryset(self):
+        return Booking.objects.filter(customer=self.request.user)      # list, detail and actions
+
+# JWT, if other services check the token: pip install djangorestframework-simplejwt
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=5), "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
+    "ROTATE_REFRESH_TOKENS": True, "BLACKLIST_AFTER_ROTATION": True,   # needs the app token_blacklist
+    "ALGORITHM": "RS256", "SIGNING_KEY": PRIVATE_KEY, "VERIFYING_KEY": PUBLIC_KEY, "AUDIENCE": "lantern-api"}` }],
+  quiz: [["GET /bookings/2/ gives 403 for Ada, but GET /bookings/ shows her all bookings. Why?",["IsAuthenticated is missing","Object permissions are only asked in get_object(), not for lists","The serializer is wrong"],1,"The rows must be limited in get_queryset()."],["Without a login the API answers 403 instead of 401. What do you check?",["Whether the first authentication class has an authenticate_header()","Whether ALLOWED_HOSTS is right","Whether the token has expired"],0,"SessionAuthentication has none. Put the token class first."],["Which advantage of a JWT is lost if only one Django project checks it?",["It is signed","It saves the query, but the user is loaded anyway","It has an expiry date"],1,"In return withdrawing it is difficult. An opaque token is then simpler."]],
+  cheat: ["Authenticator: returns `(user, auth)`, `None` (not my kind) or raises `AuthenticationFailed`. `authenticate_header()` makes 401 possible.","Website: `SessionAuthentication` + `X-CSRFToken`. App, partner: opaque token, only `sha256` in the table, name, scopes, expiry.","JWT only if others check without your database: 5 minutes, refresh with rotation, asymmetric key. No withdrawal.","`has_permission` for each request, `has_object_permission` only by `get_object()` or `check_object_permissions()`.","Lists: `get_queryset()` limits the rows. Foreign ones then give 404.","Combine: `IsAuthenticated & (IsOwner | IsOffice)`; `message` is lost, and `IsOwner` alone lets lists through.","401: who are you? 403: known, not permitted. 404: does not exist for you.","Login view: throttle by address and account. A new password deletes all tokens. Table of callers × actions as a test."],
+}),
+/* == end drf-auth-permissions == */
+/* == django-auth == */
+'django-auth': lesson({
+  min: 36,
+  learn: ["Start a project with a user model of your own, and know why this cannot wait","Explain what authenticate, login and the session do on each request","Read a stored password and let old hashes grow stronger by themselves","Write an authentication backend, and know what a missing one costs","Check rights through groups, for tables and for single objects","End sessions on purpose: logout, new password, blocked account"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["user","User model","user","e-mail, password, flags"],["back","Backends","shield","who are you? may you?"],["sess","Session","db","a row, found by the cookie"],["perm","Groups & rights","lock","app.action_model"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Ada comes back", h: "How does the theatre know who is asking?", 
+      p: ["Ada wants to see her tickets at the Lantern Theatre. She types her e-mail address and her password, and from then on each page greets her by name. But HTTP has no memory: every request arrives alone, without a past. Something must connect the click at ten past eight with the password typed at eight. Django brings all the parts for this in `django.contrib.auth`, and they are among the best tested parts of the framework.",
+          "Four parts work together. The **user model** is a table with one row per account. A **backend** answers two questions: who is this, and what may they do? The **session** is a row on the server, and the browser only holds its random key in a cookie. **Permissions** belong to a user or a group. In this lesson we follow one login through all four, first from the inside, then to the places where projects go wrong."],
+      c: ["key","User, backend, session, permissions: four parts, one login."], on: ["sess"], o: {"mem":{"l":"Ada comes back","c":["cookie sessionid=bpg44z…","session row → user id 1","request.user is Ada"],"hl":[2]}},
+      f: [["sess","mem","good","session row → user id 1"]], note: "request.user   # set by AuthenticationMiddleware, loaded when first used", m: ["cookie sessionid=bpg44z…","session row → user id 1","request.user is Ada"] },
+    { tag: "CONCEPT", n: "Your own user model", h: "Why on the very first day?", 
+      p: ["Django ships a `User` with `username`, `first_name`, `last_name` and `email`. It fits almost nobody: the theatre wants to log in by e-mail address, and the address must be unique, which it is not in the built-in model. Therefore the documentation advises every new project to have a model of its own, even if it is empty at first: `class User(AbstractUser): pass`, and in the settings `AUTH_USER_MODEL = \"accounts.User\"`. Later you add fields by an ordinary migration.",
+          "What if you do it later? Then foreign keys all over the database point to `auth_user`: the history of the admin, the bookings, tables of foreign packages. Changing them means rewriting migrations and copying rows by hand, and that costs days. So: a class of your own **before the first** `migrate`. In your code never import the built-in `User`. Take `settings.AUTH_USER_MODEL` in foreign keys and `get_user_model()` everywhere else, so that both follow the setting."],
+      c: ["key","A user model of your own before the first migration, even an empty one."], on: ["user"], o: {"mem":{"l":"Your own user model","c":["class User(AbstractUser): pass on day one","later: one normal migration per field","without it: days of work"],"hl":[2]}},
+      f: [["user","mem","good","later: one normal migration per field"]], note: "customer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)", m: ["class User(AbstractUser): pass on day one","later: one normal migration per field","without it: days of work"] },
+    { tag: "THEORY", n: "Two base classes", h: "AbstractUser or AbstractBaseUser?", 
+      p: ["`AbstractUser` is the complete user, only not yet a table: name, e-mail, `is_staff`, `is_active`, groups, everything the admin needs. You add what is missing, and if you want to log in by e-mail you set `username = None`, `email = EmailField(unique=True)`, `USERNAME_FIELD = \"email\"` and `REQUIRED_FIELDS = []`. The manager must then be your own, since `create_user` of the original asks for a username.",
+          "`AbstractBaseUser` has only `password` and `last_login`. Everything else is up to you: the field for the login, `is_active`, the manager, and with `PermissionsMixin` the groups and rights. That is more freedom and more work, and the admin needs an adapted `UserAdmin`. For most projects `AbstractUser` is right. And do not load the user table with everything: address, newsletter, preferred seat belong into a **profile** with a `OneToOneField`, because the user row is read on nearly every request."],
+      c: ["key","`AbstractUser` for most. `AbstractBaseUser` if hardly anything fits. Profile data in a table of its own."], on: ["user"], o: {"mem":{"l":"Two base classes","c":["log in by e-mail","USERNAME_FIELD = \"email\", unique=True","a manager that needs no username"],"hl":[2]}},
+      f: [["user","mem","good","USERNAME_FIELD = \"email\", unique=True"]], note: "class User(AbstractUser): username = None; email = models.EmailField(unique=True); USERNAME_FIELD = \"email\"", m: ["log in by e-mail","USERNAME_FIELD = \"email\", unique=True","a manager that needs no username"] },
+    { tag: "THEORY", n: "The stored password", h: "What is in the column password?", 
+      p: ["`user.set_password(\"correct horse\")` never stores the word itself. In the column stands a text of four parts, separated by dollar signs: `pbkdf2_sha256$1500000$salt$hash`. The method, the number of rounds, a random salt, the result. Django 6.1 makes 1.5 million rounds, and each version raises the number. `check_password` reads method and rounds out of the text, calculates again and compares in constant time. So old and new hashes can live side by side.",
+          "That is also how hashes grow stronger **by themselves**. At a successful login Django has the password in its hands for a moment. If the stored method is not the first one in `PASSWORD_HASHERS`, or has fewer rounds than today, it is hashed anew and saved. You can move to Argon2 in the same way: put `Argon2PasswordHasher` first in the list, install `argon2-cffi`, and leave the old ones below it. If you remove an old one, nobody with such a hash can log in any more."],
+      c: ["key","`method$rounds$salt$hash`. A login brings old hashes up to date."], on: ["user"], o: {"mem":{"l":"The stored password","c":["pbkdf2_sha256$1000$… in the table, today 2000 rounds","Ada logs in","pbkdf2_sha256$2000$…"],"hl":[2]}},
+      f: [["user","mem","good","Ada logs in"]], note: "PASSWORD_HASHERS = [\".Argon2PasswordHasher\", \".PBKDF2PasswordHasher\"]   # first = new ones, others = still readable", m: ["pbkdf2_sha256$1000$… in the table, today 2000 rounds","Ada logs in","pbkdf2_sha256$2000$…"], hub: [["fast","password-hashing"]] },
+    { tag: "CONCEPT", n: "authenticate", h: "What happens before somebody is logged in?", 
+      p: ["`authenticate(request, username=…, password=…)` only asks: does this fit? It goes through `AUTHENTICATION_BACKENDS` from top to bottom, and the first backend that returns a user wins. If a backend returns `None`, the next one is asked; if it raises `PermissionDenied`, the search ends at once. The result is a user or `None`, and nothing is stored yet. The keyword is called `username` even if you log in by e-mail, because the form means the `USERNAME_FIELD`.",
+          "Two details of `ModelBackend` are worth knowing. If the account does not exist, it still hashes the password once, so that an unknown address takes as long as a wrong password and the clock does not tell who is a customer. And inactive users, `is_active=False`, get `None` as well. Say the same sentence in both cases: “E-mail or password is wrong.” What Django does **not** do is count the attempts. A limit for them you have to add yourself."],
+      c: ["key","`authenticate` checks, and stores nothing. It returns a user or `None`."], on: ["back"], o: {"mem":{"l":"authenticate","c":["unknown address, wrong password, blocked account","authenticate(…) → None","one and the same answer"],"hl":[2]}},
+      f: [["back","mem","good","authenticate(…) → None"]], note: "user = authenticate(request, username=email, password=password)", m: ["unknown address, wrong password, blocked account","authenticate(…) → None","one and the same answer"] },
+    { tag: "THEORY", n: "login and session", h: "What does login() write?", 
+      p: ["`login(request, user)` makes the session: a row in `django_session` with a random key, and in it three entries, the id of the user, the path of the backend, and a hash that depends on the password. The browser gets only the key, as the cookie `sessionid`, with `HttpOnly` and `SameSite=Lax`. On the next request the middleware finds the row by the key, and the first access to `request.user` loads the account. If you never touch `request.user`, there is no query.",
+          "At the login the key **changes**. What was in the session before, for instance Ada’s basket, stays, but under a new key. Otherwise somebody could plant a session key of their own in Ada’s browser and wait until she logs in: session fixation. If a different account was logged in, the session is emptied completely. The CSRF token is changed too. All this is in `login()`, so never write a user id into the session with your own hands."],
+      c: ["key","Three entries on the server, one random key in the browser, and a new key at each login."], on: ["sess"], o: {"mem":{"l":"login and session","c":["anonymous session with cart = [7]","login(request, ada)","new key, cart still there"],"hl":[2]}},
+      f: [["sess","mem","good","login(request, ada)"]], note: "request.session → {\"cart\": [7], \"_auth_user_id\": \"1\", \"_auth_user_backend\": \"…\", \"_auth_user_hash\": \"…\"}", m: ["anonymous session with cart = [7]","login(request, ada)","new key, cart still there"] },
+    { tag: "CONCEPT", n: "Which store?", h: "Where do the sessions live?", 
+      p: ["By default they are in the database, one query per request that uses the session. `cached_db` writes to both and reads from the cache, which suits most larger sites. `cache` alone is the fastest, but if Redis is emptied, everybody is logged out. `signed_cookies` stores everything in the browser: no query, but the content is readable for the user, limited to about 4 KB, and you cannot take it back, since the server remembers nothing.",
+          "A session lives for 14 days (`SESSION_COOKIE_AGE`), counted from the last time it was **changed**. Merely reading does not extend it, unless you set `SESSION_SAVE_EVERY_REQUEST`, which writes at every click. If you alter a list inside, as in `request.session[\"cart\"].append(8)`, Django does not notice: assign it anew, or set `request.session.modified = True`. And old rows stay in the table for ever until `manage.py clearsessions` runs, best every night."],
+      c: ["key","Database first, `cached_db` when it grows. `clearsessions` every night."], on: ["sess"], o: {"mem":{"l":"Which store?","c":["request.session[\"cart\"].append(8)","nothing was assigned","not saved"],"hl":[2]}},
+      f: [["sess","mem","good","nothing was assigned"]], note: "request.session[\"cart\"] = [*request.session.get(\"cart\", []), 8]", m: ["request.session[\"cart\"].append(8)","nothing was assigned","not saved"] },
+    { tag: "PROBLEM", n: "The stolen laptop", h: "How do you throw somebody out?", 
+      p: ["Ada’s laptop is stolen, and it is still logged in. She changes her password at home. What happens to the thief? With Django: their next request finds the session, but the hash in it no longer fits the new password. The session is emptied, the thief is anonymous. That is the reason for the third entry. It works for every device at once, **including** the one where she has just typed the new password.",
+          "For this one device there is `update_session_auth_hash(request, user)`; the built-in view for changing passwords calls it. If you forget it in a view of your own, people are logged out right after changing. A blocked account, `is_active = False`, works at once too, because the backend loads the user on every request and refuses inactive ones. But “log out everywhere” without a new password does not exist: for that you need a table which notes the session keys of each user."],
+      c: ["warn","A new password ends all other sessions. Without `update_session_auth_hash` also your own."], bad: ["sess"], o: {"mem":{"l":"The stolen laptop","c":["two devices logged in, ada.set_password(\"…\"); ada.save()","hash in the session ≠ hash of the user","both are anonymous"],"hl":[2]}},
+      f: [["sess","mem","bad","hash in the session ≠ hash of the user"]], note: "form.save(); update_session_auth_hash(request, form.user)", m: ["two devices logged in, ada.set_password(\"…\"); ada.save()","hash in the session ≠ hash of the user","both are anonymous"] },
+    { tag: "THEORY", n: "Rights and groups", h: "What exactly is a permission?", 
+      p: ["A permission is a row: a name such as `box.change_show`, that is app, action, model. For each model `migrate` creates four of them: add, change, delete, view. Your own come into the `Meta` of the model: `permissions = [(\"sell_ticket\", \"Can sell tickets\")]`. A user has those given directly, plus those of all their groups. `user.has_perm(\"box.sell_ticket\")` asks every backend, and one yes is enough. A superuser always gets a yes, even for rights that do not exist, so a typing error is not noticed there.",
+          "In views: `@permission_required(\"box.sell_ticket\", raise_exception=True)` or the `PermissionRequiredMixin`; without `raise_exception` somebody who is logged in is sent to the login page again, which is confusing. In templates `{% if perms.box.sell_ticket %}`. Give rights to **groups**, not to people. And note the cache: the rights are read once per user object. If you change them and ask the same object again, it still gives the old answer."],
+      c: ["key","`app.action_model`, given to groups. Read once per user object."], on: ["perm"], o: {"mem":{"l":"Rights and groups","c":["user.has_perm(…) → True, then group.permissions.clear()","same object: still True","freshly loaded: False"],"hl":[2]}},
+      f: [["perm","mem","good","same object: still True"]], note: "@permission_required(\"box.sell_ticket\", raise_exception=True)", m: ["user.has_perm(…) → True, then group.permissions.clear()","same object: still True","freshly loaded: False"], hub: [["rest","authorization"]] },
+    { tag: "PROBLEM", n: "Somebody else’s ticket", h: "What does has_perm not tell you?", 
+      p: ["`/tickets/17/` shows ticket 17. Ada changes the address to 18 and sees the ticket of Ben. She is logged in, she may view tickets, all checks were green. A permission holds for the **table**, not for the row. This hole, access to foreign objects by a changed number, is the most frequent one in web applications, and no setting of Django closes it for you.",
+          "The best remedy is not a check but a narrower question: `get_object_or_404(request.user.tickets, pk=pk)`. A foreign ticket is then simply not found, and 404 does not reveal that it exists. In generic views it stands in `get_queryset()`. For more complicated rules write a function `can_edit(user, show)` and use it everywhere. `has_perm(perm, obj)` exists, but `ModelBackend` answers `False` for every object; packages such as django-guardian or django-rules fill in this place."],
+      c: ["warn","Rights hold for tables. For rows, always start from the user: `request.user.tickets`."], bad: ["perm"], o: {"mem":{"l":"Somebody else’s ticket","c":["/tickets/18/ belongs to Ben","Ticket.objects.get(pk=18): 200","request.user.tickets.get(pk=18): 404"],"hl":[2]}},
+      f: [["perm","mem","bad","Ticket.objects.get(pk=18): 200"]], note: "ticket = get_object_or_404(request.user.tickets, pk=pk)", m: ["/tickets/18/ belongs to Ben","Ticket.objects.get(pk=18): 200","request.user.tickets.get(pk=18): 404"] },
+    { tag: "CASE", n: "A backend of your own", h: "How do the ushers log in with a code?", 
+      p: ["The ushers have no e-mail address but a card with a number. For this you write a class with two methods: `authenticate(self, request, card=None)` returns the user or `None`, and `get_user(self, user_id)` loads them on each later request. Inherit from `BaseBackend`, add it to `AUTHENTICATION_BACKENDS`, and call `authenticate(request, card=\"…\")`. Django passes a call only to those backends whose signature fits the keywords, so the two ways do not disturb one another.",
+          "Mistakes that hurt: the backend forgets `is_active`, and blocked people come in by the side door. Or `ModelBackend` is no longer in the list, and suddenly all rights are gone, since it answers `has_perm`. If you remove a backend from the settings, everybody who logged in through it is logged out. For Google, Microsoft or the login of a company do not write anything yourself: django-allauth or mozilla-django-oidc know the protocols, and also bring the second factor."],
+      c: ["key","Two methods: `authenticate` and `get_user`. Check `is_active`, and keep `ModelBackend` for the rights."], on: ["back"], o: {"mem":{"l":"A backend of your own","c":["authenticate(request, card=\"A-17\")","ModelBackend does not know card and is skipped","CardBackend → usher"],"hl":[2]}},
+      f: [["back","mem","good","ModelBackend does not know card and is skipped"]], note: "AUTHENTICATION_BACKENDS = [\"accounts.backends.CardBackend\", \"django.contrib.auth.backends.ModelBackend\"]", m: ["authenticate(request, card=\"A-17\")","ModelBackend does not know card and is skipped","CardBackend → usher"] },
+    { tag: "TRADE-OFF", n: "What to add", h: "What does Django not do for you?", 
+      p: ["Django checks new passwords against a list of 20,000 common ones, for length and for similarity with the name, but only if `AUTH_PASSWORD_VALIDATORS` is filled; `startproject` does this with a minimum of 8 characters. Raise it to 12. The reset by e-mail is included: the link is signed, valid for three days, and dies as soon as the password changes. `LoginRequiredMiddleware` turns the rule round: every page needs a login, and exceptions are marked with `@login_not_required`.",
+          "Missing are: a limit for attempts (django-axes, or your proxy), a **second factor**, passkeys, registration with a confirmed address, login through others. django-allauth covers the last four. Do not build these yourself, for each has traps that only show up when somebody is looking for them. And decide early whether an app needs tokens instead of cookies. For a website on the same domain the session is simpler and can be withdrawn at any time."],
+      c: ["key","Built in: hashing, sessions, reset, validators. To be added: a limit for attempts, second factor, login through others."], on: ["back"], o: {"mem":{"l":"What to add","c":["10,000 guesses for ada@…","Django answers each of them","django-axes blocks after 3"],"hl":[2]}},
+      f: [["back","mem","good","Django answers each of them"]], note: "MIDDLEWARE += [\"django.contrib.auth.middleware.LoginRequiredMiddleware\"]   # since Django 5.1", m: ["10,000 guesses for ada@…","Django answers each of them","django-axes blocks after 3"], hub: [["rest","jwt"]] },
+    { tag: "RECAP", n: "One login, four parts", h: "What do you take along?", 
+      p: ["Start with a user model of your own. The password is stored as method, rounds, salt and hash, and grows stronger at the login. `authenticate` asks the backends, `login` writes the session under a new key, the browser holds only this key. A new password ends all sessions, a blocked account takes effect at once. Rights are given to groups and hold for tables. Rows you limit yourself, by starting from `request.user`.",
+          "In an interview you can tell all of this along one request: cookie, session row, hash compared, user loaded, right checked, query limited to the user. Whoever then mentions session fixation, `update_session_auth_hash` and the changed number in the address has shown that they have run it, not only read it. The next lesson looks at the layers around it: the middleware that protects every page, and the headers with which the browser helps."],
+      c: ["key","Who are you: backend and session. What may you do: groups. Which rows: your query."], on: ["sess"], o: {"mem":{"l":"One login, four parts","c":["cookie → session → user → right → own rows","each step can say no","302, 403 or 404"],"hl":[2]}},
+      f: [["sess","mem","good","each step can say no"]], note: "login: 302 to the form · right missing: 403 · foreign row: 404", m: ["cookie → session → user → right → own rows","each step can say no","302, 403 or 404"],
+      table: [["You want","Take","Pay attention"],["log in by e-mail","own User, USERNAME_FIELD = \"email\"","before the first migrate"],["check a password","authenticate(…)","one answer for all failures"],["keep somebody logged in","login(request, user)","never write the id yourself"],["change a password","set_password + update_session_auth_hash","other devices are logged out"],["give rights","groups, permission_required(…, raise_exception=True)","cached per user object"],["protect rows","request.user.tickets","404 instead of 403"],["another way to log in","BaseBackend with two methods","is_active, keep ModelBackend"]] },
+  ],
+  code: { title: 'PYTHON', name: "box_office_login.py", lib: "Django 6.1", src: `# One login from the inside: own user model, hash upgrade, new session key, rights, thrown out by a new password
+import logging
+import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig):                                                 # this file is the app
+    name, label, path = __name__, "box", "."
+    def import_models(self):                                          # in a project: the file models.py
+        super().import_models(); global User
+        from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
+        from django.contrib.auth.models import PermissionsMixin
+        from django.db import models
+        class UserManager(BaseUserManager):
+            def create_user(self, email, password=None, **extra):
+                user = self.model(email=self.normalize_email(email).lower(), **extra)
+                user.set_password(password); user.save(using=self._db); return user
+        class User(AbstractBaseUser, PermissionsMixin):
+            email = models.EmailField(unique=True)
+            is_active = models.BooleanField(default=True)
+            USERNAME_FIELD, objects = "email", UserManager()
+C = "django.contrib."
+settings.configure(SECRET_KEY="x" * 50, ROOT_URLCONF=__name__, ALLOWED_HOSTS=["*"], USE_TZ=True, AUTH_USER_MODEL="box.User",
+    DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}},
+    INSTALLED_APPS=[C + "contenttypes", C + "auth", C + "sessions", f"{__name__}.Box"],
+    MIDDLEWARE=[C + "sessions.middleware.SessionMiddleware", C + "auth.middleware.AuthenticationMiddleware"],
+    PASSWORD_HASHERS=[C + "auth.hashers.PBKDF2PasswordHasher"])
+django.setup(); logging.disable()
+from django.contrib.auth import authenticate, login
+from django.contrib.auth.decorators import login_required, permission_required
+from django.contrib.auth.hashers import PBKDF2PasswordHasher
+from django.contrib.auth.models import Group, Permission
+from django.contrib.contenttypes.models import ContentType
+from django.db import connection
+from django.http import HttpResponse
+from django.test import Client
+from django.urls import path
+
+def enter(request):
+    user = authenticate(request, username=request.POST["email"], password=request.POST["password"])
+    if user is None: return HttpResponse("e-mail or password is wrong", status=400)
+    login(request, user); return HttpResponse("welcome")
+@login_required
+def me(request): return HttpResponse(request.user.email)
+@permission_required("box.sell_ticket", raise_exception=True)
+def sell(request): return HttpResponse("sold")
+urlpatterns = [path("login/", enter), path("me/", me), path("sell/", sell)]
+with connection.schema_editor() as editor:                            # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+
+stored = lambda: User.objects.get(pk=1).password.split("$")[:2]
+PBKDF2PasswordHasher.iterations = 1000                                # small numbers for the demo, 6.1 takes 1,500,000
+ada = User.objects.create_user("Ada@Lantern.EXAMPLE", "correct horse")
+print("account:", ada.email, stored())
+
+laptop, phone = Client(), Client()
+form = {"email": "ada@lantern.example", "password": "correct horse"}
+print("anonymous:", laptop.get("/me/").status_code, laptop.get("/me/").headers["Location"])
+session = laptop.session; session["cart"] = [7]; session.save(); old_key = session.session_key
+print("wrong:", laptop.post("/login/", {**form, "password": "nope"}).status_code)
+PBKDF2PasswordHasher.iterations = 2000                                # a new version of Django raises the rounds
+print("login:", laptop.post("/login/", form).status_code, "| new key:", laptop.session.session_key != old_key, "| cart:", laptop.session["cart"])
+print("in the session:", sorted(k for k in laptop.session.keys() if k[0] == "_"))
+print("hash after the login:", stored())
+phone.post("/login/", form)
+
+print("sell without the right:", laptop.get("/sell/").status_code)
+right = Permission.objects.create(codename="sell_ticket", name="Can sell tickets", content_type=ContentType.objects.get_for_model(User))
+group = Group.objects.create(name="Box office"); group.permissions.add(right)
+ada = User.objects.get(pk=1); ada.groups.add(group)
+print("in the group:", laptop.get("/sell/").status_code, ada.has_perm("box.sell_ticket"))
+group.permissions.clear()
+print("right removed:", laptop.get("/sell/").status_code, "| same object still says", ada.has_perm("box.sell_ticket"))
+
+ada.set_password("new battery staple"); ada.save()
+print("after a new password:", laptop.get("/me/").status_code, phone.get("/me/").status_code)
+ada.is_active = False; ada.save()
+print("blocked:", authenticate(username=ada.email, password="new battery staple"))`, out: `account: ada@lantern.example ['pbkdf2_sha256', '1000']
+anonymous: 302 /accounts/login/?next=/me/
+wrong: 400
+login: 200 | new key: True | cart: [7]
+in the session: ['_auth_user_backend', '_auth_user_hash', '_auth_user_id']
+hash after the login: ['pbkdf2_sha256', '2000']
+sell without the right: 403
+in the group: 200 True
+right removed: 403 | same object still says True
+after a new password: 302 302
+blocked: None
+` },
+  codes: [{ title: 'PYTHON', name: "mini_auth.py", src: `# The same ideas in small: hashes with rounds, backends in a row, sessions that die with the password (standard library)
+import hashlib, hmac, secrets
+
+ROUNDS, users, sessions = 1000, {}, {}
+def pbkdf2(password, salt, rounds):                                   # one block of hashlib.pbkdf2_hmac, by hand
+    u = hmac.digest(password, salt + b"\\0\\0\\0\\1", "sha256"); t = int.from_bytes(u)
+    for _ in range(rounds - 1): u = hmac.digest(password, u, "sha256"); t ^= int.from_bytes(u)
+    return t.to_bytes(32)
+def make(password, rounds=None, salt=None):
+    rounds, salt = rounds or ROUNDS, salt or secrets.token_hex(8)
+    return f"pbkdf2\${rounds}\${salt}\${pbkdf2(password.encode(), salt.encode(), rounds).hex()}"
+def check(password, stored):
+    _, rounds, salt, _ = stored.split("$")
+    return hmac.compare_digest(make(password, int(rounds), salt), stored)
+def fingerprint(user): return hashlib.sha256(user["password"].encode()).hexdigest()
+
+class ModelBackend:
+    def authenticate(self, email, password):
+        user = users.get(email)
+        if user is None: make(password); return None                  # same amount of work for an unknown address
+        if not check(password, user["password"]) or not user["active"]: return None
+        if int(user["password"].split("$")[1]) < ROUNDS: user["password"] = make(password)      # stronger from now on
+        return user
+class CardBackend:
+    def authenticate(self, card): return next((u for u in users.values() if u.get("card") == card and u["active"]), None)
+
+def authenticate(**credentials):
+    for backend in (CardBackend(), ModelBackend()):
+        try: user = backend.authenticate(**credentials)
+        except TypeError: continue                                    # this backend does not know these keywords
+        if user: return user, type(backend).__name__
+    return None, None
+def login(user, old_key=None):
+    data = sessions.pop(old_key, {})                                  # content stays, the key changes
+    key = secrets.token_urlsafe(16)
+    sessions[key] = {**data, "user": user["email"], "hash": fingerprint(user)}
+    return key
+def request_user(key):
+    data = sessions.get(key, {}); user = users.get(data.get("user"))
+    if user and user["active"] and hmac.compare_digest(data["hash"], fingerprint(user)): return user["email"]
+    sessions.pop(key, None); return "anonymous"
+
+users["ada"] = {"email": "ada", "password": make("correct horse"), "active": True}
+users["usher"] = {"email": "usher", "password": "", "active": True, "card": "A-17"}
+sessions["guest"] = {"cart": [7]}
+ROUNDS = 3000
+user, by = authenticate(email="ada", password="correct horse")
+print("found by", by, "| rounds now", user["password"].split("$")[1])
+key = login(user, "guest")
+print("new key:", key != "guest", "| old one:", request_user("guest"), "| cart:", sessions[key]["cart"])
+print("card:", authenticate(card="A-17")[1], "| wrong card:", authenticate(card="B-1"))
+print("unknown:", authenticate(email="eve", password="x"), "| wrong:", authenticate(email="ada", password="x"))
+phone = login(user)
+print("before:", request_user(key), request_user(phone))
+users["ada"]["password"] = make("new battery staple")
+print("after a new password:", request_user(key), request_user(phone), "| sessions left:", len(sessions))`, out: `found by ModelBackend | rounds now 3000
+new key: True | old one: anonymous | cart: [7]
+card: CardBackend | wrong card: (None, None)
+unknown: (None, None) | wrong: (None, None)
+before: ada ada
+after a new password: anonymous anonymous | sessions left: 0
+` }, { title: 'PYTHON', name: "accounts.py", norun: true, src: `# accounts/models.py: before the first migrate
+class UserManager(BaseUserManager):
+    use_in_migrations = True
+    def create_user(self, email, password=None, **extra):
+        user = self.model(email=self.normalize_email(email).lower(), **extra)
+        user.set_password(password)
+        user.save(using=self._db)
+        return user
+    def create_superuser(self, email, password=None, **extra):
+        return self.create_user(email, password, is_staff=True, is_superuser=True, **extra)
+
+class User(AbstractUser):
+    username = None
+    email = models.EmailField(unique=True)
+    USERNAME_FIELD, REQUIRED_FIELDS = "email", []
+    objects = UserManager()
+
+# accounts/backends.py
+class CardBackend(BaseBackend):
+    def authenticate(self, request, card=None):
+        return User.objects.filter(usher__card=card, is_active=True).first() if card else None
+    def get_user(self, user_id):
+        return User.objects.filter(pk=user_id, is_active=True).first()
+
+# settings.py
+AUTH_USER_MODEL = "accounts.User"
+AUTHENTICATION_BACKENDS = ["accounts.backends.CardBackend", "django.contrib.auth.backends.ModelBackend"]
+SESSION_ENGINE = "django.contrib.sessions.backends.cached_db"
+SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = True
+P = "django.contrib.auth.password_validation."
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": P + "MinimumLengthValidator", "OPTIONS": {"min_length": 12}},
+    {"NAME": P + "CommonPasswordValidator"},
+    {"NAME": P + "UserAttributeSimilarityValidator", "OPTIONS": {"user_attributes": ["email"]}}]
+
+# tickets/views.py
+@login_required
+def ticket(request, pk):
+    ticket = get_object_or_404(request.user.tickets.select_related("show__play"), pk=pk)   # foreign ones: 404
+    return render(request, "tickets/detail.html", {"ticket": ticket})` }],
+  quiz: [["Ada changes her password in a view of yours and is logged out at once. What is missing?",["login_required","update_session_auth_hash(request, user)","SESSION_SAVE_EVERY_REQUEST"],1,"The session contains a hash that depends on the password. It must be renewed for this device."],["Ben opens /tickets/18/, which belongs to Ada, and sees it. Which change is best?",["permission_required('box.view_ticket')","get_object_or_404(request.user.tickets, pk=pk)","A longer number in the address"],1,"A permission holds for the whole table. The query must start from the user."],["Why does login() change the session key?",["So that the row is found faster","Because the old one has expired","So that a key planted before the login is worth nothing"],2,"That is protection against session fixation. The content of the session stays."]],
+  cheat: ["First day: `class User(AbstractUser)`, `AUTH_USER_MODEL = \"accounts.User\"`; foreign keys to `settings.AUTH_USER_MODEL`, elsewhere `get_user_model()`.","Password column: `method$rounds$salt$hash`. `set_password` + `save`, never assign it. First hasher in the list = new hashes, upgrade at the login.","`authenticate(request, username=…, password=…)` → user or `None`, stores nothing. `login(request, user)` writes the session under a new key.","Session: `_auth_user_id`, `_auth_user_backend`, `_auth_user_hash`. 14 days, `clearsessions` every night. Lists inside: assign anew.","New password → all sessions end; `update_session_auth_hash(request, user)` keeps this one. `is_active=False` takes effect at once.","Rights: `app.action_model`, to groups, `permission_required(…, raise_exception=True)`; cached per user object; superuser: always yes.","Rows: `get_object_or_404(request.user.tickets, pk=pk)`. Permissions hold only for tables.","Backend: `authenticate` + `get_user`, check `is_active`, keep `ModelBackend`. To add: a limit for attempts, second factor (allauth, axes)."],
+}),
+/* == end django-auth == */
+/* == django-testing == */
+'django-testing': lesson({
+  min: 36,
+  learn: ["Say what TestCase does with transactions, and when you need TransactionTestCase","Test code in on_commit, mails, tasks and time without waiting","Build data with factories that show only what matters","Hold the number of queries, so that an N+1 never comes back","Write the same tests with pytest-django and its fixtures","Keep a suite fast and free of tests that fail now and then"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["case","TestCase","flask","a transaction per test"],["data","Factories","box","only what matters"],["query","Queries","db","counted and fixed"],["suite","Suite","check","fast, reliable"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Green, and yet broken", h: "What should a test of a Django site prove?", 
+      p: ["The Lantern Theatre has 300 tests, all green. On Friday nobody can cancel a booking any more. The tests had checked that `Booking.__str__` returns a text and that a view answers with 200, but nobody had asked: may Ada cancel, may Ben cancel for her, is the seat free afterwards? A test is worth as much as the mistake it would find. Everything Django itself has tested you need not test again.",
+          "So test **behaviour**, from the outside where possible. Most tests of a Django site go through one of two doors: the service function, for rules with many cases, and the test client, for the way from the address to the database. Both use a real database, because constraints, transactions and queries are where the mistakes lie. This lesson shows how that stays fast, and which traps the test tools of Django bring with them."],
+      c: ["key","Test behaviour through the service or the client, with a real database. Not Django itself."], on: ["suite"], o: {"mem":{"l":"Green, and yet broken","c":["test: status 200","the page may be empty, or Ben’s","also check content, user and rows"],"hl":[2]}},
+      f: [["suite","mem","good","the page may be empty, or Ben’s"]], note: "python manage.py test --parallel", m: ["test: status 200","the page may be empty, or Ben’s","also check content, user and rows"] },
+    { tag: "THEORY", n: "TestCase", h: "Why is the database empty after each test?", 
+      p: ["`django.test.TestCase` opens a transaction before each test and rolls it back afterwards. Nothing has to be deleted, and that is fast: a rollback takes less than a millisecond. A second transaction lies around the whole class. In `setUpTestData` you create the data that all tests of the class share, **once** instead of forty times. If a test changes an object from it, the next test gets a fresh copy again; for that Django copies such attributes when they are read.",
+          "The runner first creates a database of its own, `test_lantern`, runs all migrations and deletes it at the end. Your data are never touched. `--keepdb` keeps it for the next run and saves the migrations, `--parallel` distributes the classes over several processes, each with its own copy. Four classes stand on top of each other: `SimpleTestCase` forbids queries, `TransactionTestCase` empties tables, `TestCase` rolls back, `LiveServerTestCase` starts a server."],
+      c: ["key","A transaction per test, rolled back. Shared data once per class in `setUpTestData`."], on: ["case"], o: {"mem":{"l":"TestCase","c":["40 tests, 5 objects each","setUp: 200 INSERTs, setUpTestData: 5","the class runs many times faster"],"hl":[2]}},
+      f: [["case","mem","good","setUp: 200 INSERTs, setUpTestData: 5"]], note: "@classmethod def setUpTestData(cls): cls.ada = make_user(\"ada\")", m: ["40 tests, 5 objects each","setUp: 200 INSERTs, setUpTestData: 5","the class runs many times faster"] },
+    { tag: "PROBLEM", n: "The commit that never comes", h: "Why is no ticket sent in the test?", 
+      p: ["The service books and enqueues the task in `transaction.on_commit`. In production the mail arrives, in the test it does not: `len(mail.outbox) == 0`. The reason is the frame. Within `TestCase` the outer transaction is never committed, so Django never calls the functions that wait for the commit. Many then remove `on_commit`, and with it the protection from the last lesson.",
+          "Instead write `with self.captureOnCommitCallbacks(execute=True):` around the call. It collects the waiting functions and runs them at the end of the block. Without `execute=True` you only get the list, and can check that **nothing** waits after an error. The second possibility is `TransactionTestCase`: it commits for real and empties all tables afterwards, ten to a hundred times slower. You need it only when the test needs real commits: two threads, `select_for_update` between connections, isolation levels."],
+      c: ["warn","In `TestCase` nothing is ever committed. `on_commit` runs only with `captureOnCommitCallbacks(execute=True)`."], bad: ["case"], o: {"mem":{"l":"The commit that never comes","c":["book(...) in TestCase","the hook waits for the commit of the frame","mail.outbox is empty"],"hl":[2]}},
+      f: [["case","mem","bad","the hook waits for the commit of the frame"]], note: "with self.captureOnCommitCallbacks(execute=True): book(user=ada, show=show, seats=2)", m: ["book(...) in TestCase","the hook waits for the commit of the frame","mail.outbox is empty"] },
+    { tag: "PROBLEM", n: "The broken transaction", h: "Why does the query after it fail?", 
+      p: ["You check that a seat cannot be sold twice: `with self.assertRaises(IntegrityError): Ticket.objects.create(…)`. That works. In the next line you want to count the tickets, and get `TransactionManagementError: You can't execute queries until the end of the 'atomic' block`. The database has refused a statement, and with it the whole transaction is spoiled, that is, the frame around your test.",
+          "Put the forbidden statement into an `atomic` of its own: `with self.assertRaises(IntegrityError), transaction.atomic():`. This makes a savepoint, only the inner part is rolled back, and the test may go on. The same rule holds in production code: whoever catches an `IntegrityError` needs an `atomic` around exactly this statement. Usually the test should rather look at the behaviour: the service turns the error into `SeatTaken`, and the test expects that. Then it stays right if the constraint is later called something else."],
+      c: ["warn","After an IntegrityError the transaction is unusable. Enclose the statement in its own `atomic()`."], bad: ["case"], o: {"mem":{"l":"The broken transaction","c":["IntegrityError caught, then .count()","the frame is broken","TransactionManagementError"],"hl":[2]}},
+      f: [["case","mem","bad","the frame is broken"]], note: "with self.assertRaises(IntegrityError), transaction.atomic(): Ticket.objects.create(show=show, seat=\"C4\")", m: ["IntegrityError caught, then .count()","the frame is broken","TransactionManagementError"] },
+    { tag: "CONCEPT", n: "Factories", h: "Where do the data come from?", 
+      p: ["A test about cancelling needs a booking, for that a show, a play, a hall, a user. Written out these are twelve lines, of which one is important: that the show begins in three hours. **Factories** turn this round. `make_show(starts_in=hours(3))` fills in everything else with sensible values. Whoever reads the test sees only what matters, and if a mandatory field is added, you change one function and not 80 tests.",
+          "A function with keyword arguments is enough for the beginning. `factory_boy` does more: `SubFactory` for related objects, `Sequence` for unique names, traits for typical states. **Fixtures**, that is JSON files with data, look comfortable, but age badly: every new field breaks them, and nobody knows which test needs row 14. Avoid random values, unless the seed is fixed and shown. And beware of hidden defaults: a test that depends on the default price of 18 should set it itself."],
+      c: ["key","The test names only what matters, the factory fills in the rest."], on: ["data"], o: {"mem":{"l":"Factories","c":["new mandatory field Hall.city","one change in make_hall()","80 tests stay untouched"],"hl":[2]}},
+      f: [["data","mem","good","one change in make_hall()"]], note: "def make_show(*, play=None, starts_in=timedelta(days=7), **more): …", m: ["new mandatory field Hall.city","one change in make_hall()","80 tests stay untouched"] },
+    { tag: "THEORY", n: "The test client", h: "How far does a request go in the test?", 
+      p: ["`self.client.get(\"/bookings/\")` calls the whole chain, without a network: middleware, address, view, template. The answer has a few extras: `response.context`, `response.templates`, `resolver_match`. `client.force_login(user)` logs in without computing the slow password hash. `assertRedirects`, `assertContains(response, \"Hamlet\")` and `assertFormError` say more on failure than a bare `assertEqual`. `assertContains` checks the status as well, so it cannot be content with the text of an error page.",
+          "Three things are different from the browser. CSRF is switched off, `Client(enforce_csrf_checks=True)` turns it on. An exception from the view comes **through** to the test, instead of becoming a 500; that is usually what you want, otherwise `raise_request_exception=False`. And nobody runs JavaScript: for this you need a real browser, for example Playwright with `StaticLiveServerTestCase`, for the three or four most important ways only. For a view alone there is `RequestFactory`, which leaves out middleware."],
+      c: ["key","The client goes through everything except network, CSRF and JavaScript."], on: ["case"], o: {"mem":{"l":"The test client","c":["client.get(\"/bookings/2/\") as Ben","middleware, URL, view, template","404, as intended"],"hl":[2]}},
+      f: [["case","mem","good","middleware, URL, view, template"]], note: "self.client.force_login(self.ada); response = self.client.post(url, {\"seats\": 2})", m: ["client.get(\"/bookings/2/\") as Ben","middleware, URL, view, template","404, as intended"] },
+    { tag: "CONCEPT", n: "Counting queries", h: "How do you hold an N+1 in check?", 
+      p: ["`with self.assertNumQueries(3):` around a call fails if there are more **or fewer**, and shows every SQL statement that ran. So the N+1 you repaired cannot come back by a small change in the template. But mind the amount of data: with one show, one and N+1 look almost the same. Create at least two or three rows, with **different** related objects.",
+          "A fixed number is strict. If somebody adds a harmless query, a test breaks that has nothing to do with it. Therefore the best form says what you really mean: the number does not grow. Measure with two rows, measure with ten, and compare. `CaptureQueriesContext(connection)` gives you the list, also for a check such as “no query fetches the column `password`”. Queries count in every door: a page, a serializer, the change list of the admin."],
+      c: ["key","Not “three queries”, but “as many with ten rows as with two”."], on: ["query"], o: {"mem":{"l":"Counting queries","c":["2 shows: 3 queries, 10 shows: 11","grows with the rows","N+1 found"],"hl":[2]}},
+      f: [["query","mem","good","grows with the rows"]], note: "with CaptureQueriesContext(connection) as few: self.client.get(\"/programme/\")", m: ["2 shows: 3 queries, 10 shows: 11","grows with the rows","N+1 found"], hub: [["rest","n-plus-one"]] },
+    { tag: "CONCEPT", n: "Time, mail, neighbours", h: "What must not be real in a test?", 
+      p: ["“Cancelling until 24 hours before” cannot be tested if the code asks for the time in the middle. Pass it in, `cancel(booking, now=now)`, or replace it: the package `time-machine`, or `mock.patch(\"django.utils.timezone.now\", return_value=…)`. Test the edges: one second before, exactly, one second after. And one test in the week of the clock change, for a day then has 23 or 25 hours.",
+          "Django already exchanges the mail backend: everything lands in `django.core.mail.outbox`. For tasks set `ImmediateBackend`, and the task runs at once, or `DummyBackend`, and you only check that it was enqueued. Payment services are replaced at the **border**: your own small class `Payments` gets a double, not `requests.post` deep inside. Whoever replaces too much tests only the replacement. So once a day a test speaks with the real test system of the provider."],
+      c: ["key","Time comes in from the outside, mails land in the outbox, foreign services are replaced at the border."], on: ["suite"], o: {"mem":{"l":"Time, mail, neighbours","c":["now = start − 24 h, exactly","one second before, exactly, one after","three tests, one border"],"hl":[2]}},
+      f: [["suite","mem","good","one second before, exactly, one after"]], note: "with mock.patch(\"django.utils.timezone.now\", return_value=start - timedelta(hours=24)): …", m: ["now = start − 24 h, exactly","one second before, exactly, one after","three tests, one border"] },
+    { tag: "CONCEPT", n: "Settings and cache", h: "What leaks from test to test?", 
+      p: ["The database is rolled back. Everything else is not: the cache, class variables, files in `MEDIA_ROOT`, a changed setting, a counter in a module. The result are tests that pass alone and fail in the row, or the other way round. Find them with `--shuffle`, which mixes the order and names the seed, and `--reverse`. `--shuffle 1234` repeats exactly this order.",
+          "Change settings only with `@override_settings(…)` or `with self.settings(…)`: both put the old value back. Clear the cache in `setUp`, or give the tests `DummyCache`. Files go to a temporary folder, or `InMemoryStorage`. In the test settings a fast password hash saves a lot: PBKDF2 is slow on purpose, and with 1,500 users in the tests that is minutes. `MD5PasswordHasher` stands there, and only there. With `addCleanup` you undo something right where you did it."],
+      c: ["key","Only the database is rolled back. Cache, files and settings you must reset yourself."], on: ["suite"], o: {"mem":{"l":"Settings and cache","c":["test A fills the cache, test B reads it","passes in one order, fails in the other","--shuffle finds it"],"hl":[2]}},
+      f: [["suite","mem","good","passes in one order, fails in the other"]], note: "PASSWORD_HASHERS = [\"django.contrib.auth.hashers.MD5PasswordHasher\"]   # settings/test.py only", m: ["test A fills the cache, test B reads it","passes in one order, fails in the other","--shuffle finds it"] },
+    { tag: "TRADE-OFF", n: "pytest-django", h: "The same with less writing?", 
+      p: ["`pytest-django` runs your old `TestCase` classes unchanged, and allows plain functions with `assert`. Access to the database must be asked for: `@pytest.mark.django_db` for a test, or the fixture `db`. Without it a query fails, and that shows you which tests need no database. With `transaction=True` you get the behaviour of `TransactionTestCase`. Fixtures such as `client`, `admin_client`, `settings`, `mailoutbox`, `django_assert_num_queries` and `django_capture_on_commit_callbacks` replace the methods.",
+          "The gain lies in `parametrize`, a table of cases as one test, and in fixtures that you combine freely. The price is a second world beside the documentation of Django, and fixtures from six files, whose origin nobody can see. What suits the team is right; but do not mix both styles in one file. `--reuse-db` corresponds to `--keepdb`, `-n auto` from `pytest-xdist` to `--parallel`."],
+      c: ["key","pytest-django: ask for the database, table tests with `parametrize`, fixtures instead of methods."], on: ["suite"], o: {"mem":{"l":"pytest-django","c":["4 callers × 3 actions","@pytest.mark.parametrize","12 tests in one function"],"hl":[2]}},
+      f: [["suite","mem","good","@pytest.mark.parametrize"]], note: "@pytest.mark.django_db def test_cancel(client, make_booking, settings): …", m: ["4 callers × 3 actions","@pytest.mark.parametrize","12 tests in one function"], hub: [["rest","api-testing"]] },
+    { tag: "CASE", n: "Two at the same time", h: "How do you test a race?", 
+      p: ["Two people take the last seat at the same moment. In an ordinary `TestCase` you cannot show this, since both would use the same connection and the same transaction. You need `TransactionTestCase`, two threads, each with its own connection, and a `Barrier`, so that both really start together. At the end close the connection in each thread, otherwise deleting the test database fails.",
+          "And you need the **same database as in production**. SQLite locks the whole file, knows no `SELECT … FOR UPDATE`, and compares text differently from PostgreSQL. A suite on SQLite is green and says little about it. A PostgreSQL in a container starts in two seconds; with `fsync=off` and a memory disk it is nearly as fast. One such test per critical place is enough. It should prove that exactly **one** wins and the other gets a clear answer."],
+      c: ["key","Races need TransactionTestCase, threads with connections of their own, and the real database."], on: ["case"], o: {"mem":{"l":"Two at the same time","c":["2 threads, 1 seat, Barrier(2)","both read “free”, the constraint decides","one booking, one SeatTaken"],"hl":[2]}},
+      f: [["case","mem","good","both read “free”, the constraint decides"]], note: "class LastSeat(TransactionTestCase): …", m: ["2 threads, 1 seat, Barrier(2)","both read “free”, the constraint decides","one booking, one SeatTaken"], hub: [["sql","locking-deadlocks"]] },
+    { tag: "CASE", n: "Migrations and settings too", h: "What else belongs in the suite?", 
+      p: ["Four short tests find what no test of a view finds. `makemigrations --check --dry-run` ends with an error if somebody changed a model and forgot the migration. `check --deploy --fail-level WARNING` looks at the settings of production. A test that calls all addresses without a login finds forgotten rights. And a data migration deserves a test that moves an example from the old state to the new one, for it runs only once, but on real data.",
+          "Watch the time. Over ten minutes nobody waits for the result any more. `--durations 10` (Python 3.12 and later) names the slowest tests; the reasons are nearly always the same: `setUp` instead of `setUpTestData`, real password hashes, `TransactionTestCase` without need, waiting with `sleep`. And a test that fails now and then is repaired or deleted **on the same day**. If people are used to pressing “again”, they also press it for a real mistake."],
+      c: ["key","Check migrations, settings and rights too. A flaky test is a broken test."], on: ["suite"], o: {"mem":{"l":"Migrations and settings too","c":["suite takes 14 minutes","--durations 10","setUp, PBKDF2, sleep: 3 minutes remain"],"hl":[2]}},
+      f: [["suite","mem","good","--durations 10"]], note: "python manage.py test --parallel --shuffle --durations 10", m: ["suite takes 14 minutes","--durations 10","setUp, PBKDF2, sleep: 3 minutes remain"] },
+    { tag: "RECAP", n: "Trust in green", h: "What do you take along?", 
+      p: ["`TestCase` puts a transaction around each test and rolls it back. From this follow its speed and its two traps: `on_commit` never runs by itself, and after an `IntegrityError` the frame is broken. Factories show what matters, the client goes through all layers, and the number of queries must not grow with the rows. Time, mail and foreign services come in at borders, where you can exchange them.",
+          "Think before each test: which mistake would it find? If you cannot name one, leave it. If a mistake happened in operation, first write the test that shows it, then the repair. In this way the suite grows just where your site really breaks. And if you trust its green, you can roll out on a Friday, which brings us to the next and last lesson of this module: Django in production."],
+      c: ["key","First the test that shows the mistake, then the repair. A suite you trust lets you deploy."], on: ["suite"], o: {"mem":{"l":"Trust in green","c":["mistake in operation","test red → repair → test green","never again unnoticed"],"hl":[2]}},
+      f: [["suite","mem","good","test red → repair → test green"]], note: "1 red  2 repair  3 green  4 deploy", m: ["mistake in operation","test red → repair → test green","never again unnoticed"],
+      table: [["You want to test","Tool","Trap"],["a rule with many cases","service function, subTest","time inside the code"],["the whole way","self.client, force_login","CSRF is off"],["something after the commit","captureOnCommitCallbacks(execute=True)","without it nothing runs"],["a constraint","assertRaises + atomic()","broken transaction"],["no N+1","assertNumQueries, 2 and 10 rows","one row shows nothing"],["a race","TransactionTestCase, threads, PostgreSQL","SQLite proves nothing"],["settings","override_settings","changing settings directly"]] },
+  ],
+  code: { title: 'PYTHON', name: "suite.py", lib: "Django 6.1", src: `# A real suite in one file: isolation, on_commit, a broken transaction, query counts and mails
+import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}, SECRET_KEY="k" * 50, ROOT_URLCONF=__name__, ALLOWED_HOSTS=["testserver"], DEFAULT_FROM_EMAIL="box@lantern.example")
+django.setup()
+from django.db import connection, models
+import io, logging, unittest
+from datetime import timedelta
+from functools import partial
+from unittest import mock
+from django.core import mail
+from django.db import IntegrityError, transaction
+from django.http import HttpResponse, JsonResponse
+from django.test import TestCase, TransactionTestCase
+from django.test.utils import CaptureQueriesContext, setup_test_environment
+from django.urls import path
+from django.utils import timezone
+
+class Play(models.Model): title = models.TextField(unique=True)
+class Show(models.Model): play = models.ForeignKey(Play, models.CASCADE); starts = models.DateTimeField()
+class Ticket(models.Model):
+    show, seat, guest = models.ForeignKey(Show, models.CASCADE), models.TextField(), models.TextField()
+    class Meta: constraints = [models.UniqueConstraint(fields=["show", "seat"], name="one_seat")]
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+class SeatTaken(Exception): pass
+def book(*, show, seat, guest):                                       # the service
+    try:
+        with transaction.atomic(): ticket = Ticket.objects.create(show=show, seat=seat, guest=guest)
+    except IntegrityError: raise SeatTaken(seat) from None
+    transaction.on_commit(partial(mail.send_mail, "Your ticket", seat, None, [guest])); return ticket
+def may_cancel(show): return timezone.now() <= show.starts - timedelta(hours=24)
+def slow(request): return JsonResponse([s.play.title for s in Show.objects.all()], safe=False)
+def fast(request): return JsonResponse([s.play.title for s in Show.objects.select_related("play")], safe=False)
+urlpatterns = [path("slow/", slow), path("fast/", fast)]
+
+number = iter(range(1, 1000))
+def make_show(*, title=None, starts_in=timedelta(days=7)):            # a factory: only what matters is named
+    return Show.objects.create(play=Play.objects.create(title=title or f"Play {next(number)}"), starts=timezone.now() + starts_in)
+seen = []
+class Booking(TestCase):
+    @classmethod
+    def setUpTestData(cls): seen.append("setUpTestData"); cls.show = make_show(title="Hamlet")
+    def test_1_change(self):
+        self.show.play.title = "Medea"; self.show.play.save(); make_show(); seen.append(f"{Play.objects.count()} plays")
+    def test_2_isolated(self): seen.append(f"{Play.objects.count()} play: {self.show.play.title}")
+    def test_3_no_commit(self): book(show=self.show, seat="C4", guest="ada@x.example"); seen.append(f"mails {len(mail.outbox)}")
+    def test_4_commit(self):
+        with self.captureOnCommitCallbacks(execute=True) as waiting: book(show=self.show, seat="C4", guest="ada@x.example")
+        seen.append(f"waiting {len(waiting)}, mails {len(mail.outbox)}")
+    def test_5_twice(self):
+        book(show=self.show, seat="C4", guest="ada")
+        with self.assertRaises(SeatTaken): book(show=self.show, seat="C4", guest="ben")
+        self.assertEqual(Ticket.objects.count(), 1)                   # works: the service has a savepoint
+    def test_6_broken(self):
+        for _ in range(2):
+            try: Ticket.objects.create(show=self.show, seat="C4", guest="x")
+            except IntegrityError: Ticket.objects.count()             # the frame is broken now
+    def test_7_border(self):
+        edge = self.show.starts - timedelta(hours=24)
+        for name, now, expected in [("before", edge - timedelta(seconds=1), True), ("exactly", edge, True), ("after", edge + timedelta(seconds=1), False)]:
+            with self.subTest(name), mock.patch("django.utils.timezone.now", return_value=now): self.assertIs(may_cancel(self.show), expected)
+class Queries(TestCase):
+    def count(self, url):
+        with CaptureQueriesContext(connection) as c: self.client.get(url)
+        return len(c)
+    def grows(self, url):
+        for _ in range(2): make_show()
+        two = self.count(url)
+        for _ in range(8): make_show()
+        seen.append(f"{url} {two} → {self.count(url)}"); self.assertEqual(self.count(url), two)
+    def test_fast(self): self.grows("/fast/")
+    def test_slow(self): self.grows("/slow/")
+class Real(TransactionTestCase):
+    def test_commit(self): book(show=make_show(), seat="A1", guest="ada@x.example"); seen.append(f"real commit: mails {len(mail.outbox)}")
+
+setup_test_environment(); load = unittest.defaultTestLoader.loadTestsFromTestCase
+result = unittest.TextTestRunner(io.StringIO()).run(unittest.TestSuite(load(c) for c in (Booking, Queries, Real)))
+print(*seen, sep="\\n")
+for kind, bad in (("error", result.errors), ("failure", result.failures)):
+    for test, text in bad: print(f"{kind}: {test.id().split('.', 1)[1]}:", text.strip().splitlines()[-1][:95])
+print("tests:", result.testsRun, "| rows left:", Play.objects.count())`, out: `setUpTestData
+2 plays
+1 play: Hamlet
+mails 0
+waiting 1, mails 1
+/fast/ 1 → 1
+/slow/ 3 → 11
+real commit: mails 1
+error: Booking.test_6_broken: django.db.transaction.TransactionManagementError: An error occurred in the current transaction.
+failure: Queries.test_slow: AssertionError: 11 != 3
+tests: 10 | rows left: 0
+` },
+  codes: [{ title: 'PYTHON', name: "frames.py", src: `# Savepoints around tests, a shuffled order that finds a leak, and a race with threads as generators (standard library)
+import random, sqlite3
+db = sqlite3.connect(":memory:", isolation_level=None)
+db.execute("CREATE TABLE ticket (seat TEXT UNIQUE, guest TEXT)")
+cache = {}
+class Rollback(Exception): pass
+class atomic:
+    depth = 0
+    def __enter__(self):
+        self.name = f"s{atomic.depth}"; db.execute("BEGIN" if atomic.depth == 0 else f"SAVEPOINT {self.name}"); atomic.depth += 1
+    def __exit__(self, kind, *_):
+        atomic.depth -= 1
+        if atomic.depth == 0: db.execute("ROLLBACK" if kind else "COMMIT")
+        else: db.execute(f"ROLLBACK TO {self.name}" if kind else f"RELEASE {self.name}")
+        return kind is Rollback
+def count(): return db.execute("SELECT count(*) FROM ticket").fetchone()[0]
+def book(seat, guest): db.execute("INSERT INTO ticket VALUES (?, ?)", (seat, guest))
+
+def test_book(): book("C4", "ada"); assert count() == 2
+def test_empty(): assert count() == 1, count()                        # only the row of the class
+def test_fills_cache(): cache["seats"] = 2
+def test_reads_cache(): assert "seats" not in cache, "leak"
+def run(tests):
+    bad = []
+    with atomic():                                                    # frame of the class
+        book("A1", "setUpTestData")
+        for test in tests:
+            with atomic():                                            # frame of the test
+                try: test()
+                except AssertionError as e: bad.append(f"{test.__name__}: {e}")
+                raise Rollback
+        raise Rollback
+    return bad or "green"
+tests = [test_book, test_empty, test_reads_cache, test_fills_cache]
+print("in this order:", run(tests), "| rows left:", count()); cache.clear()
+for seed in range(5):
+    cache.clear(); order = tests[:]; random.Random(seed).shuffle(order); outcome = run(order)
+    if outcome != "green": print("shuffle, seed", seed, "→", outcome); break
+
+class Hall:                                                           # check and take, with and without a lock
+    def __init__(self, safe): self.free, self.safe, self.locked, self.sold = 1, safe, False, []
+    def take(self, guest):                                            # a “thread”: at each yield the other one runs
+        if self.safe:
+            while self.locked: yield
+            self.locked = True
+        free = self.free; yield                                       # read … and now it is the other one’s turn
+        if free: self.free -= 1; self.sold.append(guest)
+        self.locked = False
+def together(*threads):
+    waiting = list(threads)
+    while waiting:
+        for t in waiting[:]:
+            try: next(t)
+            except StopIteration: waiting.remove(t)
+for safe in (False, True):
+    hall = Hall(safe); together(hall.take("ada"), hall.take("ben"))
+    print("with lock:" if safe else "without lock:", len(hall.sold), "sold, free", hall.free)`, out: `in this order: green | rows left: 0
+shuffle, seed 1 → ['test_reads_cache: leak']
+without lock: 2 sold, free -1
+with lock: 1 sold, free 0
+` }, { title: 'PYTHON', name: "test_bookings.py", norun: true, src: `# pip install pytest-django factory_boy time-machine; pytest.ini: DJANGO_SETTINGS_MODULE = config.settings.test
+class ShowFactory(factory.django.DjangoModelFactory):
+    class Meta: model = Show
+    play = factory.SubFactory(PlayFactory)
+    starts = factory.LazyFunction(lambda: timezone.now() + timedelta(days=7))
+    class Params: tonight = factory.Trait(starts=factory.LazyFunction(lambda: timezone.now() + timedelta(hours=3)))
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("who", "status"), [(None, 302), ("ben", 404), ("ada", 302), ("office", 302)])
+def test_cancel(client, users, who, status):
+    booking = BookingFactory(customer=users["ada"])
+    if who: client.force_login(users[who])
+    assert client.post(f"/bookings/{booking.pk}/cancel/").status_code == status
+    assert Booking.objects.filter(pk=booking.pk, status="cancelled").exists() is (who in ("ada", "office"))
+
+def test_ticket_is_mailed(db, django_capture_on_commit_callbacks, mailoutbox):
+    with django_capture_on_commit_callbacks(execute=True):
+        book(user=UserFactory(email="ada@x.example"), show=ShowFactory(), seats=2)
+    assert mailoutbox[0].to == ["ada@x.example"]
+
+@pytest.mark.django_db(transaction=True)                              # real commits, PostgreSQL
+def test_last_seat():
+    show, start = ShowFactory(free=1), threading.Barrier(2)
+    def take(user):
+        try:
+            start.wait(); return book(user=user, show=show, seats=1)
+        except SeatTaken: return None
+        finally: connection.close()                                   # a connection per thread
+    with ThreadPoolExecutor() as pool: results = list(pool.map(take, UserFactory.create_batch(2)))
+    assert sum(r is not None for r in results) == 1
+
+def test_no_missing_migrations(db): call_command("makemigrations", check=True, dry_run=True)` }],
+  quiz: [["In a TestCase the service books and sends a mail in on_commit. mail.outbox stays empty. Why?",["The mail backend is wrong","The frame of the test is never committed","send_mail needs a server"],1,"captureOnCommitCallbacks(execute=True) runs the waiting functions."],["After assertRaises(IntegrityError) the next query fails with TransactionManagementError. What helps?",["with transaction.atomic() around the forbidden statement","A second database","Calling connection.commit()"],0,"The savepoint saves the frame."],["Which test proves best that a page has no N+1?",["assertNumQueries(2) with one row","Same number of queries with two rows and with ten","A time limit of 100 ms"],1,"With one row N+1 and one query hardly differ. What counts is that the number does not grow."]],
+  cheat: ["`TestCase`: transaction per test, rolled back; `setUpTestData` once per class. `TransactionTestCase`: real commits, slow.","`with self.captureOnCommitCallbacks(execute=True):` for everything in `on_commit`.","`with self.assertRaises(IntegrityError), transaction.atomic():`, otherwise the frame is broken.","Factories: `make_show(starts_in=…)` names only what matters. No JSON fixtures.","`self.client.force_login(user)`; CSRF off, exceptions come through, no JavaScript.","Queries: `assertNumQueries(n)` or compare two rows with ten by `CaptureQueriesContext`.","Not rolled back: cache, files, settings (`override_settings`), module variables. `--shuffle` finds leaks.","Fast: `--parallel --keepdb`, MD5 hash in test settings, `--durations 10`. Races: threads, own connections, PostgreSQL."],
+}),
+/* == end django-testing == */
 };

@@ -1,325 +1,4 @@
 export default {
-/* == django-auth == */
-'django-auth': [
-  ["m", "When should a project get a user model of its own?", ["As soon as the first extra field is needed","Only if people log in by e-mail","Before the first `migrate`, even if it is empty","After the first release, by a data migration"], 2, "Later all foreign keys point to `auth_user`, and the change is expensive."],
-  ["m", "How do you write a foreign key to the user in a model?", ["`ForeignKey(settings.AUTH_USER_MODEL, …)`","`ForeignKey(User, …)` with `User` from `django.contrib.auth.models`","`ForeignKey(request.user, …)`","`ForeignKey(\"user_id\", …)`"], 0, "The setting is followed. In other code take `get_user_model()`."],
-  ["m", "Which base class fits most projects that need one more field?", ["`AbstractBaseUser`","`PermissionsMixin`","`models.Model`","`AbstractUser`"], 3, "It has everything the admin needs. `AbstractBaseUser` brings only password and last_login."],
-  ["m", "What does `authenticate()` do?", ["It writes the user into the session","It asks the backends and returns a user or `None`","It checks a permission","It sends the cookie"], 1, "Nothing is stored. Only `login()` writes the session."],
-  ["m", "What stands in the cookie `sessionid` with the default session store?", ["The id of the user, signed","The content of the session, encrypted","Only a random key","The hash of the password"], 2, "Everything else is in the row on the server."],
-  ["m", "Why does `login()` create a new session key?", ["So that a key planted before the login becomes worthless","Because the content is deleted","So that the cookie gets shorter","Because two users may never have the same key"], 0, "Session fixation. The content of an anonymous session stays."],
-  ["m", "What happens to Ada’s other devices when she changes her password?", ["Nothing, until the cookie expires","They are logged out after 14 days","They get the new hash by themselves","They are logged out at their next request"], 3, "The hash in the session no longer fits the user."],
-  ["m", "What is `update_session_auth_hash(request, user)` for?", ["It hashes the password with more rounds","It keeps the current device logged in after a change of password","It logs out all other devices","It extends the life of the cookie"], 1, "Without it the user is logged out right after changing the password."],
-  ["m", "The text `pbkdf2_sha256$1500000$abc$…` stands in the password column. What is `1500000`?", ["The version of Django","The length of the hash","The date of the change","The number of rounds"], 3, "It is stored, so that old hashes can still be checked."],
-  ["m", "When does Django replace a hash with too few rounds?", ["When the server starts","During `migrate`","At the next successful login","Every night with `clearsessions`"], 2, "Only then is the password known for a moment."],
-  ["m", "You put Argon2 first in `PASSWORD_HASHERS` and delete PBKDF2 from the list. What happens?", ["People with a PBKDF2 hash can no longer log in","All hashes are converted during `migrate`","Nothing, Django recognises the hash anyway","New accounts get both hashes"], 0, "Old methods stay in the list below, so that they can be read."],
-  ["m", "`request.session[\"cart\"].append(8)` is lost after the request. Why?", ["Lists are not allowed in sessions","Django notices only assignments to the session itself","The session is read only","The cookie was too large"], 1, "Assign the list anew, or set `request.session.modified = True`."],
-  ["m", "Which session store cannot throw anybody out from the server?", ["`db`","`cached_db`","`signed_cookies`","`cache`"], 2, "The data is in the browser, the server remembers nothing."],
-  ["m", "What does `clearsessions` do?", ["It logs out all users","It empties the cache","It deletes blocked accounts","It deletes expired rows from the table of sessions"], 3, "Nobody else does it. Let it run every night."],
-  ["m", "A user may `box.view_ticket`. Which question does this **not** answer?", ["Whether ticket 18 belongs to them","Whether they may see tickets at all","Whether a group gave them the right","Whether the button in the template is shown"], 0, "Rights hold for a table. Rows are limited by the query."],
-  ["m", "Which line protects foreign tickets best?", ["`Ticket.objects.get(pk=pk)`","`if request.user.is_authenticated: …`","`get_object_or_404(request.user.tickets, pk=pk)`","`permission_required(\"box.view_ticket\")`"], 2, "The query starts from the user, and a foreign ticket is not found."],
-  ["m", "What does `has_perm(\"box.no_such_right\")` return for a superuser?", ["`False`","`True`","`None`","It raises `ValueError`"], 1, "Superusers skip the check, so a typing error is not noticed."],
-  ["m", "Why `raise_exception=True` in `permission_required`?", ["So that the error appears in the log","So that superusers are checked too","So that the check runs before the login","So that somebody who is logged in gets 403 and not the login page"], 3, "Without it they are sent to a login they have already done."],
-  ["m", "You add your own backend and remove `ModelBackend` from the settings. What is lost?", ["The rights of users and groups","The sessions table","Hashing of passwords","The admin templates"], 0, "`ModelBackend` is the one that answers `has_perm`."],
-  ["m", "Which of these does Django **not** contain?", ["A list of common passwords","A reset by e-mail","A limit for login attempts","`LoginRequiredMiddleware`"], 2, "Take django-axes or limit in the proxy."],
-  ["o", `import hashlib
-def make(pw, rounds, salt): return f"pbkdf2:{rounds}:{salt}:" + hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(), rounds).hex()[:8]
-def check(pw, stored):
-    _, rounds, salt, _ = stored.split(":")
-    return make(pw, int(rounds), salt) == stored
-old, new = make("horse", 10, "a"), make("horse", 20, "a")
-print(check("horse", old), check("horse", new), old == new)`, ["True False False","False True False","True True True","True True False"], 3, "Method and rounds stand in the text, so old and new hashes can both be checked."],
-  ["o", `class A:
-    def authenticate(self, card): return {"A-1": "usher"}.get(card)
-class B:
-    def authenticate(self, email, password): return "ada" if password == "x" else None
-def authenticate(**c):
-    for b in (A(), B()):
-        try: u = b.authenticate(**c)
-        except TypeError: continue
-        if u: return u
-print(authenticate(card="A-1"), authenticate(email="a", password="x"), authenticate(card="Z"))`, ["usher ada None","usher None None","TypeError: unexpected keyword","usher ada usher"], 0, "A backend that does not know the keywords is skipped."],
-  ["o", `class User:
-    def __init__(self, groups): self.groups = groups
-    def has_perm(self, p):
-        if not hasattr(self, "_cache"): self._cache = {x for g in self.groups for x in g}
-        return p in self._cache
-sellers = {"sell"}
-u = User([sellers]); first = u.has_perm("sell"); sellers.clear()
-print(first, u.has_perm("sell"), User([sellers]).has_perm("sell"))`, ["True False False","True True False","True True True","False False False"], 1, "Rights are read once per user object. A freshly loaded one sees the change."],
-  ["o", `sessions = {"k1": {"cart": [7]}}
-def login(user, old):
-    data = sessions.pop(old, {})
-    sessions["k2"] = {**data, "user": user}
-login("ada", "k1")
-print(sessions, "k1" in sessions)`, ["{'k1': {'cart': [7]}, 'k2': {'user': 'ada'}} True","{'k2': {'user': 'ada'}} False","{'k2': {'cart': [7], 'user': 'ada'}} False","{'k1': {'cart': [7], 'user': 'ada'}} True"], 2, "The content moves to the new key, the old one is worth nothing."],
-  ["o", `class Session(dict):
-    modified = False
-    def __setitem__(self, k, v): super().__setitem__(k, v); self.modified = True
-s = Session(cart=[7])
-s["cart"].append(8); a = s.modified
-s["cart"] = s["cart"] + [9]
-print(a, s.modified, s["cart"])`, ["True True [7, 8, 9]","False False [7, 8, 9]","False True [7, 9]","False True [7, 8, 9]"], 3, "`append` changes the list, not the session. Only the assignment is noticed."],
-  ["o", `tickets = {17: "ada", 18: "ben"}
-def view(user, pk, own=True):
-    rows = {k: v for k, v in tickets.items() if v == user} if own else tickets
-    return 200 if pk in rows else 404
-print(view("ada", 18, own=False), view("ada", 18), view("ada", 17), view("ada", 99))`, ["200 404 200 404","200 403 200 404","404 404 200 404","200 404 404 404"], 0, "With the narrower query a foreign ticket looks exactly like one that does not exist."],
-  ["o", `import hashlib
-def mark(pw): return hashlib.sha256(pw.encode()).hexdigest()[:6]
-user = {"pw": "one"}
-devices = {"laptop": mark("one"), "phone": mark("one")}
-user["pw"] = "two"
-devices["phone"] = mark(user["pw"])      # update_session_auth_hash
-print([d for d, m in devices.items() if m == mark(user["pw"])])`, ["['laptop', 'phone']","[]","['phone']","['laptop']"], 2, "Only the device whose mark was renewed stays logged in."],
-  ["o", `import django
-from django.apps import AppConfig, apps
-from django.conf import settings
-class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
-settings.configure(INSTALLED_APPS=["django.contrib.contenttypes", "django.contrib.auth", f"{__name__}.Box"], DATABASES={"default": {
-    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
-django.setup()
-from django.db import connection, models
-from django.contrib.auth.models import User
-from django.contrib.auth import authenticate
-with connection.schema_editor() as editor:                          # creates the tables, without migrations
-    for model in apps.get_models():
-        if not model._meta.proxy: editor.create_model(model)
-User.objects.create_user("ada", password="correct horse")
-User.objects.create_user("ben", password="correct horse", is_active=False)
-found = [authenticate(username=n, password=p) for n, p in (("ada", "correct horse"), ("ada", "x"), ("ben", "correct horse"), ("eve", "x"))]
-print([u and u.username for u in found])`, ["['ada', None, 'ben', None]","['ada', None, None, None]","['ada', False, False, False]","['ada', 'ada', None, None]"], 1, "ModelBackend refuses inactive accounts, and all failures look alike.", {"lib":"Django 6.1"}],
-  ["o", `import django
-from django.apps import AppConfig, apps
-from django.conf import settings
-class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
-settings.configure(INSTALLED_APPS=["django.contrib.contenttypes", "django.contrib.auth", f"{__name__}.Box"], DATABASES={"default": {
-    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
-django.setup()
-from django.db import connection, models
-from django.contrib.auth.models import User
-with connection.schema_editor() as editor:                          # creates the tables, without migrations
-    for model in apps.get_models():
-        if not model._meta.proxy: editor.create_model(model)
-u = User(username="ada"); u.password = "horse"; raw = u.check_password("horse")
-u.set_password("horse")
-v = User.objects.create_user("guest")
-print(raw, u.check_password("horse"), v.has_usable_password(), v.check_password(""))`, ["True True False True","False True True True","False True False False","True True True False"], 2, "A word assigned directly is no hash. An account without a password cannot log in by password.", {"lib":"Django 6.1"}],
-  ["o", `import django
-from django.apps import AppConfig, apps
-from django.conf import settings
-class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
-settings.configure(INSTALLED_APPS=["django.contrib.contenttypes", "django.contrib.auth", f"{__name__}.Box"], DATABASES={"default": {
-    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}, AUTH_PASSWORD_VALIDATORS=[{"NAME": "django.contrib.auth.password_validation." + v} for v in ("MinimumLengthValidator", "NumericPasswordValidator")])
-django.setup()
-from django.db import connection, models
-from django.contrib.auth.password_validation import validate_password
-from django.core.exceptions import ValidationError
-def count(pw):
-    try: validate_password(pw); return 0
-    except ValidationError as e: return len(e.messages)
-print(count("1234"), count("12345678"), count("horse"), count("horse-battery"))`, ["2 1 1 0","1 1 1 0","2 1 0 0","1 0 1 0"], 0, "All validators run, and all messages are collected. The default minimum is 8 characters.", {"lib":"Django 6.1"}],
-  ["o", `import django
-from django.apps import AppConfig, apps
-from django.conf import settings
-class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
-settings.configure(INSTALLED_APPS=["django.contrib.contenttypes", "django.contrib.auth", f"{__name__}.Box"], DATABASES={"default": {
-    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
-django.setup()
-from django.db import connection, models
-from django.contrib.auth.models import AnonymousUser, User
-with connection.schema_editor() as editor:                          # creates the tables, without migrations
-    for model in apps.get_models():
-        if not model._meta.proxy: editor.create_model(model)
-a, u = AnonymousUser(), User.objects.create_user("ada")
-print(a.is_authenticated, bool(a), a.pk, u.is_authenticated, a.has_perm("box.x"))`, ["False False None True False","False True 0 False False","True True None True False","False True None True False"], 3, "`if request.user:` is always true. Ask for `is_authenticated`.", {"lib":"Django 6.1"}],
-  ["o", `def views(user):
-    if not user.get("in"): return 302
-    if "sell" not in user.get("rights", ()): return 403
-    return 200 if user.get("own") else 404
-print([views(u) for u in ({}, {"in": 1}, {"in": 1, "rights": ["sell"]}, {"in": 1, "rights": ["sell"], "own": 1})])`, ["[403, 403, 404, 200]","[302, 403, 404, 200]","[302, 302, 403, 200]","[302, 404, 403, 200]"], 1, "Not logged in: to the form. No right: 403. Not your row: 404."],
-  ["t", "What happens in Django between the login form and request.user on the next page?", "The view calls authenticate, which asks each backend; ModelBackend finds the account, compares the hash and refuses inactive users. login then writes the user id, the path of the backend and a hash derived from the password into the session, under a new key, and the browser receives this key in the cookie sessionid. On the next request SessionMiddleware reads the key, AuthenticationMiddleware makes request.user a lazy object. At the first access the session row and the user are loaded and the hash is compared."],
-  ["t", "Why does the documentation recommend a custom user model for every new project?", "Because it is cheap at the beginning and expensive later. An empty class that inherits from AbstractUser costs one line and one setting. If the project later needs a login by e-mail or an additional column, that is an ordinary migration. Without it all foreign keys, including those of the admin and foreign packages, refer to auth_user, and the change means rewriting migrations and moving data by hand. In the code I refer to settings.AUTH_USER_MODEL and get_user_model."],
-  ["t", "How does Django move all users to a stronger password hash?", "The stored text contains method, rounds and salt, so every hash can be checked by itself. The first entry in PASSWORD_HASHERS is used for new hashes, the others can still be read. At a successful login Django knows the password for a moment, sees that method or number of rounds are out of date and stores a new hash. People who never log in keep the old one; if that is too weak, one can wrap the old hashes in the new method by a data migration, or force a reset."],
-  ["t", "A user reports that they are logged out after each change of password. Explain and repair.", "The session contains a hash that is derived from the password field. After the change it no longer fits, so at the next request Django empties the session. That is intended for all other devices, because it throws out a thief. For the current one the view must call update_session_auth_hash with the request and the changed user; the built-in PasswordChangeView does that. It also gives the session a new key. I would add a test with two clients: one stays logged in, the other one does not."],
-  ["t", "What is session fixation, and how does Django protect against it?", "An attacker gets a session key from the site, plants it in the browser of the victim, for instance through a subdomain, and waits until the victim logs in. If the key stayed the same, the attacker would now be logged in with it. Django’s login function therefore calls cycle_key: the content is moved to a new random key and the old one is deleted. If another account was logged in before, the session is emptied completely. Whoever writes a user id into the session by hand loses this protection."],
-  ["t", "How do you make sure that customers see only their own orders?", "Permissions of Django hold for whole tables, so they do not help here. I start every query from the user: request.user.orders in function views, get_queryset in generic views, and get_object_or_404 on this queryset for a single object. Foreign objects then give 404, which does not reveal that they exist. For more complicated rules I write one function or a method of a manager and use it everywhere. For each address with a number there is a test with a second user who must get 404."],
-  ["t", "Which session store do you choose, and why?", "The database is the default and good enough for most: one query by primary key per request, and sessions survive a restart. When the load grows I take cached_db, which reads from Redis and writes to both. The pure cache is faster but loses all logins when it is emptied. Signed cookies need no storage, but are limited in size, readable by the user and cannot be withdrawn. In every case the cookie is Secure, HttpOnly and SameSite, and with the database clearsessions runs every night."],
-  ["t", "How would you write an additional way to log in, for example with a staff card?", "I write a backend that inherits from BaseBackend with authenticate(self, request, card=None) and get_user. It finds the active user for the card and returns it or None. It is entered in AUTHENTICATION_BACKENDS next to ModelBackend, which must remain, since it also answers the questions about permissions. The view calls authenticate(request, card=…) and login. I test that blocked accounts are refused, and I think about how weak a card number is: limit the attempts, and allow only few rights."],
-  ["t", "What does Django’s authentication not cover, and how do you fill the gaps?", "There is no limit for login attempts, so I use django-axes or a rule in the proxy. There is no second factor, no passkeys, no registration with a confirmed address and no login through Google or a company; django-allauth covers these. The validators for passwords are included but must be entered in the settings, and I raise the minimum length. Rights for single objects are also up to me. What is included, hashing, sessions, reset by signed link, I never write myself."],
-  ["t", "What is the difference between is_active, is_staff and is_superuser?", "is_active says whether the account may be used at all: ModelBackend refuses inactive users at the login and also when loading them from a session, so blocking takes effect at once, and rows that refer to the user stay. is_staff only opens the door of the admin and gives no rights to any model. is_superuser makes has_perm return True for everything, even for names that do not exist. I block accounts instead of deleting them, give staff their rights through groups, and keep superusers rare."],
-  ["c", "Passwords that grow stronger", "Write `make(password, rounds, salt=None)`, which returns `\"pbkdf2$<rounds>$<salt>$<hex>\"` (PBKDF2 with SHA-256, `salt` encoded as UTF-8; without `salt` a random one of 16 hex characters). Write `verify(password, stored, rounds, save)`: return `True` or `False`. Unknown formats give `False`, never an exception: `\"\"`, `\"!abc\"`, a wrong number of parts, another method, rounds that are no positive number. If the password is right and `stored` has **fewer** rounds than `rounds`, call `save(new)` with a new hash (new salt, `rounds`). Hashes with more rounds are left alone. Compare in constant time.", `import hashlib, hmac, secrets
-
-def make(password, rounds, salt=None):
-    salt = salt or "salt"
-    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), rounds).hex()
-    return f"pbkdf2\${rounds}\${salt}\${digest}"
-
-def verify(password, stored, rounds, save):
-    return make(password, rounds, stored.split("$")[2]) == stored`, `old = make("horse", 10, "abc")
-assert old.startswith("pbkdf2$10$abc$") and len(old.split("$")[3]) == 64
-a, b = make("horse", 10), make("horse", 10)
-assert a != b and len(a.split("$")[2]) == 16, "a new salt each time"
-saved = []
-assert verify("horse", old, 10, saved.append) is True and saved == []
-assert verify("Horse", old, 20, saved.append) is False and saved == []
-assert verify("horse", old, 20, saved.append) is True and len(saved) == 1
-assert saved[0].split("$")[1] == "20" and saved[0].split("$")[2] != "abc" and verify("horse", saved[0], 20, saved.append) and len(saved) == 1
-assert verify("horse", make("horse", 30), 20, saved.append) and len(saved) == 1, "stronger ones stay"
-for bad in ("", "!abc", "a$b", "md5$1$a$b", "pbkdf2$x$a$b", "pbkdf2$0$a$b", "pbkdf2$-5$a$b", "pbkdf2$1$a$b$c"):
-    assert verify("horse", bad, 20, saved.append) is False, bad
-assert verify("naïve ☃", make("naïve ☃", 5), 5, saved.append)`, `import hashlib, hmac, secrets
-
-def make(password, rounds, salt=None):
-    salt = salt or secrets.token_hex(8)
-    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), rounds).hex()
-    return f"pbkdf2\${rounds}\${salt}\${digest}"
-
-def verify(password, stored, rounds, save):
-    parts = stored.split("$")
-    if len(parts) != 4 or parts[0] != "pbkdf2" or not parts[1].isdecimal() or int(parts[1]) < 1:
-        return False
-    used = int(parts[1])
-    if not hmac.compare_digest(make(password, used, parts[2]).encode(), stored.encode()):
-        return False
-    if used < rounds:
-        save(make(password, rounds))
-    return True`],
-  ["c", "Sessions that can be ended", "Write the class `Sessions(new_key, age=100)`. `new_key()` gives a new key. A user is a dict with `id`, `password` and `active`. `start(now)` creates an anonymous session and returns its key. `data(key, now)` returns the dict of the session, or `None` if it is unknown or `age` or more seconds have passed since the last change; expired ones are deleted. `login(key, user, now)` returns a new key: the content of the old session stays, unless **another** user was logged in there, then it is dropped; the old key is invalid; an unknown or expired `key` (also `None`) is no error. `user(key, users, now)` gets a dict id → user and returns the user, or `None` if nobody is logged in, the user is gone or not active, or the password has changed since the login; in the last three cases the session is deleted. Values for your own use must not be visible in `data`. `login` counts as a change, reading does not.", `class Sessions:
-    def __init__(self, new_key, age=100): self.new_key, self.age, self.rows = new_key, age, {}
-    def start(self, now):
-        key = self.new_key(); self.rows[key] = {}; return key
-    def data(self, key, now): return self.rows.get(key)
-    def login(self, key, user, now):
-        self.rows[key]["user"] = user["id"]; return key
-    def user(self, key, users, now): return users.get(self.rows[key].get("user"))`, `import itertools
-c = itertools.count(1); s = Sessions(lambda: f"k{next(c)}")
-ada, ben = {"id": 1, "password": "h1", "active": True}, {"id": 2, "password": "h2", "active": True}
-U = {1: ada, 2: ben}
-k = s.start(0); s.data(k, 0)["cart"] = [7]
-assert s.user(k, U, 1) is None and s.data(k, 1) == {"cart": [7]}
-n = s.login(k, ada, 10)
-assert n != k and s.data(k, 11) is None and s.data(n, 11) == {"cart": [7]} and s.user(n, U, 11) is ada
-again = s.login(n, ada, 20); assert s.data(again, 20) == {"cart": [7]}
-other = s.login(again, ben, 30); assert s.data(other, 30) == {} and s.user(other, U, 30) is ben and s.user(again, U, 30) is None
-assert s.user(other, U, 129) is ben and s.user(other, U, 130) is None and s.data(other, 31) is None
-a, b = s.login(None, ada, 0), s.login("nix", ada, 0)
-ada["password"] = "h3"
-assert s.user(a, U, 1) is None and s.data(a, 1) is None and s.user(b, U, 1) is None
-a = s.login(None, ada, 0); ada["active"] = False
-assert s.user(a, U, 1) is None and s.data(a, 1) is None
-b = s.login(None, ben, 0); del U[2]
-assert s.user(b, U, 1) is None and s.data(b, 1) is None and s.user("nix", U, 1) is None
-old = s.start(0); s.data(old, 0)["x"] = 1; assert s.data(s.login(old, ada, 500), 500) == {}`, `class Sessions:
-    def __init__(self, new_key, age=100): self.new_key, self.age, self.rows = new_key, age, {}
-
-    def _row(self, key, now):
-        row = self.rows.get(key)
-        if row and now - row["at"] >= self.age:
-            del self.rows[key]
-            return None
-        return row
-
-    def _add(self, data, who, mark, now):
-        key = self.new_key()
-        self.rows[key] = {"data": data, "who": who, "mark": mark, "at": now}
-        return key
-
-    def start(self, now): return self._add({}, None, None, now)
-
-    def data(self, key, now):
-        row = self._row(key, now)
-        return row["data"] if row else None
-
-    def login(self, key, user, now):
-        row, data = self._row(key, now), {}
-        if row and row["who"] in (None, user["id"]):
-            data = row["data"]
-        self.rows.pop(key, None)
-        return self._add(data, user["id"], user["password"], now)
-
-    def user(self, key, users, now):
-        row = self._row(key, now)
-        if not row or row["who"] is None:
-            return None
-        user = users.get(row["who"])
-        if user is None or not user["active"] or user["password"] != row["mark"]:
-            del self.rows[key]
-            return None
-        return user`],
-  ["c", "Backends in a row", "Write the exception `Denied` and `authenticate(backends, **credentials)`. Each backend is an object with a method `authenticate(...)`. A backend is asked only if its method can be called with exactly these keywords (`inspect.signature(...).bind`); a `TypeError` from **inside** a backend must come through. The first user wins and gets the attribute `backend`, the name of the class. `None` means: ask the next one. `Denied` ends the search, and the result is `None`. Also write `has_perm(backends, user, perm)`: not active → `False`; `user.superuser` → `True`; otherwise each backend that has a method `has_perm(user, perm)` is asked, one `True` is enough, `Denied` ends the search with `False`.", `import inspect
-
-class Denied(Exception): pass
-
-def authenticate(backends, **credentials):
-    for backend in backends:
-        try: user = backend.authenticate(**credentials)
-        except TypeError: continue
-        if user: return user
-
-def has_perm(backends, user, perm):
-    return any(b.has_perm(user, perm) for b in backends)`, `from types import SimpleNamespace as N
-ada = N(name="ada", active=True, superuser=False)
-log = []
-class Card:
-    def authenticate(self, card): log.append("card"); return ada if card == "A-1" else None
-class Model:
-    def authenticate(self, email, password=None): log.append("model"); return ada if password == "x" else None
-    def has_perm(self, user, perm): return perm == "sell"
-class Block:
-    def authenticate(self, email, password):
-        if email == "evil": raise Denied()
-    def has_perm(self, user, perm):
-        if perm == "never": raise Denied()
-        return False
-class Broken:
-    def authenticate(self, broken): return None + 1
-class Yes:
-    def has_perm(self, user, perm): return True
-B = [Card(), Block(), Model()]
-assert authenticate(B, card="A-1") is ada and ada.backend == "Card" and log == ["card"]
-assert authenticate(B, email="a", password="x") is ada and ada.backend == "Model"
-log.clear(); assert authenticate(B, email="evil", password="x") is None and log == []
-assert authenticate(B, email="a") is None and log == ["model"] and authenticate(B, nix=1) is None and authenticate([], card="A-1") is None
-try: authenticate([Broken()], broken=1)
-except TypeError: pass
-else: raise AssertionError("an error inside a backend must not be hidden")
-assert has_perm(B, ada, "sell") is True and has_perm(B, ada, "fly") is False
-assert has_perm([Block(), Yes()], ada, "never") is False and has_perm([Block(), Yes()], ada, "x") is True and has_perm([Card()], ada, "x") is False
-assert has_perm([], N(active=True, superuser=True), "x") is True and has_perm([Yes()], N(active=False, superuser=True), "x") is False`, `import inspect
-
-class Denied(Exception): pass
-
-def authenticate(backends, **credentials):
-    for backend in backends:
-        try:
-            inspect.signature(backend.authenticate).bind(**credentials)
-        except TypeError:
-            continue
-        try:
-            user = backend.authenticate(**credentials)
-        except Denied:
-            return None
-        if user is not None:
-            user.backend = type(backend).__name__
-            return user
-    return None
-
-def has_perm(backends, user, perm):
-    if not user.active:
-        return False
-    if user.superuser:
-        return True
-    for backend in backends:
-        if not hasattr(backend, "has_perm"):
-            continue
-        try:
-            if backend.has_perm(user, perm):
-                return True
-        except Denied:
-            return False
-    return False`],
-],
-/* == end django-auth == */
 /* == django-middleware-security == */
 'django-middleware-security': [
   ["m", "In which order does a response pass the middleware?", ["From top to bottom, like the request","From bottom to top","All at the same time","In the order in which they were installed"], 1, "It is an onion: in through all layers, and out again the other way round."],
@@ -1118,307 +797,6 @@ class Throttle:
         return entries[-min(proxies, len(entries))]`],
 ],
 /* == end drf-views-routers == */
-/* == drf-auth-permissions == */
-'drf-auth-permissions': [
-  ["m", "What does authentication decide in DRF?", ["Whether the caller may do something","Who the caller is","Which rows exist","How often somebody may ask"], 1, "It sets `request.user` and `request.auth`. The permission decides about yes or no."],
-  ["m", "What does an authenticator return if the header is not of its kind?", ["`None`","`False`","`(None, None)`","It raises `AuthenticationFailed`"], 0, "Then the next class is asked."],
-  ["m", "A token has the right scheme but is unknown. What should the class do?", ["Return `None`","Return an anonymous user","Raise `AuthenticationFailed`","Create the token"], 2, "Otherwise the caller goes on as a stranger, and public pages answer as if all were well."],
-  ["m", "Which proof fits a website on the same domain best?", ["A JWT in `localStorage`","Basic authentication","An API key in the JavaScript","The session cookie"], 3, "No script can read it, and a logout works at once. Changes need the CSRF header."],
-  ["m", "`SessionAuthentication` answers “CSRF Failed”. What is missing?", ["The cookie `sessionid`","The header `X-CSRFToken`","`ALLOWED_HOSTS`","The scheme `Bearer`"], 1, "For logged-in users DRF checks the token itself for each change."],
-  ["m", "What is weak about `rest_framework.authtoken`?", ["One token per user, without expiry, stored in plain text","It is too long","It works only over HTTP","It cannot be deleted"], 0, "For operation take several tokens per user, hashed and with an expiry date."],
-  ["m", "Why is SHA-256 enough for tokens, but not for passwords?", ["Tokens are not secret","SHA-256 is slower with long texts","32 random bytes cannot be guessed, passwords of people can","Tokens carry a salt"], 2, "Slow hashes protect weak secrets. A random token is not weak."],
-  ["m", "When does a JWT pay off?", ["Always, since it is modern","When users must be blocked at once","When there is only one server","When other services check it without your database"], 3, "Its signature replaces the query. In return it cannot be withdrawn until it expires."],
-  ["m", "Which key does another service need to check an RS256 token?", ["The private one","The public one","`SECRET_KEY`","None"], 1, "With HS256 it would need the secret itself and could make tokens of its own."],
-  ["m", "When is `has_object_permission` asked?", ["When `get_object()` or `check_object_permissions()` is called","Before each request","For every row in a list","When the serializer runs"], 0, "In an `APIView` that fetches the object itself, nobody asks it."],
-  ["m", "Why does DRF not check object permissions in lists?", ["By mistake","Lists are always public","It would have to check each row in Python; the rows are limited by `get_queryset`","Because of the pagination"], 2, "A list protected only by `IsOwner` shows everything."],
-  ["m", "What right does `DjangoModelPermissions` demand for GET?", ["`view`","`change`","`is_staff`","None, being logged in is enough"], 3, "If you want `view`, extend `perms_map` in a subclass."],
-  ["m", "What does `IsAdminUser` check?", ["`is_superuser`","`is_staff`","The group “Admin”","Whether the admin is installed"], 1, "The name is misleading. Staff status is enough."],
-  ["m", "What is lost when you combine permissions with `&` or `|`?", ["Your own `message`","`has_object_permission`","The order","`request.auth`"], 0, "The client only reads the general sentence."],
-  ["m", "No login, and yet 403 instead of 401. Why?", ["The user is blocked","The token has expired","The first authentication class has no `authenticate_header`","`AllowAny` is missing"], 2, "`SessionAuthentication` has none. Put the token class first."],
-  ["m", "What should a client do at 403?", ["Log in again","Repeat the request","Wait for `Retry-After`","Show a message and not repeat it"], 3, "It is known who is asking, but it is not permitted. At 401 a new proof would help."],
-  ["m", "Which rights does a token with scopes have?", ["All of its scopes, even if the user has fewer","Those that both the user and the token have","All of the user","Those of the group “API”"], 1, "A token may only narrow what its owner may do."],
-  ["m", "What happens to API tokens when the password is changed?", ["Nothing, unless you delete them","They expire at once","They are hashed anew","They become read-only"], 0, "Sessions contain a hash of the password, your tokens do not."],
-  ["m", "What does an open login endpoint need in any case?", ["`IsAuthenticated`","A JWT","A throttle, by address and by account","A cache"], 2, "It is an invitation to guess passwords."],
-  ["m", "Which test finds a forgotten `permission_classes`?", ["A test with the superuser","A test of the serializer","A test for the number of queries","One that calls all routes without a login and expects 401"], 3, "Except for a short list of public addresses."],
-  ["o", `def token(h): return ("ada", "t1") if h == "Bearer good" else None
-def key(h): return ("till", "k1") if h.startswith("Key ") else None
-def who(h):
-    for f in (token, key):
-        if r := f(h): return r[0]
-    return "anonymous"
-print(who("Bearer good"), who("Key 5"), who("Bearer bad"))`, ["ada till 401","ada till anonymous","ada anonymous anonymous","ada till till"], 1, "The wrong token gives `None` here and passes as “no proof”. It should raise an exception."],
-  ["o", `class P:
-    def has(self, u): return True
-    def has_obj(self, u, o): return True
-class Owner(P):
-    def has_obj(self, u, o): return o == u
-class Staff(P):
-    def has(self, u): return u == "boss"
-def either(u, ps): return any(p.has(u) for p in ps)
-print(either("eve", [Owner(), Staff()]), either("eve", [Staff()]), Owner().has_obj("eve", "ada"))`, ["True False False","False False False","True True False","True False True"], 0, "For the first question `Owner` says yes by default. So a list with Owner OR Staff is open."],
-  ["o", `rows = {1: "ada", 2: "ben"}
-def detail(user, pk): return 200 if rows[pk] == user else 403
-def listing(user): return list(rows)
-def own(user, pk=None):
-    mine = [k for k, v in rows.items() if v == user]
-    return mine if pk is None else 200 if pk in mine else 404
-print(detail("ada", 2), listing("ada"), own("ada"), own("ada", 2))`, ["403 [1] [1] 404","403 [1, 2] [1, 2] 403","403 [1, 2] [1] 404","404 [1, 2] [1] 404"], 2, "The object is protected, the list is not. Limited rows solve both."],
-  ["o", `import hashlib
-table = {hashlib.sha256(b"t-1").hexdigest(): "ada"}
-def user(token): return table.get(hashlib.sha256(token.encode()).hexdigest())
-stolen = next(iter(table))
-print(user("t-1"), user(stolen), len(stolen))`, ["ada ada 64","None None 64","ada None 32","ada None 64"], 3, "Whoever steals the table has only hashes, and a hash is no token."],
-  ["o", `def allowed(user_rights, scopes, need): return need in user_rights and (scopes is None or need in scopes)
-R = {"read", "write"}
-print(allowed(R, {"read"}, "write"), allowed({"read"}, {"read", "write"}, "write"), allowed(R, None, "write"))`, ["True False True","False False True","False True True","False False False"], 1, "User and token must both have it. Without a token (session) only the user counts."],
-  ["o", `def status(header_of_first, user, permitted, found):
-    if user is None: return 401 if header_of_first else 403
-    if not found: return 404
-    return 200 if permitted else 403
-print(status("Bearer", None, 0, 1), status(None, None, 0, 1), status("Bearer", "ada", 0, 1), status("Bearer", "ada", 1, 0))`, ["401 403 403 404","401 401 403 404","403 403 401 404","401 403 403 403"], 0, "A 401 must say how to log in. If the first class cannot do that, it becomes a 403."],
-  ["o", `now = 0
-blocked = set()
-def jwt_ok(t): return t["exp"] > now
-def opaque_ok(t): return t["user"] not in blocked
-jwt = {"user": "ada", "exp": 300}
-opaque = {"user": "ada"}
-blocked.add("ada"); now = 100
-a = jwt_ok(jwt), opaque_ok(opaque); now = 300
-print(a, jwt_ok(jwt))`, ["(False, False) False","(True, True) False","(True, False) False","(True, False) True"], 2, "The block works for the opaque token at once, for the JWT only when it expires."],
-  ["o", `import django
-from django.conf import settings
-settings.configure(INSTALLED_APPS=["rest_framework"]); django.setup()
-from rest_framework import permissions as p
-from types import SimpleNamespace as N
-class Owner(p.BasePermission):
-    def has_object_permission(self, r, v, o): return o == r.user.name
-user = lambda name, staff=False: N(user=N(name=name, is_staff=staff, is_authenticated=True), method="GET")
-rule = (p.IsAuthenticated & (Owner | p.IsAdminUser))()
-print(rule.has_permission(user("eve"), None), rule.has_object_permission(user("eve"), None, "ada"), rule.has_object_permission(user("boss", True), None, "ada"))`, ["False False True","True False False","True True True","True False True"], 3, "On the list Eve gets through, on the object not. The staff member gets through both.", {"lib":"Django REST framework 3.18"}],
-  ["o", `import django
-from django.conf import settings
-settings.configure(INSTALLED_APPS=["rest_framework"]); django.setup()
-from rest_framework.permissions import DjangoModelPermissions, IsAuthenticatedOrReadOnly, SAFE_METHODS
-m = DjangoModelPermissions.perms_map
-print(m["GET"], m["POST"], m["DELETE"], sorted(SAFE_METHODS))`, ["['%(app_label)s.view_%(model_name)s'] ['%(app_label)s.add_%(model_name)s'] ['%(app_label)s.delete_%(model_name)s'] ['GET', 'HEAD', 'OPTIONS']","[] ['%(app_label)s.add_%(model_name)s'] ['%(app_label)s.delete_%(model_name)s'] ['GET', 'HEAD', 'OPTIONS']","[] ['add'] ['delete'] ['GET', 'HEAD']","[] ['%(app_label)s.change_%(model_name)s'] ['%(app_label)s.delete_%(model_name)s'] ['GET', 'HEAD', 'OPTIONS']"], 1, "For GET the list is empty: no right is demanded.", {"lib":"Django REST framework 3.18"}],
-  ["o", `import django
-from django.conf import settings
-settings.configure(INSTALLED_APPS=["rest_framework"], REST_FRAMEWORK={"UNAUTHENTICATED_USER": None}); django.setup()
-from rest_framework.authentication import BaseAuthentication
-from rest_framework.permissions import IsAuthenticated
-from rest_framework.response import Response
-from rest_framework.test import APIRequestFactory
-from rest_framework.views import APIView
-class A(BaseAuthentication):
-    def authenticate(self, request): return None
-class B(A):
-    def authenticate_header(self, request): return "Bearer"
-def status(*classes):
-    class V(APIView):
-        authentication_classes, permission_classes = classes, [IsAuthenticated]
-        def get(self, request): return Response()
-    return V.as_view()(APIRequestFactory().get("/")).status_code
-print(status(A, B), status(B, A), status(A))`, ["401 401 403","403 401 401","403 401 403","401 401 401"], 2, "Only the first class is asked for the header `WWW-Authenticate`.", {"lib":"Django REST framework 3.18"}],
-  ["o", `import django
-from django.conf import settings
-settings.configure(INSTALLED_APPS=["rest_framework"]); django.setup()
-from rest_framework import exceptions as e
-print([x().status_code for x in (e.NotAuthenticated, e.AuthenticationFailed, e.PermissionDenied, e.Throttled)], e.PermissionDenied("no").detail)`, ["[401, 401, 403, 429] no","[401, 403, 403, 429] no","[403, 401, 403, 503] no","[401, 401, 404, 429] {'detail': 'no'}"], 0, "No proof and a wrong proof are both 401. In the view DRF turns this into 403 if the header is missing.", {"lib":"Django REST framework 3.18"}],
-  ["o", `actions = {"list": "open", "retrieve": "open"}
-def rule(action): return actions.get(action, "locked")
-def careless(action): return "locked" if action in ("create", "destroy") else "open"
-print([(rule(a), careless(a)) for a in ("list", "create", "refund")])`, ["[('open', 'open'), ('locked', 'locked'), ('locked', 'locked')]","[('open', 'open'), ('locked', 'locked'), ('locked', 'open')]","[('open', 'open'), ('open', 'locked'), ('locked', 'open')]","[('locked', 'open'), ('locked', 'locked'), ('open', 'open')]"], 1, "List what is open. The new action `refund` is then locked by itself."],
-  ["t", "How would you secure an API that serves a website, a mobile app and a partner?", "For the website on the same domain the session cookie with CSRF check, for the app an opaque token per device in the key store of the phone, for the partner an API key with scopes that belongs to a technical user. All three only set request.user and request.auth; the permissions stay the same. The default is IsAuthenticated, rows are limited in get_queryset, tokens are stored as hashes with expiry. The login has a throttle. A table of callers and actions with expected status codes is tested."],
-  ["t", "Object permission is set, and still customers see foreign data. Where do you look?", "First at lists: has_object_permission is only asked by get_object, so a list needs get_queryset limited to the user. Then at actions and APIViews that fetch the object with objects.get instead of get_object. Then at the way in: a client may send the id of a foreign customer or booking in the data, so the querysets of related fields must be limited too. Also filters, exports, counts and nested serializers can reveal foreign rows. I write tests with a second user for each address."],
-  ["t", "Session, opaque token or JWT: how do you decide?", "I ask who the client is and who checks the proof. Browser on the same domain: session, because scripts cannot read it and it ends at once. App or program talking to one backend: an opaque random token, looked up in the database by its hash, which can be withdrawn at any time. JWT only if other services must check without asking my database; then short lives, an asymmetric key, checked audience and issuer, and refresh tokens with rotation. The saved query alone is no reason, since the user is loaded anyway."],
-  ["t", "What is the difference between 401, 403 and 404 in an API, and how does DRF choose?", "401 means that the proof is missing or invalid, and it must carry WWW-Authenticate; the client should log in or fetch a new token. 403 means that the caller is known but not allowed; repeating is pointless. 404 for foreign rows hides that they exist, and results from a limited queryset. DRF takes the header from the first authentication class; if it has none, as with SessionAuthentication, 401 becomes 403. So I put the token class first and fix the three cases in tests."],
-  ["t", "How do you store API tokens, and why not like passwords?", "I generate at least 32 random bytes, show the token once and store only its SHA-256, with owner, name, scopes, expiry, last use and a visible prefix. A stolen table then contains no usable token. A slow hash such as Argon2 is not necessary, because a random value of this length cannot be guessed, and it would make each request slow; also one could not look up the row by the hash because of the salt. Passwords are chosen by people and are therefore weak, so they need the slow method."],
-  ["t", "How do you withdraw access when a phone is stolen?", "With opaque tokens I delete the row of this device, and the next request gets 401; the other devices stay logged in. Therefore there is one token per device with a name that the user recognises. With sessions, changing the password ends all of them, but API tokens do not notice that, so my code deletes them as well. With JWT I can only stop the refresh token; the access token works until it expires, so it lives just a few minutes, or I keep a list of blocked ids, which costs the query that I wanted to save."],
-  ["t", "How do you write and combine permission classes well?", "A class has one task and a clear name, returns True or False, and has a message. has_permission answers what can be decided without the object, has_object_permission the rest. I combine simple ones with the operators, but I know that my message is then lost and that a class without has_permission says yes to lists. For rules with several conditions I write one class with readable ifs, which calls a function in the domain that the admin and commands can use too. The default for new actions is strict."],
-  ["t", "What do you have to watch when writing an authentication class of your own?", "It returns None only if the request does not contain its kind of proof; a wrong or expired one raises AuthenticationFailed. It checks that the user is active. It loads the user with the token in one query. It implements authenticate_header, so that 401 is possible. It compares secrets by their hash or in constant time, writes nothing secret into the log, and updates the time of the last use only now and then, or every read becomes a write. And I test it with real headers, not with force_authenticate."],
-  ["t", "Why does SessionAuthentication need CSRF protection and token authentication not?", "The browser attaches cookies by itself to each request to the domain, depending on SameSite, even if a foreign page has started it. So the server cannot conclude that the user wanted the request, and needs a second value that a foreign page cannot know. A token in the Authorization header must be added by the script of the client; a foreign page does not have it and cannot make the browser send it. If you put a token into a cookie, however, the problem is back, and the CSRF check has to be as well."],
-  ["t", "How do you make sure that no endpoint is open by mistake?", "The global default is IsAuthenticated, so forgetting something locks it. Public views carry AllowAny visibly. A test goes through all routes of the router and the url patterns, calls each without a login and expects 401, apart from a short list in the test. A second table lists callers and actions with the expected status, including a user with few rights and a read-only token. New routes that are not in the table make the test fail, so nobody can add an address without deciding who may use it."],
-  ["c", "Several authenticators", "Write the exception `Failed(text)` and `authenticate(classes, headers)`. Each class is a function with an attribute `scheme` or none (then `scheme` counts as `None`); it gets the text behind the scheme, or the dict `headers` if it has no scheme. It returns `(user, auth)`, `None`, or raises `Failed`. The scheme of the header `authorization` is compared without regard to case; if a scheme matches but nothing or more than one word follows, that is `Failed(\"malformed\")`, without the function being called. Return `(status, user, auth, challenge)`: recognised → `(200, user, auth, None)`; `Failed` → `(401, None, text, challenge)`; nobody recognises it → `(401, None, \"missing\", challenge)`. `challenge` is the scheme of the **first** class. If it has none, the status is 403 and `challenge` is `None`. A user with `active == False` counts as `Failed(\"inactive\")`.", `class Failed(Exception): pass
-
-def authenticate(classes, headers):
-    for f in classes:
-        result = f(headers.get("authorization", "").split()[-1])
-        if result:
-            return 200, *result, None
-    return 401, None, "missing", None`, `ada, old = {"name": "ada", "active": True}, {"name": "old", "active": False}
-calls = []
-def bearer(t):
-    calls.append(t)
-    if t == "good": return ada, "t1"
-    if t == "old": return old, "t2"
-    raise Failed("invalid")
-bearer.scheme = "Bearer"
-def key(t): return (ada, "k") if t == "5" else None
-key.scheme = "Key"
-def session(h): return (ada, None) if h.get("cookie") == "s1" else None
-A = lambda classes, **h: authenticate(classes, h)
-assert A([bearer, key, session], authorization="bearer good") == (200, ada, "t1", None)
-assert A([bearer, key, session], authorization="Key 5") == (200, ada, "k", None) and A([bearer, session], cookie="s1") == (200, ada, None, None)
-assert A([bearer, session], authorization="Bearer bad", cookie="s1") == (401, None, "invalid", "Bearer"), "a wrong proof ends the search"
-calls.clear(); assert A([bearer], authorization="Bearer") == (401, None, "malformed", "Bearer") and A([bearer], authorization="Bearer a b")[2] == "malformed" and calls == []
-assert A([bearer], authorization="Bearer old") == (401, None, "inactive", "Bearer")
-assert A([bearer, session]) == (401, None, "missing", "Bearer") and A([session, bearer]) == (403, None, "missing", None)
-assert A([session, bearer], authorization="Bearer bad") == (403, None, "invalid", None) and A([key], authorization="Key 6") == (401, None, "missing", "Key")
-assert A([bearer], authorization="Basic abc")[2] == "missing" and A([]) == (403, None, "missing", None)`, `class Failed(Exception): pass
-
-def authenticate(classes, headers):
-    scheme, _, rest = headers.get("authorization", "").partition(" ")
-    challenge = getattr(classes[0], "scheme", None) if classes else None
-
-    def refuse(text):
-        return (401 if challenge else 403), None, text, challenge
-
-    try:
-        for f in classes:
-            wanted = getattr(f, "scheme", None)
-            if wanted is None:
-                result = f(headers)
-            elif wanted.lower() == scheme.lower():
-                if len(rest.split()) != 1:
-                    raise Failed("malformed")
-                result = f(rest.strip())
-            else:
-                continue
-            if result is not None:
-                user, auth = result
-                if not user["active"]:
-                    raise Failed("inactive")
-                return 200, user, auth, None
-    except Failed as e:
-        return refuse(str(e))
-    return refuse("missing")`],
-  ["c", "Keys with rights and expiry", "Write the class `Keys(clock)`. `issue(user, name, scopes, seconds)` returns the key as text once: `\"lt_\"` plus at least 32 random characters. In the attribute `rows` (list of dicts with `user`, `name`, `prefix`, `digest`, `scopes`, `expires`, `last_used`) the key itself must not occur; `digest` is the SHA-256 in hex, `prefix` the first 8 characters. `check(raw, scope)` returns the user, or raises `PermissionError` with the text `\"unknown\"`, `\"expired\"` or `\"scope\"`, in this order; a key expires exactly at `clock() >= expires`. A scope `\"bookings:*\"` allows everything that begins with `bookings:`, `\"*\"` everything. When a check succeeds, `last_used` is set, but at most every 60 seconds. `revoke(user, name=None)` deletes one or all keys of the user and returns the number. `rotate(raw, keep)` issues a new key with the same user, name and scopes and the same lifetime as at the issue, and lets the old one expire in `keep` seconds, but never later than before; an invalid key raises `PermissionError`.", `import hashlib, secrets
-
-class Keys:
-    def __init__(self, clock): self.clock, self.rows = clock, []
-    def issue(self, user, name, scopes, seconds):
-        raw = "lt_" + secrets.token_hex(4)
-        self.rows.append({"user": user, "name": name, "raw": raw, "scopes": scopes})
-        return raw
-    def check(self, raw, scope): return next(r["user"] for r in self.rows if r["raw"] == raw)`, `now = 0
-k = Keys(lambda: now)
-def why(raw, scope="x"):
-    try: return k.check(raw, scope)
-    except PermissionError as e: return "!" + str(e)
-a = k.issue("ada", "phone", ["bookings:*", "shows:read"], 1000)
-assert a.startswith("lt_") and len(a) >= 35 and a != k.issue("ada", "tablet", ["*"], 1000)
-row = k.rows[0]; assert a not in str(k.rows) and row["prefix"] == a[:8] and row["digest"] == hashlib.sha256(a.encode()).hexdigest() and row["last_used"] is None
-assert why(a, "bookings:create") == "ada" and why(a, "shows:read") == "ada" and why(a, "shows:write") == "!scope" and why(a, "bookingsx") == "!scope" and why("lt_x") == "!unknown"
-now = 30; why(a, "shows:read"); assert row["last_used"] == 0
-now = 60; why(a, "shows:read"); assert row["last_used"] == 60
-now = 100; why(a, "nix"); assert row["last_used"] == 60
-b = k.rotate(a, 50); assert why(a, "shows:read") == "ada" and why(b, "shows:read") == "ada" and k.rows[-1]["expires"] == 1100 and k.rows[-1]["name"] == "phone"
-now = 150; assert why(a, "shows:read") == "!expired" and why(b, "shows:read") == "ada" and why(a, "nix") == "!expired"
-try: k.rotate(a, 10)
-except PermissionError: pass
-else: raise AssertionError("expired keys cannot be renewed")
-now = 1090; c = k.rotate(b, 500); now = 1100; assert why(b, "shows:read") == "!expired", "never later than before"
-k.issue("ben", "phone", [], 10)
-assert k.revoke("ada", "phone") == 3 and why(c, "shows:read") == "!unknown" and k.revoke("ada") == 1 and len(k.rows) == 1 and k.revoke("eve") == 0`, `import hashlib, secrets
-
-class Keys:
-    def __init__(self, clock): self.clock, self.rows = clock, []
-
-    def issue(self, user, name, scopes, seconds):
-        raw = "lt_" + secrets.token_urlsafe(32)
-        self.rows.append({"user": user, "name": name, "prefix": raw[:8], "digest": self._digest(raw), "scopes": list(scopes),
-                          "expires": self.clock() + seconds, "last_used": None, "seconds": seconds})
-        return raw
-
-    @staticmethod
-    def _digest(raw): return hashlib.sha256(raw.encode()).hexdigest()
-
-    def _find(self, raw):
-        digest = self._digest(raw)
-        row = next((r for r in self.rows if r["digest"] == digest), None)
-        if row is None:
-            raise PermissionError("unknown")
-        if self.clock() >= row["expires"]:
-            raise PermissionError("expired")
-        return row
-
-    def check(self, raw, scope):
-        row = self._find(raw)
-        if not any(s == scope or s == "*" or s.endswith(":*") and scope.startswith(s[:-1]) for s in row["scopes"]):
-            raise PermissionError("scope")
-        if row["last_used"] is None or self.clock() - row["last_used"] >= 60:
-            row["last_used"] = self.clock()
-        return row["user"]
-
-    def revoke(self, user, name=None):
-        before = len(self.rows)
-        self.rows = [r for r in self.rows if r["user"] != user or name is not None and r["name"] != name]
-        return before - len(self.rows)
-
-    def rotate(self, raw, keep):
-        row = self._find(raw)
-        new = self.issue(row["user"], row["name"], row["scopes"], row["seconds"])
-        row["expires"] = min(row["expires"], self.clock() + keep)
-        return new`],
-  ["c", "Permissions with operators", "Write the class `Rule(has=None, has_object=None, message=\"denied\")`. `has(user)` and `has_object(user, obj)` are functions; without them the answer is yes. Rules can be combined with `&`, `|` and `~`. `check(user)` returns `None` if it is permitted, otherwise the message of the rule that is to blame, and `check_object(user, obj)` the same for the object (it includes the question `has`). For `&` the first rule that refuses is to blame. For `|` one is enough; if both refuse, the messages are joined by `\" and \"`. `~rule` permits exactly what the rule refuses, separately for each of the two questions; its message is `\"not: \"` plus the message of the rule. In `|` each side must fulfil both questions **itself** for an object: having the first from one and the second from the other does not count.", `class Rule:
-    def __init__(self, has=None, has_object=None, message="denied"): self.has, self.has_object, self.message = has, has_object, message
-    def check(self, user): return None if self.has(user) else self.message
-    def check_object(self, user, obj): return None if self.has_object(user, obj) else self.message
-    def __and__(self, other): return Rule(lambda u: self.has(u) and other.has(u), message=self.message)`, `login = Rule(lambda u: u is not None, message="log in")
-owner = Rule(has_object=lambda u, o: o == u, message="not yours")
-staff = Rule(lambda u: u == "boss", message="staff only")
-assert login.check(None) == "log in" and login.check("ada") is None and owner.check("eve") is None and Rule().check(None) is None
-assert owner.check_object("eve", "ada") == "not yours" and owner.check_object("ada", "ada") is None and staff.check_object("eve", 1) == "staff only"
-both = login & owner
-assert both.check(None) == "log in" and both.check("eve") is None and both.check_object("eve", "ada") == "not yours" and both.check_object(None, "ada") == "log in"
-r = login & (owner | staff)
-assert r.check("eve") is None and r.check_object("eve", "ada") == "not yours and staff only" and r.check_object("boss", "ada") is None and r.check_object("ada", "ada") is None
-odd = Rule(lambda u: u == "a", lambda u, o: False, "A") | Rule(lambda u: False, lambda u, o: True, "B")
-assert odd.check("a") is None and odd.check_object("a", 1) == "A and B", "half from each side does not count"
-n = ~staff
-assert n.check("boss") == "not: staff only" and n.check("ada") is None and (login & ~staff).check("boss") == "not: staff only"
-assert (~owner).check_object("ada", "ada") == "not: not yours" and (~owner).check_object("eve", "ada") is None and (~~staff).check("boss") is None`, `class Rule:
-    def __init__(self, has=None, has_object=None, message="denied"):
-        self.has, self.has_object, self.message = has, has_object, message
-
-    def check(self, user):
-        return None if self.has is None or self.has(user) else self.message
-
-    def check_object(self, user, obj):
-        first = self.check(user)
-        if first is not None:
-            return first
-        return None if self.has_object is None or self.has_object(user, obj) else self.message
-
-    def __and__(self, other): return And(self, other)
-    def __or__(self, other): return Or(self, other)
-    def __invert__(self): return Not(self)
-
-class And(Rule):
-    def __init__(self, a, b): self.a, self.b = a, b
-    def _ask(self, question):
-        first = question(self.a)
-        return first if first is not None else question(self.b)
-    def check(self, user): return self._ask(lambda r: r.check(user))
-    def check_object(self, user, obj): return self._ask(lambda r: r.check_object(user, obj))
-
-class Or(And):
-    def _ask(self, question):
-        answers = question(self.a), question(self.b)
-        return None if None in answers else " and ".join(answers)
-
-class Not(Rule):
-    def __init__(self, rule): self.rule = rule
-    def __getattr__(self, name):
-        if name == "message": return "not: " + self.rule.message
-        raise AttributeError(name)
-    def check(self, user):
-        if type(self.rule) is Rule and self.rule.has is None: return None
-        return self.message if self.rule.check(user) is None else None
-    def check_object(self, user, obj):
-        return self.message if self.rule.check_object(user, obj) is None else None`],
-],
-/* == end drf-auth-permissions == */
 /* == django-caching == */
 'django-caching': [
   ["m", "What should you do first when a page is slow?", ["Put `@cache_page` above the view","Look at the queries and repair them","Switch on Redis","Add more workers"], 1, "A cache hides an N+1 until the moment it is empty."],
@@ -2099,353 +1477,6 @@ class Client:
                 self.view[key] = value`],
 ],
 /* == end django-tasks-channels == */
-/* == django-testing == */
-'django-testing': [
-  ["m", "What should a test of a Django site mainly check?", ["That `Model.save()` works","Behaviour that would hurt if it broke","That each class has a `__str__`","That Django sends status 200"], 1, "Django’s own functions have been tested by Django."],
-  ["m", "How does `TestCase` restore the database after each test?", ["It deletes all rows","It creates the database anew","It runs the migrations backwards","It rolls back a transaction"], 3, "That takes less than a millisecond. `TransactionTestCase` empties the tables instead."],
-  ["m", "What is `setUpTestData` for?", ["Data that all tests of a class share, created once","Data for one test only","Loading fixtures from JSON","Creating the test database"], 0, "Changes of the objects within a test do not reach the next one."],
-  ["m", "A function in `on_commit` does not run in a `TestCase`. Why?", ["`on_commit` is switched off in tests","The mail backend is missing","The transaction around the test is never committed","The test is too fast"], 2, "`captureOnCommitCallbacks(execute=True)` runs what is waiting."],
-  ["m", "What does `captureOnCommitCallbacks()` do **without** `execute=True`?", ["It runs the functions twice","It only collects them into a list","It commits the transaction","It raises an error if something is waiting"], 1, "With it you can check that nothing is waiting after an error."],
-  ["m", "When do you really need `TransactionTestCase`?", ["For every test with a database","For tests with mails","To count queries","When the test needs real commits, for instance with two threads"], 3, "It is far slower, since it empties the tables."],
-  ["m", "After a caught `IntegrityError` the next query fails. What was missing?", ["An `atomic()` of its own around the forbidden statement","A `commit()`","A second connection","`setUpTestData`"], 0, "The savepoint limits the damage. The same holds in production code."],
-  ["m", "What is the main advantage of factories over JSON fixtures?", ["They are faster to load","They need no database","The test shows what matters, and a new field is changed in one place","They create random data"], 2, "Fixtures break with every new mandatory field."],
-  ["m", "Which values should a test **not** leave to the factory?", ["The primary key","Those on which its expectation depends","The name of the user","All values"], 1, "Otherwise the test breaks when somebody changes a default."],
-  ["m", "What is switched off in the test client by default?", ["Middleware","Templates","Sessions","The CSRF check"], 3, "`Client(enforce_csrf_checks=True)` switches it on."],
-  ["m", "What does `client.get()` do when the view raises an exception?", ["The exception comes through to the test","It always returns 500","It returns `None`","It repeats the request"], 0, "With `raise_request_exception=False` you get the 500 page instead."],
-  ["m", "Why `force_login` instead of `login`?", ["It works without a user","It also tests the password","It saves the slow password hash","It logs in all users"], 2, "Test the login form itself once, separately."],
-  ["m", "Why does a query test with one row prove little?", ["One row is not stored","N+1 and a constant number hardly differ","`assertNumQueries` needs two rows","The cache keeps one row"], 1, "Take two and ten rows with different related objects."],
-  ["m", "Which statement holds an N+1 best in check?", ["The number of queries is the same with ten rows as with two","Exactly one query in total","The page takes less than 100 ms","`select_related` stands in the code"], 0, "It does not break if somebody adds a harmless query."],
-  ["m", "How do you test “until 24 hours before” well?", ["With `time.sleep`","With a show far in the future","By changing the clock of the computer","With fixed times one second before, exactly at, and one second after the limit"], 3, "Mistakes sit at the borders, `<` instead of `<=`."],
-  ["m", "Where do you replace a payment service in tests?", ["In `requests.post`","At your own small class at the border","In the database","Nowhere, tests pay for real"], 1, "And now and then a test speaks with the test system of the provider."],
-  ["m", "What is **not** reset after a `TestCase`?", ["Rows in the database","Objects from `setUpTestData`","The cache","`mail.outbox`"], 2, "Django empties the outbox before each test, but not the cache."],
-  ["m", "What does `--shuffle` find?", ["Tests that depend on the order","Slow tests","Missing migrations","Unused code"], 0, "It names the seed, so that you can repeat the order."],
-  ["m", "Why is a suite on SQLite not enough if production uses PostgreSQL?", ["SQLite is too slow","SQLite has no tables","Django forbids it","Locks, constraints and comparison of text behave differently"], 3, "Races above all can be tested only on the real database."],
-  ["m", "A test fails about every twentieth time. What do you do?", ["Run it again until it is green","Find the reason now, or delete it","Add a longer `sleep`","Mark it as unimportant"], 1, "Otherwise people also press “again” for a real mistake."],
-  ["o", `rows, log = [], []
-def run(test):
-    before = rows[:]
-    test()
-    rows[:] = before
-def a(): rows.append(1); log.append(len(rows))
-def b(): log.append(len(rows))
-rows.append(0); run(a); run(b); run(a)
-print(log, rows)`, ["[2, 1, 2] [0]","[2, 2, 3] [0, 1, 1]","[2, 1, 2] []","[1, 0, 1] [0]"], 0, "After each test the state is as before, the shared row stays."],
-  ["o", `waiting, sent, depth = [], [], 0
-def on_commit(f): waiting.append(f) if depth else f()
-def book(): on_commit(lambda: sent.append("mail"))
-depth = 1; book(); a = len(sent), len(waiting)
-for f in waiting: f()
-b = len(sent)
-depth = 0; book()
-print(a, b, len(sent))`, ["(1, 0) 1 2","(0, 0) 0 1","(0, 1) 1 2","(0, 1) 1 1"], 2, "Within the frame the function waits. Outside it runs at once."],
-  ["o", `def queries(shows, related): return 1 if related else 1 + shows
-def constant(f): return f(2) == f(10)
-print(constant(lambda n: queries(n, False)), constant(lambda n: queries(n, True)), queries(1, False), queries(1, True))`, ["False True 1 1","True True 2 1","True False 2 1","False True 2 1"], 3, "With one row it is 2 against 1, hardly to be noticed. With ten it is 11."],
-  ["o", `defaults = {"price": 18, "seats": 80}
-def make_show(**more): return {**defaults, **more}
-a = make_show(price=0)
-defaults["hall"] = "big"
-print(a, make_show(seats=2))`, ["{'price': 0, 'seats': 80, 'hall': 'big'} {'price': 18, 'seats': 2, 'hall': 'big'}","{'price': 0, 'seats': 80} {'price': 18, 'seats': 2, 'hall': 'big'}","{'price': 18, 'seats': 80} {'price': 18, 'seats': 2}","{'price': 0, 'seats': 80} {'price': 0, 'seats': 2, 'hall': 'big'}"], 1, "A new field needs one change, and every later object has it."],
-  ["o", `from datetime import datetime, timedelta
-start = datetime(2027, 1, 9, 19)
-def may_cancel(now): return now < start - timedelta(hours=24)
-edge = start - timedelta(hours=24)
-print([may_cancel(edge + timedelta(seconds=s)) for s in (-1, 0, 1)])`, ["[True, False, False]","[True, True, False]","[False, False, True]","[True, True, True]"], 0, "If the rule says “until exactly 24 hours before”, the test at the border finds the missing `=`."],
-  ["o", `import random
-cache = {}
-def fill(): cache["x"] = 1; return True
-def empty(): return "x" not in cache
-def run(tests): cache.clear(); return [t() for t in tests]
-print(run([empty, fill]), run([fill, empty]))`, ["[True, True] [True, True]","[False, True] [True, False]","[True, True] [True, False]","[True, False] [True, True]"], 2, "The second test depends on what the first one leaves behind."],
-  ["o", `from unittest import mock
-class Payments:
-    def charge(self, cents): raise RuntimeError("real money")
-def book(payments, cents): return payments.charge(cents)["id"]
-p = mock.create_autospec(Payments, instance=True)
-p.charge.return_value = {"id": "p1"}
-r = book(p, 1800)
-try: p.charge(1, 2, 3); s = "ok"
-except TypeError: s = "TypeError"
-print(r, p.charge.call_args_list, s)`, ["p1 [call(1800), call(1, 2, 3)] ok","p1 [] TypeError","RuntimeError [] ok","p1 [call(1800)] TypeError"], 3, "`create_autospec` knows the signature, so the double refuses a wrong call."],
-  ["o", `import unittest
-from django.conf import settings
-settings.configure()
-from django.test import SimpleTestCase, override_settings
-class T(SimpleTestCase):
-    @override_settings(TIME_ZONE="Asia/Tokyo")
-    def inside(self): return settings.TIME_ZONE
-t = T("inside")
-with t.settings(LANGUAGE_CODE="fr"): a = settings.LANGUAGE_CODE
-print(t.inside(), settings.TIME_ZONE, a, settings.LANGUAGE_CODE)`, ["Asia/Tokyo Asia/Tokyo fr fr","Asia/Tokyo America/Chicago fr en-us","America/Chicago America/Chicago en-us en-us","Asia/Tokyo America/Chicago fr fr"], 1, "Both forms put the old value back.", {"lib":"Django 6.1"}],
-  ["o", `import django
-from django.conf import settings
-settings.configure(ROOT_URLCONF=__name__, ALLOWED_HOSTS=["*"]); django.setup()
-from django.http import HttpResponse
-from django.test import Client
-from django.urls import path
-import logging; logging.disable()
-def bad(request): raise ValueError("no seat")
-def ok(request): return HttpResponse(request.GET.get("q", "-") + request.method)
-urlpatterns = [path("bad/", bad), path("ok/", ok)]
-try: Client().get("/bad/"); a = "answer"
-except ValueError: a = "exception"
-print(a, Client(raise_request_exception=False).get("/bad/").status_code, Client().get("/ok/", {"q": "x"}).content, Client().get("/nix/").status_code)`, ["exception 500 b'xGET' 404","answer 500 b'xGET' 404","exception 500 b'-GET' 200","exception ValueError b'xGET' 404"], 0, "By default the exception reaches the test, which is more helpful than a 500.", {"lib":"Django 6.1"}],
-  ["o", `from django.conf import settings
-settings.configure(DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
-import django; django.setup()
-from django.db import connection
-from django.test.utils import CaptureQueriesContext
-with CaptureQueriesContext(connection) as c:
-    with connection.cursor() as cur:
-        for n in (1, 2, 3): cur.execute("SELECT %s", [n])
-with connection.cursor() as cur: cur.execute("SELECT 4")
-print(len(c), c.captured_queries[0]["sql"])`, ["4 SELECT 1","3 SELECT %s","3 SELECT 1","0 SELECT 1"], 2, "Only queries within the block count, with the values filled in.", {"lib":"Django 6.1"}],
-  ["o", `from django.conf import settings
-settings.configure(DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
-import django, unittest; django.setup()
-from django.db import transaction
-from django.test import TestCase
-log = []
-class T(TestCase):
-    def runTest(self):
-        with self.captureOnCommitCallbacks() as a: transaction.on_commit(lambda: log.append("a"))
-        with self.captureOnCommitCallbacks(execute=True) as b: transaction.on_commit(lambda: log.append("b"))
-        log.append((len(a), len(b)))
-unittest.TestSuite([T()]).run(unittest.TestResult())
-print(log)`, ["['a', 'b', (1, 1)]","[(1, 1)]","['b', (0, 1)]","['b', (1, 1)]"], 3, "Without `execute=True` the function is only collected.", {"lib":"Django 6.1"}],
-  ["o", `from django.conf import settings
-settings.configure()
-import django; django.setup()
-from django.db import connection
-from django.http import HttpResponse
-from django.test import SimpleTestCase
-class T(SimpleTestCase):
-    def runTest(self): pass
-def tries(f):
-    try: f(); return "ok"
-    except AssertionError: return "AssertionError"
-t, r = T(), HttpResponse("<p>Hamlet &amp; Co</p>", status=404)
-print(tries(lambda: t.assertContains(r, "Hamlet")), tries(lambda: t.assertContains(r, "Hamlet", status_code=404)), tries(lambda: t.assertNotContains(r, "Medea", status_code=404)))`, ["ok ok ok","AssertionError ok ok","AssertionError AssertionError ok","ok AssertionError ok"], 1, "`assertContains` expects status 200 unless told otherwise.", {"lib":"Django 6.1"}],
-  ["t", "What is the difference between SimpleTestCase, TestCase and TransactionTestCase?", "SimpleTestCase forbids database queries and suits pure functions, forms and templates. TestCase opens a transaction around the class and one around each test and rolls them back, which is very fast; but nothing is ever really committed, so on_commit functions do not run by themselves and a second connection sees nothing. TransactionTestCase commits for real and empties all tables afterwards. It is much slower, so I take it only for races, locks and isolation levels, or when the commit itself is what I test."],
-  ["t", "How do you test code that runs in transaction.on_commit?", "In a TestCase the surrounding transaction is never committed, so the function would never run. I put captureOnCommitCallbacks(execute=True) around the call: it collects the functions and runs them at the end of the block. Then I check the mail outbox or the enqueued task. Without execute I get only the list and can prove that nothing waits after an error. pytest-django has the fixture django_capture_on_commit_callbacks for it. I never remove on_commit just to make the test green, since it protects against jobs for bookings that were rolled back."],
-  ["t", "How do you prevent an N+1 from coming back?", "I write a test that calls the page or the endpoint and counts the queries. I create several rows with different related objects, because with one row nothing is seen. Either assertNumQueries with a fixed number, whose message shows every statement, or better a comparison: the number with two rows and the number with ten must be equal. This does not break if somebody adds one harmless query. I do this for lists, for serializers with nested objects and for the change list in the admin, as all three load relations unnoticed."],
-  ["t", "What are the advantages of factories, and what do you watch out for?", "A factory fills in sensible values for everything that the test does not mention, so the test shows only what matters, and a new mandatory field is one change instead of eighty. I use functions with keyword arguments or factory_boy with SubFactory, sequences for unique values and traits for states. I watch out that a test sets every value on which its expectation rests, that no random values without a seed appear, and that factories do not create half the database, since each object costs queries. JSON fixtures I avoid, as they age badly."],
-  ["t", "How do you make a slow suite faster?", "First I measure with --durations, then I look at the usual reasons: setUp instead of setUpTestData, real password hashing, TransactionTestCase where TestCase is enough, sleep instead of a replaced clock, calls to real services, factories that create too much. Then --parallel over the cores and --keepdb to save the migrations. The database of the tests can run without fsync and in memory. I do not move to SQLite for speed, since then locks and constraints are no longer the same as in production."],
-  ["t", "A test fails only in the pipeline, now and then. How do you search?", "I take the seed of the shuffled order from the log and repeat exactly this order, for the most frequent reason is state that leaks: cache, files, settings, module variables. Then time: midnight, time zones, the clock change, the end of the month. Then order of results without order_by, random data from factories, parallel processes sharing a file or a Redis. Until I find it, the test is quarantined with an owner and a date, not simply repeated, because otherwise people learn to ignore red."],
-  ["t", "How do you test that two people cannot buy the same seat?", "For the rule itself a normal TestCase suffices: book twice, the second one gets SeatTaken, one ticket exists. For the race I take a TransactionTestCase on PostgreSQL, two threads with connections of their own and a Barrier so that they start together, and count that exactly one succeeds. I close the connections at the end. The real protection is a unique constraint or a lock in the database, and the test shows that the service translates its error into a clear answer and leaves no half-finished booking."],
-  ["t", "What do you replace by doubles, and what not?", "I replace what is slow, costs money or lies outside my control: payment, mail, SMS, the clock, sometimes a queue. I do it at the border, at a small class of my own with create_autospec, so that the double knows the signature. I do not replace the database, the ORM or my own services, since then the test would only prove that the doubles fit together. For the real provider there is a separate test against its test system that runs once a day, because its behaviour can change without my code changing."],
-  ["t", "Django’s own test classes or pytest-django: what speaks for which?", "Django’s classes need no package, are described in the official documentation and everybody knows them. pytest-django runs them unchanged and adds plain assert, parametrize for tables of cases, and fixtures that combine freely; access to the database has to be requested, which shows which tests need none. The price is another layer to learn, and fixtures whose origin is hard to find in big projects. I follow what the project already uses and do not mix both styles in one file. In a new project I would take pytest."],
-  ["t", "Which checks besides normal tests belong in the pipeline of a Django project?", "makemigrations --check --dry-run finds models changed without a migration. check --deploy with the production settings finds missing protection. A test that calls every address without a login finds forgotten permissions. Data migrations get a test with an example from the old state. Migrations are also looked at for long locks, by a tool or by reading sqlmigrate. In addition linting, type checking and a scan for vulnerable dependencies. All of it in less than ten minutes, or people will begin to go round it."],
-  ["c", "Frames for tests", "Write the class `Store` with a dict `rows` and the context manager `atomic()`. Frames can be nested. If a frame ends with an exception, `rows` is as at its beginning, and the exception is passed on. `on_commit(f)` runs `f` at once if no frame is open; otherwise only when the **outermost** frame ends without an exception, in the order of registration. Functions of a frame that failed are dropped, also those from frames within it. In addition `test_frame()`, a context manager for tests: at the end everything is rolled back **without** an exception, and `on_commit` functions never run (frames within it behave as usual, but are not the outermost). `capture(execute=False)` is a context manager that gives a list: at the end of the block it contains the functions registered in the block and still waiting; with `execute=True` they are run once at the end of the block and no longer wait afterwards.", `from contextlib import contextmanager
-
-class Store:
-    def __init__(self): self.rows, self.hooks = {}, []
-    @contextmanager
-    def atomic(self): yield
-    def on_commit(self, f): f()
-    @contextmanager
-    def test_frame(self): yield
-    @contextmanager
-    def capture(self, execute=False): yield []`, `s, log = Store(), []
-def fails(f):
-    try: f()
-    except ValueError: return True
-    return False
-s.on_commit(lambda: log.append("now")); assert log == ["now"]; log.clear()
-with s.atomic():
-    s.rows["a"] = 1; s.on_commit(lambda: log.append("a"))
-    def inner():
-        with s.atomic(): s.rows["b"] = 2; s.on_commit(lambda: log.append("b")); raise ValueError
-    assert fails(inner) and s.rows == {"a": 1}
-    with s.atomic(): s.rows["c"] = 3; s.on_commit(lambda: log.append("c"))
-    assert log == []
-assert log == ["a", "c"] and s.rows == {"a": 1, "c": 3}; log.clear()
-def outer():
-    with s.atomic():
-        with s.atomic(): s.rows["d"] = 4; s.on_commit(lambda: log.append("d"))
-        raise ValueError
-assert fails(outer) and "d" not in s.rows and log == []
-with s.test_frame():
-    with s.atomic(): s.rows["e"] = 5; s.on_commit(lambda: log.append("e"))
-    assert s.rows["e"] == 5 and log == []
-    with s.capture() as only: s.on_commit(lambda: log.append("f"))
-    assert len(only) == 1 and log == []
-    with s.capture(execute=True) as run:
-        with s.atomic(): s.on_commit(lambda: log.append("g"))
-        assert fails(inner) and log == []
-    assert len(run) == 1 and log == ["g"]
-assert s.rows == {"a": 1, "c": 3} and log == ["g"], "everything rolled back, nothing committed"
-s.on_commit(lambda: log.append("h")); assert log == ["g", "h"]`, `from contextlib import contextmanager
-
-class Store:
-    def __init__(self):
-        self.rows, self.hooks, self.depth = {}, [], 0
-
-    @contextmanager
-    def _frame(self):
-        rows, hooks = dict(self.rows), len(self.hooks)
-        def undo():
-            self.rows.clear()
-            self.rows.update(rows)
-            del self.hooks[hooks:]
-        self.depth += 1
-        try:
-            yield undo
-        except BaseException:
-            undo()
-            raise
-        finally:
-            self.depth -= 1
-
-    @contextmanager
-    def atomic(self):
-        with self._frame():
-            yield self
-        if self.depth == 0:
-            waiting, self.hooks = self.hooks, []
-            for f in waiting:
-                f()
-
-    def on_commit(self, f):
-        if self.depth:
-            self.hooks.append(f)
-        else:
-            f()
-
-    @contextmanager
-    def test_frame(self):
-        with self._frame() as undo:
-            yield self
-            undo()
-
-    @contextmanager
-    def capture(self, execute=False):
-        found, start = [], len(self.hooks)
-        yield found
-        found += self.hooks[start:]
-        if execute:
-            del self.hooks[start:]
-            for f in found:
-                f()`],
-  ["c", "A small factory", "Write the class `Factory(make, **defaults)`. Calling it, `factory(**more)`, returns `make(**values)`. A default may be: a plain value; a `Seq(f)`, then `f(n)` with a number that starts at 1 in each factory and rises with **each** object; another `Factory`, then it is called; or a `Lazy(f)`, then `f(values)` with a dict of all finished non-lazy values and the lazy ones already computed before it (in the order of the defaults). What the caller passes wins, and then the default is **not** evaluated. With two underscores values go to a related factory: `play__title=\"Medea\"` calls the factory of `play` with `title=\"Medea\"`, over several levels too; if the default is not a factory or `play` itself is passed as well, that is a `TypeError`. `factory.batch(n, **more)` returns a list. `factory.extend(**changes)` returns a new factory with changed defaults, with its own counting.", `class Seq:
-    def __init__(self, f): self.f = f
-class Lazy:
-    def __init__(self, f): self.f = f
-
-class Factory:
-    def __init__(self, make, **defaults): self.make, self.defaults = make, defaults
-    def __call__(self, **more): return self.make(**{**self.defaults, **more})
-    def batch(self, n, **more): return [self(**more)] * n
-    def extend(self, **changes): return Factory(self.make, **changes)`, `made = []
-def make(kind):
-    def f(**kw): made.append(kind); return {"kind": kind, **kw}
-    return f
-city = Factory(make("city"), name="Leeds")
-hall = Factory(make("hall"), name=Seq(lambda n: f"Hall {n}"), city=city)
-show = Factory(make("show"), hall=hall, price=18, label=Lazy(lambda v: f"{v['hall']['name']}: {v['price']}"), loud=Lazy(lambda v: v["label"].upper()))
-a = show(); assert a == {"kind": "show", "price": 18, "hall": {"kind": "hall", "name": "Hall 1", "city": {"kind": "city", "name": "Leeds"}}, "label": "Hall 1: 18", "loud": "HALL 1: 18"}
-assert show(price=5)["label"] == "Hall 2: 5" and show(label="x")["loud"] == "X"
-made.clear(); own = {"name": "own"}; b = show(hall=own); assert b["hall"] is own and made == ["show"], "no unnecessary objects"
-c = show(hall__name="Big", hall__city__name="York", free=3); assert c["hall"]["name"] == "Big" and c["hall"]["city"]["name"] == "York" and c["free"] == 3
-assert show()["hall"]["name"] == "Hall 5", "the number rises with each object, also if it was not needed"
-for bad in ({"price__x": 1}, {"nix__x": 1}, {"hall": own, "hall__name": "x"}):
-    try: show(**bad)
-    except TypeError: pass
-    else: raise AssertionError(bad)
-xs = hall.batch(3); assert len({x["name"] for x in xs}) == 3 and hall.batch(0) == []
-cheap = show.extend(price=1, hall=own); assert cheap()["price"] == 1 and cheap()["hall"] is own and show()["price"] == 18
-h2 = hall.extend(city=None); assert h2()["name"] == "Hall 1" and h2()["city"] is None`, `class Seq:
-    def __init__(self, f): self.f = f
-class Lazy:
-    def __init__(self, f): self.f = f
-
-class Factory:
-    def __init__(self, make, **defaults):
-        self.make, self.defaults, self.n = make, defaults, 0
-
-    def __call__(self, **more):
-        values, nested = {}, {}
-        for key, value in more.items():
-            name, deep, rest = key.partition("__")
-            if deep:
-                nested.setdefault(name, {})[rest] = value
-            else:
-                values[key] = value
-        for name in nested:
-            if name in values or not isinstance(self.defaults.get(name), Factory):
-                raise TypeError(f"{name}__… needs a factory")
-        self.n += 1
-        lazy = []
-        for name, default in self.defaults.items():
-            if name in values:
-                continue
-            if isinstance(default, Lazy):
-                lazy.append(name)
-            elif isinstance(default, Seq):
-                values[name] = default.f(self.n)
-            elif isinstance(default, Factory):
-                values[name] = default(**nested.get(name, {}))
-            else:
-                values[name] = default
-        for name in lazy:
-            values[name] = self.defaults[name].f(values)
-        return self.make(**values)
-
-    def batch(self, n, **more):
-        return [self(**more) for _ in range(n)]
-
-    def extend(self, **changes):
-        return Factory(self.make, **{**self.defaults, **changes})`],
-  ["c", "Queries that grow", "Write `check(page, make, few=2, many=10)`. `page(run)` builds a page and calls `run(sql)` for each query; `make(n)` creates `n` further rows. The function creates `few` rows, counts the queries, creates more until there are `many`, and counts again. Return a dict: `few` and `many` with the numbers, `grows` (`True` if the second is greater), `per_row` (additional queries per additional row, as a float) and `suspects`: the **shapes** of the statements whose number has grown, most additional ones first, with equal numbers alphabetically, as a list of `(shape, additional)`. The shape of a statement is the text in which each number and each text in single quotes has become `?` (`''` within a text belongs to it), lists of several `?` in `IN (?, ?, ?)` have become `IN (?)`, and several blanks have become one. Digits that belong to a name, such as `t1`, stay.", `def check(page, make, few=2, many=10):
-    make(few)
-    seen = []
-    page(seen.append)
-    first = len(seen)
-    page(seen.append)
-    return {"few": first, "many": len(seen), "grows": False, "per_row": 0.0, "suspects": []}`, `rows = []
-def make(n): rows.extend(range(len(rows) + 1, len(rows) + n + 1))
-def slow(run):
-    run("SELECT * FROM show")
-    for r in rows:
-        run(f"SELECT  * FROM play t1 WHERE t1.id = {r}")
-        run(f"SELECT * FROM hall WHERE name = 'Hall {r}''s'")
-        if r % 2: run(f"SELECT * FROM price WHERE eur > {r}.50")
-r = check(slow, make)
-assert len(rows) == 10 and r["few"] == 6 and r["many"] == 26 and r["grows"] is True and r["per_row"] == 2.5
-assert r["suspects"] == [("SELECT * FROM hall WHERE name = ?", 8), ("SELECT * FROM play t1 WHERE t1.id = ?", 8), ("SELECT * FROM price WHERE eur > ?", 4)], r["suspects"]
-rows.clear()
-def fast(run):
-    run("SELECT * FROM show"); run(f"SELECT * FROM play WHERE id IN ({', '.join(map(str, rows))})")
-assert check(fast, make) == {"few": 2, "many": 2, "grows": False, "per_row": 0.0, "suspects": []}
-rows.clear()
-def pages(run):
-    for i in range(0, len(rows), 5): run(f"SELECT * FROM t WHERE id IN ({','.join(str(x) for x in rows[i:i+5])}) AND a = 'x, 1'")
-r = check(pages, make, 5, 15); assert r["few"] == 1 and r["many"] == 3 and r["per_row"] == 0.2 and r["suspects"] == [("SELECT * FROM t WHERE id IN (?) AND a = ?", 2)], r
-rows.clear()
-def odd(run): run("A") if len(rows) < 5 else run("B 1")
-r = check(odd, make); assert r["grows"] is False and r["suspects"] == [("B ?", 1)] and r["per_row"] == 0.0`, `import re
-from collections import Counter
-
-def shape(sql):
-    sql = re.sub(r"'(?:[^']|'')*'", "?", sql)
-    sql = re.sub(r"\\b\\d+(?:\\.\\d+)?\\b", "?", sql)
-    sql = re.sub(r"\\s+", " ", sql).strip()
-    return re.sub(r"IN \\(\\?(?:\\s*,\\s*\\?)*\\)", "IN (?)", sql)
-
-def check(page, make, few=2, many=10):
-    def count():
-        seen = []
-        page(seen.append)
-        return Counter(map(shape, seen))
-    make(few)
-    first = count()
-    make(many - few)
-    second = count()
-    a, b = first.total(), second.total()
-    suspects = sorted((second - first).items(), key=lambda item: (-item[1], item[0]))
-    return {"few": a, "many": b, "grows": b > a, "per_row": (b - a) / (many - few), "suspects": suspects}`],
-],
-/* == end django-testing == */
 /* == django-deployment == */
 'django-deployment': [
   ["m", "Why must a new version fit the old state of the database for a while?", ["Because migrations are slow","Because old and new processes run side by side during the deployment","Because Django keeps two databases","Because the cache still holds old pages"], 1, "And because you may want to go back to the old version."],
@@ -2804,4 +1835,983 @@ class Table:
         return [(owner, {"id": pk, **row}) for pk, (owner, row) in self.rows.items()]`],
 ],
 /* == end django-deployment == */
+/* == drf-auth-permissions == */
+'drf-auth-permissions': [
+  ["m", "What does authentication decide in DRF?", ["Whether the caller may do something","Who the caller is","Which rows exist","How often somebody may ask"], 1, "It sets `request.user` and `request.auth`. The permission decides about yes or no."],
+  ["m", "What does an authenticator return if the header is not of its kind?", ["`None`","`False`","`(None, None)`","It raises `AuthenticationFailed`"], 0, "Then the next class is asked."],
+  ["m", "A token has the right scheme but is unknown. What should the class do?", ["Return `None`","Return an anonymous user","Raise `AuthenticationFailed`","Create the token"], 2, "Otherwise the caller goes on as a stranger, and public pages answer as if all were well."],
+  ["m", "Which proof fits a website on the same domain best?", ["A JWT in `localStorage`","Basic authentication","An API key in the JavaScript","The session cookie"], 3, "No script can read it, and a logout works at once. Changes need the CSRF header."],
+  ["m", "`SessionAuthentication` answers “CSRF Failed”. What is missing?", ["The cookie `sessionid`","The header `X-CSRFToken`","`ALLOWED_HOSTS`","The scheme `Bearer`"], 1, "For logged-in users DRF checks the token itself for each change."],
+  ["m", "What is weak about `rest_framework.authtoken`?", ["One token per user, without expiry, stored in plain text","It is too long","It works only over HTTP","It cannot be deleted"], 0, "For operation take several tokens per user, hashed and with an expiry date."],
+  ["m", "Why is SHA-256 enough for tokens, but not for passwords?", ["Tokens are not secret","SHA-256 is slower with long texts","32 random bytes cannot be guessed, passwords of people can","Tokens carry a salt"], 2, "Slow hashes protect weak secrets. A random token is not weak."],
+  ["m", "When does a JWT pay off?", ["Always, since it is modern","When users must be blocked at once","When there is only one server","When other services check it without your database"], 3, "Its signature replaces the query. In return it cannot be withdrawn until it expires."],
+  ["m", "Which key does another service need to check an RS256 token?", ["The private one","The public one","`SECRET_KEY`","None"], 1, "With HS256 it would need the secret itself and could make tokens of its own."],
+  ["m", "When is `has_object_permission` asked?", ["When `get_object()` or `check_object_permissions()` is called","Before each request","For every row in a list","When the serializer runs"], 0, "In an `APIView` that fetches the object itself, nobody asks it."],
+  ["m", "Why does DRF not check object permissions in lists?", ["By mistake","Lists are always public","It would have to check each row in Python; the rows are limited by `get_queryset`","Because of the pagination"], 2, "A list protected only by `IsOwner` shows everything."],
+  ["m", "What right does `DjangoModelPermissions` demand for GET?", ["`view`","`change`","`is_staff`","None, being logged in is enough"], 3, "If you want `view`, extend `perms_map` in a subclass."],
+  ["m", "What does `IsAdminUser` check?", ["`is_superuser`","`is_staff`","The group “Admin”","Whether the admin is installed"], 1, "The name is misleading. Staff status is enough."],
+  ["m", "What is lost when you combine permissions with `&` or `|`?", ["Your own `message`","`has_object_permission`","The order","`request.auth`"], 0, "The client only reads the general sentence."],
+  ["m", "No login, and yet 403 instead of 401. Why?", ["The user is blocked","The token has expired","The first authentication class has no `authenticate_header`","`AllowAny` is missing"], 2, "`SessionAuthentication` has none. Put the token class first."],
+  ["m", "What should a client do at 403?", ["Log in again","Repeat the request","Wait for `Retry-After`","Show a message and not repeat it"], 3, "It is known who is asking, but it is not permitted. At 401 a new proof would help."],
+  ["m", "Which rights does a token with scopes have?", ["All of its scopes, even if the user has fewer","Those that both the user and the token have","All of the user","Those of the group “API”"], 1, "A token may only narrow what its owner may do."],
+  ["m", "What happens to API tokens when the password is changed?", ["Nothing, unless you delete them","They expire at once","They are hashed anew","They become read-only"], 0, "Sessions contain a hash of the password, your tokens do not."],
+  ["m", "What does an open login endpoint need in any case?", ["`IsAuthenticated`","A JWT","A throttle, by address and by account","A cache"], 2, "It is an invitation to guess passwords."],
+  ["m", "Which test finds a forgotten `permission_classes`?", ["A test with the superuser","A test of the serializer","A test for the number of queries","One that calls all routes without a login and expects 401"], 3, "Except for a short list of public addresses."],
+  ["o", `def token(h): return ("ada", "t1") if h == "Bearer good" else None
+def key(h): return ("till", "k1") if h.startswith("Key ") else None
+def who(h):
+    for f in (token, key):
+        if r := f(h): return r[0]
+    return "anonymous"
+print(who("Bearer good"), who("Key 5"), who("Bearer bad"))`, ["ada till 401","ada till anonymous","ada anonymous anonymous","ada till till"], 1, "The wrong token gives `None` here and passes as “no proof”. It should raise an exception."],
+  ["o", `class P:
+    def has(self, u): return True
+    def has_obj(self, u, o): return True
+class Owner(P):
+    def has_obj(self, u, o): return o == u
+class Staff(P):
+    def has(self, u): return u == "boss"
+def either(u, ps): return any(p.has(u) for p in ps)
+print(either("eve", [Owner(), Staff()]), either("eve", [Staff()]), Owner().has_obj("eve", "ada"))`, ["True False False","False False False","True True False","True False True"], 0, "For the first question `Owner` says yes by default. So a list with Owner OR Staff is open."],
+  ["o", `rows = {1: "ada", 2: "ben"}
+def detail(user, pk): return 200 if rows[pk] == user else 403
+def listing(user): return list(rows)
+def own(user, pk=None):
+    mine = [k for k, v in rows.items() if v == user]
+    return mine if pk is None else 200 if pk in mine else 404
+print(detail("ada", 2), listing("ada"), own("ada"), own("ada", 2))`, ["403 [1] [1] 404","403 [1, 2] [1, 2] 403","403 [1, 2] [1] 404","404 [1, 2] [1] 404"], 2, "The object is protected, the list is not. Limited rows solve both."],
+  ["o", `import hashlib
+table = {hashlib.sha256(b"t-1").hexdigest(): "ada"}
+def user(token): return table.get(hashlib.sha256(token.encode()).hexdigest())
+stolen = next(iter(table))
+print(user("t-1"), user(stolen), len(stolen))`, ["ada ada 64","None None 64","ada None 32","ada None 64"], 3, "Whoever steals the table has only hashes, and a hash is no token."],
+  ["o", `def allowed(user_rights, scopes, need): return need in user_rights and (scopes is None or need in scopes)
+R = {"read", "write"}
+print(allowed(R, {"read"}, "write"), allowed({"read"}, {"read", "write"}, "write"), allowed(R, None, "write"))`, ["True False True","False False True","False True True","False False False"], 1, "User and token must both have it. Without a token (session) only the user counts."],
+  ["o", `def status(header_of_first, user, permitted, found):
+    if user is None: return 401 if header_of_first else 403
+    if not found: return 404
+    return 200 if permitted else 403
+print(status("Bearer", None, 0, 1), status(None, None, 0, 1), status("Bearer", "ada", 0, 1), status("Bearer", "ada", 1, 0))`, ["401 403 403 404","401 401 403 404","403 403 401 404","401 403 403 403"], 0, "A 401 must say how to log in. If the first class cannot do that, it becomes a 403."],
+  ["o", `now = 0
+blocked = set()
+def jwt_ok(t): return t["exp"] > now
+def opaque_ok(t): return t["user"] not in blocked
+jwt = {"user": "ada", "exp": 300}
+opaque = {"user": "ada"}
+blocked.add("ada"); now = 100
+a = jwt_ok(jwt), opaque_ok(opaque); now = 300
+print(a, jwt_ok(jwt))`, ["(False, False) False","(True, True) False","(True, False) False","(True, False) True"], 2, "The block works for the opaque token at once, for the JWT only when it expires."],
+  ["o", `import django
+from django.conf import settings
+settings.configure(INSTALLED_APPS=["rest_framework"]); django.setup()
+from rest_framework import permissions as p
+from types import SimpleNamespace as N
+class Owner(p.BasePermission):
+    def has_object_permission(self, r, v, o): return o == r.user.name
+user = lambda name, staff=False: N(user=N(name=name, is_staff=staff, is_authenticated=True), method="GET")
+rule = (p.IsAuthenticated & (Owner | p.IsAdminUser))()
+print(rule.has_permission(user("eve"), None), rule.has_object_permission(user("eve"), None, "ada"), rule.has_object_permission(user("boss", True), None, "ada"))`, ["False False True","True False False","True True True","True False True"], 3, "On the list Eve gets through, on the object not. The staff member gets through both.", {"lib":"Django REST framework 3.18"}],
+  ["o", `import django
+from django.conf import settings
+settings.configure(INSTALLED_APPS=["rest_framework"]); django.setup()
+from rest_framework.permissions import DjangoModelPermissions, IsAuthenticatedOrReadOnly, SAFE_METHODS
+m = DjangoModelPermissions.perms_map
+print(m["GET"], m["POST"], m["DELETE"], sorted(SAFE_METHODS))`, ["['%(app_label)s.view_%(model_name)s'] ['%(app_label)s.add_%(model_name)s'] ['%(app_label)s.delete_%(model_name)s'] ['GET', 'HEAD', 'OPTIONS']","[] ['%(app_label)s.add_%(model_name)s'] ['%(app_label)s.delete_%(model_name)s'] ['GET', 'HEAD', 'OPTIONS']","[] ['add'] ['delete'] ['GET', 'HEAD']","[] ['%(app_label)s.change_%(model_name)s'] ['%(app_label)s.delete_%(model_name)s'] ['GET', 'HEAD', 'OPTIONS']"], 1, "For GET the list is empty: no right is demanded.", {"lib":"Django REST framework 3.18"}],
+  ["o", `import django
+from django.conf import settings
+settings.configure(INSTALLED_APPS=["rest_framework"], REST_FRAMEWORK={"UNAUTHENTICATED_USER": None}); django.setup()
+from rest_framework.authentication import BaseAuthentication
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.test import APIRequestFactory
+from rest_framework.views import APIView
+class A(BaseAuthentication):
+    def authenticate(self, request): return None
+class B(A):
+    def authenticate_header(self, request): return "Bearer"
+def status(*classes):
+    class V(APIView):
+        authentication_classes, permission_classes = classes, [IsAuthenticated]
+        def get(self, request): return Response()
+    return V.as_view()(APIRequestFactory().get("/")).status_code
+print(status(A, B), status(B, A), status(A))`, ["401 401 403","403 401 401","403 401 403","401 401 401"], 2, "Only the first class is asked for the header `WWW-Authenticate`.", {"lib":"Django REST framework 3.18"}],
+  ["o", `import django
+from django.conf import settings
+settings.configure(INSTALLED_APPS=["rest_framework"]); django.setup()
+from rest_framework import exceptions as e
+print([x().status_code for x in (e.NotAuthenticated, e.AuthenticationFailed, e.PermissionDenied, e.Throttled)], e.PermissionDenied("no").detail)`, ["[401, 401, 403, 429] no","[401, 403, 403, 429] no","[403, 401, 403, 503] no","[401, 401, 404, 429] {'detail': 'no'}"], 0, "No proof and a wrong proof are both 401. In the view DRF turns this into 403 if the header is missing.", {"lib":"Django REST framework 3.18"}],
+  ["o", `actions = {"list": "open", "retrieve": "open"}
+def rule(action): return actions.get(action, "locked")
+def careless(action): return "locked" if action in ("create", "destroy") else "open"
+print([(rule(a), careless(a)) for a in ("list", "create", "refund")])`, ["[('open', 'open'), ('locked', 'locked'), ('locked', 'locked')]","[('open', 'open'), ('locked', 'locked'), ('locked', 'open')]","[('open', 'open'), ('open', 'locked'), ('locked', 'open')]","[('locked', 'open'), ('locked', 'locked'), ('open', 'open')]"], 1, "List what is open. The new action `refund` is then locked by itself."],
+  ["t", "How would you secure an API that serves a website, a mobile app and a partner?", "For the website on the same domain the session cookie with CSRF check, for the app an opaque token per device in the key store of the phone, for the partner an API key with scopes that belongs to a technical user. All three only set request.user and request.auth; the permissions stay the same. The default is IsAuthenticated, rows are limited in get_queryset, tokens are stored as hashes with expiry. The login has a throttle. A table of callers and actions with expected status codes is tested."],
+  ["t", "Object permission is set, and still customers see foreign data. Where do you look?", "First at lists: has_object_permission is only asked by get_object, so a list needs get_queryset limited to the user. Then at actions and APIViews that fetch the object with objects.get instead of get_object. Then at the way in: a client may send the id of a foreign customer or booking in the data, so the querysets of related fields must be limited too. Also filters, exports, counts and nested serializers can reveal foreign rows. I write tests with a second user for each address."],
+  ["t", "Session, opaque token or JWT: how do you decide?", "I ask who the client is and who checks the proof. Browser on the same domain: session, because scripts cannot read it and it ends at once. App or program talking to one backend: an opaque random token, looked up in the database by its hash, which can be withdrawn at any time. JWT only if other services must check without asking my database; then short lives, an asymmetric key, checked audience and issuer, and refresh tokens with rotation. The saved query alone is no reason, since the user is loaded anyway."],
+  ["t", "What is the difference between 401, 403 and 404 in an API, and how does DRF choose?", "401 means that the proof is missing or invalid, and it must carry WWW-Authenticate; the client should log in or fetch a new token. 403 means that the caller is known but not allowed; repeating is pointless. 404 for foreign rows hides that they exist, and results from a limited queryset. DRF takes the header from the first authentication class; if it has none, as with SessionAuthentication, 401 becomes 403. So I put the token class first and fix the three cases in tests."],
+  ["t", "How do you store API tokens, and why not like passwords?", "I generate at least 32 random bytes, show the token once and store only its SHA-256, with owner, name, scopes, expiry, last use and a visible prefix. A stolen table then contains no usable token. A slow hash such as Argon2 is not necessary, because a random value of this length cannot be guessed, and it would make each request slow; also one could not look up the row by the hash because of the salt. Passwords are chosen by people and are therefore weak, so they need the slow method."],
+  ["t", "How do you withdraw access when a phone is stolen?", "With opaque tokens I delete the row of this device, and the next request gets 401; the other devices stay logged in. Therefore there is one token per device with a name that the user recognises. With sessions, changing the password ends all of them, but API tokens do not notice that, so my code deletes them as well. With JWT I can only stop the refresh token; the access token works until it expires, so it lives just a few minutes, or I keep a list of blocked ids, which costs the query that I wanted to save."],
+  ["t", "How do you write and combine permission classes well?", "A class has one task and a clear name, returns True or False, and has a message. has_permission answers what can be decided without the object, has_object_permission the rest. I combine simple ones with the operators, but I know that my message is then lost and that a class without has_permission says yes to lists. For rules with several conditions I write one class with readable ifs, which calls a function in the domain that the admin and commands can use too. The default for new actions is strict."],
+  ["t", "What do you have to watch when writing an authentication class of your own?", "It returns None only if the request does not contain its kind of proof; a wrong or expired one raises AuthenticationFailed. It checks that the user is active. It loads the user with the token in one query. It implements authenticate_header, so that 401 is possible. It compares secrets by their hash or in constant time, writes nothing secret into the log, and updates the time of the last use only now and then, or every read becomes a write. And I test it with real headers, not with force_authenticate."],
+  ["t", "Why does SessionAuthentication need CSRF protection and token authentication not?", "The browser attaches cookies by itself to each request to the domain, depending on SameSite, even if a foreign page has started it. So the server cannot conclude that the user wanted the request, and needs a second value that a foreign page cannot know. A token in the Authorization header must be added by the script of the client; a foreign page does not have it and cannot make the browser send it. If you put a token into a cookie, however, the problem is back, and the CSRF check has to be as well."],
+  ["t", "How do you make sure that no endpoint is open by mistake?", "The global default is IsAuthenticated, so forgetting something locks it. Public views carry AllowAny visibly. A test goes through all routes of the router and the url patterns, calls each without a login and expects 401, apart from a short list in the test. A second table lists callers and actions with the expected status, including a user with few rights and a read-only token. New routes that are not in the table make the test fail, so nobody can add an address without deciding who may use it."],
+  ["c", "Several authenticators", "Write the exception `Failed(text)` and `authenticate(classes, headers)`. Each class is a function with an attribute `scheme` or none (then `scheme` counts as `None`); it gets the text behind the scheme, or the dict `headers` if it has no scheme. It returns `(user, auth)`, `None`, or raises `Failed`. The scheme of the header `authorization` is compared without regard to case; if a scheme matches but nothing or more than one word follows, that is `Failed(\"malformed\")`, without the function being called. Return `(status, user, auth, challenge)`: recognised → `(200, user, auth, None)`; `Failed` → `(401, None, text, challenge)`; nobody recognises it → `(401, None, \"missing\", challenge)`. `challenge` is the scheme of the **first** class. If it has none, the status is 403 and `challenge` is `None`. A user with `active == False` counts as `Failed(\"inactive\")`.", `class Failed(Exception): pass
+
+def authenticate(classes, headers):
+    for f in classes:
+        result = f(headers.get("authorization", "").split()[-1])
+        if result:
+            return 200, *result, None
+    return 401, None, "missing", None`, `ada, old = {"name": "ada", "active": True}, {"name": "old", "active": False}
+calls = []
+def bearer(t):
+    calls.append(t)
+    if t == "good": return ada, "t1"
+    if t == "old": return old, "t2"
+    raise Failed("invalid")
+bearer.scheme = "Bearer"
+def key(t): return (ada, "k") if t == "5" else None
+key.scheme = "Key"
+def session(h): return (ada, None) if h.get("cookie") == "s1" else None
+A = lambda classes, **h: authenticate(classes, h)
+assert A([bearer, key, session], authorization="bearer good") == (200, ada, "t1", None)
+assert A([bearer, key, session], authorization="Key 5") == (200, ada, "k", None) and A([bearer, session], cookie="s1") == (200, ada, None, None)
+assert A([bearer, session], authorization="Bearer bad", cookie="s1") == (401, None, "invalid", "Bearer"), "a wrong proof ends the search"
+calls.clear(); assert A([bearer], authorization="Bearer") == (401, None, "malformed", "Bearer") and A([bearer], authorization="Bearer a b")[2] == "malformed" and calls == []
+assert A([bearer], authorization="Bearer old") == (401, None, "inactive", "Bearer")
+assert A([bearer, session]) == (401, None, "missing", "Bearer") and A([session, bearer]) == (403, None, "missing", None)
+assert A([session, bearer], authorization="Bearer bad") == (403, None, "invalid", None) and A([key], authorization="Key 6") == (401, None, "missing", "Key")
+assert A([bearer], authorization="Basic abc")[2] == "missing" and A([]) == (403, None, "missing", None)`, `class Failed(Exception): pass
+
+def authenticate(classes, headers):
+    scheme, _, rest = headers.get("authorization", "").partition(" ")
+    challenge = getattr(classes[0], "scheme", None) if classes else None
+
+    def refuse(text):
+        return (401 if challenge else 403), None, text, challenge
+
+    try:
+        for f in classes:
+            wanted = getattr(f, "scheme", None)
+            if wanted is None:
+                result = f(headers)
+            elif wanted.lower() == scheme.lower():
+                if len(rest.split()) != 1:
+                    raise Failed("malformed")
+                result = f(rest.strip())
+            else:
+                continue
+            if result is not None:
+                user, auth = result
+                if not user["active"]:
+                    raise Failed("inactive")
+                return 200, user, auth, None
+    except Failed as e:
+        return refuse(str(e))
+    return refuse("missing")`],
+  ["c", "Keys with rights and expiry", "Write the class `Keys(clock)`. `issue(user, name, scopes, seconds)` returns the key as text once: `\"lt_\"` plus at least 32 random characters. In the attribute `rows` (list of dicts with `user`, `name`, `prefix`, `digest`, `scopes`, `expires`, `last_used`) the key itself must not occur; `digest` is the SHA-256 in hex, `prefix` the first 8 characters. `check(raw, scope)` returns the user, or raises `PermissionError` with the text `\"unknown\"`, `\"expired\"` or `\"scope\"`, in this order; a key expires exactly at `clock() >= expires`. A scope `\"bookings:*\"` allows everything that begins with `bookings:`, `\"*\"` everything. When a check succeeds, `last_used` is set, but at most every 60 seconds. `revoke(user, name=None)` deletes one or all keys of the user and returns the number. `rotate(raw, keep)` issues a new key with the same user, name and scopes and the same lifetime as at the issue, and lets the old one expire in `keep` seconds, but never later than before; an invalid key raises `PermissionError`.", `import hashlib, secrets
+
+class Keys:
+    def __init__(self, clock): self.clock, self.rows = clock, []
+    def issue(self, user, name, scopes, seconds):
+        raw = "lt_" + secrets.token_hex(4)
+        self.rows.append({"user": user, "name": name, "raw": raw, "scopes": scopes})
+        return raw
+    def check(self, raw, scope): return next(r["user"] for r in self.rows if r["raw"] == raw)`, `now = 0
+k = Keys(lambda: now)
+def why(raw, scope="x"):
+    try: return k.check(raw, scope)
+    except PermissionError as e: return "!" + str(e)
+a = k.issue("ada", "phone", ["bookings:*", "shows:read"], 1000)
+assert a.startswith("lt_") and len(a) >= 35 and a != k.issue("ada", "tablet", ["*"], 1000)
+row = k.rows[0]; assert a not in str(k.rows) and row["prefix"] == a[:8] and row["digest"] == hashlib.sha256(a.encode()).hexdigest() and row["last_used"] is None
+assert why(a, "bookings:create") == "ada" and why(a, "shows:read") == "ada" and why(a, "shows:write") == "!scope" and why(a, "bookingsx") == "!scope" and why("lt_x") == "!unknown"
+now = 30; why(a, "shows:read"); assert row["last_used"] == 0
+now = 60; why(a, "shows:read"); assert row["last_used"] == 60
+now = 100; why(a, "nix"); assert row["last_used"] == 60
+b = k.rotate(a, 50); assert why(a, "shows:read") == "ada" and why(b, "shows:read") == "ada" and k.rows[-1]["expires"] == 1100 and k.rows[-1]["name"] == "phone"
+now = 150; assert why(a, "shows:read") == "!expired" and why(b, "shows:read") == "ada" and why(a, "nix") == "!expired"
+try: k.rotate(a, 10)
+except PermissionError: pass
+else: raise AssertionError("expired keys cannot be renewed")
+now = 1090; c = k.rotate(b, 500); now = 1100; assert why(b, "shows:read") == "!expired", "never later than before"
+k.issue("ben", "phone", [], 10)
+assert k.revoke("ada", "phone") == 3 and why(c, "shows:read") == "!unknown" and k.revoke("ada") == 1 and len(k.rows) == 1 and k.revoke("eve") == 0`, `import hashlib, secrets
+
+class Keys:
+    def __init__(self, clock): self.clock, self.rows = clock, []
+
+    def issue(self, user, name, scopes, seconds):
+        raw = "lt_" + secrets.token_urlsafe(32)
+        self.rows.append({"user": user, "name": name, "prefix": raw[:8], "digest": self._digest(raw), "scopes": list(scopes),
+                          "expires": self.clock() + seconds, "last_used": None, "seconds": seconds})
+        return raw
+
+    @staticmethod
+    def _digest(raw): return hashlib.sha256(raw.encode()).hexdigest()
+
+    def _find(self, raw):
+        digest = self._digest(raw)
+        row = next((r for r in self.rows if r["digest"] == digest), None)
+        if row is None:
+            raise PermissionError("unknown")
+        if self.clock() >= row["expires"]:
+            raise PermissionError("expired")
+        return row
+
+    def check(self, raw, scope):
+        row = self._find(raw)
+        if not any(s == scope or s == "*" or s.endswith(":*") and scope.startswith(s[:-1]) for s in row["scopes"]):
+            raise PermissionError("scope")
+        if row["last_used"] is None or self.clock() - row["last_used"] >= 60:
+            row["last_used"] = self.clock()
+        return row["user"]
+
+    def revoke(self, user, name=None):
+        before = len(self.rows)
+        self.rows = [r for r in self.rows if r["user"] != user or name is not None and r["name"] != name]
+        return before - len(self.rows)
+
+    def rotate(self, raw, keep):
+        row = self._find(raw)
+        new = self.issue(row["user"], row["name"], row["scopes"], row["seconds"])
+        row["expires"] = min(row["expires"], self.clock() + keep)
+        return new`],
+  ["c", "Permissions with operators", "Write the class `Rule(has=None, has_object=None, message=\"denied\")`. `has(user)` and `has_object(user, obj)` are functions; without them the answer is yes. Rules can be combined with `&`, `|` and `~`. `check(user)` returns `None` if it is permitted, otherwise the message of the rule that is to blame, and `check_object(user, obj)` the same for the object (it includes the question `has`). For `&` the first rule that refuses is to blame. For `|` one is enough; if both refuse, the messages are joined by `\" and \"`. `~rule` permits exactly what the rule refuses, separately for each of the two questions; its message is `\"not: \"` plus the message of the rule. In `|` each side must fulfil both questions **itself** for an object: having the first from one and the second from the other does not count.", `class Rule:
+    def __init__(self, has=None, has_object=None, message="denied"): self.has, self.has_object, self.message = has, has_object, message
+    def check(self, user): return None if self.has(user) else self.message
+    def check_object(self, user, obj): return None if self.has_object(user, obj) else self.message
+    def __and__(self, other): return Rule(lambda u: self.has(u) and other.has(u), message=self.message)`, `login = Rule(lambda u: u is not None, message="log in")
+owner = Rule(has_object=lambda u, o: o == u, message="not yours")
+staff = Rule(lambda u: u == "boss", message="staff only")
+assert login.check(None) == "log in" and login.check("ada") is None and owner.check("eve") is None and Rule().check(None) is None
+assert owner.check_object("eve", "ada") == "not yours" and owner.check_object("ada", "ada") is None and staff.check_object("eve", 1) == "staff only"
+both = login & owner
+assert both.check(None) == "log in" and both.check("eve") is None and both.check_object("eve", "ada") == "not yours" and both.check_object(None, "ada") == "log in"
+r = login & (owner | staff)
+assert r.check("eve") is None and r.check_object("eve", "ada") == "not yours and staff only" and r.check_object("boss", "ada") is None and r.check_object("ada", "ada") is None
+odd = Rule(lambda u: u == "a", lambda u, o: False, "A") | Rule(lambda u: False, lambda u, o: True, "B")
+assert odd.check("a") is None and odd.check_object("a", 1) == "A and B", "half from each side does not count"
+n = ~staff
+assert n.check("boss") == "not: staff only" and n.check("ada") is None and (login & ~staff).check("boss") == "not: staff only"
+assert (~owner).check_object("ada", "ada") == "not: not yours" and (~owner).check_object("eve", "ada") is None and (~~staff).check("boss") is None`, `class Rule:
+    def __init__(self, has=None, has_object=None, message="denied"):
+        self.has, self.has_object, self.message = has, has_object, message
+
+    def check(self, user):
+        return None if self.has is None or self.has(user) else self.message
+
+    def check_object(self, user, obj):
+        first = self.check(user)
+        if first is not None:
+            return first
+        return None if self.has_object is None or self.has_object(user, obj) else self.message
+
+    def __and__(self, other): return And(self, other)
+    def __or__(self, other): return Or(self, other)
+    def __invert__(self): return Not(self)
+
+class And(Rule):
+    def __init__(self, a, b): self.a, self.b = a, b
+    def _ask(self, question):
+        first = question(self.a)
+        return first if first is not None else question(self.b)
+    def check(self, user): return self._ask(lambda r: r.check(user))
+    def check_object(self, user, obj): return self._ask(lambda r: r.check_object(user, obj))
+
+class Or(And):
+    def _ask(self, question):
+        answers = question(self.a), question(self.b)
+        return None if None in answers else " and ".join(answers)
+
+class Not(Rule):
+    def __init__(self, rule): self.rule = rule
+    def __getattr__(self, name):
+        if name == "message": return "not: " + self.rule.message
+        raise AttributeError(name)
+    def check(self, user):
+        if type(self.rule) is Rule and self.rule.has is None: return None
+        return self.message if self.rule.check(user) is None else None
+    def check_object(self, user, obj):
+        return self.message if self.rule.check_object(user, obj) is None else None`],
+],
+/* == end drf-auth-permissions == */
+/* == django-auth == */
+'django-auth': [
+  ["m", "When should a project get a user model of its own?", ["As soon as the first extra field is needed","Only if people log in by e-mail","Before the first `migrate`, even if it is empty","After the first release, by a data migration"], 2, "Later all foreign keys point to `auth_user`, and the change is expensive."],
+  ["m", "How do you write a foreign key to the user in a model?", ["`ForeignKey(settings.AUTH_USER_MODEL, …)`","`ForeignKey(User, …)` with `User` from `django.contrib.auth.models`","`ForeignKey(request.user, …)`","`ForeignKey(\"user_id\", …)`"], 0, "The setting is followed. In other code take `get_user_model()`."],
+  ["m", "Which base class fits most projects that need one more field?", ["`AbstractBaseUser`","`PermissionsMixin`","`models.Model`","`AbstractUser`"], 3, "It has everything the admin needs. `AbstractBaseUser` brings only password and last_login."],
+  ["m", "What does `authenticate()` do?", ["It writes the user into the session","It asks the backends and returns a user or `None`","It checks a permission","It sends the cookie"], 1, "Nothing is stored. Only `login()` writes the session."],
+  ["m", "What stands in the cookie `sessionid` with the default session store?", ["The id of the user, signed","The content of the session, encrypted","Only a random key","The hash of the password"], 2, "Everything else is in the row on the server."],
+  ["m", "Why does `login()` create a new session key?", ["So that a key planted before the login becomes worthless","Because the content is deleted","So that the cookie gets shorter","Because two users may never have the same key"], 0, "Session fixation. The content of an anonymous session stays."],
+  ["m", "What happens to Ada’s other devices when she changes her password?", ["Nothing, until the cookie expires","They are logged out after 14 days","They get the new hash by themselves","They are logged out at their next request"], 3, "The hash in the session no longer fits the user."],
+  ["m", "What is `update_session_auth_hash(request, user)` for?", ["It hashes the password with more rounds","It keeps the current device logged in after a change of password","It logs out all other devices","It extends the life of the cookie"], 1, "Without it the user is logged out right after changing the password."],
+  ["m", "The text `pbkdf2_sha256$1500000$abc$…` stands in the password column. What is `1500000`?", ["The version of Django","The length of the hash","The date of the change","The number of rounds"], 3, "It is stored, so that old hashes can still be checked."],
+  ["m", "When does Django replace a hash with too few rounds?", ["When the server starts","During `migrate`","At the next successful login","Every night with `clearsessions`"], 2, "Only then is the password known for a moment."],
+  ["m", "You put Argon2 first in `PASSWORD_HASHERS` and delete PBKDF2 from the list. What happens?", ["People with a PBKDF2 hash can no longer log in","All hashes are converted during `migrate`","Nothing, Django recognises the hash anyway","New accounts get both hashes"], 0, "Old methods stay in the list below, so that they can be read."],
+  ["m", "`request.session[\"cart\"].append(8)` is lost after the request. Why?", ["Lists are not allowed in sessions","Django notices only assignments to the session itself","The session is read only","The cookie was too large"], 1, "Assign the list anew, or set `request.session.modified = True`."],
+  ["m", "Which session store cannot throw anybody out from the server?", ["`db`","`cached_db`","`signed_cookies`","`cache`"], 2, "The data is in the browser, the server remembers nothing."],
+  ["m", "What does `clearsessions` do?", ["It logs out all users","It empties the cache","It deletes blocked accounts","It deletes expired rows from the table of sessions"], 3, "Nobody else does it. Let it run every night."],
+  ["m", "A user may `box.view_ticket`. Which question does this **not** answer?", ["Whether ticket 18 belongs to them","Whether they may see tickets at all","Whether a group gave them the right","Whether the button in the template is shown"], 0, "Rights hold for a table. Rows are limited by the query."],
+  ["m", "Which line protects foreign tickets best?", ["`Ticket.objects.get(pk=pk)`","`if request.user.is_authenticated: …`","`get_object_or_404(request.user.tickets, pk=pk)`","`permission_required(\"box.view_ticket\")`"], 2, "The query starts from the user, and a foreign ticket is not found."],
+  ["m", "What does `has_perm(\"box.no_such_right\")` return for a superuser?", ["`False`","`True`","`None`","It raises `ValueError`"], 1, "Superusers skip the check, so a typing error is not noticed."],
+  ["m", "Why `raise_exception=True` in `permission_required`?", ["So that the error appears in the log","So that superusers are checked too","So that the check runs before the login","So that somebody who is logged in gets 403 and not the login page"], 3, "Without it they are sent to a login they have already done."],
+  ["m", "You add your own backend and remove `ModelBackend` from the settings. What is lost?", ["The rights of users and groups","The sessions table","Hashing of passwords","The admin templates"], 0, "`ModelBackend` is the one that answers `has_perm`."],
+  ["m", "Which of these does Django **not** contain?", ["A list of common passwords","A reset by e-mail","A limit for login attempts","`LoginRequiredMiddleware`"], 2, "Take django-axes or limit in the proxy."],
+  ["o", `import hashlib
+def make(pw, rounds, salt): return f"pbkdf2:{rounds}:{salt}:" + hashlib.sha256(f"{salt}{pw}".encode() * rounds).hexdigest()[:8]
+def check(pw, stored):
+    _, rounds, salt, _ = stored.split(":")
+    return make(pw, int(rounds), salt) == stored
+old, new = make("horse", 10, "a"), make("horse", 20, "a")
+print(check("horse", old), check("horse", new), old == new)`, ["True False False","False True False","True True True","True True False"], 3, "Method and rounds stand in the text, so old and new hashes can both be checked."],
+  ["o", `class A:
+    def authenticate(self, card): return {"A-1": "usher"}.get(card)
+class B:
+    def authenticate(self, email, password): return "ada" if password == "x" else None
+def authenticate(**c):
+    for b in (A(), B()):
+        try: u = b.authenticate(**c)
+        except TypeError: continue
+        if u: return u
+print(authenticate(card="A-1"), authenticate(email="a", password="x"), authenticate(card="Z"))`, ["usher ada None","usher None None","TypeError: unexpected keyword","usher ada usher"], 0, "A backend that does not know the keywords is skipped."],
+  ["o", `class User:
+    def __init__(self, groups): self.groups = groups
+    def has_perm(self, p):
+        if not hasattr(self, "_cache"): self._cache = {x for g in self.groups for x in g}
+        return p in self._cache
+sellers = {"sell"}
+u = User([sellers]); first = u.has_perm("sell"); sellers.clear()
+print(first, u.has_perm("sell"), User([sellers]).has_perm("sell"))`, ["True False False","True True False","True True True","False False False"], 1, "Rights are read once per user object. A freshly loaded one sees the change."],
+  ["o", `sessions = {"k1": {"cart": [7]}}
+def login(user, old):
+    data = sessions.pop(old, {})
+    sessions["k2"] = {**data, "user": user}
+login("ada", "k1")
+print(sessions, "k1" in sessions)`, ["{'k1': {'cart': [7]}, 'k2': {'user': 'ada'}} True","{'k2': {'user': 'ada'}} False","{'k2': {'cart': [7], 'user': 'ada'}} False","{'k1': {'cart': [7], 'user': 'ada'}} True"], 2, "The content moves to the new key, the old one is worth nothing."],
+  ["o", `class Session(dict):
+    modified = False
+    def __setitem__(self, k, v): super().__setitem__(k, v); self.modified = True
+s = Session(cart=[7])
+s["cart"].append(8); a = s.modified
+s["cart"] = s["cart"] + [9]
+print(a, s.modified, s["cart"])`, ["True True [7, 8, 9]","False False [7, 8, 9]","False True [7, 9]","False True [7, 8, 9]"], 3, "`append` changes the list, not the session. Only the assignment is noticed."],
+  ["o", `tickets = {17: "ada", 18: "ben"}
+def view(user, pk, own=True):
+    rows = {k: v for k, v in tickets.items() if v == user} if own else tickets
+    return 200 if pk in rows else 404
+print(view("ada", 18, own=False), view("ada", 18), view("ada", 17), view("ada", 99))`, ["200 404 200 404","200 403 200 404","404 404 200 404","200 404 404 404"], 0, "With the narrower query a foreign ticket looks exactly like one that does not exist."],
+  ["o", `import hashlib
+def mark(pw): return hashlib.sha256(pw.encode()).hexdigest()[:6]
+user = {"pw": "one"}
+devices = {"laptop": mark("one"), "phone": mark("one")}
+user["pw"] = "two"
+devices["phone"] = mark(user["pw"])      # update_session_auth_hash
+print([d for d, m in devices.items() if m == mark(user["pw"])])`, ["['laptop', 'phone']","[]","['phone']","['laptop']"], 2, "Only the device whose mark was renewed stays logged in."],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=["django.contrib.contenttypes", "django.contrib.auth", f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django.contrib.auth.models import User
+from django.contrib.auth import authenticate
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+User.objects.create_user("ada", password="correct horse")
+User.objects.create_user("ben", password="correct horse", is_active=False)
+found = [authenticate(username=n, password=p) for n, p in (("ada", "correct horse"), ("ada", "x"), ("ben", "correct horse"), ("eve", "x"))]
+print([u and u.username for u in found])`, ["['ada', None, 'ben', None]","['ada', None, None, None]","['ada', False, False, False]","['ada', 'ada', None, None]"], 1, "ModelBackend refuses inactive accounts, and all failures look alike.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=["django.contrib.contenttypes", "django.contrib.auth", f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django.contrib.auth.models import User
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+u = User(username="ada"); u.password = "horse"; raw = u.check_password("horse")
+u.set_password("horse")
+v = User.objects.create_user("guest")
+print(raw, u.check_password("horse"), v.has_usable_password(), v.check_password(""))`, ["True True False True","False True True True","False True False False","True True True False"], 2, "A word assigned directly is no hash. An account without a password cannot log in by password.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=["django.contrib.contenttypes", "django.contrib.auth", f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}, AUTH_PASSWORD_VALIDATORS=[{"NAME": "django.contrib.auth.password_validation." + v} for v in ("MinimumLengthValidator", "NumericPasswordValidator")])
+django.setup()
+from django.db import connection, models
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+def count(pw):
+    try: validate_password(pw); return 0
+    except ValidationError as e: return len(e.messages)
+print(count("1234"), count("12345678"), count("horse"), count("horse-battery"))`, ["2 1 1 0","1 1 1 0","2 1 0 0","1 0 1 0"], 0, "All validators run, and all messages are collected. The default minimum is 8 characters.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=["django.contrib.contenttypes", "django.contrib.auth", f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django.contrib.auth.models import AnonymousUser, User
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+a, u = AnonymousUser(), User.objects.create_user("ada")
+print(a.is_authenticated, bool(a), a.pk, u.is_authenticated, a.has_perm("box.x"))`, ["False False None True False","False True 0 False False","True True None True False","False True None True False"], 3, "`if request.user:` is always true. Ask for `is_authenticated`.", {"lib":"Django 6.1"}],
+  ["o", `def views(user):
+    if not user.get("in"): return 302
+    if "sell" not in user.get("rights", ()): return 403
+    return 200 if user.get("own") else 404
+print([views(u) for u in ({}, {"in": 1}, {"in": 1, "rights": ["sell"]}, {"in": 1, "rights": ["sell"], "own": 1})])`, ["[403, 403, 404, 200]","[302, 403, 404, 200]","[302, 302, 403, 200]","[302, 404, 403, 200]"], 1, "Not logged in: to the form. No right: 403. Not your row: 404."],
+  ["t", "What happens in Django between the login form and request.user on the next page?", "The view calls authenticate, which asks each backend; ModelBackend finds the account, compares the hash and refuses inactive users. login then writes the user id, the path of the backend and a hash derived from the password into the session, under a new key, and the browser receives this key in the cookie sessionid. On the next request SessionMiddleware reads the key, AuthenticationMiddleware makes request.user a lazy object. At the first access the session row and the user are loaded and the hash is compared."],
+  ["t", "Why does the documentation recommend a custom user model for every new project?", "Because it is cheap at the beginning and expensive later. An empty class that inherits from AbstractUser costs one line and one setting. If the project later needs a login by e-mail or an additional column, that is an ordinary migration. Without it all foreign keys, including those of the admin and foreign packages, refer to auth_user, and the change means rewriting migrations and moving data by hand. In the code I refer to settings.AUTH_USER_MODEL and get_user_model."],
+  ["t", "How does Django move all users to a stronger password hash?", "The stored text contains method, rounds and salt, so every hash can be checked by itself. The first entry in PASSWORD_HASHERS is used for new hashes, the others can still be read. At a successful login Django knows the password for a moment, sees that method or number of rounds are out of date and stores a new hash. People who never log in keep the old one; if that is too weak, one can wrap the old hashes in the new method by a data migration, or force a reset."],
+  ["t", "A user reports that they are logged out after each change of password. Explain and repair.", "The session contains a hash that is derived from the password field. After the change it no longer fits, so at the next request Django empties the session. That is intended for all other devices, because it throws out a thief. For the current one the view must call update_session_auth_hash with the request and the changed user; the built-in PasswordChangeView does that. It also gives the session a new key. I would add a test with two clients: one stays logged in, the other one does not."],
+  ["t", "What is session fixation, and how does Django protect against it?", "An attacker gets a session key from the site, plants it in the browser of the victim, for instance through a subdomain, and waits until the victim logs in. If the key stayed the same, the attacker would now be logged in with it. Django’s login function therefore calls cycle_key: the content is moved to a new random key and the old one is deleted. If another account was logged in before, the session is emptied completely. Whoever writes a user id into the session by hand loses this protection."],
+  ["t", "How do you make sure that customers see only their own orders?", "Permissions of Django hold for whole tables, so they do not help here. I start every query from the user: request.user.orders in function views, get_queryset in generic views, and get_object_or_404 on this queryset for a single object. Foreign objects then give 404, which does not reveal that they exist. For more complicated rules I write one function or a method of a manager and use it everywhere. For each address with a number there is a test with a second user who must get 404."],
+  ["t", "Which session store do you choose, and why?", "The database is the default and good enough for most: one query by primary key per request, and sessions survive a restart. When the load grows I take cached_db, which reads from Redis and writes to both. The pure cache is faster but loses all logins when it is emptied. Signed cookies need no storage, but are limited in size, readable by the user and cannot be withdrawn. In every case the cookie is Secure, HttpOnly and SameSite, and with the database clearsessions runs every night."],
+  ["t", "How would you write an additional way to log in, for example with a staff card?", "I write a backend that inherits from BaseBackend with authenticate(self, request, card=None) and get_user. It finds the active user for the card and returns it or None. It is entered in AUTHENTICATION_BACKENDS next to ModelBackend, which must remain, since it also answers the questions about permissions. The view calls authenticate(request, card=…) and login. I test that blocked accounts are refused, and I think about how weak a card number is: limit the attempts, and allow only few rights."],
+  ["t", "What does Django’s authentication not cover, and how do you fill the gaps?", "There is no limit for login attempts, so I use django-axes or a rule in the proxy. There is no second factor, no passkeys, no registration with a confirmed address and no login through Google or a company; django-allauth covers these. The validators for passwords are included but must be entered in the settings, and I raise the minimum length. Rights for single objects are also up to me. What is included, hashing, sessions, reset by signed link, I never write myself."],
+  ["t", "What is the difference between is_active, is_staff and is_superuser?", "is_active says whether the account may be used at all: ModelBackend refuses inactive users at the login and also when loading them from a session, so blocking takes effect at once, and rows that refer to the user stay. is_staff only opens the door of the admin and gives no rights to any model. is_superuser makes has_perm return True for everything, even for names that do not exist. I block accounts instead of deleting them, give staff their rights through groups, and keep superusers rare."],
+  ["c", "Passwords that grow stronger", "The function `pbkdf2` is given (it does the same as `hashlib.pbkdf2_hmac`, which is missing in the Python of the browser). Write `make(password, rounds, salt=None)`, which returns `\"pbkdf2$<rounds>$<salt>$<hex>\"` (PBKDF2 with SHA-256, `salt` encoded as UTF-8; without `salt` a random one of 16 hex characters). Write `verify(password, stored, rounds, save)`: return `True` or `False`. Unknown formats give `False`, never an exception: `\"\"`, `\"!abc\"`, a wrong number of parts, another method, rounds that are no positive number. If the password is right and `stored` has **fewer** rounds than `rounds`, call `save(new)` with a new hash (new salt, `rounds`). Hashes with more rounds are left alone. Compare in constant time.", `import hmac, secrets
+
+def pbkdf2(password, salt, rounds):  # one block of hashlib.pbkdf2_hmac, by hand
+    u = hmac.digest(password, salt + b"\\0\\0\\0\\1", "sha256"); t = int.from_bytes(u)
+    for _ in range(rounds - 1): u = hmac.digest(password, u, "sha256"); t ^= int.from_bytes(u)
+    return t.to_bytes(32)
+
+def make(password, rounds, salt=None):
+    salt = salt or "salt"
+    digest = pbkdf2(password.encode(), salt.encode(), rounds).hex()
+    return f"pbkdf2\${rounds}\${salt}\${digest}"
+
+def verify(password, stored, rounds, save):
+    return make(password, rounds, stored.split("$")[2]) == stored`, `old = make("horse", 10, "abc")
+assert old.startswith("pbkdf2$10$abc$") and len(old.split("$")[3]) == 64
+a, b = make("horse", 10), make("horse", 10)
+assert a != b and len(a.split("$")[2]) == 16, "a new salt each time"
+saved = []
+assert verify("horse", old, 10, saved.append) is True and saved == []
+assert verify("Horse", old, 20, saved.append) is False and saved == []
+assert verify("horse", old, 20, saved.append) is True and len(saved) == 1
+assert saved[0].split("$")[1] == "20" and saved[0].split("$")[2] != "abc" and verify("horse", saved[0], 20, saved.append) and len(saved) == 1
+assert verify("horse", make("horse", 30), 20, saved.append) and len(saved) == 1, "stronger ones stay"
+for bad in ("", "!abc", "a$b", "md5$1$a$b", "pbkdf2$x$a$b", "pbkdf2$0$a$b", "pbkdf2$-5$a$b", "pbkdf2$1$a$b$c"):
+    assert verify("horse", bad, 20, saved.append) is False, bad
+assert verify("naïve ☃", make("naïve ☃", 5), 5, saved.append)`, `import hmac, secrets
+
+def pbkdf2(password, salt, rounds):  # one block of hashlib.pbkdf2_hmac, by hand
+    u = hmac.digest(password, salt + b"\\0\\0\\0\\1", "sha256"); t = int.from_bytes(u)
+    for _ in range(rounds - 1): u = hmac.digest(password, u, "sha256"); t ^= int.from_bytes(u)
+    return t.to_bytes(32)
+
+def make(password, rounds, salt=None):
+    salt = salt or secrets.token_hex(8)
+    digest = pbkdf2(password.encode(), salt.encode(), rounds).hex()
+    return f"pbkdf2\${rounds}\${salt}\${digest}"
+
+def verify(password, stored, rounds, save):
+    parts = stored.split("$")
+    if len(parts) != 4 or parts[0] != "pbkdf2" or not parts[1].isdecimal() or int(parts[1]) < 1:
+        return False
+    used = int(parts[1])
+    if not hmac.compare_digest(make(password, used, parts[2]).encode(), stored.encode()):
+        return False
+    if used < rounds:
+        save(make(password, rounds))
+    return True`],
+  ["c", "Sessions that can be ended", "Write the class `Sessions(new_key, age=100)`. `new_key()` gives a new key. A user is a dict with `id`, `password` and `active`. `start(now)` creates an anonymous session and returns its key. `data(key, now)` returns the dict of the session, or `None` if it is unknown or `age` or more seconds have passed since the last change; expired ones are deleted. `login(key, user, now)` returns a new key: the content of the old session stays, unless **another** user was logged in there, then it is dropped; the old key is invalid; an unknown or expired `key` (also `None`) is no error. `user(key, users, now)` gets a dict id → user and returns the user, or `None` if nobody is logged in, the user is gone or not active, or the password has changed since the login; in the last three cases the session is deleted. Values for your own use must not be visible in `data`. `login` counts as a change, reading does not.", `class Sessions:
+    def __init__(self, new_key, age=100): self.new_key, self.age, self.rows = new_key, age, {}
+    def start(self, now):
+        key = self.new_key(); self.rows[key] = {}; return key
+    def data(self, key, now): return self.rows.get(key)
+    def login(self, key, user, now):
+        self.rows[key]["user"] = user["id"]; return key
+    def user(self, key, users, now): return users.get(self.rows[key].get("user"))`, `import itertools
+c = itertools.count(1); s = Sessions(lambda: f"k{next(c)}")
+ada, ben = {"id": 1, "password": "h1", "active": True}, {"id": 2, "password": "h2", "active": True}
+U = {1: ada, 2: ben}
+k = s.start(0); s.data(k, 0)["cart"] = [7]
+assert s.user(k, U, 1) is None and s.data(k, 1) == {"cart": [7]}
+n = s.login(k, ada, 10)
+assert n != k and s.data(k, 11) is None and s.data(n, 11) == {"cart": [7]} and s.user(n, U, 11) is ada
+again = s.login(n, ada, 20); assert s.data(again, 20) == {"cart": [7]}
+other = s.login(again, ben, 30); assert s.data(other, 30) == {} and s.user(other, U, 30) is ben and s.user(again, U, 30) is None
+assert s.user(other, U, 129) is ben and s.user(other, U, 130) is None and s.data(other, 31) is None
+a, b = s.login(None, ada, 0), s.login("nix", ada, 0)
+ada["password"] = "h3"
+assert s.user(a, U, 1) is None and s.data(a, 1) is None and s.user(b, U, 1) is None
+a = s.login(None, ada, 0); ada["active"] = False
+assert s.user(a, U, 1) is None and s.data(a, 1) is None
+b = s.login(None, ben, 0); del U[2]
+assert s.user(b, U, 1) is None and s.data(b, 1) is None and s.user("nix", U, 1) is None
+old = s.start(0); s.data(old, 0)["x"] = 1; assert s.data(s.login(old, ada, 500), 500) == {}`, `class Sessions:
+    def __init__(self, new_key, age=100): self.new_key, self.age, self.rows = new_key, age, {}
+
+    def _row(self, key, now):
+        row = self.rows.get(key)
+        if row and now - row["at"] >= self.age:
+            del self.rows[key]
+            return None
+        return row
+
+    def _add(self, data, who, mark, now):
+        key = self.new_key()
+        self.rows[key] = {"data": data, "who": who, "mark": mark, "at": now}
+        return key
+
+    def start(self, now): return self._add({}, None, None, now)
+
+    def data(self, key, now):
+        row = self._row(key, now)
+        return row["data"] if row else None
+
+    def login(self, key, user, now):
+        row, data = self._row(key, now), {}
+        if row and row["who"] in (None, user["id"]):
+            data = row["data"]
+        self.rows.pop(key, None)
+        return self._add(data, user["id"], user["password"], now)
+
+    def user(self, key, users, now):
+        row = self._row(key, now)
+        if not row or row["who"] is None:
+            return None
+        user = users.get(row["who"])
+        if user is None or not user["active"] or user["password"] != row["mark"]:
+            del self.rows[key]
+            return None
+        return user`],
+  ["c", "Backends in a row", "Write the exception `Denied` and `authenticate(backends, **credentials)`. Each backend is an object with a method `authenticate(...)`. A backend is asked only if its method can be called with exactly these keywords (`inspect.signature(...).bind`); a `TypeError` from **inside** a backend must come through. The first user wins and gets the attribute `backend`, the name of the class. `None` means: ask the next one. `Denied` ends the search, and the result is `None`. Also write `has_perm(backends, user, perm)`: not active → `False`; `user.superuser` → `True`; otherwise each backend that has a method `has_perm(user, perm)` is asked, one `True` is enough, `Denied` ends the search with `False`.", `import inspect
+
+class Denied(Exception): pass
+
+def authenticate(backends, **credentials):
+    for backend in backends:
+        try: user = backend.authenticate(**credentials)
+        except TypeError: continue
+        if user: return user
+
+def has_perm(backends, user, perm):
+    return any(b.has_perm(user, perm) for b in backends)`, `from types import SimpleNamespace as N
+ada = N(name="ada", active=True, superuser=False)
+log = []
+class Card:
+    def authenticate(self, card): log.append("card"); return ada if card == "A-1" else None
+class Model:
+    def authenticate(self, email, password=None): log.append("model"); return ada if password == "x" else None
+    def has_perm(self, user, perm): return perm == "sell"
+class Block:
+    def authenticate(self, email, password):
+        if email == "evil": raise Denied()
+    def has_perm(self, user, perm):
+        if perm == "never": raise Denied()
+        return False
+class Broken:
+    def authenticate(self, broken): return None + 1
+class Yes:
+    def has_perm(self, user, perm): return True
+B = [Card(), Block(), Model()]
+assert authenticate(B, card="A-1") is ada and ada.backend == "Card" and log == ["card"]
+assert authenticate(B, email="a", password="x") is ada and ada.backend == "Model"
+log.clear(); assert authenticate(B, email="evil", password="x") is None and log == []
+assert authenticate(B, email="a") is None and log == ["model"] and authenticate(B, nix=1) is None and authenticate([], card="A-1") is None
+try: authenticate([Broken()], broken=1)
+except TypeError: pass
+else: raise AssertionError("an error inside a backend must not be hidden")
+assert has_perm(B, ada, "sell") is True and has_perm(B, ada, "fly") is False
+assert has_perm([Block(), Yes()], ada, "never") is False and has_perm([Block(), Yes()], ada, "x") is True and has_perm([Card()], ada, "x") is False
+assert has_perm([], N(active=True, superuser=True), "x") is True and has_perm([Yes()], N(active=False, superuser=True), "x") is False`, `import inspect
+
+class Denied(Exception): pass
+
+def authenticate(backends, **credentials):
+    for backend in backends:
+        try:
+            inspect.signature(backend.authenticate).bind(**credentials)
+        except TypeError:
+            continue
+        try:
+            user = backend.authenticate(**credentials)
+        except Denied:
+            return None
+        if user is not None:
+            user.backend = type(backend).__name__
+            return user
+    return None
+
+def has_perm(backends, user, perm):
+    if not user.active:
+        return False
+    if user.superuser:
+        return True
+    for backend in backends:
+        if not hasattr(backend, "has_perm"):
+            continue
+        try:
+            if backend.has_perm(user, perm):
+                return True
+        except Denied:
+            return False
+    return False`],
+],
+/* == end django-auth == */
+/* == django-testing == */
+'django-testing': [
+  ["m", "What should a test of a Django site mainly check?", ["That `Model.save()` works","Behaviour that would hurt if it broke","That each class has a `__str__`","That Django sends status 200"], 1, "Django’s own functions have been tested by Django."],
+  ["m", "How does `TestCase` restore the database after each test?", ["It deletes all rows","It creates the database anew","It runs the migrations backwards","It rolls back a transaction"], 3, "That takes less than a millisecond. `TransactionTestCase` empties the tables instead."],
+  ["m", "What is `setUpTestData` for?", ["Data that all tests of a class share, created once","Data for one test only","Loading fixtures from JSON","Creating the test database"], 0, "Changes of the objects within a test do not reach the next one."],
+  ["m", "A function in `on_commit` does not run in a `TestCase`. Why?", ["`on_commit` is switched off in tests","The mail backend is missing","The transaction around the test is never committed","The test is too fast"], 2, "`captureOnCommitCallbacks(execute=True)` runs what is waiting."],
+  ["m", "What does `captureOnCommitCallbacks()` do **without** `execute=True`?", ["It runs the functions twice","It only collects them into a list","It commits the transaction","It raises an error if something is waiting"], 1, "With it you can check that nothing is waiting after an error."],
+  ["m", "When do you really need `TransactionTestCase`?", ["For every test with a database","For tests with mails","To count queries","When the test needs real commits, for instance with two threads"], 3, "It is far slower, since it empties the tables."],
+  ["m", "After a caught `IntegrityError` the next query fails. What was missing?", ["An `atomic()` of its own around the forbidden statement","A `commit()`","A second connection","`setUpTestData`"], 0, "The savepoint limits the damage. The same holds in production code."],
+  ["m", "What is the main advantage of factories over JSON fixtures?", ["They are faster to load","They need no database","The test shows what matters, and a new field is changed in one place","They create random data"], 2, "Fixtures break with every new mandatory field."],
+  ["m", "Which values should a test **not** leave to the factory?", ["The primary key","Those on which its expectation depends","The name of the user","All values"], 1, "Otherwise the test breaks when somebody changes a default."],
+  ["m", "What is switched off in the test client by default?", ["Middleware","Templates","Sessions","The CSRF check"], 3, "`Client(enforce_csrf_checks=True)` switches it on."],
+  ["m", "What does `client.get()` do when the view raises an exception?", ["The exception comes through to the test","It always returns 500","It returns `None`","It repeats the request"], 0, "With `raise_request_exception=False` you get the 500 page instead."],
+  ["m", "Why `force_login` instead of `login`?", ["It works without a user","It also tests the password","It saves the slow password hash","It logs in all users"], 2, "Test the login form itself once, separately."],
+  ["m", "Why does a query test with one row prove little?", ["One row is not stored","N+1 and a constant number hardly differ","`assertNumQueries` needs two rows","The cache keeps one row"], 1, "Take two and ten rows with different related objects."],
+  ["m", "Which statement holds an N+1 best in check?", ["The number of queries is the same with ten rows as with two","Exactly one query in total","The page takes less than 100 ms","`select_related` stands in the code"], 0, "It does not break if somebody adds a harmless query."],
+  ["m", "How do you test “until 24 hours before” well?", ["With `time.sleep`","With a show far in the future","By changing the clock of the computer","With fixed times one second before, exactly at, and one second after the limit"], 3, "Mistakes sit at the borders, `<` instead of `<=`."],
+  ["m", "Where do you replace a payment service in tests?", ["In `requests.post`","At your own small class at the border","In the database","Nowhere, tests pay for real"], 1, "And now and then a test speaks with the test system of the provider."],
+  ["m", "What is **not** reset after a `TestCase`?", ["Rows in the database","Objects from `setUpTestData`","The cache","`mail.outbox`"], 2, "Django empties the outbox before each test, but not the cache."],
+  ["m", "What does `--shuffle` find?", ["Tests that depend on the order","Slow tests","Missing migrations","Unused code"], 0, "It names the seed, so that you can repeat the order."],
+  ["m", "Why is a suite on SQLite not enough if production uses PostgreSQL?", ["SQLite is too slow","SQLite has no tables","Django forbids it","Locks, constraints and comparison of text behave differently"], 3, "Races above all can be tested only on the real database."],
+  ["m", "A test fails about every twentieth time. What do you do?", ["Run it again until it is green","Find the reason now, or delete it","Add a longer `sleep`","Mark it as unimportant"], 1, "Otherwise people also press “again” for a real mistake."],
+  ["o", `rows, log = [], []
+def run(test):
+    before = rows[:]
+    test()
+    rows[:] = before
+def a(): rows.append(1); log.append(len(rows))
+def b(): log.append(len(rows))
+rows.append(0); run(a); run(b); run(a)
+print(log, rows)`, ["[2, 1, 2] [0]","[2, 2, 3] [0, 1, 1]","[2, 1, 2] []","[1, 0, 1] [0]"], 0, "After each test the state is as before, the shared row stays."],
+  ["o", `waiting, sent, depth = [], [], 0
+def on_commit(f): waiting.append(f) if depth else f()
+def book(): on_commit(lambda: sent.append("mail"))
+depth = 1; book(); a = len(sent), len(waiting)
+for f in waiting: f()
+b = len(sent)
+depth = 0; book()
+print(a, b, len(sent))`, ["(1, 0) 1 2","(0, 0) 0 1","(0, 1) 1 2","(0, 1) 1 1"], 2, "Within the frame the function waits. Outside it runs at once."],
+  ["o", `def queries(shows, related): return 1 if related else 1 + shows
+def constant(f): return f(2) == f(10)
+print(constant(lambda n: queries(n, False)), constant(lambda n: queries(n, True)), queries(1, False), queries(1, True))`, ["False True 1 1","True True 2 1","True False 2 1","False True 2 1"], 3, "With one row it is 2 against 1, hardly to be noticed. With ten it is 11."],
+  ["o", `defaults = {"price": 18, "seats": 80}
+def make_show(**more): return {**defaults, **more}
+a = make_show(price=0)
+defaults["hall"] = "big"
+print(a, make_show(seats=2))`, ["{'price': 0, 'seats': 80, 'hall': 'big'} {'price': 18, 'seats': 2, 'hall': 'big'}","{'price': 0, 'seats': 80} {'price': 18, 'seats': 2, 'hall': 'big'}","{'price': 18, 'seats': 80} {'price': 18, 'seats': 2}","{'price': 0, 'seats': 80} {'price': 0, 'seats': 2, 'hall': 'big'}"], 1, "A new field needs one change, and every later object has it."],
+  ["o", `from datetime import datetime, timedelta
+start = datetime(2027, 1, 9, 19)
+def may_cancel(now): return now < start - timedelta(hours=24)
+edge = start - timedelta(hours=24)
+print([may_cancel(edge + timedelta(seconds=s)) for s in (-1, 0, 1)])`, ["[True, False, False]","[True, True, False]","[False, False, True]","[True, True, True]"], 0, "If the rule says “until exactly 24 hours before”, the test at the border finds the missing `=`."],
+  ["o", `import random
+cache = {}
+def fill(): cache["x"] = 1; return True
+def empty(): return "x" not in cache
+def run(tests): cache.clear(); return [t() for t in tests]
+print(run([empty, fill]), run([fill, empty]))`, ["[True, True] [True, True]","[False, True] [True, False]","[True, True] [True, False]","[True, False] [True, True]"], 2, "The second test depends on what the first one leaves behind."],
+  ["o", `from unittest import mock
+class Payments:
+    def charge(self, cents): raise RuntimeError("real money")
+def book(payments, cents): return payments.charge(cents)["id"]
+p = mock.create_autospec(Payments, instance=True)
+p.charge.return_value = {"id": "p1"}
+r = book(p, 1800)
+try: p.charge(1, 2, 3); s = "ok"
+except TypeError: s = "TypeError"
+print(r, p.charge.call_args_list, s)`, ["p1 [call(1800), call(1, 2, 3)] ok","p1 [] TypeError","RuntimeError [] ok","p1 [call(1800)] TypeError"], 3, "`create_autospec` knows the signature, so the double refuses a wrong call."],
+  ["o", `import unittest
+from django.conf import settings
+settings.configure()
+from django.test import SimpleTestCase, override_settings
+class T(SimpleTestCase):
+    @override_settings(TIME_ZONE="Asia/Tokyo")
+    def inside(self): return settings.TIME_ZONE
+t = T("inside")
+with t.settings(LANGUAGE_CODE="fr"): a = settings.LANGUAGE_CODE
+print(t.inside(), settings.TIME_ZONE, a, settings.LANGUAGE_CODE)`, ["Asia/Tokyo Asia/Tokyo fr fr","Asia/Tokyo America/Chicago fr en-us","America/Chicago America/Chicago en-us en-us","Asia/Tokyo America/Chicago fr fr"], 1, "Both forms put the old value back.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.conf import settings
+settings.configure(ROOT_URLCONF=__name__, ALLOWED_HOSTS=["*"]); django.setup()
+from django.http import HttpResponse
+from django.test import Client
+from django.urls import path
+import logging; logging.disable()
+def bad(request): raise ValueError("no seat")
+def ok(request): return HttpResponse(request.GET.get("q", "-") + request.method)
+urlpatterns = [path("bad/", bad), path("ok/", ok)]
+try: Client().get("/bad/"); a = "answer"
+except ValueError: a = "exception"
+print(a, Client(raise_request_exception=False).get("/bad/").status_code, Client().get("/ok/", {"q": "x"}).content, Client().get("/nix/").status_code)`, ["exception 500 b'xGET' 404","answer 500 b'xGET' 404","exception 500 b'-GET' 200","exception ValueError b'xGET' 404"], 0, "By default the exception reaches the test, which is more helpful than a 500.", {"lib":"Django 6.1"}],
+  ["o", `from django.conf import settings
+settings.configure(DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+import django; django.setup()
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+with CaptureQueriesContext(connection) as c:
+    with connection.cursor() as cur:
+        for n in (1, 2, 3): cur.execute("SELECT %s", [n])
+with connection.cursor() as cur: cur.execute("SELECT 4")
+print(len(c), c.captured_queries[0]["sql"])`, ["4 SELECT 1","3 SELECT %s","3 SELECT 1","0 SELECT 1"], 2, "Only queries within the block count, with the values filled in.", {"lib":"Django 6.1"}],
+  ["o", `from django.conf import settings
+settings.configure(DATABASES={"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+import django, unittest; django.setup()
+from django.db import transaction
+from django.test import TestCase
+log = []
+class T(TestCase):
+    def runTest(self):
+        with self.captureOnCommitCallbacks() as a: transaction.on_commit(lambda: log.append("a"))
+        with self.captureOnCommitCallbacks(execute=True) as b: transaction.on_commit(lambda: log.append("b"))
+        log.append((len(a), len(b)))
+unittest.TestSuite([T()]).run(unittest.TestResult())
+print(log)`, ["['a', 'b', (1, 1)]","[(1, 1)]","['b', (0, 1)]","['b', (1, 1)]"], 3, "Without `execute=True` the function is only collected.", {"lib":"Django 6.1"}],
+  ["o", `from django.conf import settings
+settings.configure()
+import django; django.setup()
+from django.db import connection
+from django.http import HttpResponse
+from django.test import SimpleTestCase
+class T(SimpleTestCase):
+    def runTest(self): pass
+def tries(f):
+    try: f(); return "ok"
+    except AssertionError: return "AssertionError"
+t, r = T(), HttpResponse("<p>Hamlet &amp; Co</p>", status=404)
+print(tries(lambda: t.assertContains(r, "Hamlet")), tries(lambda: t.assertContains(r, "Hamlet", status_code=404)), tries(lambda: t.assertNotContains(r, "Medea", status_code=404)))`, ["ok ok ok","AssertionError ok ok","AssertionError AssertionError ok","ok AssertionError ok"], 1, "`assertContains` expects status 200 unless told otherwise.", {"lib":"Django 6.1"}],
+  ["t", "What is the difference between SimpleTestCase, TestCase and TransactionTestCase?", "SimpleTestCase forbids database queries and suits pure functions, forms and templates. TestCase opens a transaction around the class and one around each test and rolls them back, which is very fast; but nothing is ever really committed, so on_commit functions do not run by themselves and a second connection sees nothing. TransactionTestCase commits for real and empties all tables afterwards. It is much slower, so I take it only for races, locks and isolation levels, or when the commit itself is what I test."],
+  ["t", "How do you test code that runs in transaction.on_commit?", "In a TestCase the surrounding transaction is never committed, so the function would never run. I put captureOnCommitCallbacks(execute=True) around the call: it collects the functions and runs them at the end of the block. Then I check the mail outbox or the enqueued task. Without execute I get only the list and can prove that nothing waits after an error. pytest-django has the fixture django_capture_on_commit_callbacks for it. I never remove on_commit just to make the test green, since it protects against jobs for bookings that were rolled back."],
+  ["t", "How do you prevent an N+1 from coming back?", "I write a test that calls the page or the endpoint and counts the queries. I create several rows with different related objects, because with one row nothing is seen. Either assertNumQueries with a fixed number, whose message shows every statement, or better a comparison: the number with two rows and the number with ten must be equal. This does not break if somebody adds one harmless query. I do this for lists, for serializers with nested objects and for the change list in the admin, as all three load relations unnoticed."],
+  ["t", "What are the advantages of factories, and what do you watch out for?", "A factory fills in sensible values for everything that the test does not mention, so the test shows only what matters, and a new mandatory field is one change instead of eighty. I use functions with keyword arguments or factory_boy with SubFactory, sequences for unique values and traits for states. I watch out that a test sets every value on which its expectation rests, that no random values without a seed appear, and that factories do not create half the database, since each object costs queries. JSON fixtures I avoid, as they age badly."],
+  ["t", "How do you make a slow suite faster?", "First I measure with --durations, then I look at the usual reasons: setUp instead of setUpTestData, real password hashing, TransactionTestCase where TestCase is enough, sleep instead of a replaced clock, calls to real services, factories that create too much. Then --parallel over the cores and --keepdb to save the migrations. The database of the tests can run without fsync and in memory. I do not move to SQLite for speed, since then locks and constraints are no longer the same as in production."],
+  ["t", "A test fails only in the pipeline, now and then. How do you search?", "I take the seed of the shuffled order from the log and repeat exactly this order, for the most frequent reason is state that leaks: cache, files, settings, module variables. Then time: midnight, time zones, the clock change, the end of the month. Then order of results without order_by, random data from factories, parallel processes sharing a file or a Redis. Until I find it, the test is quarantined with an owner and a date, not simply repeated, because otherwise people learn to ignore red."],
+  ["t", "How do you test that two people cannot buy the same seat?", "For the rule itself a normal TestCase suffices: book twice, the second one gets SeatTaken, one ticket exists. For the race I take a TransactionTestCase on PostgreSQL, two threads with connections of their own and a Barrier so that they start together, and count that exactly one succeeds. I close the connections at the end. The real protection is a unique constraint or a lock in the database, and the test shows that the service translates its error into a clear answer and leaves no half-finished booking."],
+  ["t", "What do you replace by doubles, and what not?", "I replace what is slow, costs money or lies outside my control: payment, mail, SMS, the clock, sometimes a queue. I do it at the border, at a small class of my own with create_autospec, so that the double knows the signature. I do not replace the database, the ORM or my own services, since then the test would only prove that the doubles fit together. For the real provider there is a separate test against its test system that runs once a day, because its behaviour can change without my code changing."],
+  ["t", "Django’s own test classes or pytest-django: what speaks for which?", "Django’s classes need no package, are described in the official documentation and everybody knows them. pytest-django runs them unchanged and adds plain assert, parametrize for tables of cases, and fixtures that combine freely; access to the database has to be requested, which shows which tests need none. The price is another layer to learn, and fixtures whose origin is hard to find in big projects. I follow what the project already uses and do not mix both styles in one file. In a new project I would take pytest."],
+  ["t", "Which checks besides normal tests belong in the pipeline of a Django project?", "makemigrations --check --dry-run finds models changed without a migration. check --deploy with the production settings finds missing protection. A test that calls every address without a login finds forgotten permissions. Data migrations get a test with an example from the old state. Migrations are also looked at for long locks, by a tool or by reading sqlmigrate. In addition linting, type checking and a scan for vulnerable dependencies. All of it in less than ten minutes, or people will begin to go round it."],
+  ["c", "Frames for tests", "Write the class `Store` with a dict `rows` and the context manager `atomic()`. Frames can be nested. If a frame ends with an exception, `rows` is as at its beginning, and the exception is passed on. `on_commit(f)` runs `f` at once if no frame is open; otherwise only when the **outermost** frame ends without an exception, in the order of registration. Functions of a frame that failed are dropped, also those from frames within it. In addition `test_frame()`, a context manager for tests: at the end everything is rolled back **without** an exception, and `on_commit` functions never run (frames within it behave as usual, but are not the outermost). `capture(execute=False)` is a context manager that gives a list: at the end of the block it contains the functions registered in the block and still waiting; with `execute=True` they are run once at the end of the block and no longer wait afterwards.", `from contextlib import contextmanager
+
+class Store:
+    def __init__(self): self.rows, self.hooks = {}, []
+    @contextmanager
+    def atomic(self): yield
+    def on_commit(self, f): f()
+    @contextmanager
+    def test_frame(self): yield
+    @contextmanager
+    def capture(self, execute=False): yield []`, `s, log = Store(), []
+def fails(f):
+    try: f()
+    except ValueError: return True
+    return False
+s.on_commit(lambda: log.append("now")); assert log == ["now"]; log.clear()
+with s.atomic():
+    s.rows["a"] = 1; s.on_commit(lambda: log.append("a"))
+    def inner():
+        with s.atomic(): s.rows["b"] = 2; s.on_commit(lambda: log.append("b")); raise ValueError
+    assert fails(inner) and s.rows == {"a": 1}
+    with s.atomic(): s.rows["c"] = 3; s.on_commit(lambda: log.append("c"))
+    assert log == []
+assert log == ["a", "c"] and s.rows == {"a": 1, "c": 3}; log.clear()
+def outer():
+    with s.atomic():
+        with s.atomic(): s.rows["d"] = 4; s.on_commit(lambda: log.append("d"))
+        raise ValueError
+assert fails(outer) and "d" not in s.rows and log == []
+with s.test_frame():
+    with s.atomic(): s.rows["e"] = 5; s.on_commit(lambda: log.append("e"))
+    assert s.rows["e"] == 5 and log == []
+    with s.capture() as only: s.on_commit(lambda: log.append("f"))
+    assert len(only) == 1 and log == []
+    with s.capture(execute=True) as run:
+        with s.atomic(): s.on_commit(lambda: log.append("g"))
+        assert fails(inner) and log == []
+    assert len(run) == 1 and log == ["g"]
+assert s.rows == {"a": 1, "c": 3} and log == ["g"], "everything rolled back, nothing committed"
+s.on_commit(lambda: log.append("h")); assert log == ["g", "h"]`, `from contextlib import contextmanager
+
+class Store:
+    def __init__(self):
+        self.rows, self.hooks, self.depth = {}, [], 0
+
+    @contextmanager
+    def _frame(self):
+        rows, hooks = dict(self.rows), len(self.hooks)
+        def undo():
+            self.rows.clear()
+            self.rows.update(rows)
+            del self.hooks[hooks:]
+        self.depth += 1
+        try:
+            yield undo
+        except BaseException:
+            undo()
+            raise
+        finally:
+            self.depth -= 1
+
+    @contextmanager
+    def atomic(self):
+        with self._frame():
+            yield self
+        if self.depth == 0:
+            waiting, self.hooks = self.hooks, []
+            for f in waiting:
+                f()
+
+    def on_commit(self, f):
+        if self.depth:
+            self.hooks.append(f)
+        else:
+            f()
+
+    @contextmanager
+    def test_frame(self):
+        with self._frame() as undo:
+            yield self
+            undo()
+
+    @contextmanager
+    def capture(self, execute=False):
+        found, start = [], len(self.hooks)
+        yield found
+        found += self.hooks[start:]
+        if execute:
+            del self.hooks[start:]
+            for f in found:
+                f()`],
+  ["c", "A small factory", "Write the class `Factory(make, **defaults)`. Calling it, `factory(**more)`, returns `make(**values)`. A default may be: a plain value; a `Seq(f)`, then `f(n)` with a number that starts at 1 in each factory and rises with **each** object; another `Factory`, then it is called; or a `Lazy(f)`, then `f(values)` with a dict of all finished non-lazy values and the lazy ones already computed before it (in the order of the defaults). What the caller passes wins, and then the default is **not** evaluated. With two underscores values go to a related factory: `play__title=\"Medea\"` calls the factory of `play` with `title=\"Medea\"`, over several levels too; if the default is not a factory or `play` itself is passed as well, that is a `TypeError`. `factory.batch(n, **more)` returns a list. `factory.extend(**changes)` returns a new factory with changed defaults, with its own counting.", `class Seq:
+    def __init__(self, f): self.f = f
+class Lazy:
+    def __init__(self, f): self.f = f
+
+class Factory:
+    def __init__(self, make, **defaults): self.make, self.defaults = make, defaults
+    def __call__(self, **more): return self.make(**{**self.defaults, **more})
+    def batch(self, n, **more): return [self(**more)] * n
+    def extend(self, **changes): return Factory(self.make, **changes)`, `made = []
+def make(kind):
+    def f(**kw): made.append(kind); return {"kind": kind, **kw}
+    return f
+city = Factory(make("city"), name="Leeds")
+hall = Factory(make("hall"), name=Seq(lambda n: f"Hall {n}"), city=city)
+show = Factory(make("show"), hall=hall, price=18, label=Lazy(lambda v: f"{v['hall']['name']}: {v['price']}"), loud=Lazy(lambda v: v["label"].upper()))
+a = show(); assert a == {"kind": "show", "price": 18, "hall": {"kind": "hall", "name": "Hall 1", "city": {"kind": "city", "name": "Leeds"}}, "label": "Hall 1: 18", "loud": "HALL 1: 18"}
+assert show(price=5)["label"] == "Hall 2: 5" and show(label="x")["loud"] == "X"
+made.clear(); own = {"name": "own"}; b = show(hall=own); assert b["hall"] is own and made == ["show"], "no unnecessary objects"
+c = show(hall__name="Big", hall__city__name="York", free=3); assert c["hall"]["name"] == "Big" and c["hall"]["city"]["name"] == "York" and c["free"] == 3
+assert show()["hall"]["name"] == "Hall 5", "the number rises with each object, also if it was not needed"
+for bad in ({"price__x": 1}, {"nix__x": 1}, {"hall": own, "hall__name": "x"}):
+    try: show(**bad)
+    except TypeError: pass
+    else: raise AssertionError(bad)
+xs = hall.batch(3); assert len({x["name"] for x in xs}) == 3 and hall.batch(0) == []
+cheap = show.extend(price=1, hall=own); assert cheap()["price"] == 1 and cheap()["hall"] is own and show()["price"] == 18
+h2 = hall.extend(city=None); assert h2()["name"] == "Hall 1" and h2()["city"] is None`, `class Seq:
+    def __init__(self, f): self.f = f
+class Lazy:
+    def __init__(self, f): self.f = f
+
+class Factory:
+    def __init__(self, make, **defaults):
+        self.make, self.defaults, self.n = make, defaults, 0
+
+    def __call__(self, **more):
+        values, nested = {}, {}
+        for key, value in more.items():
+            name, deep, rest = key.partition("__")
+            if deep:
+                nested.setdefault(name, {})[rest] = value
+            else:
+                values[key] = value
+        for name in nested:
+            if name in values or not isinstance(self.defaults.get(name), Factory):
+                raise TypeError(f"{name}__… needs a factory")
+        self.n += 1
+        lazy = []
+        for name, default in self.defaults.items():
+            if name in values:
+                continue
+            if isinstance(default, Lazy):
+                lazy.append(name)
+            elif isinstance(default, Seq):
+                values[name] = default.f(self.n)
+            elif isinstance(default, Factory):
+                values[name] = default(**nested.get(name, {}))
+            else:
+                values[name] = default
+        for name in lazy:
+            values[name] = self.defaults[name].f(values)
+        return self.make(**values)
+
+    def batch(self, n, **more):
+        return [self(**more) for _ in range(n)]
+
+    def extend(self, **changes):
+        return Factory(self.make, **{**self.defaults, **changes})`],
+  ["c", "Queries that grow", "Write `check(page, make, few=2, many=10)`. `page(run)` builds a page and calls `run(sql)` for each query; `make(n)` creates `n` further rows. The function creates `few` rows, counts the queries, creates more until there are `many`, and counts again. Return a dict: `few` and `many` with the numbers, `grows` (`True` if the second is greater), `per_row` (additional queries per additional row, as a float) and `suspects`: the **shapes** of the statements whose number has grown, most additional ones first, with equal numbers alphabetically, as a list of `(shape, additional)`. The shape of a statement is the text in which each number and each text in single quotes has become `?` (`''` within a text belongs to it), lists of several `?` in `IN (?, ?, ?)` have become `IN (?)`, and several blanks have become one. Digits that belong to a name, such as `t1`, stay.", `def check(page, make, few=2, many=10):
+    make(few)
+    seen = []
+    page(seen.append)
+    first = len(seen)
+    page(seen.append)
+    return {"few": first, "many": len(seen), "grows": False, "per_row": 0.0, "suspects": []}`, `rows = []
+def make(n): rows.extend(range(len(rows) + 1, len(rows) + n + 1))
+def slow(run):
+    run("SELECT * FROM show")
+    for r in rows:
+        run(f"SELECT  * FROM play t1 WHERE t1.id = {r}")
+        run(f"SELECT * FROM hall WHERE name = 'Hall {r}''s'")
+        if r % 2: run(f"SELECT * FROM price WHERE eur > {r}.50")
+r = check(slow, make)
+assert len(rows) == 10 and r["few"] == 6 and r["many"] == 26 and r["grows"] is True and r["per_row"] == 2.5
+assert r["suspects"] == [("SELECT * FROM hall WHERE name = ?", 8), ("SELECT * FROM play t1 WHERE t1.id = ?", 8), ("SELECT * FROM price WHERE eur > ?", 4)], r["suspects"]
+rows.clear()
+def fast(run):
+    run("SELECT * FROM show"); run(f"SELECT * FROM play WHERE id IN ({', '.join(map(str, rows))})")
+assert check(fast, make) == {"few": 2, "many": 2, "grows": False, "per_row": 0.0, "suspects": []}
+rows.clear()
+def pages(run):
+    for i in range(0, len(rows), 5): run(f"SELECT * FROM t WHERE id IN ({','.join(str(x) for x in rows[i:i+5])}) AND a = 'x, 1'")
+r = check(pages, make, 5, 15); assert r["few"] == 1 and r["many"] == 3 and r["per_row"] == 0.2 and r["suspects"] == [("SELECT * FROM t WHERE id IN (?) AND a = ?", 2)], r
+rows.clear()
+def odd(run): run("A") if len(rows) < 5 else run("B 1")
+r = check(odd, make); assert r["grows"] is False and r["suspects"] == [("B ?", 1)] and r["per_row"] == 0.0`, `import re
+from collections import Counter
+
+def shape(sql):
+    sql = re.sub(r"'(?:[^']|'')*'", "?", sql)
+    sql = re.sub(r"\\b\\d+(?:\\.\\d+)?\\b", "?", sql)
+    sql = re.sub(r"\\s+", " ", sql).strip()
+    return re.sub(r"IN \\(\\?(?:\\s*,\\s*\\?)*\\)", "IN (?)", sql)
+
+def check(page, make, few=2, many=10):
+    def count():
+        seen = []
+        page(seen.append)
+        return Counter(map(shape, seen))
+    make(few)
+    first = count()
+    make(many - few)
+    second = count()
+    a, b = first.total(), second.total()
+    suspects = sorted((second - first).items(), key=lambda item: (-item[1], item[0]))
+    return {"few": a, "many": b, "grows": b > a, "per_row": (b - a) / (many - few), "suspects": suspects}`],
+],
+/* == end django-testing == */
 };
