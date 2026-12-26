@@ -513,157 +513,6 @@ assert resolve(index, [("nope", 0, 99)]) is None and resolve(index, []) == {}`, 
     return solve(list(wishes), {})`],
 ],
 /* == end dependency-resolution == */
-/* == wheels-build-backends == */
-'wheels-build-backends': [
-  ["m", "What is a wheel technically?", ["A ZIP file with the packages and a `dist-info` folder","A compressed folder with source code and `setup.py`","An executable program","A container image"], 0, "The content is arranged as it will stand in `site-packages`."],
-  ["m", "What is the difference between a wheel and an sdist?", ["The wheel is larger","A wheel is only unpacked, an sdist has to be built first","An sdist is only for Linux","A wheel contains no metadata"], 1, "Building happens on the user’s computer if no wheel fits."],
-  ["m", "Which code of the package runs when a wheel is installed?", ["`setup.py`","`__init__.py`","All entry points","None"], 3, "The installer copies files and creates the commands. With an sdist, build code does run."],
-  ["m", "What does the tag `cp314-cp314-win_amd64` say?", ["CPython 3.14 on 64-bit Windows","Every Python from 3.14 on","PyPy 3.14 on Windows","Python 3.14 on any system"], 0, "Python tag, ABI tag, platform tag."],
-  ["m", "Which wheel fits every Python 3 on every platform?", ["`cp3-abi3-any`","`any-any-any`","`py3-none-any`","`py3-cp3-none`"], 2, "Pure Python code without compiled parts."],
-  ["m", "What does `manylinux_2_28` promise?", ["It runs on 28 distributions","It runs on Linux with glibc 2.28 or newer","It needs exactly glibc 2.28","It runs on Alpine"], 1, "Alpine uses musl and needs `musllinux` wheels."],
-  ["m", "Why is `cp312-abi3` attractive?", ["It is faster","It works without the GIL","It needs no compiler to build","One wheel serves CPython 3.12 and all later versions"], 3, "The price: only the stable selection of C functions."],
-  ["m", "A package compiles on free-threaded Python 3.14, although there are wheels for 3.14. Why?", ["Free-threaded Python cannot use wheels","The hash is wrong","pip is too old","The free-threaded build needs its own tag, `cp314t`"], 3, "Its ABI is different. From 3.15 on `abi3t` can serve both builds."],
-  ["m", "What does the build backend do?", ["It installs the dependencies of the project","It uploads the package","It turns the source into an sdist or a wheel","It chooses the best wheel"], 2, "The front end, pip or uv, only calls it."],
-  ["m", "What does PEP 517 define?", ["The format of the lock","The functions through which a front end calls a build backend","The names of the platforms","The order of versions"], 1, "`build_wheel`, `build_sdist` and a few more."],
-  ["m", "Which backend fits a module written in Rust?", ["uv_build","maturin","Hatchling","meson-python"], 1, "For CMake take scikit-build-core."],
-  ["m", "Why does `uv build` build the wheel out of the sdist?", ["So that a file missing in the sdist is noticed at once","Because it is faster","Because the folder is write-protected","Because PyPI demands it"], 0, "What is not in the sdist would also be missing for everyone who builds from it."],
-  ["m", "A template file is missing at the user’s. Which check finds this before the release?", ["More unit tests in the source folder","A higher coverage","Installing the wheel in an empty environment and testing there","`uv lock --check`"], 2, "Listing the content of the wheel helps as well."],
-  ["m", "How do you read a data file that belongs to your package?", ["`importlib.resources.files(\"postcard\") / \"templates/hello.html\"`","`open(\"postcard/templates/hello.html\")`","`open(\"../templates/hello.html\")`","Only with an absolute path"], 0, "Relative paths start from the current folder, wherever the user happens to be."],
-  ["m", "Why should you compile for Linux in a manylinux container?", ["It is faster","Other systems have no compiler","Because of the licence","Code compiled against a new glibc does not run on older systems"], 3, "`GLIBC_2.38 not found` is the typical message."],
-  ["m", "What does cibuildwheel do?", ["It uploads wheels to PyPI","It turns wheels into containers","It builds, repairs and tests wheels for many Python versions and platforms","It checks the licences"], 2, "It runs in CI, on Linux in the manylinux container."],
-  ["m", "What does `RECORD` contain?", ["The changelog","The downloads","Each file with its hash and size","The names of the authors"], 2, "The installer checks it, and uninstalling uses it as well."],
-  ["m", "How do you prevent pip from building foreign packages?", ["`--no-deps`","`--only-binary :all:`","`--upgrade`","`--dry-run`"], 1, "In uv `--no-build`. Then only wheels are accepted."],
-  ["m", "What is a disadvantage of libraries that are packed into a wheel, such as OpenSSL?", ["The wheel gets no tag","They are slower","They work only on Windows","An update of the system does not repair them, the package needs a new release"], 3, "The copy lies inside the wheel."],
-  ["m", "Why does Alpine often compile packages?", ["It uses musl, and many projects have no `musllinux` wheels","It has no pip","Its Python is older","It does not accept ZIP files"], 0, "With a slim Debian image the manylinux wheels fit."],
-  ["o", `name = "fastrender-1.2-cp314-cp314t-manylinux_2_28_x86_64.whl"
-print(name.removesuffix(".whl").split("-")[-3:])`, ["['cp314', 'cp314t', 'manylinux_2_28_x86_64']","['1.2', 'cp314', 'cp314t']","['cp314t', 'manylinux_2_28_x86', '64']","['cp314', 'cp314t', 'manylinux_2_28_x86_64.whl']"], 0, "From behind: platform, ABI, Python. A build number may stand in front."],
-  ["o", `import io, zipfile
-b = io.BytesIO()
-with zipfile.ZipFile(b, "w") as z:
-    z.writestr("a/__init__.py", "x = 1")
-print(b.getvalue()[:2], zipfile.is_zipfile(b))`, ["b'WH' False","b'PK' True","b'PK' False","b'\\x1f\\x8b' True"], 1, "A wheel begins like each ZIP file."],
-  ["o", `from itertools import product
-tag = "py2.py3-none-any"
-print(len(set(product(*(p.split(".") for p in tag.split("-"))))))`, ["1","3","2","6"], 2, "Compressed tags: py2-none-any and py3-none-any."],
-  ["o", `import base64, hashlib
-d = hashlib.sha256(b"").digest()
-print(len(d), len(base64.urlsafe_b64encode(d).rstrip(b"=")))`, ["64 86","32 44","64 43","32 43"], 3, "In RECORD the hash stands as Base64 without the filling sign."],
-  ["o", `mine = ["cp314-cp314", "cp314-abi3", "cp312-abi3", "py3-none"]
-offers = ["py3-none", "cp312-abi3"]
-print(next(t for t in mine if t in offers))`, ["cp312-abi3","py3-none","cp314-cp314","StopIteration"], 0, "The order of my tags decides, not the order of the offers."],
-  ["o", `import io, zipfile
-b = io.BytesIO()
-with zipfile.ZipFile(b, "w") as z:
-    z.writestr("pkg/data.txt", "hi")
-with zipfile.ZipFile(b) as z:
-    print(z.namelist(), z.read("pkg/data.txt"))`, ["['pkg/', 'pkg/data.txt'] b'hi'","['pkg/data.txt'] b'hi'","['data.txt'] b'hi'","['pkg/data.txt'] hi"], 1, "ZIP files need no entries for folders, and `read` returns bytes."],
-  ["o", `def fits(wheel, system):
-    return tuple(map(int, wheel.split("_")[1:3])) <= system
-print(fits("manylinux_2_28_x86_64", (2, 39)), fits("manylinux_2_28_x86_64", (2, 17)))`, ["False True","True True","True False","False False"], 2, "The wheel names the oldest glibc that is enough."],
-  ["o", `line = "a,b.py,sha256=xyz,12"
-print(line.rsplit(",", 2))`, ["['a', 'b.py', 'sha256=xyz', '12']","['a', 'b.py', 'sha256=xyz,12']","['a,b.py,sha256=xyz', '12']","['a,b.py', 'sha256=xyz', '12']"], 3, "Split from the right, since a name may contain a comma. (Really RECORD is CSV with quotes.)"],
-  ["o", `pythons, platforms = 5, 6
-print(pythons * platforms, 1 * platforms, 1)`, ["30 6 1","11 7 1","30 5 1","30 6 0"], 0, "Compiled for each version, with abi3, and pure Python."],
-  ["o", `import sys, sysconfig
-name = f"cp{sys.version_info.major}{sys.version_info.minor}"
-print(name.startswith("cp3"), "-" in name)`, ["True True","True False","False False","cp314 False"], 1, "The tag is written without a dot and without a hyphen, since hyphens separate the parts."],
-  ["o", `import hashlib, io, zipfile
-def make(year):
-    b = io.BytesIO()
-    with zipfile.ZipFile(b, "w") as z:
-        z.writestr(zipfile.ZipInfo("a.py", (year, 1, 1, 0, 0, 0)), "x")
-    return hashlib.sha256(b.getvalue()).hexdigest()
-print(make(2026) == make(2026), make(2026) == make(2025))`, ["True True","False False","True False","False True"], 2, "The time stamp is part of the file. For the same bytes it must be fixed."],
-  ["o", `files = ["a-1.0.tar.gz", "a-1.0-cp314-cp314-win_amd64.whl"]
-def choose(tag):
-    w = [f for f in files if f.endswith(tag + ".whl")]
-    return w[0] if w else "build " + files[0]
-print(choose("cp315-cp315-win_amd64"))`, ["a-1.0-cp314-cp314-win_amd64.whl","StopIteration","IndexError","build a-1.0.tar.gz"], 3, "For the new Python there is no wheel yet, so the source is built."],
-  ["t", "What happens during `pip install fastrender`?", "pip asks the index for the files of the project, leaves out versions that do not fit my wish or whose `requires-python` excludes my Python, and chooses the newest. Among its wheels it takes the one with the best tag for my interpreter and system. It checks the hash, unpacks the file into `site-packages` and creates the commands; no code of the package runs. If no wheel fits, it loads the sdist, creates an isolated environment with the build requirements, calls the backend’s `build_wheel`, and installs the wheel that results."],
-  ["t", "Explain the file name `cryptography-46.0-cp311-abi3-manylinux_2_28_x86_64.whl`.", "Project and version first. `cp311` with `abi3` means: compiled with the stable ABI of CPython 3.11, so it also runs on 3.12, 3.13 and later, but not on the free-threaded build. `manylinux_2_28` promises that glibc 2.28 or newer is enough, which most current distributions have, but not Alpine, which uses musl. `x86_64` is the processor, so an ARM server needs another file. An installer compares these tags with the list of those that it supports and takes the best one."],
-  ["t", "Why should you publish both a wheel and an sdist?", "The wheel is for nearly all users: finished, quick, without running code during installation. The sdist is the source of this release. Linux distributions and conda-forge build from it, users of platforms without a wheel can at least try to build, and it is traceable what the release was made of. For compiled packages without a fitting wheel, however, the sdist leads to surprising compiler errors at the user’s, so one should offer wheels for all common platforms and describe what is needed to build."],
-  ["t", "What is the difference between a build front end and a build backend?", "The front end is what I call: pip, uv or `build`. It reads `[build-system]`, creates an isolated environment, installs the requirements and calls the backend. The backend, such as Hatchling, setuptools, uv_build or maturin, knows how a folder becomes an sdist or a wheel. Between them lies a small interface, PEP 517, with `build_wheel` and `build_sdist`, and PEP 660 for editable installs. So they can be combined freely, and I can change the backend by changing a few lines."],
-  ["t", "Which build backend would you choose?", "For pure Python code I take what my tool suggests, with uv that is uv_build, or Hatchling if I want the version from Git or additional build steps. An existing project with setuptools may stay as it is. With compiled code the language decides: maturin for Rust, scikit-build-core for CMake, meson-python for Meson, setuptools for Cython or simple C modules. When changing I compare the content of the old and the new wheel, since the rules for which files go along differ between the backends."],
-  ["t", "Why does compiled code need so many wheels, and how do you reduce the number?", "Machine code fits one processor, one operating system and normally one minor version of CPython, because it depends on internal structures. Five versions on six platforms are thirty files. With the stable ABI, tag `abi3`, one wheel serves all later versions, so six remain; from 3.15 on `abi3t` also covers the free-threaded build. The best reduction is to have no compiled code at all, or to keep it optional. The rest is done by cibuildwheel, which builds and tests all combinations in CI."],
-  ["t", "What is manylinux?", "A series of platform tags that promise on which Linux systems a compiled wheel runs. `manylinux_2_28_x86_64` means glibc 2.28 or newer. A program compiled against a newer glibc does not run on an older one, so one builds in a container with an old system, and `auditwheel` checks the result and copies further libraries into the wheel. Distributions with musl, such as Alpine, need `musllinux` wheels instead. If these are missing, the package is compiled there, which is slow and often fails."],
-  ["t", "A file is missing in the released package. How do you find and prevent this?", "I list the content of the wheel, `python -m zipfile -l`, and compare it with the source. Then I look at how the backend chooses files: setuptools needs package data to be declared, Hatchling follows `.gitignore`. In the code I use `importlib.resources` instead of paths relative to the current folder. To prevent it, CI builds the wheel, installs it into an empty environment and runs the tests from another folder, so that nobody imports the source by accident. With a src layout this is hard to get wrong."],
-  ["t", "Is it dangerous to install an sdist?", "It executes foreign code on my computer already during the installation: the build backend, build plug-ins, and with setuptools the `setup.py` of the package. A malicious package can read secrets at that moment, even if I never import it. A wheel only gets copied, its code runs on the first import. That is a difference in time, not in trust, but it matters for build servers, which often hold credentials. So in CI I allow only wheels, `--only-binary :all:` or `--no-build`, together with hashes from the lock."],
-  ["t", "Why does the installation in an Alpine container take minutes?", "Alpine uses the C library musl instead of glibc. Wheels with a manylinux tag do not fit there. If a project offers no `musllinux` wheel, pip takes the sdist and compiles, for which it needs a compiler and header files, and the image that was supposed to be small becomes large. More and more projects do offer musllinux wheels, so I check that first. Otherwise I use `python:3.14-slim`, based on Debian, for which nearly every project has finished wheels."],
-  ["c", "Choose the wheel", "Write `choose(files, supported)`: `supported` is a list of tags such as `\"cp314-cp314-win_amd64\"`, the best one first. A wheel may contain compressed tags (`py2.py3-none-any`) and a build number (`a-1.0-1-py3-none-any.whl`). Return the wheel with the best tag; with the same tag the one with the higher build number (none counts as 0). Without a fitting wheel return the `.tar.gz`, otherwise None.", `def choose(files, supported):
-    for tag in supported:
-        for f in files:
-            if f.endswith(tag + ".whl"):
-                return f`, `S = ["cp314-cp314-win_amd64", "cp314-abi3-win_amd64", "cp312-abi3-win_amd64", "py3-none-win_amd64", "py3-none-any"]
-assert choose(["a-1.0-py2.py3-none-any.whl", "a-1.0.tar.gz"], S) == "a-1.0-py2.py3-none-any.whl"
-assert choose(["a-1.0-py3-none-any.whl", "a-1.0-cp312-abi3-win_amd64.whl"], S) == "a-1.0-cp312-abi3-win_amd64.whl"
-assert choose(["a-1.0-cp314-cp314-win32.win_amd64.whl"], S) == "a-1.0-cp314-cp314-win32.win_amd64.whl"
-assert choose(["a-1.0-py3-none-any.whl", "a-1.0-10-py3-none-any.whl", "a-1.0-9-py3-none-any.whl"], S) == "a-1.0-10-py3-none-any.whl"
-assert choose(["a-1.0-cp315-cp315-win_amd64.whl", "a-1.0.tar.gz"], S) == "a-1.0.tar.gz"
-assert choose(["a-1.0-cp315-cp315-win_amd64.whl"], S) is None`, `from itertools import product
-def choose(files, supported):
-    rank = {tag: i for i, tag in enumerate(supported)}
-    best = None
-    for f in files:
-        if not f.endswith(".whl"):
-            continue
-        parts = f.removesuffix(".whl").split("-")
-        build = int(parts[2]) if len(parts) == 6 else 0
-        tags = ("-".join(t) for t in product(*(p.split(".") for p in parts[-3:])))
-        ranks = [rank[t] for t in tags if t in rank]
-        if ranks and (best is None or (min(ranks), -build) < best[0]):
-            best = (min(ranks), -build), f
-    if best:
-        return best[1]
-    return next((f for f in files if f.endswith(".tar.gz")), None)`],
-  ["c", "Check RECORD", "Write `check(wheel)`: `wheel` is the content of a wheel as bytes. Return a sorted list of problems: `\"changed: PATH\"` if hash or size differ from RECORD, `\"missing: PATH\"` if a listed file is not there, and `\"extra: PATH\"` if a file is not listed. The line of RECORD itself has no hash. RECORD is a CSV file (names with commas stand in quotes); the hash is SHA-256, URL-safe Base64 without `=`.", `import io, zipfile
-def check(wheel):
-    z = zipfile.ZipFile(io.BytesIO(wheel))
-    record = next(n for n in z.namelist() if n.endswith("RECORD"))
-    listed = [l.split(",")[0] for l in z.read(record).decode().splitlines()]
-    return sorted("missing: " + p for p in listed if p not in z.namelist())`, `import base64, hashlib, io, zipfile
-def wheel(files, record):
-    b = io.BytesIO()
-    with zipfile.ZipFile(b, "w") as z:
-        for n, d in files.items():
-            z.writestr(n, d)
-        z.writestr("a-1.dist-info/RECORD", record + "a-1.dist-info/RECORD,,\\n")
-    return b.getvalue()
-h = lambda d: "sha256=" + base64.urlsafe_b64encode(hashlib.sha256(d).digest()).rstrip(b"=").decode()
-good = f"a/x.py,{h(b'1')},1\\n\\"a/b,c.txt\\",{h(b'22')},2\\n"
-assert check(wheel({"a/x.py": b"1", "a/b,c.txt": b"22"}, good)) == []
-assert check(wheel({"a/x.py": b"2", "a/b,c.txt": b"22"}, good)) == ["changed: a/x.py"]
-assert check(wheel({"a/x.py": b"1", "evil.pth": b"import os"}, good)) == ["extra: evil.pth", "missing: a/b,c.txt"]
-assert check(wheel({"a/x.py": b"1"}, f"a/x.py,{h(b'1')},7\\n")) == ["changed: a/x.py"]`, `import base64, csv, hashlib, io, zipfile
-def check(wheel):
-    problems = []
-    with zipfile.ZipFile(io.BytesIO(wheel)) as z:
-        names = {n for n in z.namelist() if not n.endswith("/")}
-        record = next(n for n in names if n.endswith(".dist-info/RECORD"))
-        rows = {path: (digest, size) for path, digest, size in csv.reader(io.StringIO(z.read(record).decode()))}
-        for path, (digest, size) in rows.items():
-            if path not in names:
-                problems.append("missing: " + path)
-            elif digest:
-                data = z.read(path)
-                real = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
-                if digest != "sha256=" + real or int(size) != len(data):
-                    problems.append("changed: " + path)
-    return sorted(problems + ["extra: " + n for n in names - rows.keys()])`],
-  ["c", "What is missing in the wheel?", "Write `lost(source, wheel_names, ignore=())`: `source` is a list of paths in the project such as `\"src/postcard/cli.py\"`, `wheel_names` the names in the wheel. Return the sorted package files (without `src/`) that are not in the wheel. Only files under `src/` count. Left out are files in `__pycache__`, files ending in `.pyc`, and paths that match a pattern in `ignore` (`fnmatch`, applied to the path without `src/`).", `def lost(source, wheel_names, ignore=()):
-    return sorted(set(source) - set(wheel_names))`, `src = ["src/postcard/__init__.py", "src/postcard/cli.py", "src/postcard/templates/hello.html", "src/postcard/__pycache__/cli.cpython-314.pyc",
-       "tests/test_cli.py", "README.md", "src/postcard/notes.psd", "src/postcard/old.pyc"]
-have = ["postcard/__init__.py", "postcard/cli.py", "postcard-1.4.0.dist-info/RECORD"]
-assert lost(src, have) == ["postcard/notes.psd", "postcard/templates/hello.html"], lost(src, have)
-assert lost(src, have, ["*.psd"]) == ["postcard/templates/hello.html"]
-assert lost(src, have + ["postcard/templates/hello.html"], ("*.psd",)) == []
-assert lost([], []) == []`, `from fnmatch import fnmatch
-def lost(source, wheel_names, ignore=()):
-    wanted = {p.removeprefix("src/") for p in source if p.startswith("src/")}
-    wanted = {p for p in wanted if "__pycache__" not in p.split("/") and not p.endswith(".pyc")
-              and not any(fnmatch(p, pattern) for pattern in ignore)}
-    return sorted(wanted - set(wheel_names))`],
-],
-/* == end wheels-build-backends == */
 /* == publishing-versioning == */
 'publishing-versioning': [
   ["m", "You add an optional parameter with a default value. Which number goes up according to SemVer?", ["MINOR","PATCH","MAJOR","None"], 0, "Something new, and everything old still works."],
@@ -1142,4 +991,155 @@ assert review(old, old) == []`, `def review(old, new):
     return sorted(out)`],
 ],
 /* == end supply-chain-python == */
+/* == wheels-build-backends == */
+'wheels-build-backends': [
+  ["m", "What is a wheel technically?", ["A ZIP file with the packages and a `dist-info` folder","A compressed folder with source code and `setup.py`","An executable program","A container image"], 0, "The content is arranged as it will stand in `site-packages`."],
+  ["m", "What is the difference between a wheel and an sdist?", ["The wheel is larger","A wheel is only unpacked, an sdist has to be built first","An sdist is only for Linux","A wheel contains no metadata"], 1, "Building happens on the user’s computer if no wheel fits."],
+  ["m", "Which code of the package runs when a wheel is installed?", ["`setup.py`","`__init__.py`","All entry points","None"], 3, "The installer copies files and creates the commands. With an sdist, build code does run."],
+  ["m", "What does the tag `cp314-cp314-win_amd64` say?", ["CPython 3.14 on 64-bit Windows","Every Python from 3.14 on","PyPy 3.14 on Windows","Python 3.14 on any system"], 0, "Python tag, ABI tag, platform tag."],
+  ["m", "Which wheel fits every Python 3 on every platform?", ["`cp3-abi3-any`","`any-any-any`","`py3-none-any`","`py3-cp3-none`"], 2, "Pure Python code without compiled parts."],
+  ["m", "What does `manylinux_2_28` promise?", ["It runs on 28 distributions","It runs on Linux with glibc 2.28 or newer","It needs exactly glibc 2.28","It runs on Alpine"], 1, "Alpine uses musl and needs `musllinux` wheels."],
+  ["m", "Why is `cp312-abi3` attractive?", ["It is faster","It works without the GIL","It needs no compiler to build","One wheel serves CPython 3.12 and all later versions"], 3, "The price: only the stable selection of C functions."],
+  ["m", "A package compiles on free-threaded Python 3.14, although there are wheels for 3.14. Why?", ["Free-threaded Python cannot use wheels","The hash is wrong","pip is too old","The free-threaded build needs its own tag, `cp314t`"], 3, "Its ABI is different. From 3.15 on `abi3t` can serve both builds."],
+  ["m", "What does the build backend do?", ["It installs the dependencies of the project","It uploads the package","It turns the source into an sdist or a wheel","It chooses the best wheel"], 2, "The front end, pip or uv, only calls it."],
+  ["m", "What does PEP 517 define?", ["The format of the lock","The functions through which a front end calls a build backend","The names of the platforms","The order of versions"], 1, "`build_wheel`, `build_sdist` and a few more."],
+  ["m", "Which backend fits a module written in Rust?", ["uv_build","maturin","Hatchling","meson-python"], 1, "For CMake take scikit-build-core."],
+  ["m", "Why does `uv build` build the wheel out of the sdist?", ["So that a file missing in the sdist is noticed at once","Because it is faster","Because the folder is write-protected","Because PyPI demands it"], 0, "What is not in the sdist would also be missing for everyone who builds from it."],
+  ["m", "A template file is missing at the user’s. Which check finds this before the release?", ["More unit tests in the source folder","A higher coverage","Installing the wheel in an empty environment and testing there","`uv lock --check`"], 2, "Listing the content of the wheel helps as well."],
+  ["m", "How do you read a data file that belongs to your package?", ["`importlib.resources.files(\"postcard\") / \"templates/hello.html\"`","`open(\"postcard/templates/hello.html\")`","`open(\"../templates/hello.html\")`","Only with an absolute path"], 0, "Relative paths start from the current folder, wherever the user happens to be."],
+  ["m", "Why should you compile for Linux in a manylinux container?", ["It is faster","Other systems have no compiler","Because of the licence","Code compiled against a new glibc does not run on older systems"], 3, "`GLIBC_2.38 not found` is the typical message."],
+  ["m", "What does cibuildwheel do?", ["It uploads wheels to PyPI","It turns wheels into containers","It builds, repairs and tests wheels for many Python versions and platforms","It checks the licences"], 2, "It runs in CI, on Linux in the manylinux container."],
+  ["m", "What does `RECORD` contain?", ["The changelog","The downloads","Each file with its hash and size","The names of the authors"], 2, "The installer checks it, and uninstalling uses it as well."],
+  ["m", "How do you prevent pip from building foreign packages?", ["`--no-deps`","`--only-binary :all:`","`--upgrade`","`--dry-run`"], 1, "In uv `--no-build`. Then only wheels are accepted."],
+  ["m", "What is a disadvantage of libraries that are packed into a wheel, such as OpenSSL?", ["The wheel gets no tag","They are slower","They work only on Windows","An update of the system does not repair them, the package needs a new release"], 3, "The copy lies inside the wheel."],
+  ["m", "Why does Alpine often compile packages?", ["It uses musl, and many projects have no `musllinux` wheels","It has no pip","Its Python is older","It does not accept ZIP files"], 0, "With a slim Debian image the manylinux wheels fit."],
+  ["o", `name = "fastrender-1.2-cp314-cp314t-manylinux_2_28_x86_64.whl"
+print(name.removesuffix(".whl").split("-")[-3:])`, ["['cp314', 'cp314t', 'manylinux_2_28_x86_64']","['1.2', 'cp314', 'cp314t']","['cp314t', 'manylinux_2_28_x86', '64']","['cp314', 'cp314t', 'manylinux_2_28_x86_64.whl']"], 0, "From behind: platform, ABI, Python. A build number may stand in front."],
+  ["o", `import io, zipfile
+b = io.BytesIO()
+with zipfile.ZipFile(b, "w") as z:
+    z.writestr("a/__init__.py", "x = 1")
+print(b.getvalue()[:2], zipfile.is_zipfile(b))`, ["b'WH' False","b'PK' True","b'PK' False","b'\\x1f\\x8b' True"], 1, "A wheel begins like each ZIP file."],
+  ["o", `from itertools import product
+tag = "py2.py3-none-any"
+print(len(set(product(*(p.split(".") for p in tag.split("-"))))))`, ["1","3","2","6"], 2, "Compressed tags: py2-none-any and py3-none-any."],
+  ["o", `import base64, hashlib
+d = hashlib.sha256(b"").digest()
+print(len(d), len(base64.urlsafe_b64encode(d).rstrip(b"=")))`, ["64 86","32 44","64 43","32 43"], 3, "In RECORD the hash stands as Base64 without the filling sign."],
+  ["o", `mine = ["cp314-cp314", "cp314-abi3", "cp312-abi3", "py3-none"]
+offers = ["py3-none", "cp312-abi3"]
+print(next(t for t in mine if t in offers))`, ["cp312-abi3","py3-none","cp314-cp314","StopIteration"], 0, "The order of my tags decides, not the order of the offers."],
+  ["o", `import io, zipfile
+b = io.BytesIO()
+with zipfile.ZipFile(b, "w") as z:
+    z.writestr("pkg/data.txt", "hi")
+with zipfile.ZipFile(b) as z:
+    print(z.namelist(), z.read("pkg/data.txt"))`, ["['pkg/', 'pkg/data.txt'] b'hi'","['pkg/data.txt'] b'hi'","['data.txt'] b'hi'","['pkg/data.txt'] hi"], 1, "ZIP files need no entries for folders, and `read` returns bytes."],
+  ["o", `def fits(wheel, system):
+    return tuple(map(int, wheel.split("_")[1:3])) <= system
+print(fits("manylinux_2_28_x86_64", (2, 39)), fits("manylinux_2_28_x86_64", (2, 17)))`, ["False True","True True","True False","False False"], 2, "The wheel names the oldest glibc that is enough."],
+  ["o", `line = "a,b.py,sha256=xyz,12"
+print(line.rsplit(",", 2))`, ["['a', 'b.py', 'sha256=xyz', '12']","['a', 'b.py', 'sha256=xyz,12']","['a,b.py,sha256=xyz', '12']","['a,b.py', 'sha256=xyz', '12']"], 3, "Split from the right, since a name may contain a comma. (Really RECORD is CSV with quotes.)"],
+  ["o", `pythons, platforms = 5, 6
+print(pythons * platforms, 1 * platforms, 1)`, ["30 6 1","11 7 1","30 5 1","30 6 0"], 0, "Compiled for each version, with abi3, and pure Python."],
+  ["o", `import sys, sysconfig
+name = f"cp{sys.version_info.major}{sys.version_info.minor}"
+print(name.startswith("cp3"), "-" in name)`, ["True True","True False","False False","cp314 False"], 1, "The tag is written without a dot and without a hyphen, since hyphens separate the parts."],
+  ["o", `import hashlib, io, zipfile
+def make(year):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        z.writestr(zipfile.ZipInfo("a.py", (year, 1, 1, 0, 0, 0)), "x")
+    return hashlib.sha256(b.getvalue()).hexdigest()
+print(make(2026) == make(2026), make(2026) == make(2025))`, ["True True","False False","True False","False True"], 2, "The time stamp is part of the file. For the same bytes it must be fixed."],
+  ["o", `files = ["a-1.0.tar.gz", "a-1.0-cp314-cp314-win_amd64.whl"]
+def choose(tag):
+    w = [f for f in files if f.endswith(tag + ".whl")]
+    return w[0] if w else "build " + files[0]
+print(choose("cp315-cp315-win_amd64"))`, ["a-1.0-cp314-cp314-win_amd64.whl","StopIteration","IndexError","build a-1.0.tar.gz"], 3, "For the new Python there is no wheel yet, so the source is built."],
+  ["t", "What happens during `pip install fastrender`?", "pip asks the index for the files of the project, leaves out versions that do not fit my wish or whose `requires-python` excludes my Python, and chooses the newest. Among its wheels it takes the one with the best tag for my interpreter and system. It checks the hash, unpacks the file into `site-packages` and creates the commands; no code of the package runs. If no wheel fits, it loads the sdist, creates an isolated environment with the build requirements, calls the backend’s `build_wheel`, and installs the wheel that results."],
+  ["t", "Explain the file name `cryptography-46.0-cp311-abi3-manylinux_2_28_x86_64.whl`.", "Project and version first. `cp311` with `abi3` means: compiled with the stable ABI of CPython 3.11, so it also runs on 3.12, 3.13 and later, but not on the free-threaded build. `manylinux_2_28` promises that glibc 2.28 or newer is enough, which most current distributions have, but not Alpine, which uses musl. `x86_64` is the processor, so an ARM server needs another file. An installer compares these tags with the list of those that it supports and takes the best one."],
+  ["t", "Why should you publish both a wheel and an sdist?", "The wheel is for nearly all users: finished, quick, without running code during installation. The sdist is the source of this release. Linux distributions and conda-forge build from it, users of platforms without a wheel can at least try to build, and it is traceable what the release was made of. For compiled packages without a fitting wheel, however, the sdist leads to surprising compiler errors at the user’s, so one should offer wheels for all common platforms and describe what is needed to build."],
+  ["t", "What is the difference between a build front end and a build backend?", "The front end is what I call: pip, uv or `build`. It reads `[build-system]`, creates an isolated environment, installs the requirements and calls the backend. The backend, such as Hatchling, setuptools, uv_build or maturin, knows how a folder becomes an sdist or a wheel. Between them lies a small interface, PEP 517, with `build_wheel` and `build_sdist`, and PEP 660 for editable installs. So they can be combined freely, and I can change the backend by changing a few lines."],
+  ["t", "Which build backend would you choose?", "For pure Python code I take what my tool suggests, with uv that is uv_build, or Hatchling if I want the version from Git or additional build steps. An existing project with setuptools may stay as it is. With compiled code the language decides: maturin for Rust, scikit-build-core for CMake, meson-python for Meson, setuptools for Cython or simple C modules. When changing I compare the content of the old and the new wheel, since the rules for which files go along differ between the backends."],
+  ["t", "Why does compiled code need so many wheels, and how do you reduce the number?", "Machine code fits one processor, one operating system and normally one minor version of CPython, because it depends on internal structures. Five versions on six platforms are thirty files. With the stable ABI, tag `abi3`, one wheel serves all later versions, so six remain; from 3.15 on `abi3t` also covers the free-threaded build. The best reduction is to have no compiled code at all, or to keep it optional. The rest is done by cibuildwheel, which builds and tests all combinations in CI."],
+  ["t", "What is manylinux?", "A series of platform tags that promise on which Linux systems a compiled wheel runs. `manylinux_2_28_x86_64` means glibc 2.28 or newer. A program compiled against a newer glibc does not run on an older one, so one builds in a container with an old system, and `auditwheel` checks the result and copies further libraries into the wheel. Distributions with musl, such as Alpine, need `musllinux` wheels instead. If these are missing, the package is compiled there, which is slow and often fails."],
+  ["t", "A file is missing in the released package. How do you find and prevent this?", "I list the content of the wheel, `python -m zipfile -l`, and compare it with the source. Then I look at how the backend chooses files: setuptools needs package data to be declared, Hatchling follows `.gitignore`. In the code I use `importlib.resources` instead of paths relative to the current folder. To prevent it, CI builds the wheel, installs it into an empty environment and runs the tests from another folder, so that nobody imports the source by accident. With a src layout this is hard to get wrong."],
+  ["t", "Is it dangerous to install an sdist?", "It executes foreign code on my computer already during the installation: the build backend, build plug-ins, and with setuptools the `setup.py` of the package. A malicious package can read secrets at that moment, even if I never import it. A wheel only gets copied, its code runs on the first import. That is a difference in time, not in trust, but it matters for build servers, which often hold credentials. So in CI I allow only wheels, `--only-binary :all:` or `--no-build`, together with hashes from the lock."],
+  ["t", "Why does the installation in an Alpine container take minutes?", "Alpine uses the C library musl instead of glibc. Wheels with a manylinux tag do not fit there. If a project offers no `musllinux` wheel, pip takes the sdist and compiles, for which it needs a compiler and header files, and the image that was supposed to be small becomes large. More and more projects do offer musllinux wheels, so I check that first. Otherwise I use `python:3.14-slim`, based on Debian, for which nearly every project has finished wheels."],
+  ["c", "Choose the wheel", "Write `choose(files, supported)`: `supported` is a list of tags such as `\"cp314-cp314-win_amd64\"`, the best one first. A wheel may contain compressed tags (`py2.py3-none-any`) and a build number (`a-1.0-1-py3-none-any.whl`). Return the wheel with the best tag; with the same tag the one with the higher build number (none counts as 0). Without a fitting wheel return the `.tar.gz`, otherwise None.", `def choose(files, supported):
+    for tag in supported:
+        for f in files:
+            if f.endswith(tag + ".whl"):
+                return f`, `S = ["cp314-cp314-win_amd64", "cp314-abi3-win_amd64", "cp312-abi3-win_amd64", "py3-none-win_amd64", "py3-none-any"]
+assert choose(["a-1.0-py2.py3-none-any.whl", "a-1.0.tar.gz"], S) == "a-1.0-py2.py3-none-any.whl"
+assert choose(["a-1.0-py3-none-any.whl", "a-1.0-cp312-abi3-win_amd64.whl"], S) == "a-1.0-cp312-abi3-win_amd64.whl"
+assert choose(["a-1.0-cp314-cp314-win32.win_amd64.whl"], S) == "a-1.0-cp314-cp314-win32.win_amd64.whl"
+assert choose(["a-1.0-py3-none-any.whl", "a-1.0-10-py3-none-any.whl", "a-1.0-9-py3-none-any.whl"], S) == "a-1.0-10-py3-none-any.whl"
+assert choose(["a-1.0-cp315-cp315-win_amd64.whl", "a-1.0.tar.gz"], S) == "a-1.0.tar.gz"
+assert choose(["a-1.0-cp315-cp315-win_amd64.whl"], S) is None`, `from itertools import product
+def choose(files, supported):
+    rank = {tag: i for i, tag in enumerate(supported)}
+    best = None
+    for f in files:
+        if not f.endswith(".whl"):
+            continue
+        parts = f.removesuffix(".whl").split("-")
+        build = int(parts[2]) if len(parts) == 6 else 0
+        tags = ("-".join(t) for t in product(*(p.split(".") for p in parts[-3:])))
+        ranks = [rank[t] for t in tags if t in rank]
+        if ranks and (best is None or (min(ranks), -build) < best[0]):
+            best = (min(ranks), -build), f
+    if best:
+        return best[1]
+    return next((f for f in files if f.endswith(".tar.gz")), None)`],
+  ["c", "Check RECORD", "Write `check(wheel)`: `wheel` is the content of a wheel as bytes. Return a sorted list of problems: `\"changed: PATH\"` if hash or size differ from RECORD, `\"missing: PATH\"` if a listed file is not there, and `\"extra: PATH\"` if a file is not listed. The line of RECORD itself has no hash. RECORD is a CSV file (names with commas stand in quotes); the hash is SHA-256, URL-safe Base64 without `=`.", `import io, zipfile
+def check(wheel):
+    z = zipfile.ZipFile(io.BytesIO(wheel))
+    record = next(n for n in z.namelist() if n.endswith("RECORD"))
+    listed = [l.split(",")[0] for l in z.read(record).decode().splitlines()]
+    return sorted("missing: " + p for p in listed if p not in z.namelist())`, `import base64, hashlib, io, zipfile
+def wheel(files, record):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w") as z:
+        for n, d in files.items():
+            z.writestr(n, d)
+        z.writestr("a-1.dist-info/RECORD", record + "a-1.dist-info/RECORD,,\\n")
+    return b.getvalue()
+h = lambda d: "sha256=" + base64.urlsafe_b64encode(hashlib.sha256(d).digest()).rstrip(b"=").decode()
+good = f"a/x.py,{h(b'1')},1\\n\\"a/b,c.txt\\",{h(b'22')},2\\n"
+assert check(wheel({"a/x.py": b"1", "a/b,c.txt": b"22"}, good)) == []
+assert check(wheel({"a/x.py": b"2", "a/b,c.txt": b"22"}, good)) == ["changed: a/x.py"]
+assert check(wheel({"a/x.py": b"1", "evil.pth": b"import os"}, good)) == ["extra: evil.pth", "missing: a/b,c.txt"]
+assert check(wheel({"a/x.py": b"1"}, f"a/x.py,{h(b'1')},7\\n")) == ["changed: a/x.py"]`, `import base64, csv, hashlib, io, zipfile
+def check(wheel):
+    problems = []
+    with zipfile.ZipFile(io.BytesIO(wheel)) as z:
+        names = {n for n in z.namelist() if not n.endswith("/")}
+        record = next(n for n in names if n.endswith(".dist-info/RECORD"))
+        rows = {path: (digest, size) for path, digest, size in csv.reader(io.StringIO(z.read(record).decode()))}
+        for path, (digest, size) in rows.items():
+            if path not in names:
+                problems.append("missing: " + path)
+            elif digest:
+                data = z.read(path)
+                real = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
+                if digest != "sha256=" + real or int(size) != len(data):
+                    problems.append("changed: " + path)
+    return sorted(problems + ["extra: " + n for n in names - rows.keys()])`],
+  ["c", "What is missing in the wheel?", "Write `lost(source, wheel_names, ignore=())`: `source` is a list of paths in the project such as `\"src/postcard/cli.py\"`, `wheel_names` the names in the wheel. Return the sorted package files (without `src/`) that are not in the wheel. Only files under `src/` count. Left out are files in `__pycache__`, files ending in `.pyc`, and paths that match a pattern in `ignore` (`fnmatch`, applied to the path without `src/`).", `def lost(source, wheel_names, ignore=()):
+    return sorted(set(source) - set(wheel_names))`, `src = ["src/postcard/__init__.py", "src/postcard/cli.py", "src/postcard/templates/hello.html", "src/postcard/__pycache__/cli.cpython-314.pyc",
+       "tests/test_cli.py", "README.md", "src/postcard/notes.psd", "src/postcard/old.pyc"]
+have = ["postcard/__init__.py", "postcard/cli.py", "postcard-1.4.0.dist-info/RECORD"]
+assert lost(src, have) == ["postcard/notes.psd", "postcard/templates/hello.html"], lost(src, have)
+assert lost(src, have, ["*.psd"]) == ["postcard/templates/hello.html"]
+assert lost(src, have + ["postcard/templates/hello.html"], ("*.psd",)) == []
+assert lost([], []) == []`, `from fnmatch import fnmatch
+def lost(source, wheel_names, ignore=()):
+    wanted = {p.removeprefix("src/") for p in source if p.startswith("src/")}
+    wanted = {p for p in wanted if "__pycache__" not in p.split("/") and not p.endswith(".pyc")
+              and not any(fnmatch(p, pattern) for pattern in ignore)}
+    return sorted(wanted - set(wheel_names))`],
+],
+/* == end wheels-build-backends == */
 };

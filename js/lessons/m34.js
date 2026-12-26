@@ -646,221 +646,6 @@ reports 1.4 wants render >=0.0,<2.0
   cheat: ["Order: `1.0.dev1 < 1.0a1 < 1.0b2 < 1.0rc1 < 1.0 < 1.0.post1 < 1.1`; `1.9 < 1.10`; `1.0 == 1.0.0`.","`~=2.4` = `>=2.4,==2.*` · `~=2.4.1` = `>=2.4.1,==2.4.*` · `!=2.6.0` leaves one out.","Marker: `colorama; sys_platform == \"win32\"`. Compare in code with `packaging.version.Version`.","Resolver: newest first, collect wishes, at a contradiction back; one version per package.","Conflict: `uv tree --invert --package x`; renew, loosen, `override-dependencies` + test, separate.","Library: honest lower bound (`--resolution lowest-direct`), upper bound only for known breaks.","Lock: exact versions, sources, hashes; `pylock.toml` (PEP 751) for handing over.","Without a lock: install all wishes in one call, then `pip check`."],
 }),
 /* == end dependency-resolution == */
-/* == wheels-build-backends == */
-'wheels-build-backends': lesson({
-  min: 32,
-  learn: ["Say what is inside a wheel and what an installer does with it","Read a wheel’s file name: Python, ABI and platform tag","Explain why an sdist is built on the user’s computer, and what that means","Choose a build backend: uv_build, Hatchling, setuptools, scikit-build-core, maturin","Understand platform wheels, manylinux, abi3 and free-threaded builds","Find a file that is missing in the wheel before the users do"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["source","Source","code","your folder"],["backend","Build backend","gear","turns it into files"],["wheel","Wheel","layers","finished, only to unpack"],["user","User","user","installs it"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "gcc not found", h: "Why does an installation suddenly compile?", 
-      p: ["postcard has a new helper package, `fastrender`, partly written in C. On your Linux computer `pip install fastrender` takes one second. A colleague with a new Mac waits two minutes and then gets 300 lines of red, somewhere in the middle `command 'clang' failed`. The same package, the same version, the same command. Why does the installation do two entirely different things?",
-          "Because there are two kinds of packages. A wheel is finished: a ZIP file that is only unpacked. An sdist, a source distribution, contains the source, and somebody still has to build it, here on the user’s computer. For Linux there was a fitting wheel, for the new Mac there was none, and so pip silently took the sdist. In this lesson we open a wheel, build one ourselves, and learn to read from the file name for whom it fits."],
-      c: ["key","A wheel is unpacked, an sdist is built. Without a fitting wheel the user has to build."], on: ["user"], o: {"mem":{"l":"gcc not found","c":["no wheel for this Mac","pip takes the sdist and compiles","clang is missing, 300 lines of error"],"hl":[2]}},
-      f: [["user","mem","good","pip takes the sdist and compiles"]], note: "fastrender-1.2-cp314-cp314-manylinux_2_28_x86_64.whl", m: ["no wheel for this Mac","pip takes the sdist and compiles","clang is missing, 300 lines of error"] },
-    { tag: "CONCEPT", n: "Open a wheel", h: "What is inside?", 
-      p: ["A wheel is a ZIP file with another ending. In it lie the packages exactly as they are to stand in `site-packages`: `postcard/__init__.py`, `postcard/cli.py`. Beside them a folder `postcard-1.4.0.dist-info` with four important files. `METADATA` contains name, version, dependencies and the text of the README. `WHEEL` says with what it was built and for which tags. `entry_points.txt` lists commands and plug-ins. `RECORD` lists every file with hash and size.",
-          "What is not in it: `pyproject.toml`, tests, `setup.py`, and no code that runs during installation. This is a deliberate decision: installing a wheel executes nothing of the package. The installer checks RECORD, copies files, makes the commands out of the entry points, and is done. So it takes fractions of a second. Look into your own wheel now and then: `python -m zipfile -l dist/postcard-1.4.0-py3-none-any.whl`. It is the simplest test there is."],
-      c: ["key","ZIP plus `dist-info`. Installing means copying, no code of the package runs."], on: ["wheel"], o: {"mem":{"l":"Open a wheel","c":["postcard-1.4.0-py3-none-any.whl","unzip into site-packages","import postcard works"],"hl":[2]}},
-      f: [["wheel","mem","good","unzip into site-packages"]], note: "python -m zipfile -l dist/*.whl", m: ["postcard-1.4.0-py3-none-any.whl","unzip into site-packages","import postcard works"],
-      table: [["File in dist-info","Contains"],["`METADATA`","name, version, dependencies, README"],["`WHEEL`","tags, which backend built it"],["`RECORD`","each file with SHA-256 and size"],["`entry_points.txt`","commands and plug-ins"]] },
-    { tag: "CONCEPT", n: "The file name", h: "What does cp314-cp314-manylinux_2_28_x86_64 say?", 
-      p: ["The name has five parts, separated by hyphens: distribution, version, Python tag, ABI tag, platform tag. `cp314` means CPython 3.14. The ABI tag names the binary interface for which C code was compiled. The platform names the operating system and processor. `py3-none-any` is the best of all: any Python 3, no ABI, any platform. That is every package made only of Python code, and it needs just one wheel for the whole world.",
-          "An installer makes a list of all the tags that its own Python accepts, sorted from the best to the least. Then it looks for the wheel with the best tag. If none is in the list, the sdist remains. That is why the message `no matching distribution found` or a sudden compiler almost always has the same reason: too new a Python, a rare processor, or Alpine Linux. `uv pip debug` or `pip debug --verbose` shows the list of your computer."],
-      c: ["key","Name, version, Python, ABI, platform. `py3-none-any` fits everywhere."], on: ["wheel"], o: {"mem":{"l":"The file name","c":["cp314-cp314-win_amd64","my tags: cp314, py3, any","fits on Windows, not on Linux"],"hl":[2]}},
-      f: [["wheel","mem","good","my tags: cp314, py3, any"]], note: "{name}-{version}-{python}-{abi}-{platform}.whl", m: ["cp314-cp314-win_amd64","my tags: cp314, py3, any","fits on Windows, not on Linux"],
-      table: [["Tag","Means"],["`py3-none-any`","pure Python, everywhere"],["`cp314-cp314-win_amd64`","CPython 3.14, Windows, 64 bit"],["`cp314-cp314t-…`","the free-threaded build of 3.14"],["`cp312-abi3-…`","CPython 3.12 and all later ones"],["`manylinux_2_28_x86_64`","Linux with glibc 2.28 or newer"],["`musllinux_1_2_aarch64`","Alpine and others, ARM"]] },
-    { tag: "THEORY", n: "The sdist", h: "Why publish the source as well?", 
-      p: ["The sdist, `postcard-1.4.0.tar.gz`, is the source as it is needed for building: code, `pyproject.toml`, licence, mostly tests, and a file `PKG-INFO`. Linux distributions and conda-forge build from it, users of rare platforms have at least a chance, and later you can still see from which source a release came. So publish both. `uv build` makes the sdist first, and then builds the wheel out of the sdist, not out of your folder.",
-          "That has a good reason: if a file is missing in the sdist, the wheel cannot be built, and you notice it, not the user. But keep in mind that building an sdist means executing foreign code: the backend, and in setuptools a `setup.py` that may do anything. For this reason some companies allow only wheels: `--only-binary :all:` in pip, `--no-build` in uv. In a container without a compiler you want the same, since an error is better there than an attempt."],
-      c: ["key","Publish both. But whoever installs an sdist runs foreign build code."], on: ["source"], o: {"mem":{"l":"The sdist","c":["uv build","sdist from the folder, wheel from the sdist","a missing file is noticed at once"],"hl":[2]}},
-      f: [["source","mem","good","sdist from the folder, wheel from the sdist"]], note: "uv build   →   dist/postcard-1.4.0.tar.gz, dist/postcard-1.4.0-py3-none-any.whl", m: ["uv build","sdist from the folder, wheel from the sdist","a missing file is noticed at once"] },
-    { tag: "CONCEPT", n: "The backend", h: "Who turns the folder into a wheel?", 
-      p: ["pip and uv cannot build a wheel, they only call somebody: the backend from `[build-system]`. The interface consists of a few functions, laid down in PEP 517: `build_wheel(folder)` puts a wheel into the folder and returns its name, `build_sdist(folder)` does the same for the source, and `build_editable` for the editable installation. That is all. A backend is a Python module with these functions, and in this lesson’s program you see that forty lines are enough.",
-          "So the front end, pip, uv or `build`, and the backend, Hatchling, setuptools, uv_build, are independent of each other. You can build a project with Hatchling using uv. That is the difference to the time before, when `python setup.py bdist_wheel` was both at once. If a build fails, this helps you to find the culprit: did the front end not get the build environment ready, or did the backend report an error?"],
-      c: ["key","Front end calls, backend builds. A handful of functions lies between them."], on: ["backend"], o: {"mem":{"l":"The backend","c":["uv build","backend.build_wheel(\"dist\")","\"postcard-1.4.0-py3-none-any.whl\""],"hl":[2]}},
-      f: [["backend","mem","good","backend.build_wheel(\"dist\")"]], note: "def build_wheel(wheel_directory, config_settings=None, metadata_directory=None) -> str", m: ["uv build","backend.build_wheel(\"dist\")","\"postcard-1.4.0-py3-none-any.whl\""] },
-    { tag: "CONCEPT", n: "The editable install", h: "How can a change work without installing again?", 
-      p: ["While developing you do not want to build a wheel after every line. `uv sync` therefore installs your own project as editable, and pip does it with `pip install -e .`. The backend builds a special, tiny wheel for this, with `build_editable`. It contains the same metadata and commands, but instead of your code only a file with the ending `.pth`, in which stands one line: the path to `src`. Python reads such files at the start and adds the path to `sys.path`.",
-          "So `import postcard` finds your folder, and every change counts at the next start. What does not come along by itself is everything in the metadata: a new command under `[project.scripts]` or a new version exists only after the next `uv sync`. Compiled code has to be built again as well. And since your folder is imported directly, a file that would be missing in the real wheel is not noticed. It is a tool for developing, no proof that the release works."],
-      c: ["key","Editable means: metadata and a signpost to your folder, no copy of the code."], on: ["source"], o: {"mem":{"l":"The editable install","c":["postcard.pth contains …/postcard/src","Python adds it to sys.path","changes count at the next start"],"hl":[2]}},
-      f: [["source","mem","good","Python adds it to sys.path"]], note: "site-packages/_postcard.pth  →  C:/work/postcard/src", m: ["postcard.pth contains …/postcard/src","Python adds it to sys.path","changes count at the next start"] },
-    { tag: "TRADE-OFF", n: "Which backend?", h: "Hatchling, setuptools or uv_build?", 
-      p: ["For pure Python code each one is good, and the change costs three lines. uv_build is what `uv init` enters: fast, strict, almost without settings, no plug-ins. Hatchling can do more: version from the Git tag, own steps in the build, a sensible choice of files by `.gitignore`. setuptools is the oldest, can do everything including C extensions, and carries the habits of twenty years with it. If it runs in your project, nothing forces you to change.",
-          "With compiled code the language decides. For C and C++ with CMake take scikit-build-core, for Meson meson-python, NumPy and SciPy use that. For Rust there is maturin, which also starts a project for you. For Cython setuptools is still the usual way. Ask first, however, whether you need compiled code at all: one line of C turns one wheel for everybody into thirty, a build matrix and support for platforms that you do not own."],
-      c: ["key","Pure Python: what the tool suggests. Compiled: what fits the language."], on: ["backend"], o: {"mem":{"l":"Which backend?","c":["a Rust module","maturin","wheels per platform"],"hl":[2]}},
-      f: [["backend","mem","good","maturin"]], note: "build-backend = \"hatchling.build\"", m: ["a Rust module","maturin","wheels per platform"],
-      table: [["Situation","Backend"],["pure Python, simple","uv_build"],["pure Python, version from Git, own steps","Hatchling"],["C or Cython, existing project","setuptools"],["C++ with CMake","scikit-build-core"],["Rust","maturin"]] },
-    { tag: "PROBLEM", n: "The missing file", h: "Why does the user not find the template?", 
-      p: ["postcard loads `templates/hello.html`. At your place it works, at the user’s there is `FileNotFoundError`. The file is not in the wheel. Backends decide in different ways which files go along: Hatchling takes everything in the package that Git does not ignore, uv_build everything in the package folder, setuptools needs a file for other than `.py` files to be named or known through `MANIFEST.in`. Whoever changes the backend changes the content too, without a message.",
-          "The second half of the mistake is mostly in the code: `open(\"postcard/templates/hello.html\")` looks in the current folder, not in the package. Right is `importlib.resources.files(\"postcard\") / \"templates\" / \"hello.html\"`, then `.read_text()`. And the third half: look. Unpack the wheel, compare the list with the last release, install it in an empty environment and test there. A CI step of ten seconds, and it finds what no test in your folder can find."],
-      c: ["warn","Files are part of the release. Look into the wheel before you publish it."], bad: ["wheel"], o: {"mem":{"l":"The missing file","c":["hello.html missing in the wheel","list the content in CI, load with importlib.resources","found before the release"],"hl":[2]}},
-      f: [["wheel","mem","bad","list the content in CI, load with importlib.resources"]], note: "files(\"postcard\").joinpath(\"templates/hello.html\").read_text(encoding=\"utf-8\")", m: ["hello.html missing in the wheel","list the content in CI, load with importlib.resources","found before the release"] },
-    { tag: "CONCEPT", n: "Platform wheels", h: "Why are there forty files for NumPy?", 
-      p: ["Compiled code fits one combination of Python version, operating system and processor. Five Python versions times Windows, macOS on two processors, Linux with glibc and with musl on two processors, and you are at thirty to forty. On Linux one problem is added: which system? The answer is manylinux. `manylinux_2_28` promises: runs on every Linux with glibc 2.28 or newer. To keep the promise, you compile in an old system, a container, since code compiled against a new glibc does not run on an old one.",
-          "Foreign libraries are copied into the wheel: `auditwheel` does that on Linux, `delocate` on macOS, `delvewheel` on Windows. It is practical, but it has a price: if a hole is found in the OpenSSL that is packed in there, the system update does not help, every package needs a new release. Alpine uses musl instead of glibc, so it needs its own `musllinux` wheels. If they are missing, it compiles. This is the main reason to prefer `python:3.14-slim` to Alpine."],
-      c: ["key","One wheel per Python, system and processor. manylinux names the oldest glibc that is enough."], on: ["wheel"], o: {"mem":{"l":"Platform wheels","c":["compiled on Ubuntu 26.04","needs a new glibc, fails on older servers","build in the manylinux container"],"hl":[2]}},
-      f: [["wheel","mem","good","needs a new glibc, fails on older servers"]], note: "manylinux_2_28 = glibc 2.28 or newer", m: ["compiled on Ubuntu 26.04","needs a new glibc, fails on older servers","build in the manylinux container"] },
-    { tag: "CONCEPT", n: "abi3 and t", h: "Can one wheel serve several versions?", v: "Python 3.15", 
-      p: ["Normally C code is bound to one minor version, because it sees the inside of objects. Whoever restricts themselves to the stable ABI, a smaller, fixed selection of functions, can say `cp312-abi3`: compiled with 3.12, runs on 3.12 and on every later one. One wheel per platform instead of five, and when a new Python appears, it works on the first day. The price is a little speed and some missing functions. `cryptography` does this, for example.",
-          "The free-threaded build, without the GIL, has another ABI with a `t`: `cp314-cp314t`. A normal wheel does not fit there, and the old `abi3` does not either. For this Python 3.15 has brought `abi3t`: with the tag `cp315-abi3.abi3t` one wheel fits both builds, from 3.15 on. For 3.14t you need a wheel of its own. So if a package is suddenly compiled under free-threaded Python, now you know which tag is missing."],
-      c: ["key","`abi3` serves all later versions, `t` marks the build without the GIL, `abi3t` joins both from 3.15 on."], on: ["wheel"], o: {"mem":{"l":"abi3 and t","c":["cp312-abi3-win_amd64","Python 3.12, 3.13, 3.14, 3.15","one wheel instead of four"],"hl":[2]}},
-      f: [["wheel","mem","good","Python 3.12, 3.13, 3.14, 3.15"]], note: "cp315-abi3.abi3t-manylinux_2_28_x86_64", m: ["cp312-abi3-win_amd64","Python 3.12, 3.13, 3.14, 3.15","one wheel instead of four"] },
-    { tag: "SOLUTION", n: "cibuildwheel", h: "Who builds all of these?", 
-      p: ["Not you by hand. cibuildwheel runs in CI, on GitHub Actions for example with a job each for Linux, Windows and macOS. For each Python version it calls your backend, on Linux in the manylinux container, repairs the wheel with auditwheel, installs it in a fresh environment, and starts your tests against it. In the end the finished files lie in a folder. The configuration stands in `pyproject.toml` under `[tool.cibuildwheel]`, often three lines.",
-          "The settings you need first: `build` and `skip` with patterns such as `cp31?-*`, `test-command = \"pytest {project}/tests\"`, and `test-groups`. With version 4 the free-threaded builds come along without being switched on, and Linux is built in `manylinux_2_28` unless you say otherwise. ARM is built best on ARM machines, for emulation is ten times slower. For pure Python code you need nothing of all this: `uv build`, one file, done."],
-      c: ["key","Build, repair, install, test, for each combination. Never by hand."], on: ["backend"], o: {"mem":{"l":"cibuildwheel","c":["5 Pythons × 6 platforms","cibuildwheel in CI","30 tested wheels"],"hl":[2]}},
-      f: [["backend","mem","good","cibuildwheel in CI"]], note: "[tool.cibuildwheel]   build = \"cp312-* cp313-* cp314-*\"   test-command = \"pytest {project}/tests\"", m: ["5 Pythons × 6 platforms","cibuildwheel in CI","30 tested wheels"] },
-    { tag: "INTERVIEW", n: "Wheel or sdist", h: "“What happens during pip install?”", 
-      p: ["Tell it as a way: pip asks the index for the files of the project, picks by version and `requires-python`, then looks for the wheel with the best tag. It loads it, checks the hash, unpacks it into `site-packages`, writes RECORD, and makes the commands. If there is no fitting wheel, it takes the sdist, makes an empty environment, installs `requires`, calls `build_wheel` of the backend, and then installs the wheel obtained this way. So it always ends with a wheel.",
-          "Follow-ups: “Why are there many wheels for NumPy and only one for requests?” Compiled code against pure Python. “What does manylinux mean?” A promise about the oldest glibc. “Why does it compile on Alpine?” musl, and no musllinux wheel. “Can a package run code during installation?” With a wheel no, with an sdist yes, and that is a point for the safety of the supply chain. Whoever says this without being asked has understood it."],
-      c: ["key","Index, best tag, hash, unpack. The sdist is the detour, and it runs code."], on: ["user"], o: {"mem":{"l":"Wheel or sdist","c":["“Why does it compile here?”","which tags does this Python accept?","no wheel fits, so the sdist"],"hl":[2]}},
-      f: [["user","mem","good","which tags does this Python accept?"]], note: "pip download --only-binary :all: fastrender", m: ["“Why does it compile here?”","which tags does this Python accept?","no wheel fits, so the sdist"] },
-    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
-      p: ["A wheel is a ZIP file whose content is copied, an sdist is source that still has to be built. The file name tells for whom it fits: Python, ABI, platform, and `py3-none-any` fits all. Front ends such as pip and uv call the backend, and the backend makes the file. Choose the one your tool suggests, as long as your code is pure Python.",
-          "If a compiler starts by surprise, a tag is missing. Compile only if you must, and then with cibuildwheel, or once with the stable ABI. And before every release: list the content of the wheel, install it in an empty environment and test that. How this file gets to the users, with which number and safely, is the topic of the next lesson."],
-      c: ["key","Read the name, look inside, test what is installed."], on: ["wheel"], o: {"mem":{"l":"The rules","c":["folder","backend","wheel: tested, listed, ready to publish"],"hl":[2]}},
-      f: [["wheel","mem","good","backend"]], note: "uv build && python -m zipfile -l dist/*.whl", m: ["folder","backend","wheel: tested, listed, ready to publish"],
-      table: [["Symptom","Cause"],["suddenly compiles","no wheel with a fitting tag"],["file missing at the user’s","not in the wheel, or `open` with a relative path"],["`GLIBC_2.38 not found`","compiled on too new a system"],["works, but not on 3.14t","`cp314t` wheel is missing"],["Alpine takes minutes","no `musllinux` wheel"]] },
-  ],
-  code: { title: 'PYTHON', name: "build_wheel.py", src: `# A build backend in small: folder -> wheel, and an installation that is only copying
-import base64
-import hashlib
-import importlib
-import pathlib
-import sys
-import tempfile
-import zipfile
-
-root = pathlib.Path(tempfile.mkdtemp())
-source = {
-    "postcard/__init__.py": "from importlib.resources import files\\n"
-                            "def hello():\\n"
-                            "    return files(__name__).joinpath('templates/hello.txt').read_text()\\n",
-    "postcard/templates/hello.txt": "Dear reader",
-}
-for name, text in source.items():
-    path = root / "src" / name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-
-def build_wheel(folder, name="postcard", version="1.4.0", tag="py3-none-any"):
-    info = f"{name}-{version}.dist-info"
-    files = {p.relative_to(root / "src").as_posix(): p.read_bytes()
-             for p in sorted((root / "src").rglob("*")) if p.is_file()}
-    files[f"{info}/METADATA"] = f"Metadata-Version: 2.4\\nName: {name}\\nVersion: {version}\\n".encode()
-    files[f"{info}/WHEEL"] = f"Wheel-Version: 1.0\\nGenerator: mini 1\\nRoot-Is-Purelib: true\\nTag: {tag}\\n".encode()
-    files[f"{info}/entry_points.txt"] = b"[console_scripts]\\npostcard = postcard:hello\\n"
-    record = ""
-    for path, data in files.items():
-        digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
-        record += f"{path},sha256={digest},{len(data)}\\n"
-    files[f"{info}/RECORD"] = (record + f"{info}/RECORD,,\\n").encode()
-    wheel = pathlib.Path(folder) / f"{name}-{version}-{tag}.whl"
-    with zipfile.ZipFile(wheel, "w", zipfile.ZIP_DEFLATED) as z:
-        for path, data in files.items():
-            z.writestr(zipfile.ZipInfo(path, (2026, 1, 1, 0, 0, 0)), data)      # fixed time: same bytes
-    return wheel
-
-def install(wheel, site):
-    with zipfile.ZipFile(wheel) as z:
-        record = next(n for n in z.namelist() if n.endswith(".dist-info/RECORD"))
-        for line in z.read(record).decode().splitlines():
-            path, digest, _ = line.rsplit(",", 2)
-            if digest:
-                real = base64.urlsafe_b64encode(hashlib.sha256(z.read(path)).digest()).rstrip(b"=").decode()
-                if digest != "sha256=" + real:
-                    raise ValueError(f"{path} was changed")
-        z.extractall(site)
-
-wheel = build_wheel(root)
-print(wheel.name)
-with zipfile.ZipFile(wheel) as z:
-    for item in z.infolist():
-        print("  ", item.filename, item.file_size if "RECORD" not in item.filename else "")
-again = hashlib.sha256(wheel.read_bytes()).hexdigest()
-print("built twice, same bytes:", hashlib.sha256(build_wheel(root).read_bytes()).hexdigest() == again)
-
-site = root / "site-packages"
-install(wheel, site)
-sys.path.insert(0, str(site))
-importlib.invalidate_caches()
-import postcard
-print("installed:", postcard.hello(), "| from site-packages:", "site-packages" in postcard.__file__)
-from importlib.metadata import version
-print("metadata says", version("postcard"))`, out: `postcard-1.4.0-py3-none-any.whl
-   postcard/__init__.py 125
-   postcard/templates/hello.txt 11
-   postcard-1.4.0.dist-info/METADATA 52
-   postcard-1.4.0.dist-info/WHEEL 77
-   postcard-1.4.0.dist-info/entry_points.txt 44
-   postcard-1.4.0.dist-info/RECORD 
-built twice, same bytes: True
-installed: Dear reader | from site-packages: True
-metadata says 1.4.0
-` },
-  codes: [{ title: 'PYTHON', name: "pick_wheel.py", src: `# How an installer chooses: the first of its own tags for which there is a wheel
-from itertools import product
-
-FILES = [
-    "fastrender-1.2-cp314-cp314-manylinux_2_28_x86_64.whl",
-    "fastrender-1.2-cp314-cp314t-manylinux_2_28_x86_64.whl",
-    "fastrender-1.2-cp312-abi3-win_amd64.whl",
-    "fastrender-1.2-cp312-abi3-macosx_11_0_x86_64.whl",
-    "fastrender-1.2.tar.gz",
-]
-
-def tags_of(filename):
-    *_, py, abi, platform = filename.removesuffix(".whl").split("-")
-    return set(product(py.split("."), abi.split("."), platform.split(".")))      # cp315-abi3.abi3t-…
-
-def supported(minor, platforms, *, free_threaded=False):
-    """All tags this Python accepts, the best one first."""
-    me = f"cp3{minor}"
-    abi = me + ("t" if free_threaded else "")
-    for p in platforms:
-        yield me, abi, p
-    for m in range(minor, 1, -1):                       # stable ABI: compiled for this one or an older one
-        for p in platforms:
-            if not free_threaded:
-                yield f"cp3{m}", "abi3", p
-            if m >= 15:
-                yield f"cp3{m}", "abi3t", p
-    for p in (*platforms, "any"):
-        yield "py3", "none", p
-
-def glibc(minor, arch="x86_64"):                        # newer systems accept wheels for older ones
-    return [f"manylinux_2_{n}_{arch}" for n in range(minor, 16, -1)]
-
-def choose(files, tags):
-    wheels = [f for f in files if f.endswith(".whl")]
-    for tag in tags:
-        for f in wheels:
-            if tag in tags_of(f):
-                return f
-    return next((f for f in files if f.endswith(".tar.gz")), "nothing fits")
-
-for who, tags in {
-    "3.14, Linux with glibc 2.39": supported(14, glibc(39)),
-    "3.14, Linux with glibc 2.17": supported(14, glibc(17)),
-    "3.14t, Linux": supported(14, glibc(39), free_threaded=True),
-    "3.15, Windows": supported(15, ["win_amd64"]),
-    "3.14, Mac with ARM": supported(14, ["macosx_15_0_arm64", "macosx_11_0_arm64"]),
-    "3.14, Alpine": supported(14, ["musllinux_1_2_x86_64"]),
-}.items():
-    found = choose(FILES, tags)
-    print(f"{who:28} {found.removeprefix('fastrender-1.2')}{'   <- must be built' if found.endswith('.gz') else ''}")`, out: `3.14, Linux with glibc 2.39  -cp314-cp314-manylinux_2_28_x86_64.whl
-3.14, Linux with glibc 2.17  .tar.gz   <- must be built
-3.14t, Linux                 -cp314-cp314t-manylinux_2_28_x86_64.whl
-3.15, Windows                -cp312-abi3-win_amd64.whl
-3.14, Mac with ARM           .tar.gz   <- must be built
-3.14, Alpine                 .tar.gz   <- must be built
-` }],
-  quiz: [["What does an installer do with a wheel?",["It runs setup.py","It compiles the source","It checks and copies files, without running code of the package"],2,"Everything is finished. Only an sdist has to be built."],["What does `py3-none-any` mean?",["Runs on any platform with Python 3, no compiled code","Runs on no platform yet","Only for testing"],0,"One wheel for all."],["`pip install` suddenly starts a compiler. What is the reason?",["The package is broken","There is no wheel with a fitting tag, so the sdist is built","The cache is full"],1,"Too new a Python, a rare processor, or Alpine."]],
-  cheat: ["Wheel = ZIP: packages + `name-version.dist-info` (METADATA, WHEEL, RECORD, entry_points.txt).","Name: `{name}-{version}-{python}-{abi}-{platform}.whl`; `py3-none-any` fits everywhere.","No fitting wheel → sdist → build on the user’s computer, with foreign code and a compiler.","`uv build`: folder → sdist → wheel. Look inside: `python -m zipfile -l dist/*.whl`.","Backends: uv_build, Hatchling (pure Python), setuptools, scikit-build-core, meson-python, maturin.","`manylinux_2_28`: glibc ≥ 2.28; Alpine needs `musllinux`; `abi3`: this version and later; `t`: no GIL.","Compiled code: cibuildwheel in CI builds, repairs and tests all combinations.","Data files: `importlib.resources.files(\"postcard\")`, never a path relative to the current folder."],
-}),
-/* == end wheels-build-backends == */
 /* == publishing-versioning == */
 'publishing-versioning': lesson({
   min: 30,
@@ -1442,4 +1227,221 @@ affected: api 3.1.5
   cheat: ["The chain: name → author → build → index → your CI. Code runs at the latest at the next start (`.pth`).","Before `uv add`: PyPI page, repository, name in the official documentation; do I need it?","Hash = the same file; attestation = built there; neither means “good”.","Wait: `exclude-newer = \"7 days\"`; security updates through `exclude-newer-package`.","Scan daily: `pip-audit`, `uv audit` (OSV); reachable and repairable first; exceptions with a date.","CI: actions pinned to a commit, `permissions: {}`, trusted publishing, no secrets in test jobs.","SBOM: CycloneDX or SPDX for each release, `pkg:pypi/name@version`; answers “where is it?”.","Emergency: was it there? → change secrets → rebuild from a clean lock → learn from it."],
 }),
 /* == end supply-chain-python == */
+/* == wheels-build-backends == */
+'wheels-build-backends': lesson({
+  min: 32,
+  learn: ["Say what is inside a wheel and what an installer does with it","Read a wheel’s file name: Python, ABI and platform tag","Explain why an sdist is built on the user’s computer, and what that means","Choose a build backend: uv_build, Hatchling, setuptools, scikit-build-core, maturin","Understand platform wheels, manylinux, abi3 and free-threaded builds","Find a file that is missing in the wheel before the users do"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["source","Source","code","your folder"],["backend","Build backend","gear","turns it into files"],["wheel","Wheel","layers","finished, only to unpack"],["user","User","user","installs it"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "gcc not found", h: "Why does an installation suddenly compile?", 
+      p: ["postcard has a new helper package, `fastrender`, partly written in C. On your Linux computer `pip install fastrender` takes one second. A colleague with a new Mac waits two minutes and then gets 300 lines of red, somewhere in the middle `command 'clang' failed`. The same package, the same version, the same command. Why does the installation do two entirely different things?",
+          "Because there are two kinds of packages. A wheel is finished: a ZIP file that is only unpacked. An sdist, a source distribution, contains the source, and somebody still has to build it, here on the user’s computer. For Linux there was a fitting wheel, for the new Mac there was none, and so pip silently took the sdist. In this lesson we open a wheel, build one ourselves, and learn to read from the file name for whom it fits."],
+      c: ["key","A wheel is unpacked, an sdist is built. Without a fitting wheel the user has to build."], on: ["user"], o: {"mem":{"l":"gcc not found","c":["no wheel for this Mac","pip takes the sdist and compiles","clang is missing, 300 lines of error"],"hl":[2]}},
+      f: [["user","mem","good","pip takes the sdist and compiles"]], note: "fastrender-1.2-cp314-cp314-manylinux_2_28_x86_64.whl", m: ["no wheel for this Mac","pip takes the sdist and compiles","clang is missing, 300 lines of error"] },
+    { tag: "CONCEPT", n: "Open a wheel", h: "What is inside?", 
+      p: ["A wheel is a ZIP file with another ending. In it lie the packages exactly as they are to stand in `site-packages`: `postcard/__init__.py`, `postcard/cli.py`. Beside them a folder `postcard-1.4.0.dist-info` with four important files. `METADATA` contains name, version, dependencies and the text of the README. `WHEEL` says with what it was built and for which tags. `entry_points.txt` lists commands and plug-ins. `RECORD` lists every file with hash and size.",
+          "What is not in it: `pyproject.toml`, tests, `setup.py`, and no code that runs during installation. This is a deliberate decision: installing a wheel executes nothing of the package. The installer checks RECORD, copies files, makes the commands out of the entry points, and is done. So it takes fractions of a second. Look into your own wheel now and then: `python -m zipfile -l dist/postcard-1.4.0-py3-none-any.whl`. It is the simplest test there is."],
+      c: ["key","ZIP plus `dist-info`. Installing means copying, no code of the package runs."], on: ["wheel"], o: {"mem":{"l":"Open a wheel","c":["postcard-1.4.0-py3-none-any.whl","unzip into site-packages","import postcard works"],"hl":[2]}},
+      f: [["wheel","mem","good","unzip into site-packages"]], note: "python -m zipfile -l dist/*.whl", m: ["postcard-1.4.0-py3-none-any.whl","unzip into site-packages","import postcard works"],
+      table: [["File in dist-info","Contains"],["`METADATA`","name, version, dependencies, README"],["`WHEEL`","tags, which backend built it"],["`RECORD`","each file with SHA-256 and size"],["`entry_points.txt`","commands and plug-ins"]] },
+    { tag: "CONCEPT", n: "The file name", h: "What does cp314-cp314-manylinux_2_28_x86_64 say?", 
+      p: ["The name has five parts, separated by hyphens: distribution, version, Python tag, ABI tag, platform tag. `cp314` means CPython 3.14. The ABI tag names the binary interface for which C code was compiled. The platform names the operating system and processor. `py3-none-any` is the best of all: any Python 3, no ABI, any platform. That is every package made only of Python code, and it needs just one wheel for the whole world.",
+          "An installer makes a list of all the tags that its own Python accepts, sorted from the best to the least. Then it looks for the wheel with the best tag. If none is in the list, the sdist remains. That is why the message `no matching distribution found` or a sudden compiler almost always has the same reason: too new a Python, a rare processor, or Alpine Linux. `uv pip debug` or `pip debug --verbose` shows the list of your computer."],
+      c: ["key","Name, version, Python, ABI, platform. `py3-none-any` fits everywhere."], on: ["wheel"], o: {"mem":{"l":"The file name","c":["cp314-cp314-win_amd64","my tags: cp314, py3, any","fits on Windows, not on Linux"],"hl":[2]}},
+      f: [["wheel","mem","good","my tags: cp314, py3, any"]], note: "{name}-{version}-{python}-{abi}-{platform}.whl", m: ["cp314-cp314-win_amd64","my tags: cp314, py3, any","fits on Windows, not on Linux"],
+      table: [["Tag","Means"],["`py3-none-any`","pure Python, everywhere"],["`cp314-cp314-win_amd64`","CPython 3.14, Windows, 64 bit"],["`cp314-cp314t-…`","the free-threaded build of 3.14"],["`cp312-abi3-…`","CPython 3.12 and all later ones"],["`manylinux_2_28_x86_64`","Linux with glibc 2.28 or newer"],["`musllinux_1_2_aarch64`","Alpine and others, ARM"]] },
+    { tag: "THEORY", n: "The sdist", h: "Why publish the source as well?", 
+      p: ["The sdist, `postcard-1.4.0.tar.gz`, is the source as it is needed for building: code, `pyproject.toml`, licence, mostly tests, and a file `PKG-INFO`. Linux distributions and conda-forge build from it, users of rare platforms have at least a chance, and later you can still see from which source a release came. So publish both. `uv build` makes the sdist first, and then builds the wheel out of the sdist, not out of your folder.",
+          "That has a good reason: if a file is missing in the sdist, the wheel cannot be built, and you notice it, not the user. But keep in mind that building an sdist means executing foreign code: the backend, and in setuptools a `setup.py` that may do anything. For this reason some companies allow only wheels: `--only-binary :all:` in pip, `--no-build` in uv. In a container without a compiler you want the same, since an error is better there than an attempt."],
+      c: ["key","Publish both. But whoever installs an sdist runs foreign build code."], on: ["source"], o: {"mem":{"l":"The sdist","c":["uv build","sdist from the folder, wheel from the sdist","a missing file is noticed at once"],"hl":[2]}},
+      f: [["source","mem","good","sdist from the folder, wheel from the sdist"]], note: "uv build   →   dist/postcard-1.4.0.tar.gz, dist/postcard-1.4.0-py3-none-any.whl", m: ["uv build","sdist from the folder, wheel from the sdist","a missing file is noticed at once"] },
+    { tag: "CONCEPT", n: "The backend", h: "Who turns the folder into a wheel?", 
+      p: ["pip and uv cannot build a wheel, they only call somebody: the backend from `[build-system]`. The interface consists of a few functions, laid down in PEP 517: `build_wheel(folder)` puts a wheel into the folder and returns its name, `build_sdist(folder)` does the same for the source, and `build_editable` for the editable installation. That is all. A backend is a Python module with these functions, and in this lesson’s program you see that forty lines are enough.",
+          "So the front end, pip, uv or `build`, and the backend, Hatchling, setuptools, uv_build, are independent of each other. You can build a project with Hatchling using uv. That is the difference to the time before, when `python setup.py bdist_wheel` was both at once. If a build fails, this helps you to find the culprit: did the front end not get the build environment ready, or did the backend report an error?"],
+      c: ["key","Front end calls, backend builds. A handful of functions lies between them."], on: ["backend"], o: {"mem":{"l":"The backend","c":["uv build","backend.build_wheel(\"dist\")","\"postcard-1.4.0-py3-none-any.whl\""],"hl":[2]}},
+      f: [["backend","mem","good","backend.build_wheel(\"dist\")"]], note: "def build_wheel(wheel_directory, config_settings=None, metadata_directory=None) -> str", m: ["uv build","backend.build_wheel(\"dist\")","\"postcard-1.4.0-py3-none-any.whl\""] },
+    { tag: "CONCEPT", n: "The editable install", h: "How can a change work without installing again?", 
+      p: ["While developing you do not want to build a wheel after every line. `uv sync` therefore installs your own project as editable, and pip does it with `pip install -e .`. The backend builds a special, tiny wheel for this, with `build_editable`. It contains the same metadata and commands, but instead of your code only a file with the ending `.pth`, in which stands one line: the path to `src`. Python reads such files at the start and adds the path to `sys.path`.",
+          "So `import postcard` finds your folder, and every change counts at the next start. What does not come along by itself is everything in the metadata: a new command under `[project.scripts]` or a new version exists only after the next `uv sync`. Compiled code has to be built again as well. And since your folder is imported directly, a file that would be missing in the real wheel is not noticed. It is a tool for developing, no proof that the release works."],
+      c: ["key","Editable means: metadata and a signpost to your folder, no copy of the code."], on: ["source"], o: {"mem":{"l":"The editable install","c":["postcard.pth contains …/postcard/src","Python adds it to sys.path","changes count at the next start"],"hl":[2]}},
+      f: [["source","mem","good","Python adds it to sys.path"]], note: "site-packages/_postcard.pth  →  C:/work/postcard/src", m: ["postcard.pth contains …/postcard/src","Python adds it to sys.path","changes count at the next start"] },
+    { tag: "TRADE-OFF", n: "Which backend?", h: "Hatchling, setuptools or uv_build?", 
+      p: ["For pure Python code each one is good, and the change costs three lines. uv_build is what `uv init` enters: fast, strict, almost without settings, no plug-ins. Hatchling can do more: version from the Git tag, own steps in the build, a sensible choice of files by `.gitignore`. setuptools is the oldest, can do everything including C extensions, and carries the habits of twenty years with it. If it runs in your project, nothing forces you to change.",
+          "With compiled code the language decides. For C and C++ with CMake take scikit-build-core, for Meson meson-python, NumPy and SciPy use that. For Rust there is maturin, which also starts a project for you. For Cython setuptools is still the usual way. Ask first, however, whether you need compiled code at all: one line of C turns one wheel for everybody into thirty, a build matrix and support for platforms that you do not own."],
+      c: ["key","Pure Python: what the tool suggests. Compiled: what fits the language."], on: ["backend"], o: {"mem":{"l":"Which backend?","c":["a Rust module","maturin","wheels per platform"],"hl":[2]}},
+      f: [["backend","mem","good","maturin"]], note: "build-backend = \"hatchling.build\"", m: ["a Rust module","maturin","wheels per platform"],
+      table: [["Situation","Backend"],["pure Python, simple","uv_build"],["pure Python, version from Git, own steps","Hatchling"],["C or Cython, existing project","setuptools"],["C++ with CMake","scikit-build-core"],["Rust","maturin"]] },
+    { tag: "PROBLEM", n: "The missing file", h: "Why does the user not find the template?", 
+      p: ["postcard loads `templates/hello.html`. At your place it works, at the user’s there is `FileNotFoundError`. The file is not in the wheel. Backends decide in different ways which files go along: Hatchling takes everything in the package that Git does not ignore, uv_build everything in the package folder, setuptools needs a file for other than `.py` files to be named or known through `MANIFEST.in`. Whoever changes the backend changes the content too, without a message.",
+          "The second half of the mistake is mostly in the code: `open(\"postcard/templates/hello.html\")` looks in the current folder, not in the package. Right is `importlib.resources.files(\"postcard\") / \"templates\" / \"hello.html\"`, then `.read_text()`. And the third half: look. Unpack the wheel, compare the list with the last release, install it in an empty environment and test there. A CI step of ten seconds, and it finds what no test in your folder can find."],
+      c: ["warn","Files are part of the release. Look into the wheel before you publish it."], bad: ["wheel"], o: {"mem":{"l":"The missing file","c":["hello.html missing in the wheel","list the content in CI, load with importlib.resources","found before the release"],"hl":[2]}},
+      f: [["wheel","mem","bad","list the content in CI, load with importlib.resources"]], note: "files(\"postcard\").joinpath(\"templates/hello.html\").read_text(encoding=\"utf-8\")", m: ["hello.html missing in the wheel","list the content in CI, load with importlib.resources","found before the release"] },
+    { tag: "CONCEPT", n: "Platform wheels", h: "Why are there forty files for NumPy?", 
+      p: ["Compiled code fits one combination of Python version, operating system and processor. Five Python versions times Windows, macOS on two processors, Linux with glibc and with musl on two processors, and you are at thirty to forty. On Linux one problem is added: which system? The answer is manylinux. `manylinux_2_28` promises: runs on every Linux with glibc 2.28 or newer. To keep the promise, you compile in an old system, a container, since code compiled against a new glibc does not run on an old one.",
+          "Foreign libraries are copied into the wheel: `auditwheel` does that on Linux, `delocate` on macOS, `delvewheel` on Windows. It is practical, but it has a price: if a hole is found in the OpenSSL that is packed in there, the system update does not help, every package needs a new release. Alpine uses musl instead of glibc, so it needs its own `musllinux` wheels. If they are missing, it compiles. This is the main reason to prefer `python:3.14-slim` to Alpine."],
+      c: ["key","One wheel per Python, system and processor. manylinux names the oldest glibc that is enough."], on: ["wheel"], o: {"mem":{"l":"Platform wheels","c":["compiled on Ubuntu 26.04","needs a new glibc, fails on older servers","build in the manylinux container"],"hl":[2]}},
+      f: [["wheel","mem","good","needs a new glibc, fails on older servers"]], note: "manylinux_2_28 = glibc 2.28 or newer", m: ["compiled on Ubuntu 26.04","needs a new glibc, fails on older servers","build in the manylinux container"] },
+    { tag: "CONCEPT", n: "abi3 and t", h: "Can one wheel serve several versions?", v: "Python 3.15", 
+      p: ["Normally C code is bound to one minor version, because it sees the inside of objects. Whoever restricts themselves to the stable ABI, a smaller, fixed selection of functions, can say `cp312-abi3`: compiled with 3.12, runs on 3.12 and on every later one. One wheel per platform instead of five, and when a new Python appears, it works on the first day. The price is a little speed and some missing functions. `cryptography` does this, for example.",
+          "The free-threaded build, without the GIL, has another ABI with a `t`: `cp314-cp314t`. A normal wheel does not fit there, and the old `abi3` does not either. For this Python 3.15 has brought `abi3t`: with the tag `cp315-abi3.abi3t` one wheel fits both builds, from 3.15 on. For 3.14t you need a wheel of its own. So if a package is suddenly compiled under free-threaded Python, now you know which tag is missing."],
+      c: ["key","`abi3` serves all later versions, `t` marks the build without the GIL, `abi3t` joins both from 3.15 on."], on: ["wheel"], o: {"mem":{"l":"abi3 and t","c":["cp312-abi3-win_amd64","Python 3.12, 3.13, 3.14, 3.15","one wheel instead of four"],"hl":[2]}},
+      f: [["wheel","mem","good","Python 3.12, 3.13, 3.14, 3.15"]], note: "cp315-abi3.abi3t-manylinux_2_28_x86_64", m: ["cp312-abi3-win_amd64","Python 3.12, 3.13, 3.14, 3.15","one wheel instead of four"] },
+    { tag: "SOLUTION", n: "cibuildwheel", h: "Who builds all of these?", 
+      p: ["Not you by hand. cibuildwheel runs in CI, on GitHub Actions for example with a job each for Linux, Windows and macOS. For each Python version it calls your backend, on Linux in the manylinux container, repairs the wheel with auditwheel, installs it in a fresh environment, and starts your tests against it. In the end the finished files lie in a folder. The configuration stands in `pyproject.toml` under `[tool.cibuildwheel]`, often three lines.",
+          "The settings you need first: `build` and `skip` with patterns such as `cp31?-*`, `test-command = \"pytest {project}/tests\"`, and `test-groups`. With version 4 the free-threaded builds come along without being switched on, and Linux is built in `manylinux_2_28` unless you say otherwise. ARM is built best on ARM machines, for emulation is ten times slower. For pure Python code you need nothing of all this: `uv build`, one file, done."],
+      c: ["key","Build, repair, install, test, for each combination. Never by hand."], on: ["backend"], o: {"mem":{"l":"cibuildwheel","c":["5 Pythons × 6 platforms","cibuildwheel in CI","30 tested wheels"],"hl":[2]}},
+      f: [["backend","mem","good","cibuildwheel in CI"]], note: "[tool.cibuildwheel]   build = \"cp312-* cp313-* cp314-*\"   test-command = \"pytest {project}/tests\"", m: ["5 Pythons × 6 platforms","cibuildwheel in CI","30 tested wheels"] },
+    { tag: "INTERVIEW", n: "Wheel or sdist", h: "“What happens during pip install?”", 
+      p: ["Tell it as a way: pip asks the index for the files of the project, picks by version and `requires-python`, then looks for the wheel with the best tag. It loads it, checks the hash, unpacks it into `site-packages`, writes RECORD, and makes the commands. If there is no fitting wheel, it takes the sdist, makes an empty environment, installs `requires`, calls `build_wheel` of the backend, and then installs the wheel obtained this way. So it always ends with a wheel.",
+          "Follow-ups: “Why are there many wheels for NumPy and only one for requests?” Compiled code against pure Python. “What does manylinux mean?” A promise about the oldest glibc. “Why does it compile on Alpine?” musl, and no musllinux wheel. “Can a package run code during installation?” With a wheel no, with an sdist yes, and that is a point for the safety of the supply chain. Whoever says this without being asked has understood it."],
+      c: ["key","Index, best tag, hash, unpack. The sdist is the detour, and it runs code."], on: ["user"], o: {"mem":{"l":"Wheel or sdist","c":["“Why does it compile here?”","which tags does this Python accept?","no wheel fits, so the sdist"],"hl":[2]}},
+      f: [["user","mem","good","which tags does this Python accept?"]], note: "pip download --only-binary :all: fastrender", m: ["“Why does it compile here?”","which tags does this Python accept?","no wheel fits, so the sdist"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["A wheel is a ZIP file whose content is copied, an sdist is source that still has to be built. The file name tells for whom it fits: Python, ABI, platform, and `py3-none-any` fits all. Front ends such as pip and uv call the backend, and the backend makes the file. Choose the one your tool suggests, as long as your code is pure Python.",
+          "If a compiler starts by surprise, a tag is missing. Compile only if you must, and then with cibuildwheel, or once with the stable ABI. And before every release: list the content of the wheel, install it in an empty environment and test that. How this file gets to the users, with which number and safely, is the topic of the next lesson."],
+      c: ["key","Read the name, look inside, test what is installed."], on: ["wheel"], o: {"mem":{"l":"The rules","c":["folder","backend","wheel: tested, listed, ready to publish"],"hl":[2]}},
+      f: [["wheel","mem","good","backend"]], note: "uv build && python -m zipfile -l dist/*.whl", m: ["folder","backend","wheel: tested, listed, ready to publish"],
+      table: [["Symptom","Cause"],["suddenly compiles","no wheel with a fitting tag"],["file missing at the user’s","not in the wheel, or `open` with a relative path"],["`GLIBC_2.38 not found`","compiled on too new a system"],["works, but not on 3.14t","`cp314t` wheel is missing"],["Alpine takes minutes","no `musllinux` wheel"]] },
+  ],
+  code: { title: 'PYTHON', name: "build_wheel.py", src: `# A build backend in small: folder -> wheel, and an installation that is only copying
+import base64
+import hashlib
+import importlib
+import pathlib
+import sys
+import tempfile
+import zipfile
+
+root = pathlib.Path(tempfile.mkdtemp())
+source = {
+    "postcard/__init__.py": "from importlib.resources import files\\n"
+                            "def hello():\\n"
+                            "    return files(__name__).joinpath('templates/hello.txt').read_text()\\n",
+    "postcard/templates/hello.txt": "Dear reader",
+}
+for name, text in source.items():
+    path = root / "src" / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\\n")      # same bytes on Windows too
+
+def build_wheel(folder, name="postcard", version="1.4.0", tag="py3-none-any"):
+    info = f"{name}-{version}.dist-info"
+    files = {p.relative_to(root / "src").as_posix(): p.read_bytes()
+             for p in sorted((root / "src").rglob("*")) if p.is_file()}
+    files[f"{info}/METADATA"] = f"Metadata-Version: 2.4\\nName: {name}\\nVersion: {version}\\n".encode()
+    files[f"{info}/WHEEL"] = f"Wheel-Version: 1.0\\nGenerator: mini 1\\nRoot-Is-Purelib: true\\nTag: {tag}\\n".encode()
+    files[f"{info}/entry_points.txt"] = b"[console_scripts]\\npostcard = postcard:hello\\n"
+    record = ""
+    for path, data in files.items():
+        digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
+        record += f"{path},sha256={digest},{len(data)}\\n"
+    files[f"{info}/RECORD"] = (record + f"{info}/RECORD,,\\n").encode()
+    wheel = pathlib.Path(folder) / f"{name}-{version}-{tag}.whl"
+    with zipfile.ZipFile(wheel, "w", zipfile.ZIP_DEFLATED) as z:
+        for path, data in files.items():
+            z.writestr(zipfile.ZipInfo(path, (2026, 1, 1, 0, 0, 0)), data)      # fixed time: same bytes
+    return wheel
+
+def install(wheel, site):
+    with zipfile.ZipFile(wheel) as z:
+        record = next(n for n in z.namelist() if n.endswith(".dist-info/RECORD"))
+        for line in z.read(record).decode().splitlines():
+            path, digest, _ = line.rsplit(",", 2)
+            if digest:
+                real = base64.urlsafe_b64encode(hashlib.sha256(z.read(path)).digest()).rstrip(b"=").decode()
+                if digest != "sha256=" + real:
+                    raise ValueError(f"{path} was changed")
+        z.extractall(site)
+
+wheel = build_wheel(root)
+print(wheel.name)
+with zipfile.ZipFile(wheel) as z:
+    for item in z.infolist():
+        print("  ", item.filename, item.file_size if "RECORD" not in item.filename else "")
+again = hashlib.sha256(wheel.read_bytes()).hexdigest()
+print("built twice, same bytes:", hashlib.sha256(build_wheel(root).read_bytes()).hexdigest() == again)
+
+site = root / "site-packages"
+install(wheel, site)
+sys.path.insert(0, str(site))
+importlib.invalidate_caches()
+for name in [m for m in sys.modules if m.split(".")[0] == "postcard"]:
+    del sys.modules[name]                       # forget an older copy from another program
+import postcard
+print("installed:", postcard.hello(), "| from site-packages:", "site-packages" in postcard.__file__)
+from importlib.metadata import version
+print("metadata says", version("postcard"))`, out: `postcard-1.4.0-py3-none-any.whl
+   postcard/__init__.py 122
+   postcard/templates/hello.txt 11
+   postcard-1.4.0.dist-info/METADATA 52
+   postcard-1.4.0.dist-info/WHEEL 77
+   postcard-1.4.0.dist-info/entry_points.txt 44
+   postcard-1.4.0.dist-info/RECORD 
+built twice, same bytes: True
+installed: Dear reader | from site-packages: True
+metadata says 1.4.0
+` },
+  codes: [{ title: 'PYTHON', name: "pick_wheel.py", src: `# How an installer chooses: the first of its own tags for which there is a wheel
+from itertools import product
+
+FILES = [
+    "fastrender-1.2-cp314-cp314-manylinux_2_28_x86_64.whl",
+    "fastrender-1.2-cp314-cp314t-manylinux_2_28_x86_64.whl",
+    "fastrender-1.2-cp312-abi3-win_amd64.whl",
+    "fastrender-1.2-cp312-abi3-macosx_11_0_x86_64.whl",
+    "fastrender-1.2.tar.gz",
+]
+
+def tags_of(filename):
+    *_, py, abi, platform = filename.removesuffix(".whl").split("-")
+    return set(product(py.split("."), abi.split("."), platform.split(".")))      # cp315-abi3.abi3t-…
+
+def supported(minor, platforms, *, free_threaded=False):
+    """All tags this Python accepts, the best one first."""
+    me = f"cp3{minor}"
+    abi = me + ("t" if free_threaded else "")
+    for p in platforms:
+        yield me, abi, p
+    for m in range(minor, 1, -1):                       # stable ABI: compiled for this one or an older one
+        for p in platforms:
+            if not free_threaded:
+                yield f"cp3{m}", "abi3", p
+            if m >= 15:
+                yield f"cp3{m}", "abi3t", p
+    for p in (*platforms, "any"):
+        yield "py3", "none", p
+
+def glibc(minor, arch="x86_64"):                        # newer systems accept wheels for older ones
+    return [f"manylinux_2_{n}_{arch}" for n in range(minor, 16, -1)]
+
+def choose(files, tags):
+    wheels = [f for f in files if f.endswith(".whl")]
+    for tag in tags:
+        for f in wheels:
+            if tag in tags_of(f):
+                return f
+    return next((f for f in files if f.endswith(".tar.gz")), "nothing fits")
+
+for who, tags in {
+    "3.14, Linux with glibc 2.39": supported(14, glibc(39)),
+    "3.14, Linux with glibc 2.17": supported(14, glibc(17)),
+    "3.14t, Linux": supported(14, glibc(39), free_threaded=True),
+    "3.15, Windows": supported(15, ["win_amd64"]),
+    "3.14, Mac with ARM": supported(14, ["macosx_15_0_arm64", "macosx_11_0_arm64"]),
+    "3.14, Alpine": supported(14, ["musllinux_1_2_x86_64"]),
+}.items():
+    found = choose(FILES, tags)
+    print(f"{who:28} {found.removeprefix('fastrender-1.2')}{'   <- must be built' if found.endswith('.gz') else ''}")`, out: `3.14, Linux with glibc 2.39  -cp314-cp314-manylinux_2_28_x86_64.whl
+3.14, Linux with glibc 2.17  .tar.gz   <- must be built
+3.14t, Linux                 -cp314-cp314t-manylinux_2_28_x86_64.whl
+3.15, Windows                -cp312-abi3-win_amd64.whl
+3.14, Mac with ARM           .tar.gz   <- must be built
+3.14, Alpine                 .tar.gz   <- must be built
+` }],
+  quiz: [["What does an installer do with a wheel?",["It runs setup.py","It compiles the source","It checks and copies files, without running code of the package"],2,"Everything is finished. Only an sdist has to be built."],["What does `py3-none-any` mean?",["Runs on any platform with Python 3, no compiled code","Runs on no platform yet","Only for testing"],0,"One wheel for all."],["`pip install` suddenly starts a compiler. What is the reason?",["The package is broken","There is no wheel with a fitting tag, so the sdist is built","The cache is full"],1,"Too new a Python, a rare processor, or Alpine."]],
+  cheat: ["Wheel = ZIP: packages + `name-version.dist-info` (METADATA, WHEEL, RECORD, entry_points.txt).","Name: `{name}-{version}-{python}-{abi}-{platform}.whl`; `py3-none-any` fits everywhere.","No fitting wheel → sdist → build on the user’s computer, with foreign code and a compiler.","`uv build`: folder → sdist → wheel. Look inside: `python -m zipfile -l dist/*.whl`.","Backends: uv_build, Hatchling (pure Python), setuptools, scikit-build-core, meson-python, maturin.","`manylinux_2_28`: glibc ≥ 2.28; Alpine needs `musllinux`; `abi3`: this version and later; `t`: no GIL.","Compiled code: cibuildwheel in CI builds, repairs and tests all combinations.","Data files: `importlib.resources.files(\"postcard\")`, never a path relative to the current folder."],
+}),
+/* == end wheels-build-backends == */
 };
