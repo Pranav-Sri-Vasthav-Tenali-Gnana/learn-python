@@ -758,4 +758,341 @@ wrong signature: not loaded
   cheat: ["`pickle.dumps(x)`, `pickle.loads(b)`: name of the class + state. `__init__` is not called.","**Never** load foreign bytes: `loads` calls every function named in them.","The same danger: `shelve`, `joblib.load`, `pandas.read_pickle`, `torch.load(weights_only=False)`.","`__getstate__`: `s = self.__dict__.copy(); del s[\"lock\"]; return s`. `__setstate__`: fill and create anew.","`__reduce__` → `(callable, args)`. Foreign class: `copyreg.pickle(cls, function)`.","Not possible: lambda, inner classes, files, sockets, locks, generators.","Looking without running: `python -m pickletools file.pkl`.","Instead: JSON + model, MessagePack, Protobuf, Parquet, SQLite, safetensors."],
 }),
 /* == end pickle-copyreg == */
+/* == toml-yaml-ini == */
+'toml-yaml-ini': lesson({
+  min: 26,
+  learn: ["Read TOML with `tomllib` and know its types","Load YAML safely, and say what `yaml.load` can do","Explain the Norway problem and how to avoid it","Use `configparser` with sections, defaults and types","Merge defaults, file and environment, and check the result","Choose a format for the settings of a project"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["file","Settings file","doc","TOML, YAML or INI"],["parser","Parser","gear","text to values"],["model","Checked settings","shield","types and limits"],["app","Your program","server","starts, or refuses"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Settings for people", h: "Why not simply JSON?", 
+      p: ["Your shop service needs a port, a database address, a list of countries and a time limit. These values differ between your laptop and the server, so they do not belong in the code. They go into a file that people write by hand, read in a review, and change at two in the morning when something is broken. That last sentence decides the format: it must allow comments, forgive little, and show clearly what a value is.",
+          "JSON is made for programs. It has no comments, a comma too many breaks it, and a long text needs `\\n`. So three other formats are common in Python projects. TOML is the one in `pyproject.toml`. YAML runs Docker Compose, Kubernetes and GitHub Actions. INI is the oldest and lives on in `tox.ini`, `setup.cfg` and `alembic.ini`. This lesson shows what each one turns your text into, because the surprises are all there."],
+      c: ["key","A settings file is written by people. Comments and clear types matter more than speed."], on: ["file"], o: {"mem":{"l":"Settings for people","c":["port, countries, time limit","written by hand","read at the start"],"hl":[2]}},
+      f: [["file","mem","good","written by hand"]], note: "# raised after the outage in May", m: ["port, countries, time limit","written by hand","read at the start"] },
+    { tag: "CONCEPT", n: "TOML in five minutes", h: "What does the file become?", v: "Python 3.11", 
+      p: ["A TOML file is a dictionary. `port = 8000` is a key with a value, and `[database]` starts a table, which means a dictionary inside. `[database.pool]` goes one level deeper. A list of tables has double brackets: each `[[server]]` adds one more dictionary to the list `server`. The order of the tables does not matter, and indentation means nothing. You may define a table only once, and a key only once; a second time is an error and not a silent overwriting.",
+          "Since Python 3.11 `tomllib` is in the standard library. `tomllib.load(f)` wants a file opened with `\"rb\"`, since TOML is always UTF-8 and the parser wants to decode it itself. `tomllib.loads(text)` takes a string. A mistake raises `tomllib.TOMLDecodeError`, a `ValueError`, with line and column. For older versions there is the package `tomli` with the same functions. And `tomllib` only reads: there is no `dump`."],
+      c: ["key","`[table]` is a dictionary, `[[table]]` adds to a list. Open the file with `\"rb\"`."], on: ["parser"], o: {"mem":{"l":"TOML in five minutes","c":["[[server]] written twice","tomllib.load","{\"server\": [{…}, {…}]}"],"hl":[2]}},
+      f: [["parser","mem","good","tomllib.load"]], note: "with open(\"shop.toml\", \"rb\") as f: settings = tomllib.load(f)", m: ["[[server]] written twice","tomllib.load","{\"server\": [{…}, {…}]}"] },
+    { tag: "CONCEPT", n: "Types you can see", h: "How does TOML know what a value is?", 
+      p: ["In TOML you can see the type. Text always has quotes, so `\"no\"` is a text and `no` without quotes is an error. Truth values are `true` and `false`, in lower case, nothing else. `1.20` is a float, `\"1.20\"` is a text. Dates have a type of their own: `2026-05-01` becomes a `date`, and with time and zone a `datetime`. Numbers may contain underscores, `1_000_000`, and `0xff` works too. There is no null: a missing value is simply left out.",
+          "Two traps remain. In double quotes the backslash is a sign: `\"C:\\new\"` contains a line break. Single quotes take everything literally, `'C:\\new'`, which is what you want for Windows paths and regular expressions. And the order in the file matters in one way: a key after `[database]` belongs to `database`, even if you meant it for the top. So the simple keys stand first, and the tables come after them. Python 3.15 also reads TOML 1.1, with inline tables over several lines; 3.14 refuses them."],
+      c: ["warn","A key written below `[database]` belongs to `database`. Top-level keys come first."], on: ["parser"], o: {"mem":{"l":"Types you can see","c":["'C:\\new' and \"C:\\new\"","single, double quotes","a path, a line break"],"hl":[2]}},
+      f: [["parser","mem","good","single, double quotes"]], note: "debug = false      # not no, off or False", m: ["'C:\\new' and \"C:\\new\"","single, double quotes","a path, a line break"] },
+    { tag: "CASE", n: "Writing it back", h: "How do you change a TOML file?", 
+      p: ["Suppose a tool should raise the version in `pyproject.toml`. Reading is easy, but the standard library cannot write. The package `tomli-w` turns a dictionary into TOML, and this is fine for a file that only your program writes. For a file that people maintain it is wrong: comments, blank lines and the order they chose are gone, since the dictionary never contained them. The next review shows two hundred changed lines instead of one.",
+          "`tomlkit` solves this. It keeps the whole document with comments and spaces, behaves like a dictionary, and writes back exactly what you did not touch. So: `doc = tomlkit.parse(text)`, change `doc[\"project\"][\"version\"]`, then `tomlkit.dumps(doc)`. For YAML the package `ruamel.yaml` does the same job. The general rule: a parser gives you values, and a file is more than its values. If a person looks after the file, use a library that keeps the document."],
+      c: ["key","`tomllib` reads. `tomli-w` writes values. `tomlkit` changes a file and keeps the comments."], on: ["file"], o: {"mem":{"l":"Writing it back","c":["one version changed","tomlkit","one line in the diff"],"hl":[2]}},
+      f: [["file","mem","good","tomlkit"]], note: "doc[\"project\"][\"version\"] = \"1.4.1\"", m: ["one version changed","tomlkit","one line in the diff"] },
+    { tag: "CONCEPT", n: "How YAML is built", h: "What do the blanks mean?", 
+      p: ["YAML shows structure through indentation, like Python. `key: value` is an entry of a dictionary, `- value` one of a list, and what stands further in belongs to the line above. The blank after the colon is required: `a:b` is a text, and `a: b` a dictionary. Tabs are forbidden for indenting. Every JSON-style list or dictionary may also stand on one line, `[1, 2]`, `{a: 1}`. For long texts there are two signs: after `|` line breaks are kept, after `>` they become blanks.",
+          "And there are references. `&base` gives a node a name, `*base` uses it again, and `<<: *base` merges its entries into another dictionary. Compose files use this to share settings between services. In Python both places then hold the same object, not a copy, so changing one changes the other. One file can contain several documents, separated by `---`; Kubernetes files do this, and there you need `yaml.safe_load_all`, since `safe_load` refuses a second document."],
+      c: ["key","Indentation is structure, the blank after `:` is required, tabs are forbidden."], on: ["parser"], o: {"mem":{"l":"How YAML is built","c":["a: b and a:b","safe_load","{\"a\": \"b\"} and \"a:b\""],"hl":[2]}},
+      f: [["parser","mem","good","safe_load"]], note: "command: >   # the following lines become one", m: ["a: b and a:b","safe_load","{\"a\": \"b\"} and \"a:b\""] },
+    { tag: "PROBLEM", n: "The Norway problem", h: "Why is a country missing?", 
+      p: ["The shop delivers to Germany, Sweden and Norway: `countries: [de, se, no]`. After loading, the list is `['de', 'se', False]`. Text needs no quotes in YAML, so the parser guesses from the look, and in YAML 1.1 `no` means false. So do `yes`, `on` and `off`, in lower case, upper case or with a capital. YAML 1.2 dropped this in 2009, but PyYAML still follows 1.1. The key `on:` in a GitHub workflow even becomes `True`.",
+          "It goes on with numbers. The version `3.10` becomes the float 3.1, and your tests run on the wrong Python. `010` becomes 8, since a leading zero means octal. `22:22`, a port mapping, becomes 1342, because YAML 1.1 knows numbers to the base 60. A Git hash of only digits becomes an integer. And the reverse: `1e3` stays a text, as PyYAML wants a point and a sign. None of this raises an error. The remedy is dull and works: put quotes around every text."],
+      c: ["warn","`no`, `on`, `3.10`, `010` and `22:22` are not texts in YAML. Quote every text."], bad: ["parser"], o: {"mem":{"l":"The Norway problem","c":["[de, se, no]","safe_load","['de', 'se', False]"],"hl":[2]}},
+      f: [["parser","mem","bad","safe_load"]], note: "python: \"3.10\"", m: ["[de, se, no]","safe_load","['de', 'se', False]"] },
+    { tag: "PROBLEM", n: "yaml.load runs code", h: "What can a settings file do to you?", 
+      p: ["YAML has tags that name a type. PyYAML went further and added tags for Python: `!!python/object/apply:os.system [\"…\"]` calls a function while loading. It is the same trouble as with pickle. For years `yaml.load(text)` did exactly this, and many applications were open to anybody who could send them a YAML file. Since PyYAML 6 the function requires a loader, so a careless call is now a TypeError instead of an open door.",
+          "So use `yaml.safe_load`. It knows only simple types: text, numbers, truth values, dates, lists, dictionaries, and refuses every other tag with a `ConstructorError`. `UnsafeLoader` runs everything, and `Loader` is the same under an older name. `FullLoader` was meant as something in between; holes were found in it more than once, so do not give it foreign files. Searching the project for `yaml.load(` belongs in every review, and linters such as Ruff report it by themselves (rule S506)."],
+      c: ["warn","`yaml.safe_load`, always. `yaml.load` with `Loader` or `UnsafeLoader` runs foreign code."], bad: ["parser"], o: {"mem":{"l":"yaml.load runs code","c":["!!python/object/apply:os.system","safe_load","ConstructorError"],"hl":[2]}},
+      f: [["parser","mem","bad","safe_load"]], note: "settings = yaml.safe_load(f)", m: ["!!python/object/apply:os.system","safe_load","ConstructorError"] },
+    { tag: "PROBLEM", n: "A small file, a huge tree", h: "Is safe_load safe for everything?", 
+      p: ["`safe_load` protects from foreign code, not from every attack. With references a file of 350 bytes can describe a list with nine entries, each of which points to a list with nine, seven levels deep. Loading is quick, because Python only stores references. But as soon as you print it, turn it into JSON or walk through it, there are millions of entries, and the memory is gone. This is called a YAML bomb, or “billion laughs”, after the same trick in XML.",
+          "For your own settings files this does not matter. For files that strangers upload it does: limit the size, forbid references if you do not need them, and check the result against a model before anything walks through it. There is another silent fault: a key that appears twice is an error in TOML, but in PyYAML the last one wins. In a file of 600 lines somebody adds `timeout` a second time at the bottom, and nobody sees why the upper one has no effect. The tool `yamllint` finds that."],
+      c: ["key","`safe_load` stops foreign code. Size, references and double keys are still your job."], bad: ["parser"], o: {"mem":{"l":"A small file, a huge tree","c":["timeout: 5 … timeout: 60","safe_load, no error","{\"timeout\": 60}"],"hl":[2]}},
+      f: [["parser","mem","bad","safe_load, no error"]], note: "if len(text) > 100_000: raise ValueError(\"too large\")", m: ["timeout: 5 … timeout: 60","safe_load, no error","{\"timeout\": 60}"] },
+    { tag: "CONCEPT", n: "INI and configparser", h: "What does the old format still do?", 
+      p: ["An INI file has sections in square brackets and lines with `key = value`. `configparser.ConfigParser()` reads it, and `cfg[\"db\"][\"port\"]` gives the value. Everything is text, there is no list and no nesting. For types there are `getint`, `getfloat` and `getboolean`; the last one understands `yes`, `on`, `1` and their opposites. Never write `bool(cfg[\"db\"][\"debug\"])`, since `\"off\"` is a text that is not empty, and therefore true.",
+          "Some habits are surprising. Keys are turned to lower case. The section `[DEFAULT]` supplies values for all others. `%(host)s` inserts another value, so a password with a `%` raises an `InterpolationSyntaxError` when you read it; write `%%`, or create the parser with `interpolation=None`. A note behind a value, `x = 5 ; note`, belongs to the value unless you set `inline_comment_prefixes`. And `cfg.read(\"missing.ini\")` raises nothing: it returns the list of files it could read, so check that list."],
+      c: ["warn","`cfg.read(path)` is silent if the file is missing. Compare the returned list."], on: ["parser"], o: {"mem":{"l":"INI and configparser","c":["debug = off","bool(…) and getboolean(…)","True and False"],"hl":[2]}},
+      f: [["parser","mem","good","bool(…) and getboolean(…)"]], note: "cfg = configparser.ConfigParser(interpolation=None)", m: ["debug = off","bool(…) and getboolean(…)","True and False"] },
+    { tag: "SOLUTION", n: "Defaults, file, environment", h: "Which value wins?", 
+      p: ["Most services take their settings from several places. A common order, from weak to strong: defaults in the code, then the file, then environment variables, then the command line. So the same image runs everywhere, and only what differs is set outside. When you merge, do it level by level. `defaults | from_file` replaces the whole table `database`, and a port that stood only in the defaults is lost. A short recursive function merges tables and replaces everything else.",
+          "Environment variables are always text. Agree on names such as `SHOP_DATABASE__PORT`, with two underscores for a level, and convert according to the type of the default. Passwords and keys belong neither in the file nor in Git; they come from the environment or from a secret store. A file `.env` for the laptop stands in `.gitignore`. And let the program be able to say where a value came from, without printing secrets: at night this is the first question."],
+      c: ["key","Defaults < file < environment < command line, merged level by level. Secrets never in the file."], on: ["model"], o: {"mem":{"l":"Defaults, file, environment","c":["file: port 5432","SHOP_DATABASE__PORT=6000","6000, as an int"],"hl":[2]}},
+      f: [["model","mem","good","SHOP_DATABASE__PORT=6000"]], note: "settings = merge(merge(DEFAULTS, from_file), from_env)", m: ["file: port 5432","SHOP_DATABASE__PORT=6000","6000, as an int"] },
+    { tag: "SOLUTION", n: "Check at the start", h: "When do you want to hear of a typing error?", 
+      p: ["A parser checks only the grammar. `timout = 5` is perfect TOML, and your program goes on with the default for `timeout`, until somebody wonders weeks later. So the dictionary goes through a check before anything else happens: unknown keys are an error, required ones must be there, types and limits must fit. Collect all faults and show them together with their path, `database.port: 70000 is not between 1 and 65535`. Then the program stops, before it has taken a request.",
+          "With a dataclass and thirty lines this is done by hand, as in the program of this lesson. Pydantic does it for you: a model with `extra=\"forbid\"`, and `pydantic-settings` also reads environment, `.env` and TOML in a chosen order. After that, pass on the object and not the dictionary: `settings.database.port` is checked by the editor, `cfg[\"databse\"]` is not. Make it immutable with `frozen=True`, so that nobody changes a setting in the middle of a request."],
+      c: ["key","Unknown keys are errors. Check once at the start, then pass on a typed, frozen object."], on: ["model"], o: {"mem":{"l":"Check at the start","c":["timout = 5","unknown key","the program does not start"],"hl":[2]}},
+      f: [["model","mem","good","unknown key"]], note: "@dataclass(frozen=True, slots=True)", m: ["timout = 5","unknown key","the program does not start"] },
+    { tag: "THEORY", n: "Which format?", h: "How do you decide?", 
+      p: ["TOML for the settings of a Python program: types are visible, the parser comes with Python, and `pyproject.toml` has made it familiar. Its weak point is depth; four levels of nested tables are hard to read. YAML where the tool demands it, in Kubernetes, Compose, Ansible and workflows, and for deep structures with much text. Its weak point is guessing. INI only where it already exists. JSON if programs write the file and people hardly look at it.",
+          "In existing projects the format is given, and then the rules around it count: a schema that the editor knows, a linter in the pipeline, quotes around texts. Two things you should avoid. A Python file as settings, `from settings import *`, is handy, but it can do anything and cannot be read by other tools; Django lives with it, so keep it plain. And logic in YAML, with loops and conditions through templates, is a programming language without a debugger. From there on real code is better."],
+      c: ["key","Your own program: TOML. The tool demands it: YAML with quotes. INI only if it is there already."], on: ["file"], o: {"mem":{"l":"Which format?","c":["who writes it, how deep?","people, two levels","TOML"],"hl":[2]}},
+      f: [["file","mem","good","people, two levels"]], note: "[tool.shop]   # in pyproject.toml, for tools", m: ["who writes it, how deep?","people, two levels","TOML"],
+      table: [["Format","Types","Weak point"],["TOML","visible","deep nesting"],["YAML","guessed","no, on, 3.10"],["INI","all text","no lists"],["JSON","visible","no comments"]] },
+    { tag: "INTERVIEW", n: "Asked in interviews", h: "“How do you handle settings in a service?”", 
+      p: ["“Defaults in the code, a TOML file for what differs, environment variables on top, secrets only from the environment or a secret store. All of it is merged once at the start and checked against a model that refuses unknown keys. If something is wrong the process ends with a list of the faults, so a bad deployment never receives traffic. The rest of the code gets a frozen object as an argument and does not read the environment itself. So tests simply create another object.”",
+          "Follow-ups you should expect: “What is the Norway problem?” `no` becomes False in YAML 1.1; quotes. “Why is `yaml.load` dangerous?” Tags may call Python functions; `safe_load`. “Change settings without a restart?” Possible, but then load, check and exchange the whole object at once, and keep the old one if the new one is wrong. “Where does the database password go?” Not into Git, not into the image, not into the log."],
+      c: ["key","Merge once, check once, refuse early, pass on a frozen object."], on: ["app"], o: {"mem":{"l":"Asked in interviews","c":["wrong port in the file","check at the start","the old version keeps running"],"hl":[2]}},
+      f: [["app","mem","good","check at the start"]], note: "def create_app(settings: Settings) -> App: ...", m: ["wrong port in the file","check at the start","the old version keeps running"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Settings are written by people, so choose a format with comments and visible types. For your own programs this is TOML: `tomllib.load` with a file opened as `\"rb\"`, simple keys first, single quotes for paths, `tomlkit` if you change a file that people maintain. In YAML put quotes around every text, since `no`, `on`, `3.10`, `010` and `22:22` become something else, and load only with `safe_load`.",
+          "In INI everything is text: `getint`, `getboolean`, and check what `read` returns. Merge defaults, file and environment level by level. Then check the result once, with unknown keys as errors, and stop the program if something is wrong. Pass on a frozen object with types. Secrets come from outside and never appear in the file, in Git or in the log. And have a test load every settings file of the project, so that a mistake is found in the pipeline."],
+      c: ["key","TOML first, YAML with quotes and `safe_load`, INI is text. Merge, check, freeze."], on: ["file"], o: {"mem":{"l":"The rules","c":["text file","parse, merge, check","one frozen object"],"hl":[2]}},
+      f: [["file","mem","good","parse, merge, check"]], note: "settings = check(merge(DEFAULTS, tomllib.load(f)))", m: ["text file","parse, merge, check","one frozen object"],
+      table: [["Trouble","Remedy"],["no → False","quotes"],["yaml.load","safe_load"],["timout = 5","unknown keys are errors"],["bool(\"off\")","getboolean"]] },
+  ],
+  code: { title: 'PYTHON', name: "toml_and_ini.py", src: `import configparser
+import tomllib
+
+TEXT = r"""
+name = "shop"                       # comments are allowed
+debug = false
+countries = ["de", "se", "no"]      # Norway stays a text
+start = 2026-05-01
+path = 'C:\\new'                     # single quotes: literally
+
+[database]
+port = 5_432
+
+[[server]]
+host = "a.example"
+[[server]]
+host = "b.example"
+"""
+settings = tomllib.loads(TEXT)
+for key, value in settings.items():
+    print(f"{key:10} {value!r}")
+
+print("--- mistakes")
+for bad in ("debug = no", "port = 1\\nport = 2", 'path = "C:\\\\users"', "a = null", "[db]\\nx = 1\\n[db]\\ny = 2"):
+    try:
+        tomllib.loads(bad)
+    except tomllib.TOMLDecodeError as e:
+        print(f"{bad!r:30} {e}")
+
+print("--- INI")
+cfg = configparser.ConfigParser()
+cfg.read_string("""
+[DEFAULT]
+host = localhost
+[db]
+Port = 5432
+debug = off
+url = pg://%(host)s:%(port)s
+password = 50%off
+""")
+db = cfg["db"]
+print(dict(cfg.items("db", raw=True)))
+print("text:", repr(db["port"]), "| getint:", db.getint("port"), "| url:", db["url"])
+print("bool():", bool(db["debug"]), "| getboolean():", db.getboolean("debug"))
+try:
+    db["password"]
+except configparser.InterpolationSyntaxError as e:
+    print("InterpolationSyntaxError:", e)
+print("missing file:", cfg.read("no_such_file.ini"))`, out: `name       'shop'
+debug      False
+countries  ['de', 'se', 'no']
+start      datetime.date(2026, 5, 1)
+path       'C:\\\\new'
+database   {'port': 5432}
+server     [{'host': 'a.example'}, {'host': 'b.example'}]
+--- mistakes
+'debug = no'                   Invalid value (at line 1, column 9)
+'port = 1\\nport = 2'           Cannot overwrite a value (at end of document)
+'path = "C:\\\\users"'           Invalid hex value (at line 1, column 13)
+'a = null'                     Invalid value (at line 1, column 5)
+'[db]\\nx = 1\\n[db]\\ny = 2'     Cannot declare ('db',) twice (at line 3, column 4)
+--- INI
+{'host': 'localhost', 'port': '5432', 'debug': 'off', 'url': 'pg://%(host)s:%(port)s', 'password': '50%off'}
+text: '5432' | getint: 5432 | url: pg://localhost:5432
+bool(): True | getboolean(): False
+InterpolationSyntaxError: '%' must be followed by '%' or '(', found: '%off'
+missing file: []
+` },
+  codes: [{ title: 'PYTHON', name: "settings.py", src: `import tomllib
+from dataclasses import dataclass, fields, is_dataclass
+from typing import get_type_hints
+
+@dataclass(frozen=True)
+class Database:
+    host: str = "localhost"
+    port: int = 5432
+
+    def __post_init__(self):
+        if not 1 <= self.port <= 65535:
+            raise ValueError(f"port: {self.port} is not between 1 and 65535")
+
+@dataclass(frozen=True)
+class Settings:
+    name: str
+    timeout: float = 5.0
+    debug: bool = False
+    database: Database = Database()
+
+def merge(weak, strong):
+    out = dict(weak)
+    for k, v in strong.items():
+        out[k] = merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+def from_env(env, prefix="SHOP_"):
+    """SHOP_DATABASE__PORT=6000 → {"database": {"port": "6000"}}"""
+    out = {}
+    for name, value in env.items():
+        if name.startswith(prefix):
+            *tables, key = name.removeprefix(prefix).lower().split("__")
+            d = out
+            for t in tables:
+                d = d.setdefault(t, {})
+            d[key] = value
+    return out
+
+def convert(value, kind):
+    if kind is bool and isinstance(value, str) and value.lower() in ("true", "false"):
+        return value.lower() == "true"
+    if kind in (int, float) and isinstance(value, str) or kind is float and type(value) is int:
+        return kind(value)
+    if type(value) is not kind:
+        raise ValueError(f"{value!r} is not of type {kind.__name__}")
+    return value
+
+def build(cls, data, errors, path=""):
+    hints, args, before = get_type_hints(cls), {}, len(errors)
+    for k in data.keys() - hints.keys():
+        errors.append(f"{path}{k}: unknown key")
+    for f in fields(cls):
+        if f.name not in data:
+            continue
+        kind, value = hints[f.name], data[f.name]
+        try:
+            args[f.name] = build(kind, value, errors, f"{path}{f.name}.") if is_dataclass(kind) else convert(value, kind)
+        except ValueError as e:
+            errors.append(f"{path}{f.name}: {e}")
+    if len(errors) > before:
+        return None
+    try:
+        return cls(**args)
+    except TypeError:
+        errors.append(f"{path or 'settings'}: a required key is missing")
+    except ValueError as e:
+        errors.append(f"{path}{e}")
+
+def load(text, env):
+    errors = []
+    settings = build(Settings, merge(tomllib.loads(text), from_env(env)), errors)
+    if errors:
+        raise SystemExit("refused:\\n  " + "\\n  ".join(sorted(errors)))
+    return settings
+
+good = 'name = "shop"\\ntimeout = 3\\n[database]\\nhost = "db.example"\\n'
+print("table lost: ", {"database": {"port": 5432}} | {"database": {"host": "x"}})
+print("merged:     ", merge({"database": {"port": 5432}}, {"database": {"host": "x"}}))
+print(load(good, {}))
+print(load(good, {"SHOP_DATABASE__PORT": "6000", "SHOP_DEBUG": "true", "HOME": "/root"}))
+for text in ('name = "shop"\\ntimout = 3\\ndebug = "no"\\n[database]\\nport = 70000\\n', "timeout = 1"):
+    try:
+        load(text, {})
+    except SystemExit as e:
+        print(e)`, out: `table lost:  {'database': {'host': 'x'}}
+merged:      {'database': {'port': 5432, 'host': 'x'}}
+Settings(name='shop', timeout=3.0, debug=False, database=Database(host='db.example', port=5432))
+Settings(name='shop', timeout=3.0, debug=True, database=Database(host='db.example', port=6000))
+refused:
+  database.port: 70000 is not between 1 and 65535
+  debug: 'no' is not of type bool
+  timout: unknown key
+refused:
+  settings: a required key is missing
+` }, { title: 'PYTHON', name: "yaml_surprises.py", lib: "PyYAML", src: `import json
+import yaml
+
+print("--- what a text becomes")
+for s in ("no", "on", "3.10", "010", "22:22", "1e3", "2026-05-01", "~", '"no"', "a:b", "a: b"):
+    print(f"{s:12} {yaml.safe_load(s)!r}")
+print(yaml.safe_load("on: push\\ncountries: [de, se, no]"))
+print("written:", yaml.safe_dump({"c": ["no", "3.10", "de"]}).split())
+
+print("--- structure")
+doc = yaml.safe_load("""
+base: &base {image: shop, retries: 3}
+web:
+  <<: *base
+  retries: 5
+copy: *base
+text: >
+  one
+  line
+lines: |
+  two
+  lines
+""")
+print(doc["web"], "| same object:", doc["copy"] is doc["base"])
+print(repr(doc["text"]), repr(doc["lines"]))
+print("twice:", yaml.safe_load("timeout: 5\\ntimeout: 60"))
+print("documents:", list(yaml.safe_load_all("a: 1\\n---\\nb: 2")))
+
+print("--- danger")
+evil = "!!python/object/apply:builtins.print [foreign code runs]"
+try:
+    yaml.safe_load(evil)
+except yaml.constructor.ConstructorError as e:
+    print("safe_load:", e.problem)
+print("UnsafeLoader: ", end="")
+yaml.load(evil, yaml.UnsafeLoader)
+bomb = "a0: &a0 [x,x,x,x,x,x,x,x,x]\\n"
+bomb += "".join(f"a{i}: &a{i} [{','.join([f'*a{i - 1}'] * 9)}]\\n" for i in range(1, 8))
+data = yaml.safe_load(bomb)
+print("bomb:", len(bomb), "characters; as JSON up to level 4:", len(json.dumps(data["a4"])), "characters")`, out: `--- what a text becomes
+no           False
+on           True
+3.10         3.1
+010          8
+22:22        1342
+1e3          '1e3'
+2026-05-01   datetime.date(2026, 5, 1)
+~            None
+"no"         'no'
+a:b          'a:b'
+a: b         {'a': 'b'}
+{True: 'push', 'countries': ['de', 'se', False]}
+written: ['c:', '-', "'no'", '-', "'3.10'", '-', 'de']
+--- structure
+{'image': 'shop', 'retries': 5} | same object: True
+'one line\\n' 'two\\nlines\\n'
+twice: {'timeout': 60}
+documents: [{'a': 1}, {'b': 2}]
+--- danger
+safe_load: could not determine a constructor for the tag 'tag:yaml.org,2002:python/object/apply:builtins.print'
+UnsafeLoader: foreign code runs
+bomb: 350 characters; as JSON up to level 4: 310005 characters
+` }, { title: 'PYTHON', name: "keep_comments.py", lib: "tomlkit", src: `import tomllib
+import tomlkit
+
+TEXT = """[project]
+name = "shop"        # do not rename
+version = "1.4.0"
+
+# asked for by accounting
+[tool.shop]
+rounding = "half-up"
+"""
+doc = tomlkit.parse(TEXT)
+doc["project"]["version"] = "1.4.1"
+new = tomlkit.dumps(doc)
+print(new)
+changed = [(a, b) for a, b in zip(TEXT.splitlines(), new.splitlines()) if a != b]
+print("changed lines:", changed)
+print("tomllib reads the same:", tomllib.loads(new)["project"])`, out: `[project]
+name = "shop"        # do not rename
+version = "1.4.1"
+
+# asked for by accounting
+[tool.shop]
+rounding = "half-up"
+
+changed lines: [('version = "1.4.0"', 'version = "1.4.1"')]
+tomllib reads the same: {'name': 'shop', 'version': '1.4.1'}
+` }],
+  quiz: [["`countries: [de, no]` in YAML, loaded with PyYAML. What is the second entry?",["The text 'no'","`False`","`None`"],1,"PyYAML follows YAML 1.1, where no, off, yes and on are truth values. Quotes help."],["Why does `tomllib.load` want a file opened with \"rb\"?",["TOML is a binary format","Because it is faster","TOML is always UTF-8, and the parser decodes it itself"],2,"In text mode the encoding could depend on the computer. A text file raises a TypeError."],["`timout = 5` stands in the TOML file, your program reads `timeout`. Who notices?",["Only a check that refuses unknown keys","`tomllib`","Python, with a KeyError"],0,"The grammar is fine, and the default silently applies."]],
+  cheat: ["`with open(\"x.toml\", \"rb\") as f: tomllib.load(f)`; error: `tomllib.TOMLDecodeError` with line and column.","TOML: `[a.b]` table, `[[a]]` list of tables, `'…'` literally, no null, dates are a type. Simple keys first.","Write: `tomli_w.dumps(d)`; change and keep comments: `tomlkit`; for YAML `ruamel.yaml`.","YAML: `yaml.safe_load(f)`, `yaml.safe_load_all(f)`, `yaml.safe_dump(d, sort_keys=False)`. Never `yaml.load` with `Loader`.","Quote in YAML: `no on yes off 3.10 010 22:22`, dates, hashes, everything with `: ` or ` #`.","`cfg.getint(\"db\", \"port\")`, `getboolean`, `fallback=`; `%` → `%%` or `interpolation=None`; check `cfg.read(…)`.","Order: defaults < file < environment < command line; merge level by level.","Check once, unknown keys are errors, then a frozen object. Secrets never in the file."],
+}),
+/* == end toml-yaml-ini == */
 };

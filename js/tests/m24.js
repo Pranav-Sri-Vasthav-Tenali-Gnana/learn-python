@@ -764,4 +764,229 @@ def suspicious(data, allowed):
     return sorted(set(names(data)) - set(allowed))`],
 ],
 /* == end pickle-copyreg == */
+/* == toml-yaml-ini == */
+'toml-yaml-ini': [
+  ["m", "How do you open a file for `tomllib.load`?", ["`open(path)`","`open(path, newline=\"\")`","`open(path, \"rb\")`","`open(path, encoding=\"utf-8-sig\")`"], 2, "TOML is always UTF-8, so the parser decodes it itself. A text file raises a TypeError."],
+  ["m", "What does `[[server]]` mean in TOML?", ["One more table is added to the list `server`","A list with one list inside","A table that may stand only once","A comment"], 0, "Each `[[server]]` adds a dictionary to the list. `[server]` with single brackets is one table."],
+  ["m", "How do you write a missing value in TOML?", ["`key = null`","`key = None`","`key = ~`","You leave the key out"], 3, "TOML has no null. The program supplies the default."],
+  ["m", "In TOML `path = \"C:\\new\"` is given. What goes wrong?", ["Nothing, it is a path","`\\n` becomes a line break; single quotes would take it literally","TOML knows no paths","The parser reports an error at the colon"], 1, "In double quotes the backslash is a sign. `'C:\\new'` is a literal string."],
+  ["m", "Below `[database]` somebody adds `debug = true` and means the setting at the top. What happens?", ["An error, as `debug` is unknown","`debug` stands at the top","It becomes `database.debug`","Both get the value"], 2, "Every key belongs to the table above it. Simple keys come before the first table."],
+  ["m", "Which package changes one value in `pyproject.toml` and keeps the comments?", ["`tomlkit`","`tomllib`","`tomli-w`","`configparser`"], 0, "`tomllib` only reads, and `tomli-w` writes only the values."],
+  ["m", "What does PyYAML make of `countries: [de, no]`?", ["`['de', 'no']`","An error","`['de', None]`","`['de', False]`"], 3, "In YAML 1.1 `no`, `off`, `yes` and `on` are truth values. This is the Norway problem."],
+  ["m", "A workflow file says `python: 3.10`, and the tests run on 3.1. Why?", ["The parser cuts off texts","Without quotes it is a float, and 3.10 equals 3.1","3.10 does not exist","YAML only knows whole numbers"], 1, "`\"3.10\"` with quotes stays a text."],
+  ["m", "Why does `port: 22:22` become 1342 with PyYAML?", ["It is a time of day","The parser adds the numbers","YAML 1.1 knows numbers to the base 60: 22 · 60 + 22","It is an error of memory"], 2, "Quote port mappings: `\"22:22\"`."],
+  ["m", "What is the danger of `yaml.load(text, Loader=yaml.UnsafeLoader)`?", ["Tags in the text can call any Python function","It reads only the first document","It is slow","It loses the order"], 0, "`!!python/object/apply:…` calls a function while loading. Use `safe_load`."],
+  ["m", "What does `yaml.safe_load` do with `!!python/object/apply:os.system [ls]`?", ["It runs the command","It returns the text","It returns None","It raises a ConstructorError"], 3, "It knows only simple types and refuses every other tag."],
+  ["m", "Which attack does `safe_load` NOT stop?", ["Calling `os.system` through a tag","A small file with nested references that grows to millions of entries","Creating objects of your classes","Calling `eval`"], 1, "References are part of YAML. Limit the size and check the result before walking through it."],
+  ["m", "The key `timeout` stands twice in a YAML file. What does PyYAML do?", ["It raises an error","It takes the first value","It takes the last value, without a word","It makes a list"], 2, "TOML reports this as an error. For YAML there is `yamllint`."],
+  ["m", "`cfg[\"db\"][\"debug\"]` is `\"off\"`. How do you get the right truth value?", ["`cfg[\"db\"].getboolean(\"debug\")`","`bool(cfg[\"db\"][\"debug\"])`","`cfg[\"db\"][\"debug\"] is True`","`int(cfg[\"db\"][\"debug\"])`"], 0, "In an INI file everything is text, and `bool(\"off\")` is True."],
+  ["m", "What does `cfg.read(\"missing.ini\")` do if the file is not there?", ["FileNotFoundError","It creates the file","It returns None","It returns an empty list and raises nothing"], 3, "It returns the files it could read. Compare this list, or use `read_file(open(path))`."],
+  ["m", "Reading the password `50%off` with `ConfigParser` fails. Why?", ["`%` is not allowed in files","`%` starts an insertion such as `%(host)s`","The value is too short","Numbers need `getint`"], 1, "Write `%%`, or create the parser with `interpolation=None`."],
+  ["m", "Why is `defaults | from_file` often wrong for nested settings?", ["It changes `defaults`","It sorts the keys","A table in the file replaces the whole table of the defaults","It is only allowed for flat dictionaries"], 2, "Merge level by level, or keys that stood only in the defaults are lost."],
+  ["m", "Which order is usual, from weak to strong?", ["Defaults, file, environment, command line","Environment, defaults, command line, file","Command line, environment, file, defaults","File, defaults, command line, environment"], 0, "The nearer to the single start, the stronger."],
+  ["m", "In the file it says `timout = 5`. How do you find the mistake at the start?", ["`tomllib` reports it","With `cfg.get(\"timeout\")`","It cannot be found","The check refuses unknown keys"], 3, "In Pydantic this is `extra=\"forbid\"`. Otherwise the default silently applies."],
+  ["m", "Where does the password of the database belong?", ["In `pyproject.toml`","In the environment or a secret store, not in Git","In a YAML file with a comment","In the defaults in the code"], 1, "Whatever was once in Git remains in the history. Then the password has to be changed."],
+  ["o", `import tomllib
+d = tomllib.loads('a = 1\\n[b]\\nc = 2\\nd = 3\\n[b.e]\\nf = 4')
+print(d["b"])`, ["{'c': 2, 'd': 3}","{'c': 2, 'd': 3, 'e': {'f': 4}}","{'c': 2, 'd': 3, 'b.e': {'f': 4}}","KeyError: 'b'"], 1, "`[b.e]` is a table inside the table `b`."],
+  ["o", `import tomllib
+d = tomllib.loads('[[p]]\\nn = 1\\n[[p]]\\nn = 2')
+print(d)`, ["{'p': {'n': 2}}","{'p': [[{'n': 1}], [{'n': 2}]]}","{'p': [1, 2]}","{'p': [{'n': 1}, {'n': 2}]}"], 3, "Each `[[p]]` adds a dictionary to the list."],
+  ["o", `import tomllib
+for s in ("x = true", "x = True", "x = 'True'"):
+    try:
+        print(tomllib.loads(s)["x"], end=" ")
+    except tomllib.TOMLDecodeError:
+        print("error", end=" ")`, ["True error True","True True True","True error error","error True True"], 0, "Truth values are written in lower case. The third one is a text that happens to look the same."],
+  ["o", `import tomllib
+d = tomllib.loads("""a = "x\\\\ty"
+b = 'x\\\\ty'""")
+print(len(d["a"]), len(d["b"]))`, ["3 3","4 4","3 4","4 3"], 2, "In double quotes `\\t` is one tabulator. In single quotes backslash and t remain two characters."],
+  ["o", `import tomllib
+d = tomllib.loads("day = 2026-05-01\\nv = 1.20\\nw = '1.20'\\nn = 1_000")
+print(type(d["day"]).__name__, d["v"], d["w"], d["n"])`, ["str 1.20 1.20 1000","date 1.2 1.20 1000","date 1.20 1.20 1_000","datetime 1.2 1.2 1000"], 1, "Dates have a type of their own. A float loses the zero at the end, the text keeps it."],
+  ["o", `import tomllib
+try:
+    tomllib.loads("a = 1\\na = 2")
+except ValueError as e:
+    print(type(e).__name__)
+else:
+    print("no error")`, ["no error","ValueError","KeyError","TOMLDecodeError"], 3, "A double key is an error. TOMLDecodeError is derived from ValueError."],
+  ["o", `import configparser
+c = configparser.ConfigParser()
+c.read_string("[DEFAULT]\\nhost = a\\n[X]\\nPort = 1\\n[y]\\nhost = b")
+print(c.sections(), c["X"]["host"], c["y"]["host"], list(c["X"]))`, ["['X', 'y'] a b ['port', 'host']","['DEFAULT', 'X', 'y'] a b ['Port']","['x', 'y'] a b ['port', 'host']","['X', 'y'] a a ['Port', 'host']"], 0, "DEFAULT supplies values and is not a section. Keys become lower case, section names do not."],
+  ["o", `import configparser
+c = configparser.ConfigParser()
+c.read_string("[a]\\nx = 5\\ny = off")
+s = c["a"]
+print(s["x"] * 2, s.getint("x") * 2, bool(s["y"]), s.getboolean("y"))`, ["10 10 False False","55 10 False False","55 10 True False","10 10 True False"], 2, "Everything is text until you ask for a type."],
+  ["o", `import configparser
+c = configparser.ConfigParser()
+c.read_string("[a]\\ndir = /srv\\nlog = %(dir)s/log\\nrate = 5%%")
+print(c["a"]["log"], c["a"]["rate"], c.get("a", "log", raw=True))`, ["%(dir)s/log 5%% %(dir)s/log","/srv/log 5% %(dir)s/log","/srv/log 5%% /srv/log","/srv/log 5% /srv/log"], 1, "Values are inserted when reading. `raw=True` returns the text as it stands in the file."],
+  ["o", `import configparser
+c = configparser.ConfigParser()
+c.read_string("[a]\\nx = 5 ; note\\n; y = 6\\nz =")
+print(repr(c["a"]["x"]), "y" in c["a"], repr(c["a"]["z"]))`, ["'5' False None","'5' True ''","'5 ; note' True ''","'5 ; note' False ''"], 3, "Only whole lines are comments. A note behind a value belongs to the value."],
+  ["o", `a = {"db": {"host": "x", "port": 1}, "n": 1}
+b = {"db": {"port": 2}}
+print(a | b, a["db"]["port"])`, ["{'db': {'host': 'x', 'port': 2}, 'n': 1} 1","{'db': {'port': 2}, 'n': 1} 2","{'db': {'port': 2}, 'n': 1} 1","{'db': {'host': 'x', 'port': 2}, 'n': 1} 2"], 2, "`|` merges only the top level: the host is lost. The original stays as it was."],
+  ["o", `from dataclasses import dataclass, FrozenInstanceError
+@dataclass(frozen=True)
+class S:
+    port: int = 80
+s = S("8080")
+try:
+    s.port = 1
+except FrozenInstanceError:
+    print(repr(s.port))`, ["'8080'","8080","1","80"], 0, "`frozen` prevents changes, but a dataclass does not check types: the text stays a text."],
+  ["t", "What is the Norway problem, and how do you protect a project from it?", "In YAML 1.1, which PyYAML follows, `no` without quotes is a truth value. A list of country codes with `no` therefore contains False instead of the text. The same happens with yes, on and off, and similar surprises come with 3.10, 010, 22:22 and dates. No error is raised, so it shows up late. I put quotes around every text, let yamllint check for unquoted truth values in the pipeline, and check the loaded data against a model, where a False in a list of texts is an error. For my own settings I prefer TOML, where text always has quotes."],
+  ["t", "Why is `yaml.load` dangerous, and what does `safe_load` guarantee?", "PyYAML has tags with which a text can create Python objects and call functions, for example through `!!python/object/apply`. With Loader or UnsafeLoader these run while loading, so whoever writes the file runs code on the server. Since version 6 a loader must be given, which prevents careless calls. `safe_load` knows only simple types and refuses all other tags. It does not guarantee more than that: a small file with nested references can still describe an enormous tree, double keys are accepted silently, and the values themselves are unchecked."],
+  ["t", "Compare TOML, YAML, INI and JSON as formats for settings.", "In TOML types are visible, comments are allowed, and the parser is in the standard library since 3.11; deep nesting is hard to read. YAML is pleasant for deep structures and long texts and is demanded by many tools, but it guesses types and is sensitive to indentation. INI knows only text and one level, so I use it only where it exists already. JSON has clear types but no comments and is meant for programs. For a Python service I take TOML, for Kubernetes and workflows YAML with quotes and a linter."],
+  ["t", "How do you build the settings of a service that runs on a laptop, in tests and in production?", "Defaults stand in the code, a file contains what differs, and environment variables override it; the command line comes last. I merge level by level, so that a table in the file does not remove the other defaults. The result goes once through a model that converts types, checks limits and refuses unknown keys. If something is wrong, the process ends at the start with all faults and their paths. The program gets a frozen object as an argument. Tests create such an object directly, without files and without changing the environment."],
+  ["t", "Why should unknown keys in a settings file be an error?", "Because a typing error is otherwise invisible. `timout = 5` is correct TOML, the program finds no `timeout` and takes the default. Nobody notices until a call hangs for a minute in production. If the check refuses unknown keys, the program does not start, and the message names the key. It also finds settings that were removed long ago but still stand in files. During a rename I accept the old name for a while with a warning. The only place where I would be tolerant is a table meant for plugins."],
+  ["t", "A tool should raise the version number in the `pyproject.toml` of a hundred projects. How do you do it?", "Not with tomllib and a writer, since the dictionary does not contain comments, blank lines and formatting, and every file would look entirely different. I use tomlkit: parse the text, set the value in the document, write it back; everything untouched stays as it was. Before writing I check with tomllib that the new text can be read and that only the version differs. The tool has a mode that only shows the difference. A regular expression would be shorter, but it also hits a version in another table."],
+  ["t", "Which peculiarities of `configparser` cause errors in practice?", "All values are text, so `bool(\"off\")` is true; there are getint, getfloat and getboolean. Keys become lower case. The section DEFAULT supplies values for all sections, which is handy and surprising. A percent sign starts an insertion, so passwords with it fail when read, unless you double it or turn interpolation off. Notes behind a value belong to the value. And `read` says nothing about missing files, it only returns the list of those it read. So I compare this list, or open the file myself and pass it to read_file."],
+  ["t", "How do you treat passwords and keys in settings?", "They do not stand in the file, not in the code and not in the image, because all of these end up in Git or a registry and stay there. In production they come from a secret store or are given as an environment variable or a mounted file. On the laptop there is a `.env` that stands in .gitignore, together with an example file without real values. In the settings object they have a type whose repr shows only stars, so that they do not appear in logs and error reports. If one gets out, I change it instead of deleting the commit."],
+  ["t", "Users may upload YAML files with rules. What do you pay attention to?", "First the size, before parsing, and a time limit for the job. Then `safe_load`, never another loader. Because references can turn a small file into an enormous tree, I forbid them in this format, for example by looking at the events of the parser and refusing aliases. The result goes through a model with fixed fields, limits for lengths and numbers, and unknown keys as errors. Messages name line and field, so that people can help themselves. And I ask whether it must be YAML, since JSON has none of these tricks."],
+  ["t", "Should settings be changeable without restarting the service?", "Usually I restart: new processes with new settings, started one after the other, are simple, and a faulty file stops the first one while the others go on. If it has to be without a restart, for example for limits or feature flags, I load the file into a new object, check it completely, and only then exchange the reference, so that each request sees either the old or the new settings but never a mixture. If the check fails, the old object stays, and there is a log entry and an alarm. Things such as ports and pool sizes still need a restart."],
+  ["c", "Merge settings", "Write `merge(*layers)`: merges nested dictionaries from weak to strong and returns a new one. Dictionaries are merged level by level; every other value, lists too, replaces the weaker one; a dictionary and a simple value also replace each other. `None` in a stronger layer removes the key. The arguments are never changed, and the result shares no dictionaries with them.", `def merge(*layers):
+    out = {}
+    for layer in layers:
+        out |= layer
+    return out`, `import copy
+a = {"name": "shop", "db": {"host": "x", "port": 1, "pool": {"min": 1, "max": 5}}, "tags": [1, 2]}
+b = {"db": {"port": 2, "pool": {"max": 9}}, "tags": [3]}
+before = copy.deepcopy((a, b))
+r = merge(a, b)
+assert r == {"name": "shop", "db": {"host": "x", "port": 2, "pool": {"min": 1, "max": 9}}, "tags": [3]}, r
+assert (a, b) == before, "do not change the arguments"
+r["db"]["pool"]["min"] = 99
+assert (a, b) == before, "the result must not share dictionaries"
+assert merge() == {} and merge(a) == a and merge(a) is not a and merge(a)["db"] is not a["db"]
+assert merge({"x": {"y": 1}}, {"x": 5}) == {"x": 5} and merge({"x": 5}, {"x": {"y": 1}}) == {"x": {"y": 1}}
+assert merge(a, {"db": {"host": None}, "name": None, "no": None}) == {"db": {"port": 1, "pool": {"min": 1, "max": 5}}, "tags": [1, 2]}
+assert merge({"a": 1}, {"a": None}, {"a": 3}) == {"a": 3}
+assert merge({}, {"a": {"b": None, "c": 1}}) == {"a": {"c": 1}}, "None never appears in the result"`, `def merge(*layers):
+    out = {}
+    for layer in layers:
+        for k, v in layer.items():
+            if v is None:
+                out.pop(k, None)
+            elif isinstance(v, dict):
+                weak = out.get(k)
+                out[k] = merge(weak if isinstance(weak, dict) else {}, v)
+            else:
+                out[k] = v
+    return out`],
+  ["c", "Settings from the environment", "Write `from_env(env, defaults, prefix=\"SHOP_\")`: returns a nested dictionary from environment variables. `SHOP_DB__PORT` means `[\"db\"][\"port\"]`; names become lower case. The type comes from the value in `defaults`: `int`, `float`, `str`, `bool` (`true`, `1`, `yes`, `on` and `false`, `0`, `no`, `off`, in any case), list of texts (separated by commas, blanks removed, an empty text gives an empty list). Unknown names and values that cannot be converted are collected, and at the end a `ValueError` names all variables concerned, sorted. Variables without the prefix are ignored.", `def from_env(env, defaults, prefix="SHOP_"):
+    out = {}
+    for name, value in env.items():
+        if name.startswith(prefix):
+            out[name.removeprefix(prefix).lower()] = value
+    return out`, `D = {"name": "shop", "debug": False, "rate": 1.5, "hosts": ["a"], "db": {"port": 5432, "pool": {"max": 5}}}
+assert from_env({}, D) == {} and from_env({"HOME": "/root", "PORT": "1"}, D) == {}
+assert from_env({"SHOP_NAME": "x", "SHOP_DB__PORT": "6000", "SHOP_DB__POOL__MAX": "9"}, D) == {"name": "x", "db": {"port": 6000, "pool": {"max": 9}}}
+for text, value in (("true", True), ("ON", True), ("1", True), ("No", False), ("off", False), ("0", False)):
+    r = from_env({"SHOP_DEBUG": text}, D)
+    assert r["debug"] is value, text
+assert from_env({"SHOP_RATE": "2", "SHOP_HOSTS": "a, b ,c"}, D) == {"rate": 2.0, "hosts": ["a", "b", "c"]}
+assert from_env({"SHOP_HOSTS": ""}, D) == {"hosts": []}
+assert from_env({"X_NAME": "7"}, D, prefix="X_") == {"name": "7"}, "a text stays a text"
+bad = {"SHOP_NMAE": "x", "SHOP_DB__PORT": "abc", "SHOP_DEBUG": "maybe", "SHOP_NAME": "ok", "SHOP_DB": "x", "SHOP_NAME__X": "1"}
+try:
+    from_env(bad, D)
+except ValueError as e:
+    text = str(e)
+    places = [text.index(n) for n in ("SHOP_DB,", "SHOP_DB__PORT", "SHOP_DEBUG", "SHOP_NAME__X", "SHOP_NMAE")]
+    assert places == sorted(places), text
+    assert "SHOP_NAME," not in text, "SHOP_NAME is fine"
+else:
+    raise AssertionError("errors must be reported")
+assert D["db"] == {"port": 5432, "pool": {"max": 5}}, "do not change the defaults"`, `TRUE, FALSE = {"true", "1", "yes", "on"}, {"false", "0", "no", "off"}
+
+def convert(text, example):
+    if isinstance(example, bool):                        # before int: bool is a subclass
+        if text.lower() not in TRUE | FALSE:
+            raise ValueError(text)
+        return text.lower() in TRUE
+    if isinstance(example, list):
+        return [part.strip() for part in text.split(",")] if text.strip() else []
+    if isinstance(example, dict):
+        raise ValueError("this is a table")
+    return type(example)(text)
+
+def from_env(env, defaults, prefix="SHOP_"):
+    out, bad = {}, []
+    for name, text in env.items():
+        if not name.startswith(prefix):
+            continue
+        *tables, key = name.removeprefix(prefix).lower().split("__")
+        try:
+            example, target = defaults, out
+            for t in tables:
+                example = example[t]
+            value = convert(text, example[key])
+        except (KeyError, TypeError, ValueError):
+            bad.append(name)
+            continue
+        for t in tables:
+            target = target.setdefault(t, {})
+        target[key] = value
+    if bad:
+        raise ValueError("wrong variables: " + ", ".join(sorted(bad)))
+    return out`],
+  ["c", "Find the YAML traps", "Write `traps(text)`: finds values in a simple YAML text that PyYAML would not read as text although they look like one. Look only at lines of the form `key: value` and `- value` (blanks in front allowed, a note after ` #` is removed). Return a list of `(line number, value, reason)`, in order. Reasons: `\"truth value\"` for yes, no, on, off, `\"octal\"` for a zero followed by further digits 0 to 7, `\"base 60\"` for digits with colons such as `22:22` (each part after the first from 0 to 59), `\"version\"` for a number with a point that ends in 0, such as `3.10`. As in PyYAML, truth values count only in the forms `no`, `No`, `NO`. Values in quotes and everything else are fine.", `def traps(text):
+    found = []
+    for i, line in enumerate(text.splitlines(), 1):
+        value = line.split(":")[-1].strip()
+        if value in ("no", "yes"):
+            found.append((i, value, "truth value"))
+    return found`, `T = """name: shop
+countries:
+  - de
+  - no
+  - "no"
+python: 3.10     # the version
+ports:
+  - 22:22
+  - 8080:80
+mode: 0755
+zip: 01067
+hash: 089
+debug: Off
+odd: nO
+'on': yes#1
+time: 7
+v: 3.12
+"""
+r = traps(T)
+assert r == [(4, "no", "truth value"), (6, "3.10", "version"), (8, "22:22", "base 60"), (10, "0755", "octal"), (11, "01067", "octal"), (13, "Off", "truth value")], r
+assert traps("") == [] and traps("a: 'no'\\nb: \\"3.10\\"\\n# c: no\\nd:no") == []
+assert traps("a: 0\\nb: 10\\nc: 1.5\\nd: 2.0") == [(4, "2.0", "version")]
+assert traps("x: 1:2:3\\ny: 1:75") == [(1, "1:2:3", "base 60")]
+assert traps("- ON\\n-no\\n- on duty") == [(1, "ON", "truth value")]`, `import re
+
+LINE = re.compile(r"\\s*(?:- |[^\\s#:][^:#]*: )\\s*(.*)")
+REASONS = [
+    (re.compile(r"(yes|Yes|YES|no|No|NO|on|On|ON|off|Off|OFF)"), "truth value"),
+    (re.compile(r"0[0-7]+"), "octal"),
+    (re.compile(r"[1-9][0-9]*(:[0-5]?[0-9])+"), "base 60"),
+    (re.compile(r"[0-9]+\\.[0-9]*0"), "version"),
+]
+
+def traps(text):
+    found = []
+    for i, line in enumerate(text.splitlines(), 1):
+        if not (m := LINE.fullmatch(line)):
+            continue
+        value = re.split(r"\\s#", m[1])[0].strip()
+        for pattern, reason in REASONS:
+            if pattern.fullmatch(value):
+                found.append((i, value, reason))
+                break
+    return found`],
+],
+/* == end toml-yaml-ini == */
 };
