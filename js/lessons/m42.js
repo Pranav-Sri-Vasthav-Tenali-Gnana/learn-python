@@ -1462,4 +1462,239 @@ PERMANENT_SESSION_LIFETIME = timedelta(days=14)` }],
   cheat: ["Session = JSON + time + signature in the cookie. Readable for everybody, at most 4 KB, cannot be called back.","Changes inside: `session.modified = True` or assign anew.","Login: `check_password_hash` (dummy for unknown names) → `session.clear()` → `session[\"user\"] = id` → 303.","Each request: load the member anew. 401: who are you? 403: not allowed.","`SECRET_KEY` from the environment, random, the same for all workers; change with `SECRET_KEY_FALLBACKS` (3.1.1+).","Set `SESSION_COOKIE_SECURE=True`, `SESSION_COOKIE_SAMESITE=\"Lax\"`. HttpOnly is on. Permanent: 31 days.","Flask-Login: `user_loader`, `login_user`, `current_user.is_authenticated`; random `get_id()` logs out everywhere.","App: `Authorization: Bearer`, random token, stored as SHA-256. `next` only with exactly one slash in front."],
 }),
 /* == end flask-auth == */
+/* == flask-testing-deploy == */
+'flask-testing-deploy': lesson({
+  min: 34,
+  learn: ["Test a Flask app with fixtures, test client and a prepared session","Read the configuration from the environment and stop at mistakes","Run Flask behind Gunicorn and a proxy","Move slow work to Celery without losing or doubling it","Say what `async def` brings in Flask and what it does not, and when Quart fits","Add logs, a health check and a calm shutdown"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["test","The tests","check","before the members notice"],["conf","The settings","gear","from outside"],["run","The server","server","workers and proxy"],["work","The worker","clock","mails, reports"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Only on my laptop", h: "What is missing between “it works” and “it runs”?", 
+      p: ["The site of the tool library runs with `flask run` on Mia’s laptop. The city wants to use it for all its twelve districts. Ben copies the folder to a server, starts `flask run --debug`, and goes home. During the night somebody finds the debugger: a page with an error shows the source code and offers a Python console. It is protected by a PIN only, and the server stands open to the whole internet. The console may execute any command.",
+          "Between a program that works and a service that runs lie a few layers. **Tests** that check the whole app in seconds. **Settings** from outside, so that the same code runs on the laptop and on the server. A real **server** with several workers behind a proxy. A place for **slow work** that nobody should wait for. And eyes: logs, a health check, a report of errors. Flask contains little of all this, but it has a clear place for each one, and that is the factory function from the first lesson."],
+      c: ["warn","`flask run` and `--debug` are for your laptop. The debugger executes code for whoever reaches it."], on: ["run"], o: {"mem":{"l":"Only on my laptop","c":["flask run --debug on a server","an error page opens a Python console","strangers execute code"],"hl":[2]}},
+      f: [["run","mem","good","an error page opens a Python console"]], note: "gunicorn \"tools:create_app()\"   # and not flask run", m: ["flask run --debug on a server","an error page opens a Python console","strangers execute code"] },
+    { tag: "CONCEPT", n: "Test client", h: "How do you test an app without a server?", 
+      p: ["`app.test_client()` calls the app directly, without network and port: `client.get(\"/tools\")` runs through routing, hooks, view and error handlers and returns a response with `status_code`, `text`, `json`, `headers`, and `location`. One request takes about a millisecond. The client keeps cookies, so a login lasts, and a second client is a second visitor. A redirect is not followed unless you say `follow_redirects=True`; it is better to check the 303 and its target.",
+          "In pytest you need three fixtures: `app` calls `create_app({\"TESTING\": True, …})`, `client` gives `app.test_client()`, and `runner` gives `app.test_cli_runner()` for your commands. `TESTING=True` lets exceptions fly through to the test instead of turning them into a page with 500. That is what you want: the traceback shows the line. If you wish to test the error page itself, switch it off for this one test, with `PROPAGATE_EXCEPTIONS=False`."],
+      c: ["key","The client calls the app without a network, keeps cookies, and lets exceptions through with `TESTING`."], on: ["test"], o: {"mem":{"l":"Test client","c":["client.post(\"/loans\", json={\"tool\": 7})","routing, hooks, view, database","201, r.json[\"id\"]"],"hl":[2]}},
+      f: [["test","mem","good","routing, hooks, view, database"]], note: "def test_list(client): assert client.get(\"/tools\").status_code == 200", m: ["client.post(\"/loans\", json={\"tool\": 7})","routing, hooks, view, database","201, r.json[\"id\"]"] },
+    { tag: "CONCEPT", n: "States", h: "How do you get a test into the right situation?", 
+      p: ["Most tests need somebody who is logged in. Going through the login form each time is slow, because the password hash is meant to be slow. Instead write the session directly: `with client.session_transaction() as s: s[\"user\"] = 5`. Or as a fixture `login(5)`. One test for the login form itself remains, of course. If you need `g` or `session` after the request, use `with client:`; then the context remains open until the end of the block.",
+          "For the database the pattern of the previous lesson holds: a transaction for each test that is rolled back at the end. Take the **same database** as in production, since SQLite forgives things that PostgreSQL does not. Mails, payments and clocks are replaced at the edge: the factory takes them as parameters, and the test hands in a list that collects the mails. Do not push an application context around the whole test, or `g` stays the same over several requests, and tests become green that should be red."],
+      c: ["warn","No open app context around the whole test: otherwise `g` survives from one request to the next."], on: ["test"], o: {"mem":{"l":"States","c":["session_transaction: user = 5","client.get(\"/loans\")","the loans of Mia, without a password hash"],"hl":[2]}},
+      f: [["test","mem","good","client.get(\"/loans\")"]], note: "with client.session_transaction() as s: s[\"user\"] = 5", m: ["session_transaction: user = 5","client.get(\"/loans\")","the loans of Mia, without a password hash"] },
+    { tag: "SOLUTION", n: "Which tests", h: "What do you check, and what not?", 
+      p: ["Three layers have proved themselves. Many tests of the **services** without Flask: rules such as “nobody has more than five tools” need no HTTP. Fewer tests through the **client**, two to four per address: the normal case, not logged in, foreign object, wrong input. And a handful of tests that go through **all routes** by themselves. With `app.url_map.iter_rules()` you find each address, call it without a login and compare with a short list of public ones. The forgotten decorator no longer has a chance.",
+          "Do not test Flask itself, and do not compare whole HTML pages: every new comma would break the test. Look for the one thing that matters, a name, a number, a link. For a JSON interface on the other hand compare the whole answer, since other people depend on its form. Check the number of queries as well, for the N+1 problem returns quietly. And each error that a member has reported first becomes a test that fails, and then it is repaired."],
+      c: ["key","Many tests of the rules, few per address, and some that go over all routes by themselves."], on: ["test"], o: {"mem":{"l":"Which tests","c":["a new view without a login check","test over url_map calls it anonymously","200 is not in the list: red"],"hl":[2]}},
+      f: [["test","mem","good","test over url_map calls it anonymously"]], note: "for rule in app.url_map.iter_rules(): …", m: ["a new view without a login check","test over url_map calls it anonymously","200 is not in the list: red"] },
+    { tag: "CONCEPT", n: "Settings", h: "Where do the settings come from?", 
+      p: ["The same code runs everywhere, only the **environment** differs. `app.config.from_prefixed_env(\"TOOLS\")` takes all variables that begin with `TOOLS_`: `TOOLS_MAX_LOANS=5` becomes `config[\"MAX_LOANS\"]`. The values are read as JSON, so `5` is a number and `true` a bool; two underscores lead into dicts, `TOOLS_DB__POOL=10`. That has a trap: a secret key made of digits only becomes a number, and the first signature then fails. Names and passwords that look like a number need quotation marks inside the value.",
+          "Order in the factory: first default values, then the environment, and last what the test hands in. Then **check at the start**: is the database address there, is the key long enough, is `MAX_LOANS` a positive number? If not, the app stops with a clear sentence. That is much better than an error at three in the morning in the one view that needs the value. On the laptop `flask run` reads a file `.env` if `python-dotenv` is installed; this file does not belong in the repository."],
+      c: ["key","Defaults, then environment, then test. Check everything at the start and stop with a clear sentence."], on: ["conf"], o: {"mem":{"l":"Settings","c":["TOOLS_SECRET_KEY=123456","read as JSON: a number","the first session fails with an error"],"hl":[2]}},
+      f: [["conf","mem","good","read as JSON: a number"]], note: "app.config.from_prefixed_env(\"TOOLS\")", m: ["TOOLS_SECRET_KEY=123456","read as JSON: a number","the first session fails with an error"] },
+    { tag: "CONCEPT", n: "The server", h: "What does Gunicorn do that `flask run` does not?", 
+      p: ["Flask is a function that turns a request into a response (WSGI). Somebody has to accept connections and call it: **Gunicorn**, or uWSGI, or **Waitress** on Windows. `gunicorn -w 4 --threads 8 \"tools:create_app()\"` starts four processes with eight threads each, so 32 requests at the same time. Processes use several cores, threads wait together for the database. A worker that hangs longer than the `timeout` is replaced; with `--max-requests 1000 --max-requests-jitter 100` each one renews itself from time to time, which hides small memory leaks.",
+          "In front stands a **proxy** such as Nginx or Caddy, or the load balancer of the cloud. It does HTTPS, delivers static files, and holds slow clients at a distance: somebody on a train who sends one byte per second must not occupy a worker. How many workers? Begin with two per core, measure, and do the sum for the database: 4 processes with 8 threads need up to 32 connections, and with three servers it is 96. PostgreSQL allows 100 by default."],
+      c: ["key","Gunicorn: processes for cores, threads for waiting. In front of it a proxy for HTTPS and slow clients."], on: ["run"], o: {"mem":{"l":"The server","c":["3 servers · 4 processes · 8 threads","96 requests at the same time","up to 96 database connections"],"hl":[2]}},
+      f: [["run","mem","good","96 requests at the same time"]], note: "gunicorn -w 4 --threads 8 --timeout 30 \"tools:create_app()\"", m: ["3 servers · 4 processes · 8 threads","96 requests at the same time","up to 96 database connections"] },
+    { tag: "PROBLEM", n: "Behind the proxy", h: "Why do all members suddenly have the same address?", 
+      p: ["Behind the proxy `request.remote_addr` is always the proxy, `request.scheme` is `http`, and `url_for(..., _external=True)` writes links with `http://` into the mails. The limit “five attempts per address” now holds for all the members together. The proxy hands on the real values in headers: `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host`. The middleware **ProxyFix** from Werkzeug takes them over: `app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)`.",
+          "The number says **how many proxies** you trust. That matters, because anybody can send such headers. In `X-Forwarded-For: 6.6.6.6, 9.9.9.9` the visitor made up the first value, and your proxy appended the second. With `x_for=1` the last one counts, the right one. With too high a number an attacker chooses the address and gets round each limit. And without a proxy in front ProxyFix does not belong there at all. So count along the way: a load balancer and Nginx make two."],
+      c: ["warn","Trust exactly as many proxies as you have. The first values in the header may be made up."], bad: ["run"], o: {"mem":{"l":"Behind the proxy","c":["X-Forwarded-For: 6.6.6.6, 9.9.9.9","x_for=1: the last value counts","9.9.9.9, and not the invented one"],"hl":[2]}},
+      f: [["run","mem","bad","x_for=1: the last value counts"]], note: "app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)", m: ["X-Forwarded-For: 6.6.6.6, 9.9.9.9","x_for=1: the last value counts","9.9.9.9, and not the invented one"] },
+    { tag: "CONCEPT", n: "Celery", h: "Who sends the mails while Mia goes on clicking?", 
+      p: ["A mail takes two seconds, the annual report a minute. Such work goes into a queue, and a process of its own does it. With **Celery** you write `@shared_task def remind(loan_id): …` and call `remind.delay(4)`. The arguments travel as JSON through Redis or RabbitMQ, so pass on the **number**, not the object: until the worker gets to it, the loan may have changed. The factory creates the Celery app, and a class `FlaskTask` puts `with app.app_context():` around every task, so that `db.session` and `config` work.",
+          "Three rules save you trouble. Send the task **after** the commit, for otherwise the worker is quicker than the database and does not find loan 4. Tasks can run **twice**, for example if a worker dies just before the confirmation; so note in the database that the reminder has gone out. And do not wait in the view with `.get()`, or you have gained nothing and occupy two processes: answer 202 with an address for the state. For small sites RQ or a table with a `cron` job is enough."],
+      c: ["key","Numbers instead of objects, send after the commit, and build tasks so that running twice does no harm."], on: ["work"], o: {"mem":{"l":"Celery","c":["remind.delay(4) before the commit","the worker is quicker","loan 4 does not exist"],"hl":[2]}},
+      f: [["work","mem","good","the worker is quicker"]], note: "db.session.commit(); remind.delay(loan.id)", m: ["remind.delay(4) before the commit","the worker is quicker","loan 4 does not exist"] },
+    { tag: "CONCEPT", n: "async in Flask", h: "What does `async def` bring in a view?", 
+      p: ["Flask accepts `async def` views if you install `flask[async]`. Inside you can fetch three weather services at the same time with `asyncio.gather`, and that is quicker than one after the other. But the worker is **occupied** until the answer is finished: for each request Flask starts an event loop, waits for the view, and closes the loop. So 32 places remain 32 places. Because the loop ends with the request, tasks in the background are cancelled, and a shared async client does not survive to the next request either.",
+          "So `async` helps *inside* a request and not with *many* requests. For parallel calls a `ThreadPoolExecutor` does the same without the extra. If you really need thousands of open connections, for chat, live data or long answers of a language model, you need an ASGI framework. **Quart** has the same interface as Flask, only with `await`: `data = await request.get_json()`. It comes from the same organisation, Pallets. An existing app moves step by step, though every extension has to be checked, and for a new API you would look at FastAPI too."],
+      c: ["key","`async def` in Flask: parallel inside a request, but the worker stays occupied. Many open connections: Quart."], on: ["run"], o: {"mem":{"l":"async in Flask","c":["1,000 members wait for live data","Flask: 32 places, all occupied","Quart: 1,000 waiting tasks in one process"],"hl":[2]}},
+      f: [["run","mem","good","Flask: 32 places, all occupied"]], note: "a, b = await asyncio.gather(fetch(1), fetch(2))", m: ["1,000 members wait for live data","Flask: 32 places, all occupied","Quart: 1,000 waiting tasks in one process"] },
+    { tag: "CONCEPT", n: "Eyes", h: "How do you see what the app is doing?", 
+      p: ["Set up the logging **before** `create_app` does anything, with `dictConfig`, one line per event to standard output, best as JSON. Give each request a number: `before_request` takes over `X-Request-ID` or makes one, `after_request` sends it back and writes method, endpoint, status and milliseconds. If a member calls and tells you the number on the error page, you find all the lines in seconds. Take `request.endpoint` or the rule for statistics, not the path, or `/tools/1`, `/tools/2` … become thousands of entries.",
+          "Two addresses for the machines: `/live` answers at once, the process is alive. `/ready` checks the database with `SELECT 1` and a short time limit; if it answers 503, the load balancer sends nobody here. Do not mix them up, or a short failure of the database restarts all your servers. For errors there are services such as Sentry, which collect the traceback together with the request. Take care that no passwords, cookies or tokens end up in there, nor in the log."],
+      c: ["key","One line per request with number, endpoint, status, time. `/live` for the process, `/ready` with database."], on: ["conf"], o: {"mem":{"l":"Eyes","c":["member reads out: error 7f3a","search the log for 7f3a","five lines, with the traceback"],"hl":[2]}},
+      f: [["conf","mem","good","search the log for 7f3a"]], note: "app.logger.info(\"%s %s %d %.0f ms\", rid, request.endpoint, status, ms)", m: ["member reads out: error 7f3a","search the log for 7f3a","five lines, with the traceback"] },
+    { tag: "CASE", n: "A new version", h: "How do you get it onto the server without a gap?", 
+      p: ["Mia puts everything in one image: Python, the locked packages, the code, `gunicorn` as the command, a user without special rights. The tests run in it, and the same image goes onto the server. Then the order: first the **migration**, once and not in every worker, and written so that the old version still runs with it. Then new processes start, `/ready` answers 200, the balancer sends requests there, and only now do the old ones stop.",
+          "Stopping needs care as well. The system sends `SIGTERM`; Gunicorn accepts nothing new, lets running requests finish, 30 seconds by default (`--graceful-timeout`), and ends. Celery finishes its tasks in the same way, so tasks should be short. If something is wrong with the new version, go back to the old image: that works because the migration left it a way back. Members notice nothing of all this, and it can be done on a Tuesday morning instead of at midnight on Sunday."],
+      c: ["key","One image, migration first and compatible, start new, wait for `/ready`, then let the old ones finish calmly."], on: ["run"], o: {"mem":{"l":"A new version","c":["new workers answer /ready","balancer switches over","SIGTERM: old ones finish their requests and go"],"hl":[2]}},
+      f: [["run","mem","good","balancer switches over"]], note: "CMD [\"gunicorn\", \"-w\", \"4\", \"--threads\", \"8\", \"-b\", \"0.0.0.0:8000\", \"tools:create_app()\"]", m: ["new workers answer /ready","balancer switches over","SIGTERM: old ones finish their requests and go"] },
+    { tag: "INTERVIEW", n: "Three questions", h: "What will you be asked about running Flask?", 
+      p: ["“Is Flask too slow for us?” A convincing answer asks back: what is slow? The framework itself needs well under a millisecond, a query 5, a foreign service 300. So measure first, then add an index, a cache, a queue for slow work, and only then more workers. Flask becomes the wrong choice when thousands of connections stay open. “Why not simply 100 workers?” Because every process needs memory, about 80 to 150 MB, and each one its connections to the database.",
+          "“A test is green alone and red together with the others. Why?” Something survives: a global variable, a cache in a module, rows without a rollback, an open application context. The factory is the medicine, since each test gets an app of its own, and `pytest -p no:randomly` or a random order help in the search. “How do you know after a release that everything is fine?” Not by looking at it: the rate of 500s, the time of the slowest percent, and the length of the queue before and after."],
+      c: ["key","Measure first. Workers cost memory and connections. Red only together: something survives between the tests."], on: ["conf"], o: {"mem":{"l":"Three questions","c":["page takes 900 ms","3 ms Flask, 40 ms database, 850 ms weather service","cache, not a new framework"],"hl":[2]}},
+      f: [["conf","mem","good","3 ms Flask, 40 ms database, 850 ms weather service"]], note: "pytest tests/test_loans.py::test_return   # alone green, together red?", m: ["page takes 900 ms","3 ms Flask, 40 ms database, 850 ms weather service","cache, not a new framework"] },
+    { tag: "RECAP", n: "The whole module", h: "What do you take along from Flask?", 
+      p: ["Flask is small: routing, request, response, templates, and a context that makes `request` and `g` available. Everything else you choose. The factory builds the app, blueprints divide it, services keep the rules, SQLAlchemy the data. Forms need a CSRF token, JSON a schema and one format for errors. The login loads the member anew each time. Tests go through the client, settings come from the environment, Gunicorn runs behind a proxy, and slow work goes into a queue.",
+          "The city has switched over. Twelve districts, 40,000 members, three small servers, and on Tuesday mornings a new version. Ben’s debugger no longer runs anywhere, and a test makes sure of it. Now the overview with all the tools is opened 200 times per second, and each time the database calculates the same thing. That is work for a cache, for locks and queues in Redis, and later for documents and full text search. You meet all of these in the module “NoSQL, Cache & Search from Python”."],
+      c: ["key","Flask is small, you put together the rest: deliberately, and with a test."], on: ["test"], o: {"mem":{"l":"The whole module","c":["laptop: flask run","the same code, other environment","server: proxy, Gunicorn, worker, logs"],"hl":[2]}},
+      f: [["test","mem","good","the same code, other environment"]], note: "factory → config → blueprints → services → tests → gunicorn", m: ["laptop: flask run","the same code, other environment","server: proxy, Gunicorn, worker, logs"] },
+  ],
+  code: { title: 'PYTHON', name: "test_tools.py", lib: "Flask 3.1", src: `import os
+from flask import Flask, abort, g, jsonify, request, session
+
+def create_app(config=None, *, send_mail=print):
+    app = Flask("tools")
+    app.config.update(MAX_LOANS=5)                                # 1. defaults
+    app.config.from_prefixed_env("TOOLS")                         # 2. environment
+    app.config.update(config or {})                               # 3. the test
+    key = app.config["SECRET_KEY"]
+    if not isinstance(key, str) or len(key) < 16: raise RuntimeError(f"SECRET_KEY: at least 16 characters as text, not {type(key).__name__}")
+    loans = {5: ["drill"], 6: []}
+
+    @app.before_request
+    def load(): g.user = session.get("user")
+    @app.get("/loans")
+    def mine(): return jsonify(loans[g.user] if g.user else abort(401))
+    @app.post("/loans")
+    def lend():
+        if g.user is None: abort(401)
+        if len(loans[g.user]) >= app.config["MAX_LOANS"]: abort(409)
+        loans[g.user].append(request.json["tool"]); send_mail(f"to {g.user}: {request.json['tool']}")
+        return jsonify(loans[g.user]), 201
+    @app.get("/statistics")
+    def statistics(): return jsonify({k: len(v) for k, v in loans.items()})      # somebody forgot the check
+    @app.get("/live")
+    def live(): return "ok"
+    return app
+
+TEST = {"TESTING": True, "SECRET_KEY": "only for the tests"}
+def client_for(app, user=None):
+    client = app.test_client()
+    if user:
+        with client.session_transaction() as s: s["user"] = user        # no form, no slow hash
+    return client
+
+def test_lend_sends_a_mail():
+    mails = []; c = client_for(create_app(TEST, send_mail=mails.append), 5)
+    r = c.post("/loans", json={"tool": "saw"})
+    assert (r.status_code, r.json) == (201, ["drill", "saw"]) and mails == ["to 5: saw"]
+def test_limit():
+    c = client_for(create_app(TEST | {"MAX_LOANS": 1}), 5)
+    assert c.post("/loans", json={"tool": "saw"}).status_code == 409
+def test_each_app_is_fresh():
+    assert client_for(create_app(TEST), 5).get("/loans").json == ["drill"]
+def test_everything_is_closed():
+    app = create_app(TEST); c, public = app.test_client(), {"live", "static"}
+    opened = [r.endpoint for r in app.url_map.iter_rules() if "GET" in r.methods and not r.arguments and c.get(r.rule).status_code == 200]
+    assert set(opened) <= public, f"open without a login: {sorted(set(opened) - public)}"
+
+for name, test in list(globals().items()):                      # pytest does this better
+    if name.startswith("test_"):
+        try: test(); print("green", name)
+        except AssertionError as e: print("RED  ", name, "–", e)
+
+os.environ["TOOLS_SECRET_KEY"] = "12345678901234567890"
+try: create_app()
+except RuntimeError as e: print("start refused:", e)`, out: `green test_lend_sends_a_mail
+green test_limit
+green test_each_app_is_fresh
+RED   test_everything_is_closed – open without a login: ['statistics']
+start refused: SECRET_KEY: at least 16 characters as text, not int
+` },
+  codes: [{ title: 'PYTHON', name: "behind_proxy.py", lib: "Flask 3.1", src: `import itertools, logging, sys, time
+from flask import Flask, g, request, url_for
+from werkzeug.middleware.proxy_fix import ProxyFix
+
+logging.basicConfig(stream=sys.stdout, format="%(levelname)s %(message)s", level=logging.INFO)
+numbers = itertools.count(1)
+database = {"up": True}
+
+def create_app(proxies):
+    app = Flask("tools"); app.config["SECRET_KEY"] = "only for the demo"
+    if proxies: app.wsgi_app = ProxyFix(app.wsgi_app, x_for=proxies, x_proto=1, x_host=1)
+
+    @app.before_request
+    def start(): g.rid, g.t0 = request.headers.get("X-Request-ID") or f"r{next(numbers)}", time.perf_counter()
+    @app.after_request
+    def finish(response):
+        response.headers["X-Request-ID"] = g.rid
+        ms = (time.perf_counter() - g.t0) * 1000
+        if request.endpoint != "live": app.logger.info("%s %s %s %d %s", g.rid, request.method, request.endpoint, response.status_code, "quick" if ms < 1000 else "slow")
+        return response
+    @app.errorhandler(500)
+    def broken(e): return f"Something went wrong. Please tell us this number: {g.rid}", 500
+
+    @app.get("/who")
+    def who(): return f"{request.remote_addr:12} {url_for('who', _external=True)}"
+    @app.get("/broken")
+    def fails(): return 1 / 0
+    @app.get("/live")
+    def live(): return "ok"
+    @app.get("/ready")
+    def ready(): return ("ok", 200) if database["up"] else ("database", 503)
+    return app
+
+# the visitor made up 6.6.6.6, our proxy has appended 9.9.9.9
+headers = {"X-Forwarded-For": "6.6.6.6, 9.9.9.9", "X-Forwarded-Proto": "https", "X-Forwarded-Host": "tools.example"}
+for proxies in (0, 1, 2):
+    print(f"trust {proxies}:", create_app(proxies).test_client().get("/who", headers=headers).text)
+
+logging.getLogger("tools").addFilter(lambda record: setattr(record, "exc_info", None) or True)     # short output for this demo
+client = create_app(1).test_client()
+r = client.get("/broken", headers={"X-Request-ID": "7f3a"}); print(r.status_code, r.text)
+database["up"] = False
+print("live", client.get("/live").status_code, "| ready", client.get("/ready").status_code)`, out: `INFO r1 GET who 200 quick
+trust 0: 127.0.0.1    http://localhost/who
+INFO r2 GET who 200 quick
+trust 1: 9.9.9.9      https://tools.example/who
+INFO r3 GET who 200 quick
+trust 2: 6.6.6.6      https://tools.example/who
+ERROR Exception on /broken [GET]
+INFO 7f3a GET fails 500 quick
+500 Something went wrong. Please tell us this number: 7f3a
+INFO r5 GET ready 503 quick
+live 200 | ready 503
+` }, { title: 'PYTHON', name: "tasks_and_quart.py", norun: true, src: `# Celery 5.7, Gunicorn 27, Quart 0.23 (not run here)
+from celery import Celery, Task, shared_task
+
+def init_celery(app):
+    class FlaskTask(Task):
+        def __call__(self, *args, **kwargs):
+            with app.app_context(): return self.run(*args, **kwargs)
+    celery = Celery(app.name, task_cls=FlaskTask)
+    celery.config_from_object(app.config["CELERY"])          # broker_url, task_ignore_result=True
+    celery.set_default(); app.extensions["celery"] = celery
+    return celery
+
+@shared_task(bind=True, autoretry_for=(ConnectionError,), retry_backoff=True, max_retries=5, acks_late=True)
+def remind(self, loan_id):                                  # the number, not the object
+    loan = db.session.get(Loan, loan_id)
+    if loan is None or loan.reminded_at: return             # gone, or done already: running twice does no harm
+    mailer.send(loan.member.email, "Please bring it back", key=f"remind-{loan_id}")
+    loan.reminded_at = now(); db.session.commit()
+
+@bp.post("/loans/<int:id>/remind")
+def start(id):
+    …
+    db.session.commit()                                     # first commit
+    remind.delay(id)                                        # then send
+    return {"state": url_for(".show", id=id)}, 202
+
+# gunicorn.conf.py
+# workers = 4; threads = 8; timeout = 30; graceful_timeout = 30; max_requests = 1000; max_requests_jitter = 100
+# celery -A make_celery worker --loglevel INFO
+
+# Quart: the same names, with await, on an ASGI server
+from quart import Quart, request
+app = Quart("tools")
+
+@app.post("/tools")
+async def create():
+    data = await request.get_json()
+    return {"id": await service.create(data)}, 201
+
+@app.websocket("/live-list")
+async def live_list():
+    async for change in changes(): await websocket.send_json(change)` }],
+  quiz: [["What does `TESTING=True` change for exceptions in views?",["They become a page with 500","They fly through to the test","They are ignored"],1,"So you see the traceback in the test."],["Your app stands behind exactly one proxy. What do you give ProxyFix?",["x_for=1","x_for=0","x_for=10, to be safe"],0,"Trust exactly as many as you have, otherwise visitors can make up the address."],["When do you call remind.delay(loan.id)?",["Before the commit","After the commit","At any time"],1,"Otherwise the worker may be quicker than the database."]],
+  cheat: ["Test: `create_app({\"TESTING\": True})`, `app.test_client()`, `client.session_transaction()` instead of the login form.","A test over `app.url_map.iter_rules()` finds each address that is open without a login.","Settings: defaults → `from_prefixed_env(\"TOOLS\")` (reads JSON, `__` for dicts) → test. Check at the start.","Server: `gunicorn -w 4 --threads 8 \"tools:create_app()\"` behind a proxy. Never `flask run --debug`.","`ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)`: exactly the number of your own proxies.","Celery: numbers instead of objects, `delay` after the commit, running twice must do no harm, no `.get()` in the view.","`async def` in Flask: parallel inside a request, the worker stays occupied. Many connections: Quart (ASGI).","`/live` without, `/ready` with the database. A number per request in each log line. Migration once, before the new version."],
+}),
+/* == end flask-testing-deploy == */
 };

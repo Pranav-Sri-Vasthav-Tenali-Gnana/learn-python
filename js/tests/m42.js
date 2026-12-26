@@ -1764,4 +1764,279 @@ class Tokens:
         return len(mine)`],
 ],
 /* == end flask-auth == */
+/* == flask-testing-deploy == */
+'flask-testing-deploy': [
+  ["m", "Why must `flask run --debug` never run on a public server?", ["It is only a little slower","The debugger on an error page can execute Python code","It cannot deliver HTML","It needs a licence"], 1, "A PIN is all that protects it. Use Gunicorn without debug."],
+  ["m", "What does `app.test_client()` need?", ["A running server","A free port","Nothing of the kind, it calls the app directly","A browser"], 2, "So one request takes only about a millisecond."],
+  ["m", "How do you log somebody in quickly in a test?", ["With `client.session_transaction()`, writing the session directly","With the real form in each test","By switching off all checks","With a fixed password in the code"], 0, "The password hash is slow on purpose. One test of the form is enough."],
+  ["m", "What does `client.get(\"/old\")` return if the view redirects?", ["Always the target page","An exception","None","The redirect itself, unless you say `follow_redirects=True`"], 3, "Check the status and `location`."],
+  ["m", "What is the danger of one app context open around a whole test?", ["The test becomes slower","`g` survives from one request to the next","The routes are missing","The cookie is lost"], 1, "In production `g` is new for each request, so the test shows something else."],
+  ["m", "How do you find views without a login check reliably?", ["By reading the code twice a year","With a comment in each view","With a test over `app.url_map` that calls each address anonymously","With the debug mode"], 2, "Only addresses in a short list may answer with 200."],
+  ["m", "`TOOLS_MAX_LOANS=5` and `from_prefixed_env(\"TOOLS\")`. What is in the config?", ["`MAX_LOANS` with the number 5","`TOOLS_MAX_LOANS` with the text \"5\"","`max_loans` with 5.0","Nothing"], 0, "The prefix is cut off, and the value is read as JSON."],
+  ["m", "`TOOLS_SECRET_KEY=123456` with `from_prefixed_env`. What happens?", ["Nothing special","The key is encrypted","Flask makes a new one","The key becomes a number, and signing fails"], 3, "So check type and length at the start."],
+  ["m", "Which order of settings in the factory is right?", ["Test, environment, defaults","Defaults, environment, test","Environment, defaults, test","Any order"], 1, "The later one overwrites the earlier one."],
+  ["m", "`gunicorn -w 4 --threads 8`: how many requests can run at the same time?", ["4","8","32","12"], 2, "Four processes with eight threads each. They may need just as many database connections."],
+  ["m", "Why does a proxy stand in front of Gunicorn?", ["It does HTTPS, delivers static files and holds slow clients off","Gunicorn cannot speak HTTP","Flask demands it","It runs the tests"], 0, "One slow client would otherwise occupy a worker."],
+  ["m", "Behind a proxy, what is in `request.remote_addr` without ProxyFix?", ["The address of the member","None","An empty text","The address of the proxy"], 3, "A limit per address would then hold for all members together."],
+  ["m", "Why is `x_for=5` with only one proxy a mistake?", ["It is slower","The visitor can then make up the address","Flask raises an error","HTTPS no longer works"], 1, "Only the values appended by your own proxies are reliable."],
+  ["m", "What do you pass on to a Celery task?", ["The object from the session","The whole request","The id, and the task loads the current state itself","The database connection"], 2, "Objects belong to a session, and until the task runs they may be out of date."],
+  ["m", "A task finds no loan 4, although the view has just created it. Why?", ["`delay` was called before the commit","Redis is full","Celery sorts the tasks","The number is too small"], 0, "The worker was quicker than the database."],
+  ["m", "Celery tasks can run twice. What follows?", ["Never use Celery","A task must be very long","Only one worker is allowed","Build them so that the second run does no harm"], 3, "Note for example in the database that the reminder has gone out."],
+  ["m", "An `async def` view in Flask waits two seconds for a service. What about the worker?", ["It serves other requests meanwhile","It stays occupied for these two seconds","It is ended","It becomes an ASGI server"], 1, "Flask starts a loop for this one request and waits for it."],
+  ["m", "When is Quart the better choice than Flask?", ["For every small website","When you have no database","When very many connections stay open for a long time","When you do not know `await`"], 2, "For example chat, live data, or long answers of a language model."],
+  ["m", "What does `/ready` check in contrast to `/live`?", ["Whether the database and other necessary things can be reached","Whether the process exists","Whether the user is logged in","Whether the tests are green"], 0, "With 503 on /ready no requests come. A failing /live restarts the process."],
+  ["m", "When does the database migration run at a release?", ["In each worker at the start","At the first request","After the old version has been deleted","Once, before the new version, and so that the old one still runs"], 3, "Then you can go back to the old image as well."],
+  ["o", `from flask import Flask
+app = Flask("a")
+app.logger.disabled = True
+@app.get("/")
+def f(): return 1 / 0
+c = app.test_client()
+out = [c.get("/").status_code]
+app.config["TESTING"] = True
+try: out.append(c.get("/").status_code)
+except ZeroDivisionError: out.append("flies through")
+print(*out)`, ["500 flies through","500 500","flies through 500","500 200"], 0, "Without TESTING there is an error page, with it the exception reaches the test.", {"lib":"Flask 3.1"}],
+  ["o", `from flask import Flask, session
+app = Flask("a"); app.secret_key = "k"
+@app.get("/")
+def f(): session["n"] = session.get("n", 0) + 1; return str(session["n"])
+a, b = app.test_client(), app.test_client()
+with b.session_transaction() as s: s["n"] = 9
+print(a.get("/").text, a.get("/").text, b.get("/").text)`, ["1 1 1","1 2 10","1 2 3","1 2 9"], 1, "Each client has its own cookies, and the session can be prepared.", {"lib":"Flask 3.1"}],
+  ["o", `import os
+from flask import Flask
+os.environ.update(T_A="5", T_B="true", T_C="shed", T_D__X="[1, 2]", OTHER="1")
+app = Flask("a"); app.config.from_prefixed_env("T")
+print(app.config["A"] + 1, app.config["B"], app.config["C"], app.config["D"], "OTHER" in app.config)`, ["51 true shed {'X': '[1, 2]'} False","6 True shed [1, 2] True","6 True shed {'X': [1, 2]} False","6 True None {'X': [1, 2]} False"], 2, "Values are JSON if possible, otherwise text. Two underscores make a dict.", {"lib":"Flask 3.1"}],
+  ["o", `from flask import Flask, request
+from werkzeug.middleware.proxy_fix import ProxyFix
+def ask(n):
+    app = Flask("a")
+    @app.get("/")
+    def f(): return request.remote_addr
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=n)
+    return app.test_client().get("/", headers={"X-Forwarded-For": "1.1.1.1, 2.2.2.2, 3.3.3.3"}).text
+print(ask(1), ask(2), ask(4))`, ["1.1.1.1 2.2.2.2 3.3.3.3","3.3.3.3 2.2.2.2 1.1.1.1","1.1.1.1 1.1.1.1 127.0.0.1","3.3.3.3 2.2.2.2 127.0.0.1"], 3, "It counts from the end. If there are too few values, the header is not used.", {"lib":"Flask 3.1"}],
+  ["o", `from flask import Flask, redirect, url_for
+app = Flask("a")
+@app.post("/save")
+def save(): return redirect(url_for("done"), 303)
+@app.get("/done")
+def done(): return "done"
+c = app.test_client()
+r = c.post("/save"); q = c.post("/save", follow_redirects=True)
+print(r.status_code, r.location, q.status_code, q.text, len(q.history))`, ["303 /done 200 done 1","200 /done 200 done 0","303 http://localhost/done 303 done 1","303 /done 200 done 0"], 0, "The history contains the redirects on the way.", {"lib":"Flask 3.1"}],
+  ["o", `import click
+from flask import Flask
+app = Flask("a")
+@app.cli.command("due")
+@click.argument("days", type=int)
+def due(days): click.echo(f"due in {days}")
+run = app.test_cli_runner()
+print(run.invoke(args=["due", "3"]).output.strip(), run.invoke(args=["due", "x"]).exit_code)`, ["due in 3 0","due in 3 1","due in 3 2","due 3 2"], 2, "Click checks the type itself and ends with code 2.", {"lib":"Flask 3.1"}],
+  ["o", `from flask import Flask
+def create_app(config=None):
+    app = Flask("a"); app.config["LIMIT"] = 5
+    app.config.update(config or {}); seen = []
+    @app.get("/")
+    def f(): seen.append(1); return f"{len(seen)}/{app.config['LIMIT']}"
+    return app
+a, b = create_app(), create_app({"LIMIT": 1})
+a.test_client().get("/")
+print(a.test_client().get("/").text, b.test_client().get("/").text)`, ["1/5 1/1","2/5 1/1","2/5 3/1","2/1 1/1"], 1, "Two apps from the factory share nothing. That is what makes tests independent.", {"lib":"Flask 3.1"}],
+  ["o", `import asyncio, time
+async def fetch(): await asyncio.sleep(0.05)
+async def view(): await asyncio.gather(fetch(), fetch(), fetch())
+def flask_like(): asyncio.run(view())
+t = time.perf_counter(); flask_like(); flask_like(); flask_like()
+flask_time = time.perf_counter() - t
+async def quart_like(): await asyncio.gather(view(), view(), view())
+t = time.perf_counter(); asyncio.run(quart_like()); quart_time = time.perf_counter() - t
+print(flask_time >= 0.14, quart_time < flask_time)`, ["False False","False True","True False","True True"], 3, "Within a request it is parallel in both. Several requests in one worker only in the second."],
+  ["o", `db, committed, queue = {}, {}, []
+def view(order):
+    db[4] = "loan"
+    if order == "early": worker(4)
+    committed.update(db)
+    if order == "late": worker(4)
+def worker(id): queue.append(committed.get(id, "not found"))
+view("early"); committed.clear(); view("late")
+print(queue)`, ["['not found', 'loan']","['loan', 'loan']","['loan', 'not found']","['not found', 'not found']"], 0, "Other connections see only what has been committed."],
+  ["o", `sent, done = [], set()
+def careless(id): sent.append(id)
+def careful(id):
+    if id in done: return
+    done.add(id); sent.append(id)
+for task in (careless, careful):
+    for id in (4, 4, 5): task(id)
+print(sent)`, ["[4, 5, 4, 5]","[4, 4, 5, 4, 5]","[4, 4, 5, 4, 4, 5]","[4, 4, 5]"], 1, "The careful one may be called as often as you like."],
+  ["o", `import signal
+state = {"accept": True, "running": 2, "log": []}
+def on_term(): state["accept"] = False; state["log"].append("term")
+def request():
+    if not state["accept"]: return "refused"
+    state["running"] += 1; return "accepted"
+def finish(): state["running"] -= 1; state["log"].append("exit") if not state["accept"] and not state["running"] else None
+a = request(); on_term(); b = request()
+for _ in range(3): finish()
+print(a, b, state["log"])`, ["accepted accepted ['term', 'exit']","accepted refused ['term']","accepted refused ['term', 'exit']","refused refused ['exit']"], 2, "Accept nothing new, let running ones finish, then go."],
+  ["o", `servers, processes, threads, allowed = 3, 4, 8, 100
+need = servers * processes * threads
+during_release = need * 2
+print(need, need <= allowed, during_release <= allowed)`, ["32 True True","96 True True","96 False False","96 True False"], 3, "During a release old and new processes run side by side. That has to be included in the sum."],
+  ["t", "How do you build the tests of a Flask application?", "The factory creates a fresh app for each test, with TESTING and its own settings. Most tests check the services without Flask. Through the test client I check for each address the normal case, without a login, with a foreign object and with wrong input. I set the login directly with `session_transaction`. The database is the same product as in production, and each test runs in a transaction that is rolled back. Mails and foreign services are parameters of the factory, which I replace by simple objects. A test over `url_map` calls all addresses anonymously, so a forgotten protection is noticed. I keep the number of queries in view too."],
+  ["t", "What changes between the laptop and the server?", "Only the environment, not the code. On the laptop `flask run --debug` with a small database; on the server Gunicorn with several processes and threads behind a proxy that does HTTPS. The settings come from environment variables and are checked at the start; if something is missing, the app does not start. Debug is off, cookies are Secure, the secret key is random and the same for all workers. ProxyFix knows the number of proxies. Logs go to standard output with a number per request. Slow work goes to a worker of its own, and /live and /ready tell the system about the state."],
+  ["t", "What does ProxyFix do, and what can go wrong with it?", "Behind a proxy Flask sees the address of the proxy and http instead of https. ProxyFix takes the real values from the X-Forwarded headers, so limits per address, external links and secure cookies are right again. But everybody can send such headers. So I state exactly how many proxies of my own stand in front; the values are counted from the end, where my proxies append them. Too high a number lets visitors make up their address and get round limits. Without a proxy it must not be used at all, and Gunicorn must not be reachable past the proxy."],
+  ["t", "When do you put work into a queue, and what must you watch out for?", "When it takes longer than the visitor should wait or depends on a foreign service: mails, reports, pictures. The view stores the job, commits, sends the task with the id and answers at once, with 202 and an address for the state if necessary. The task loads the current data itself. It can run twice or late, so it checks if the work has been done already. Errors that pass are repeated with growing pauses and a limit. I watch the length of the queue and the age of the oldest task. If an event must never be lost, I write it to a table in the same transaction and send it from there."],
+  ["t", "What does `async def` bring in Flask, and what does it not?", "Within one request it lets me wait for several things at once, such as three HTTP calls, which shortens this request. Flask starts an event loop for this and waits until the view is finished, so the worker is occupied as before; the number of requests at the same time does not rise. Background tasks end with the loop, and async clients cannot be shared between requests. It needs the extra `flask[async]`. For very many open connections I take an ASGI framework, such as Quart with the same interface, or FastAPI. For a few parallel calls a thread pool in normal Flask is just as good."],
+  ["t", "How do you choose the number of workers and threads?", "I begin with about two processes per core and a few threads each, because a web application mostly waits for the database. Then I measure with real load: usage of the processor, waiting time, memory. Every process costs memory, and all threads together must not need more connections than the database allows, including the time of a release with old and new processes. For work that calculates a lot more threads bring little, only processes do. If I need far more connections than places, I put PgBouncer in front of PostgreSQL. And first I look for the slow query, because more workers only hide it."],
+  ["t", "What is the difference between a liveness and a readiness check?", "Liveness answers whether the process still reacts at all; if it fails, the system restarts it. So it checks nothing else and answers at once. Readiness answers whether this process can do useful work right now, for example whether the database can be reached; if it fails, no more requests are sent there, but nothing is restarted. If I put the database into the liveness check, a short failure would restart all servers at the same time and make things worse. Both answer without a login, are not cached, reveal no details, and have a short time limit."],
+  ["t", "How do you bring out a new version without interruption?", "The image that passed the tests goes to the server. First the migration runs once, and it only adds things, so that the old version still works. Then new processes start and are given requests only once /ready answers 200. Then the old ones get SIGTERM, accept nothing new, finish their requests and end within a limit. After that I watch the rate of errors and the times. If something is wrong, I go back to the previous image, which still fits the database. Old columns are removed only in a later version. Tasks in the queue must be understandable for both versions as well."],
+  ["t", "A test is green alone, but red together with all the others. How do you look for the reason?", "Something survives between the tests. Typical are global variables and caches in modules, rows in the database without a rollback, a changed environment variable, an application created at import, an open application context or a frozen clock. I run the tests in the same order and halve the number until only the pair is left, then I look at what the first one leaves behind. The repair is not a fixed order but independence: a new app per test, transactions that are rolled back, `monkeypatch` for changes. A random order in the daily run finds such cases early."],
+  ["t", "What do you log in a Flask application, and what not?", "Per request one line with time, number of the request, method, endpoint, status, duration and the id of the user. I hand the number on to other services and tasks and show it on the error page. Exceptions with traceback, plus events that matter for the business, such as a loan or a failed login. As JSON to standard output, since collecting is not the job of the app. Never passwords, tokens, cookies, whole bodies or more personal data than necessary. For statistics I use the rule and not the path, otherwise every number becomes an entry of its own. Health checks I leave out."],
+  ["c", "Settings from the environment", "Write `settings(env, spec, prefix=\"TOOLS_\")`. `spec` maps names to `(type, default)`; the type is `int`, `bool`, `str` or `list`, and a default of `...` means required. Return a dict with all the names from `spec`. `env` maps texts to texts. bool: `1 true yes on` and `0 false no off`, upper and lower case do not matter. list: split at commas, strip spaces, leave out empty parts. str: unchanged, also if it looks like a number. An empty text counts as missing, except that it means `[]` for list. All mistakes together: `ValueError` whose text contains each wrong or missing full name (`TOOLS_PORT`), but **never a value**. Unknown variables with the prefix are a mistake as well (typing errors). Defaults that are lists must not be shared.", `def settings(env, spec, prefix="TOOLS_"):
+    return {name: kind(env.get(prefix + name, default)) for name, (kind, default) in spec.items()}`, `spec = {"PORT": (int, 8000), "DEBUG": (bool, False), "KEY": (str, ...), "HOSTS": (list, ["localhost"])}
+assert settings({"TOOLS_KEY": "123", "PATH": "x"}, spec) == {"PORT": 8000, "DEBUG": False, "KEY": "123", "HOSTS": ["localhost"]}
+s = settings({"TOOLS_KEY": "a", "TOOLS_PORT": "90", "TOOLS_DEBUG": "Yes", "TOOLS_HOSTS": "a.example, b.example,,"}, spec)
+assert s == {"PORT": 90, "DEBUG": True, "KEY": "a", "HOSTS": ["a.example", "b.example"]}
+for text, v in {"1": True, "TRUE": True, "on": True, "0": False, "false": False, "No": False, "off": False}.items():
+    assert settings({"TOOLS_KEY": "a", "TOOLS_DEBUG": text}, spec)["DEBUG"] is v
+assert settings({"TOOLS_KEY": "a", "TOOLS_HOSTS": "", "TOOLS_PORT": ""}, spec)["HOSTS"] == []
+assert settings({"TOOLS_KEY": "a", "TOOLS_PORT": ""}, spec)["PORT"] == 8000
+try: settings({"TOOLS_PORT": "s3cret", "TOOLS_DEBUG": "maybe", "TOOLS_HOTS": "typo99"}, spec); assert False
+except ValueError as e:
+    text = str(e)
+    assert all(n in text for n in ("TOOLS_PORT", "TOOLS_DEBUG", "TOOLS_KEY", "TOOLS_HOTS")), "all at once"
+    assert not any(v in text for v in ("s3cret", "maybe", "typo99")), "values may be secret"
+try: settings({"TOOLS_KEY": ""}, spec); assert False
+except ValueError as e: assert "TOOLS_KEY" in str(e)
+one = settings({"TOOLS_KEY": "a"}, spec); one["HOSTS"].append("x"); assert settings({"TOOLS_KEY": "a"}, spec)["HOSTS"] == ["localhost"]
+assert settings({"APP_A": "1"}, {"A": (int, 0)}, prefix="APP_") == {"A": 1}`, `import copy
+
+BOOLS = {"1": True, "true": True, "yes": True, "on": True, "0": False, "false": False, "no": False, "off": False}
+
+def convert(kind, text):
+    if kind is bool:
+        return BOOLS[text.lower()]
+    if kind is list:
+        return [part.strip() for part in text.split(",") if part.strip()]
+    return kind(text)
+
+def settings(env, spec, prefix="TOOLS_"):
+    result, problems = {}, []
+    for name, (kind, default) in spec.items():
+        full = prefix + name
+        text = env.get(full)
+        if text is None or (text == "" and kind is not list):
+            if default is ...:
+                problems.append(f"{full} is missing")
+            else:
+                result[name] = copy.deepcopy(default)
+            continue
+        try:
+            result[name] = convert(kind, text)
+        except (ValueError, KeyError):
+            problems.append(f"{full} is not a valid {kind.__name__}")
+    known = {prefix + name for name in spec}
+    problems += [f"{full} is unknown" for full in env if full.startswith(prefix) and full not in known]
+    if problems:
+        raise ValueError("; ".join(problems))
+    return result`],
+  ["c", "The address behind the proxy", "Write `client(peer, headers, trusted)`. `peer` is the address of the direct connection, `headers` a dict with lower-case names, `trusted` the number of your own proxies. Return `(address, scheme)`. With `trusted == 0` the headers are ignored: `(peer, \"http\")`. Otherwise `x-forwarded-for` and `x-forwarded-proto` are lists separated by commas (with or without spaces), and the value that counts is the `trusted`-th **from the end**. If there are fewer values, or the value is empty, take `peer` or `\"http\"`. An address counts only if `ipaddress.ip_address` accepts it, otherwise `peer`; return it in its normal form (`str(ip)`). A scheme counts only if it is `http` or `https`, in any case, returned in lower case.", `def client(peer, headers, trusted):
+    return headers.get("x-forwarded-for", peer).split(",")[0], headers.get("x-forwarded-proto", "http")`, `H = {"x-forwarded-for": "6.6.6.6, 9.9.9.9", "x-forwarded-proto": "https"}
+assert client("10.0.0.1", H, 0) == ("10.0.0.1", "http")
+assert client("10.0.0.1", H, 1) == ("9.9.9.9", "https"), "the last value comes from our proxy"
+assert client("10.0.0.1", H, 2) == ("6.6.6.6", "http") and client("10.0.0.1", H, 3) == ("10.0.0.1", "http")
+assert client("10.0.0.1", {}, 1) == ("10.0.0.1", "http")
+assert client("p", {"x-forwarded-for": "1.1.1.1,2.2.2.2 ,3.3.3.3"}, 2)[0] == "2.2.2.2"
+assert client("10.0.0.1", {"x-forwarded-for": "9.9.9.9, <script>"}, 1)[0] == "10.0.0.1"
+assert client("10.0.0.1", {"x-forwarded-for": "9.9.9.9, "}, 1)[0] == "10.0.0.1"
+assert client("10.0.0.1", {"x-forwarded-for": "2001:DB8:0:0::1"}, 1)[0] == "2001:db8::1"
+assert client("p", {"x-forwarded-proto": "HTTPS"}, 1)[1] == "https" and client("p", {"x-forwarded-proto": "javascript"}, 1)[1] == "http"
+assert client("p", {"x-forwarded-proto": "http, https"}, 1)[1] == "https" and client("p", {"x-forwarded-proto": "https, http"}, 2)[1] == "https"`, `import ipaddress
+
+def pick(headers, name, trusted):
+    values = [v.strip() for v in headers.get(name, "").split(",")]
+    return values[-trusted] if 0 < trusted <= len(values) else ""
+
+def client(peer, headers, trusted):
+    scheme = pick(headers, "x-forwarded-proto", trusted).lower()
+    try:
+        address = str(ipaddress.ip_address(pick(headers, "x-forwarded-for", trusted)))
+    except ValueError:
+        address = peer
+    return address, scheme if scheme in ("http", "https") else "http"`],
+  ["c", "A small queue", "Write the class `Queue(clock)`, a table as a queue. `put(name, **args)` returns a running number from 1. `task(name, retries=3)` is a decorator that registers a function `f(**args)` and returns it unchanged. `work()` takes the job that is due and has the **earliest due time** (if equal, the smallest number), runs it, and returns its number; None if nothing is due. If the function raises an exception, the job is due again after 2, 4, 8 … seconds (counted from now); after `retries` repetitions, so `retries + 1` attempts, its state is `\"failed\"`. An unknown name fails at once. `state(number)` returns `\"waiting\"`, `\"done\"`, `\"failed\"`, or None if the number does not exist. The arguments are stored as JSON, so later changes to the objects have no effect and what is not JSON raises `TypeError` in `put`, without using up a number.", `class Queue:
+    def __init__(self, clock): self.clock, self.jobs, self.tasks = clock, [], {}
+    def task(self, name, retries=3):
+        def deco(f): self.tasks[name] = f; return f
+        return deco
+    def put(self, name, **args): self.jobs.append((name, args)); return len(self.jobs)
+    def work(self):
+        name, args = self.jobs.pop(0); self.tasks[name](**args)
+    def state(self, number): return "done"`, `now, log = [0], []
+q = Queue(lambda: now[0])
+@q.task("mail")
+def mail(to): log.append(to)
+@q.task("bad", retries=2)
+def bad(): log.append(now[0]); raise OSError("no network")
+assert q.work() is None and q.state(1) is None and mail(to="direct") is None and log == ["direct"]
+log.clear(); who = ["mia"]
+a = q.put("mail", to=who); who.append("ben"); b = q.put("bad"); c = q.put("nothing")
+assert (a, b, c) == (1, 2, 3) and q.state(1) == "waiting"
+try: q.put("mail", to={1, 2}); assert False
+except TypeError: pass
+assert q.work() == 1 and log == [["mia"]] and q.state(1) == "done"
+log.clear(); assert q.work() == 2 and q.state(2) == "waiting" and q.work() == 3 and q.state(3) == "failed" and q.work() is None
+d = q.put("mail", to="x"); assert d == 4
+now[0] = 1; assert q.work() == 4 and q.work() is None
+now[0] = 2; e = q.put("mail", to="late"); assert q.work() == 2, "due at 2 and with the smaller number"
+assert q.work() == 5 and q.work() is None
+now[0] = 5; assert q.work() is None
+now[0] = 7; f = q.put("mail", to="y"); assert q.work() == 2 and q.state(2) == "failed", "due since 6, before number 6"
+assert [x for x in log if isinstance(x, int)] == [0, 2, 7] and q.work() == 6 and q.work() is None`, `import json
+
+class Queue:
+    def __init__(self, clock):
+        self.clock, self.jobs, self.tasks = clock, {}, {}
+
+    def task(self, name, retries=3):
+        def deco(f):
+            self.tasks[name] = (f, retries)
+            return f
+        return deco
+
+    def put(self, name, **args):
+        text = json.dumps(args)
+        number = len(self.jobs) + 1
+        self.jobs[number] = {"name": name, "args": text, "due": self.clock(), "tries": 0, "state": "waiting"}
+        return number
+
+    def work(self):
+        now = self.clock()
+        due = [(j["due"], n) for n, j in self.jobs.items() if j["state"] == "waiting" and j["due"] <= now]
+        if not due:
+            return None
+        number = min(due)[1]
+        job = self.jobs[number]
+        if job["name"] not in self.tasks:
+            job["state"] = "failed"
+            return number
+        f, retries = self.tasks[job["name"]]
+        job["tries"] += 1
+        try:
+            f(**json.loads(job["args"]))
+            job["state"] = "done"
+        except Exception:
+            if job["tries"] > retries:
+                job["state"] = "failed"
+            else:
+                job["due"] = now + 2 ** job["tries"]
+        return number
+
+    def state(self, number):
+        return self.jobs[number]["state"] if number in self.jobs else None`],
+],
+/* == end flask-testing-deploy == */
 };
