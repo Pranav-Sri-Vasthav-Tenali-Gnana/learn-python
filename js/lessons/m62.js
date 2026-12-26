@@ -2797,4 +2797,246 @@ flat dict: entries touched by mv /a /b: 1000 | in the tree: 1
   cheat: ["Composite: `File(text)`, `Folder(children: dict[name, node])`; name = key, no parent reference.","Path → list of names: drop empty and `.`, `..` removes one (`posixpath.normpath`).","Helpers: `_find(names)` → node, `_place(path)` → (folder, name); all commands stand on them.","Errors: `FileNotFoundError`, `NotADirectoryError`, `IsADirectoryError`, `FileExistsError`.","`mv`: check `target[:len(source)] == source` first, then change two dicts.","Rights: enter for each folder on the way; create and delete need write on the folder.","`walk` as a generator; size, search and counting on top of it.","Flat dict of paths: finding quick, `ls` and `mv` slow (like S3)."],
 }),
 /* == end py-lld-file-system == */
+/* == py-lld-shopping-cart == */
+'py-lld-shopping-cart': lesson({
+  min: 36,
+  learn: ["Keep prices out of the cart and calculate them when asked","Write each discount as a small rule of the same form","Decide the order, because it changes the price","Let some discounts exclude each other and find the best choice","Spread a discount over the items, to the cent","Handle refunds, coupons and price changes"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["cart","Cart","layers","product → quantity"],["rules","Rules","gear","who gets how much off"],["price","Price","chart","lines, discounts, total"],["order","Order","db","frozen at checkout"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Three discounts at once", h: "What makes a cart difficult?", 
+      p: ["Two T-shirts at 20 euros, a book at 15. Today there are 10 % off clothing, 5 euros off from 50 euros, and the customer has a coupon for 20 %. What does it cost? The answer is not in the task. 10 % first and then 5 euros, or the other way round? Does the coupon count on top of the reduced clothing? With 51 euros after the first discount the limit of 50 is reached, with another order perhaps not. Each shop answers this differently, and that is the task.",
+          "“Design a shopping cart with discounts” checks three things. Is money calculated properly, to the cent? Can the marketing department think up a new discount next week without somebody rewriting the function that calculates prices? And can the customer see *why* it costs this much? Ask at the beginning: which kinds of discount are there, may they be combined, in which order, and what happens when something is returned? For the last one you will be glad to have asked."],
+      c: ["key","The order of the discounts changes the price. Ask who decides it, before writing code."], on: ["cart"], o: {"mem":{"l":"Three discounts at once","c":["55.00, minus 10 % clothing, minus 5.00, minus 20 %","another order","another price"],"hl":[2]}},
+      f: [["cart","mem","good","another order"]], note: "price = calculate(cart, rules)      # lines, discounts with a reason, total", m: ["55.00, minus 10 % clothing, minus 5.00, minus 20 %","another order","another price"] },
+    { tag: "CONCEPT", n: "What is in the cart", h: "Does a cart know prices?", 
+      p: ["The cart is small: a dict from product number to quantity. `add`, `set_quantity`, `remove`. A quantity of zero removes the entry, a negative one is an error. The price is *not* in it. Prices belong to the catalogue, and between putting something in and paying, days may pass. If the cart stored the price, there would be two, and one of them old. So look the price up whenever the cart is displayed, and tell the customer if it has changed since the last time.",
+          "At checkout it is exactly the other way round. The order must keep everything: name, price, discounts, taxes, as they were at this moment. If the shirt costs 25 tomorrow, yesterday’s invoice must still say 20. So there are two things, a *living* cart that only refers, and a *frozen* order that contains copies. Mixing them up is one of the most common errors in shops. In between stands a pure function that makes one out of the other: `calculate(cart, catalogue, rules)`."],
+      c: ["key","The cart refers (product, quantity), the order copies (name, price, discount). In between a pure function."], on: ["cart"], o: {"mem":{"l":"What is in the cart","c":["the shirt costs 25 since yesterday","cart: 25 · old invoice: 20","both are right"],"hl":[2]}},
+      f: [["cart","mem","good","cart: 25 · old invoice: 20"]], note: "cart = {\"shirt\": 2, \"book\": 1}", m: ["the shirt costs 25 since yesterday","cart: 25 · old invoice: 20","both are right"] },
+    { tag: "CONCEPT", n: "Money", h: "Why not float, and what instead?", 
+      p: ["`0.1 + 0.2` is not `0.3`, you know that. So calculate in whole cents, `int`, or with `Decimal`. In a shop cents are pleasant: exact, fast, no surprise in JSON. The moment that needs care is always the same, a percentage: 10 % of 19.99 is 199.9 cents. Somebody has to round, and it must be one place in the program, with one rule. The usual one in trade: from half a cent upwards. Python’s `round()` does something else, `round(0.5)` is 0 and `round(2.5)` is 2.",
+          "With whole numbers rounding half up is `(cents * percent + 50) // 100`. Then the question of *where* to round: per piece, per line or on the total? Three shirts at 9.99 with 10 % off give different sums, depending on this. Neither is wrong, but the invoice must be able to explain it, and the tax office wants it to be always the same. Fix it once: round per line, for example. And in more than one currency an amount without its currency is only a number."],
+      c: ["key","Whole cents, one function for rounding, one fixed place where rounding happens."], on: ["price"], o: {"mem":{"l":"Money","c":["10 % off 3 × 9.99","per piece: 3 × 1.00 · per line: 29.97","3.00 in both, but with 9.95: 3.00 and 2.99"],"hl":[2]}},
+      f: [["price","mem","good","per piece: 3 × 1.00 · per line: 29.97"]], note: "def percent(cents, p): return (cents * p + 50) // 100", m: ["10 % off 3 × 9.99","per piece: 3 × 1.00 · per line: 29.97","3.00 in both, but with 9.95: 3.00 and 2.99"] },
+    { tag: "SOLUTION", n: "A rule", h: "What do all discounts have in common?", 
+      p: ["“10 % off clothing”, “3 for 2”, “5 euros off from 50”, “free shipping”: they look different. But each one looks at the cart and says for each line how much is taken off. That is the common form: a function `(lines, left) -> dict[line, cents]`. `lines` is what is in the cart, `left` is what the line still costs after the earlier discounts. An empty dict means “does not apply”. With this the calculation is a loop over a list of rules and knows none of them.",
+          "The settings, percent, category, limit, are parameters of a function that builds the rule: `percent_off(10, category=\"clothing\")` returns the finished function, a closure. Or a frozen dataclass with `__call__`, if the rules come from a database and are to be displayed. You do not need a base class. New discount next week: one more function of eight lines, one more entry in the list. That is the sentence that this round is about, and you should be able to show it."],
+      c: ["key","Rule = function `(lines, left) → {line: cents off}`. The calculation is a loop and knows no rule by name."], on: ["rules"], o: {"mem":{"l":"A rule","c":["3 for 2 on socks","{\"socks\": 499}","the loop takes it off"],"hl":[2]}},
+      f: [["rules","mem","good","{\"socks\": 499}"]], note: "rules = [percent_off(10, \"clothing\"), three_for_two(\"socks\"), amount_off(500, minimum=5000)]", m: ["3 for 2 on socks","{\"socks\": 499}","the loop takes it off"] },
+    { tag: "PROBLEM", n: "The order", h: "Why is 10 % and then 5 € not the same?", 
+      p: ["100 euros. First 10 %, then 5 euros off: 90, then 85. First 5 euros, then 10 %: 95, then 85.50. A difference of 50 cents, and with a limit it becomes larger: “5 off from 100” applies in the second order and no longer in the first. Two percentages one after the other are also not added up, 10 % and 20 % make 28 % and not 30 %, because the second is calculated from what is left. Customers do the sum themselves, and write emails.",
+          "So the order must not depend on how the rules happen to stand in a list or come out of the database. Usual are fixed stages: first discounts on single products, then on groups such as “3 for 2”, then on the whole cart, then shipping. Within a stage a number, the priority, decides. And say from what a limit is calculated, from the price before or after the earlier discounts. Write this down as a sentence, have it confirmed, and then turn it into a test."],
+      c: ["warn","The order is a business rule. Fixed stages: product → group → cart → shipping, never the accident of a list."], bad: ["rules"], o: {"mem":{"l":"The order","c":["100.00: 10 % then 5.00 · 5.00 then 10 %","85.00 · 85.50","the same discounts, two prices"],"hl":[2]}},
+      f: [["rules","mem","bad","85.00 · 85.50"]], note: "for rule in sorted(rules, key=lambda r: (r.stage, r.priority)): ...", m: ["100.00: 10 % then 5.00 · 5.00 then 10 %","85.00 · 85.50","the same discounts, two prices"] },
+    { tag: "CODE", n: "The calculation", h: "What does the loop look like?", 
+      p: ["Start with what each line costs, `left = {line: price * quantity}`. For each rule in its order: call it, get amounts, cut each one off at what is left, so nothing becomes negative, take it off, and note a `Discount(rule, line, cents)`. At the end the total is the sum of `left`. The result contains lines, discounts and total, and can be printed as an invoice: every cent has a name.",
+          "Three properties follow from the form, and they are your tests. The total is never negative. Sum of the lines minus sum of the discounts is the total, exactly. And the same input gives the same result, since the function changes nothing and asks no clock; if a rule depends on the date, the date is passed in. The cutting off belongs into the loop and not into each rule: one forgetful rule must not be able to pay the customer money. That is the same thought as in the file system, one place that all go through."],
+      c: ["key","The loop cuts off at what is left and notes each discount with its reason. Sum of lines − discounts = total."], on: ["price"], o: {"mem":{"l":"The calculation","c":["rule wants 600 off a line of 500","min(600, 500)","0 left, never negative"],"hl":[2]}},
+      f: [["price","mem","good","min(600, 500)"]], note: "off = min(off, left[line]); left[line] -= off; discounts.append(...)", m: ["rule wants 600 off a line of 500","min(600, 500)","0 left, never negative"] },
+    { tag: "PROBLEM", n: "Not together", h: "What if discounts exclude each other?", 
+      p: ["“Cannot be combined with other offers.” Now not all rules apply but a choice, and the customer expects the best one. The simple way, always take the largest discount first, can miss it: one rule with 12 euros excludes two others of 7 euros each, and 14 would have been better. So the correct answer is trying out: calculate the price for each permitted combination and take the lowest. For five rules that is 32 calculations, nobody notices that.",
+          "For thirty rules it would be a billion, and then the structure has to help. Mostly the rules come in groups, “at most one coupon”, “at most one season offer”. Then try one from each group, that is 4 × 3 × 2 instead of 2 to the power of 9. Ask how many offers are active at the same time, the answer is nearly always below ten. And decide on ties: same price, then the combination with fewer discounts, so that no coupon is used up for nothing."],
+      c: ["warn","“Largest first” can miss the best choice. Few rules: try all permitted combinations."], on: ["rules"], o: {"mem":{"l":"Not together","c":["A 12.00 excludes B 7.00 and C 7.00","largest first: 12.00","best: B + C = 14.00"],"hl":[2]}},
+      f: [["rules","mem","good","largest first: 12.00"]], note: "best = min(allowed_sets, key=lambda s: (total(cart, s), len(s)))", m: ["A 12.00 excludes B 7.00 and C 7.00","largest first: 12.00","best: B + C = 14.00"] },
+    { tag: "SOLUTION", n: "To the cent", h: "Who gets which part of the 5 euros?", 
+      p: ["“5 euros off the cart” belongs to no line. But if the customer returns the book later, you need to know what they really paid for it. So the 5 euros are spread over the lines, in proportion to their price. 500 cents over 3 lines at 1000 each gives 166.67 each. Rounded that is 167 three times, 501, one cent too many. You know this problem from Splitwise: round down everywhere, then give the remaining cents to those with the largest remainders.",
+          "With this the discount of the cart is no longer a special case. It returns a dict with amounts for lines, like every other rule, and the loop stays as it is. The tax benefits as well, because books and clothing may have different rates, and each needs its own share. A cent that is missing on an invoice looks harmless. But with a hundred thousand orders a month it is a thousand euros that the accounts cannot explain."],
+      c: ["key","Spread the cart discount over the lines, by largest remainder. Refund and tax need the share of each line."], on: ["price"], o: {"mem":{"l":"To the cent","c":["500 over 1000, 1000, 1000","166 + 166 + 166 = 498, two left over","167, 167, 166"],"hl":[2]}},
+      f: [["price","mem","good","166 + 166 + 166 = 498, two left over"]], note: "shares = spread(500, [1000, 1000, 1000])      # [167, 167, 166]", m: ["500 over 1000, 1000, 1000","166 + 166 + 166 = 498, two left over","167, 167, 166"] },
+    { tag: "CASE", n: "Something comes back", h: "How much do you refund?", 
+      p: ["The customer returns one of two shirts. Refund the list price? Then the shop pays the discount too. The right amount is what was paid for this piece, and it stands in the order, because each line contains its share of the discounts. If a line has two pieces and cost 35.99, one is 18.00 and the other 17.99, again by spreading. The sum of all refunds must never be more than what was paid.",
+          "Then the unpleasant question: the customer bought for 52 euros, got “5 off from 50”, and returns an item for 20. Now the condition is no longer fulfilled. Do you demand the 5 euros back? Many shops do not, since it annoys people, some calculate the price anew without the item and refund the difference. Both can be defended, it is not a question of code. But you have to raise it, and your order must contain enough for either. For this it stores the rules that were applied by name."],
+      c: ["key","Refund what was paid for this piece, from the frozen order. Whether the limit is checked again is for the shop to decide."], on: ["order"], o: {"mem":{"l":"Something comes back","c":["line with 2 shirts, paid 35.99","spread over the pieces","18.00 and 17.99"],"hl":[2]}},
+      f: [["order","mem","good","spread over the pieces"]], note: "refund = spread(line.paid, [1] * line.quantity)[0]", m: ["line with 2 shirts, paid 35.99","spread over the pieces","18.00 and 17.99"] },
+    { tag: "CASE", n: "“Now add …”", h: "Which changes will come?", 
+      p: ["Coupons: a code with a rule, a last day and a number of uses. Checking is easy, *using up* is the problem: two people take the last one at the same moment. So reserve it at checkout and use it up with the payment, one `UPDATE … WHERE used < limit`, just as with the cinema seat. Stock: putting something into the cart does not reserve it, otherwise carts that nobody pays for block everything. Check the stock at checkout and hold it for a few minutes.",
+          "Taxes: a rate per line, calculated from the reduced price, rounded per rate. Several devices: the cart belongs to the user, and when logging in the guest cart is merged, usually by the larger quantity and not the sum, or two shirts become four. Rules from a database: then they need a kind and parameters as JSON, and a dict from kind to function. Do not let anybody store Python code in it. That is a door for attackers and cannot be tested."],
+      c: ["key","Coupons and stock are reserved only at checkout. Rules from the database: kind + parameters, never code."], on: ["rules"], o: {"mem":{"l":"“Now add …”","c":["guest cart 2 shirts, account cart 2 shirts","merge with max","2 shirts, not 4"],"hl":[2]}},
+      f: [["rules","mem","good","merge with max"]], note: "RULES = {\"percent\": percent_off, \"amount\": amount_off}; rule = RULES[row.kind](**row.params)", m: ["guest cart 2 shirts, account cart 2 shirts","merge with max","2 shirts, not 4"] },
+    { tag: "TRADE-OFF", n: "Functions or classes", h: "When does a rule become an object?", 
+      p: ["A function is enough as long as the program only calls it. As soon as somebody wants to know something *about* the rule, its name for the invoice, its stage, whether it can be combined, its last day, the function needs companions. Then a frozen dataclass is the natural form: `Rule(name, stage, exclusive, apply)` with the function as one of the fields. You get both, data that can be displayed, sorted and stored, and behaviour that is only a function.",
+          "The third way is the class hierarchy from the textbook: `class Discount(ABC)` with `applies()` and `amount()`, and a subclass for each kind. It is known, and nobody will object to it. In Python it is longer without gaining anything, and `applies()` next to `amount()` is a trap: both look at the same conditions, and one day they contradict each other. A rule that returns an empty dict says both with one answer. If you draw the hierarchy, give a reason for it."],
+      c: ["key","One dataclass `Rule` with data and a function in it. An empty result means “does not apply”."], on: ["rules"], o: {"mem":{"l":"Functions or classes","c":["invoice needs the name, sorting the stage","Rule(name, stage, apply)","data and behaviour together"],"hl":[2]}},
+      f: [["rules","mem","good","Rule(name, stage, apply)"]], note: "Rule(\"10 % clothing\", stage=1, apply=percent_off(10, \"clothing\"))", m: ["invoice needs the name, sorting the stage","Rule(name, stage, apply)","data and behaviour together"] },
+    { tag: "INTERVIEW", n: "What is judged", h: "What do you show at the end?", 
+      p: ["A new discount, added live. “Every second book half price”: write the function, put it into the list, run the program, nothing else changed. That proves the design better than any diagram. Before that, one printed price with all the lines, so that everybody sees the reasons. And the tests: a table of examples that somebody from the business can read, plus the three properties with random carts, never negative, sums fit, no order of the *lines* changes the total.",
+          "Points are lost with `float`, and with `if discount.type == \"percent\"` in the middle of the calculation, because each new kind then changes this function. With prices in the cart that are never updated. With rounding in several places. And with silence about the order of the discounts, for the interviewer has put this trap there on purpose. If you name it in the first five minutes, the round is half won."],
+      c: ["key","Add a new discount live, without touching the loop. Name the question of the order early."], on: ["price"], o: {"mem":{"l":"What is judged","c":["“every second book half price”","one function, one entry","the loop is unchanged"],"hl":[2]}},
+      f: [["price","mem","good","one function, one entry"]], note: "assert sum(p.lines) - sum(p.discounts) == p.total >= 0", m: ["“every second book half price”","one function, one entry","the loop is unchanged"] },
+    { tag: "RECAP", n: "At the till", h: "What do you keep?", 
+      p: ["The cart contains only products and quantities. A pure function makes a price out of it, with lines, discounts and a total. A rule says for each line how much comes off, and an empty answer means no. Stages fix the order. Excluding rules are solved by trying the permitted combinations. Cart discounts are spread over the lines to the cent, so that refund and tax are right. And the order is a frozen copy that no later price change can touch.",
+          "What you have built here is a small *rules engine*: data in, a list of small functions, a loop that knows none of them, and a result that gives its reasons. In the same way one calculates shipping costs, salaries, credit decisions, and the tariffs of the parking lot at the beginning of this module. The last lesson looks under the hood of a tool that you use every day. How does `User.name == \"Ann\"` become a piece of SQL? You build a small ORM yourself."],
+      c: ["key","Rules as data and functions, fixed stages, every cent with a reason, a frozen order."], on: ["price"], o: {"mem":{"l":"At the till","c":["products + quantities","rules in stages","total with reasons"],"hl":[2]}},
+      f: [["price","mem","good","rules in stages"]], note: "calculate(cart, catalogue, rules) → Price(lines, discounts, total)", m: ["products + quantities","rules in stages","total with reasons"],
+      table: [["Question","Answer"],["where is the price?","in the catalogue, at checkout copied into the order"],["which order?","stages: product, group, cart, shipping"],["rules exclude each other?","try the combinations, few rules"],["5 € off the cart?","spread, largest remainder"],["refund?","what was paid for this piece"]] },
+  ],
+  code: { title: 'PYTHON', name: "cart.py", src: `from dataclasses import dataclass
+from itertools import combinations
+from typing import Callable
+
+@dataclass(frozen=True)
+class Product:
+    name: str
+    cents: int
+    category: str
+
+@dataclass(frozen=True)
+class Rule:
+    name: str
+    stage: int                       # 1 product, 2 group, 3 whole cart
+    apply: Callable                  # (lines, left) -> {sku: cents off}; {} = does not apply
+    group: str | None = None         # at most one rule of each group
+
+@dataclass(frozen=True)
+class Price:
+    lines: dict
+    discounts: tuple                 # (rule name, sku, cents)
+    total: int
+
+def percent(cents, p):
+    return (cents * p + 50) // 100   # half a cent goes up: the only place where percentages are rounded
+
+def spread(cents, weights):
+    """Whole cents in proportion to the weights. The sum is exact: largest remainders first."""
+    whole = sum(weights)
+    if whole == 0:
+        return [0] * len(weights)
+    shares = [cents * w // whole for w in weights]
+    order = sorted(range(len(weights)), key=lambda i: -(cents * weights[i] % whole))
+    for i in order[:cents - sum(shares)]:
+        shares[i] += 1
+    return shares
+
+# --- rules: each one only says how much comes off which line
+def percent_off(p, category=None):
+    def apply(lines, left):
+        return {sku: percent(left[sku], p) for sku, (product, _) in lines.items() if category in (None, product.category)}
+    return apply
+
+def three_for_two(sku):
+    def apply(lines, left):
+        product, quantity = lines.get(sku, (None, 0))
+        return {sku: quantity // 3 * product.cents} if quantity >= 3 else {}
+    return apply
+
+def amount_off(cents, minimum):
+    def apply(lines, left):
+        if sum(left.values()) < minimum:            # what is left after the earlier stages counts
+            return {}
+        return dict(zip(left, spread(cents, list(left.values()))))
+    return apply
+
+def calculate(cart, catalogue, rules):
+    lines = {sku: (catalogue[sku], n) for sku, n in cart.items()}
+    left = {sku: product.cents * n for sku, (product, n) in lines.items()}
+    full, discounts = dict(left), []
+    for rule in sorted(rules, key=lambda r: r.stage):
+        for sku, off in rule.apply(lines, dict(left)).items():
+            off = min(off, left[sku])               # here, once: never below zero
+            if off:
+                left[sku] -= off
+                discounts.append((rule.name, sku, off))
+    return Price(full, tuple(discounts), sum(left.values()))
+
+def best(cart, catalogue, rules):
+    """Tries every combination with at most one rule of each group."""
+    def allowed(chosen):
+        groups = [r.group for r in chosen if r.group]
+        return len(groups) == len(set(groups))
+    sets = (c for n in range(len(rules) + 1) for c in combinations(rules, n) if allowed(c))
+    return min((calculate(cart, catalogue, c) for c in sets), key=lambda p: (p.total, len(p.discounts)))
+
+def euro(cents):
+    return f"{cents // 100}.{cents % 100:02}"
+
+catalogue = {"shirt": Product("T-shirt", 2000, "clothing"), "socks": Product("socks", 499, "clothing"), "book": Product("book", 1500, "books")}
+clothing = Rule("10 % clothing", 1, percent_off(10, "clothing"))
+socks = Rule("socks: 3 for 2", 2, three_for_two("socks"))
+five = Rule("5.00 off from 50.00", 3, amount_off(500, 5000))
+
+price = calculate({"shirt": 2, "socks": 3, "book": 1}, catalogue, [five, socks, clothing])
+for sku, cents in price.lines.items():
+    print(f"{catalogue[sku].name:22}{euro(cents):>8}")
+for name, sku, cents in price.discounts:
+    print(f"  {name:20}{'-' + euro(cents):>8}  ({sku})")
+print(f"{'total':22}{euro(price.total):>8}")
+
+# a new idea next week: one function, one entry, the loop stays
+def every_second_half_price(sku):
+    return lambda lines, left: {sku: lines[sku][1] // 2 * percent(lines[sku][0].cents, 50)} if sku in lines else {}
+print("three books:", euro(calculate({"book": 3}, catalogue, [Rule("2nd book 50 %", 2, every_second_half_price("book"))]).total))
+
+big = Rule("coupon 12.00", 3, amount_off(1200, 0), group="offer")
+small = [Rule("coupon 7.00", 3, amount_off(700, 0), group="coupon"), Rule("season 7.00", 3, amount_off(700, 0), group="season")]
+cart = {"shirt": 2, "book": 1}
+print("largest first:", euro(calculate(cart, catalogue, [big]).total), "| both small ones:", euro(calculate(cart, catalogue, small).total))
+one_of = [Rule("20 % coupon", 3, percent_off(20), "one"), Rule("9.00 coupon", 3, amount_off(900, 0), "one"), clothing]
+found = best(cart, catalogue, one_of)
+print("best choice:", euro(found.total), sorted({name for name, *_ in found.discounts}))`, out: `T-shirt                  40.00
+socks                    14.97
+book                     15.00
+  10 % clothing          -4.00  (shirt)
+  10 % clothing          -1.50  (socks)
+  socks: 3 for 2         -4.99  (socks)
+  5.00 off from 50.00    -3.03  (shirt)
+  5.00 off from 50.00    -0.71  (socks)
+  5.00 off from 50.00    -1.26  (book)
+total                    54.48
+three books: 37.50
+largest first: 43.00 | both small ones: 41.00
+best choice: 40.80 ['10 % clothing', '20 % coupon']
+` },
+  codes: [{ title: 'PYTHON', name: "to_the_cent.py", src: `import random
+from decimal import ROUND_HALF_UP, Decimal
+
+def half_up(cents, p):
+    return (cents * p + 50) // 100
+
+print("float: ", 0.1 + 0.2, "| round(0.5), round(2.5):", round(0.5), round(2.5))
+print("10 % of 995, per piece x 3:", 3 * half_up(995, 10), "| per line:", half_up(3 * 995, 10))
+print("with Decimal:", (Decimal("9.95") * Decimal("0.10")).quantize(Decimal("0.01"), ROUND_HALF_UP))
+
+ten, five = (lambda c: c - half_up(c, 10)), (lambda c: c - 500)
+print("100.00: 10 % then 5.00 =", five(ten(10000)), "| 5.00 then 10 % =", ten(five(10000)))
+print("10 % and then 20 %:", 100 - 100 * 0.9 * 0.8 // 1, "% in all, not 30 %")
+
+def spread(cents, weights):
+    whole = sum(weights)
+    shares = [cents * w // whole for w in weights]
+    order = sorted(range(len(weights)), key=lambda i: -(cents * weights[i] % whole))
+    for i in order[:cents - sum(shares)]:
+        shares[i] += 1
+    return shares
+
+print("500 over three equal lines:", spread(500, [1000] * 3), "| simply rounded:", 3 * round(500 / 3))
+paid = 3599
+print("two shirts for 35.99, refund per piece:", spread(paid, [1, 1]))
+
+rng = random.Random(8)
+for _ in range(2000):
+    weights = [rng.randrange(1, 9999) for _ in range(rng.randrange(1, 8))]
+    cents = rng.randrange(0, sum(weights) + 1)
+    shares = spread(cents, weights)
+    assert sum(shares) == cents                                       # not a cent too many or too few
+    assert all(0 <= s <= w for s, w in zip(shares, weights))          # no line below zero
+print("2000 random discounts spread exactly")
+
+def merge(account, guest):
+    return {sku: max(account.get(sku, 0), guest.get(sku, 0)) for sku in account | guest}
+print("carts merged:", merge({"shirt": 2}, {"shirt": 2, "book": 1}))`, out: `float:  0.30000000000000004 | round(0.5), round(2.5): 0 2
+10 % of 995, per piece x 3: 300 | per line: 299
+with Decimal: 1.00
+100.00: 10 % then 5.00 = 8500 | 5.00 then 10 % = 8550
+10 % and then 20 %: 28.0 % in all, not 30 %
+500 over three equal lines: [167, 167, 166] | simply rounded: 501
+two shirts for 35.99, refund per piece: [1800, 1799]
+2000 random discounts spread exactly
+carts merged: {'shirt': 2, 'book': 1}
+` }],
+  quiz: [["100.00 with “10 %” and “5.00 off”. What does it cost?",["85.00","85.50","That depends on the order of the discounts"],2,"85.00 or 85.50. The order is a rule of the business, so ask."],["Why does the cart not store the price?",["Prices belong to the catalogue and may change. Only the order copies them","To save memory","Because of rounding"],0,"Living cart, frozen order."],["Why is “5 euros off the cart” spread over the lines?",["It looks nicer","Refunds and tax need what was really paid for each line","Otherwise the total would be wrong"],1,"By largest remainder, so that the sum is exact."]],
+  cheat: ["Cart = `{sku: quantity}` (refers); order = frozen copy with prices and discounts.","Whole cents; round in one place: `(cents * p + 50) // 100`; `round()` rounds halves to even.","Rule: `(lines, left) -> {sku: cents off}`, `{}` = does not apply; the loop knows no rule by name.","Order: stages product → group → cart → shipping; 10 % and 20 % make 28 %.","The loop cuts off with `min(off, left)` and notes each discount with its name.","Excluding rules: try the permitted combinations; “largest first” can be wrong.","Spread cart discounts by largest remainder; refund = what was paid for this piece.","Test: total ≥ 0, lines − discounts = total; new discount = one new function."],
+}),
+/* == end py-lld-shopping-cart == */
 };
