@@ -781,4 +781,236 @@ def read(raw: bytes) -> list[Event]: return EVENTS.validate_json(raw, strict=Tru
   cheat: ["Class → `__pydantic_core_schema__` (dict) → `SchemaValidator` + `SchemaSerializer` in Rust. Build once.","Lax converts without loss (`\"5\"`, `5.0`, `True`), strict only the type itself; JSON strict still allows dates as text.","`Annotated[T, B1, B2, A1, A2]`: B2, B1, T, A1, A2. Raise `ValueError` or `PydanticCustomError`.","Rule = named type: `SeatCode = Annotated[str, AfterValidator(f), Field(…)]`.","Union of models: `Field(discriminator=\"kind\")` with `Literal`. PATCH: `model_dump(exclude_unset=True)`.","Out: the declared type decides; `SerializeAsAny`, `field_serializer`, `computed_field`, `mode=\"json\"`.","Defaults and assignments are not checked by themselves. `extra=\"forbid\"` for input.","Speed: `validate_json`, `dump_json`, `TypeAdapter(list[M])` at the top, `Field` instead of functions; `model_construct` is slower."],
 }),
 /* == end pydantic-core-deep == */
+/* == sync-async-threadpool == */
+'sync-async-threadpool': lesson({
+  min: 34,
+  learn: ["Say in which thread def and async def routes run","Recognise a blocked event loop and prove it by measuring","Reckon with the 40 threads and the connection pool","Choose def, async def, a thread or a process for a task","Explain why a timeout does not stop a thread","Set limits so that one slow service does not stop everything"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["loop","Event loop","refresh","one thread for all"],["pool","Thread pool","layers","40 places"],["block","Blocked","lock","one waits, all wait"],["meas","Measure","gauge","delay, waiting, limits"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "One wrong word", h: "Why does the whole application stop?", 
+      p: ["A route asks the payment service with `requests.get(…)`. It says `async def`, since that is supposed to be faster. In the test all is well. On Friday evening the payment service takes five seconds, and suddenly **nothing** answers any more: not the list of shows, not `/health`. The load balancer takes the server for dead and restarts it. If the route said `def`, only the payments would have been slow. One word, `async`, has made the difference.",
+          "This lesson explains why, and gives rules that you can apply without thinking. The FastAPI course has shown `async` and `await`. Here we look at the two places in which your code can run, the event loop and the thread pool, at how many places there are, and at how you prove by measuring what is happening. This is also one of the most popular questions in interviews about FastAPI."],
+      c: ["key","`async def` with a blocking call stops all requests. `def` would only have made this one slow."], bad: ["block"], o: {"mem":{"l":"One wrong word","c":["async def + requests.get, 5 s","event loop stands still","/health dead, restart"],"hl":[2]}},
+      f: [["block","mem","bad","event loop stands still"]], note: "async def pay(): requests.get(URL)   # never", m: ["async def + requests.get, 5 s","event loop stands still","/health dead, restart"], hub: [["fast","async-pitfalls"]] },
+    { tag: "THEORY", n: "Two places", h: "Where does your function run?", 
+      p: ["A Uvicorn process has **one** event loop in **one** thread. It accepts connections, reads requests, calls your code, sends answers. FastAPI looks at your function once: is it `async def`, it is called directly **on the loop**. Is it `def`, FastAPI sends it to a **thread pool** and awaits the result, while the loop serves others. The same holds for dependencies, for background tasks, and for exception handlers.",
+          "So `def` is not old-fashioned and not slow. It is the safe choice for everything that waits without `await`: SQLAlchemy without async, `requests`, `boto3`, reading files. The way through the thread costs some ten to a few hundred microseconds, nothing against a query. And `async def` is a promise: “I never hold up the loop, I only wait with `await`.” Nobody checks this promise. If you break it, you get no error, only a server that sometimes stops."],
+      c: ["key","`async def` runs on the loop, `def` in a thread. `async def` is a promise never to block."], on: ["loop"], o: {"mem":{"l":"Two places","c":["def → thread pool · async def → event loop","the same for dependencies","decided once, by the form of the function"],"hl":[2]}},
+      f: [["loop","mem","good","the same for dependencies"]], note: "if is_coroutine: await call(**values) else: await run_in_threadpool(call, **values)", m: ["def → thread pool · async def → event loop","the same for dependencies","decided once, by the form of the function"] },
+    { tag: "CONCEPT", n: "How the loop works", h: "What does await actually do?", 
+      p: ["The loop has a list of tasks that are ready. It takes one and lets it run until it comes to an `await` that really has to wait: for the network, a timer, a lock. There the task hands back control, and the loop takes the next. One thread can thus look after thousands of connections, because nearly all of them are waiting at any moment. It is called **cooperative**: nobody is interrupted, everybody has to give up voluntarily.",
+          "So the time between two `await`s is what counts. A step of 50 microseconds is fine. A step of 200 milliseconds, for a password hash, a large JSON or a loop over a hundred thousand rows, holds up everybody for 200 milliseconds. An `await` in front does not help if nothing behind it really waits: `await` of a coroutine that only calculates does not give up control at all. Whoever has to calculate for long in small pieces can write `await asyncio.sleep(0)` in between."],
+      c: ["key","The loop changes tasks only at an `await` that really waits. Everything in between holds up all others."], on: ["loop"], o: {"mem":{"l":"How the loop works","c":["200 ms of calculating without await","all requests +200 ms","also the short ones"],"hl":[2]}},
+      f: [["loop","mem","good","all requests +200 ms"]], note: "async def f(): return sum(range(10**7))   # await f() blocks all the same", m: ["200 ms of calculating without await","all requests +200 ms","also the short ones"], hub: [["fast","async-await"]] },
+    { tag: "THEORY", n: "Forty places", h: "How large is the pool?", 
+      p: ["Threads come from AnyIO, and there are **40** at the same time for each process, no matter how many processors it has. All `def` routes, all `def` dependencies, file responses and uploads share them. If each request takes 100 milliseconds, the pool manages 400 per second. If a service takes five seconds, it manages eight. The forty-first request waits in a queue without an error or a log entry; you only see that everything takes longer.",
+          "You can alter the number at the start: `to_thread.current_default_thread_limiter().total_tokens = 80`. But reckon first: 80 threads that all want a connection are of no use if the connection pool has 15. The smallest number in the chain decides. More threads also mean more memory and more change of the GIL. Usually it is better to make the slow part faster, or to give it a limit of its own."],
+      c: ["key","40 threads per process, shared by all. Throughput = 40 / duration. The smallest pool decides."], on: ["pool"], o: {"mem":{"l":"Forty places","c":["40 threads, 5 s per call","8 requests per second","the rest waits silently"],"hl":[2]}},
+      f: [["pool","mem","good","8 requests per second"]], note: "anyio.to_thread.current_default_thread_limiter().total_tokens", m: ["40 threads, 5 s per call","8 requests per second","the rest waits silently"] },
+    { tag: "PROBLEM", n: "Hidden blockers", h: "What blocks without looking like it?", 
+      p: ["Everybody recognises `time.sleep`. More dangerous are calls that are usually fast. A DNS query within a library. `open()` on a network drive. A `logging` handler that writes to a slow server. `redis` without `asyncio`. Lazy loading in an ORM: `show.play.title` looks like an attribute and is a query. A regular expression that takes seconds for a certain text. `json.loads` of 20 megabytes. And your own check and serialisation in Pydantic for thousands of rows.",
+          "You find them in three ways. In development, `PYTHONASYNCIODEBUG=1` reports each step that holds the loop for more than 100 milliseconds. In operation a small task measures the **delay of the loop**: it sleeps 100 milliseconds and looks how much later it woke up. And `py-spy dump` shows at a moment of standstill in which line the main thread is. Without such a measurement you only see that “everything is sometimes slow”."],
+      c: ["warn","Lazy loading, DNS, logging and large JSON block just like `time.sleep`."], bad: ["block"], o: {"mem":{"l":"Hidden blockers","c":["asyncio.sleep(0.1) took 0.6 s","500 ms delay of the loop","somebody is blocking"],"hl":[2]}},
+      f: [["block","mem","bad","500 ms delay of the loop"]], note: "loop.slow_callback_duration = 0.05   # with debug on", m: ["asyncio.sleep(0.1) took 0.6 s","500 ms delay of the loop","somebody is blocking"] },
+    { tag: "CASE", n: "Four kinds of work", h: "What goes where?", 
+      p: ["Ask what the function **waits for**. Does it wait for the network and is there an async library? Then `async def` with `httpx.AsyncClient` or an async driver. Does it wait, but the library knows no async? Then `def`. Does it calculate for more than some milliseconds? Then neither helps: in a thread the GIL makes it share the time with the loop. Take a process pool or a worker. Does it do almost nothing? Then `async def`, for that saves the way through a thread.",
+          "What if both occur in one function? Then `async def`, and the blocking part goes into a thread on purpose: `await run_in_threadpool(old_sdk.send, data)` or `await asyncio.to_thread(…)`. Look at the whole path: an async route with a sync database is worse than a sync route with a sync database. And you gain nothing by halves: a dependency with `def` in an async route still takes a thread."],
+      c: ["key","Waits with async: `async def`. Waits without: `def`. Calculates: a process or worker. Does nothing: `async def`."], on: ["pool"], o: {"mem":{"l":"Four kinds of work","c":["old SDK in an async route","await run_in_threadpool(sdk.send, x)","the loop stays free"],"hl":[2]}},
+      f: [["pool","mem","good","await run_in_threadpool(sdk.send, x)"]], note: "result = await run_in_threadpool(render_pdf, ticket)", m: ["old SDK in an async route","await run_in_threadpool(sdk.send, x)","the loop stays free"], hub: [["rest","background-jobs"]] },
+    { tag: "CONCEPT", n: "Several at once", h: "How do you gain from async?", 
+      p: ["Async does not make a single request faster. It makes **waiting** cheap. If a route needs three answers from the network, you can start them together: with `asyncio.TaskGroup` it takes as long as the slowest of them and not the sum. If one fails, the group cancels the others and waits until they have finished; nothing goes on running in the background without an owner. That is where async really shows its value.",
+          "Two limits belong to it. A single request must not start 500 calls at once, so put a `Semaphore` around them. And one `AsyncSession` of SQLAlchemy may not be used by several tasks at the same time, since it is one connection with one conversation. Three queries at once therefore need three sessions, and for that they take three connections from the pool. For queries it is usually better to write one good query."],
+      c: ["key","`TaskGroup` turns a sum into a maximum. But one session belongs to one task."], on: ["loop"], o: {"mem":{"l":"Several at once","c":["120 + 80 + 200 ms","together 200 ms instead of 400","needs three connections"],"hl":[2]}},
+      f: [["loop","mem","good","together 200 ms instead of 400"]], note: "async with asyncio.TaskGroup() as tg: a = tg.create_task(show()); b = tg.create_task(price())", m: ["120 + 80 + 200 ms","together 200 ms instead of 400","needs three connections"] },
+    { tag: "PROBLEM", n: "Timeouts", h: "Why does the thread go on running?", 
+      p: ["`async with asyncio.timeout(2)` cancels at the next `await`. The loop throws a `CancelledError` into the task, and the task ends. A **thread** cannot be interrupted like that. If you wait for a function in a thread and the time is up, the thread goes on until its call returns. In FastAPI's pool the cancelled waiter even stays until then, so the timeout seems not to work. The place in the pool remains taken in any case.",
+          "That is why a timeout belongs **into the call itself**: `requests.get(url, timeout=(3, 5))`, `statement_timeout` in the database, a time limit in the SDK. `requests` has none by default and waits for ever! The same goes for clients that leave: an async route is not automatically cancelled when the browser is closed, and a `def` never. So long work belongs in a job with a number that the client can ask for."],
+      c: ["warn","A timeout outside does not stop a thread. The limit must stand in the call itself."], bad: ["pool"], o: {"mem":{"l":"Timeouts","c":["timeout(2) around a thread with a 30 s call","the thread runs for 30 s","40 of them, and the pool is full"],"hl":[2]}},
+      f: [["pool","mem","bad","the thread runs for 30 s"]], note: "httpx.AsyncClient(timeout=httpx.Timeout(5, connect=2))", m: ["timeout(2) around a thread with a 30 s call","the thread runs for 30 s","40 of them, and the pool is full"] },
+    { tag: "TRADE-OFF", n: "One slow service", h: "How do you keep the rest alive?", 
+      p: ["Payments, search and mails share forty threads. If the payment service hangs, after a few seconds all forty stand there, and the list of shows cannot be served although it has nothing to do with it. On ships there are **bulkheads** for this: walls between compartments, so that one leak does not sink the ship. Here a wall is a limit of its own: at most ten threads for payments. The eleventh waits or gets an immediate 503.",
+          "With AnyIO: `limiter = CapacityLimiter(10)` and `to_thread.run_sync(pay, limiter=limiter)`; in new versions of FastAPI `Depends(…, max_concurrency=10)`; in async code a `Semaphore`. Add a short waiting time after which you give up. An error after half a second is kinder than an answer after thirty, because the client has long tried again and the queue has grown. Together with a circuit breaker the slow service is then left in peace for a while."],
+      c: ["key","Give each slow neighbour a limit of its own. Better a quick no than a queue without end."], on: ["meas"], o: {"mem":{"l":"One slow service","c":["10 of 40 for payments","payments hang, 30 threads are free","the shows go on being served"],"hl":[2]}},
+      f: [["meas","mem","good","payments hang, 30 threads are free"]], note: "await to_thread.run_sync(pay, order, limiter=PAYMENTS)", m: ["10 of 40 for payments","payments hang, 30 threads are free","the shows go on being served"], hub: [["rest","rate-limit-algorithms"]] },
+    { tag: "CONCEPT", n: "Threads and data", h: "What must threads not share?", 
+      p: ["With `def` two requests really run at the same time. A global dict used as a counter, `stats[\"n\"] += 1`, can lose steps, for between reading and writing another thread can come. On the loop that is safe as long as there is no `await` in between. So for shared data in threads take a `Lock`, or better, share nothing and let the database count. A session, a cursor, an SDK client: look up whether it is **thread-safe**, or make one per request.",
+          "`ContextVar`, for instance for the request number in the log, is copied into the thread. You can read there what was set before. What the thread sets, however, stays in its copy and is not seen outside; `threading.local` on the other hand shows you the remains of a stranger, since threads are reused. In the free-threaded build of Python all this gets stricter: there threads also calculate at the same time."],
+      c: ["key","In threads: locks, or share nothing. `ContextVar` goes in as a copy, changes do not come back."], on: ["pool"], o: {"mem":{"l":"Threads and data","c":["stats[\"n\"] += 1 in def routes","read, add, write","steps get lost"],"hl":[2]}},
+      f: [["pool","mem","good","read, add, write"]], note: "request_id: ContextVar[str]   # readable in the thread, not settable from there", m: ["stats[\"n\"] += 1 in def routes","read, add, write","steps get lost"] },
+    { tag: "CONCEPT", n: "More processes", h: "What do workers multiply?", 
+      p: ["One loop uses at most one processor. So in operation several **workers** run, each a process of its own with its own loop, its own 40 threads and its own memory. A blocked loop then stops only one of them, which hides the mistake but does not repair it: with four workers every fourth request is slow, and nobody understands why. As a starting point take one worker for each processor core, or in Kubernetes one per container and more containers.",
+          "Everything that exists per process is multiplied. Four workers with a connection pool of 15 want up to 60 connections, five containers of them 300, and PostgreSQL allows 100 by default. A dict as a cache exists four times and has four different contents; a limit of ten payments becomes forty. What must be common to all belongs outside, into Redis or the database. And a background task in the `lifespan` starts once per worker, so the reminder goes out four times."],
+      c: ["key","Each worker has its own loop, threads, connections and memory. Reckon every limit times the number of workers."], on: ["loop"], o: {"mem":{"l":"More processes","c":["5 containers × 4 workers × 15","300 connections","the database allows 100"],"hl":[2]}},
+      f: [["loop","mem","good","300 connections"]], note: "uvicorn app.main:app --workers 4", m: ["5 containers × 4 workers × 15","300 connections","the database allows 100"], hub: [["fast","uvicorn-workers"]] },
+    { tag: "CASE", n: "Measuring", h: "How do you prove it?", 
+      p: ["Three numbers are enough. The **delay of the loop**: if it rises, something blocks on the loop. The **waiting time for a thread**: `limiter.statistics()` tells how many are borrowed and how many tasks wait. And the **waiting time for a connection** from the pool of the database. Each of them points to another cause, though the user sees the same thing: “slow”. Put them next to the duration of requests in your monitoring.",
+          "In a load test compare not the average but p95 and p99, and send a second, harmless route along, such as `/health`. If its time rises together with the slow one, they share something: the loop, the threads or the processor. That is the simplest experiment for a blocked loop, and you can write it as a test in ten lines: five slow requests and one short one at the same time, and the short one must be done first."],
+      c: ["key","Delay of the loop, waiting for a thread, waiting for a connection. Three numbers, three causes."], on: ["meas"], o: {"mem":{"l":"Measuring","c":["/health takes 500 ms while /report runs","shared loop","something blocks there"],"hl":[2]}},
+      f: [["meas","mem","good","shared loop"]], note: "limiter.statistics().tasks_waiting", m: ["/health takes 500 ms while /report runs","shared loop","something blocks there"], hub: [["fast","health-observability"]] },
+    { tag: "RECAP", n: "Rules without thinking", h: "What do you take along?", 
+      p: ["`def` runs in one of 40 threads, `async def` on the only loop. Whoever writes `async def` promises to wait only with `await`. The time between two `await`s holds up everybody. In doubt take `def`: it is slower by microseconds and forgives mistakes. Take async when there is an async library for the whole path, or when many wait at once: websockets, streaming, calls to several services.",
+          "Three limits to remember: the pool of threads, the pool of connections, the patience of the client. Timeouts belong into the call, slow neighbours behind a bulkhead, calculations into a process or worker. And if the interviewer asks “is async faster?”, the answer is: “Not a single request. But one process can wait for many more at once, as long as nobody blocks.” The next lesson puts all this into order: how to build a FastAPI application that still can be understood with two hundred routes."],
+      c: ["key","In doubt `def`. Async only if the whole path is async."], on: ["loop"], o: {"mem":{"l":"Rules without thinking","c":["wait with await → async · wait without → def · calculate → process","limits at every slow neighbour","measure the delay of the loop"],"hl":[2]}},
+      f: [["loop","mem","good","limits at every slow neighbour"]], note: "async def = “I never block”", m: ["wait with await → async · wait without → def · calculate → process","limits at every slow neighbour","measure the delay of the loop"],
+      table: [["Work","Place","Trap"],["async HTTP, async DB","async def","one sync call in it"],["sync DB, SDK, files","def","40 threads, 15 connections"],["hash, PDF, pictures","process or worker","GIL in the thread"],["both","async def + run_in_threadpool","forgotten in one place"],["several calls","TaskGroup + limit","one session for all"],["slow neighbour","limit of its own","timeout only outside"],["nothing but return","async def","thread for nothing"]] },
+  ],
+  code: { title: 'PYTHON', name: "blocked.py", lib: "FastAPI 0.168", src: `# Prove it: loop, pool, delay, limits, timeouts (measured with wide margins)
+import asyncio, contextvars, threading, time
+import anyio, httpx
+from anyio import to_thread
+from fastapi import FastAPI
+from starlette.concurrency import run_in_threadpool
+
+app, WAIT = FastAPI(), 0.1
+@app.get("/blocks")
+async def blocks(): time.sleep(WAIT)                                  # broken promise
+@app.get("/waits")
+async def waits(): await asyncio.sleep(WAIT)
+@app.get("/thread")
+def thread(): time.sleep(WAIT)
+@app.get("/repaired")
+async def repaired(): await run_in_threadpool(time.sleep, WAIT)
+@app.get("/health")
+async def health(): return threading.current_thread() is threading.main_thread()
+@app.get("/health-def")
+def health_def(): return threading.current_thread() is threading.main_thread()
+
+async def timed(work): t = time.perf_counter(); await work; return time.perf_counter() - t
+async def delay_of_loop(work):                                        # sleeps 5 ms and looks how late it wakes up
+    worst, task = 0, asyncio.ensure_future(work)
+    while not task.done(): worst = max(worst, await timed(asyncio.sleep(0.005)) - 0.005)
+    return worst
+
+async def main():
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://test") as client:
+        many = lambda path, n: asyncio.gather(*[client.get(path) for _ in range(n)])
+        print("on the loop:", (await client.get("/health")).json(), (await client.get("/health-def")).json())
+        for path, n in (("/blocks", 5), ("/waits", 50), ("/thread", 40), ("/thread", 80), ("/repaired", 40)):
+            t = await timed(many(path, n)); print(f"{path:10} {n:3} at once:", "one after the other" if t > n * WAIT * 0.8 else "side by side", "| in at least two waves" if n > 40 and path == "/thread" and t > 2 * WAIT else "")
+        for path in ("/blocks", "/thread"):
+            worst = await delay_of_loop(many(path, 5)); print(f"{path:10} holds up the loop: {worst > 0.2}")
+
+        pool = to_thread.current_default_thread_limiter(); task = asyncio.ensure_future(many("/thread", 60)); await asyncio.sleep(0.06)
+        s = pool.statistics(); print("pool:", s.borrowed_tokens, "of", int(s.total_tokens), "busy, waiting:", s.tasks_waiting); await task
+
+        payments = anyio.CapacityLimiter(2)                           # a wall of its own
+        slow = [asyncio.create_task(to_thread.run_sync(time.sleep, 0.2, limiter=payments)) for _ in range(6)]; await asyncio.sleep(0.02)
+        print("bulkhead: payments", payments.borrowed_tokens, "| the shows still answer:", await timed(client.get("/thread")) < 0.35); await asyncio.gather(*slow)
+
+        async def limited(): 
+            with anyio.move_on_after(0.05): await to_thread.run_sync(time.sleep, 0.3)
+        async def limited_async():
+            with anyio.move_on_after(0.05): await asyncio.sleep(0.3)
+        print("timeout 50 ms: async stops", await timed(limited_async()) < 0.2, "| thread stops", await timed(limited()) < 0.2)
+
+        number = contextvars.ContextVar("number", default="-"); number.set("r1")
+        def inside(): seen = number.get(); number.set("changed"); return seen
+        print("ContextVar in the thread:", await run_in_threadpool(inside), "| outside afterwards:", number.get())
+asyncio.run(main())`, out: `on the loop: True False
+/blocks      5 at once: one after the other 
+/waits      50 at once: side by side 
+/thread     40 at once: side by side 
+/thread     80 at once: side by side | in at least two waves
+/repaired   40 at once: side by side 
+/blocks    holds up the loop: True
+/thread    holds up the loop: False
+pool: 40 of 40 busy, waiting: 20
+bulkhead: payments 2 | the shows still answer: True
+timeout 50 ms: async stops True | thread stops False
+ContextVar in the thread: r1 | outside afterwards: r1
+` },
+  codes: [{ title: 'PYTHON', name: "simulate.py", src: `# Loop, pool and connections as a simulation: which limit decides? (standard library)
+import heapq
+
+def loop_only(requests):                                              # steps on one loop: (arrival, name, [("cpu"|"wait", ms), …])
+    ready, order, now, done = [], 0, 0, {}
+    for at, name, steps in requests: heapq.heappush(ready, (at, order, name, at, list(steps))); order += 1
+    while ready:
+        at, _, name, came, steps = heapq.heappop(ready); now = max(now, at)
+        while steps and steps[0][0] == "cpu": now += steps.pop(0)[1]   # nobody else runs meanwhile
+        if steps: heapq.heappush(ready, (now + steps.pop(0)[1], order, name, came, steps)); order += 1
+        else: done[name] = now - came
+    return done
+
+def through_pools(arrivals, stages):                                  # stages: (places, ms); a place is kept to the end
+    free = [[0] * places for places, _ in stages]; result = []
+    for at in arrivals:
+        now, taken = at, []
+        for i, (_, ms) in enumerate(stages): now = max(now, heapq.heappop(free[i])); taken.append(i); now += ms
+        for i in taken: heapq.heappush(free[i], now)
+        result.append(now - at)
+    return result
+
+good = [("cpu", 1), ("wait", 200), ("cpu", 1)]; bad = [("cpu", 200)]; health = [("cpu", 1)]
+print("async waits: ", loop_only([(0, "a", good), (0, "b", good), (5, "health", health)]))
+print("async blocks:", loop_only([(0, "a", bad), (0, "b", bad), (5, "health", health)]))
+
+show = lambda times: f"first {min(times)}, last {max(times)} ms"
+burst = [0] * 80
+print("80 at once, 100 ms each")
+print("   40 threads, 40 connections:", show(through_pools(burst, [(40, 0), (40, 100)])))
+print("   80 threads, 15 connections:", show(through_pools(burst, [(80, 0), (15, 100)])))
+print("   80 threads, 80 connections:", show(through_pools(burst, [(80, 0), (80, 100)])))
+print("per second with 40 threads:", {ms: 40 * 1000 // ms for ms in (50, 100, 1000, 5000)})
+
+def shared(limit):                                                    # payments hang for 5 s, shows need 50 ms
+    pool, payments, shows = [0] * 40, [0] * limit, []
+    heapq.heapify(pool)
+    for t in range(0, 2000, 20):
+        if payments[0] <= t: start = heapq.heappop(pool); end = max(t, start) + 5000; heapq.heappush(pool, end); heapq.heapreplace(payments, end)
+        start = max(t, heapq.heappop(pool)); heapq.heappush(pool, start + 50); shows.append(start + 50 - t)
+    return max(shows)
+print("slowest show without a wall:", shared(40), "ms · with at most 10 for payments:", shared(10), "ms")`, out: `async waits:  {'health': 1, 'a': 202, 'b': 203}
+async blocks: {'a': 200, 'b': 400, 'health': 396}
+80 at once, 100 ms each
+   40 threads, 40 connections: first 100, last 200 ms
+   80 threads, 15 connections: first 100, last 600 ms
+   80 threads, 80 connections: first 100, last 100 ms
+per second with 40 threads: {50: 800, 100: 400, 1000: 40, 5000: 8}
+slowest show without a wall: 4270 ms · with at most 10 for payments: 50 ms
+` }, { title: 'PYTHON', name: "service.py", norun: true, src: `# main.py: the loop watches itself, slow neighbours get a wall
+PAYMENTS = anyio.CapacityLimiter(10)
+
+async def watch_loop():
+    while True:
+        t = time.perf_counter(); await asyncio.sleep(0.1)
+        LOOP_DELAY.observe(time.perf_counter() - t - 0.1)
+        THREADS_WAITING.set(to_thread.current_default_thread_limiter().statistics().tasks_waiting)
+
+@asynccontextmanager
+async def lifespan(app):
+    async with httpx.AsyncClient(timeout=httpx.Timeout(5, connect=2)) as http, asyncio.TaskGroup() as tg:
+        watcher = tg.create_task(watch_loop())
+        yield {"http": http}
+        watcher.cancel()
+
+@router.get("/shows/{show_id}")                                       # sync driver → def
+def show(show_id: int, db: Db) -> ShowOut: return services.get_show(db, show_id)
+
+@router.get("/shows/{show_id}/page")                                  # three async services → together
+async def page(show_id: int, request: Request) -> PageOut:
+    http = request.state.http
+    async with asyncio.TaskGroup() as tg:
+        info = tg.create_task(fetch_show(http, show_id)); stars = tg.create_task(fetch_reviews(http, show_id))
+    return PageOut(show=info.result(), reviews=stars.result())
+
+@router.post("/orders/{order_id}/pay")                                # old SDK → its own few threads, with a limit in the call
+async def pay(order_id: int) -> PaymentOut:
+    place = object()
+    try:
+        with anyio.fail_after(0.5): await PAYMENTS.acquire_on_behalf_of(place)
+    except TimeoutError: raise HTTPException(503, "payments are busy", headers={"Retry-After": "5"})
+    try: return await run_in_threadpool(sdk.charge, order_id, timeout=5)
+    finally: PAYMENTS.release_on_behalf_of(place)
+
+@router.get("/tickets/{code}.pdf")                                    # calculates → another process
+async def ticket(code: str) -> Response:
+    pdf = await asyncio.get_running_loop().run_in_executor(PROCESSES, render_pdf, code)
+    return Response(pdf, media_type="application/pdf")` }],
+  quiz: [["An async def route calls requests.get, which takes 5 seconds. What happens to /health?",["It answers normally","It waits too, for the event loop stands still","It runs in another thread"],1,"async def runs on the only loop. A blocking call holds up everybody."],["40 threads, each def route takes 2 seconds. How many requests per second at most?",["20","40","80"],0,"40 places / 2 seconds = 20 per second and process."],["A timeout of 2 seconds lies around a function in a thread. What happens to the thread?",["It is stopped after 2 seconds","It goes on until its call returns","It is moved to the loop"],1,"Threads cannot be interrupted from outside. The limit belongs in the call itself."]],
+  cheat: ["`async def` → event loop (one thread). `def` → thread pool (AnyIO, 40 per process). Same for dependencies.","Between two `await`s everybody waits. `await` only helps if something behind it really waits.","Waits with async lib: `async def`. Without: `def`. Calculates: process/worker. Mixed: `await run_in_threadpool(f, x)`.","Throughput of the pool = places / duration. The smallest pool (threads, connections) decides.","Hidden blockers: lazy loading, DNS, logging, large JSON, hashes, regular expressions.","Timeout into the call itself; a thread cannot be stopped. `requests` has no timeout by default.","Bulkhead: `CapacityLimiter(10)`, `max_concurrency=`, `Semaphore`. Better a quick 503.","Measure: delay of the loop, `limiter.statistics()`, waiting for a connection; `PYTHONASYNCIODEBUG=1`, `py-spy dump`."],
+}),
+/* == end sync-async-threadpool == */
 };

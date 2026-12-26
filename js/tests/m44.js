@@ -932,4 +932,281 @@ def json_schema(cls):
     return {**result, "$defs": defs} if defs else result`],
 ],
 /* == end pydantic-core-deep == */
+/* == sync-async-threadpool == */
+'sync-async-threadpool': [
+  ["m", "Where does FastAPI run a route written with `def`?", ["On the event loop","In a thread of a pool","In a new process","In the thread of the client"], 1, "The loop awaits the result and serves others in the meantime."],
+  ["m", "Where does a route written with `async def` run?", ["In a thread of the pool","In a thread of its own for each request","Directly on the event loop","In a worker of its own"], 2, "That is why it must never block."],
+  ["m", "An `async def` route calls `time.sleep(5)`. What else happens in this process?", ["Nothing, all other requests wait for five seconds","Only `def` routes go on","The route is moved into a thread","FastAPI raises an error"], 0, "There is only one loop for all of them."],
+  ["m", "What does `async def` promise?", ["That the function is faster","That it runs in parallel","That it has a timeout","That it waits only with `await` and never holds up the loop"], 3, "Nobody checks this promise."],
+  ["m", "When does the event loop change to another task?", ["Every five milliseconds","At an `await` that really has to wait","After every line","With every function call"], 1, "It is cooperative; nobody is interrupted."],
+  ["m", "`async def f(): return sum(range(10**7))`, called with `await f()`. Does it block the loop?", ["No, there is an `await`","Only with several workers","Yes, for nothing behind the `await` really waits","Only in debug mode"], 2, "An `await` alone does not hand back control."],
+  ["m", "How many threads does the pool have for `def` routes by default?", ["40 per process","One per processor","As many as there are requests","15"], 0, "All `def` routes and dependencies share them."],
+  ["m", "40 threads, each request takes 2 seconds in its thread. What is the highest throughput?", ["80 per second","40 per second","2 per second","20 per second"], 3, "Places divided by duration."],
+  ["m", "You raise the pool from 40 to 80 threads, but the connection pool has 15 places. What do you gain for routes that need a connection all the time?", ["Twice the throughput","Practically nothing, for the smallest limit decides","Shorter queries","Fewer connections"], 1, "65 threads would then be waiting for a connection."],
+  ["m", "Which of these is a hidden blocker on the loop?", ["`await client.get(url)` with HTTPX","`await asyncio.sleep(1)`","`show.play.title` with lazy loading and a sync driver","`return {\"ok\": True}`"], 2, "It looks like an attribute and is a query."],
+  ["m", "An async route must call an old SDK that waits without `await`. What do you do?", ["`await run_in_threadpool(sdk.send, data)`","`await sdk.send(data)`","`asyncio.run(sdk.send(data))`","`sdk.send(data)`, for it is short in the test"], 0, "That moves the call into a thread, and the loop stays free."],
+  ["m", "A route renders a PDF for two seconds of pure Python calculation. What suits best?", ["`async def`","`def`","`run_in_threadpool`","A process pool or a worker"], 3, "In a thread it would share the GIL with the loop."],
+  ["m", "What does `asyncio.TaskGroup` gain for three calls of 120, 80 and 200 ms?", ["400 ms become 80 ms","400 ms become about 200 ms","Nothing","400 ms become 133 ms"], 1, "It lasts as long as the slowest."],
+  ["m", "Why can three tasks not use one `AsyncSession` at the same time?", ["Because sessions need a thread","Because of the GIL","Because it is one connection with one conversation","Because `TaskGroup` forbids it"], 2, "Each task needs a session of its own, and with it a connection."],
+  ["m", "A timeout lies around a function in a thread. The time is up. What does the thread do?", ["It goes on until its call returns","It is stopped at once","It is stopped at its next line","It raises `CancelledError`"], 0, "So put the limit into the call itself."],
+  ["m", "What timeout does `requests.get(url)` have by default?", ["5 seconds","30 seconds","60 seconds","None, it may wait for ever"], 3, "Always state it: `timeout=(3, 5)`."],
+  ["m", "What is a bulkhead in a web application?", ["A larger thread pool","A limit of its own for each slow neighbour","A second database","A firewall"], 1, "If payments hang, only their share of the places is gone."],
+  ["m", "What happens if a `ContextVar` is set in a pool thread?", ["All requests see the new value","An error is raised","Outside nothing changes, for the thread has a copy","It holds until the server stops"], 2, "Reading what was set before works."],
+  ["m", "The delay of the loop rises to 500 ms again and again. What does that tell you?", ["Something holds up the loop, such as a blocking call or a calculation","The network is slow","The database has too few connections","There are too many threads waiting"], 0, "Pure waiting with `await` does not raise it."],
+  ["m", "5 containers with 4 workers each and a pool of 15 connections: how many connections at most?", ["15","60","75","300"], 3, "Each process has a pool of its own."],
+  ["o", `import asyncio
+async def a(): print("a1", end=" "); await asyncio.sleep(0); print("a2", end=" ")
+async def b(): print("b1", end=" "); print("b2", end=" ")
+async def main(): await asyncio.gather(a(), b())
+asyncio.run(main())`, ["a1 a2 b1 b2","a1 b1 b2 a2","a1 b1 a2 b2","b1 b2 a1 a2"], 1, "At `sleep(0)` the task hands over once. Without a real `await` `b` runs through."],
+  ["o", `import asyncio
+log = []
+async def inner(): log.append("inner")
+async def a(): await inner(); log.append("a")
+async def b(): log.append("b")
+async def main(): await asyncio.gather(a(), b())
+asyncio.run(main())
+print(*log)`, ["inner a b","inner b a","b inner a","a inner b"], 0, "`await` of a coroutine that does not wait goes straight through, without giving others a turn."],
+  ["o", `def throughput(threads, connections, ms): return min(threads, connections) * 1000 // ms
+print(throughput(40, 15, 100), throughput(80, 15, 100), throughput(40, 60, 100), throughput(40, 40, 5000))`, ["400 800 400 8","150 300 400 8","150 150 400 8","150 150 600 40"], 2, "The smallest number in the chain decides."],
+  ["o", `import asyncio
+async def job(n, ms): await asyncio.sleep(ms / 1000); return n
+async def main():
+    a = await asyncio.gather(job("x", 30), job("y", 1))
+    b = [await f for f in asyncio.as_completed([job("x", 30), job("y", 1)])]
+    return a, b
+print(asyncio.run(main()))`, ["(['y', 'x'], ['y', 'x'])","(['x', 'y'], ['x', 'y'])","(['y', 'x'], ['x', 'y'])","(['x', 'y'], ['y', 'x'])"], 3, "`gather` keeps the order of the arguments, `as_completed` that of finishing."],
+  ["o", `import asyncio
+async def slow():
+    try: await asyncio.sleep(10)
+    except asyncio.CancelledError: print("cancelled", end=" "); raise
+async def main():
+    try:
+        async with asyncio.timeout(0.01): await slow()
+    except TimeoutError: print("timeout", end=" ")
+    print("goes on")
+asyncio.run(main())`, ["timeout cancelled goes on","cancelled timeout goes on","cancelled goes on","timeout goes on"], 1, "The task is cancelled at its `await`, and outside a `TimeoutError` becomes of it."],
+  ["o", `import asyncio
+active = most = 0
+async def call(limit):
+    global active, most
+    async with limit:
+        active += 1; most = max(most, active)
+        await asyncio.sleep(0.001); active -= 1
+async def main():
+    limit = asyncio.Semaphore(3)
+    await asyncio.gather(*[call(limit) for _ in range(10)])
+asyncio.run(main())
+print(most, active)`, ["3 0","10 0","1 0","3 3"], 0, "The semaphore lets only three in at the same time."],
+  ["o", `import asyncio
+async def work(n):
+    try: await asyncio.sleep(0.001 if n == "bad" else 5)
+    except asyncio.CancelledError: log.append(n + " cancelled"); raise
+    raise ValueError(n)
+log = []
+async def main():
+    try:
+        async with asyncio.TaskGroup() as tg: tg.create_task(work("bad")); tg.create_task(work("long"))
+    except* ValueError as e: log.append(str(len(e.exceptions)))
+asyncio.run(main())
+print(log)`, ["['1']","['bad cancelled', '1']","['long cancelled', '1']","['1', 'long cancelled']"], 2, "If one task fails, the group cancels the others, waits for them, and only then raises a group of exceptions."],
+  ["o", `import asyncio, threading
+from starlette.concurrency import run_in_threadpool
+main_thread = threading.main_thread()
+def where(): return threading.current_thread() is main_thread
+async def main(): return where(), await run_in_threadpool(where), await asyncio.to_thread(where)
+print(asyncio.run(main()))`, ["(True, True, False)","(False, False, False)","(True, False, False)","(True, False, True)"], 2, "Directly on the loop, or in a thread by both ways.", {"lib":"FastAPI 0.168"}],
+  ["o", `import asyncio, contextvars
+from starlette.concurrency import run_in_threadpool
+v = contextvars.ContextVar("v", default=0)
+def f(): old = v.get(); v.set(9); return old
+async def main():
+    v.set(1); a = await run_in_threadpool(f); b = v.get(); c = await run_in_threadpool(f); return a, b, c
+print(asyncio.run(main()))`, ["(0, 1, 0)","(1, 9, 9)","(1, 1, 9)","(1, 1, 1)"], 3, "Each call gets a fresh copy of the context.", {"lib":"FastAPI 0.168"}],
+  ["o", `import anyio, time
+from anyio import to_thread
+async def main():
+    lim = anyio.CapacityLimiter(2)
+    async with anyio.create_task_group() as tg:
+        for _ in range(5): tg.start_soon(lambda: to_thread.run_sync(time.sleep, 0.1, limiter=lim))
+        await anyio.sleep(0.05); s = lim.statistics()
+        print(s.borrowed_tokens, s.tasks_waiting, end=" ")
+    print(lim.statistics().borrowed_tokens)
+anyio.run(main)`, ["5 0 0","2 3 0","2 5 2","2 3 2"], 1, "Two work, three wait, and at the end all places are free again.", {"lib":"AnyIO 4.16"}],
+  ["o", `import anyio, time
+from anyio import to_thread
+async def limited(work):
+    t = time.perf_counter()
+    with anyio.move_on_after(0.05): await work()
+    return time.perf_counter() - t > 0.25
+async def main():
+    print(await limited(lambda: anyio.sleep(0.3)), await limited(lambda: to_thread.run_sync(time.sleep, 0.3)))
+anyio.run(main)`, ["False True","False False","True True","True False"], 0, "The async sleep is cancelled, the thread is waited for to the end.", {"lib":"AnyIO 4.16"}],
+  ["o", `import warnings; warnings.simplefilter("ignore")
+import threading
+from fastapi import Depends, FastAPI
+from fastapi.testclient import TestClient
+app, log = FastAPI(), []
+def here(): return "loop" if threading.current_thread().name != "AnyIO worker thread" else "thread"
+def d1(): log.append(here())
+async def d2(): log.append(here())
+@app.get("/", dependencies=[Depends(d1), Depends(d2)])
+async def f(): log.append(here())
+TestClient(app).get("/")
+print(log)`, ["['loop', 'loop', 'loop']","['thread', 'thread', 'loop']","['thread', 'loop', 'loop']","['thread', 'loop', 'thread']"], 2, "Each function is judged on its own: a `def` dependency needs a thread even in an async route.", {"lib":"FastAPI 0.168"}],
+  ["t", "Explain the difference between def and async def in FastAPI.", "async def is called directly on the event loop, the one thread that serves all connections of a process. def is sent to a thread pool of 40 places, and the loop awaits the result. So async def is right if everything that waits is awaited; one blocking call in it stops all requests of the process. def tolerates blocking calls but takes one of the 40 places for its whole duration. The way through the thread costs microseconds. If in doubt I write def. The rule holds for each dependency separately."],
+  ["t", "An application stops for seconds again and again, even /health. How do you find the cause?", "If a trivial async route waits too, something shared is occupied, most probably the loop. I measure its delay with a small task that sleeps 100 ms and looks when it wakes up. If it rises at the same time, something blocks: py-spy dump shows the line of the main thread at that moment, and asyncio's debug mode reports long steps. Typical causes are a sync client in an async route, lazy loading, a password hash or a huge JSON. If the delay is normal, I look at waiting threads and at the connection pool instead."],
+  ["t", "How do you decide between def, async def, a thread and a process?", "I ask what the function waits for. The network with an async library along the whole path: async def. It waits with a sync library, such as SQLAlchemy sync or boto3: def. Both in one function: async def and the blocking part with run_in_threadpool. It calculates for longer than a few milliseconds: a process pool, or a worker with a queue, since a thread shares the GIL with the loop. It does almost nothing: async def, which saves the thread. And if the result may come later, it does not belong in the request at all."],
+  ["t", "Is async faster?", "Not for a single request: the query takes as long as before, and the loop adds a little. Async makes waiting cheap. A thread that waits occupies memory and one of 40 places, a waiting task only a few kilobytes, so one process can look after thousands of open connections. That pays with websockets, streaming and calls to several services, which can also be started together. With a normal application and a database the limit is the connection pool, and then async gains little. If somebody blocks the loop, async is even much worse than threads."],
+  ["t", "Why does a timeout around a thread not help, and what do you do instead?", "Python cannot interrupt a thread from outside. The waiter can be cancelled, but the thread goes on until its call returns, and its place in the pool stays taken; with enough of them the pool is empty. The limit must therefore stand where the waiting happens: timeout for connect and read in the HTTP client, statement_timeout in the database, a limit in the SDK. In addition I limit how many such calls may run at once. Long work I move into a job, so that nobody has to wait for it within a request."],
+  ["t", "What is a bulkhead, and how do you build it in FastAPI?", "A wall between parts of the application, so that a slow neighbour does not use up everything. If payments, search and pages share 40 threads and the payment service hangs, after a few seconds nothing works. I therefore give payments a CapacityLimiter with ten places, in async code a Semaphore, or max_concurrency at the dependency. Whoever does not get a place within half a second receives a 503 with Retry-After. Together with timeouts in the call and a circuit breaker the rest of the application goes on living. The number must be reckoned per worker."],
+  ["t", "Which problems arise if data are shared between threads of the pool?", "def routes really overlap. A counter in a global dict loses steps, since reading and writing are two things; a cache filled by several is filled several times; a session or an SDK client that is not thread-safe mixes up answers. I share as little as possible: a session per request, counters in the database or with a lock, only clients whose documentation promises thread safety. threading.local is dangerous, as threads are reused. A ContextVar is copied into the thread, so the request number can be read there, but changes do not come back."],
+  ["t", "How do you size threads, connections and workers?", "From the back. The database allows, say, 100 connections, I keep some for maintenance and other programs. Divided by all processes, that is containers times workers, it gives the pool per process. The number of threads need not be much larger than that for routes which always need a connection; more would only wait. Throughput is places divided by duration, so I first shorten the time a connection is held. Workers I begin with one per core. Then a load test shows p95 and p99, the waiting times at both pools and the delay of the loop, and I change one number at a time."],
+  ["t", "You start three queries with a TaskGroup to become faster. What do you have to consider?", "A session is one connection with one conversation, so the three tasks need three sessions. Then one request takes three connections, and under load the pool is empty three times sooner; if a request already holds one and waits for two more, all can wait for each other. The three also see different snapshots, because they are three transactions. Often one query with a join, or two in a row of two milliseconds each, is better. For calls to several HTTP services, on the other hand, the group is ideal: the sum becomes a maximum, and if one fails the others are cancelled."],
+  ["t", "How would you test that nobody blocks the event loop?", "A test starts a few requests to the suspicious route and at the same time a short async route over an ASGI transport, and expects the short one to be answered long before the others. Alternatively a small task measures how late it wakes up from a sleep of five milliseconds. The limits must be wide, otherwise the test becomes unreliable on slow machines. In addition debug mode with slow_callback_duration in the test run reports long steps, linters find known sync calls in async functions, and in operation the delay of the loop is a metric with an alarm."],
+  ["c", "Simulate the event loop", "Write `run(tasks)`. `tasks` is a list of `(name, start, steps)`, `steps` a list of `(\"cpu\", ms)` or `(\"wait\", ms)`. There is one loop. A task is ready from `start` on, or when its waiting is over. If the loop is free, it takes the ready task that has been ready **longest** (for a tie the one that comes first in the list) and lets it run through all `cpu` steps up to the next `wait` or to the end. `(\"wait\", 0)` hands over control: the task is ready again at once, behind all that are ready at this moment or earlier. Return `(finished, longest)`: a dict from name to the time at which the task was done, and the longest stretch the loop was occupied without a break by **one** task. A task without steps is done when the loop gets to it.", `def run(tasks):
+    now, finished = 0, {}
+    for name, start, steps in tasks:
+        now = max(now, start) + sum(ms for _, ms in steps)
+        finished[name] = now
+    return finished, now`, `assert run([]) == ({}, 0)
+assert run([("a", 0, [("cpu", 5)]), ("b", 0, [("cpu", 3)])]) == ({"a": 5, "b": 8}, 5)
+assert run([("a", 0, [("wait", 100), ("cpu", 1)]), ("b", 0, [("wait", 100), ("cpu", 1)])]) == ({"a": 101, "b": 102}, 1)
+assert run([("a", 0, [("cpu", 200)]), ("health", 5, [("cpu", 1)])]) == ({"a": 200, "health": 201}, 200)
+assert run([("a", 0, [("cpu", 2), ("wait", 0), ("cpu", 2)]), ("b", 0, [("cpu", 1)])]) == ({"a": 5, "b": 3}, 2)
+assert run([("a", 0, [("cpu", 2), ("cpu", 3), ("wait", 10), ("cpu", 1)]), ("b", 0, [("cpu", 1)])]) == ({"a": 16, "b": 6}, 5)
+assert run([("late", 50, []), ("x", 0, [("cpu", 60)])]) == ({"x": 60, "late": 60}, 60)
+assert run([("a", 0, [("wait", 0), ("cpu", 1)]), ("b", 0, [("wait", 0), ("cpu", 1)])]) == ({"a": 1, "b": 2}, 1)
+assert run([("x", 0, [("cpu", 10)]), ("b", 4, [("cpu", 1)]), ("a", 3, [("cpu", 1)])]) == ({"x": 10, "a": 11, "b": 12}, 10)
+assert run([("w", 0, [("cpu", 1), ("wait", 5)]), ("x", 0, [("cpu", 20)])]) == ({"w": 21, "x": 21}, 20)
+assert run([("a", 0, [("cpu", 5), ("wait", 0), ("cpu", 1)]), ("b", 5, [("cpu", 1)])]) == ({"b": 6, "a": 7}, 5)`, `import heapq
+
+def run(tasks):
+    ready, finished = [], {}
+    now = longest = 0
+    for number, (name, start, steps) in enumerate(tasks):
+        heapq.heappush(ready, (start, 0, number, name, tuple(steps)))
+    turn = 0
+    while ready:
+        since, _, number, name, steps = heapq.heappop(ready)
+        now = max(now, since)
+        begin, i = now, 0
+        while i < len(steps) and steps[i][0] == "cpu":
+            now += steps[i][1]
+            i += 1
+        longest = max(longest, now - begin)
+        if i == len(steps):
+            finished[name] = now
+        else:
+            turn += 1
+            behind = turn if steps[i][1] == 0 else 0
+            heapq.heappush(ready, (now + steps[i][1], behind, number, name, steps[i + 1:]))
+    return finished, longest`],
+  ["c", "A limiter with a queue", "Write the class `Limiter(places, max_waiting)` for asyncio, used with `async with limiter:`. At most `places` are inside at the same time; the others wait **in the order in which they came**. If somebody comes while no place is free and already `max_waiting` are waiting, `Full` is raised at once. Whoever leaves hands the place directly to the first one waiting, so a newcomer never overtakes. If somebody waiting is cancelled (also by a timeout), he leaves the queue; if he had just been given the place, he passes it on. The place is freed even after an exception inside. `limiter.stats()` returns `(inside, waiting)`, where those cancelled are not counted.", `import asyncio
+class Full(Exception): pass
+
+class Limiter:
+    def __init__(self, places, max_waiting): self.s = asyncio.Semaphore(places)
+    async def __aenter__(self): await self.s.acquire()
+    async def __aexit__(self, *a): self.s.release()
+    def stats(self): return 0, 0`, `import asyncio
+async def tick(n=5):
+    for _ in range(n): await asyncio.sleep(0)
+async def main():
+    lim, log, go = Limiter(2, 2), [], {n: asyncio.Event() for n in "abcdefg"}
+    async def job(n):
+        try:
+            async with lim: log.append(n); await go[n].wait()
+        except Full: log.append(n + "!")
+    t = {n: asyncio.create_task(job(n)) for n in "abcd"}; await tick()
+    assert log == ["a", "b"] and lim.stats() == (2, 2), (log, lim.stats())
+    t["e"] = asyncio.create_task(job("e")); await tick(); assert log[-1] == "e!" and lim.stats() == (2, 2)
+    t["c"].cancel(); await tick(); assert lim.stats() == (2, 1)
+    go["b"].set(); await tick(); assert log[-1] == "d" and lim.stats() == (2, 0)
+    t["f"] = asyncio.create_task(job("f")); await tick(); assert lim.stats() == (2, 1)
+    go["a"].set(); t["f"].cancel(); await tick(); assert lim.stats() == (1, 0) and log[-1] == "d", (log, lim.stats())
+    go["d"].set(); await tick(); assert lim.stats() == (0, 0)
+    try:
+        async with lim: raise KeyError
+    except KeyError: pass
+    assert lim.stats() == (0, 0)
+    one = Limiter(1, 5); order = []
+    async def quick(n):
+        async with one: order.append(n); await asyncio.sleep(0)
+    await one.__aenter__(); w = [asyncio.create_task(quick(1)), asyncio.create_task(quick(2))]; await tick()
+    await one.__aexit__(None, None, None); w.append(asyncio.create_task(quick(3))); await asyncio.gather(*w); assert order == [1, 2, 3] and one.stats() == (0, 0)
+    await one.__aenter__(); x, y = asyncio.create_task(quick("x")), asyncio.create_task(quick("y")); await tick()
+    await one.__aexit__(None, None, None); x.cancel(); await tick(); assert order[-1] == "y" and one.stats() == (0, 0), (order, one.stats())
+    zero = Limiter(1, 0); await zero.__aenter__()
+    try: await zero.__aenter__(); raise AssertionError
+    except Full: assert zero.stats() == (1, 0)
+asyncio.run(asyncio.wait_for(main(), 5))`, `import asyncio
+from collections import deque
+
+class Full(Exception): pass
+
+class Limiter:
+    def __init__(self, places, max_waiting):
+        self.places, self.max_waiting = places, max_waiting
+        self.inside, self.queue = 0, deque()
+
+    async def __aenter__(self):
+        if self.inside < self.places and not self.queue:
+            self.inside += 1
+            return self
+        if len(self.queue) >= self.max_waiting:
+            raise Full
+        turn = asyncio.get_running_loop().create_future()
+        self.queue.append(turn)
+        try:
+            await turn
+        except asyncio.CancelledError:
+            if turn in self.queue:
+                self.queue.remove(turn)
+            elif turn.done() and not turn.cancelled():
+                self._leave()
+            raise
+        return self
+
+    async def __aexit__(self, *error):
+        self._leave()
+
+    def _leave(self):
+        while self.queue:
+            turn = self.queue.popleft()
+            if not turn.done():
+                turn.set_result(None)
+                return
+        self.inside -= 1
+
+    def stats(self):
+        return self.inside, sum(not turn.done() for turn in self.queue)`],
+  ["c", "Which places are enough?", "Write `plan(limits, services)`, which reckons the sizes of an application. `limits` = `{\"db_connections\": n, \"reserve\": n, \"containers\": n, \"workers\": n}`, `services` = a dict from name to `(per_second, ms, kind)`, for the **whole** application; `kind` is `\"db\"` (a thread and a connection), `\"sync\"` (only a thread) or `\"async\"` (neither). By Little's law `per_second * ms / 1000` places are occupied on average; plan twice as many, divide by the number of processes and round **up** to whole places for each service (at least 1). Return a dict: `\"pool\"` = connections per process at most possible (`(db_connections - reserve) // processes`), `\"needed\"` = dict from name to places per process for `db` and `sync`, `\"threads\"` = their sum, but at least 40, `\"problems\"` = a list in this order: `\"database\"` if the needed places of all `db` services exceed the `pool`; `\"threads\"` if the sum is more than 100; then for each service in its order `\"<name>: longer than 1 s\"` for `ms > 1000` if it is not `async`. Reckon with whole numbers, without rounding errors.", `def plan(limits, services):
+    processes = limits["containers"] * limits["workers"]
+    return {"pool": limits["db_connections"] // processes, "needed": {}, "threads": 40, "problems": []}`, `L = {"db_connections": 100, "reserve": 10, "containers": 3, "workers": 2}
+r = plan(L, {"shows": (300, 20, "db"), "pay": (6, 500, "sync"), "ws": (1000, 5000, "async")})
+assert r == {"pool": 15, "needed": {"shows": 2, "pay": 1}, "threads": 40, "problems": []}, r
+r = plan(L, {"shows": (900, 100, "db"), "report": (3, 4000, "db"), "pdf": (9, 1500, "sync")})
+assert r == {"pool": 15, "needed": {"shows": 30, "report": 4, "pdf": 5}, "threads": 40, "problems": ["database", "report: longer than 1 s", "pdf: longer than 1 s"]}, r
+r = plan({**L, "containers": 1, "workers": 1}, {"a": (100, 700, "sync"), "b": (1, 1, "db")})
+assert r == {"pool": 90, "needed": {"a": 140, "b": 1}, "threads": 141, "problems": ["threads"]}, r
+assert plan(L, {}) == {"pool": 15, "needed": {}, "threads": 40, "problems": []}
+assert plan(L, {"x": (300, 150, "db")})["needed"] == {"x": 15} and plan(L, {"x": (300, 150, "db")})["problems"] == [] and plan(L, {"x": (300, 151, "db")})["problems"] == ["database"]
+assert plan({**L, "containers": 1, "workers": 1}, {"x": (55, 1000, "sync")})["threads"] == 110 and plan({**L, "containers": 1, "workers": 1}, {"x": (50, 1000, "sync")})["problems"] == []`, `def plan(limits, services):
+    processes = limits["containers"] * limits["workers"]
+    pool = (limits["db_connections"] - limits["reserve"]) // processes
+    needed = {}
+    for name, (per_second, ms, kind) in services.items():
+        if kind != "async":
+            needed[name] = max(1, -(-2 * per_second * ms // (1000 * processes)))
+    total = sum(needed.values())
+    problems = []
+    if sum(places for name, places in needed.items() if services[name][2] == "db") > pool:
+        problems.append("database")
+    if total > 100:
+        problems.append("threads")
+    problems += [f"{name}: longer than 1 s" for name, (_, ms, kind) in services.items() if ms > 1000 and kind != "async"]
+    return {"pool": pool, "needed": needed, "threads": max(40, total), "problems": problems}`],
+],
+/* == end sync-async-threadpool == */
 };
