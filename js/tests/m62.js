@@ -2116,4 +2116,286 @@ def relay(db, publish):
     return len(rows)`],
 ],
 /* == end py-lld-event-bus == */
+/* == py-lld-chess == */
+'py-lld-chess': [
+  ["m", "What makes `piece.can_move(from, to)` insufficient as the only rule?", ["After the move one’s own king may be attacked, and the piece cannot know that","Pieces have no colour","The board is too large","Methods are too slow"], 0, "Legality is a property of the position after the move."],
+  ["m", "Which board structure answers “what stands here?” and “which pieces are there?” both directly?", ["A list of moves","A dict from square to piece","A set of squares","A text"], 1, "get for one square, items for at most 32 pieces."],
+  ["m", "What describes rook, bishop, queen, king and knight completely?", ["Five classes with five loops","Their value in points","A list of directions and whether they slide on","Their starting square"], 2, "A table with five rows and one function."],
+  ["m", "Why does the pawn get its own function?", ["There are eight of them","It is the weakest piece","It has no colour","It captures differently from how it moves, has a double step and is promoted"], 3, "The special thing stands out, the rest is data."],
+  ["m", "A sliding piece meets an enemy piece. What happens?", ["The square is possible, but the way ends there","It may jump over it","The square is not possible","It goes on to the edge"], 0, "With one’s own piece the square before it is the last one."],
+  ["m", "What does “pseudo-legal” mean?", ["A move of the opponent","The piece can move like this, but it has not been checked whether the king is safe","A forbidden move","A move that ends the game"], 1, "Legal moves are filtered out of these."],
+  ["m", "Which piece attacks other squares than those it can move to?", ["The knight","The queen","The pawn","The king"], 2, "It attacks diagonally, also when the squares are empty."],
+  ["m", "How do you find out most cleverly whether a square is attacked?", ["List all moves of the opponent","Ask each piece object","With a random game","Look out from the square in all directions and see which piece is met first"], 3, "The same table of directions, only from the other end."],
+  ["m", "Where is `attacked(square, by)` needed, besides check?", ["For castling: the king may not pass over an attacked square","For the promotion","For the display","For the notation"], 0, "And for the king’s own moves, if you do not filter these by trying."],
+  ["m", "A pinned knight. Which rule do you have to write for it?", ["One that finds pinned pieces","None: trying the move shows that the king is attacked","One in the class Knight","One for each direction"], 1, "Only the result is judged. Pins, blocks and escapes follow from this."],
+  ["m", "No legal move, king not attacked. How does the game end?", ["White wins","Mate","Stalemate, a draw","It goes on"], 2, "Mate means no legal move and in check."],
+  ["m", "Why does a piece not store its own square?", ["To save memory","Because it is a string","Squares cannot be stored","The place would be stored twice and could contradict itself"], 3, "The key in the dict is the only place where it stands."],
+  ["m", "A move is stored as a list of `(square, before, after)`. What does `undo` have to know?", ["Nothing about chess, it writes the old values back","All the special moves","The colour","The next move"], 0, "That is why it is right for castling and en passant too."],
+  ["m", "How many changes does castling have in this form?", ["One","Four","Two","Three"], 1, "e1 empty, g1 king, h1 empty, f1 rook."],
+  ["m", "What must an undo restore besides the pieces?", ["The display","The number of players","The castling rights and the en passant square","Nothing"], 2, "They cannot be seen on the board but belong to the position."],
+  ["m", "King to e2 and back to e1. Why is the position a different one from before?", ["The board looks different","White has lost a move","It is not","The right to castle is lost"], 3, "Two boards can look the same and still allow different moves."],
+  ["m", "What is perft?", ["Counting all positions after n half moves and comparing with known numbers","A program for playing","The evaluation of a position","A chess clock"], 0, "20, 400, 8,902 from the starting position."],
+  ["m", "How do you add a computer opponent without changing the core?", ["As a subclass of the board","As a function that gets the position and returns one of the legal moves","As a new kind of piece","In `undo`"], 1, "It uses legal, make and undo, nothing else."],
+  ["m", "Moves come over the network from a client. What must the server do?", ["Take them over","Ask the opponent","Check each move with its own rules","Only store them"], 2, "Never trust the client, even if it checks as well."],
+  ["m", "“Make it a framework for all board games.” What is a sensible answer?", ["Yes, with an abstract class for everything","That is impossible","Write six subclasses first","With the second game I pull out what both really share"], 3, "With one example you cannot know what is common."],
+  ["o", `def square(name): return int(name[1]) - 1, "abcdefgh".index(name[0])
+def name(s): return "abcdefgh"[s[1]] + str(s[0] + 1)
+print(square("e4"), name((0, 7)), name(square("c3")))`, ["(3, 4) h1 c3","(4, 3) h1 c3","(3, 4) a8 c3","(4, 5) h1 c3"], 0, "Row first, both beginning with 0."],
+  ["o", `board = {(0, 0): "wR", (1, 0): "wP", (0, 3): "bN"}
+def ray(frm, d):
+    r, c = frm[0] + d[0], frm[1] + d[1]
+    while 0 <= r < 8 and 0 <= c < 8:
+        yield r, c
+        if (r, c) in board: return
+        r, c = r + d[0], c + d[1]
+print(len(list(ray((0, 0), (1, 0)))), list(ray((0, 0), (0, 1))))`, ["0 [(0, 1), (0, 2)]","1 [(0, 1), (0, 2), (0, 3)]","1 [(0, 1), (0, 2)]","7 [(0, 1), (0, 2), (0, 3)]"], 1, "The ray includes the first piece. Whether it may be captured is decided by the colour."],
+  ["o", `J = [(a, b) for a in (-2, -1, 1, 2) for b in (-2, -1, 1, 2) if abs(a) != abs(b)]
+def n(r, c): return sum(0 <= r + a < 8 and 0 <= c + b < 8 for a, b in J)
+print(len(J), n(0, 0), n(0, 1), n(4, 4))`, ["8 1 2 8","16 2 3 8","8 2 3 8","8 2 4 8"], 2, "In the corner a knight has two moves, in the middle eight."],
+  ["o", `board = {"e1": "K", "h1": "R"}
+writes = {"e1": None, "g1": "K", "h1": None, "f1": "R"}
+changes = [(s, board.get(s), new) for s, new in writes.items()]
+for s, _, new in changes:
+    if new: board[s] = new
+    else: board.pop(s)
+after = sorted(board)
+for s, old, _ in reversed(changes):
+    if old: board[s] = old
+    else: board.pop(s)
+print(after, board == {"e1": "K", "h1": "R"})`, ["['e1', 'h1'] True","['f1', 'g1'] False","['e1', 'f1', 'g1', 'h1'] True","['f1', 'g1'] True"], 3, "The old values are written back. The order of the keys does not matter when comparing dicts."],
+  ["o", `row = "r1bq2k1"
+out = []
+for x in row:
+    out += [None] * int(x) if x.isdigit() else [x]
+print(len(out), out.index("k"), out.count(None))`, ["8 6 4","7 6 3","8 5 4","8 6 3"], 0, "A digit stands for that many empty squares: 1 + 2 + 1."],
+  ["o", `from collections import Counter
+seen = Counter()
+for position in ["a", "b", "a", "b", "a"]:
+    seen[position] += 1
+    if seen[position] == 3:
+        print("draw at", sum(seen.values()), seen["b"])`, ["draw at 3 1","draw at 5 2","draw at 5 3","draw at 6 2"], 1, "With hashable positions, repetition is a Counter."],
+  ["o", `def state(moves, check):
+    if moves: return "check" if check else "goes on"
+    return "mate" if check else "stalemate"
+print(state([1], True), state([], False), state([], True), sep=", ")`, ["mate, stalemate, mate","check, mate, stalemate","check, stalemate, mate","check, goes on, mate"], 2, "First whether there are legal moves, then whether the king is attacked."],
+  ["o", `import copy
+class Piece:
+    def __init__(self, at): self.at = at
+board = {"e2": Piece("e2")}
+trial = dict(board)
+trial["e2"].at = "e4"
+print(board["e2"].at, copy.deepcopy(board)["e2"] is board["e2"], len(trial))`, ["e2 False 1","e2 True 1","e4 True 1","e4 False 1"], 3, "dict() copies only the outer level. With changeable pieces the trial changes the real board."],
+  ["o", `def pawn(color, r):
+    step, start = (1, 1) if color == "w" else (-1, 6)
+    return [r + step] + ([r + 2 * step] if r == start else [])
+print(pawn("w", 1), pawn("b", 6), pawn("w", 6), pawn("b", 1))`, ["[2, 3] [5, 4] [7] [0]","[2, 3] [7, 8] [7] [0]","[2, 3] [5, 4] [7, 8] [0]","[2] [5] [7] [0]"], 0, "Only from its own starting row does it go two steps."],
+  ["o", `def legal(moves, unsafe):
+    for m in moves:
+        print("try", m, end=" ")
+        if m not in unsafe:
+            yield m
+print("any:", any(legal(["a", "b", "c"], {"a"})))`, ["try a try b try c any: True","try a try b any: True","any: True","try a any: False"], 1, "A generator stops at the first legal move. For mate that is enough."],
+  ["o", `rights = "KQkq"
+for sq in ("h1", "e8"):
+    lost = {"e1": "KQ", "h1": "K", "a1": "Q", "e8": "kq"}[sq]
+    rights = "".join(c for c in rights if c not in lost)
+print(rights or "-", len(rights))`, ["KQ 2","- 0","Q 1","Qkq 3"], 2, "White loses the short side, Black both."],
+  ["o", `def perft(n):
+    return 1 if n == 0 else sum(perft(n - 1) for _ in range(3))
+print(perft(1), perft(3), perft(0))`, ["3 9 1","1 27 0","3 27 0","3 27 1"], 3, "With three moves in each position there are 3 × 3 × 3 ways. Depth 0 is one position."],
+  ["t", "How do you begin the design of a chess game?", "I first limit the task: two people at one board, all moves, check, mate, stalemate and undo, no computer opponent and no network. I ask about castling and en passant. Then I choose the board as a dict from square to piece and describe the pieces as data. The core is the function that says whether a square is attacked, because legal moves follow from it by trying. Only then come the pawn, undo and the special moves. In this order there is always something that works."],
+  ["t", "Would you use inheritance for the pieces? Give reasons.", "Not at first. Rook, bishop, queen, king and knight differ only in their directions and in whether they slide on, so a table with one common function is shorter than five classes. Only the pawn has rules of its own and gets a function. Inheritance would be defensible if each piece really had behaviour of its own. A disadvantage of objects is that they tempt one to store the square inside, which makes copying and undoing harder. A new piece is one row in the table."],
+  ["t", "How do you find out whether a move is legal?", "I first generate all possible moves according to the table. For each one I make the move on the board, check whether my own king is attacked, and undo it. Only moves after which the king is safe are legal. So I need no rules for pinned pieces, for blocking or for escaping, because they all follow from the result. For the check itself I look out from the king’s square in all directions and see whether the first piece I meet could attack along this line."],
+  ["t", "How would you implement undo so that it works for all special moves?", "Each move is stored as a list of changes with square, old content and new content, plus the castling rights, the en passant square and the counters from before. When making the move the new contents are written, when undoing the old ones, in reverse order. Castling has four changes, en passant three, a promotion two, but undo treats them all alike and knows no rule of chess. It is the command pattern. Redo is possible too by keeping the undone moves on a second stack until a new move is made."],
+  ["t", "Why is the board alone not enough to describe a position?", "Because some rules depend on what happened before. Castling is allowed only if king and rook have never moved, en passant only straight after the double step. In addition there are the player whose turn it is, the number of half moves since the last capture or pawn move, and how often the position has occurred. The text form FEN contains nearly all of that in one line. When a game is saved or a repetition is searched for, this whole position must be compared, not only the pieces."],
+  ["t", "Explain perft and what it is good for.", "Perft counts how many positions can be reached from a position after n half moves. For the starting position the numbers are known: 20, 400, 8,902, 197,281. My program goes through all legal moves recursively with make and undo and counts. If a rule is missing or undo does not restore something, the number differs. So one short test checks moving, capturing, check and undoing together. If it is wrong, I compare the counts per first move with another program and narrow down the position in which the rule fails."],
+  ["t", "What are the advantages and disadvantages of copying the board for trying a move?", "Copying is simple and safe: the original remains untouched, and nothing has to be restored. With a dict and immutable pieces it is one line and at most 32 entries. The disadvantage is the time if very many positions are searched, as in a computer opponent. Making and undoing changes only a few squares, but must restore everything exactly, including the invisible state. In an interview I would begin with the copy, and change over when undo is needed anyway for the player."],
+  ["t", "How do you treat castling in your design?", "The conditions are: the right to castle still exists, that is king and rook have never moved, the squares in between are empty, and the king does not stand on an attacked square, does not cross one and does not end on one. For the last three I use the function attacked. The move itself is four changes, two for the king and two for the rook. The right is part of the position, is lost with the first move of king or rook, also when the rook is captured, and comes back with undo."],
+  ["t", "Name typical mistakes in a chess design in an interview.", "Beginning with six classes and no working move. Storing the square both in the piece and on the board, so they contradict each other after undo. Thinking of check only at the end, though it decides how legal moves are made. Mixing up mate and stalemate. Assuming that a pawn attacks the squares it can go to. Copying the board only on the outside, while the pieces are changeable. And writing about a computer opponent or a user interface before two people can play a game to its end."],
+  ["t", "How would you extend the game to two players over the network?", "The server has the only valid game. The clients send moves as short text, for example e2e4, together with the number of the half move, so that a repeated or late message is recognised. The server checks whether it is this player’s turn and whether the move is legal, makes it and sends the new move to both and to spectators. The client may check as well to be pleasant, but that does not count. After a lost connection a client gets the position or the whole list of moves. The core with rules and undo is not changed for this."],
+  ["c", "Moves without a pawn", "Write `moves(board, frm)`: `board` is a dict `(row, column) → \"wR\"` etc. (kinds R, B, Q, K, N). Return the sorted list of target squares of the piece on `frm`: slide until something is in the way, capture the other colour, never go onto one’s own piece, never leave the board. No check needed. An empty `frm`: `KeyError`.", `def moves(board, frm):
+    piece = board[frm]
+    out = []
+    for r in range(8):
+        for c in range(8):
+            same = r == frm[0] or c == frm[1]
+            if piece[1] in "RQ" and same and (r, c) != frm:
+                out.append((r, c))
+    return out`, `b = {(0, 0): "wR", (3, 0): "wP", (0, 3): "bN", (7, 7): "bK"}
+assert moves(b, (0, 0)) == [(0, 1), (0, 2), (0, 3), (1, 0), (2, 0)]
+assert moves(b, (0, 3)) == [(1, 1), (1, 5), (2, 2), (2, 4)]
+assert moves(b, (7, 7)) == [(6, 6), (6, 7), (7, 6)]
+assert len(moves({(3, 3): "wQ"}, (3, 3))) == 27 and len(moves({(0, 0): "bB"}, (0, 0))) == 7
+assert len(moves({(4, 4): "wN"}, (4, 4))) == 8 and len(moves({(4, 4): "wK"}, (4, 4))) == 8
+c = {(2, 2): "bB", (3, 3): "wQ", (1, 1): "bK", (4, 4): "wP"}
+assert moves(c, (2, 2)) == [(0, 4), (1, 3), (3, 1), (3, 3), (4, 0)], "nothing behind the queen, nothing onto the own king"
+before = dict(b); moves(b, (0, 0)); assert b == before
+try:
+    moves(b, (5, 5))
+except KeyError:
+    pass
+else:
+    raise AssertionError("empty square")`, `STRAIGHT = [(0, 1), (0, -1), (1, 0), (-1, 0)]
+DIAGONAL = [(1, 1), (1, -1), (-1, 1), (-1, -1)]
+JUMPS = [(a, b) for a in (-2, -1, 1, 2) for b in (-2, -1, 1, 2) if abs(a) != abs(b)]
+PIECES = {"R": (STRAIGHT, True), "B": (DIAGONAL, True), "Q": (STRAIGHT + DIAGONAL, True),
+          "K": (STRAIGHT + DIAGONAL, False), "N": (JUMPS, False)}
+
+def moves(board, frm):
+    color, kind = board[frm]
+    directions, slides = PIECES[kind]
+    found = []
+    for dr, dc in directions:
+        r, c = frm[0] + dr, frm[1] + dc
+        while 0 <= r < 8 and 0 <= c < 8:
+            other = board.get((r, c))
+            if other is None or other[0] != color:
+                found.append((r, c))
+            if other is not None or not slides:
+                break
+            r, c = r + dr, c + dc
+    return sorted(found)`],
+  ["c", "Undo and redo", "Write `class Editor(cells)`: `cells` is a dict (a copy of it is kept). `apply(writes)`: writes several entries at once, value `None` removes the key. `undo()` and `redo()` take back or repeat one such step and return True, or False if there is nothing. After a new `apply`, redo is no longer possible. `state()` returns a copy. No complete copies in the history: `size()` returns the number of stored changes (key, before, after) in undo and redo together; entries that change nothing are not stored, and a step without changes is not a step.", `class Editor:
+    def __init__(self, cells):
+        self.cells, self.old = cells, []
+    def apply(self, writes):
+        self.old.append(dict(self.cells))
+        self.cells.update(writes)
+    def undo(self):
+        self.cells = self.old.pop()
+        return True
+    def redo(self):
+        return False
+    def state(self):
+        return self.cells
+    def size(self):
+        return sum(map(len, self.old))`, `source = {"e1": "K", "h1": "R"}
+e = Editor(source)
+assert e.undo() is False and e.redo() is False
+e.apply({"e1": None, "g1": "K", "h1": None, "f1": "R"})
+assert e.state() == {"g1": "K", "f1": "R"} and source == {"e1": "K", "h1": "R"} and e.size() == 4
+e.apply({"g1": None, "g2": "K"})
+assert e.undo() is True and e.state() == {"g1": "K", "f1": "R"} and e.size() == 6
+assert e.undo() is True and e.state() == source and e.undo() is False
+assert e.redo() is True and e.redo() is True and e.redo() is False and e.state() == {"g2": "K", "f1": "R"}
+e.undo()
+e.apply({"f1": "Q", "g1": "K"})
+assert e.redo() is False and e.size() == 5, "g1 stays the same: not stored; the old redo is gone"
+e.undo(); assert e.state() == {"g1": "K", "f1": "R"}
+e.apply({"g1": "K", "zz": None})
+assert e.redo() is True, "a step that changes nothing does not count and does not destroy the redo"
+s = e.state(); s.clear(); assert e.state() == {"g1": "K", "f1": "Q"}`, `class Editor:
+    def __init__(self, cells):
+        self._cells, self._undo, self._redo = dict(cells), [], []
+
+    def _write(self, key, value):
+        if value is None:
+            self._cells.pop(key, None)
+        else:
+            self._cells[key] = value
+
+    def apply(self, writes):
+        changes = [(k, self._cells.get(k), v) for k, v in writes.items() if self._cells.get(k) != v]
+        if not changes:
+            return
+        for key, _, after in changes:
+            self._write(key, after)
+        self._undo.append(changes)
+        self._redo.clear()
+
+    def undo(self):
+        if not self._undo:
+            return False
+        changes = self._undo.pop()
+        for key, before, _ in reversed(changes):
+            self._write(key, before)
+        self._redo.append(changes)
+        return True
+
+    def redo(self):
+        if not self._redo:
+            return False
+        changes = self._redo.pop()
+        for key, _, after in changes:
+            self._write(key, after)
+        self._undo.append(changes)
+        return True
+
+    def state(self):
+        return dict(self._cells)
+
+    def size(self):
+        return sum(map(len, self._undo + self._redo))`],
+  ["c", "Tic-tac-toe on any board", "Write `class Game(n=3, k=3)`: X begins. `play(row, col)` returns `\"X\"` or `\"O\"` if this move wins (`k` in a row: horizontal, vertical, both diagonals), `\"draw\"` if the board is full, otherwise None. Occupied, outside the board or after the end of the game: `ValueError`, and nothing changes. `undo()` takes the last move back, also after the end; without a move: `ValueError`. `turn` says who is next. After a move only look at the lines through this square.", `class Game:
+    def __init__(self, n=3, k=3):
+        self.n, self.board, self.turn = n, [["" for _ in range(n)] for _ in range(n)], "X"
+    def play(self, row, col):
+        self.board[row][col] = self.turn
+        won = all(self.board[row][c] == self.turn for c in range(self.n))
+        self.turn = "O" if self.turn == "X" else "X"
+        return "X" if won else None
+    def undo(self):
+        pass`, `def bad(f, *a):
+    try:
+        f(*a)
+    except ValueError:
+        return True
+    return False
+g = Game()
+assert bad(g.undo) and g.turn == "X"
+assert [g.play(*m) for m in ((0, 0), (1, 1), (0, 1), (2, 2))] == [None] * 4
+assert bad(g.play, 0, 0) and bad(g.play, -1, 0) and bad(g.play, 0, 3) and g.turn == "X"
+assert g.play(0, 2) == "X" and bad(g.play, 1, 0)
+g.undo()
+assert g.turn == "X" and g.play(1, 0) is None and g.play(0, 2) is None
+assert g.play(2, 0) == "X", "column"
+g = Game()
+for m in ((0, 0), (0, 2), (0, 1), (1, 1), (2, 2)):
+    assert g.play(*m) is None
+assert g.play(2, 0) == "O", "the other diagonal"
+g = Game()
+r = [g.play(*m) for m in ((0, 0), (0, 1), (0, 2), (1, 1), (1, 0), (1, 2), (2, 1), (2, 0), (2, 2))]
+assert r == [None] * 8 + ["draw"] and bad(g.play, 0, 0)
+g = Game(10, 5)
+for c in (3, 4, 6, 7):
+    assert g.play(5, c) is None and g.play(9, c) is None
+assert g.play(5, 5) == "X", "the gap in the middle closes the line"
+g = Game(1000, 5)
+assert g.play(999, 999) is None`, `class Game:
+    def __init__(self, n=3, k=3):
+        self._n, self._k, self._board, self._moves = n, k, {}, []
+        self._over = False
+
+    @property
+    def turn(self):
+        return "XO"[len(self._moves) % 2]
+
+    def _line(self, row, col, dr, dc, who):
+        count = 0
+        while self._board.get((row + dr, col + dc)) == who:
+            row, col, count = row + dr, col + dc, count + 1
+        return count
+
+    def play(self, row, col):
+        if self._over or not (0 <= row < self._n and 0 <= col < self._n) or (row, col) in self._board:
+            raise ValueError("not possible")
+        who = self.turn
+        self._board[row, col] = who
+        self._moves.append((row, col))
+        for dr, dc in ((0, 1), (1, 0), (1, 1), (1, -1)):
+            if 1 + self._line(row, col, dr, dc, who) + self._line(row, col, -dr, -dc, who) >= self._k:
+                self._over = True
+                return who
+        if len(self._moves) == self._n ** 2:
+            self._over = True
+            return "draw"
+        return None
+
+    def undo(self):
+        if not self._moves:
+            raise ValueError("no move yet")
+        del self._board[self._moves.pop()]
+        self._over = False`],
+],
+/* == end py-lld-chess == */
 };
