@@ -300,3 +300,12 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - Not installed, shown as `norun` beside a small version of our own: polars, dash, airflow, dagster, prefect, dbt, pyspark, pandera, pyiceberg, deltalake.
 - `hash()` of a text differs in each process: a shuffle in a lesson uses `zlib.crc32`.
 - Dated facts to look at again: Airflow 3 (a cron string is a moment, `CronDataIntervalTimetable` for intervals; DagBag in `airflow.dag_processing.dagbag`), Spark 4.2 (Arrow for Python UDFs by default), Prefect's purchase of Dagster Labs (announced July 2026, closing not confirmed), dbt Core 2.0 (alpha).
+
+## Gotchas from S22 (m52, m53, m54)
+- AWS without a network: botocore's `Stubber`, or a handler on `before-send` that returns an `AWSResponse`; always obviously made-up keys and a fixed region. boto3, moto, SAM and LocalStack only as `norun`.
+- Dated facts to look at again: LocalStack needs an auth token since March 2026; moto 5 has only `mock_aws`; ML-KEM and ML-DSA are in `cryptography` since 2026 (the installed 44.0.1 does not have them); Semgrep CE follows a path only within one function; the garbage collector of 3.14.0-3.14.4 differs from 3.14.5+.
+- Helper APIs that are easy to mix up: `bars(...).put(i)`, `r.arr(...)` returns the object with `.mark` and `.put`, `r.code(x, y, w, text)`. `pairs` uses the ids a0.., b0..: give a bar or belt in the same scene another prefix. A second `.put(i)` on a `belt` counts as a double id: use `r.set`. A chain of 6 needs a width of at most 130.
+- The check scripts take "Error:" in the output of a program for a failure: print the name without the colon. No `__file__` in programs, the verifier runs them under another name.
+- Never print the size of compressed data: zlib differs between the computer and Pyodide. Never time anything in a bank; under load count (how many are waiting) instead of measuring.
+- Programs that start processes: short limit only for the endless one, a generous one for the rest, and side by side in a small thread pool. On Windows `TemporaryDirectory(ignore_cleanup_errors=True)`, for a killed child may still hold its folder.
+- `again.sh` with 5 lessons starts 10 verifiers at once and reports `timeout` for harmless programs: at most 3 lessons at a time, and not beside the browser check.
