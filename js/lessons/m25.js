@@ -81,7 +81,6 @@ export default {
   code: { title: 'PYTHON', name: "framing.py", local: "sockets", src: `# One send is not one recv: the stream, and two ways to find the borders
 import json
 import socket
-import threading
 
 LIMIT = 1024
 
