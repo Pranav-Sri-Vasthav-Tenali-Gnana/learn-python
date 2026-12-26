@@ -466,4 +466,216 @@ def loop(select, handlers, timers, until):
     return used`],
 ],
 /* == end selectors-nonblocking == */
+/* == http-from-scratch == */
+'http-from-scratch': [
+  ["m", "What marks the end of the head of an HTTP/1.1 message?", ["An empty line, so the bytes `\\r\\n\\r\\n`","The header `End`","The first `{`","A zero byte"], 0, "After that the body begins, if there is one."],
+  ["m", "Which header must every HTTP/1.1 request have?", ["`User-Agent`","`Host`","`Accept`","`Cookie`"], 1, "Many websites share an address, the server has to know which one is meant."],
+  ["m", "A response has `Transfer-Encoding: chunked`. How do you find the end of the body?", ["By `Content-Length`","When `recv` returns fewer bytes than requested","By a piece of length 0","After the first line break"], 2, "Each piece announces its length in hexadecimal."],
+  ["m", "Your client reads until `b\"\"` and hangs for a minute after a complete answer. Why?", ["The answer was too big","DNS is slow","The header `Host` is missing","The server keeps the connection open, so the end has to be found by the length"], 3, "Keep-alive is the default since HTTP/1.1."],
+  ["m", "What does a status code beginning with 4 mean for the client?", ["The request itself is wrong, repeating it unchanged does not help","The server has crashed","The page has moved","Everything worked"], 0, "An exception is 429: later it may work."],
+  ["m", "Which response never has a body?", ["200","204","404","500"], 1, "The same goes for 304 and for every answer to HEAD."],
+  ["m", "What does `Content-Length` count?", ["Characters","Lines","Bytes of the body","Bytes of head and body together"], 2, "So encode the text first and then take `len`."],
+  ["m", "Which method may a client not repeat by itself after a broken connection?", ["`GET`","`PUT`","`DELETE`","`POST`"], 3, "It could create a second order. An idempotency key helps."],
+  ["m", "What does “idempotent” mean?", ["Doing it several times has the same effect as doing it once","The request changes nothing at all","The request needs no body","The answer is always the same text"], 0, "`DELETE` changes something, but twice deleted is still deleted."],
+  ["m", "Why must a `GET` not delete anything?", ["GET has no answer","Crawlers, browsers and caches call GET without asking, since it promises only to read","GET is not encrypted","GET works only with files"], 1, "They rely on the promise of the method."],
+  ["m", "What is request smuggling?", ["Sending requests over UDP","Hiding passwords in the path","Proxy and server find different ends of a request, and the rest becomes a foreign one","Using somebody else’s cookie"], 2, "Typically by contradictory `Content-Length` and `Transfer-Encoding`."],
+  ["m", "How should a server react to a request with both `Content-Length` and `Transfer-Encoding`?", ["Take the bigger value","Read both bodies","Ignore both","Refuse it with 400 and close the connection"], 3, "At such a border strictness is safer than generosity."],
+  ["m", "A file name from a user goes into a header. What has to be checked?", ["That it contains neither `\\r` nor `\\n`","That it is longer than 3 characters","That it ends with `.txt`","That it is in upper case"], 0, "Otherwise the stranger writes headers of their own."],
+  ["m", "What does a web framework do between reading and answering?", ["It opens a new port for each path","It chooses a function by method and path and turns its result into a response","It compiles Python","It resolves names"], 1, "That is routing; validation and login are built around it."],
+  ["m", "What are WSGI and ASGI?", ["Encryption methods","Two web servers","Standards for the seam between server and Python application","Formats for JSON"], 2, "So uvicorn or gunicorn can be combined with different frameworks."],
+  ["m", "What is the main advantage of keep-alive?", ["The server needs less memory","The headers are encrypted","Answers come in any order","The next request needs no new handshakes"], 3, "TCP and TLS cost round trips each time."],
+  ["m", "What does HTTP/2 change?", ["Many requests and answers travel mixed in frames over one connection","Methods and status codes have new names","It runs over UDP","It abolishes headers"], 0, "The meaning stays, the packing changes. HTTP/3 uses UDP."],
+  ["m", "What is the difference between 401 and 403?", ["None","401: not or wrongly signed in; 403: known, but not allowed","401: page is missing; 403: server error","401 is for GET, 403 for POST"], 1, "With 403 signing in again does not help."],
+  ["m", "A proxy answers 504. What happened?", ["The path does not exist","The client was too slow","The server behind it did not answer in time","The certificate has expired"], 2, "502 would mean: it answered nonsense or not at all."],
+  ["m", "Why should you not use your own HTTP parser in production?", ["It is forbidden by the standard","Python is too slow for it","It needs root rights","Small deviations in special cases become security holes, and proven parsers know them"], 3, "Writing one is good for understanding."],
+  ["o", `raw = b"GET /a?x=1 HTTP/1.1\\r\\nHost: h\\r\\nX: a:b\\r\\n\\r\\nbody"
+head, _, body = raw.partition(b"\\r\\n\\r\\n")
+first, *lines = head.decode().split("\\r\\n")
+print(first.split()[1], dict(l.split(": ", 1) for l in lines)["X"], body)`, ["/a?x=1 a:b b'body'","/a a:b b'body'","/a?x=1 a b'body'","GET a:b b''"], 0, "Only the first colon separates name and value."],
+  ["o", `text = '{"wind": "Böe"}'
+print(len(text), len(text.encode()))`, ["15 15","15 16","16 16","14 16"], 1, "In UTF-8 ö takes two bytes."],
+  ["o", `print(int("1f4", 16), hex(255), int(b"a", 16))`, ["1004 0xff 10","500 ff a","500 0xff 10","ValueError"], 2, "Chunk lengths are hexadecimal. int accepts bytes too."],
+  ["o", `print(int("+5"), int(" 5 "), int("1_0"), "+5".isdigit())`, ["ValueError","5 5 1 True","5 5 10 True","5 5 10 False"], 3, "int is generous, a parser for HTTP must not be."],
+  ["o", `from urllib.parse import quote, unquote
+print(quote("/höhe über/x"), unquote("%2e%2e/a"))`, ["/h%C3%B6he%20%C3%BCber/x ../a","/höhe%20über/x ../a","%2Fh%C3%B6he%20%C3%BCber%2Fx %2e%2e/a","/h%F6he+%FCber/x ../a"], 0, "Encoded as UTF-8, `/` stays. And a path may hide `..`, so decode before checking."],
+  ["o", `from urllib.parse import urlsplit
+u = urlsplit("https://gull.example:8443/a/b?x=1&y=2#top")
+print(u.hostname, u.port, u.path, u.query)`, ["gull.example:8443 None /a/b x=1&y=2","gull.example 8443 /a/b x=1&y=2","gull.example 443 /a/b ?x=1&y=2","gull.example 8443 /a/b x=1&y=2#top"], 1, "The fragment after # is never sent to the server."],
+  ["o", `from urllib.parse import parse_qs, urlencode
+print(parse_qs("a=1&a=2&b="), urlencode({"q": "a b&c"}))`, ["{'a': '2'} q=a b&c","{'a': ['1', '2'], 'b': ['']} q=a+b%26c","{'a': ['1', '2']} q=a+b%26c","{'a': [1, 2]} q=a%20b&c"], 2, "Names can occur several times, therefore lists. Empty values are left out by default."],
+  ["o", `import io
+f = io.BytesIO(b"3\\r\\nabc\\r\\n2\\r\\nde\\r\\n0\\r\\n\\r\\nNEXT")
+body = b""
+while n := int(f.readline(), 16):
+    body += f.read(n); f.read(2)
+f.readline()
+print(body, f.read())`, ["b'abcde' b''","b'abc\\r\\nde' b'NEXT'","b'3abc2de' b'NEXT'","b'abcde' b'NEXT'"], 3, "After the piece with 0 and the empty line the next message begins."],
+  ["o", `from http import HTTPStatus
+s = HTTPStatus(404)
+print(s == 404, s.phrase, s.is_client_error)`, ["True Not Found True","False Not Found True","True NOT_FOUND True","True Not Found False"], 0, "HTTPStatus is an IntEnum with the texts of the standard."],
+  ["o", `headers = {}
+for line in ["Content-Type: a", "content-type: b"]:
+    k, v = line.split(": ")
+    headers[k.lower()] = v
+print(headers)`, ["{'Content-Type': 'a', 'content-type': 'b'}","{'content-type': 'b'}","{'content-type': 'a'}","{'content-type': ['a', 'b']}"], 1, "Same name in lower case: the second overwrites the first."],
+  ["o", `name = "a.txt\\r\\nSet-Cookie: x=1"
+head = f"HTTP/1.1 200 OK\\r\\nFilename: {name}\\r\\n\\r\\n"
+print(head.count("\\r\\n"), len([l for l in head.split("\\r\\n") if ": " in l]))`, ["3 1","3 2","4 2","4 1"], 2, "The stranger’s line break has produced a second header."],
+  ["o", `def app(environ, start_response):
+    start_response("200 OK", [("X", "1")])
+    return [environ["PATH_INFO"].upper().encode()]
+got = []
+body = b"".join(app({"PATH_INFO": "/pier"}, lambda s, h: got.append((s, h))))
+print(body, got)`, ["b'/pier' ('200 OK', [('X', '1')])","b'/PIER' []","/PIER [('200 OK', [('X', '1')])]","b'/PIER' [('200 OK', [('X', '1')])]"], 3, "A WSGI application is only a function, so it can be called in a test."],
+  ["t", "Describe the structure of an HTTP/1.1 request and response.", "A request begins with a line of method, path and version; a response with version, status code and a reason phrase. Then both have headers, one per line as name, colon, value; upper and lower case of the names does not matter. Each line ends with `\\r\\n`, and an empty line ends the head. After that an optional body follows, whose end results from `Transfer-Encoding: chunked`, from `Content-Length`, or, only for responses, from the end of the connection. `Host` is compulsory in requests, and `Content-Type` says what the body contains."],
+  ["t", "How does the receiver find the end of a body?", "First it checks whether a body is possible at all: not for responses to `HEAD` and not for 204 and 304. If `Transfer-Encoding: chunked` is there, it reads pieces, each with its length in hexadecimal, until a piece of length 0. Otherwise it reads exactly as many bytes as `Content-Length` says. If neither is there, a request has no body, and with a response the body goes on until the connection is closed. If both are there or the values are contradictory, a server should refuse, because otherwise a proxy and it could see different ends."],
+  ["t", "Explain request smuggling and what protects against it.", "A proxy and the server behind it share a connection for the requests of many users. If they interpret a request differently, for example one by `Content-Length` and the other by `Transfer-Encoding`, they see its end in different places. The bytes left over are then treated by the server as the beginning of the next request, which belongs to someone else. This can be used to bypass access rules or steal data. Protection: refuse contradictory or invalid length headers with 400 and close the connection, use proven, current software on both sides, and HTTP/2 up to the server where possible."],
+  ["t", "Which promises do the HTTP methods make, and who relies on them?", "`GET` and `HEAD` only read and are therefore safe: browsers, caches and crawlers call them without asking. `PUT` and `DELETE` change something, but repeating them leads to the same state, they are idempotent. `POST` promises neither, and `PATCH` does not either. Clients and proxies rely on this when a connection breaks: they may repeat idempotent requests automatically. If a `POST` has to be repeatable, the client sends a unique key and the server remembers it with the result. A `GET` that changes data is therefore a real error."],
+  ["t", "What happens between entering a URL and the appearance of the page?", "The browser takes the URL apart and checks its cache. DNS resolves the name into an address. A TCP connection is established, then TLS negotiates keys and checks the certificate; with HTTP/3 both happen together over QUIC. Then the browser sends the request with method, path, `Host` and further headers. The server, often behind a load balancer, chooses a function, builds the answer, and sends status, headers and body. The browser finds the end of the body by its length, decodes it, and then requests styles, scripts and images, mostly over the same connection."],
+  ["t", "What is keep-alive, and which condition must be met for it?", "The connection stays open after a response so that further requests can use it without new handshakes for TCP and TLS. That saves several round trips. The condition is that both sides know exactly where each message ends, by length or chunked, since closing no longer serves as a sign. The client also has to read the body completely or discard the connection, otherwise the rest would be taken for the next answer. And it must expect that the server closes an idle connection at the very moment when a new request is sent."],
+  ["t", "Compare HTTP/1.1, HTTP/2 and HTTP/3.", "HTTP/1.1 is text; on a connection requests are answered one after the other, so a slow one holds up the rest, and browsers open several connections. HTTP/2 is binary, divides messages into frames, mixes many streams over one connection, and compresses headers. But since it runs over TCP, a lost packet stops all streams. HTTP/3 uses QUIC over UDP: losses affect only the stream concerned, and connecting is faster since TLS is built in. Methods, headers and status codes are the same in all three, so applications hardly notice the difference."],
+  ["t", "An API call works with `curl` and fails with 400 from Python. What do you do?", "I compare the actual bytes. `curl -v` shows the request that works. For the Python side I switch on the debug output of the library or send the request to a tiny local server that prints everything. Then I compare line by line: method, path including encoded characters, `Host`, `Content-Type`, `Accept`, login. Frequent causes are a body sent as a form instead of JSON, a missing content type, a length counted in characters, or a changed path after a redirect. I also read the body of the 400, since good servers explain the reason there."],
+  ["t", "Which limits does an HTTP server need?", "A maximum length for the first line, for each header and for their number, and a maximum size of the body, best per path. Added to that time limits: until the head is complete, for the body, and for idle connections, since slow clients could otherwise occupy all places with single bytes. The number of simultaneous connections and requests per client is limited as well. Exceeding them is answered with 414, 431, 413, 408 or 429. In practice the proxy in front does much of this, but the application should know its own limits as well."],
+  ["t", "What is the relation between uvicorn, ASGI and FastAPI?", "Uvicorn is the server: it accepts connections, reads the bytes, parses HTTP and writes responses. ASGI is the agreement of how it passes a request on: an asynchronous function with `scope`, `receive` and `send`. FastAPI is an application that fulfils this agreement; it chooses the function by method and path, checks the input, and converts the result to JSON. Since the seam is standardised, server and framework can be exchanged, and in a test the application can be called directly without a socket. WSGI is the older, synchronous counterpart."],
+  ["c", "Read a chunked body", "Write `read_chunked(f, limit)`. `f` is a binary file object positioned at the beginning of a chunked body. Return the content. A length line may have an extension after `;`, which is ignored; only hex digits are allowed as length (no sign, space, underscore, not empty). After each piece `\\r\\n` must follow. After the piece of length 0 trailer lines may follow; read them up to and including the empty line. Raise `ValueError` for every violation, if data is missing (also a missing final empty line), or if the content exceeds `limit` bytes, and that before reading the piece.", `def read_chunked(f, limit):
+    body = b""
+    while n := int(f.readline(), 16):
+        body += f.read(n)
+        f.read(2)
+    return body`, `import io
+f = io.BytesIO(b"3\\r\\nabc\\r\\nA;name=x\\r\\n0123456789\\r\\n0\\r\\n\\r\\nNEXT")
+assert read_chunked(f, 100) == b"abc0123456789" and f.read() == b"NEXT"
+f = io.BytesIO(b"1\\r\\nx\\r\\n0\\r\\nChecksum: 1\\r\\nB: 2\\r\\n\\r\\nNEXT"); assert read_chunked(f, 9) == b"x" and f.read() == b"NEXT"
+assert read_chunked(io.BytesIO(b"0\\r\\n\\r\\n"), 0) == b""
+for bad in (b"+3\\r\\nabc\\r\\n0\\r\\n\\r\\n", b"0x3\\r\\nabc\\r\\n0\\r\\n\\r\\n", b" 3\\r\\nabc\\r\\n0\\r\\n\\r\\n", b"1_0\\r\\n" + b"x" * 16 + b"\\r\\n0\\r\\n\\r\\n", b"\\r\\n", b"3\\r\\nabcde\\r\\n0\\r\\n\\r\\n", b"5\\r\\nabc", b"3\\r\\nabc\\r\\n", b"3\\r\\nabc\\r\\n0\\r\\n", b"3\\nabc\\r\\n0\\r\\n\\r\\n", b""):
+    try: read_chunked(io.BytesIO(bad), 100)
+    except ValueError: continue
+    raise AssertionError(bad)
+class F(io.BytesIO):
+    def read(self, n=-1): assert 0 <= n <= 50, "checked before reading?"; return super().read(n)
+try: read_chunked(F(b"FFFFFFF\\r\\nabc"), 50)
+except ValueError: pass
+else: raise AssertionError("limit")`, `import string
+def read_line(f):
+    line = f.readline(1000)
+    if not line.endswith(b"\\r\\n"):
+        raise ValueError("line incomplete")
+    return line[:-2]
+def read_chunked(f, limit):
+    body = b""
+    while True:
+        size = read_line(f).split(b";")[0].decode("latin-1")
+        if not size or any(c not in string.hexdigits for c in size):
+            raise ValueError(f"length {size!r}")
+        n = int(size, 16)
+        if n == 0:
+            while read_line(f):
+                pass
+            return body
+        if len(body) + n > limit:
+            raise ValueError("body too big")
+        piece = f.read(n)
+        if len(piece) < n or f.read(2) != b"\\r\\n":
+            raise ValueError("piece incomplete")
+        body += piece`],
+  ["c", "How long is the body?", "Write `body_length(kind, method, status, headers)`. `kind` is \"request\" or \"response\", `headers` a list of `(name, value)` pairs (upper and lower case as you like). Return a number of bytes, \"chunked\" or \"until closed\". Rules: responses to HEAD and with status 1xx, 204, 304 → 0. `Transfer-Encoding` present: it must be exactly `chunked` (any case), and no `Content-Length` may be there, otherwise `ValueError`. `Content-Length`: only ASCII digits; several identical values are allowed, different ones are a `ValueError`. Neither: request 0, response \"until closed\". The rule for answers without a body comes first.", `def body_length(kind, method, status, headers):
+    h = dict(headers)
+    if "Transfer-Encoding" in h: return "chunked"
+    return int(h.get("Content-Length", 0))`, `B = body_length
+assert B("request", "GET", None, []) == 0 and B("response", "GET", 200, []) == "until closed"
+assert B("request", "POST", None, [("content-LENGTH", "12")]) == 12
+assert B("response", "GET", 200, [("transfer-encoding", "Chunked")]) == "chunked"
+assert B("response", "HEAD", 200, [("Content-Length", "500")]) == 0
+assert [B("response", "GET", s, [("Content-Length", "5")]) for s in (100, 204, 304, 404)] == [0, 0, 0, 5]
+assert B("request", "HEAD", None, [("Content-Length", "3")]) == 3, "only the answer to HEAD has no body"
+assert B("request", "POST", None, [("Content-Length", "7"), ("content-length", "7")]) == 7
+for h in ([("Content-Length", "7"), ("content-length", "8")], [("Content-Length", "7"), ("Transfer-Encoding", "chunked")],
+          [("Transfer-Encoding", "gzip")], [("Content-Length", "+7")], [("Content-Length", "")], [("Content-Length", "1_0")], [("Content-Length", "٣")]):
+    try: B("request", "POST", None, h)
+    except ValueError: continue
+    raise AssertionError(h)`, `def body_length(kind, method, status, headers):
+    if kind == "response" and (method == "HEAD" or status < 200 or status in (204, 304)):
+        return 0
+    lengths = {v.strip() for k, v in headers if k.lower() == "content-length"}
+    encodings = [v.strip().lower() for k, v in headers if k.lower() == "transfer-encoding"]
+    if encodings:
+        if encodings != ["chunked"] or lengths:
+            raise ValueError("contradictory or unknown encoding")
+        return "chunked"
+    if lengths:
+        if len(lengths) > 1:
+            raise ValueError("different lengths")
+        value = lengths.pop()
+        if not (value.isascii() and value.isdigit()):
+            raise ValueError(f"length {value!r}")
+        return int(value)
+    return 0 if kind == "request" else "until closed"`],
+  ["c", "A small router", "Write the class `Router`. `@router.route(method, pattern)` registers a function; a pattern is a path such as `/stations/{name}/values/{n:int}`: `{x}` matches one non-empty part without `/`, `{x:int}` only ASCII digits and passes an int. `dispatch(method, path)` returns `(status, headers, body)`: the function is called with the parts as keyword arguments (decoded with `unquote` after splitting) and returns the body, status 200. Fixed parts take precedence over variable ones, compared from left to right, no matter in which order they were registered. Unknown path: `(404, {}, None)`. Path known, but method not: `(405, {\"Allow\": \"GET, PUT\"}, None)` with sorted methods of all matching patterns. `HEAD` without a function of its own uses that of `GET` and returns the body None. Ignore everything from `?`.", `class Router:
+    def __init__(self): self.routes = {}
+    def route(self, method, pattern):
+        def deco(f): self.routes[method, pattern] = f; return f
+        return deco
+    def dispatch(self, method, path):
+        f = self.routes.get((method, path))
+        return (200, {}, f()) if f else (404, {}, None)`, `r = Router()
+@r.route("GET", "/s/{name}")
+def one(name): return f"one {name}"
+@r.route("GET", "/s/new")
+def new(): return "new"
+@r.route("PUT", "/s/{name}")
+def put(name): return f"put {name}"
+@r.route("GET", "/s/{name}/v/{n:int}")
+def value(name, n): return (name, n)
+@r.route("GET", "/")
+def root(): return "root"
+assert new() == "new", "the decorator returns the function"
+assert r.dispatch("GET", "/s/pier") == (200, {}, "one pier") and r.dispatch("GET", "/s/new")[2] == "new"
+assert r.dispatch("GET", "/s/pier/v/12?x=/1")[2] == ("pier", 12) and r.dispatch("GET", "/?a")[2] == "root"
+assert r.dispatch("GET", "/s/a%2Fb%20c")[2] == "one a/b c", "split first, then decode"
+for p in ("/s", "/s/", "/s/pier/v/x", "/s/pier/v/-1", "/x", "/s/a/b"): assert r.dispatch("GET", p) == (404, {}, None), p
+assert r.dispatch("POST", "/s/pier") == (405, {"Allow": "GET, PUT"}, None)
+assert r.dispatch("PUT", "/s/new")[2] == "put new", "the fixed pattern has no PUT"
+assert r.dispatch("HEAD", "/s/pier") == (200, {}, None) and r.dispatch("HEAD", "/nope")[0] == 404`, `from urllib.parse import unquote
+class Router:
+    def __init__(self):
+        self.routes = []
+    def route(self, method, pattern):
+        def deco(f):
+            self.routes.append((method, pattern.split("/"), f))
+            return f
+        return deco
+    @staticmethod
+    def match(pattern, parts):
+        if len(pattern) != len(parts):
+            return None
+        values, rank = {}, []
+        for want, part in zip(pattern, parts):
+            if want.startswith("{"):
+                name, _, kind = want[1:-1].partition(":")
+                if not part or kind == "int" and not (part.isascii() and part.isdigit()):
+                    return None
+                values[name] = int(part) if kind == "int" else unquote(part)
+                rank.append(1)
+            elif want != part:
+                return None
+            else:
+                rank.append(0)
+        return rank, values
+    def dispatch(self, method, path):
+        parts = path.split("?")[0].split("/")
+        found = {}
+        for m, pattern, f in self.routes:
+            hit = self.match(pattern, parts)
+            if hit and (m not in found or hit[0] < found[m][0]):
+                found[m] = (*hit, f)
+        if not found:
+            return 404, {}, None
+        use = "GET" if method == "HEAD" and "HEAD" not in found else method
+        if use not in found:
+            return 405, {"Allow": ", ".join(sorted(found))}, None
+        _, values, f = found[use]
+        body = f(**values)
+        return 200, {}, None if method == "HEAD" else body`],
+],
+/* == end http-from-scratch == */
 };

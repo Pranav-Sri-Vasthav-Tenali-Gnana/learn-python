@@ -443,4 +443,248 @@ print(sorted(results))`, out: `  server got buoy=9.1
   cheat: ["`sock.setblocking(False)`: `recv`, `send`, `accept` never wait; “not now” = `BlockingIOError`, closed = `b\"\"`.","`sel = selectors.DefaultSelector()`; `register(sock, EVENT_READ, data)`; `for key, events in sel.select(timeout)`.","State per client: `inbuf`, `outbuf`, `last_heard`; upper limits for both buffers.","Sending: `n = sock.send(outbuf); del outbuf[:n]`; `EVENT_WRITE` only while there is a rest.","Closing: first `sel.unregister(sock)`, then `sock.close()`.","Time: `select` waits at most until the next appointment (heap, `monotonic`).","Never block in the loop: files, DNS, calculations → `asyncio.to_thread` or a process.","`yield` “wake me when it is ready” → `await`; epoll reports only the ready ones, `select` looks at all."],
 }),
 /* == end selectors-nonblocking == */
+/* == http-from-scratch == */
+'http-from-scratch': lesson({
+  min: 32,
+  learn: ["Read an HTTP request and a response byte by byte","Find the end of a body with Content-Length and chunked","Write a small client and a small server over sockets","Use status codes and methods in the way others expect","Explain keep-alive, HTTP/2 and HTTP/3","Name the attacks that live in careless parsing"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["wire","The bytes","globe","lines, then a body"],["req","Request","user","method, path, headers"],["resp","Response","server","status, headers, body"],["parse","The parser","filter","where does it end?"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The page never ends", h: "Why does my client hang?", 
+      p: ["The harbour office wants to see the measurements of `gull` in the browser. So the server has to speak HTTP. You know sockets, so you write a client for a first try: connect, send a request, read until `b\"\"` comes. The answer appears on the screen at once, complete, and then the program stands still for a minute before it ends. With another server it gets a page in which strange numbers such as `1f4` stand between the lines.",
+          "Both have the same cause as in the first lesson of this module: where does the message end? You waited for the end of the connection, but the server kept it open in case you want more. And the strange numbers were lengths that belong to the protocol, not to the page. HTTP is a set of rules for text over a socket, thirty years old and still readable. In this lesson we read and write it by hand once, so that later you know what a library does for you."],
+      c: ["key","HTTP is framing with rules: lines for the head, a length for the body."], bad: ["parse"], o: {"mem":{"l":"The page never ends","c":["read until b\"\"","the server keeps the connection open","the client waits a minute"],"hl":[2]}},
+      f: [["parse","mem","bad","the server keeps the connection open"]], note: "b\"HTTP/1.1 200 OK\\r\\nContent-Length: 5\\r\\n\\r\\nhello\"", m: ["read until b\"\"","the server keeps the connection open","the client waits a minute"] },
+    { tag: "THEORY", n: "The request", h: "What does a browser really send?", 
+      p: ["The first line has three parts: the method, the path, the version: `GET /stations/pier HTTP/1.1`. Then come the headers, one per line, a name, a colon, a value. Then an empty line. That is the end of the head. After it a body can follow, such as the JSON of a new measurement. Every line ends with `\\r\\n`, two bytes, an inheritance from teleprinters. So the end of the head is `\\r\\n\\r\\n`, and this is the separator to look for.",
+          "One header is compulsory in HTTP/1.1: `Host`. Many websites share one address, and the server has to know which one you mean. Names of headers do not distinguish upper and lower case: `content-length` and `Content-Length` are the same, so convert them to lower case when reading. The path contains only certain characters; everything else is written as `%` and two hex digits, `ü` as `%C3%BC`. For that there is `urllib.parse.quote`."],
+      c: ["key","First line, headers, empty line, body. Each line ends with \\r\\n."], on: ["req"], o: {"mem":{"l":"The request","c":["GET /stations/pier HTTP/1.1","Host: gull.example","empty line: end of the head"],"hl":[2]}},
+      f: [["req","mem","good","Host: gull.example"]], note: "b\"GET /stations/pier HTTP/1.1\\r\\nHost: gull.example\\r\\n\\r\\n\"", m: ["GET /stations/pier HTTP/1.1","Host: gull.example","empty line: end of the head"], hub: [["rest","http-anatomy"]] },
+    { tag: "THEORY", n: "The response", h: "What do the three digits say?", 
+      p: ["The response looks the same, only the first line is different: `HTTP/1.1 200 OK`. Version, status code, and a word for people that no program should read. The first digit is the important one. 2: it worked. 3: look somewhere else, the address is in `Location`. 4: you made a mistake, repeating the same thing does not help. 5: I made a mistake, perhaps it works later. A client that knows only this first digit already behaves sensibly.",
+          "The headers describe the body. `Content-Type: application/json` says what it is; for text the encoding is added, `text/html; charset=utf-8`. `Content-Length: 5` says how many bytes, not characters. A few responses never have a body, no matter what the headers say: every answer to a `HEAD` request, and the codes 204 and 304. Whoever forgets that waits for bytes that never come, or takes the next response for the body of this one."],
+      c: ["key","2 worked, 3 elsewhere, 4 your mistake, 5 mine. HEAD, 204 and 304 have no body."], on: ["resp"], o: {"mem":{"l":"The response","c":["HTTP/1.1 404 Not Found","4: the client is wrong","do not repeat"],"hl":[2]}},
+      f: [["resp","mem","good","4: the client is wrong"]], note: "version, status, reason = line.split(\" \", 2)", m: ["HTTP/1.1 404 Not Found","4: the client is wrong","do not repeat"],
+      table: [["Code","Meaning"],["200, 201, 204","fine, created, fine without a body"],["301, 308 / 302, 307","moved for good / for the moment"],["400, 401, 403, 404","invalid, who are you?, not allowed, does not exist"],["409, 422, 429","conflict, content wrong, too many requests"],["500, 502, 503, 504","error, bad neighbour, overloaded, neighbour too slow"]] },
+    { tag: "CONCEPT", n: "Where the body ends", h: "Which three ways are there?", 
+      p: ["First way: `Content-Length: 5`. After the empty line exactly 5 bytes, then the message is over. Second way: `Transfer-Encoding: chunked`. The server does not know the length yet since it is still producing the content, so it sends pieces: a line with the length in hexadecimal, the piece, `\\r\\n`, and so on, at the end a piece with length 0. That is what the `1f4` was: 500 bytes are coming. Third way, only for responses: neither of the two, then the body goes on until the connection is closed.",
+          "The order matters. If `Transfer-Encoding` is there, it wins, and `Content-Length` is ignored; if both are there, a server should refuse the request, and we will soon see why. A request without both has no body. So a reader is a small decision tree in front of a loop you know: `read_exactly(n)`. Notice that the pieces of chunked have nothing to do with the packets of the network. A piece can be spread over ten `recv` calls."],
+      c: ["key","Chunked, otherwise Content-Length, otherwise until the end of the connection."], on: ["parse"], o: {"mem":{"l":"Where the body ends","c":["1f4\\r\\n + 500 bytes + \\r\\n","0\\r\\n\\r\\n","the body is complete"],"hl":[2]}},
+      f: [["parse","mem","good","0\\r\\n\\r\\n"]], note: "size = int(line, 16); body += read_exactly(size)", m: ["1f4\\r\\n + 500 bytes + \\r\\n","0\\r\\n\\r\\n","the body is complete"] },
+    { tag: "CONCEPT", n: "The client", h: "How do I read a response correctly?", 
+      p: ["`conn.makefile(\"rb\")` gives us a file object, and with it a client becomes short. `readline()` for the first line, `readline()` for each header until an empty line, then the body in one of the three ways. For lines there is a limit here too: `f.readline(65537)`, otherwise a server without a line break fills your memory. `Accept-Encoding` you leave out, then nothing arrives compressed. And as the last header `Connection: close`, if you want only one answer.",
+          "Python has exactly this in its standard library, `http.client`, and a layer above it `urllib.request`. Both work without an installation and are good for small scripts. They do little for comfort: no pool, no automatic JSON, and `urlopen` without `timeout` waits for ever. In the next lesson `httpx` and `requests` take over. In a project you never write an HTTP parser yourself, for reasons that come in two steps. Here we do it to understand."],
+      c: ["key","readline for the head, read(n) for the body, limits for both."], on: ["parse"], o: {"mem":{"l":"The client","c":["readline() until an empty line","headers as a dict in lower case","read(length)"],"hl":[2]}},
+      f: [["parse","mem","good","headers as a dict in lower case"]], note: "with urllib.request.urlopen(url, timeout=10) as r: r.status, r.read()", m: ["readline() until an empty line","headers as a dict in lower case","read(length)"] },
+    { tag: "CONCEPT", n: "The server", h: "What does a web framework do underneath?", 
+      p: ["Accept a connection, read a request, choose a function by method and path, write its answer, and from the beginning. That is a web server, and with what you know it takes 40 lines. The interesting part is the choice in the middle, called routing: a dict from `(\"GET\", \"/stations\")` to a function, or patterns with variable parts. Everything above it, FastAPI or Django, is comfort around this core: check the input, convert the output, sign people in.",
+          "The seam between server and framework has a standard: WSGI, a function `app(environ, start_response)`, and for `async` ASGI. The server, gunicorn or uvicorn, speaks HTTP, the framework speaks Python. That is why you can exchange one for the other. The standard library has `http.server`: `python -m http.server` shows the files of a folder in the browser, practical for a quick look. It is not made for the internet, the documentation says so clearly."],
+      c: ["key","Read, choose, answer. Server and framework meet at WSGI or ASGI."], on: ["resp"], o: {"mem":{"l":"The server","c":["(\"GET\", \"/stations\")","dict of functions","200, JSON"],"hl":[2]}},
+      f: [["resp","mem","good","dict of functions"]], note: "def app(environ, start): start(\"200 OK\", [(\"Content-Type\", \"text/plain\")]); return [b\"hi\"]", m: ["(\"GET\", \"/stations\")","dict of functions","200, JSON"] },
+    { tag: "PROBLEM", n: "Two readers", h: "What is request smuggling?", 
+      p: ["Between browser and server there is usually another program, a load balancer or proxy. Both read the same bytes. Imagine a request with `Content-Length: 6` and `Transfer-Encoding: chunked` at the same time. The proxy goes by the one, the server by the other. Then they disagree on where the request ends, and the rest counts as the beginning of the next request, that of a stranger. In this way an attacker puts words into the mouth of another user. This is called request smuggling.",
+          "The remedy is strictness: both headers, two different lengths, `Content-Length: +5`, a space before the colon: answer 400 and close. “Be generous in what you accept” is bad advice at such a border. Watch out in Python: `int(\"+5\")`, `int(\" 5 \")` and `int(\"1_0\")` all work, but none of them is a valid length. Real parsers check `isdigit()` on ASCII first. This class of errors has been found in almost every server, which is the reason why you use a well-tested one."],
+      c: ["warn","Two programs that read the same bytes differently are a security hole."], bad: ["parse"], o: {"mem":{"l":"Two readers","c":["Content-Length: 6 and chunked","proxy and server find different ends","the rest becomes a foreign request"],"hl":[2]}},
+      f: [["parse","mem","bad","proxy and server find different ends"]], note: "if \"transfer-encoding\" in h and \"content-length\" in h: raise BadRequest", m: ["Content-Length: 6 and chunked","proxy and server find different ends","the rest becomes a foreign request"] },
+    { tag: "PROBLEM", n: "A line too many", h: "What happens with \\r\\n in a header?", 
+      p: ["A download gets its file name from the user: `f\"Content-Disposition: attachment; filename={name}\"`. Somebody calls their file `a.txt\\r\\nSet-Cookie: admin=1`. Since `\\r\\n` separates headers, your server now sends a header that you never wrote. With two of them the attacker even begins the body. This is header injection, the same idea as SQL injection or `shell=True`: foreign text ends up in a place where certain characters have a meaning.",
+          "So a header value must not contain a line break, and whoever writes one checks that. `http.client` and all frameworks refuse it with an error today; if you put strings together yourself, nobody does. The same applies to the path: a path from outside such as `/files/../../etc/passwd` must be resolved and checked, as in the module about files. And to the size: limits for the first line, for the number of headers, for the body. The usual answers are 414, 431 and 413."],
+      c: ["key","No \\r or \\n from strangers in a header. And limits for everything."], bad: ["req"], o: {"mem":{"l":"A line too many","c":["filename = “a.txt\\r\\nSet-Cookie: …”","the value breaks out","a header you never wrote"],"hl":[2]}},
+      f: [["req","mem","bad","the value breaks out"]], note: "if \"\\r\" in value or \"\\n\" in value: raise ValueError(\"line break in header\")", m: ["filename = “a.txt\\r\\nSet-Cookie: …”","the value breaks out","a header you never wrote"] },
+    { tag: "THEORY", n: "Methods", h: "What does a method promise?", 
+      p: ["`GET` only reads: it may be repeated, cached, and called in advance by a browser or a search engine. So a link that deletes something is a mistake; somebody’s crawler will follow it. `PUT` replaces a thing completely, `DELETE` removes it. Both can be repeated without changing the result; that is called idempotent. `POST` creates or triggers something, and twice means two orders. `PATCH` changes parts, `HEAD` is a `GET` without a body, `OPTIONS` asks what is allowed.",
+          "These promises are not decoration; programs in between rely on them. If a connection breaks before the answer arrives, a client may send a `GET` or `PUT` again by itself, a `POST` not. If you want to make a `POST` repeatable, send a number of your own along, `Idempotency-Key`, exactly the trick of `gull` in the first lesson. Payment services work like that. HTTP itself remembers nothing between two requests; whoever needs that sends a cookie or a token each time."],
+      c: ["key","GET changes nothing. PUT and DELETE may be repeated, POST may not."], on: ["req"], o: {"mem":{"l":"Methods","c":["the answer to a POST gets lost","send again?","two orders, unless there is a key"],"hl":[2]}},
+      f: [["req","mem","good","send again?"]], note: "POST /orders   Idempotency-Key: 4711-a", m: ["the answer to a POST gets lost","send again?","two orders, unless there is a key"],
+      table: [["Method","reads only","repeatable"],["GET, HEAD","yes","yes"],["PUT, DELETE","no","yes"],["POST, PATCH","no","not guaranteed"]] },
+    { tag: "TRADE-OFF", n: "Keep it open", h: "What do HTTP/2 and HTTP/3 change?", 
+      p: ["Every new connection costs round trips: one for TCP, one more for TLS. For 50 small pictures this is more than the content. Since HTTP/1.1 the connection therefore stays open by default, keep-alive, and the next request goes over the same one. That works only if both sides find the end of a message exactly, or the rest gets mixed up. But one after the other: a slow answer holds up all behind it. Browsers open six connections per host for that reason.",
+          "HTTP/2 divides everything into small numbered frames, and many requests and answers travel mixed over one connection. The headers are compressed. What remains is TCP: one lost packet stops all of them. HTTP/3 uses QUIC over UDP, and there only the affected one waits. For you the good news is that method, path, headers and status stay the same; only the packing differs. In Python `httpx` speaks HTTP/2 if you want, but for your code hardly anything changes."],
+      c: ["key","The meaning has stayed the same since 1.1, only the packing changes."], on: ["wire"], o: {"mem":{"l":"Keep it open","c":["HTTP/1.1: one after the other","HTTP/2: mixed over one TCP","HTTP/3: over QUIC, losses affect only one"],"hl":[2]}},
+      f: [["wire","mem","good","HTTP/2: mixed over one TCP"]], note: "Connection: keep-alive   →   the next request without a handshake", m: ["HTTP/1.1: one after the other","HTTP/2: mixed over one TCP","HTTP/3: over QUIC, losses affect only one"] },
+    { tag: "CASE", n: "Looking at the wire", h: "How do I find an error in HTTP?", 
+      p: ["The station reports “400 Bad Request”, and the server log is empty. In a case like this do not guess, look at the bytes. `curl -v https://…` shows what is sent with `>` and what is received with `<`. If `curl` works and your program does not, compare the two requests line by line. Very often it is a header: `Content-Type` is missing, `Host` is wrong, the length was counted in characters and there is an `ü` in the text.",
+          "That was the case here: `len(text)` instead of `len(text.encode())`. With `storm` it worked, with `Böe` the server waited for a byte that had already come, one too few was announced, and the last bracket of the JSON was missing. The opposite direction is just as useful: a tiny server that prints everything that arrives. With sockets that is five lines, and it shows you what a library really sends. For encrypted connections a tool such as mitmproxy helps, for your own traffic."],
+      c: ["key","Do not guess, look at the bytes. curl -v or a socket that prints."], on: ["wire"], o: {"mem":{"l":"Looking at the wire","c":["{\"wind\": \"Böe\"}","len(text) = 15, bytes = 16","the last bracket is missing"],"hl":[2]}},
+      f: [["wire","mem","good","len(text) = 15, bytes = 16"]], note: "body = json.dumps(d).encode(); headers[\"Content-Length\"] = str(len(body))", m: ["{\"wind\": \"Böe\"}","len(text) = 15, bytes = 16","the last bracket is missing"] },
+    { tag: "INTERVIEW", n: "From URL to page", h: "“What happens when you call a URL?”", 
+      p: ["The classic question, and you now know the middle of it. Take the parts in order: the URL is split up, DNS turns the name into an address, TCP connects, TLS encrypts, then the request: method, path, `Host`, empty line. The server reads up to `\\r\\n\\r\\n`, chooses a function, answers with status, headers, body. The client finds the end by length or chunked and keeps the connection for the next one. Then ask where you should go deeper.",
+          "Follow-ups: “How does the receiver know where the body ends?” Chunked, otherwise length, otherwise the end of the connection. “302 or 307?” After 302 many clients turn a `POST` into a `GET`, 307 forbids that. “401 or 403?” Who are you, and: I know you, but no. “502 or 504?” The proxy got nonsense from the server behind it, or nothing in time. “Is HTTP stateless?” The protocol yes, applications bring their state along in cookies."],
+      c: ["key","DNS, TCP, TLS, request, response, end by length. Then go deeper where they want."], on: ["req"], o: {"mem":{"l":"From URL to page","c":["“call a URL”","DNS → TCP → TLS → HTTP","and how the end is found"],"hl":[2]}},
+      f: [["req","mem","good","DNS → TCP → TLS → HTTP"]], note: "name → address → connection → encryption → request → response", m: ["“call a URL”","DNS → TCP → TLS → HTTP","and how the end is found"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["HTTP is text with rules over a byte stream: a first line, headers, an empty line, a body. The end of the head is `\\r\\n\\r\\n`, the end of the body comes from chunked, from the length, or from the end of the connection. Count bytes, not characters. Methods promise whether something may be repeated, and the first digit of the status says who made the mistake.",
+          "Whoever reads such messages has to be strict: limits for everything, no contradictions, no line breaks from strangers. That is why in real projects you leave the parsing to a proven library. You have now seen what it does, and you can look at the wire when something goes wrong. In the next lesson we use the comfortable tools, `requests` and `httpx`, and take care of what they do not do by themselves: time limits, repetition, and a pool."],
+      c: ["key","Head until the empty line, body by length, be strict, look at the bytes."], on: ["wire"], o: {"mem":{"l":"The rules","c":["the client hangs","it did not look for the end","Content-Length or chunked"],"hl":[2]}},
+      f: [["wire","mem","good","it did not look for the end"]], note: "first line + headers + \\r\\n + body", m: ["the client hangs","it did not look for the end","Content-Length or chunked"],
+      table: [["Question","Answer"],["end of the head","`\\r\\n\\r\\n`"],["end of the body","chunked, `Content-Length`, end of the connection"],["no body at all","`HEAD`, 204, 304"],["may I repeat?","GET, PUT, DELETE yes, POST only with a key"],["contradictory lengths","400 and close"],["quick look","`curl -v`, `python -m http.server`"]] },
+  ],
+  code: { title: 'PYTHON', name: "client.py", local: "sockets and threads", src: `# An HTTP client by hand: head, then the body in three ways
+import http.server
+import io
+import json
+import threading
+import socket
+
+class BadMessage(Exception):
+    pass
+
+def read_response(f, method="GET"):
+    version, status, *_ = f.readline(65537).decode("latin-1").split(" ", 2)
+    headers = {}
+    while (line := f.readline(65537)) not in (b"\\r\\n", b""):
+        name, sep, value = line.decode("latin-1").partition(":")
+        if not sep or name != name.strip():
+            raise BadMessage(f"header {line!r}")
+        headers[name.lower()] = value.strip()
+    if method == "HEAD" or status in ("204", "304"):
+        body, how = b"", "no body"
+    elif headers.get("transfer-encoding", "").lower() == "chunked":
+        body, how = b"", "chunked"
+        while size := int(f.readline(100).split(b";")[0], 16):
+            body += f.read(size)
+            f.read(2)                                     # \\r\\n after each piece
+        f.readline(100)
+    elif "content-length" in headers:
+        n = int(headers["content-length"])
+        body, how = f.read(n), "length"
+        if len(body) < n:
+            raise BadMessage(f"only {len(body)} of {n} bytes")
+    else:
+        body, how = f.read(), "until the end"
+    return int(status), headers, body, how
+
+wire = (b"HTTP/1.1 200 OK\\r\\nContent-Length: 5\\r\\n\\r\\nhello"
+        b"HTTP/1.1 200 OK\\r\\nTransfer-Encoding: chunked\\r\\n\\r\\n4\\r\\ntemp\\r\\n5\\r\\n=12.5\\r\\n0\\r\\n\\r\\n"
+        b"HTTP/1.1 204 No Content\\r\\n\\r\\n"
+        b"HTTP/1.0 200 OK\\r\\n\\r\\nthe rest of the connection")
+f = io.BytesIO(wire)                                      # four answers over one connection
+for _ in range(4):
+    status, headers, body, how = read_response(f)
+    print(status, how, body)
+
+class Handler(http.server.BaseHTTPRequestHandler):        # a real server from the standard library
+    protocol_version = "HTTP/1.1"
+    def do_GET(self):
+        body = json.dumps({"path": self.path, "host": self.headers["Host"]}).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def log_message(self, *a):
+        pass
+
+server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+server.daemon_threads = True
+threading.Thread(target=server.serve_forever, daemon=True).start()
+with socket.create_connection(server.server_address, timeout=5) as s, s.makefile("rb") as f:
+    for path in ("/stations/pier", "/stations/buoy"):     # keep-alive: two requests, one connection
+        s.sendall(f"GET {path} HTTP/1.1\\r\\nHost: gull.example\\r\\n\\r\\n".encode())
+        print(read_response(f)[2].decode())
+server.shutdown(); server.server_close()`, out: `200 length b'hello'
+200 chunked b'temp=12.5'
+204 no body b''
+200 until the end b'the rest of the connection'
+{"path": "/stations/pier", "host": "gull.example"}
+{"path": "/stations/buoy", "host": "gull.example"}
+` },
+  codes: [{ title: 'PYTHON', name: "server.py", src: `# The core of a web framework: read a request, choose, answer, and be strict
+import io
+import json
+
+class Refuse(Exception):
+    def __init__(self, status, why):
+        self.status, self.why = status, why
+
+def read_request(f, max_body=1000):
+    line = f.readline(2001)
+    if not line:
+        return None
+    if len(line) > 2000:
+        raise Refuse(414, "path too long")
+    try:
+        method, path, version = line.decode("ascii").split()
+    except ValueError:
+        raise Refuse(400, "first line") from None
+    headers = {}
+    while (line := f.readline(2001)) != b"\\r\\n":
+        name, sep, value = line.decode("latin-1").partition(":")
+        if not line.endswith(b"\\r\\n") or not sep or name != name.strip() or len(headers) >= 50:
+            raise Refuse(400, "header")
+        name, value = name.lower(), value.strip()
+        if name in headers and name in ("content-length", "host"):
+            raise Refuse(400, f"{name} twice")
+        headers[name] = value
+    if "host" not in headers:
+        raise Refuse(400, "no Host")
+    if "transfer-encoding" in headers:
+        raise Refuse(400 if "content-length" in headers else 501, "transfer-encoding")
+    length = headers.get("content-length", "0")
+    if not (length.isascii() and length.isdigit()):        # int() alone would accept "+5" and "1_0"
+        raise Refuse(400, f"length {length!r}")
+    if int(length) > max_body:
+        raise Refuse(413, "body too big")
+    return method, path, headers, f.read(int(length))
+
+REASONS = {200: "OK", 201: "Created", 404: "Not Found", 405: "Method Not Allowed"}
+
+def response(status, data, **headers):
+    body = json.dumps(data, ensure_ascii=False).encode()
+    lines = [f"HTTP/1.1 {status} {REASONS.get(status, 'Error')}"]
+    for name, value in {"Content-Type": "application/json", "Content-Length": str(len(body)), **headers}.items():
+        if "\\r" in value or "\\n" in value:
+            raise ValueError("line break in header")
+        lines.append(f"{name}: {value}")
+    return "\\r\\n".join(lines).encode("latin-1") + b"\\r\\n\\r\\n" + body
+
+values = {"pier": 12.5}
+routes = {
+    ("GET", "/stations"): lambda body: (200, values),
+    ("POST", "/stations"): lambda body: (201, values.update(json.loads(body)) or values),
+}
+
+def handle(raw):
+    f, out = io.BytesIO(raw), []
+    try:
+        while request := read_request(f):                  # keep-alive: until nothing more comes
+            method, path, headers, body = request
+            if function := routes.get((method, path)):
+                out.append(response(*function(body)))
+            else:
+                known = any(p == path for _, p in routes)
+                out.append(response(405 if known else 404, {"error": path}))
+    except Refuse as e:
+        out.append(response(e.status, {"error": e.why}))   # and close: the rest cannot be trusted
+    return out
+
+H = b"Host: gull.example\\r\\n"
+body = '{"Böe": 9.1}'.encode()
+good = (b"GET /stations HTTP/1.1\\r\\n" + H + b"\\r\\n"
+        + b"POST /stations HTTP/1.1\\r\\n" + H + b"Content-Length: %d\\r\\n\\r\\n" % len(body) + body
+        + b"DELETE /stations HTTP/1.1\\r\\n" + H + b"\\r\\n")
+for answer in handle(good):
+    head, _, content = answer.partition(b"\\r\\n\\r\\n")
+    print(head.split(b"\\r\\n")[0].decode(), "|", content.decode())
+for name, bad in {
+    "no host": b"GET / HTTP/1.1\\r\\n\\r\\n",
+    "both lengths": b"POST / HTTP/1.1\\r\\n" + H + b"Content-Length: 6\\r\\nTransfer-Encoding: chunked\\r\\n\\r\\n0\\r\\n\\r\\nG",
+    "length +5": b"POST / HTTP/1.1\\r\\n" + H + b"Content-Length: +5\\r\\n\\r\\nhello",
+    "space": b"GET / HTTP/1.1\\r\\n" + H + b"Content-Length : 5\\r\\n\\r\\nhello",
+    "huge": b"POST / HTTP/1.1\\r\\n" + H + b"Content-Length: 99999\\r\\n\\r\\n",
+}.items():
+    [answer] = handle(bad)
+    print(f"{name:13}", answer.split(b" ")[1].decode(), answer.partition(b"\\r\\n\\r\\n")[2].decode())`, out: `HTTP/1.1 200 OK | {"pier": 12.5}
+HTTP/1.1 201 Created | {"pier": 12.5, "Böe": 9.1}
+HTTP/1.1 405 Method Not Allowed | {"error": "/stations"}
+no host       400 {"error": "no Host"}
+both lengths  400 {"error": "transfer-encoding"}
+length +5     400 {"error": "length '+5'"}
+space         400 {"error": "header"}
+huge          413 {"error": "body too big"}
+` }],
+  quiz: [["How does a client recognise the end of a response with `Transfer-Encoding: chunked`?",["By the header Content-Length","By a piece with length 0","By the packet size of the network"],1,"Each piece announces its length in hexadecimal, 0 is the last."],["A `POST` got no answer because the connection broke. May the client simply send it again?",["Yes, HTTP removes duplicates","Yes, POST is idempotent","Not without a key that the server recognises, otherwise it may happen twice"],2,"GET, PUT and DELETE may be repeated, POST not without a further agreement."],["The body is `{\"wind\": \"Böe\"}`. What belongs in `Content-Length`?",["The number of bytes after encoding","The number of characters","The number of characters plus two for \\r\\n"],0,"ü, ö and the like take two bytes in UTF-8. So encode first, then count."]],
+  cheat: ["Request: `METHOD path HTTP/1.1\\r\\n`, headers, `\\r\\n`, body. Response: `HTTP/1.1 200 OK\\r\\n`, the same afterwards.","End of the head: `\\r\\n\\r\\n`. Body: chunked → `Content-Length` → until the connection ends.","No body: `HEAD`, 204, 304. `Content-Length` counts bytes: `len(text.encode())`.","2 worked · 3 `Location` · 4 the client’s mistake · 5 the server’s mistake (perhaps later).","Repeatable: GET, HEAD, PUT, DELETE; `POST` only with an `Idempotency-Key`.","Strict: both lengths, two `Content-Length`, `+5`, space before the colon → 400 and close (request smuggling).","No `\\r\\n` from strangers in header values; limits for line, headers, body (414, 431, 413).","Tools: `curl -v`, `python -m http.server`, `http.client`, `urllib.request.urlopen(url, timeout=10)`."],
+}),
+/* == end http-from-scratch == */
 };
