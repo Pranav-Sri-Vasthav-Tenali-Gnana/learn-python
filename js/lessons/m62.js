@@ -745,4 +745,260 @@ fewest: 3 [('Cem', 'Ben', 3), ('Dan', 'Ann', 2), ('Eve', 'Ann', 2)]
   cheat: ["Balance = paid − used; one number per person; the sum is always 0.","Whole cents; `divmod(total, n)`; the rest cent by cent (largest remainder).","Split = function: amount → `{person: cents}`; equal and percent are weights.","`Expense` checks in `__post_init__` that the shares give the total.","Settlement: an expense whose only sharer is the receiver.","The journal is the truth; deleting is a counter-entry; entries carry an id.","Settle: largest debtor pays largest creditor; at most n − 1 payments.","Fewest: n − number of groups with sum 0; NP-hard, bit mask for small n."],
 }),
 /* == end py-lld-splitwise == */
+/* == py-lld-movie-booking == */
+'py-lld-movie-booking': lesson({
+  min: 36,
+  learn: ["See why a seat needs three states and not two","Hold several seats, all or nothing","Let holds expire without a timer","Connect payment and booking without selling twice","Move the same rule into one SQL statement","Answer the changes: seat gaps, prices, sold-out rush"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["seat","Seat map","layers","free, held, sold"],["hold","Hold","lock","five minutes"],["pay","Payment","bolt","slow, outside"],["db","Database","db","the last word"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Friday, 20:00", h: "What is difficult about selling a cinema seat?", 
+      p: ["“Design BookMyShow.” Friday evening, a new film, 200 seats, and at noon thousands of people press “book” at the same moment. Two of them click on F7. Both see it as free, both enter their card, both pay. On Friday two people stand in front of one chair. That is the worst error such a system can make, and the whole design is there to prevent it. Films, cinemas, actors and posters are lists that anybody can build.",
+          "The difficulty is time. Paying takes minutes, and during these minutes the seat is neither free nor sold. Whoever locks it for good loses it to people who close the browser. Whoever does not lock it sells it twice. The answer is a third state: *held*, for five minutes. From this one word follow all the questions of this lesson: who may hold, when does it end, what if the money comes too late, and what if it all runs on twenty servers."],
+      c: ["key","Between free and sold lies “held”, with an end. No seat ever belongs to two people."], on: ["seat"], o: {"mem":{"l":"Friday, 20:00","c":["two people click F7","both pay","two people, one chair"],"hl":[2]}},
+      f: [["seat","mem","good","both pay"]], note: "# free → held (5 minutes) → sold", m: ["two people click F7","both pay","two people, one chair"] },
+    { tag: "CONCEPT", n: "Draw the border", h: "Which part do you design?", 
+      p: ["The task is huge if you do not limit it: search, cities, trailers, ratings, food, invoices. Say what you take: “I design one show with its seats: choose, hold, pay, book. Films and cinemas are data that I read. Is that all right?” Then ask: does the customer choose the seats or does the system? How many at most in one booking? How long does the hold last? Can one cancel afterwards? Are there different prices for the rows? What happens when the payment fails?",
+          "We agree: the customer chooses up to ten seats. All or nothing, nobody wants three of four seats. The hold lasts five minutes. The payment is a service from outside, slow and sometimes without an answer. A booking can be cancelled, then the seats are free again. The unit that everything turns on is the *show*: one film, one hall, one time. Two shows never disturb each other, so each gets its own object, its own lock and later its own rows in the table."],
+      c: ["key","One show is the unit. Hold, pay, book, up to ten seats, all or nothing."], on: ["seat"], o: {"mem":{"l":"Draw the border","c":["“design BookMyShow”","limit it to one show","four methods in place of forty classes"],"hl":[2]}},
+      f: [["seat","mem","good","limit it to one show"]], note: "show.hold(user, [\"F7\", \"F8\"])      # -> Hold with an id and an end", m: ["“design BookMyShow”","limit it to one show","four methods in place of forty classes"] },
+    { tag: "CONCEPT", n: "Three states", h: "Where is the state of a seat recorded?", 
+      p: ["The obvious way: a class `Seat` with a field `status`, three values. But “held” is not enough, one has to know by whom and until when. And if the time runs out, somebody would have to change the field. It is better to record facts: a dict `sold` from seat to booking, and a dict `held` from seat to hold. A seat is free if it stands in neither of them, or if its hold has expired. This is calculated when somebody asks, and it cannot become out of date.",
+          "`Hold` is a frozen dataclass: id, user, seats, end. The id is the ticket that is needed for paying, not the name of the user: the same person may have two browser windows open. It should not be easy to guess, `secrets.token_urlsafe()`, or strangers can confirm or cancel the holds of others. The seat map for the display is then a query over both dicts. It may be a few seconds old, because the decision is not made there but in `hold`."],
+      c: ["key","Record facts, `sold` and `held` with an end, in place of a status field. Free is calculated."], on: ["seat"], o: {"mem":{"l":"Three states","c":["F7 held until 12:05, now 12:06","not sold, hold expired","free, without anybody changing anything"],"hl":[2]}},
+      f: [["seat","mem","good","not sold, hold expired"]], note: "free = seat not in sold and (hold is None or hold.until <= now)", m: ["F7 held until 12:05, now 12:06","not sold, hold expired","free, without anybody changing anything"] },
+    { tag: "SOLUTION", n: "All or nothing", h: "How do you hold four seats at once?", 
+      p: ["First check all, then take all, both under the lock of the show. If one of the four is taken, nothing is held, and the error says which seats are missing, so the seat map can mark them. A loop that checks and takes seat by seat leaves two held seats behind when the third is taken. These block other people for five minutes, though nobody wants them. The same rule as in the parking lot: everything that can fail comes before the first change.",
+          "Then the small checks: at least one seat, at most ten, no seat twice in the list, only seats that exist. And one thing that shows experience: what if somebody holds hundreds of seats with a script? A limit per user, one hold at a time, a new one replaces the old one. Ask whether this belongs to the task. In an interview the sentence is enough, in reality scalpers are the most frequent users of such an interface."],
+      c: ["key","Check all, then take all, under one lock. If one is missing, nothing is held."], on: ["hold"], o: {"mem":{"l":"All or nothing","c":["F7 F8 F9, F9 is taken","nothing is held","SeatsTaken: F9"],"hl":[2]}},
+      f: [["hold","mem","good","nothing is held"]], note: "taken = [s for s in seats if not self._is_free(s, now)]; if taken: raise SeatsTaken(taken)", m: ["F7 F8 F9, F9 is taken","nothing is held","SeatsTaken: F9"] },
+    { tag: "SOLUTION", n: "Expiry without a timer", h: "Who frees the seats after five minutes?", 
+      p: ["The first thought is a thread or a timer per hold, which wakes up after five minutes. With a thousand holds that is a thousand timers, and after a restart all of them are gone and the seats blocked for ever. The better thought: nobody has to do anything. The hold contains its end, and each time somebody asks for the seat the end is compared with now. If it has passed, the hold does not count. This is called lazy expiry, caches and Redis do it in the same way.",
+          "The old entry remains in the dict until somebody overwrites it. That does no harm, for memory a small sweep from time to time is enough, and it may come late, since correctness does not depend on it. That is the important difference: a cleaning job that *decides* must be punctual, one that only tidies up need not. Use `<=` at the end, once and everywhere the same, so that a hold is never valid and expired at the same moment. And take the time from an outside clock, as always."],
+      c: ["key","The hold carries its end, whoever asks compares. Tidying up may come late, it decides nothing."], on: ["hold"], o: {"mem":{"l":"Expiry without a timer","c":["hold until 12:05, restart at 12:03","question at 12:06","expired, no timer necessary"],"hl":[2]}},
+      f: [["hold","mem","good","question at 12:06"]], note: "if hold.until <= clock(): ...      # does not count any more", m: ["hold until 12:05, restart at 12:03","question at 12:06","expired, no timer necessary"] },
+    { tag: "CODE", n: "From hold to booking", h: "What does confirm check?", 
+      p: ["`confirm(hold_id, payment)` looks up the hold. Unknown: error. Expired: error, even if the seats happen to be free still? One could be generous here and allow it, if nobody else has taken them. We are strict, that is easier to explain. If it is valid, the seats are entered in `sold`, the hold is removed, and a `Booking` is returned. All of it under the lock and in a few microseconds, because the payment took place before.",
+          "What if `confirm` arrives twice, since the network was bad and the client tried again? The second time the hold is gone, and the customer would see an error although the booking was successful. So remember the bookings by the hold id: if there is already one for this id, return the same one. Then calling twice has the same effect as calling once. The word for this is idempotent, and with everything that has to do with money you should say it without being asked."],
+      c: ["key","`confirm` twice gives the same booking. Valid hold: from `held` to `sold`, in one step."], on: ["hold"], o: {"mem":{"l":"From hold to booking","c":["confirm(h1), answer lost, confirm(h1) again","bookings[h1] exists","the same booking"],"hl":[2]}},
+      f: [["hold","mem","good","bookings[h1] exists"]], note: "if hold_id in self._bookings: return self._bookings[hold_id]", m: ["confirm(h1), answer lost, confirm(h1) again","bookings[h1] exists","the same booking"] },
+    { tag: "PROBLEM", n: "Pay in between", h: "What if the money comes after the hold has ended?", 
+      p: ["Under the lock nobody may pay: the bank needs seconds, and meanwhile no other person could book. So the order is hold, pay without a lock, confirm. Between these steps anything can happen. Case one: the payment is refused, then `release` and the seats are free at once. Case two, the nasty one: the payment succeeds at 12:05:02, two seconds too late, and somebody else already has the seats. The money is taken, and there is no seat.",
+          "This gap cannot be removed completely, only made small and treated properly. Make it small: when the payment begins, lengthen the hold once by some minutes, longer than the bank allows for paying. Or better, reserve the money first and collect it only after `confirm`, card payments can do this in two steps. Treat it: if `confirm` fails, cancel or refund the payment, automatically and with a record. Whoever describes both has solved the hardest part of the task."],
+      c: ["warn","Never pay under the lock. If the money comes too late: refund automatically. Better: authorise, confirm, then capture."], bad: ["pay"], o: {"mem":{"l":"Pay in between","c":["authorise 24.00, confirm fails","cancel the authorisation","no money taken, no seat sold twice"],"hl":[2]}},
+      f: [["pay","mem","bad","cancel the authorisation"]], note: "auth = bank.authorise(...); booking = show.confirm(hold.id); bank.capture(auth)", m: ["authorise 24.00, confirm fails","cancel the authorisation","no money taken, no seat sold twice"] },
+    { tag: "CONCEPT", n: "The old seat map", h: "What if the display is no longer true?", 
+      p: ["As soon as the seat map leaves the server, it is out of date. Somebody holds a seat, and on a thousand screens it is still green. Many try to prevent this with locks when reading, and make everything slow without gaining anything. The better sentence is: the map *informs*, `hold` *decides*. Whoever clicks on a seat that has been taken in the meantime gets `SeatsTaken` with the names of the seats and a fresh map. That is unpleasant, but nobody has paid, and nothing is wrong.",
+          "So that it rarely happens, the page gets a new map every few seconds, or the server sends changes through a WebSocket. For the display a cache of one or two seconds is allowed, which takes nearly all the load off during a rush: ten thousand people look, and a few hundred click. In the round this shows that you can separate reading from deciding. The same idea is behind the stock in an online shop: “only 3 left” may be old, the order may not."],
+      c: ["key","The map informs, `hold` decides. Reading may be a few seconds old, deciding may not."], on: ["seat"], o: {"mem":{"l":"The old seat map","c":["green on the screen, taken in the show","click","SeatsTaken and a fresh map"],"hl":[2]}},
+      f: [["seat","mem","good","click"]], note: "except SeatsTaken as e: return {\"taken\": e.seats, \"map\": show.map()}", m: ["green on the screen, taken in the show","click","SeatsTaken and a fresh map"] },
+    { tag: "SOLUTION", n: "Twenty servers", h: "What is a lock in Python worth now?", 
+      p: ["Nothing between two servers. The state belongs in the database, and there one statement has to do what the lock did before: check and change together. A table with one row per show and seat, with `hold_id`, `hold_until` and `booking_id`. Then: `UPDATE seat SET hold_id = ?, hold_until = ? WHERE show_id = ? AND seat IN (…) AND booking_id IS NULL AND (hold_until IS NULL OR hold_until <= ?)`. The condition is the function “is free”, written in SQL.",
+          "Now compare the number of changed rows with the number of seats you wanted. If it is equal, everything is yours, `COMMIT`. If it is smaller, somebody was faster: `ROLLBACK`, and nothing is held. No `SELECT` before it that could be out of date, no lock of your own. The database lets the second one wait until the first is finished, and then the condition no longer holds. Take the seats in a fixed order in larger systems, so that two transactions do not block each other."],
+      c: ["key","One `UPDATE` with the condition “is free”. Fewer rows changed than seats: roll back."], on: ["db"], o: {"mem":{"l":"Twenty servers","c":["UPDATE for F7 F8 F9","2 of 3 rows changed","ROLLBACK, nothing held"],"hl":[2]}},
+      f: [["db","mem","good","2 of 3 rows changed"]], note: "if cursor.rowcount != len(seats): connection.rollback()", m: ["UPDATE for F7 F8 F9","2 of 3 rows changed","ROLLBACK, nothing held"] },
+    { tag: "TRADE-OFF", n: "Where does the hold live?", h: "Database, Redis or memory?", 
+      p: ["In the database the holds are safe and in the same transaction as the booking. In exchange each click on a seat is a write. For most cinemas that is not a problem, a few hundred per second are easy. Redis is faster: `SET show:7:F7 h1 NX EX 300` holds a seat for 300 seconds and expires by itself. But several seats at once need a Lua script, and if Redis fails or forgets, the truth about the *sale* must be elsewhere.",
+          "Therefore a division has proved itself: the holds in Redis as a quick doorman, the sale in the database with a unique index on show and seat. Even if the doorman lets two through, only one booking gets in. This gives a good rule for any such design: a fast lock may be wrong as long as a slow, reliable check stands behind it. In the round begin with the database alone and mention Redis only when somebody asks about the rush."],
+      c: ["key","A quick hold may be wrong if a unique index on (show, seat) stands behind it."], on: ["db"], o: {"mem":{"l":"Where does the hold live?","c":["Redis lets two people through","INSERT into sold","the unique index refuses the second one"],"hl":[2]}},
+      f: [["db","mem","good","INSERT into sold"]], note: "CREATE UNIQUE INDEX one_seat ON sold (show_id, seat)", m: ["Redis lets two people through","INSERT into sold","the unique index refuses the second one"] },
+    { tag: "CASE", n: "“Now add …”", h: "Which changes are asked for?", 
+      p: ["No single gap: if somebody takes F2 and F3 and leaves F1 empty, nobody will buy F1. That is a check before holding, a function `(row, seats) -> bool` that can be passed in, like the tariff in the parking lot. Prices per row and discounts: a function from seats to cents, calculated in the hold, so that the price does not change while somebody is paying. Waiting list: whoever releases seats triggers an event, more about that in the lesson on the event bus.",
+          "The rush at noon: ten thousand people and 200 seats. No lock in the world makes more seats of it. Put a waiting room in front, which lets in a few hundred at a time, and show the others their place in the queue. Cancelling: `cancel(booking_id)` removes the seats from `sold`, they are free at once, since free is calculated. Notice how often the answer is “a function in front” or “nothing to do, that already follows”. It shows that the core is right."],
+      c: ["key","Rules for choosing: a function in front. Fix the price in the hold. Rush: a waiting room."], on: ["seat"], o: {"mem":{"l":"“Now add …”","c":["cancel a booking","remove the seats from sold","free by itself"],"hl":[2]}},
+      f: [["seat","mem","good","remove the seats from sold"]], note: "def leaves_gap(row, wanted): ...      # checked before the hold", m: ["cancel a booking","remove the seats from sold","free by itself"] },
+    { tag: "INTERVIEW", n: "What is judged", h: "How do you prove that no seat is sold twice?", 
+      p: ["With a sentence and a test. The sentence: “A seat gets into `sold` only in `confirm`, under the lock, and only from a valid hold, and there is only one valid hold for a seat.” The test: twenty people want overlapping groups of seats at the same time, with a clock that jumps forward, so that holds expire in between. At the end: no seat in two bookings. If you have ten minutes left, write exactly this one.",
+          "Points are lost with a class `Seat` that locks itself, because then four seats need four locks and a deadlock is near. With a timer per hold. With payment under the lock. With “I check again before paying”, which only makes the gap smaller. And with twelve classes for cities, cinemas and halls before a single seat has been held. The time is short, begin with `hold` and `confirm`, and show the seat map before and after."],
+      c: ["key","One sentence, one test: many threads, overlapping groups, no seat in two bookings."], on: ["db"], o: {"mem":{"l":"What is judged","c":["20 people, overlapping seats","hold, sometimes too late, confirm","each seat at most once"],"hl":[2]}},
+      f: [["db","mem","good","hold, sometimes too late, confirm"]], note: "seats = [s for b in bookings for s in b.seats]; assert len(seats) == len(set(seats))", m: ["20 people, overlapping seats","hold, sometimes too late, confirm","each seat at most once"] },
+    { tag: "RECAP", n: "Row F, seat 7", h: "What do you keep?", 
+      p: ["A seat is free, held or sold. Facts are recorded, not states: who has bought, who holds until when. Free is calculated. Hold all or nothing under the lock of one show. The end stands in the hold, no timer is needed. Paying happens outside, between hold and confirm, and the late payment is refunded. `confirm` twice gives the same booking. With several servers one `UPDATE` with a condition does the work, and a unique index has the last word.",
+          "This pattern is called a reservation with an expiry, and you meet it everywhere: tickets for trains, hotel rooms, the shopping cart of an online shop, a delivery slot. Whenever somebody needs time to decide and the thing exists only once. The next lesson goes back to a device, the vending machine. There too money comes in, a choice is made, something is handed out, but each step is only allowed in certain states, and that is what it is about."],
+      c: ["key","Reservation with an end: for everything that exists once and needs time to be paid."], on: ["hold"], o: {"mem":{"l":"Row F, seat 7","c":["train, hotel, cart, delivery slot","hold → pay → confirm","never twice, never blocked for ever"],"hl":[2]}},
+      f: [["hold","mem","good","hold → pay → confirm"]], note: "hold → authorise → confirm → capture", m: ["train, hotel, cart, delivery slot","hold → pay → confirm","never twice, never blocked for ever"],
+      table: [["Question","Answer"],["how many states?","free, held, sold"],["who ends a hold?","nobody, the end is compared"],["where to pay?","outside the lock, before `confirm`"],["money too late?","refund, or authorise first"],["several servers?","one `UPDATE` with the condition"]] },
+  ],
+  code: { title: 'PYTHON', name: "booking.py", src: `from dataclasses import dataclass
+from itertools import count
+from threading import RLock
+
+class BookingError(Exception): ...
+class SeatsTaken(BookingError):
+    def __init__(self, seats):
+        super().__init__(", ".join(seats))
+        self.seats = seats
+class HoldInvalid(BookingError): ...
+
+@dataclass(frozen=True)
+class Hold:
+    id: str
+    user: str
+    seats: tuple
+    until: float
+
+@dataclass(frozen=True)
+class Booking:
+    user: str
+    seats: tuple
+    payment: str
+
+class Show:
+    def __init__(self, seats, clock, hold_seconds=300, new_id=None):
+        numbers = count(1)
+        self._seats, self._clock, self._seconds = list(seats), clock, hold_seconds
+        self._new_id = new_id or (lambda: f"h{next(numbers)}")      # in reality: secrets.token_urlsafe
+        self._held, self._sold, self._bookings, self._lock = {}, {}, {}, RLock()
+
+    def _is_free(self, seat, now):
+        hold = self._held.get(seat)
+        return seat not in self._sold and (hold is None or hold.until <= now)
+
+    def hold(self, user, seats):
+        seats = tuple(dict.fromkeys(seats))
+        if not 1 <= len(seats) <= 10 or not set(seats) <= set(self._seats):
+            raise ValueError(f"cannot hold {seats}")
+        with self._lock:
+            now = self._clock()
+            taken = [s for s in seats if not self._is_free(s, now)]
+            if taken:                                              # all or nothing
+                raise SeatsTaken(taken)
+            hold = Hold(self._new_id(), user, seats, now + self._seconds)
+            self._held.update(dict.fromkeys(seats, hold))
+            return hold
+
+    def confirm(self, hold, payment):
+        with self._lock:
+            if hold.id in self._bookings:                          # asked twice: the same answer
+                return self._bookings[hold.id]
+            if hold.until <= self._clock() or any(self._held.get(s) != hold for s in hold.seats):
+                raise HoldInvalid(hold.id)
+            booking = self._bookings[hold.id] = Booking(hold.user, hold.seats, payment)
+            self._sold.update(dict.fromkeys(hold.seats, booking))
+            self.release(hold)
+            return booking
+
+    def release(self, hold):
+        with self._lock:
+            for seat in hold.seats:
+                if self._held.get(seat) == hold:                   # never the hold of somebody else
+                    del self._held[seat]
+
+    def map(self):
+        with self._lock:
+            now = self._clock()
+            return "".join("#" if s in self._sold else "." if self._is_free(s, now) else "h" for s in self._seats)
+
+now = [0]
+show = Show([f"F{i}" for i in range(1, 9)], clock=lambda: now[0])
+ann = show.hold("Ann", ["F3", "F4"])
+print(show.map(), "Ann holds two seats")
+try:
+    show.hold("Ben", ["F4", "F5", "F6"])
+except SeatsTaken as e:
+    print(show.map(), "Ben gets nothing at all, taken:", e)
+booking = show.confirm(ann, "pay-1")
+print(show.map(), "booked;", "asked twice:", show.confirm(ann, "pay-1") is booking)
+
+ben = show.hold("Ben", ["F5", "F6"])
+now[0] = 300
+print(show.map(), "after five minutes, nobody did anything")
+cem = show.hold("Cem", ["F6"])
+show.release(ben)                                                  # Ben is too late: Cem keeps the seat
+try:
+    show.confirm(ben, "pay-2")
+except HoldInvalid as e:
+    print(show.map(), "Ben's money came too late:", e, "-> refund")
+
+def buy(show, bank, user, seats, cents):
+    """authorise -> confirm -> capture: money is only taken for a seat."""
+    hold = show.hold(user, seats)
+    try:
+        auth = bank.authorise(user, cents)                         # slow, without a lock
+        result = show.confirm(hold, auth)
+    except HoldInvalid:
+        bank.cancel(auth)
+        raise
+    except Exception:
+        show.release(hold)
+        raise
+    bank.capture(auth)
+    return result
+
+class Bank:
+    def __init__(self, seconds): self.seconds, self.log = seconds, []
+    def authorise(self, user, cents):
+        now[0] += self.seconds
+        self.log.append("authorised")
+        return "a1"
+    def cancel(self, auth): self.log.append("cancelled")
+    def capture(self, auth): self.log.append("captured")
+
+for seconds in (20, 400):
+    bank = Bank(seconds)
+    try:
+        buy(show, bank, "Dan", [f"F{1 if seconds == 20 else 2}"], 1200)
+    except HoldInvalid:
+        pass
+    print(f"bank needs {seconds} s:", bank.log, show.map())`, out: `..hh.... Ann holds two seats
+..hh.... Ben gets nothing at all, taken: F4
+..##.... booked; asked twice: True
+..##.... after five minutes, nobody did anything
+..##.h.. Ben's money came too late: h2 -> refund
+bank needs 20 s: ['authorised', 'captured'] #.##.h..
+bank needs 400 s: ['authorised', 'cancelled'] #.##....
+` },
+  codes: [{ title: 'PYTHON', name: "one_update.py", src: `import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.executescript("""
+CREATE TABLE seat (show_id INT, seat TEXT, hold_id TEXT, hold_until INT, booking_id TEXT,
+                   PRIMARY KEY (show_id, seat));
+""")
+db.executemany("INSERT INTO seat (show_id, seat) VALUES (7, ?)", [(f"F{i}",) for i in range(1, 7)])
+db.commit()
+
+def hold(hold_id, seats, now, seconds=300):
+    """Check and change in one statement. The number of rows says whether all seats were free."""
+    marks = ", ".join("?" * len(seats))
+    changed = db.execute(f"""
+        UPDATE seat SET hold_id = ?, hold_until = ?
+        WHERE show_id = 7 AND seat IN ({marks})
+          AND booking_id IS NULL AND (hold_until IS NULL OR hold_until <= ?)""",
+        (hold_id, now + seconds, *seats, now)).rowcount
+    if changed == len(seats):
+        db.commit()
+        return True
+    db.rollback()                                  # all or nothing
+    return False
+
+def confirm(hold_id, booking_id, now):
+    changed = db.execute("""UPDATE seat SET booking_id = ?, hold_until = NULL
+                            WHERE hold_id = ? AND booking_id IS NULL AND hold_until > ?""",
+                         (booking_id, hold_id, now)).rowcount
+    db.commit()
+    return changed
+
+def show_map(now):
+    rows = db.execute("""SELECT CASE WHEN booking_id IS NOT NULL THEN '#'
+                                     WHEN hold_until > ? THEN 'h' ELSE '.' END FROM seat ORDER BY seat""", (now,))
+    return "".join(r[0] for r in rows)
+
+print("Ann:", hold("h1", ["F2", "F3"], now=0), show_map(0))
+print("Ben:", hold("h2", ["F3", "F4", "F5"], now=10), show_map(10), "(F4 and F5 are not left behind)")
+print("Ann pays:", confirm("h1", "b1", now=200), "seats", show_map(200))
+print("Cem:", hold("h3", ["F4"], now=200), show_map(200), "| 300 s later:", show_map(500))
+print("Dan:", hold("h4", ["F4", "F5"], now=500), "| Cem pays too late:", confirm("h3", "b3", now=501), "seats")
+print("Dan pays:", confirm("h4", "b4", now=600), "seats", show_map(600))`, out: `Ann: True .hh...
+Ben: False .hh... (F4 and F5 are not left behind)
+Ann pays: 2 seats .##...
+Cem: True .##h.. | 300 s later: .##...
+Dan: True | Cem pays too late: 0 seats
+Dan pays: 2 seats .####.
+` }],
+  quiz: [["Why does a seat need a third state “held”?",["For the colours in the seat map","Paying takes minutes, and meanwhile nobody else may buy the seat","Because databases need it"],1,"And it needs an end, or closed browsers block seats for ever."],["Who frees the seats when a hold ends?",["A timer for each hold","A nightly job","Nobody: whoever asks compares the end with the time"],2,"Lazy expiry. It also survives a restart."],["The payment succeeds, but the hold has expired and the seat is gone. What now?",["Cancel or refund the payment automatically","Sell the seat twice","Lengthen the film"],0,"Better still: authorise first and capture only after confirm."]],
+  cheat: ["The unit is one show: its own lock, its own rows.","Facts, no status: `sold[seat]`, `held[seat]` with `until`; free is calculated.","Hold: check all, then take all, under the lock; otherwise `SeatsTaken`.","Expiry: `hold.until <= now` at each question, no timer.","Order: hold → authorise → confirm → capture; never pay under the lock.","`confirm` twice returns the same booking (idempotent).","SQL: `UPDATE … WHERE seat is free`; `rowcount` smaller than wanted → `ROLLBACK`.","Last word: unique index on (show, seat); Redis only as a quick doorman."],
+}),
+/* == end py-lld-movie-booking == */
 };

@@ -693,4 +693,261 @@ assert time.perf_counter() - t < 5, "2 ** 12 subsets, not 12! orders"`, `def few
     return n - best[-1]`],
 ],
 /* == end py-lld-splitwise == */
+/* == py-lld-movie-booking == */
+'py-lld-movie-booking': [
+  ["m", "What is the core of a design for booking cinema seats?", ["No seat may ever be sold twice, although paying takes time","A fast search for films","The class hierarchy of cinemas","The display of the seat map"], 0, "Everything else consists of lists that are easy to add."],
+  ["m", "Why is a seat held for a limited time?", ["To save memory","It must not be sold to others while somebody pays, but not be blocked for ever either","Because the bank demands it","So that the seat map becomes more colourful"], 1, "Five to ten minutes are usual."],
+  ["m", "What is the best unit for a lock here?", ["The whole system","One lock for each seat","One show","One lock for each user"], 2, "Different shows do not disturb each other, and several seats of one show need only one lock."],
+  ["m", "Somebody wants F7, F8, F9, and F9 is taken. What should happen?", ["F7 and F8 are held","The nearest free seat is taken in place of F9","The request waits until F9 is free","Nothing is held, and the answer names F9"], 3, "All or nothing. The person then chooses anew."],
+  ["m", "Why are `sold` and `held` with an end better than a field `status`?", ["Nobody has to change anything when a hold expires","Dicts are faster than objects","Strings cannot be compared","A field needs a lock"], 0, "Free is calculated from the facts and is never out of date."],
+  ["m", "What is “lazy expiry”?", ["The hold is lengthened again and again","An expired entry is recognised only when somebody asks for it","A timer deletes it a little later","Holds never end"], 1, "Caches and Redis work like this too."],
+  ["m", "What is the disadvantage of one timer per hold?", ["It ends too early","Timers do not work in Python","After a restart all timers are gone, and the seats stay blocked","Only one is allowed"], 2, "In addition there are thousands of them during a rush."],
+  ["m", "Where does the payment take place?", ["Inside the lock of the show","Before the hold","After the film","Between hold and confirm, without a lock"], 3, "It takes seconds. Under the lock everybody would wait for the bank."],
+  ["m", "What does “authorise first, capture later” achieve?", ["Money is taken only when the booking is certain","The payment becomes faster","The hold becomes unnecessary","The card is not checked"], 0, "If confirm fails, the authorisation is cancelled, and nothing has to be refunded."],
+  ["m", "The client sends `confirm` twice because the first answer was lost. What should happen?", ["The second one raises an error","It gets the same booking again","A second booking is created","The seats are released"], 1, "Idempotent: calling twice acts like calling once."],
+  ["m", "Why should the id of a hold be hard to guess?", ["So it is shorter","For sorting","Otherwise strangers could confirm or release the holds of others","Because databases demand it"], 2, "For example `secrets.token_urlsafe()`."],
+  ["m", "Several servers. What replaces the lock in the class?", ["A longer hold","`threading.RLock`","A second table without an index","One UPDATE statement that checks and changes together"], 3, "The database puts competing changes to the same row one after the other."],
+  ["m", "`UPDATE … WHERE seat IN ('F7','F8') AND free` changes one row. What do you do?", ["Roll back, since not all seats were free","Commit, one seat is better than none","Repeat until it is two","Delete the row"], 0, "Compare the number of changed rows with the number wanted."],
+  ["m", "What is wrong with first `SELECT` and then `UPDATE … WHERE seat = 'F7'` without a condition?", ["SELECT is too slow","Between the two somebody else may have taken the seat","UPDATE needs an index","Nothing"], 1, "The check must be part of the change, or the row must be locked with SELECT … FOR UPDATE."],
+  ["m", "Holds are in Redis, sales in the database. What protects the sale if Redis loses a hold?", ["A second Redis","A longer expiry","A unique index on show and seat in the table of sales","Nothing"], 2, "A quick lock may be wrong if a reliable check stands behind it."],
+  ["m", "`release(hold)` is called after the hold has expired, and somebody else holds the seat now. What must be checked?", ["Whether the show is sold out","Whether the user is the same","Nothing","Whether the seat is still held by exactly this hold"], 3, "Otherwise you release the hold of another person."],
+  ["m", "When is the price fixed?", ["When the hold is made","When the film begins","When the seat map is displayed","After the payment"], 0, "So it cannot change while somebody is paying."],
+  ["m", "Ten thousand people want 200 seats at noon. What helps?", ["One lock per seat","A waiting room that lets in only a few at a time","Longer holds","More servers alone"], 1, "No technique makes more seats. The crowd must be kept away from the core."],
+  ["m", "Why not a class `Seat` that has its own lock?", ["Classes cannot have locks","It needs too many lines","Several seats would need several locks, and deadlocks threaten","The seat map would be wrong"], 2, "One lock per show is simpler and quick enough."],
+  ["m", "Which test proves most?", ["One person buys one seat","The seat map is drawn","The film has a title","Many threads want overlapping seats, and at the end no seat is in two bookings"], 3, "With a clock that jumps, holds expire in between as well."],
+  ["o", `held, sold = {"F7": 300}, {"F8"}
+def free(seat, now):
+    return seat not in sold and held.get(seat, 0) <= now
+print([free(s, 299) for s in ("F7", "F8", "F9")], free("F7", 300))`, ["[False, False, True] True","[False, False, True] False","[True, False, True] True","[False, True, True] True"], 0, "At the end itself the hold no longer counts, because of `<=`."],
+  ["o", `seats = ["F7", "F8", "F7"]
+print(tuple(dict.fromkeys(seats)), len(set(seats)))`, ["('F7', 'F8', 'F7') 2","('F7', 'F8') 2","{'F7': None, 'F8': None} 2","('F8', 'F7') 3"], 1, "The keys of a dict are unique and keep their order."],
+  ["o", `taken = {"F8"}
+def hold(seats):
+    done = []
+    for s in seats:
+        if s in taken:
+            return done
+        taken.add(s); done.append(s)
+    return done
+print(hold(["F6", "F7", "F8"]), sorted(taken))`, ["[] ['F8']","['F6', 'F7', 'F8'] ['F6', 'F7', 'F8']","['F6', 'F7'] ['F6', 'F7', 'F8']","[] ['F6', 'F7', 'F8']"], 2, "Two seats stay behind although the group did not get what it wanted. First check all."],
+  ["o", `bookings = {}
+def confirm(id):
+    if id not in bookings:
+        bookings[id] = len(bookings) + 1
+    return bookings[id]
+print(confirm("h1"), confirm("h2"), confirm("h1"), len(bookings))`, ["1 2 3 3","1 2 2 2","1 1 1 1","1 2 1 2"], 3, "Asked twice, the same answer. That is idempotent."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE seat (name TEXT, hold TEXT)")
+db.executemany("INSERT INTO seat VALUES (?, ?)", [("F1", None), ("F2", "h1"), ("F3", None)])
+c = db.execute("UPDATE seat SET hold = 'h2' WHERE name IN ('F1', 'F2') AND hold IS NULL")
+print(c.rowcount, db.execute("SELECT count(*) FROM seat WHERE hold = 'h2'").fetchone())`, ["1 (1,)","2 (2,)","1 1","0 (0,)"], 0, "Only F1 was free. rowcount tells it."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE sold (show INT, seat TEXT, UNIQUE (show, seat))")
+db.execute("INSERT INTO sold VALUES (7, 'F7')")
+for row in ((8, "F7"), (7, "F7")):
+    try:
+        db.execute("INSERT INTO sold VALUES (?, ?)", row)
+        print("ok", end=" ")
+    except sqlite3.IntegrityError:
+        print("refused", end=" ")`, ["ok ok","ok refused","refused refused","refused ok"], 1, "Another show is another pair. The same pair is refused."],
+  ["o", `from dataclasses import dataclass
+@dataclass(frozen=True)
+class Hold:
+    id: str
+    seats: tuple
+a, b = Hold("h1", ("F7",)), Hold("h1", ("F7",))
+print(a == b, a is b, len({a, b}))`, ["True True 1","False False 2","True False 1","True False 2"], 2, "A frozen dataclass is compared by its values and can be hashed."],
+  ["o", `held = dict.fromkeys(("F7", "F8"), "h1")
+held["F8"] = "h2"
+for s in ("F7", "F8"):
+    if held.get(s) == "h1":
+        del held[s]
+print(held)`, ["{}","{'F7': 'h1'}","{'F7': 'h1', 'F8': 'h2'}","{'F8': 'h2'}"], 3, "Only the own hold is released. F8 already belongs to somebody else."],
+  ["o", `def buy(ok):
+    log = ["hold"]
+    try:
+        log.append("authorise")
+        if not ok:
+            raise ValueError
+        log.append("confirm")
+    except ValueError:
+        log.append("cancel")
+    else:
+        log.append("capture")
+    return log
+print(buy(True)[-1], buy(False)[-1], len(buy(False)))`, ["capture cancel 3","capture cancel 4","confirm cancel 3","capture confirm 3"], 0, "else runs only without an error. Without a booking no money is taken."],
+  ["o", `from threading import Lock, RLock
+def inner(lock):
+    ok = lock.acquire(blocking=False)
+    if ok: lock.release()
+    return ok
+a, b = Lock(), RLock()
+with a, b:
+    print(inner(a), inner(b))`, ["True True","False True","False False","True False"], 1, "In an RLock the same thread may enter again, so `confirm` can call `release`."],
+  ["o", `row = "..h##..."
+print(row.count("."), [i for i in range(len(row)) if row[i:i + 2] == ".."], row.replace("h", ".").index("#"))`, ["5 [0, 5] 3","5 [0, 5, 6, 7] 3","5 [0, 5, 6] 3","4 [0, 5, 6] 2"], 2, "Two free seats side by side begin at 0, 5 and 6."],
+  ["o", `marks = ", ".join("?" * 3)
+seats = ["F1", "F2", "F3"]
+print(f"seat IN ({marks})", ("h1", 300, *seats, 0))`, ["seat IN (?, ?, ?) ('h1', 300, ['F1', 'F2', 'F3'], 0)","seat IN (???) ('h1', 300, 'F1', 'F2', 'F3', 0)","seat IN (F1, F2, F3) ('h1', 300, 0)","seat IN (?, ?, ?) ('h1', 300, 'F1', 'F2', 'F3', 0)"], 3, "One question mark for each value. Values never get into the SQL text themselves."],
+  ["t", "How do you limit the task “Design BookMyShow”, and which questions do you ask?", "I say that I design the booking of one show: choose seats, hold, pay, book, cancel. Films, cinemas and search are data that I only read. Then I ask whether the customer chooses the seats, how many at most, how long a hold lasts, whether prices depend on the row, what happens with a failed payment and whether it must run on several servers. I assume ten seats, all or nothing, five minutes, and a payment service from outside that is slow. That leaves a small core which contains the difficult part."],
+  ["t", "Why are three states necessary, and how do you store them?", "Free and sold are not enough, since minutes pass between choosing and paying. In this time nobody else may take the seat, but if the customer disappears, it must become free again. So there is held, with an owner and an end. I do not store a status field but the facts: a dict of sold seats with the booking and a dict of held seats with the hold. A seat is free if it is not sold and has no hold that is still valid. This is calculated and is therefore never out of date."],
+  ["t", "How do holds expire in your design, and why not with timers?", "Each hold contains the time when it ends. Whoever asks whether a seat is free compares this time with now. After that the hold simply does not count, without anybody having done anything. Timers would be one per hold, would run in threads of their own and would be gone after a restart, so that seats stay blocked. Old entries are overwritten by the next hold or removed by a small job. This job may be late, because it only frees memory and decides nothing."],
+  ["t", "Describe the way from choosing to the finished booking, with the payment.", "First hold checks under the lock whether all seats are free and gives a hold with an id and an end. Then the payment is authorised without a lock, which can take seconds. Then confirm checks under the lock whether the hold is still valid and turns it into a booking. Only now is the money captured. If the payment is refused, the hold is released. If confirm fails because the time is up, the authorisation is cancelled. So money is never taken without a seat, and no seat is sold twice."],
+  ["t", "What does idempotent mean for `confirm`, and how do you achieve it?", "Calling it several times with the same hold has the same effect as calling it once. This is needed because a client does not know after a lost connection whether the booking worked, and tries again. I store the booking under the id of the hold. If confirm comes with an id that already has a booking, I return this booking and do nothing else. Without this the customer would see an error although they have the seats, or in a bad design would be booked twice. The same id is passed to the payment service."],
+  ["t", "How does the rule “no seat twice” work with several servers?", "The state is in the database, one row per show and seat. Holding is a single UPDATE that contains the condition in its WHERE part: not booked, and no valid hold. The database runs competing changes to the same rows one after the other, so the second one no longer finds the condition fulfilled. I compare the number of changed rows with the number of seats and roll back if some are missing. In addition a unique index on show and seat in the table of sales protects against errors in my own code."],
+  ["t", "What speaks for and against keeping holds in Redis?", "For it: it is very fast, takes load off the database, and entries expire by themselves with SET NX EX. Against it: several seats at once need a script so that it is all or nothing, there is one more system that can fail, and after a failure holds may be lost. So Redis must not have the last word. The sale goes into the database with a unique index. Then an error costs at most a disappointed customer, whose payment is cancelled, and never two people on one seat. For normal load the database alone is enough."],
+  ["t", "Why does the payment not belong under the lock, and what follows from this?", "The bank needs seconds, sometimes it does not answer at all. As long as the lock is held, nobody else could book this show or even see the seat map. So holding and confirming are two short steps, with the payment in between. From this it follows that the hold may expire during the payment. I make this rare by lengthening the hold once when the payment begins, longer than the time limit of the bank. And I treat it when it does happen: the authorisation is cancelled or the amount refunded, automatically and with a record."],
+  ["t", "How do you add the rule that no single seat may be left empty?", "That is a rule for choosing and does not concern holding itself. I write a function that gets the row with the state of the seats and the wanted seats, and says whether a gap of exactly one seat would arise that was not there before. The show gets a list of such functions and calls them before the hold, under the lock, since the row must not change in between. Special cases have to be discussed: when hardly any seats are left, the rule must not make buying impossible."],
+  ["t", "Which test do you write to show that no seat is sold twice?", "I create a show with few seats and twenty threads that try to hold random overlapping groups, some confirm, some release, some let the hold expire. The clock is a function that I move forward in the test, so holds end in between without waiting. At the end I collect the seats of all bookings and check that none occurs twice and that the seat map fits. With a barrier all begin at the same time. I run it with several fixed seeds. In addition single tests for the exact moment of the end."],
+  ["c", "The show", "Write `class Show(seats, clock, seconds=300)`. `hold(seats)` → id (any hashable value, never used twice); if one of them is not free: `ValueError`, and **nothing** is held; unknown seat: `KeyError`. `confirm(id)` → list of the seats, sells them; asked again with the same id: the same answer; expired, released or unknown: `ValueError`. `release(id)`: gives up a hold; does nothing if it has expired or is sold. `free()` → sorted list of the free seats. A hold ends exactly when `clock() >= start + seconds`.", `class Show:
+    def __init__(self, seats, clock, seconds=300):
+        self.status = dict.fromkeys(seats, "free")
+        self.holds = {}
+    def hold(self, seats):
+        for s in seats:
+            if self.status[s] != "free":
+                raise ValueError(s)
+            self.status[s] = "held"
+        self.holds[len(self.holds)] = seats
+        return len(self.holds) - 1
+    def confirm(self, id):
+        for s in self.holds[id]:
+            self.status[s] = "sold"
+        return self.holds[id]
+    def release(self, id):
+        for s in self.holds[id]:
+            self.status[s] = "free"
+    def free(self):
+        return sorted(s for s in self.status if self.status[s] == "free")`, `now = [0]
+def bad(kind, f, *a):
+    try:
+        f(*a)
+    except kind:
+        return True
+    return False
+s = Show(["a", "b", "c", "d"], lambda: now[0])
+h1 = s.hold(["b", "c"])
+assert s.free() == ["a", "d"]
+assert bad(ValueError, s.hold, ["a", "b"]) and s.free() == ["a", "d"], "all or nothing"
+assert bad(KeyError, s.hold, ["a", "z"]) and s.free() == ["a", "d"]
+now[0] = 299
+assert s.free() == ["a", "d"]
+now[0] = 300
+assert s.free() == ["a", "b", "c", "d"], "expired without a timer"
+assert bad(ValueError, s.confirm, h1), "too late"
+h2 = s.hold(["c"])
+s.release(h1)
+assert s.free() == ["a", "b", "d"], "do not release the hold of somebody else"
+assert h2 != h1 and list(s.confirm(h2)) == ["c"] and list(s.confirm(h2)) == ["c"]
+now[0] = 9000
+assert s.free() == ["a", "b", "d"] and list(s.confirm(h2)) == ["c"], "sold stays sold"
+s.release(h2)
+assert s.free() == ["a", "b", "d"]
+h3 = s.hold(["a"])
+s.release(h3)
+assert s.free() == ["a", "b", "d"] and bad(ValueError, s.confirm, h3) and bad(ValueError, s.confirm, "nonsense")`, `from itertools import count
+
+class Show:
+    def __init__(self, seats, clock, seconds=300):
+        self._seats, self._clock, self._seconds = set(seats), clock, seconds
+        self._ids, self._holds, self._held, self._sold = count(1), {}, {}, {}
+
+    def _valid(self, id):
+        return id in self._holds and self._clock() < self._holds[id][1]
+
+    def _is_free(self, seat):
+        if seat not in self._seats:
+            raise KeyError(seat)
+        return seat not in self._sold and not self._valid(self._held.get(seat))
+
+    def hold(self, seats):
+        seats = list(dict.fromkeys(seats))
+        if not all([self._is_free(s) for s in seats]):
+            raise ValueError("not all seats are free")
+        id = next(self._ids)
+        self._holds[id] = seats, self._clock() + self._seconds
+        self._held.update(dict.fromkeys(seats, id))
+        return id
+
+    def confirm(self, id):
+        done = [s for s, owner in self._sold.items() if owner == id]
+        if done:
+            return done
+        if not self._valid(id):
+            raise ValueError("no valid hold")
+        seats, _ = self._holds.pop(id)
+        self._sold.update(dict.fromkeys(seats, id))
+        return seats
+
+    def release(self, id):
+        self._holds.pop(id, None)
+
+    def free(self):
+        return sorted(s for s in self._seats if self._is_free(s))`],
+  ["c", "Seats side by side", "Write `best(row, n)`: `row` is a string, `.` free, anything else taken. Return the start index of `n` free seats side by side whose middle is nearest to the middle of the row; equally near: the left one; none: None. `n < 1`: `ValueError`.", `def best(row, n):
+    i = row.find("." * n)
+    return i if i >= 0 else None`, `assert best("........", 2) == 3 and best(".........", 1) == 4 and best("........", 8) == 0
+assert best("...##...", 2) == 1, "0 and 6 are farther away, 1 and 5 equally near"
+assert best("..#.#...", 2) == 5 and best("#.#.#", 2) is None and best("", 1) is None
+assert best("....#", 2) == 1 and best("x..h....", 2) in (4,), "h is held, x is sold"
+assert best("........", 3) == 2
+for n in (0, -1):
+    try:
+        best("...", n)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("n < 1")`, `def best(row, n):
+    if n < 1:
+        raise ValueError("at least one seat")
+    starts = [i for i in range(len(row) - n + 1) if row[i:i + n] == "." * n]
+    return min(starts, key=lambda i: abs(2 * i + n - len(row)), default=None)`],
+  ["c", "One statement", "The table is `seat(name TEXT PRIMARY KEY, hold TEXT, until INT, sold INT DEFAULT 0)`. Write `hold(db, id, names, now, seconds)` → True if **all** seats could be held (not sold, and no hold or one with `until <= now`), otherwise False without any change; and `sell(db, id, now)` → number of seats sold, which are held by `id` with `until > now`. No `SELECT` in front: check and change in one `UPDATE`, compare `rowcount`. Finish with commit or rollback.", `def hold(db, id, names, now, seconds):
+    for name in names:
+        row = db.execute("SELECT hold FROM seat WHERE name = ?", (name,)).fetchone()
+        if row[0] is not None:
+            return False
+        db.execute("UPDATE seat SET hold = ?, until = ? WHERE name = ?", (id, now + seconds, name))
+    return True
+
+def sell(db, id, now):
+    return db.execute("UPDATE seat SET sold = 1 WHERE hold = ?", (id,)).rowcount`, `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE seat (name TEXT PRIMARY KEY, hold TEXT, until INT, sold INT DEFAULT 0)")
+db.executemany("INSERT INTO seat (name) VALUES (?)", [(c,) for c in "abcde"])
+db.commit()
+seen = []
+db.set_trace_callback(lambda q: seen.append(q.strip().upper()))
+def state():
+    return db.execute("SELECT name, hold, sold FROM seat ORDER BY name").fetchall()
+assert hold(db, "h1", ["b", "c"], 0, 300) is True and not db.in_transaction
+assert not any(q.startswith("SELECT") for q in seen), "check inside the UPDATE"
+before = state()
+assert hold(db, "h2", ["a", "b"], 10, 300) is False and state() == before and not db.in_transaction
+assert sell(db, "h1", 300) == 0, "too late: until is 300"
+assert hold(db, "h3", ["c", "d"], 300, 300) is True
+assert sell(db, "h1", 100) == 1, "only b still belongs to h1"
+assert sell(db, "h3", 599) == 2 and sell(db, "nobody", 0) == 0
+assert hold(db, "h4", ["b"], 99999, 10) is False, "sold stays sold"
+assert hold(db, "h5", ["a", "e"], 99999, 10) is True and not db.in_transaction
+assert hold(db, "x'; DROP TABLE seat; --", ["a"], 999999, 10) is True and len(state()) == 5`, `def hold(db, id, names, now, seconds):
+    marks = ", ".join("?" * len(names))
+    changed = db.execute(
+        f"""UPDATE seat SET hold = ?, until = ?
+            WHERE name IN ({marks}) AND sold = 0 AND (hold IS NULL OR until <= ?)""",
+        (id, now + seconds, *names, now)).rowcount
+    if changed == len(names):
+        db.commit()
+        return True
+    db.rollback()
+    return False
+
+def sell(db, id, now):
+    changed = db.execute("UPDATE seat SET sold = 1 WHERE hold = ? AND until > ? AND sold = 0", (id, now)).rowcount
+    db.commit()
+    return changed`],
+],
+/* == end py-lld-movie-booking == */
 };
