@@ -974,4 +974,240 @@ def steps(a, b, goal):
     return None`],
 ],
 /* == end graphs-bfs-dfs == */
+/* == shortest-paths == */
+'shortest-paths': [
+  ["m", "Why does BFS not find the cheapest way if edges have different weights?", ["It visits too few nodes","It counts edges, and a way with more edges can be cheaper","It works only with trees","It needs a heap to end"], 1, "BFS is right only if all edges cost the same."],
+  ["m", "Which condition does Dijkstra’s algorithm need?", ["No edge is negative","The graph is undirected","The graph has no circles","All weights are whole numbers"], 0, "Otherwise a way could become shorter later, and “the nearest is final” would be wrong."],
+  ["m", "What does `if d > dist[node]: continue` do in Dijkstra?", ["It ends the search","It prevents circles","It checks for negative edges","It skips an entry that has been replaced by a better one"], 3, "The old pairs stay on the heap and are ignored when they come out."],
+  ["m", "When may you stop if only one goal is wanted?", ["When the goal is seen for the first time","After V steps","When the goal is taken out of the heap","When the heap has only one entry"], 2, "Before that a better way may still come."],
+  ["m", "What does Dijkstra with `heapq` cost?", ["O(V + E)","O(E log V)","O(V · E)","O(V³)"], 1, "At most one entry per edge, and each costs a logarithm."],
+  ["m", "What does it mean to relax an edge a → b?", ["To check whether the way over a is shorter for b, and to note it if so","To delete the edge","To halve its weight","To visit b for the last time"], 0, "All the algorithms of this lesson consist of this step; they differ in the order."],
+  ["m", "How many rounds does Bellman-Ford need at most for V nodes?", ["log V","V²","E","V − 1"], 3, "A shortest way visits no node twice, so it has at most V − 1 edges."],
+  ["m", "In round V something still improves. What does this mean?", ["The algorithm is too slow","The graph is not connected","There is a circle with a negative sum","The start was wrong"], 2, "You could go round for ever and become cheaper, so there is no shortest way."],
+  ["m", "What does Bellman-Ford cost?", ["O(V + E)","O(V · E)","O(E log V)","O(V)"], 1, "V − 1 rounds over all edges. If a round changes nothing, you can stop earlier."],
+  ["m", "You add 10 to each edge so that none is negative. Why is this wrong?", ["Ways with more edges get a larger surcharge","The numbers become too large","Dijkstra cannot add","Zero is not allowed as a weight"], 0, "So another way may be the shortest than before."],
+  ["m", "“The cheapest flight with at most k stops.” Which solution fits?", ["BFS and then sort","Dijkstra with one distance per town","Floyd-Warshall","k + 1 rounds of Bellman-Ford, each reading from a copy"], 3, "Or Dijkstra with the state (town, number of stops)."],
+  ["m", "What happens without the copy in this solution?", ["The result is too expensive","An endless loop","In one round a price can run over several edges, so too many stops are used","Nothing"], 2, "Then the result can be cheaper than what is allowed."],
+  ["m", "How does 0-1 BFS work?", ["It visits only nodes 0 and 1","Neighbours with cost 0 go to the front of the deque, with cost 1 to the back","It uses two heaps","It ignores the edges with 0"], 1, "So the deque stays sorted by distance, without a logarithm."],
+  ["m", "By what does A* sort its heap?", ["By the estimate alone","By the number of edges","By the distance from the start alone","By the distance so far plus the estimated rest"], 3, "With an estimate of 0 it is Dijkstra."],
+  ["m", "When does A* surely give the shortest way?", ["If the estimate is never larger than the true rest","If the estimate is as large as possible","If the graph is a grid","Always"], 0, "Too small costs only time. Too large can hide the best way."],
+  ["m", "Which estimate fits a grid with four directions and cost 1 per step?", ["The product of rows and columns","Always 100","The Manhattan distance: rows plus columns to the goal","The number of walls"], 2, "With diagonal steps it would be too large."],
+  ["m", "What is important about the three loops in Floyd-Warshall?", ["They run backwards","The node over which you make the detour is the outer loop","The innermost loop is k","The order does not matter"], 1, "Otherwise ways over several nodes are missed."],
+  ["m", "For what is Floyd-Warshall suited?", ["One question in a large road network","Only trees","Graphs with a million nodes","Small graphs, if all pairs are needed"], 3, "O(V³), and afterwards each question is a look into the table."],
+  ["m", "You look for the path whose largest single step is as small as possible. What do you change in Dijkstra?", ["`max(d, w)` instead of `d + w`","Nothing","`min(d, w)` instead of `d + w`","The weights become negative"], 0, "The value never gets better by going on, so the argument still holds."],
+  ["m", "The graph has no circles, but has negative edges. What is the best way?", ["Dijkstra","BFS","Go through the nodes in topological order and relax each edge once","It cannot be solved"], 2, "O(V + E). It also finds the longest ways, for example in project plans."],
+  ["o", `import heapq
+g = {"a": [("b", 1), ("c", 5)], "b": [("c", 2)], "c": []}
+dist, h = {"a": 0}, [(0, "a")]
+while h:
+    d, n = heapq.heappop(h)
+    for m, w in g[n]:
+        if d + w < dist.get(m, 99): dist[m] = d + w; heapq.heappush(h, (d + w, m))
+print(dist)`, ["{'a': 0, 'b': 1, 'c': 5}","{'a': 0, 'b': 1, 'c': 3}","{'a': 0, 'b': 1, 'c': 2}","{'a': 0, 'c': 3}"], 1, "c first gets 5, then the better 1 + 2."],
+  ["o", `import heapq
+g = {"a": [("b", 1), ("c", 5)], "b": [("c", 2)], "c": []}
+dist, h, out = {"a": 0}, [(0, "a")], []
+while h:
+    d, n = heapq.heappop(h); out.append((d, n))
+    for m, w in g[n]:
+        if d + w < dist.get(m, 99): dist[m] = d + w; heapq.heappush(h, (d + w, m))
+print(len(out), out[-1])`, ["3 (3, 'c')","3 (5, 'c')","4 (5, 'c')","4 (3, 'c')"], 2, "The old entry (5, 'c') comes out at the end. Without the check it is processed once more."],
+  ["o", `from math import inf
+dist = {"a": 0, "b": inf, "c": inf}
+edges = [("b", "c", -3), ("a", "b", 4)]
+for i in range(2):
+    for x, y, w in edges:
+        dist[y] = min(dist[y], dist[x] + w)
+    print(dist["c"], end=" ")`, ["inf 1","1 1","inf inf","-3 1"], 0, "In round 1 b is still unknown when its edge is looked at. In round 2 it is 4 − 3."],
+  ["o", `from collections import deque
+line = "0110"
+dist, q = {0: 0}, deque([0])
+while q:
+    i = q.popleft()
+    for j in (i - 1, i + 1):
+        if 0 <= j < 4:
+            d = dist[i] + int(line[j])
+            if d < dist.get(j, 9): dist[j] = d; (q.append if line[j] == "1" else q.appendleft)(j)
+print(dist)`, ["{0: 0, 1: 1, 2: 1, 3: 0}","{0: 0, 1: 0, 2: 1, 3: 2}","{0: 0, 1: 1, 2: 2, 3: 3}","{0: 0, 1: 1, 2: 2, 3: 2}"], 3, "Entering a place with 1 costs 1. The last place is free, so it stays at 2."],
+  ["o", `X = 99
+d = [[0, 9, 3], [X, 0, X], [X, 4, 0]]
+for k in range(3):
+    for i in range(3):
+        for j in range(3):
+            d[i][j] = min(d[i][j], d[i][k] + d[k][j])
+print(d[0])`, ["[0, 9, 3]","[0, 7, 3]","[0, 4, 3]","[0, 7, 7]"], 1, "From 0 over 2 to 1: 3 + 4 = 7 instead of 9."],
+  ["o", `flights = [(0, 1, 1), (1, 2, 1), (0, 2, 9)]
+def go(rounds, copy):
+    d = [0, 99, 99]
+    for _ in range(rounds):
+        old = d[:] if copy else d
+        for a, b, w in flights: d[b] = min(d[b], old[a] + w)
+    return d[2]
+print(go(1, True), go(1, False), go(2, True))`, ["9 9 2","2 2 2","9 2 2","99 2 2"], 2, "One round is one edge: 9. Without the copy the price runs over two edges in one round."],
+  ["o", `import heapq
+g = {"a": [("b", 9), ("c", 4)], "b": [("d", 1)], "c": [("d", 7)], "d": []}
+def best(join):
+    dist, h = {"a": 0}, [(0, "a")]
+    while h:
+        d, n = heapq.heappop(h)
+        for m, w in g[n]:
+            x = join(d, w)
+            if x < dist.get(m, 99): dist[m] = x; heapq.heappush(h, (x, m))
+    return dist["d"]
+print(best(lambda d, w: d + w), best(max))`, ["10 7","11 7","10 9","11 9"], 0, "The smallest sum is 9 + 1. The way with the smallest largest step is over c: max(4, 7)."],
+  ["o", `g = {"a": [("b", 2), ("c", 5)], "c": [("b", -4)], "b": []}
+import heapq
+h, done = [(0, "a")], {}
+while h:
+    d, n = heapq.heappop(h)
+    if n in done: continue
+    done[n] = d
+    for m, w in g[n]: heapq.heappush(h, (d + w, m))
+print(done)`, ["{'a': 0, 'c': 5, 'b': 1}","{'a': 0, 'b': 1, 'c': 5}","{'a': 0, 'b': 2, 'c': 1}","{'a': 0, 'b': 2, 'c': 5}"], 3, "b was finished with 2 before the cheaper way with 5 − 4 = 1 was seen. Wrong because of the negative edge."],
+  ["o", `goal = (0, 3)
+h = lambda r, c: abs(r - goal[0]) + abs(c - goal[1])
+open_ = [(1, (0, 1)), (1, (1, 0)), (2, (0, 2))]
+print(min(open_, key=lambda x: (x[0] + h(*x[1]), -x[0])))`, ["(1, (0, 1))","(2, (0, 2))","(1, (1, 0))","(3, (0, 3))"], 1, "(0,1) and (0,2) both have the sum 3. With equal sums the one that is further along wins here."],
+  ["o", `a = (16, 3); b = (16, 2); c = (15, 9)
+print(min(a, b, c), min(a, b), a < (16, 3, 0))`, ["(16, 2) (16, 2) False","(15, 9) (16, 3) True","(15, 9) (16, 2) True","(15, 9) (16, 2) False"], 2, "Tuples are compared from left to right: first the cost, then the stops. The shorter one is smaller if it is the beginning of the other."],
+  ["o", `print(0.1 + 0.2 == 0.3, 0.1 + 0.2 < 0.3, 10 + 20 == 30)`, ["False False True","True False True","False True True","True True True"], 0, "Sums of floats are inexact, here a little too large. So take cents, or allow a small tolerance."],
+  ["o", `order = "abcd"
+g = {"a": [("b", 3), ("c", 1)], "b": [("d", 2)], "c": [("d", 9)], "d": []}
+far = dict.fromkeys(order, 0)
+for n in order:
+    for m, w in g[n]: far[m] = max(far[m], far[n] + w)
+print(far["d"])`, ["5","9","15","10"], 3, "In topological order each edge is relaxed once. With `max` it gives the longest way: 1 + 9."],
+  ["t", "How do you choose the algorithm for a shortest way?", "I look at the weights. If all are equal, BFS in O(V + E). If there are only 0 and 1, a deque where 0 goes to the front. If none is negative, Dijkstra with a heap in O(E log V); with one goal and a good estimate A*. If some are negative, Bellman-Ford in O(V · E), or in a graph without circles one pass in topological order. If the number of edges is limited, Bellman-Ford with exactly so many rounds. If all pairs of a small graph are needed, Floyd-Warshall in O(V³). Then I ask whether only the length or the way itself is wanted."],
+  ["t", "Why is Dijkstra right? Explain without mathematics.", "It always takes the open node that is nearest to the start. Suppose there were a shorter way to it. This way has to leave the finished area at some point through another open node. But this one is at least as far away, because otherwise it would have been taken. And from there further edges are added, and as none is negative, the way can only become longer. So there is no shorter one, and the distance is final. If an edge may be negative, the last step fails, and with it the whole argument."],
+  ["t", "Explain the lazy deletion in Dijkstra with `heapq`.", "If a node gets a better distance, its entry on the heap should become smaller. `heapq` has no operation for this, and searching would be O(n). So I push a second entry with the new distance and leave the old one. The better one comes out first. When the old one comes out later, its distance is larger than the noted one, and it is skipped. The heap has up to E instead of V entries, but log E is at most twice log V, so the order of growth is the same. Without the check the node would go through all its edges again."],
+  ["t", "Describe Bellman-Ford and how it finds a negative circle.", "All distances are infinite, only the start is 0. In each round I go over all edges, and if the way over the first node is shorter for the second one, I note it. After i rounds at least all shortest ways with up to i edges are right. A shortest way without a circle has at most V − 1 edges, so V − 1 rounds are enough. If a further round still improves something, a way gets shorter by going round in a circle, so its sum is negative. If I note the predecessors, I can go back V steps from there and then read off the circle."],
+  ["t", "“Cheapest flight with at most k stops”: why is the ordinary Dijkstra wrong, and what do you do?", "Dijkstra keeps only the cheapest price per town. But the cheapest way there may already have used all stops, while a dearer one with fewer would still reach the goal. So the town alone is not a sufficient state. Way one: Bellman-Ford with k + 1 rounds; each round reads from a copy of the last one, so that a price moves over only one edge per round. Way two: Dijkstra on (town, stops used), where a state is skipped if this town was already reached with fewer or equal stops at a lower price."],
+  ["t", "What is A*, and what must you watch out for with the estimate?", "A* is Dijkstra whose heap is sorted by the distance so far plus an estimate of the rest. So it goes first in the direction of the goal and looks at fewer nodes. The estimate must never be larger than the true rest; then the first time the goal is taken out is the best way. It should also be consistent, that is, fall along an edge by at most its weight; then no node has to be opened twice. In a grid with four directions I take the Manhattan distance times the cheapest step, on a map the distance as the crow flies divided by the highest speed."],
+  ["t", "Explain 0-1 BFS and give two tasks in which it fits.", "The weights are only 0 and 1. I use a deque instead of a heap: if a neighbour is reached at cost 0, it goes to the front, at cost 1 to the back. So the deque always contains first all with distance d and then those with d + 1, it is sorted, and every step is O(1). In total O(V + E). I have to allow improvements, so I compare distances, not only “seen”. Examples: the fewest walls to break in a maze, or the fewest direction signs to turn in a grid so that the goal can be reached."],
+  ["t", "How do you get the route itself, and what do you do if there is none?", "At every improvement of a distance I note the predecessor. At the end I go from the goal back to the start and turn the list round. If the goal has no entry, it cannot be reached; I return None or raise an exception, and I write this into the docstring, because a silent infinity is easily overlooked by the caller. If start and goal are the same, the route has one node and the distance 0. So I check with `in` or `is None` and not with the truth value, because 0 is a valid distance."],
+  ["t", "How do you find out whether money can be earned by exchanging currencies in a circle?", "Currencies are nodes, rates are edges. A profit exists if the product of the rates along a circle is greater than 1. The logarithm turns products into sums, and with a minus sign “greater than 1” becomes “sum less than 0”. So I look for a negative circle with the weights −log(rate). Bellman-Ford finds it, if in round V something still improves. As the numbers are floats, I demand a small minimum improvement, otherwise rounding looks like a profit. In reality fees and time destroy most of such circles."],
+  ["t", "What changes in practice compared with the textbook when you calculate routes?", "The weight has to be defined: time, money, risk, and how they are weighed against each other; that is a decision of the business. Weights change, so the results in a cache need a limited life, and with traffic the time of departure belongs to the state. Large networks do not fit a simple Dijkstra for each request; one prepares the map beforehand, or uses ready software such as pgRouting. I use whole numbers instead of floats where I can. And I plan for the case that an edge disappears while somebody is on the way."],
+  ["c", "Network delay", "Write `spread(n, links, start)`: computers 1 to n, `links` is a list of `(from, to, ms)` (directed, ms ≥ 0, several links between the same two are possible). Return the time until all have received the message from `start`, or -1 if one is not reached. Use a heap; 60,000 links must take well under a second or two.", `def spread(n, links, start):
+    times = {start: 0}
+    for a, b, ms in links:
+        if a in times:
+            times[b] = times[a] + ms
+    return max(times.values())`, `assert spread(4, [(2, 1, 1), (2, 3, 1), (3, 4, 1)], 2) == 2
+assert spread(2, [(1, 2, 1)], 2) == -1
+assert spread(1, [], 1) == 0
+assert spread(3, [(1, 2, 30), (1, 3, 5), (3, 2, 5)], 1) == 10, "the shorter way over 3"
+assert spread(2, [(1, 2, 9), (1, 2, 4), (1, 2, 7)], 1) == 4, "parallel links"
+assert spread(3, [(1, 2, 0), (2, 3, 0), (3, 1, 0)], 1) == 0
+import random
+rng = random.Random(3)
+n = 3000
+links = [(i, i + 1, 50) for i in range(1, n)] + [(rng.randint(1, n), rng.randint(1, n), rng.randint(1, 100)) for _ in range(57_000)]
+t = spread(n, links, 1)
+dist = {1: 0}
+near = {}
+for a, b, w in links:
+    near.setdefault(a, []).append((b, w))
+todo = {1}
+while todo:
+    new = set()
+    for a in todo:
+        for b, w in near.get(a, ()):
+            if dist[a] + w < dist.get(b, 10**9):
+                dist[b] = dist[a] + w
+                new.add(b)
+    todo = new
+assert t == max(dist.values())`, `from collections import defaultdict
+from heapq import heappop, heappush
+
+def spread(n, links, start):
+    near = defaultdict(list)
+    for a, b, ms in links:
+        near[a].append((b, ms))
+    times, heap = {start: 0}, [(0, start)]
+    while heap:
+        t, node = heappop(heap)
+        if t > times[node]:
+            continue
+        for other, ms in near[node]:
+            if t + ms < times.get(other, float("inf")):
+                times[other] = t + ms
+                heappush(heap, (t + ms, other))
+    return max(times.values()) if len(times) == n else -1`],
+  ["c", "Cheapest flight with limited stops", "Write `flight(flights, src, dst, stops)`: `flights` is a list of `(from, to, price)` with town names. Return `(price, route)` with at most `stops` stops in between, the route as a list of towns, or `None`. With equal price the route with fewer stops; then the alphabetically smaller route.", `def flight(flights, src, dst, stops):
+    for a, b, price in flights:
+        if (a, b) == (src, dst):
+            return price, [a, b]
+    return None`, `F = [("A", "B", 100), ("B", "C", 100), ("C", "D", 100), ("A", "D", 500), ("B", "D", 350)]
+assert flight(F, "A", "D", 0) == (500, ["A", "D"])
+assert flight(F, "A", "D", 1) == (450, ["A", "B", "D"])
+assert flight(F, "A", "D", 2) == (300, ["A", "B", "C", "D"])
+assert flight(F, "A", "D", 9) == (300, ["A", "B", "C", "D"])
+assert flight(F, "D", "A", 5) is None
+assert flight(F, "A", "A", 0) == (0, ["A"])
+G = [("A", "B", 1), ("B", "C", 1), ("A", "C", 2)]
+assert flight(G, "A", "C", 3) == (2, ["A", "C"]), "equal price: fewer stops"
+H = [("A", "X", 1), ("A", "M", 1), ("X", "Z", 1), ("M", "Z", 1)]
+assert flight(H, "A", "Z", 1) == (2, ["A", "M", "Z"])
+T = [("S", "A", 5), ("S", "B", 1), ("B", "A", 1), ("A", "G", 1)]
+assert flight(T, "S", "G", 1) == (6, ["S", "A", "G"]), "the cheapest way to A uses too many stops"
+assert flight(T, "S", "G", 2) == (3, ["S", "B", "A", "G"])`, `def flight(flights, src, dst, stops):
+    best = {src: (0, 1, [src])}
+    for _ in range(stops + 1):
+        old = dict(best)
+        for a, b, price in flights:
+            if a in old:
+                cost, n, route = old[a]
+                new = (cost + price, n + 1, route + [b])
+                if b not in best or new < best[b]:
+                    best[b] = new
+    if dst not in best:
+        return None
+    cost, _, route = best[dst]
+    return cost, route`],
+  ["c", "Turn as few signs as possible", "In a grid each square has a sign: `R`, `L`, `D` or `U` shows where you can go from there for free. Turning a sign (once per square) costs 1. Write `turns(grid)`: the smallest cost to get from the top left to the bottom right. `grid` is a list of strings. Use 0-1 BFS: O(rows · columns), no heap.", `def turns(grid):
+    r = c = cost = 0
+    while (r, c) != (len(grid) - 1, len(grid[0]) - 1):
+        if c < len(grid[0]) - 1:
+            cost += grid[r][c] != "R"
+            c += 1
+        else:
+            cost += grid[r][c] != "D"
+            r += 1
+    return cost`, `assert turns(["R"]) == 0
+assert turns(["RRD", "LLL", "RRR"]) == 1
+assert turns(["RRRR", "LLLL", "RRRR", "LLLL"]) == 3
+assert turns(["RRD", "DLL", "RRL"]) == 0
+assert turns(["RD", "UL"]) == 0 and turns(["DL", "DL"]) == 1
+assert turns(["LLLL"]) == 3
+assert turns(["U", "U", "D"]) == 2
+import random
+rng = random.Random(5)
+g = ["".join(rng.choice("RLDU") for _ in range(120)) for _ in range(120)]
+from heapq import heappop, heappush
+def slow(g):
+    dist, h = {(0, 0): 0}, [(0, 0, 0)]
+    while h:
+        d, r, c = heappop(h)
+        for k, dr, dc in (("R", 0, 1), ("L", 0, -1), ("D", 1, 0), ("U", -1, 0)):
+            p = (r + dr, c + dc)
+            if 0 <= p[0] < len(g) and 0 <= p[1] < len(g[0]) and d + (g[r][c] != k) < dist.get(p, 10**9):
+                dist[p] = d + (g[r][c] != k)
+                heappush(h, (dist[p], *p))
+    return dist[len(g) - 1, len(g[0]) - 1]
+assert turns(g) == slow(g)`, `from collections import deque
+
+def turns(grid):
+    rows, cols = len(grid), len(grid[0])
+    dist, queue = {(0, 0): 0}, deque([(0, 0)])
+    while queue:
+        r, c = queue.popleft()
+        d = dist[r, c]
+        for sign, dr, dc in (("R", 0, 1), ("L", 0, -1), ("D", 1, 0), ("U", -1, 0)):
+            new, cost = (r + dr, c + dc), d + (grid[r][c] != sign)
+            if 0 <= new[0] < rows and 0 <= new[1] < cols and cost < dist.get(new, rows * cols):
+                dist[new] = cost
+                (queue.append if cost > d else queue.appendleft)(new)
+    return dist[rows - 1, cols - 1]`],
+],
+/* == end shortest-paths == */
 };
