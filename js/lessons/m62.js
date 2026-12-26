@@ -3039,4 +3039,333 @@ carts merged: {'shirt': 2, 'book': 1}
   cheat: ["Cart = `{sku: quantity}` (refers); order = frozen copy with prices and discounts.","Whole cents; round in one place: `(cents * p + 50) // 100`; `round()` rounds halves to even.","Rule: `(lines, left) -> {sku: cents off}`, `{}` = does not apply; the loop knows no rule by name.","Order: stages product → group → cart → shipping; 10 % and 20 % make 28 %.","The loop cuts off with `min(off, left)` and notes each discount with its name.","Excluding rules: try the permitted combinations; “largest first” can be wrong.","Spread cart discounts by largest remainder; refund = what was paid for this piece.","Test: total ≥ 0, lines − discounts = total; new discount = one new function."],
 }),
 /* == end py-lld-shopping-cart == */
+/* == py-lld-mini-orm == */
+'py-lld-mini-orm': lesson({
+  min: 38,
+  learn: ["Use descriptors so that a column is a value and an expression","Collect the columns of a class with a class hook","Turn User.age > 30 into SQL with parameters","Build queries that never change and run late","Save only what has changed, one object per row","See the N+1 problem arise and remove it"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["model","Model","layers","class = table"],["field","Field","gear","descriptor"],["query","Query","search","where, order_by, limit"],["db","Database","db","SQL and parameters"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "User.name == \"Ann\"", h: "How does Python become SQL?", 
+      p: ["In SQLAlchemy or Django you write `select(User).where(User.name == \"Ann\")`, and out comes `SELECT … WHERE name = ?`. For most people that is magic. In reality these are three features of Python that you already know: descriptors, a hook when a class is created, and operators that can be overloaded. In this lesson you build a small ORM of about a hundred lines that can really store something. As an interview task it is popular for exactly this reason: it shows whether somebody has understood the language or only uses it.",
+          "Limit it at once, since the real ones have hundreds of thousands of lines. We take: one class is one table, columns with a type, create, save, load, delete, conditions with and and or, sort, limit. SQLite is enough. Not included: relations at first, migrations, several databases. Ask what is to be shown, the language features or the design of the queries. And one thing is not up for discussion, values never go into the SQL text but always in as parameters."],
+      c: ["key","Descriptor, class hook, overloaded operators: that is the whole magic of an ORM."], on: ["model"], o: {"mem":{"l":"User.name == \"Ann\"","c":["User.age > 30","an object with column, operator, value","\"age > ?\" and [30]"],"hl":[2]}},
+      f: [["model","mem","good","an object with column, operator, value"]], note: "for user in User.where(User.age > 30).order_by(User.name): ...", m: ["User.age > 30","an object with column, operator, value","\"age > ?\" and [30]"] },
+    { tag: "CONCEPT", n: "The column", h: "What is `name` in `user.name` and in `User.name`?", 
+      p: ["`user.name` should be `\"Ann\"`, the value of this one row. `User.name` should be the column itself, so that one can build conditions with it. A *descriptor* can do both: an object in the class with `__get__(self, instance, owner)`. If `instance` is `None`, somebody asked the class, then return yourself. Otherwise return the value from `instance.__dict__`. This little `if` is the heart of the whole ORM.",
+          "With `__set__` it becomes a data descriptor, which takes priority over the `__dict__` of the object. So every assignment goes through your code: check the type, convert, note the change. How does the column learn its own name, since `name = Field(str)` does not mention it? Python calls `__set_name__(owner, \"name\")` as soon as the class is created. Before 3.6 one needed a metaclass for this, and today it is one method with one line."],
+      c: ["key","`__get__` with `instance is None`: the column itself. Otherwise the value. `__set_name__` brings the name."], on: ["field"], o: {"mem":{"l":"The column","c":["User.name · user.name · user.name = 5","__get__(None) · __get__(user) · __set__","Field · \"Ann\" · TypeError"],"hl":[2]}},
+      f: [["field","mem","good","__get__(None) · __get__(user) · __set__"]], note: "def __get__(self, obj, owner): return self if obj is None else obj.__dict__[self.name]", m: ["User.name · user.name · user.name = 5","__get__(None) · __get__(user) · __set__","Field · \"Ann\" · TypeError"] },
+    { tag: "CONCEPT", n: "Collecting the columns", h: "How does the class know its table?", 
+      p: ["For `CREATE TABLE` and `INSERT` the class needs a list of its columns. It has to be made when the class is created, without the user calling anything. Python has a hook for this: `__init_subclass__`, a method of the base class that runs for each new subclass. In it you go through `vars(cls)`, take everything that is a `Field`, and store it as `cls._fields`. The dict of a class keeps the order in which things were written, so the columns are in order too.",
+          "The older and stronger way is a metaclass, `class ModelMeta(type)` with `__new__`. It can do more: change the body of the class before it exists, or react to `User[1]` and `len(User)`. Django and older versions of SQLAlchemy use one. But two metaclasses do not get along in one class, and hardly anybody likes to read them. The rule: `__init_subclass__` as long as it is enough, and here it is enough. Say that you know both."],
+      c: ["key","`__init_subclass__` runs for each new model and collects its fields. A metaclass only if that is not enough."], on: ["model"], o: {"mem":{"l":"Collecting the columns","c":["class User(Model): name = Field(str)","__set_name__, then __init_subclass__","User._fields = {\"name\": …}"],"hl":[2]}},
+      f: [["model","mem","good","__set_name__, then __init_subclass__"]], note: "def __init_subclass__(cls): cls._fields = {k: v for k, v in vars(cls).items() if isinstance(v, Field)}", m: ["class User(Model): name = Field(str)","__set_name__, then __init_subclass__","User._fields = {\"name\": …}"] },
+    { tag: "SOLUTION", n: "Conditions as objects", h: "What does `User.age > 30` return?", 
+      p: ["Not `True` or `False` but an object that remembers the comparison. `Field.__gt__` returns `Condition(\"age > ?\", [30])`. The same for `==`, `<`, `!=` and the others. `&` connects two conditions, `|` too, each with brackets around them, and `~` negates. So a tree arises of small objects, and each one knows its piece of SQL and its values. Nothing runs yet, it is only a description.",
+          "Three traps belong here. `and` and `or` cannot be overloaded, Python asks for the truth value of the left side, and every object is true by default, so `a and b` would silently drop the first condition. Therefore `__bool__` raises an error with a helpful text. `&` binds more strongly than `>`, so brackets are needed: `(User.age > 30) & (User.name == \"Ann\")`. And `== None` has to become `IS NULL`, because in SQL nothing is equal to NULL. Whoever defines `__eq__` loses `__hash__`, too, so put it back."],
+      c: ["key","An operator returns a `Condition(sql, values)`. `&` and `|` with brackets, `__bool__` raises an error."], on: ["field"], o: {"mem":{"l":"Conditions as objects","c":["(User.age > 30) & (User.name == \"Ann\")","two conditions, one AND","\"(age > ?) AND (name = ?)\", [30, \"Ann\"]"],"hl":[2]}},
+      f: [["field","mem","good","two conditions, one AND"]], note: "def __gt__(self, value): return Condition(f\"{self.name} > ?\", [value])", m: ["(User.age > 30) & (User.name == \"Ann\")","two conditions, one AND","\"(age > ?) AND (name = ?)\", [30, \"Ann\"]"] },
+    { tag: "PROBLEM", n: "Values in the text", h: "What does one f-string too many cost?", 
+      p: ["`f\"WHERE name = '{name}'\"` works in the demonstration. Then somebody is called O’Brien, and the statement breaks. Then somebody calls themselves `x' OR '1'='1`, and the query returns all users. That is SQL injection, for more than twenty years among the most frequent holes in web programs. In an ORM it would be especially bad, because all users of the library would have it without knowing. So a value travels separately: the text has a `?`, the value is in the list.",
+          "But a parameter can only be a *value*. Names of tables and columns cannot be passed like that, and they stand in your f-strings. Where do they come from? From the class, written by the programmer, that is all right. But as soon as somebody does `order_by(request[\"sort\"])`, a foreign text would get into the statement. So `order_by` only accepts `Field` objects, or looks a name up in `_fields`. What is not a known column is an error. This is a second reason for objects in place of strings."],
+      c: ["warn","Values always as parameters. Names only from the class, never from outside, therefore `Field` objects."], bad: ["query"], o: {"mem":{"l":"Values in the text","c":["name = \"x' OR '1'='1\"","WHERE name = ?, [the text]","no user has this name"],"hl":[2]}},
+      f: [["query","mem","bad","WHERE name = ?, [the text]"]], note: "db.execute(\"SELECT * FROM user WHERE name = ?\", [name])", m: ["name = \"x' OR '1'='1\"","WHERE name = ?, [the text]","no user has this name"] },
+    { tag: "CODE", n: "The query", h: "Why does each call return a new query?", 
+      p: ["`User.where(…).order_by(…).limit(10)`: each method returns a query. The simple way changes `self` and returns `self`. Then this happens: `adults = User.where(User.age > 17)`, then `old = adults.where(User.age > 65)`, and now `adults` has both conditions. So each method returns a *copy* with one change, a frozen dataclass with `replace` makes this one line. A query can then be shared, stored and extended without anybody getting in the way of anybody else.",
+          "And when does it run? As late as possible. Only `__iter__` creates the SQL and asks the database, before that it is a description. So one can add conditions step by step, depending on what a form contains, and only one statement goes to the database. The other side: whoever goes through the same query twice asks twice. Django remembers the result in the query, SQLAlchemy makes you call `execute` in plain sight. Both are possible, but say what yours does."],
+      c: ["key","Each method returns a new query (`replace`). It runs only when somebody goes through it."], on: ["query"], o: {"mem":{"l":"The query","c":["adults, then old = adults.where(…)","adults has 1 condition, old has 2","nobody disturbs anybody"],"hl":[2]}},
+      f: [["query","mem","good","adults has 1 condition, old has 2"]], note: "def where(self, c): return replace(self, conditions=self.conditions + (c,))", m: ["adults, then old = adults.where(…)","adults has 1 condition, old has 2","nobody disturbs anybody"] },
+    { tag: "CODE", n: "Save", h: "How does save know whether to insert or update?", 
+      p: ["A new object has no `id`: `INSERT`, and the database gives the number, `cursor.lastrowid`. An object with an `id` was loaded: `UPDATE … WHERE id = ?`. Now it pays off that each assignment goes through `__set__`: the names of the changed columns are put into a set `_dirty`. The update writes only these. That is not just quicker. If two people change different columns of the same row, neither overwrites the other’s change with an old value.",
+          "Check `rowcount` afterwards. If it is 0, somebody has deleted the row in the meantime, and silence would be a lie. For two people who change the *same* column there is a version number in the row, `WHERE id = ? AND version = ?`, known as optimistic locking. And who does the commit? Not `save`. Several saves often belong together, so the transaction belongs to the caller, `with db:`, or to a session. An ORM that commits by itself makes it impossible to do two things together."],
+      c: ["key","No id: INSERT. Otherwise UPDATE with the changed columns only. `save` never commits by itself."], on: ["db"], o: {"mem":{"l":"Save","c":["user.age = 31; user.save()","_dirty = {\"age\"}","UPDATE user SET age = ? WHERE id = ?"],"hl":[2]}},
+      f: [["db","mem","good","_dirty = {\"age\"}"]], note: "columns = [f for f in self._fields if f in self._dirty]", m: ["user.age = 31; user.save()","_dirty = {\"age\"}","UPDATE user SET age = ? WHERE id = ?"] },
+    { tag: "CONCEPT", n: "One row, one object", h: "What if you load the same user twice?", 
+      p: ["`a = User.get(1)`, `b = User.get(1)`. Two objects for the same row. You change `a.age`, somebody reads `b.age` in another function and sees the old value. Then both save. The answer of the large ORMs is an *identity map*: a dict from `(class, id)` to object. When a row is loaded, first look there. If it already exists, you get the same object, `a is b`. The database may be asked again, but there is only one truth in the program.",
+          "How long does this dict live? Not for ever, or it becomes a cache that knows nothing of the changes of other programs. It belongs to one piece of work, usually one web request, and that is exactly what a *session* is: a connection, a transaction, an identity map, and a list of changed objects. At the end `commit()` writes all changes together. This pattern is called unit of work. The two words, identity map and unit of work, explain SQLAlchemy’s session better than its documentation does."],
+      c: ["key","Session = transaction + identity map + changed objects, for one piece of work."], on: ["db"], o: {"mem":{"l":"One row, one object","c":["get(1), get(1)","the map has (User, 1)","a is b"],"hl":[2]}},
+      f: [["db","mem","good","the map has (User, 1)"]], note: "obj = self._seen.setdefault((cls, row[\"id\"]), new)", m: ["get(1), get(1)","the map has (User, 1)","a is b"] },
+    { tag: "PROBLEM", n: "Relations", h: "Where do 101 queries come from?", 
+      p: ["A post has an author. `post.author` can be a descriptor too: on access it takes `author_id` and loads the user. That reads beautifully and hides what is happening. A page shows 100 posts with the names of their authors: one query for the posts, then one for each author, 101 in all. This is the *N+1 problem*, and each is quick, so nobody notices it with five test rows. With 100 rows and a network in between it is half a second.",
+          "The remedy: load the authors for all posts at once. Collect the ids, `SELECT … WHERE id IN (?, ?, …)`, one query, and distribute them. In SQLAlchemy this is `selectinload`, in Django `prefetch_related`. Or a `JOIN`. In your ORM it is a method `with_(Post.author)` on the query, which does this after loading. To notice it in time, count the queries: in a test, “this page needs at most three”. The descriptor is convenient, but every convenient access can cost a query."],
+      c: ["warn","Access in a loop = one query per row. Load the related rows together with `IN`, and count queries in tests."], bad: ["query"], o: {"mem":{"l":"Relations","c":["100 posts, post.author each","1 + 100 queries","with IN: 2"],"hl":[2]}},
+      f: [["query","mem","bad","1 + 100 queries"]], note: "SELECT * FROM user WHERE id IN (?, ?, ?)", m: ["100 posts, post.author each","1 + 100 queries","with IN: 2"] },
+    { tag: "TRADE-OFF", n: "Two schools", h: "Does the object save itself?", 
+      p: ["`user.save()`: the object knows its table and saves itself. That is *active record*, as in Django and in our example. Little code, easy to learn, but each class carries the database with it, and a test of the pure logic needs one too. The other school separates: `User` is an ordinary class, and a session takes care of storing, `session.add(user)`. That is *data mapper*, as in SQLAlchemy. More concepts, but the classes stay free, and complicated tables need not look like classes.",
+          "And the third answer is no ORM at all: SQL by hand and rows into dataclasses, ten lines, all under control. For reports and large updates this is often the best, even in projects that otherwise use an ORM. There is no winner. An ORM saves work when storing and loading single objects, and it costs when it hides what the database is doing. In the interview the question is less which you prefer than whether you know both prices."],
+      c: ["key","Active record: the object saves itself. Data mapper: a session does. Plain SQL remains allowed."], on: ["model"], o: {"mem":{"l":"Two schools","c":["Django · SQLAlchemy · sqlite3 with dataclasses","user.save() · session.add(user) · execute","three prices"],"hl":[2]}},
+      f: [["model","mem","good","user.save() · session.add(user) · execute"]], note: "session.add(user); session.commit()      # data mapper, unit of work", m: ["Django · SQLAlchemy · sqlite3 with dataclasses","user.save() · session.add(user) · execute","three prices"] },
+    { tag: "CASE", n: "“Now add …”", h: "Which extensions fit in easily?", 
+      p: ["Types: `Field(datetime)` needs two functions, one there and one back, `to_db` and `from_db`. So put them into a dict by type, not into an `if` in `save`. `in_`: `User.id.in_([1, 2])` becomes `id IN (?, ?)`, and with an empty list `IN ()`, which is an error in many databases, so return “never true”, `0 = 1`. Unique and index: arguments of the field that only `CREATE TABLE` reads. Defaults: a value or a function, called for each new object, or all share the same list.",
+          "Another database: PostgreSQL wants `%s` in place of `?` and `RETURNING id`. So the pieces of SQL must not come into being all over the code but in one place, a *dialect*. That is the point at which the conditions should no longer produce text immediately but remain a tree, which is only translated at the end. It is the honest limit of our hundred lines, and it is good to name it: “For a second database I would separate the tree from the text.”"],
+      c: ["key","Types as pairs of functions in a dict. For a second database: conditions as a tree, a dialect translates."], on: ["field"], o: {"mem":{"l":"“Now add …”","c":["User.id.in_([])","\"IN ()\" is an error","\"0 = 1\""],"hl":[2]}},
+      f: [["field","mem","good","\"IN ()\" is an error"]], note: "CONVERT = {bool: (int, bool), date: (date.isoformat, date.fromisoformat)}", m: ["User.id.in_([])","\"IN ()\" is an error","\"0 = 1\""] },
+    { tag: "INTERVIEW", n: "What is judged", h: "In which order do you build it?", 
+      p: ["First show how it is to be used, five lines that do not exist yet: class, create, save, query. Then the field with `__get__` and `__set_name__`, then `__init_subclass__` and `CREATE TABLE`, then `save` and `get`. After 20 minutes something is stored and comes back. Then conditions, then the query with `replace`. At the end say what is missing: relations, sessions, migrations, several databases. Each of these with one sentence about how, that shows more than half-finished code.",
+          "What is judged: parameters from the first line. The difference between `User.name` and `user.name`. An immutable query. Do you know why `__bool__` raises an error, and why `__set_name__` makes the metaclass unnecessary? Tests are easy here: a query has a method `sql()` that returns text and values, without any database, and a round trip with `:memory:`. Points are lost with values in f-strings, whatever else is right. After that nobody listens any more."],
+      c: ["key","Begin with how it is used. Field, class hook, save and get, then conditions, then the query."], on: ["query"], o: {"mem":{"l":"What is judged","c":["query.sql()","text and values, no database","tested in one line"],"hl":[2]}},
+      f: [["query","mem","good","text and values, no database"]], note: "assert User.where(User.age > 30).sql() == (\"SELECT … WHERE (age > ?)\", [30])", m: ["query.sql()","text and values, no database","tested in one line"] },
+    { tag: "RECAP", n: "A hundred lines", h: "What do you keep?", 
+      p: ["A column is a descriptor: on the class it is itself, on the object it is the value. `__set_name__` gives it its name, `__init_subclass__` collects all columns. Operators return conditions with text and values. A query is a frozen description that runs only when somebody goes through it. `save` inserts or updates only what has changed, and the caller commits. The identity map makes sure that there is one object per row. And convenient access in a loop costs one query per row.",
+          "With this you have come through twelve case studies, and the same sentences kept returning. One truth, everything else is calculated. Check everything, then change. Time and chance are passed in. The special thing gets its own function, the rest is a table. One place that all go through. And one sentence that is always true, tested with random actions. You do not need to remember twelve solutions. With these six sentences you find the thirteenth one yourself."],
+      c: ["key","Six sentences carry all twelve designs: one truth, check then change, time from outside, tables, one place, an invariant."], on: ["model"], o: {"mem":{"l":"A hundred lines","c":["a new task","the six questions","a design that can be explained"],"hl":[2]}},
+      f: [["model","mem","good","the six questions"]], note: "User.where(User.age > 30) → Condition → SQL + values → objects", m: ["a new task","the six questions","a design that can be explained"],
+      table: [["Question","Answer"],["`User.name` or `user.name`?","`__get__` with `instance is None`"],["who collects the columns?","`__init_subclass__`"],["when does a query run?","when somebody goes through it"],["what does save write?","only the changed columns"],["101 queries?","N+1, load with `IN`"]] },
+  ],
+  code: { title: 'PYTHON', name: "orm.py", src: `import sqlite3
+from dataclasses import dataclass, replace
+
+db = sqlite3.connect(":memory:")
+db.row_factory = sqlite3.Row
+TYPES = {int: "INTEGER", str: "TEXT", float: "REAL"}
+
+class Condition:
+    """A piece of SQL and its values. Nothing runs yet."""
+    def __init__(self, sql, values=()):
+        self.sql, self.values = sql, list(values)
+    def __and__(self, other):
+        return Condition(f"({self.sql}) AND ({other.sql})", self.values + other.values)
+    def __or__(self, other):
+        return Condition(f"({self.sql}) OR ({other.sql})", self.values + other.values)
+    def __invert__(self):
+        return Condition(f"NOT ({self.sql})", self.values)
+    def __bool__(self):
+        raise TypeError("use & and | with brackets, not 'and' / 'or'")
+
+class Field:
+    def __init__(self, type, default=None):
+        self.type, self.default = type, default
+    def __set_name__(self, owner, name):                 # Python calls this when the class is created
+        self.name = name
+    def __get__(self, obj, owner):
+        return self if obj is None else obj.__dict__[self.name]
+    def __set__(self, obj, value):
+        if value is not None and type(value) is not self.type:
+            raise TypeError(f"{self.name} must be {self.type.__name__}, not {type(value).__name__}")
+        obj.__dict__[self.name] = value
+        obj.__dict__.setdefault("_dirty", set()).add(self.name)
+
+    def _compare(self, sign, value):
+        return Condition(f"{self.name} {sign} ?", [value])
+    def __eq__(self, value):
+        return Condition(f"{self.name} IS NULL") if value is None else self._compare("=", value)
+    def __ne__(self, value):
+        return Condition(f"{self.name} IS NOT NULL") if value is None else self._compare("<>", value)
+    def __gt__(self, value): return self._compare(">", value)
+    def __lt__(self, value): return self._compare("<", value)
+    __hash__ = object.__hash__                           # __eq__ would take it away
+    def in_(self, values):
+        values = list(values)
+        return Condition(f"{self.name} IN ({', '.join('?' * len(values))})", values) if values else Condition("0 = 1")
+
+@dataclass(frozen=True)
+class Query:
+    model: type
+    conditions: tuple = ()
+    order: str = ""
+    count: int | None = None
+
+    def where(self, condition):
+        return replace(self, conditions=self.conditions + (condition,))     # a new query, self stays
+    def order_by(self, field, desc=False):
+        if not isinstance(field, Field):
+            raise TypeError("order_by needs a field, not text")             # no foreign text gets into the SQL
+        return replace(self, order=f" ORDER BY {field.name}" + " DESC" * desc)
+    def limit(self, n):
+        return replace(self, count=int(n))
+
+    def sql(self):
+        text, values = f"SELECT * FROM {self.model._table}", []
+        if self.conditions:
+            text += " WHERE " + " AND ".join(f"({c.sql})" for c in self.conditions)
+            values = [v for c in self.conditions for v in c.values]
+        text += self.order
+        if self.count is not None:
+            text += " LIMIT ?"
+            values.append(self.count)
+        return text, values
+
+    def __iter__(self):                                  # only now does the database hear about it
+        for row in db.execute(*self.sql()):
+            yield self.model._load(row)
+
+class Model:
+    def __init_subclass__(cls):
+        cls._table = cls.__name__.lower()
+        cls._fields = {name: f for name, f in vars(cls).items() if isinstance(f, Field)}
+        columns = "".join(f", {name} {TYPES[f.type]}" for name, f in cls._fields.items())
+        db.execute(f"CREATE TABLE {cls._table} (id INTEGER PRIMARY KEY{columns})")
+
+    def __init__(self, **values):
+        if unknown := values.keys() - self._fields.keys():
+            raise TypeError(f"unknown: {sorted(unknown)}")
+        self.id = None
+        for name, field in self._fields.items():
+            setattr(self, name, values.get(name, field.default))
+
+    @classmethod
+    def _load(cls, row):
+        obj = cls.__new__(cls)
+        obj.__dict__.update(dict(row), _dirty=set())     # past __set__: nothing has changed
+        return obj
+
+    @classmethod
+    def where(cls, condition):
+        return Query(cls).where(condition)
+
+    def save(self):
+        """INSERT or UPDATE. Does not commit: that is up to the caller."""
+        names = [n for n in self._fields if n in self._dirty]
+        values = [getattr(self, n) for n in names]
+        if self.id is None:
+            text = f"INSERT INTO {self._table} ({', '.join(names)}) VALUES ({', '.join('?' * len(names))})"
+            self.id = db.execute(text, values).lastrowid
+        elif names:
+            text = f"UPDATE {self._table} SET {', '.join(n + ' = ?' for n in names)} WHERE id = ?"
+            if db.execute(text, [*values, self.id]).rowcount == 0:
+                raise LookupError(f"{self._table} {self.id} no longer exists")
+        self._dirty.clear()
+        return names
+
+class User(Model):
+    name = Field(str)
+    age = Field(int, default=18)
+
+print("User.name:", type(User.name).__name__, "| columns:", list(User._fields))
+with db:
+    for name, age in (("Ann", 34), ("Ben", 28), ("Cem", 71), ("O'Brien", 45)):
+        User(name=name, age=age).save()
+
+adults = User.where(User.age > 30)
+old = adults.where((User.age > 65) | (User.name == "O'Brien")).order_by(User.name, desc=True)
+print(adults.sql())
+print(old.sql())
+print([u.name for u in adults], [u.name for u in old])
+print("injection:", list(User.where(User.name == "x' OR '1'='1")), "| none:", User.name.in_([]).sql)
+
+ann = next(iter(User.where(User.name == "Ann")))
+ann.age = 35
+print("written:", ann.save(), "| again:", ann.save())
+for wrong in (lambda: setattr(ann, "age", "35"), lambda: User.age > 1 and User.age < 9, lambda: adults.order_by("age; DROP TABLE user")):
+    try:
+        wrong()
+    except TypeError as e:
+        print("TypeError:", e)`, out: `User.name: Field | columns: ['name', 'age']
+('SELECT * FROM user WHERE (age > ?)', [30])
+('SELECT * FROM user WHERE (age > ?) AND ((age > ?) OR (name = ?)) ORDER BY name DESC', [30, 65, "O'Brien"])
+['Ann', 'Cem', "O'Brien"] ["O'Brien", 'Cem']
+injection: [] | none: 0 = 1
+written: ['age'] | again: []
+TypeError: age must be int, not str
+TypeError: use & and | with brackets, not 'and' / 'or'
+TypeError: order_by needs a field, not text
+` },
+  codes: [{ title: 'PYTHON', name: "session.py", src: `import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.executescript("""
+CREATE TABLE user (id INTEGER PRIMARY KEY, name TEXT);
+CREATE TABLE post (id INTEGER PRIMARY KEY, title TEXT, author_id INT);
+INSERT INTO user VALUES (1, 'Ann'), (2, 'Ben'), (3, 'Cem');
+INSERT INTO post SELECT value, 'post ' || value, value % 3 + 1 FROM json_each('[1,2,3,4,5,6,7,8,9]');
+""")
+queries = []
+db.set_trace_callback(lambda text: queries.append(text) if text.startswith("SELECT") else None)
+
+class Relation:
+    """post.author: a descriptor that loads on access."""
+    def __init__(self, target, key):
+        self.target, self.key = target, key
+    def __get__(self, obj, owner):
+        return self if obj is None else obj._session.get(self.target, getattr(obj, self.key))
+
+class User:
+    columns = ("id", "name")
+
+class Post:
+    columns = ("id", "title", "author_id")
+    author = Relation(User, "author_id")
+
+class Session:
+    """Identity map and unit of work for one piece of work."""
+    def __init__(self, db):
+        self._db, self._seen, self._loaded = db, {}, {}
+
+    def _object(self, cls, row):
+        key = cls, row[0]
+        if key not in self._seen:                        # one row, one object
+            obj = self._seen[key] = cls()
+            obj.__dict__.update(zip(cls.columns, row), _session=self)
+            self._loaded[key] = row
+        return self._seen[key]
+
+    def select(self, cls, where="1 = 1", values=()):
+        text = f"SELECT {', '.join(cls.columns)} FROM {cls.__name__.lower()} WHERE {where}"
+        return [self._object(cls, row) for row in self._db.execute(text, values).fetchall()]
+
+    def get(self, cls, id):
+        if (cls, id) not in self._seen:
+            self.select(cls, "id = ?", [id])
+        return self._seen[cls, id]
+
+    def prefetch(self, objects, relation):
+        ids = sorted({getattr(o, relation.key) for o in objects} - {i for c, i in self._seen if c is relation.target})
+        if ids:
+            self.select(relation.target, f"id IN ({', '.join('?' * len(ids))})", ids)
+
+    def commit(self):
+        """Compares with what was loaded and writes only the differences, all in one transaction."""
+        written = []
+        with self._db:
+            for (cls, id), obj in self._seen.items():
+                before = self._loaded[cls, id]
+                now = tuple(getattr(obj, c) for c in cls.columns)
+                for column, a, b in zip(cls.columns, before, now):
+                    if a != b:
+                        self._db.execute(f"UPDATE {cls.__name__.lower()} SET {column} = ? WHERE id = ?", (b, id))
+                        written.append(f"{cls.__name__} {id}.{column}")
+                self._loaded[cls, id] = now
+        return written
+
+def counted(work):
+    queries.clear()
+    result = work()
+    return result, len(queries)
+
+class Forgetful(Session):
+    """Without an identity map: each access asks again."""
+    def get(self, cls, id):
+        self._seen.pop((cls, id), None)
+        return super().get(cls, id)
+
+def names(session, prefetch=False):
+    posts = session.select(Post)
+    if prefetch:
+        session.prefetch(posts, Post.author)
+    return [p.author.name for p in posts]
+
+print("9 posts, without a map:   ", counted(lambda: names(Forgetful(db)))[1], "queries")
+print("with an identity map:     ", counted(lambda: names(Session(db)))[1], "queries")
+print("with prefetch:            ", counted(lambda: names(Session(db), prefetch=True))[1], "queries")
+
+s = Session(db)
+a, b = s.get(User, 1), s.get(User, 1)
+print("same object:", a is b, "| another session:", a is Session(db).get(User, 1))
+a.name = "Anna"
+s.get(Post, 4).title = "new title"
+s.get(User, 2)
+print("commit writes:", s.commit(), "| again:", s.commit())
+print(db.execute("SELECT name FROM user ORDER BY id").fetchall())`, out: `9 posts, without a map:    10 queries
+with an identity map:      4 queries
+with prefetch:             2 queries
+same object: True | another session: False
+commit writes: ['User 1.name', 'Post 4.title'] | again: []
+[('Anna',), ('Ben',), ('Cem',)]
+` }],
+  quiz: [["`User.name` gives the column, `user.name` the value. How?",["Two attributes with the same name","`__get__` of the descriptor returns itself when `instance` is None","A metaclass changes it at runtime"],1,"On the class no instance is passed."],["`User.age > 30 and User.age < 60` in a where. What is the problem?",["`and` cannot be overloaded, so one of the conditions would be lost","It is slow","Nothing"],0,"Use & with brackets. __bool__ raises an error so that it is noticed."],["100 posts, `post.author.name` for each. How many queries without precautions?",["1","2","101"],2,"The N+1 problem. Loading with IN needs two."]],
+  cheat: ["`Field` = descriptor: `__get__(None, cls)` → itself, otherwise the value; `__set__` checks and notes the change.","`__set_name__` gives the name, `__init_subclass__` collects the fields; a metaclass is rarely needed.","Operators return `Condition(sql, values)`; `&` `|` `~` with brackets; `__bool__` → TypeError; restore `__hash__`.","`== None` → `IS NULL`; `in_([])` → `0 = 1`.","Values only as `?`; names only from `Field` objects, never from outside.","Query: frozen, each method `replace(...)`, runs in `__iter__`.","`save`: no id → INSERT, otherwise UPDATE of the changed columns; the caller commits.","Session = transaction + identity map + changes; N+1 → load with `IN`, count queries in tests."],
+}),
+/* == end py-lld-mini-orm == */
 };
