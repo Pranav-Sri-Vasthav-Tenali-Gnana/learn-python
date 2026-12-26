@@ -1796,4 +1796,248 @@ largest sum of a part: 6 -1
   cheat: ["Signs: smaller tasks of the same kind that overlap; “how many”, “fewest”, “largest”, “possible?”.","Three sentences: state f(i) means …; the last decision was …; it begins with ….","Memo: `@cache` above an inner function, hashable arguments. Time = states × work.","Table: `[…] * (n + 1)`, from small to large. Memory: as far as the formula reaches back.","Fewest coins: `f[a] = 1 + min(f[a - c])`, `f[0] = 0`, impossible = inf. Greedy: wrong for 1, 3, 4.","Counting: `ways[0] = 1`; coins outside = combinations, amounts outside = sequences.","Take or leave: `a, b = b, max(b, a + x)`. Kadane: `cur = max(x, cur + x)`.","Solution itself: note `last[state]`, go back from the goal."],
 }),
 /* == end dp-foundations == */
+/* == dp-advanced == */
+'dp-advanced': lesson({
+  min: 32,
+  learn: ["Work with a state of two values, and draw the table","Solve the knapsack, and know why the loop runs backwards","Compare two texts: longest common subsequence and edit distance","Read the changes out of the table, like a diff","Cut intervals: which one last?","Recognise the four families"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["two","Two values","box","rows and columns"],["pack","Knapsack","scale","take or leave, with a limit"],["text","Two texts","list","diagonal, up, left"],["cut","Intervals","branch","where is the last cut?"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "When one number is not enough", h: "Why does the state get a second dimension?", 
+      p: ["In the last lesson one number was enough: step i, amount a, house i. But with a backpack that holds ten kilos you must know two things: which objects are still to be decided, and how much space is left. When comparing two texts, two positions: how far am I in the first, how far in the second? So the state has two values, and the notes become a table with rows and columns.",
+          "The way stays the same: state in one sentence, last decision, beginning. Only the picture changes, and it helps: draw the table on paper, small, with real values. Which cells does a cell need? The one above, the one on the left, the one diagonal? The arrows decide the order in which you fill, and how much memory you may save. In this lesson there are four families: knapsack, two texts, grid, interval. Whoever knows them recognises most tasks of this kind."],
+      c: ["key","Two things to know about where you are: two values in the state, a table with rows and columns."], on: ["two"], o: {"mem":{"l":"When one number is not enough","c":["object i, space left w","text a up to i, text b up to j","a table"],"hl":[2]}},
+      f: [["two","mem","good","text a up to i, text b up to j"]], note: "best(i, w) · lcs(i, j) · cut(i, j)", m: ["object i, space left w","text a up to i, text b up to j","a table"] },
+    { tag: "CASE", n: "The way through a grid", h: "How does a table get filled?", 
+      p: ["A robot goes from the top left to the bottom right, only right or down. Each square costs something. What is the cheapest way? The last step came from above or from the left, so `cost(r, c) = grid[r][c] + min(above, left)`. The edges have only one direction: in the first row you can only come from the left. Fill row by row, and everything you need is there.",
+          "Counting the ways works in the same way: `ways = above + left`, and a blocked square gets 0. This task is the best exercise for the second dimension, since the table and the picture of the task are the same thing. If going up and left is allowed as well, it stops working: then there are circles, and it is a shortest way, a task for Dijkstra. That is a good test for every idea with a table: does the state really always get smaller?"],
+      c: ["key","From above or from the left. If all four directions are allowed: Dijkstra, no table."], on: ["two"], o: {"mem":{"l":"The way through a grid","c":["above 4, left 2, own 3","3 + min(4, 2)","5"],"hl":[2]}},
+      f: [["two","mem","good","3 + min(4, 2)"]], note: "row[c] += min(row[c], row[c - 1])", m: ["above 4, left 2, own 3","3 + min(4, 2)","5"] },
+    { tag: "CONCEPT", n: "The knapsack", h: "How do you pack the most valuable things?", 
+      p: ["Objects have a weight and a value, and the backpack holds W kilos. Each object can be taken once or not at all. The state: `best(i, w)` is the largest value with the first i objects and w kilos of space. The last decision is about object i: leave it, then `best(i-1, w)`; or take it if it fits, then `value + best(i-1, w - weight)`. The larger one wins. It is house robber with a second dimension.",
+          "Greedy fails here again. The best value per kilo first sounds sensible: with 50 kilos and objects of 10 kilos for 60, 20 for 100 and 30 for 120 you take the first two, and get 160. But the last two give 220. If you may cut the objects, for example gold dust, greedy is right; the version with whole objects needs the table. The cost is n · W, so it depends on the size of the number W, not only on the number of objects."],
+      c: ["key","Take or leave, with space left: `max(best(i-1, w), value + best(i-1, w - weight))`."], on: ["pack"], o: {"mem":{"l":"The knapsack","c":["50 kg: 10/60, 20/100, 30/120","greedy 160","best 220"],"hl":[2]}},
+      f: [["pack","mem","good","greedy 160"]], note: "best[i][w] = max(best[i-1][w], best[i-1][w - g] + v) if g <= w else best[i-1][w]", m: ["50 kg: 10/60, 20/100, 30/120","greedy 160","best 220"] },
+    { tag: "PROBLEM", n: "Forwards or backwards?", h: "Why does one row suffice, and which way does the loop run?", 
+      p: ["Each row needs only the row above, and there only the same place and places further left. So one single row is enough, if you overwrite it from right to left. Then on the left there are still the values from the row above, that is, without the current object. If you go from left to right, the left places have already been overwritten: the object may already be packed there, and you pack it a second time, and a third.",
+          "This is no error in every case. If every object may be taken any number of times, as with coins, from left to right is exactly what you want. So the direction of a loop decides which task you solve: backwards, each once; forwards, as often as you like. In an interview this is asked with joy. The best answer is a tiny example: one object with weight 2 and value 3, space 6. Backwards the row ends with 3, forwards with 9."],
+      c: ["warn","One row: backwards = each object once. Forwards = any number of times."], bad: ["pack"], o: {"mem":{"l":"Forwards or backwards?","c":["weight 2, value 3, space 6","backwards: 3","forwards: 9"],"hl":[2]}},
+      f: [["pack","mem","bad","backwards: 3"]], note: "for w in range(W, g - 1, -1): best[w] = max(best[w], best[w - g] + v)", m: ["weight 2, value 3, space 6","backwards: 3","forwards: 9"] },
+    { tag: "CASE", n: "The knapsack in disguise", h: "Where is it hidden?", 
+      p: ["“Can the list be divided into two parts with the same sum?” is a knapsack without values: is there a selection with exactly half of the sum? The table holds only yes or no. “Put plus or minus before each number so that the result is t”: the plus group must have the sum (total + t) / 2, so count selections with this sum. “Two groups as equal as possible”: which sums up to half can be reached? The largest one wins.",
+          "For yes or no there is a small wonder in Python: whole numbers of any length are rows of bits. Bit s is 1 if the sum s can be reached. A new number x moves everything by x places: `bits |= bits << x`. A whole row of the table in one operation, calculated in C. With it sums of a million are no problem. Do not begin with it in an interview, but as an ending it makes an impression, if you can explain it."],
+      c: ["key","Select numbers with a certain sum: that is a knapsack. Yes or no: `bits |= bits << x`."], on: ["pack"], o: {"mem":{"l":"The knapsack in disguise","c":["1, 5, 11, 5","total 22, half 11","11 = 5 + 5 + 1: yes"],"hl":[2]}},
+      f: [["pack","mem","good","total 22, half 11"]], note: "bits = 1; for x in nums: bits |= bits << x; bits >> half & 1", m: ["1, 5, 11, 5","total 22, half 11","11 = 5 + 5 + 1: yes"] },
+    { tag: "CONCEPT", n: "Longest common subsequence", h: "What do two texts have in common?", 
+      p: ["The longest common subsequence, LCS, is the longest sequence of characters that appears in both in the same order, with gaps allowed: `ABCBDAB` and `BDCABA` share `BCBA`, length 4. The state: `lcs(i, j)` is the length for the first i characters of a and the first j of b. Look at the last two characters. Are they equal, they belong together: `lcs(i-1, j-1) + 1`. Are they different, at least one of them is superfluous: the better one of `lcs(i-1, j)` and `lcs(i, j-1)`.",
+          "So each cell needs three neighbours: diagonal, above, left. Row 0 and column 0 are 0, for with an empty text there is nothing in common; that is why the table has one row and one column more. The cost is n · m. This is the heart of `diff` and of the comparison of versions in git, only with lines instead of characters, and with faster algorithms for the usual case that nearly everything is equal."],
+      c: ["key","Equal: diagonal + 1. Different: the larger of above and left."], on: ["text"], o: {"mem":{"l":"Longest common subsequence","c":["last characters equal","diagonal 2 + 1","3"],"hl":[2]}},
+      f: [["text","mem","good","diagonal 2 + 1"]], note: "t[i][j] = t[i-1][j-1] + 1 if a[i-1] == b[j-1] else max(t[i-1][j], t[i][j-1])", m: ["last characters equal","diagonal 2 + 1","3"] },
+    { tag: "CASE", n: "Edit distance", h: "How many typing errors lie between two words?", 
+      p: ["How many changes turn `kitten` into `sitting`? Allowed are: replace, insert, delete one character. The state: `d(i, j)` is the smallest number for the first i characters into the first j. Are the last ones equal, nothing is to do: `d(i-1, j-1)`. Otherwise 1 plus the best of three: replace (diagonal), delete (above), insert (left). The edges are not 0 this time: to turn i characters into an empty text you have to delete all of them, so i.",
+          "This number is called Levenshtein distance, and is behind “did you mean …?”, spell checking, the comparison of names in customer data, and the measuring of errors in speech recognition. In Python `difflib.get_close_matches` gives suggestions for typing errors, by a different measure of similarity. For many comparisons one takes a package in C, such as RapidFuzz. In an interview show where each of the three neighbours comes from, since whoever learns the formula by heart mixes up insert and delete."],
+      c: ["key","Diagonal: replace or equal. Above: delete. Left: insert. Edges: i and j, not 0."], on: ["text"], o: {"mem":{"l":"Edit distance","c":["kitten → sitten → sittin → sitting","replace, replace, insert","3"],"hl":[2]}},
+      f: [["text","mem","good","replace, replace, insert"]], note: "d[i][j] = d[i-1][j-1] if equal else 1 + min(d[i-1][j-1], d[i-1][j], d[i][j-1])", m: ["kitten → sitten → sittin → sitting","replace, replace, insert","3"] },
+    { tag: "CONCEPT", n: "Reading the way back", h: "How does the table become a diff?", 
+      p: ["The number 3 is good, but often you want to know which changes. The table knows them. Begin at the bottom right and ask in each cell: where does this value come from? Equal characters: go diagonally, nothing to do. Otherwise go to the neighbour that is exactly one smaller, and note what this step means. If you reach the top left, turn the list round.",
+          "If several neighbours fit, there are several best solutions. Decide in a fixed order, so that the result is the same each time. For the way back the whole table is needed, O(n · m) memory. If only the number is wanted, two rows are enough, or one with a variable for the diagonal. For large files there is Hirschberg’s trick, which finds the way with little memory by dividing the task in the middle. It is enough to know that it exists, and to know that `difflib` does this work for lines."],
+      c: ["key","From the bottom right to the top left: in each cell ask where the value comes from."], on: ["text"], o: {"mem":{"l":"Reading the way back","c":["value 3, diagonal 2, above 3","it comes from the diagonal","“replace t by g”"],"hl":[2]}},
+      f: [["text","mem","good","it comes from the diagonal"]], note: "while i or j: … ops.append(…); ops.reverse()", m: ["value 3, diagonal 2, above 3","it comes from the diagonal","“replace t by g”"] },
+    { tag: "CONCEPT", n: "Intervals", h: "What if you can cut anywhere?", 
+      p: ["A chain of matrices, a rod with marked places, balloons in a row, brackets in a formula: here you do not take away the last element but cut in the middle, and two parts remain that have nothing to do with each other. The state is a section: `cost(i, j)` is the cheapest for the part from i to j. Go through every cut k in between: `cost(i, k) + cost(k, j) + price of this step`. Take the smallest one.",
+          "The order of filling is special, since long sections need short ones: go by length, first all of length 2, then 3, and so on. With the memo you need not think about it, and that is why here I recommend `@cache` first. The cost is n² sections times n cuts, so O(n³), which is good up to a few hundred. The key question for this family: which step do I look at, the first or the last one? With cutting a rod the first cut, with bursting balloons the one that bursts last."],
+      c: ["key","State = section from i to j. Go through all cuts in between. Fill by length."], on: ["cut"], o: {"mem":{"l":"Intervals","c":["rod 0–7, cuts at 1, 3, 4, 5","first cut at 3: 7 + left + right","16 in total"],"hl":[2]}},
+      f: [["cut","mem","good","first cut at 3: 7 + left + right"]], note: "cost(i, j) = min(cost(i, k) + cost(k, j) for k between) + price", m: ["rod 0–7, cuts at 1, 3, 4, 5","first cut at 3: 7 + left + right","16 in total"] },
+    { tag: "PROBLEM", n: "The last balloon", h: "Why does the obvious idea not work?", 
+      p: ["Balloons with numbers stand in a row. Whoever bursts one gets the product of it and its two current neighbours. In which order do you get the most? The obvious idea: which one do I burst first? But then its neighbours move together, and the left and the right part are no longer independent: the values at the border depend on what happens on the other side. The formula does not work out.",
+          "Turn the question round: which one bursts **last** in this section? When it bursts, everything else between the borders is gone, so its neighbours are the borders themselves, and these are known. Left and right of it are two independent sections. The formula stands: `gain(i, j) = max(gain(i, k) + a[i]·a[k]·a[j] + gain(k, j))`. That is the most beautiful trick of this lesson, and it is general: if the parts influence each other, ask about the last step instead of the first."],
+      c: ["warn","If the parts depend on each other after the first step, ask which step is the last."], bad: ["cut"], o: {"mem":{"l":"The last balloon","c":["3, 1, 5, 8","the last one is 8: 1 · 8 · 1","167 in total"],"hl":[2]}},
+      f: [["cut","mem","bad","the last one is 8: 1 · 8 · 1"]], note: "max(go(i, k) + a[i] * a[k] * a[j] + go(k, j) for k in range(i + 1, j))", m: ["3, 1, 5, 8","the last one is 8: 1 · 8 · 1","167 in total"] },
+    { tag: "CASE", n: "States with a set", h: "What if you must know which ones have been used?", 
+      p: ["Five workers, five tasks, each combination has a price. Who does what, as cheaply as possible? If you go through the workers one after the other, you must know which tasks have already been taken, and in this case that is not a number but a set. With 5 tasks there are 32 sets, with 20 about a million. A set of small numbers can be written as one whole number: bit k is 1 if task k has been taken.",
+          "`mask | 1 << k` adds k, `mask >> k & 1` asks for k. The state is this mask, sometimes together with the last place, as in the round trip through all towns: `best(mask, last)`. Then it costs 2ⁿ · n², and with n = 15 this is seven million instead of 1.3 million million orders. It remains exponential; more than about 20 is not possible. If in a task you see “n ≤ 15” or “n ≤ 20”, it is nearly always a hint at exactly this."],
+      c: ["key","The state is the set of what is used, as bits in a number. Good up to about n = 20."], on: ["two"], o: {"mem":{"l":"States with a set","c":["mask 0b0101: tasks 0 and 2 taken","task 1 as well: set bit 1","0b0111"],"hl":[2]}},
+      f: [["two","mem","good","task 1 as well: set bit 1"]], note: "if not mask >> k & 1: go(mask | 1 << k)", m: ["mask 0b0101: tasks 0 and 2 taken","task 1 as well: set bit 1","0b0111"] },
+    { tag: "THEORY", n: "The four families", h: "How do you recognise them, and what do they cost?", 
+      p: ["Prefix: “the first i”, one value, neighbours one or two before: stairs, houses, coins. Two prefixes: “the first i of a and the first j of b”, or “the first i objects with w space”. Section: “from i to j”, with a cut in the middle. Set: “which ones have been used”. Ask yourself what is left after one decision: a shorter beginning, two shorter beginnings, two sections, or a smaller set. With this you have the family, and with it the table and the cost.",
+          "The input size in the text tells you what is allowed. Python manages about ten million simple steps per second. With n = 5,000 a table with n² = 25 million cells takes several seconds, so choose a fast inner loop, or a trick such as the bits. With n = 100,000 no n² is possible: then O(n log n) is wanted, so greedy, `bisect`, or one row. With n = 300 you may use n³, with a little patience."],
+      c: ["key","What is left after one decision? A beginning, two beginnings, two sections, a set."], on: ["two"], o: {"mem":{"l":"The four families","c":["n ≤ 20: sets · n ≤ 300: sections","n ≤ 5,000: two prefixes","n ≤ 10⁵: O(n log n)"],"hl":[2]}},
+      f: [["two","mem","good","n ≤ 5,000: two prefixes"]], note: "states × work per state ≤ about 10⁷", m: ["n ≤ 20: sets · n ≤ 300: sections","n ≤ 5,000: two prefixes","n ≤ 10⁵: O(n log n)"],
+      table: [["Family","State","Cost"],["prefix","i","n"],["two prefixes, knapsack","i, j","n · m"],["section","i, j","n³"],["set","mask","2ⁿ · n"]] },
+    { tag: "INTERVIEW", n: "A task aloud", h: "“How far apart are these two words?”", 
+      p: ["“Which changes are allowed, and does each cost the same? Do I need only the number, or the changes too?” Then the state in one sentence: “d(i, j) is the smallest number of changes that turn the first i characters of a into the first j of b.” Now draw a small table for `ab` and `acb`, with row and column 0. Fill it aloud. After three cells the formula has explained itself, and the interviewer sees that you have not learned it by heart.",
+          "Then write: table with n + 1 rows, edges, two loops, `return d[n][m]`. Cost: O(n · m). Improvements in the right order: two rows instead of the table; same beginning and same end can be cut off beforehand; if only “at most k changes” counts, only a strip around the diagonal is needed, O(n · k). And: “For lines of files I would take `difflib`.” The most common mistake is `a[i]` instead of `a[i-1]`: row i belongs to character i − 1."],
+      c: ["key","State aloud, small table by hand, then code. Row i belongs to `a[i-1]`."], on: ["text"], o: {"mem":{"l":"A task aloud","c":["ab → acb","table 3 × 4","1: insert c"],"hl":[2]}},
+      f: [["text","mem","good","table 3 × 4"]], note: "d = [[i + j if i * j == 0 else 0 for j in range(m + 1)] for i in range(n + 1)]", m: ["ab → acb","table 3 × 4","1: insert c"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Two values in the state give a table. Draw it small, ask which neighbours a cell needs, and fill so that they are already there. Knapsack: take or leave; with one row backwards for “each once”, forwards for “any number of times”. Two texts: equal, go diagonally; otherwise the best of the neighbours. One row and one column more for the empty text.",
+          "Sections: go through all cuts, fill by length, and if the parts disturb each other, ask about the last step. Sets as bits, up to about 20 elements. Whoever wants the solution itself goes back through the table and asks in each cell where the value comes from. And look at the size of the input first: it mostly tells you which family is meant. If the formula does not come, go back to the three sentences from the last lesson."],
+      c: ["key","Draw small, find the neighbours, choose the order. The input size gives away the family."], on: ["two"], o: {"mem":{"l":"The rules","c":["task","what is left after one decision?","family, table, cost"],"hl":[2]}},
+      f: [["two","mem","good","what is left after one decision?"]], note: "test: empty text, no space, one element, against the slow version", m: ["task","what is left after one decision?","family, table, cost"],
+      table: [["Task","Formula"],["knapsack","max(leave, take)"],["LCS","equal: diagonal + 1"],["edit distance","1 + min of three"],["section","min over the cut k"]] },
+  ],
+  code: { title: 'PYTHON', name: "knapsack.py", src: `from functools import cache
+
+things = [(10, 60), (20, 100), (30, 120)]                # (weight, value)
+
+def pack(things, space):
+    table = [[0] * (space + 1)]
+    for g, v in things:
+        above = table[-1]
+        table.append([max(above[w], above[w - g] + v) if g <= w else above[w] for w in range(space + 1)])
+    chosen, w = [], space                                # the way back
+    for i in range(len(things), 0, -1):
+        if table[i][w] != table[i - 1][w]:               # it changed: so it was taken
+            chosen.append(things[i - 1])
+            w -= things[i - 1][0]
+    return table[-1][space], chosen[::-1]
+
+def greedy(things, space):
+    total = 0
+    for g, v in sorted(things, key=lambda t: -t[1] / t[0]):
+        if g <= space:
+            space, total = space - g, total + v
+    return total
+print("best value per kilo first:", greedy(things, 50), "| table:", pack(things, 50))
+
+def one_row(things, space, backwards):
+    best = [0] * (space + 1)
+    for g, v in things:
+        for w in (range(space, g - 1, -1) if backwards else range(g, space + 1)):
+            best[w] = max(best[w], best[w - g] + v)
+    return best
+print("one thing (2 kg, 3 €), backwards:", one_row([(2, 3)], 6, True))
+print("                        forwards:", one_row([(2, 3)], 6, False))
+
+def halves(nums):
+    total, bits = sum(nums), 1                           # bit s is 1: the sum s can be reached
+    for x in nums:
+        bits |= bits << x
+    return total % 2 == 0 and bool(bits >> total // 2 & 1)
+print("two equal halves:", halves([1, 5, 11, 5]), halves([1, 2, 3, 5]), "| 1 to 199:", halves(range(1, 200)))
+
+def assign(price):                                       # worker i gets exactly one free task
+    n = len(price)
+    @cache
+    def go(mask):
+        i = mask.bit_count()
+        if i == n:
+            return 0, ()
+        return min((price[i][k] + (r := go(mask | 1 << k))[0], (k,) + r[1]) for k in range(n) if not mask >> k & 1)
+    return go(0)
+print("cheapest assignment:", assign([[9, 2, 7], [6, 4, 3], [5, 8, 1]]))`, out: `best value per kilo first: 160 | table: (220, [(20, 100), (30, 120)])
+one thing (2 kg, 3 €), backwards: [0, 0, 3, 3, 3, 3, 3]
+                        forwards: [0, 0, 3, 3, 6, 6, 9]
+two equal halves: True False | 1 to 199: True
+cheapest assignment: (9, (1, 0, 2))
+` },
+  codes: [{ title: 'PYTHON', name: "two_texts.py", src: `def lcs(a, b):
+    t = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+    for i, x in enumerate(a, 1):
+        for j, y in enumerate(b, 1):
+            t[i][j] = t[i - 1][j - 1] + 1 if x == y else max(t[i - 1][j], t[i][j - 1])
+    i, j, out = len(a), len(b), []
+    while i and j:
+        if a[i - 1] == b[j - 1]:
+            out.append(a[i - 1])
+            i, j = i - 1, j - 1
+        elif t[i - 1][j] >= t[i][j - 1]:
+            i -= 1
+        else:
+            j -= 1
+    return "".join(reversed(out))
+print("in common:", lcs("ABCBDAB", "BDCABA"), "|", repr(lcs("abc", "xyz")))
+
+def edits(a, b):
+    n, m = len(a), len(b)
+    d = [[i + j if i == 0 or j == 0 else 0 for j in range(m + 1)] for i in range(n + 1)]
+    for i in range(1, n + 1):
+        for j in range(1, m + 1):
+            d[i][j] = d[i - 1][j - 1] if a[i - 1] == b[j - 1] else 1 + min(d[i - 1][j - 1], d[i - 1][j], d[i][j - 1])
+    i, j, ops = n, m, []
+    while i or j:
+        if i and j and a[i - 1] == b[j - 1]:
+            i, j = i - 1, j - 1
+        elif i and j and d[i][j] == d[i - 1][j - 1] + 1:
+            ops.append(f"{a[i - 1]}→{b[j - 1]}")
+            i, j = i - 1, j - 1
+        elif i and d[i][j] == d[i - 1][j] + 1:
+            ops.append(f"-{a[i - 1]}")
+            i -= 1
+        else:
+            ops.append(f"+{b[j - 1]}")
+            j -= 1
+    return d, ops[::-1]
+
+d, ops = edits("ab", "acb")
+print("table ab → acb:", *d)
+for a, b in [("kitten", "sitting"), ("flaw", "lawn"), ("", "abc")]:
+    d, ops = edits(a, b)
+    print(f"{a!r} → {b!r}: {d[-1][-1]}", *ops)
+
+def distance(a, b):                                      # only the number: one row
+    row = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        diagonal, row[0] = row[0], i
+        for j, y in enumerate(b, 1):
+            diagonal, row[j] = row[j], diagonal if x == y else 1 + min(diagonal, row[j], row[j - 1])
+    return row[-1]
+words = ["python", "typhoon", "pylon", "jython"]
+print("did you mean:", sorted(words, key=lambda w: (distance("pyhton", w), w))[:2], [distance("pyhton", w) for w in words])`, out: `in common: BCBA | ''
+table ab → acb: [0, 1, 2, 3] [1, 0, 1, 2] [2, 1, 1, 1]
+'kitten' → 'sitting': 3 k→s e→i +g
+'flaw' → 'lawn': 2 -f +n
+'' → 'abc': 3 +a +b +c
+did you mean: ['pylon', 'python'] [2, 3, 2, 3]
+` }, { title: 'PYTHON', name: "intervals.py", src: `from functools import cache
+from itertools import permutations
+
+def cut_rod(length, cuts):                               # each cut costs the length of the piece
+    p = [0, *sorted(cuts), length]
+    @cache
+    def go(i, j):
+        if j - i < 2:
+            return 0, ()
+        c, k = min((go(i, k)[0] + go(k, j)[0], k) for k in range(i + 1, j))
+        return c + p[j] - p[i], (p[k],) + go(i, k)[1] + go(k, j)[1]
+    return go(0, len(p) - 1)
+print("rod of 7, cheapest order:", cut_rod(7, [1, 3, 4, 5]))
+
+def balloons(nums):
+    a = [1, *nums, 1]
+    n = len(a)
+    gain = [[0] * n for _ in range(n)]
+    for length in range(2, n):                           # short sections first
+        for i in range(n - length):
+            j = i + length
+            gain[i][j] = max(gain[i][k] + a[i] * a[k] * a[j] + gain[k][j] for k in range(i + 1, j))
+    return gain[0][-1]
+
+def balloons_slow(nums):
+    def play(order):
+        left, total = [1, *enumerate(nums), 1], 0
+        for i in order:
+            p = left.index((i, nums[i]))
+            value = lambda x: x if x == 1 else x[1]
+            total += value(left[p - 1]) * nums[i] * value(left[p + 1])
+            del left[p]
+        return total
+    return max(play(o) for o in permutations(range(len(nums))))
+print("balloons:", balloons([3, 1, 5, 8]), "| all orders tried:", balloons_slow([3, 1, 5, 8]))
+
+def cheapest_way(grid):
+    row = [0] + [10**9] * (len(grid[0]) - 1)
+    for line in grid:
+        for c, x in enumerate(line):
+            row[c] = x + (min(row[c], row[c - 1]) if c else row[c])
+    return row[-1]
+print("grid:", cheapest_way([[1, 3, 1], [1, 5, 1], [4, 2, 1]]))`, out: `rod of 7, cheapest order: (16, (3, 1, 5, 4))
+balloons: 167 | all orders tried: 167
+grid: 7
+` }],
+  quiz: [["You fill the knapsack in a single row, from left to right. What happens?",["Nothing, it is only faster","An object can be packed several times","The heaviest objects are missing"],1,"The places on the left already contain the current object. For “each once” go backwards."],["In the table for the edit distance: what does the step from the cell above mean?",["A character of the first text is deleted","A character is inserted","The characters are equal"],0,"One character fewer of a, the same number of b. From the left would be an insertion."],["Bursting balloons: why do you ask about the last one?",["Because it is the largest","It saves memory","Then its neighbours are the fixed borders, and both sides are independent"],2,"If you ask about the first one, the rest moves together and the parts influence each other."]],
+  cheat: ["Two values in the state = table. Draw it small: which neighbours does a cell need?","Knapsack: `max(best[i-1][w], best[i-1][w-g] + v)`. O(n · W).","One row: `range(W, g-1, -1)` = each once, `range(g, W+1)` = any number of times.","Reach a sum: `bits |= bits << x`, then `bits >> s & 1`.","LCS: equal → diagonal + 1, otherwise max(above, left). Row and column 0 are 0.","Edit distance: equal → diagonal, otherwise 1 + min(replace ↖, delete ↑, insert ←). Edges i and j.","Section: `min(go(i,k) + go(k,j) for k …) + price`, fill by length, O(n³). Parts disturb each other → ask about the last step.","Set as bits: `mask | 1 << k`, `mask >> k & 1`, up to about n = 20."],
+}),
+/* == end dp-advanced == */
 };

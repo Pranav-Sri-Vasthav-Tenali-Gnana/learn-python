@@ -1689,4 +1689,233 @@ assert profit(i % 10 for i in range(100_000)) == 80_001`, `def profit(prices):
     return max(sold, free, 0)`],
 ],
 /* == end dp-foundations == */
+/* == dp-advanced == */
+'dp-advanced': [
+  ["m", "When does the state need two values?", ["If the input is large","If you must know two things to go on, for example the object and the space left","If the result is a pair","If you use a table"], 1, "Everything that decides about what follows belongs in the state."],
+  ["m", "In a grid you may go only right and down. From where can you reach a cell?", ["From all four sides","Only from the diagonal","From above or from the left","From below"], 2, "So its value consists of these two and the cell itself."],
+  ["m", "What happens if in the grid all four directions are allowed?", ["The states can go round in a circle, and you need Dijkstra","The table becomes twice as large","Nothing, it works the same way","You fill it from the back"], 0, "A table needs an order in which the required cells are ready."],
+  ["m", "Knapsack: which two possibilities does the formula compare?", ["The heaviest and the lightest object","The first and the last object","Row and column","Leave object i, or take it and go on with less space"], 3, "`max(best[i-1][w], best[i-1][w-g] + v)`."],
+  ["m", "Why does “best value per kilo first” fail with whole objects?", ["It cannot be sorted","Space may stay empty that another selection would use better","The values are too large","It takes objects twice"], 1, "If objects may be cut, it is right."],
+  ["m", "One row for the knapsack, each object once: in which direction does the inner loop run?", ["From small to large space","The direction does not matter","From large to small space","From the middle outwards"], 2, "Then the places on the left still contain the values without the current object."],
+  ["m", "What do you solve if the same loop runs forwards?", ["The version in which each object can be taken any number of times","The same task, only slower","The task without weights","Nothing sensible"], 0, "For coins this is exactly what you want."],
+  ["m", "“Can the list be divided into two parts with the same sum?” What is this?", ["A sorting task","A task for two pointers","A shortest way","A knapsack: is there a selection with half of the total sum?"], 3, "If the total is odd, the answer is no at once."],
+  ["m", "What does `bits |= bits << x` do if bit s means “sum s can be reached”?", ["It deletes x","It adds all sums that can be reached with x in addition","It multiplies all sums by x","It counts the ways"], 1, "Moving by x places means adding x to each sum."],
+  ["m", "Longest common subsequence: the last characters are equal. What applies?", ["max(above, left)","above + left","diagonal + 1","0"], 2, "The two belong together, and before them are two texts shorter by one."],
+  ["m", "Why does the table for two texts have one row and one column more?", ["For the empty beginning of each text","For the result","Because of the way back","For the length of the texts"], 0, "So index i means “the first i characters”, and character i is `a[i-1]`."],
+  ["m", "Which values stand at the edge of the table for the edit distance?", ["Only zeros","Only ones","Infinity","0, 1, 2, 3, …"], 3, "To turn i characters into nothing you delete i. With LCS the edges are 0."],
+  ["m", "In the edit distance from a (rows) to b (columns): what does the step from the left mean?", ["Delete a character of a","Insert a character of b","Replace a character","Equal characters"], 1, "One more character of b, the same number of a."],
+  ["m", "How do you get the changes themselves from the finished table?", ["You sort the rows","You read the diagonal","From the bottom right you ask in each cell where its value comes from","It is impossible"], 2, "For this the whole table is needed, not only one row."],
+  ["m", "What does a state look like for tasks with sections?", ["From i to j","The first i","A set","The space left"], 0, "And you try each cut k in between."],
+  ["m", "In which order do you fill a table for sections?", ["Row by row from above","Column by column","In any order","By the length of the section, short ones first"], 3, "With a memo you need not think about it."],
+  ["m", "Balloons: why do you ask which one bursts last?", ["Because it brings the most","Its neighbours are then the fixed borders, and the two sides are independent","Because it is the smallest","To save memory"], 1, "After the first one the neighbours move together, and the parts influence each other."],
+  ["m", "What does the hint “n ≤ 20” in a task suggest?", ["Sorting","A table n · n","A state with a set, written as bits","Greedy"], 2, "2²⁰ is about a million, which is possible."],
+  ["m", "How do you ask whether element k is in the set `mask`?", ["`mask >> k & 1`","`mask | 1 << k`","`mask * k`","`k in mask`"], 0, "With `mask | 1 << k` you add it."],
+  ["m", "What does the solution for sections with n points cost in general?", ["O(n)","O(n log n)","O(2ⁿ)","O(n³)"], 3, "About n² sections with up to n cuts each."],
+  ["o", `best = [0] * 7
+for g, v in [(2, 3), (3, 4)]:
+    for w in range(6, g - 1, -1):
+        best[w] = max(best[w], best[w - g] + v)
+print(best)`, ["[0, 0, 3, 4, 6, 7, 9]","[0, 0, 3, 4, 4, 7, 7]","[0, 0, 3, 4, 7, 7, 7]","[0, 3, 3, 4, 4, 7, 7]"], 1, "Each object once: from 5 kilos on both fit. Never more than 7."],
+  ["o", `best = [0] * 7
+for g, v in [(2, 3), (3, 4)]:
+    for w in range(g, 7):
+        best[w] = max(best[w], best[w - g] + v)
+print(best[6])`, ["7","8","9","6"], 2, "Forwards: 2 + 2 + 2 kilos give 3 · 3 = 9, more than 2 · 4."],
+  ["o", `bits = 1
+for x in (2, 3):
+    bits |= bits << x
+print(bin(bits), [s for s in range(6) if bits >> s & 1])`, ["0b101101 [0, 2, 3, 5]","0b1101 [0, 2, 3]","0b101101 [2, 3, 5]","0b100000 [5]"], 0, "0, 2, 3 and 2 + 3 can be reached. Bit 0 stands on the far right."],
+  ["o", `def lcs(a, b):
+    if not a or not b: return ""
+    if a[-1] == b[-1]: return lcs(a[:-1], b[:-1]) + a[-1]
+    return max(lcs(a[:-1], b), lcs(a, b[:-1]), key=len)
+print(lcs("stone", "longest"))`, ["ston","ont","onge","one"], 3, "Both contain o, n, e in this order. “longest” also has st, but only behind the e."],
+  ["o", `from functools import cache
+@cache
+def d(a, b):
+    if not a or not b: return len(a) + len(b)
+    if a[-1] == b[-1]: return d(a[:-1], b[:-1])
+    return 1 + min(d(a[:-1], b[:-1]), d(a[:-1], b), d(a, b[:-1]))
+print(d("form", "from"), d("cat", "cats"), d("", "ab"))`, ["1 1 2","2 1 2","2 1 0","4 1 2"], 1, "Swapping two letters is two changes here. Turning nothing into “ab” costs two insertions."],
+  ["o", `row = [1, 4, 5]
+for line in ([1, 5, 1], [4, 2, 1]):
+    for c, x in enumerate(line):
+        row[c] = x + (min(row[c], row[c - 1]) if c else row[c])
+print(row)`, ["[6, 7, 6]","[2, 7, 6]","[6, 8, 7]","[6, 8, 9]"], 2, "After the first line [2, 7, 6]. Then 4 + 2, 2 + min(7, 6), 1 + min(6, 8)."],
+  ["o", `from functools import cache
+p = [0, 1, 3, 4, 5, 7]
+@cache
+def go(i, j):
+    return 0 if j - i < 2 else p[j] - p[i] + min(go(i, k) + go(k, j) for k in range(i + 1, j))
+print(go(0, 2), go(0, 5))`, ["3 16","3 20","0 16","4 14"], 0, "A piece of 3 with one cut costs 3. For the whole rod the best first cut is at 3: 7 + 3 + 6."],
+  ["o", `ways = [[1] * 4 for _ in range(3)]
+for r in range(1, 3):
+    for c in range(1, 4):
+        ways[r][c] = 0 if (r, c) == (1, 1) else ways[r - 1][c] + ways[r][c - 1]
+print(ways[2][3])`, ["10","6","3","4"], 3, "Without the blocked square it would be 10. Row 1: 1, 0, 1, 2. Row 2: 1, 1, 2, 4."],
+  ["o", `mask = 0b0101
+mask |= 1 << 1
+print(bin(mask), mask >> 3 & 1, mask.bit_count())`, ["0b111 1 3","0b111 0 3","0b1101 1 3","0b111 0 7"], 1, "Bit 1 is added. Bit 3 is not set. `bit_count` counts the ones."],
+  ["o", `row = [[0] * 3] * 2
+row[0][1] = 5
+table = [[0] * 3 for _ in range(2)]
+table[0][1] = 5
+print(row[1], table[1])`, ["[0, 0, 0] [0, 0, 0]","[0, 5, 0] [0, 5, 0]","[0, 5, 0] [0, 0, 0]","[0, 0, 0] [0, 5, 0]"], 2, "`* 2` repeats the same row object. This is the classic mistake when creating a table."],
+  ["o", `s = "bbab"
+n = len(s)
+t = [[1] * n for _ in range(n)]
+for L in range(1, n):
+    for i in range(n - L):
+        j = i + L
+        t[i][j] = (t[i+1][j-1] if L > 1 else 0) + 2 if s[i] == s[j] else max(t[i+1][j], t[i][j-1])
+print(t[0][-1])`, ["3","4","2","1"], 0, "The longest subsequence that is a palindrome: bab, or bbb."],
+  ["o", `a = [1, 3, 5, 1]
+from functools import cache
+@cache
+def g(i, j):
+    return max((g(i, k) + a[i] * a[k] * a[j] + g(k, j) for k in range(i + 1, j)), default=0)
+print(g(0, 3))`, ["18","15","23","20"], 3, "Balloons 3 and 5: first 3 (1·3·5 = 15), then 5 (1·5·1 = 5). The other order gives 15 + 3 = 18."],
+  ["t", "Explain the knapsack problem: state, formula, cost, and why greedy is wrong.", "best(i, w) is the largest value that can be reached with the first i objects and space w. For object i I decide: leave it, best(i−1, w), or take it if it fits, its value plus best(i−1, w − weight). The beginning is 0 without objects. The table has n · W cells with constant work, so O(n · W), which depends on the size of the number W. Greedy by value per kilo is wrong for whole objects: with 50 kilos and 10/60, 20/100, 30/120 it gives 160 instead of 220, as space stays empty."],
+  ["t", "Why does the direction of the inner loop decide between “each once” and “any number of times”?", "With a single row the new value is built on `best[w - g]`, a place further left. If I go from right to left, this place has not been changed yet in this round; it holds the result without the current object, so the object is packed at most once. If I go from left to right, it was already updated and may contain the object, so it can be packed again. An example: weight 2, value 3, space 6. Backwards gives 3, forwards 9. For coins, which may be used as often as you like, forwards is right."],
+  ["t", "Explain the edit distance and what the three neighbours mean.", "d(i, j) is the smallest number of changes that turn the first i characters of a into the first j of b. If the last characters are equal, they cost nothing: d(i−1, j−1). Otherwise one change plus the best of three. Diagonal: replace the last character. Above, d(i−1, j): the last character of a is deleted. Left, d(i, j−1): the last character of b is inserted. At the edges stand i and j, because turning something into nothing means deleting everything. Time O(n · m), and with one row O(m) memory."],
+  ["t", "How does the table give you a readable list of changes?", "I begin at the bottom right and ask in each cell where its value can come from. If the characters are equal, I go diagonally and note nothing. Otherwise I go to a neighbour that is smaller by one, and note replace, delete or insert. If several fit, there are several best solutions; a fixed order of the questions makes the result repeatable. At the top left I turn the list round. For this the whole table has to be kept. For lines of files I would use difflib, which gives a readable result directly."],
+  ["t", "How do you solve tasks with sections? Explain with the rod.", "The state is a section from i to j, bounded by two marks. The first cut in it costs the length of the section, no matter where it is made. After it there are two parts that no longer influence each other. So cost(i, j) = length + minimum over all marks k in between of cost(i, k) + cost(k, j). Sections without a mark cost 0. A table is filled by length, since long sections need the shorter ones; a memo does it by itself. n² sections times n cuts gives O(n³)."],
+  ["t", "What do you do if the two parts influence each other after a decision?", "Then the state is not sufficient, or I am looking at the wrong decision. The best example are balloons: if I choose the first to burst, its neighbours move together, and the value at the border depends on the other side. If instead I choose the one that bursts last in a section, everything else there is gone, its neighbours are the fixed borders, and left and right are independent. So I try the last step instead of the first. If this does not help, I add the missing information to the state, as long as it does not become too large."],
+  ["t", "How do you recognise from the input size which solution is meant?", "I reckon with about ten million simple steps per second in Python. If n is at most 20, exponential is allowed: sets as bits, 2ⁿ · n. With a few hundred n³ is possible, so sections. With a few thousand n², a table over two beginnings, with a careful inner loop. With 100,000 and more only O(n) or O(n log n): one row with constant work, greedy, sorting, bisect. If there is a sum or a capacity, I look at its size too. It is only a hint, but it saves following an idea that can never be fast enough."],
+  ["t", "Compare subsequence and connected part (substring) with two texts.", "A subsequence may leave gaps, a substring not. For the longest common subsequence a cell with different characters takes the larger one of above and left, because what has been found remains valid. For the longest common substring it becomes 0, because the connection breaks; the cell means “ends exactly here”, and the answer is the largest value of the whole table, not the last cell. Both cost O(n · m). The difference in the code is a single expression, so I read the task carefully and ask with an example."],
+  ["t", "What is a state with a bit mask? Give an example with its cost.", "If I must know which elements have been used, the state is a set. With small n I write it as a number whose bit k says whether k is in it; that is hashable and quick. Example: n workers get n tasks. I go through the workers in order; how many have been assigned follows from the number of ones. go(mask) tries each free task and adds the best rest. There are 2ⁿ states with n steps each, so with n = 15 about half a million steps instead of 15! orders. For a round trip the last place is added: 2ⁿ · n²."],
+  ["t", "Which errors happen when creating and filling two-dimensional tables in Python?", "`[[0] * m] * n` creates one row that appears n times, so changes are visible in all of them; right is a comprehension. Rows and columns are mixed up, or `a[i]` is used instead of `a[i-1]` although row i stands for the first i characters. At index 0 one reads −1 without an error, that is, the last element. The edges are filled wrongly, for example 0 in the edit distance. The order of the loops does not fit, so cells are read that are still empty. And with one row the diagonal is overwritten before it is needed."],
+  ["c", "Knapsack with the packing list", "`things` is a list of `(name, weight, value)`, each at most once. Write `pack(things, space)` → `(value, names)`: the largest value, and the names in the order of the input. With equal value the smaller total weight; if this is equal too, any selection. Weights are whole numbers ≥ 0, values ≥ 0. An object with value 0 is never packed.", `def pack(things, space):
+    total, names = 0, []
+    for name, g, v in sorted(things, key=lambda t: -t[2] / t[1]):
+        if g <= space:
+            space -= g
+            total += v
+            names.append(name)
+    return total, names`, `T = [("a", 10, 60), ("b", 20, 100), ("c", 30, 120)]
+assert pack(T, 50) == (220, ["b", "c"])
+assert pack(T, 60) == (280, ["a", "b", "c"])
+assert pack(T, 9) == (0, []) and pack([], 5) == (0, []) and pack(T, 0) == (0, [])
+assert pack([("free", 0, 5), ("x", 3, 4)], 0) == (5, ["free"]), "weight 0"
+assert pack([("x", 2, 3)], 6) == (3, ["x"]), "each only once"
+assert pack([("heavy", 5, 10), ("light", 3, 10)], 5) == (10, ["light"]), "equal value: less weight"
+assert pack([("junk", 1, 0), ("x", 1, 1)], 5) == (1, ["x"])
+assert pack([("p", 4, 7), ("q", 4, 7), ("r", 1, 1)], 8) == (14, ["p", "q"])
+import random
+from itertools import combinations
+rng = random.Random(3)
+for _ in range(60):
+    t = [(str(i), rng.randrange(8), rng.randrange(9)) for i in range(rng.randrange(8))]
+    s = rng.randrange(20)
+    v, names = pack(t, s)
+    chosen = [x for x in t if x[0] in names]
+    assert sum(x[2] for x in chosen) == v and names == [x[0] for x in chosen]
+    best = max((sum(x[2] for x in c), -sum(x[1] for x in c)) for k in range(len(t) + 1) for c in combinations(t, k) if sum(x[1] for x in c) <= s)
+    assert (v, -sum(x[1] for x in chosen)) == best, (t, s)`, `def pack(things, space):
+    table = [[(0, 0)] * (space + 1)]                     # (value, -weight)
+    for _, g, v in things:
+        above, row = table[-1], []
+        for w in range(space + 1):
+            here = above[w]
+            if g <= w and v:
+                value, weight = above[w - g]
+                here = max(here, (value + v, weight - g))
+            row.append(here)
+        table.append(row)
+    names, w = [], space
+    for i in range(len(things), 0, -1):
+        if table[i][w] != table[i - 1][w]:
+            names.append(things[i - 1][0])
+            w -= things[i - 1][1]
+    return table[-1][space][0], names[::-1]`],
+  ["c", "A small diff", "Write `diff(old, new)` for two lists of lines. Return a list of strings: `\"  line\"` for unchanged, `\"- line\"` for removed, `\"+ line\"` for added, so that as many lines as possible stay unchanged. Between two unchanged lines all removed ones come before the added ones. Without `difflib`.", `def diff(old, new):
+    out = []
+    for a, b in zip(old, new):
+        out += ["  " + a] if a == b else ["- " + a, "+ " + b]
+    return out`, `assert diff([], []) == []
+assert diff(["a"], ["a"]) == ["  a"]
+assert diff(["a", "b"], ["b"]) == ["- a", "  b"]
+assert diff([], ["x", "y"]) == ["+ x", "+ y"] and diff(["x"], []) == ["- x"]
+assert diff(["a", "b", "c"], ["a", "x", "c"]) == ["  a", "- b", "+ x", "  c"]
+assert diff(["a", "b"], ["x", "y"]) == ["- a", "- b", "+ x", "+ y"], "removed before added"
+import random
+def lcs(a, b):
+    row = [0] * (len(b) + 1)
+    for x in a:
+        old = row[:]
+        for j, y in enumerate(b):
+            row[j + 1] = old[j] + 1 if x == y else max(old[j + 1], row[j])
+    return row[-1]
+rng = random.Random(2)
+for _ in range(100):
+    a, b = ([rng.choice("abcd") for _ in range(rng.randrange(9))] for _ in range(2))
+    d = diff(a, b)
+    assert [x[2:] for x in d if x[0] != "+"] == a and [x[2:] for x in d if x[0] != "-"] == b, (a, b, d)
+    assert sum(x[0] == " " for x in d) == lcs(a, b), (a, b, d)
+    assert not any(x[0] == "+" and y[0] == "-" for x, y in zip(d, d[1:])), (a, b, d)`, `def diff(old, new):
+    n, m = len(old), len(new)
+    t = [[0] * (m + 1) for _ in range(n + 1)]            # t[i][j]: in common from i and j on
+    for i in range(n - 1, -1, -1):
+        for j in range(m - 1, -1, -1):
+            t[i][j] = t[i + 1][j + 1] + 1 if old[i] == new[j] else max(t[i + 1][j], t[i][j + 1])
+    out, gone, added, i, j = [], [], [], 0, 0
+    while i < n or j < m:
+        if i < n and j < m and old[i] == new[j]:
+            out += gone + added + ["  " + old[i]]
+            gone, added = [], []
+            i, j = i + 1, j + 1
+        elif j == m or (i < n and t[i + 1][j] >= t[i][j + 1]):
+            gone.append("- " + old[i])
+            i += 1
+        else:
+            added.append("+ " + new[j])
+            j += 1
+    return out + gone + added`],
+  ["c", "The shortest round trip", "`d[i][j]` is the distance from town i to town j (not necessarily the same in both directions). Write `tour(d)` → `(length, route)`: the shortest round trip that begins and ends in town 0 and visits each other town exactly once. The route is a list that begins and ends with 0; with equal length the smallest list. Up to 11 towns must take about a second: use sets as bits.", `def tour(d):
+    route, left = [0], set(range(1, len(d)))
+    while left:
+        near = min(left, key=lambda j: d[route[-1]][j])
+        route.append(near)
+        left.remove(near)
+    route.append(0)
+    return sum(d[a][b] for a, b in zip(route, route[1:])), route`, `assert tour([[0]]) == (0, [0, 0])
+assert tour([[0, 3], [4, 0]]) == (7, [0, 1, 0])
+D = [[0, 10, 15, 20], [10, 0, 35, 25], [15, 35, 0, 30], [20, 25, 30, 0]]
+assert tour(D) == (80, [0, 1, 3, 2, 0])
+E = [[0, 1, 2, 9], [9, 0, 1, 9], [9, 9, 0, 1], [1, 9, 9, 0]]
+assert tour(E) == (4, [0, 1, 2, 3, 0]), "one-way roads"
+N = [[0, 1, 5, 6], [1, 0, 2, 99], [5, 2, 0, 9], [6, 99, 9, 0]]
+assert tour(N)[0] == 18, "the nearest town first is not always right"
+import random
+from itertools import permutations
+rng = random.Random(9)
+for n in (5, 6):
+    d = [[rng.randint(1, 9) for _ in range(n)] for _ in range(n)]
+    best = min((sum(d[a][b] for a, b in zip((0, *p), (*p, 0))), [0, *p, 0]) for p in permutations(range(1, n)))
+    assert tour(d) == best
+big = [[rng.randint(1, 99) for _ in range(11)] for _ in range(11)]
+length, route = tour(big)
+assert sorted(route) == [0, *range(11)] and length == sum(big[a][b] for a, b in zip(route, route[1:]))`, `from functools import cache
+
+def tour(d):
+    n = len(d)
+    full = (1 << n) - 1
+
+    @cache
+    def go(mask, last):
+        if mask == full:
+            return d[last][0], (0,)
+        best = None
+        for k in range(1, n):
+            if not mask >> k & 1:
+                rest, way = go(mask | 1 << k, k)
+                new = (d[last][k] + rest, (k,) + way)
+                if best is None or new < best:
+                    best = new
+        return best
+
+    length, way = go(1, 0)
+    return length, [0, *way]`],
+],
+/* == end dp-advanced == */
 };
