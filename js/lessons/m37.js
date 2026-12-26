@@ -1432,4 +1432,201 @@ start times 0.02 s apart: True
   cheat: ["`Event`: has happened, stays set. `Semaphore(n)`: n places. `Condition`: wait until true. `Lock`: one at a time.","Print in order: one event per step; never `sleep`.","Odd/even: `Semaphore(1)` and `Semaphore(0)`, each releases the other.","`with cond: while not ok: cond.wait()`, or `cond.wait_for(…)`.","Bounded queue: one lock, `not_full`, `not_empty`; real code: `queue.Queue(maxsize)`.","Check and act under the same lock; slow work outside.","At the same time: pool or semaphore. Per second: start times under a lock, sleep outside.","Test: wrong starting order, `Barrier`, `join(timeout)`, `is_alive()`."],
 }),
 /* == end coding-concurrency == */
+/* == coding-files-data == */
+'coding-files-data': lesson({
+  min: 30,
+  learn: ["Read a log line by line and count what matters","Parse lines so that a broken one does not stop everything","Find the top words with `Counter.most_common`","Work with a file larger than the memory","Write a CSV report with the `csv` module, not with `split`","Write results safely and test without real files"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["file","File","layers","lines of text"],["parse","Parse","search","text to fields"],["agg","Collect","db","Counter, dict"],["rep","Report","check","CSV, top 10"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The log at night", h: "What do you get in a practical task?", 
+      p: ["“Here is the log file of a web server. Which ten addresses are asked for most often, how many errors per hour are there, and please give us the result as CSV.” Such a task often comes as homework or for solving together on the screen. It is not hard, but it is close to real work, and so much can be seen in it: how you open files, how you deal with broken lines, whether you think about size, and whether the program can be tested.",
+          "The form is always the same, and you know it from the generators: read, parse, collect, write. Four small functions, each with one task. Whoever writes all this in one loop of forty lines gets the right numbers too, but cannot test any part of it alone. And ask first: “How large is the file? What does a line look like? What shall happen with lines that do not fit?” The answer to the first question decides whether you may read everything at once."],
+      c: ["key","Read, parse, collect, write: four functions. Ask first about size, format and broken lines."], on: ["file"], o: {"mem":{"l":"The log at night","c":["access.log","read → parse → Counter","top 10 and errors per hour as CSV"],"hl":[2]}},
+      f: [["file","mem","good","read → parse → Counter"]], note: "report(collect(parse(line) for line in open(path, encoding=\"utf-8\")))", m: ["access.log","read → parse → Counter","top 10 and errors per hour as CSV"] },
+    { tag: "CONCEPT", n: "Line by line", h: "How do you read a file properly?", 
+      p: ["`with open(path, encoding=\"utf-8\") as f: for line in f:` reads one line at a time, however large the file is, and closes it at the end, even if an error comes. `f.read()` and `f.readlines()` fetch everything into memory. For a settings file that is fine, for a log of 20 GB it is the end of the program. The encoding always belongs there: the default depended on the system for a long time and has been UTF-8 everywhere only since Python 3.15.",
+          "Each line still has its `\\n` at the end, so `line.rstrip(\"\\n\")`, or `strip()` if spaces at the edges do not matter. An empty line is `\"\\n\"` and therefore true, only the end of the file gives `\"\"`. With `errors=\"replace\"` broken bytes do not stop the reading but become a replacement character. That is right for logs, but wrong for data that you write back. For `.gz` files `gzip.open(path, \"rt\")` gives the same loop."],
+      c: ["key","`with open(path, encoding=\"utf-8\")` and a `for` over the file. Never `read()` for large files."], on: ["file"], o: {"mem":{"l":"Line by line","c":["20 GB log","for line in f","one line in memory"],"hl":[2]}},
+      f: [["file","mem","good","for line in f"]], note: "with open(path, encoding=\"utf-8\", errors=\"replace\") as f: ...", m: ["20 GB log","for line in f","one line in memory"] },
+    { tag: "SOLUTION", n: "Parse a line", h: "Split or a regular expression?", 
+      p: ["`10:15:02 GET /tea 200 13` can be taken apart with `split()`: five fields, clear and fast. As soon as fields contain spaces or stand in quotation marks, a regular expression with names is better: `(?P<path>\\S+) (?P<status>\\d{3})`. Compile it once outside the loop, use `match` or `fullmatch`, and give back a small object, a `NamedTuple` or a dataclass, with real types: the status as an `int`, the time as a `datetime` if you calculate with it.",
+          "What if a line does not fit? Never let the program die after three hours because of line 8,000,000. But never skip it silently either. The middle way: count what was skipped, keep the first few as an example, and say it at the end: “12 of 1,000,000 lines not readable”. If it is one in ten, the format is wrong and not the line, and then stopping is right. So `parse` returns None or raises a ValueError, and the caller decides."],
+      c: ["key","`split` for simple lines, a compiled regex with names otherwise. Count broken lines, do not hide them."], on: ["parse"], o: {"mem":{"l":"Parse a line","c":["10:15:02 GET /tea 200 13","pattern.match","Entry(hour=10, path=\"/tea\", status=200, ms=13)"],"hl":[2]}},
+      f: [["parse","mem","good","pattern.match"]], note: "m = LINE.match(line); return Entry(...) if m else None", m: ["10:15:02 GET /tea 200 13","pattern.match","Entry(hour=10, path=\"/tea\", status=200, ms=13)"] },
+    { tag: "SOLUTION", n: "Top words", h: "Which words occur most often?", 
+      p: ["“The ten most frequent words of a text.” `Counter(words).most_common(10)`. The interesting part is before it: what is a word? `text.split()` leaves “tea,” and “Tea” as words of their own. `re.findall(r\"\\w+\", text.lower())` is mostly right, but tears “don’t” apart, so perhaps `r\"[\\w’']+\"`. Say aloud which rule you take. For a file do not collect all the words, but update line by line: `counts.update(words(line))`.",
+          "What does it cost? Counting O(n), and `most_common(k)` uses a heap for small k, O(m log k) with m different words. If several are equally frequent, the first one seen stands in front. If a fixed order is wanted, for example by the alphabet, sort yourself: `sorted(counts.items(), key=lambda t: (-t[1], t[0]))[:10]`. Without `Counter` it is a dict with `get`, that is the popular follow-up. The memory depends on the different words, not on the length of the text."],
+      c: ["key","Clean first, then `Counter`, updated line by line. Equal counts: decide the order yourself."], on: ["agg"], o: {"mem":{"l":"Top words","c":["“Tea, tea and ham”","tea 2, and 1, ham 1","most_common(1) → tea"],"hl":[2]}},
+      f: [["agg","mem","good","tea 2, and 1, ham 1"]], note: "counts.update(re.findall(r\"\\w+\", line.lower()))", m: ["“Tea, tea and ham”","tea 2, and 1, ham 1","most_common(1) → tea"] },
+    { tag: "SOLUTION", n: "Per hour", h: "How do I collect several things in one pass?", 
+      p: ["Errors per hour, requests per address, the slowest answer: three questions, one file. Do not read three times. One loop, several containers: `per_path[e.path] += 1`, `if e.status >= 500: errors[e.hour] += 1`, `slowest[e.path] = max(...)`. For averages remember sum and number, not all the values: two numbers per address instead of a million. In this way the memory stays small, however long the log becomes.",
+          "It is different with the median or the 95th percentile. These cannot be calculated exactly from sum and number. Either keep the values, if there are few enough, or count in classes, a histogram with 0–10, 10–20 ms and so on, and give an approximate answer. This difference, what can be continued step by step and what cannot, is a favourite follow-up. Sum, number, minimum, maximum can. Averages of averages in contrast are wrong if the groups are of different size."],
+      c: ["key","One pass, several counters. For an average store sum and number. A median needs all the values or classes."], on: ["agg"], o: {"mem":{"l":"Per hour","c":["13 ms, 27 ms, 20 ms","sum 60, number 3","average 20, without a list"],"hl":[2]}},
+      f: [["agg","mem","good","sum 60, number 3"]], note: "total[path] += ms; number[path] += 1", m: ["13 ms, 27 ms, 20 ms","sum 60, number 3","average 20, without a list"] },
+    { tag: "PROBLEM", n: "Larger than memory", h: "What if even the counters do not fit?", 
+      p: ["A billion different addresses: even the dict becomes too large. First question: must it be exact? If not, take a sample or an approximate method. If yes, divide. Go through the file once and write each line to one of 100 small files, chosen by the hash of the key. Then the same key always lands in the same file. Count each small file alone, it fits into memory, and keep its ten best. The ten best of all are among these.",
+          "Beware of the built-in `hash()` here: for strings it is different in each run of the program. Within one run that does not matter, but if several processes or machines divide the work, take `zlib.crc32` or `hashlib`. The other way is sorting: external merge sort, as in the last module, and then `groupby`, since equal keys stand together. And in between stands the simplest tool of all: a database, SQLite is included in Python. Often this is the best answer."],
+      c: ["warn","Dividing by line number is wrong: a key would be spread over all parts. Divide by the hash of the key."], bad: ["agg"], o: {"mem":{"l":"Larger than memory","c":["key → crc32 % 100","each key in exactly one file","count each file alone"],"hl":[2]}},
+      f: [["agg","mem","bad","each key in exactly one file"]], note: "part = zlib.crc32(key.encode()) % 100", m: ["key → crc32 % 100","each key in exactly one file","count each file alone"] },
+    { tag: "SOLUTION", n: "Read CSV", h: "Why not line.split(\",\")?", 
+      p: ["`\"Tea, green\",3.50` has two fields, but `split(\",\")` makes three of it. A field may contain commas, quotation marks and even line breaks. The `csv` module knows all these rules. `csv.DictReader(f)` takes the first line as the names and gives a dict per row: `row[\"price\"]`. This does not break if somebody adds a column in front. Open the file with `newline=\"\"`, so that the module can handle the line ends itself.",
+          "Everything that comes out is text. `\"10\" < \"9\"` is true, so convert before you compare or add, and use `Decimal` for money. Files from Excel have two more surprises: an invisible mark at the beginning, so that the first column is called `\\ufeffname`, which `encoding=\"utf-8-sig\"` removes, and in many countries a semicolon as the separator, `delimiter=\";\"`. For analysing larger tables pandas is the normal tool. Say so, and ask whether it is allowed."],
+      c: ["key","`csv.DictReader`, `newline=\"\"`, convert the text into numbers. Never `split(\",\")`."], on: ["parse"], o: {"mem":{"l":"Read CSV","c":["\"Tea, green\",3.50","split: 3 parts, csv: 2","name = Tea, green"],"hl":[2]}},
+      f: [["parse","mem","good","split: 3 parts, csv: 2"]], note: "for row in csv.DictReader(f): total += Decimal(row[\"price\"])", m: ["\"Tea, green\",3.50","split: 3 parts, csv: 2","name = Tea, green"] },
+    { tag: "SOLUTION", n: "Write the report", h: "How does a clean CSV come about?", 
+      p: ["`csv.DictWriter(f, fieldnames=[...])`, then `writeheader()` and `writerows(rows)`. The module puts fields in quotation marks if that is necessary. `newline=\"\"` is important when writing too, or on Windows there is an empty line after each row. That is the best-known CSV question of all. A fixed order of the rows, sorted by a rule, makes two reports comparable, and a diff then shows real changes only.",
+          "Write the function so that it takes an open file and not a path: `write_report(rows, out)`. Then `out` can be a real file, `sys.stdout` or `io.StringIO()` in a test. One thing to mention: if a field from outside begins with `=`, Excel takes it for a formula. For reports that contain texts of users put an apostrophe in front. This is called CSV injection, and hardly any candidate knows it."],
+      c: ["key","`DictWriter`, `newline=\"\"`, fixed order. Pass an open file, not a path."], on: ["rep"], o: {"mem":{"l":"Write the report","c":["rows as dicts","writeheader, writerows","path,requests,errors …"],"hl":[2]}},
+      f: [["rep","mem","good","writeheader, writerows"]], note: "w = csv.DictWriter(out, [\"path\", \"requests\"]); w.writeheader(); w.writerows(rows)", m: ["rows as dicts","writeheader, writerows","path,requests,errors …"] },
+    { tag: "CASE", n: "Save safely", h: "What if the program dies while writing?", 
+      p: ["`open(path, \"w\")` empties the file at once. If the program stops after half of it, the old report is gone and the new one incomplete. So write into a second file in the same folder and then rename it: `os.replace(tmp, path)`. The renaming happens in one step, and whoever reads sees either the old or the new version, never a half one. That is five lines, and it is the difference between a script and a program.",
+          "For a job that runs every night two more things matter. It should be repeatable: if it is started twice, the same report comes out and not one with double numbers. So do not append, but calculate anew for a given day. And it should remember how far it has got, if it continues a growing log: the position from `f.tell()`, and next time `f.seek(position)`. But watch out: if the log has been exchanged for a new one, it is shorter than the position, and then you have to begin at 0."],
+      c: ["key","Write next to it, then `os.replace`. Starting twice must give the same result."], on: ["rep"], o: {"mem":{"l":"Save safely","c":["report.csv.tmp complete","os.replace(tmp, path)","old or new, never half"],"hl":[2]}},
+      f: [["rep","mem","good","os.replace(tmp, path)"]], note: "tmp = path.with_suffix(\".tmp\"); ...; os.replace(tmp, path)", m: ["report.csv.tmp complete","os.replace(tmp, path)","old or new, never half"] },
+    { tag: "TRADE-OFF", n: "Script, SQL or pandas?", h: "Which tool would you really take?", 
+      p: ["For one question to one log the shell is unbeatable: `grep`, `cut`, `sort | uniq -c`. If the question comes every day or needs rules, a small Python program is right, which has tests. If you have several questions to the same data, load it into SQLite once and ask with SQL: `GROUP BY` replaces your counters, and it also works for data larger than the memory. For tables that you want to look at and draw, pandas or Polars.",
+          "In the interview begin with the standard library, because it always runs, and name the others with one sentence each. Do not optimise blindly: reading and parsing take most of the time, the counting hardly any. If it is too slow, first look with a profiler. Then a simpler `split` in place of the regex often helps, or several processes, each with its own file, whose Counters are added at the end. Counters can be added, that fits perfectly."],
+      c: ["key","One question: shell. Every day: Python with tests. Many questions: SQL. Tables: pandas."], on: ["agg"], o: {"mem":{"l":"Script, SQL or pandas?","c":["24 files, one per hour","one process each, then sum of the Counters","uses all cores"],"hl":[2]}},
+      f: [["agg","mem","good","one process each, then sum of the Counters"]], note: "total = sum(partial_counts, Counter())", m: ["24 files, one per hour","one process each, then sum of the Counters","uses all cores"] },
+    { tag: "INTERVIEW", n: "Testable", h: "How do you show that it is right without a file?", 
+      p: ["A function that takes an iterable of lines does not need a file. `analyse([\"10:15 …\", \"broken\"])` works with a list, with an open file and with a generator. That is the most important design decision of this task, and it costs nothing. Test: one normal line, one broken, one empty, no line at all. With no line there is no average, and dividing by 0 is the most frequent crash in such reports. For real files pytest has `tmp_path`.",
+          "While presenting, begin with a small example of three lines and calculate the expected result by hand. Then write `parse` and test it at once, then `collect`, then the report. In this way something is running after five minutes. Finally say what you left out: time zones, rotated logs, other formats, very large files. Whoever knows the limits of their own solution leaves a better impression than somebody who claims there are none."],
+      c: ["key","Functions take lines, not paths. Test normal, broken, empty and nothing at all."], on: ["rep"], o: {"mem":{"l":"Testable","c":["analyse([])","no requests","average None, no ZeroDivisionError"],"hl":[2]}},
+      f: [["rep","mem","good","no requests"]], note: "average = total / number if number else None", m: ["analyse([])","no requests","average None, no ZeroDivisionError"] },
+    { tag: "INTERVIEW", n: "In half an hour", h: "In which order do you write it?", 
+      p: ["Do not begin with opening the file. Begin with three example lines as a list in the program, and write next to them which result you expect. Then `parse` for one line, and test it at once. Then `analyse` with a `Counter`, again tested with the list. Then the report. The real file comes last, since it only replaces the list, and that is a single line. In this way something works at every moment, even if the time runs out.",
+          "Say while writing what you leave out for now: “Broken lines I only count, I will come back to that.” In homework there is more time, so what counts there is different: a short README with the command to start it, a handful of tests, and a sentence on the decisions and limits. Do not build more than was asked. A clean small solution that starts at the first attempt beats a large one with a framework around it."],
+      c: ["key","Example lines as a list, `parse`, `analyse`, report, and only then the real file."], on: ["parse"], o: {"mem":{"l":"In half an hour","c":["three lines in a list","parse, analyse, report, each tested","the file is one line at the end"],"hl":[2]}},
+      f: [["parse","mem","good","parse, analyse, report, each tested"]], note: "with open(path, encoding=\"utf-8\") as f: print(analyse(f))", m: ["three lines in a list","parse, analyse, report, each tested","the file is one line at the end"] },
+    { tag: "RECAP", n: "The report is ready", h: "What do you keep?", 
+      p: ["Read: `with`, encoding, line by line. Parse: `split` or regex, real types, count the broken ones. Collect: `Counter` and sums, one pass. Write: `csv` module, fixed order, first next to it and then rename. These four stages fit nearly every practical task, whether it is a log, a price list or a measurement. And each stage can be tested alone, because it takes lines or rows and not a path.",
+          "With this the module is finished: strings, numbers, collections, one-liners, classes, decorators and generators, threads and files. The tasks are different, but the way remained the same: clarify, write the clear version, name the cost, test the borders, know the next step. Practise this aloud, with a clock, and with somebody who asks questions. Fifteen minutes a day bring more than a whole weekend of reading."],
+      c: ["key","Read, parse, collect, write. Clarify, solve, cost, test: the same way every time."], on: ["rep"], o: {"mem":{"l":"The report is ready","c":["a new practical task","four small functions","each tested alone"],"hl":[2]}},
+      f: [["rep","mem","good","four small functions"]], note: "read → parse → collect → write", m: ["a new practical task","four small functions","each tested alone"],
+      table: [["Stage","Tool","Trap"],["read","`for line in f`","`read()`, no encoding"],["parse","`split`, regex","dies at a broken line"],["count","`Counter`, sum and number","averages of averages"],["too large","divide by the hash","`hash()` differs per run"],["CSV","`csv`, `newline=\"\"`","`split(\",\")`"],["save","`os.replace`","half a file"]] },
+  ],
+  code: { title: 'PYTHON', name: "log_report.py", src: `import csv
+import io
+import re
+from collections import Counter
+from typing import NamedTuple
+
+class Entry(NamedTuple):
+    hour: int
+    path: str
+    status: int
+    ms: int
+
+LINE = re.compile(r"(?P<hour>\\d\\d):\\d\\d:\\d\\d (?:GET|POST) (?P<path>\\S+) (?P<status>\\d{3}) (?P<ms>\\d+)$")
+
+def parse(line):
+    m = LINE.match(line.strip())
+    return Entry(int(m["hour"]), m["path"], int(m["status"]), int(m["ms"])) if m else None
+
+def analyse(lines):
+    """Takes any iterable of lines: a file, a list, a generator."""
+    requests, total_ms, errors, broken = Counter(), Counter(), Counter(), 0
+    for line in lines:
+        if not line.strip():
+            continue
+        entry = parse(line)
+        if entry is None:
+            broken += 1
+            continue
+        requests[entry.path] += 1
+        total_ms[entry.path] += entry.ms
+        errors[entry.hour] += entry.status >= 500
+    rows = [{"path": p, "requests": n, "average_ms": round(total_ms[p] / n, 1)}
+            for p, n in sorted(requests.items(), key=lambda t: (-t[1], t[0]))]
+    return rows, +errors, broken                   # + drops the hours with 0
+
+def write_report(rows, out):
+    writer = csv.DictWriter(out, ["path", "requests", "average_ms"], lineterminator="\\n")
+    writer.writeheader()
+    writer.writerows(rows)
+
+LOG = """10:15:02 GET /tea 200 13
+10:15:09 GET /ham 500 40
+10:59:59 GET /tea 200 27
+
+this line is broken
+11:00:01 POST /tea 503 20
+11:00:02 GET /a,b 200 5
+"""
+rows, errors, broken = analyse(LOG.splitlines())
+out = io.StringIO()
+write_report(rows, out)
+print(out.getvalue(), end="")
+print("errors per hour:", dict(errors), "| not readable:", broken)
+print("no lines at all:", analyse([]))`, out: `path,requests,average_ms
+/tea,3,20.0
+"/a,b",1,5.0
+/ham,1,40.0
+errors per hour: {10: 1, 11: 1} | not readable: 1
+no lines at all: ([], Counter(), 0)
+` },
+  codes: [{ title: 'PYTHON', name: "words_and_files.py", src: `import csv
+import io
+import os
+import re
+import tempfile
+import zlib
+from collections import Counter
+from pathlib import Path
+
+def top_words(lines, k):
+    counts = Counter()
+    for line in lines:                             # one line in memory
+        counts.update(re.findall(r"[\\w']+", line.lower()))
+    return sorted(counts.items(), key=lambda t: (-t[1], t[0]))[:k]
+
+text = ["Tea, tea and ham.", "Don't forget the tea and the ham!"]
+print(top_words(text, 4))
+
+def top_divided(keys, k, parts=4):
+    """For keys that do not fit into one dict: the same key always lands in the same part."""
+    with tempfile.TemporaryDirectory() as folder:
+        files = [open(Path(folder, str(i)), "w+", encoding="utf-8") for i in range(parts)]
+        for key in keys:
+            print(key, file=files[zlib.crc32(key.encode()) % parts])
+        best = []
+        for f in files:
+            f.seek(0)
+            best += Counter(line.rstrip("\\n") for line in f).most_common(k)
+            f.close()
+    return sorted(best, key=lambda t: (-t[1], t[0]))[:k]
+
+keys = [f"/p{i % 50 % 7}" for i in range(1000)]
+print(top_divided(keys, 3), top_divided(keys, 3) == sorted(Counter(keys).items(), key=lambda t: (-t[1], t[0]))[:3])
+
+data = 'name,price\\n"Tea, green",3.50\\nHam,12\\n'
+print(data.splitlines()[1].split(","), next(csv.DictReader(io.StringIO(data))))
+prices = [row["price"] for row in csv.DictReader(io.StringIO(data))]
+print(max(prices), "is the largest text,", max(map(float, prices)), "the largest number")
+
+def save(path, text):
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)                          # old or new, never half
+
+with tempfile.TemporaryDirectory() as folder:
+    report = Path(folder, "report.csv")
+    save(report, "old\\n")
+    save(report, "new\\n")
+    print(report.read_text(encoding="utf-8").strip(), os.listdir(folder))
+
+parts = [Counter(tea=2, ham=1), Counter(tea=1)]
+print(sum(parts, Counter()))`, out: `[('tea', 3), ('and', 2), ('ham', 2), ('the', 2)]
+[('/p0', 160), ('/p1', 140), ('/p2', 140)] True
+['"Tea', ' green"', '3.50'] {'name': 'Tea, green', 'price': '3.50'}
+3.50 is the largest text, 12.0 the largest number
+new ['report.csv']
+Counter({'tea': 3, 'ham': 1})
+` }],
+  quiz: [["A log has 20 GB. How do you read it?",["`for line in f`","`f.read().split(\"\\n\")`","`f.readlines()`"],0,"One line at a time in memory. The other two fetch everything."],["Why divide by the hash of the key for data that is too large?",["It sorts the data","It is faster than reading","The same key always lands in the same part"],2,"So each part can be counted alone, and its counts are complete."],["Why `newline=\"\"` when writing CSV?",["It removes empty fields","Otherwise there are empty lines between the rows on Windows","It speeds up writing"],1,"The csv module writes the line ends itself."]],
+  cheat: ["`with open(path, encoding=\"utf-8\") as f: for line in f:`; never `read()` for large files.","Parse: `split` or a compiled regex with names; real types; count broken lines.","Top k: `Counter.update` per line, `most_common(k)`; equal counts: sort by `(-n, word)`.","Average: store sum and number; the median needs all values or classes.","Too large: divide by `zlib.crc32(key) % n`, count each part, join the best.","CSV: `DictReader`, `DictWriter`, `newline=\"\"`; everything read is text.","Save: write to a second file, then `os.replace`.","Functions take lines, not paths. Test: normal, broken, empty, nothing."],
+}),
+/* == end coding-files-data == */
 };

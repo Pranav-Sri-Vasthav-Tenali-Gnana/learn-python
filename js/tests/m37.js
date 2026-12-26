@@ -1421,4 +1421,164 @@ async def crawl(start, load, limit):
     return seen`, {"local":"needs its own event loop"}],
 ],
 /* == end coding-concurrency == */
+/* == coding-files-data == */
+'coding-files-data': [
+  ["m", "A log file has 20 GB. Which line keeps the memory small?", ["`for line in f:`","`for line in f.readlines():`","`for line in f.read().split(\"\\n\"):`","`for line in list(f):`"], 0, "Only the loop over the file itself holds one line at a time."],
+  ["m", "Why should `encoding=\"utf-8\"` stand in `open`?", ["Otherwise the file is opened as binary","It makes reading faster","The default depended on the system before Python 3.15","Without it umlauts are forbidden"], 2, "The same program then behaves differently on Windows and Linux."],
+  ["m", "What does an empty line in the middle of a file look like when you loop over it?", ["`\"\"`","`\"\\n\"`","`None`","It is skipped"], 1, "It is true as a condition. Only the end of the file gives an empty string."],
+  ["m", "What is the best way to deal with a few unreadable lines in a log?", ["Let the program stop at the first one","Skip them without a word","Correct them by guessing","Skip them, count them and report the number"], 3, "Nobody wants a crash after three hours, and nobody wants silent gaps."],
+  ["m", "Nine of ten lines cannot be parsed. What is right?", ["Stop with a clear message, the format is not the expected one","Go on and report the tenth","Try the same line again","Raise the limit for the memory"], 0, "Then the assumption about the format is wrong, not the single line."],
+  ["m", "Why is the regular expression compiled outside the loop?", ["Otherwise it finds nothing","`match` does not exist without compile","It is clearer and saves looking up the pattern for each line","Compiled patterns ignore broken lines"], 2, "`re` has a cache of its own, but the lookup per line costs time as well."],
+  ["m", "What does `Counter(words).most_common(3)` return?", ["A dict with three entries","A list of three pairs (word, number)","The three words without numbers","A Counter"], 1, "Sorted by number, the largest first."],
+  ["m", "Two words are equally frequent. Which one stands first in `most_common`?", ["The shorter one","The one that comes first in the alphabet","That is random","The one that was seen first"], 3, "If another order is wanted, sort yourself with `(-n, word)`."],
+  ["m", "What does the memory of a word count depend on?", ["The number of different words","The length of the text","The number of lines","The value of k"], 0, "As long as you update line by line and do not collect all words."],
+  ["m", "Which value can not be calculated exactly from running numbers in one pass?", ["The average","The maximum","The median","The number of errors"], 2, "It needs all values, or a histogram gives an approximate answer."],
+  ["m", "Address a has an average of 10 ms, b one of 30 ms. What is the overall average?", ["20 ms","It cannot be said without the number of requests","40 ms","30 ms"], 1, "Averages of averages are wrong if the groups differ in size."],
+  ["m", "The keys do not fit into one dict. How do you divide the file into parts?", ["By line number","By the size of the lines","At random","By the hash of the key"], 3, "Then all lines with the same key are in the same part."],
+  ["m", "Several processes divide keys with `hash(key) % 8`. What is the problem?", ["For strings `hash` differs from process to process","`hash` is always negative","`hash` does not work with strings","8 is not a prime number"], 0, "Take `zlib.crc32` or `hashlib`, these are the same everywhere."],
+  ["m", "Why not `line.split(\",\")` for CSV?", ["It is too slow","It removes the spaces","A field in quotation marks may contain commas","It only works with ASCII"], 2, "The csv module knows quotation marks and line breaks inside fields."],
+  ["m", "What does `csv.DictReader` return for the column price with 3.50?", ["`3.5` as a float","`\"3.50\"` as a str","`Decimal(\"3.50\")`","`350`"], 1, "Everything that comes out is text. Converting is your task."],
+  ["m", "A CSV written on Windows has an empty line after each row. What is missing?", ["`encoding=\"utf-8\"`","`writeheader()`","`delimiter=\";\"`","`newline=\"\"` in `open`"], 3, "Otherwise `\\r\\n` becomes `\\r\\r\\n`."],
+  ["m", "The first column of a file from Excel is called `\\ufeffname`. What helps?", ["`encoding=\"utf-8-sig\"`","`errors=\"ignore\"`","`delimiter=\"\\t\"`","`newline=\"\"`"], 0, "This encoding removes the mark at the beginning."],
+  ["m", "What is `os.replace(tmp, path)` good for when saving?", ["It makes a backup","It compresses the file","Readers see the old or the new file, never half a one","It checks the content"], 2, "Both files must be on the same drive, so write the second one next to the first."],
+  ["m", "Why should `write_report` take an open file and not a path?", ["Paths are slower","A test can hand over `io.StringIO()`","csv cannot open paths","So the encoding does not matter"], 1, "And the same function writes to a file, to the screen or into memory."],
+  ["m", "A job runs every night and is started twice by mistake. What should happen?", ["The numbers are doubled","An error","The second run deletes the report","The same report as with one run"], 3, "Calculate anew for the given day instead of appending."],
+  ["o", `import io
+f = io.StringIO("a\\n\\nb")
+print([line for line in f])`, ["['a', '', 'b']","['a\\n', '\\n', 'b']","['a\\n', 'b']","['a', 'b']"], 1, "The line ends stay. The last line has none here."],
+  ["o", `from collections import Counter
+c = Counter("banana")
+print(c.most_common(2), c["x"])`, ["[('b', 1), ('a', 3)] 0","[('a', 3), ('b', 1)] 0","KeyError","[('a', 3), ('n', 2)] 0"], 3, "A missing key counts 0 and raises no error."],
+  ["o", `print("a,b,,c".split(","), "a b  c".split())`, ["['a', 'b', '', 'c'] ['a', 'b', 'c']","['a', 'b', 'c'] ['a', 'b', 'c']","['a', 'b', '', 'c'] ['a', 'b', '', 'c']","['a', 'b', 'c'] ['a', 'b', '', 'c']"], 0, "With a separator empty fields stay, without one runs of spaces count as one."],
+  ["o", `import csv
+print(next(csv.reader(['"Tea, green",3.50,"say ""hi"""'])))`, ["['\"Tea', ' green\"', '3.50', '\"say \"\"hi\"\"\"']","['Tea, green', 3.5, 'say \"hi\"']","['Tea, green', '3.50', 'say \"hi\"']","['Tea, green', '3.50', 'say \"\"hi\"\"']"], 2, "A doubled quotation mark in a field means one. The number stays text."],
+  ["o", `prices = ["10", "9", "100"]
+print(max(prices), max(prices, key=int), sorted(prices))`, ["100 100 ['9', '10', '100']","9 100 ['10', '100', '9']","9 9 ['9', '10', '100']","100 100 ['10', '100', '9']"], 1, "Text is compared character by character, and \"9\" is greater than \"1\"."],
+  ["o", `import re
+print(re.findall(r"\\w+", "Don't stop, tea!".lower()))`, ["[\"don't\", 'stop', 'tea']","['Don', 't', 'stop', 'tea']","['don', 't', 'stop,', 'tea!']","['don', 't', 'stop', 'tea']"], 3, "The apostrophe is not a word character, so the word is torn apart."],
+  ["o", `from collections import Counter
+a, b = Counter(tea=2, ham=1), Counter(tea=1, ham=-1)
+print(dict(a + b), dict(sum([a, a], Counter())))`, ["{'tea': 3} {'tea': 4, 'ham': 2}","{'tea': 3, 'ham': 0} {'tea': 4, 'ham': 2}","{'tea': 3} {'tea': 2, 'ham': 1}","TypeError"], 0, "Adding Counters drops everything that is not greater than 0."],
+  ["o", `import io
+f = io.StringIO("one\\ntwo\\n")
+print(len(f.read()), repr(f.read()), f.seek(0), f.readline().strip())`, ["8 'one\\ntwo\\n' 0 one","6 '' 0 one","8 '' 0 one","8 None 0 one"], 2, "After the first read the position is at the end. seek returns the new position."],
+  ["o", `import csv, io
+out = io.StringIO()
+csv.writer(out).writerow(["a,b", 1, None, 'x"y'])
+print(repr(out.getvalue()))`, ["'a,b,1,None,x\"y\\n'","'\"a,b\",1,,\"x\"\"y\"\\r\\n'","'\"a,b\",1,None,\"x\"\"y\"\\r\\n'","'\"a,b\",\"1\",\"\",\"x\"\"y\"\\n'"], 1, "Quotation marks only where needed, None becomes empty, and the line ends with \\r\\n."],
+  ["o", `from itertools import groupby
+data = ["a", "a", "b", "a"]
+print([(k, len(list(g))) for k, g in groupby(data)])`, ["[('a', 3), ('b', 1)]","[('a', 2), ('b', 1)]","[('b', 1), ('a', 3)]","[('a', 2), ('b', 1), ('a', 1)]"], 3, "groupby only joins neighbours. For totals sort first or use a Counter."],
+  ["o", `import re
+m = re.match(r"(?P<path>\\S+) (?P<status>\\d{3})", "/tea 200 13")
+print(m["path"], m["status"] == 200, m.groupdict())`, ["/tea False {'path': '/tea', 'status': '200'}","/tea True {'path': '/tea', 'status': '200'}","/tea True {'path': '/tea', 'status': 200}","/tea False {'path': '/tea', 'status': '200 13'}"], 0, "Groups are always text, so the comparison with 200 is false."],
+  ["o", `rows = [("b", 2), ("a", 2), ("c", 5)]
+print(sorted(rows, key=lambda t: (-t[1], t[0])))`, ["[('a', 2), ('b', 2), ('c', 5)]","[('c', 5), ('b', 2), ('a', 2)]","[('c', 5), ('a', 2), ('b', 2)]","[('b', 2), ('a', 2), ('c', 5)]"], 2, "Large numbers first because of the minus, then by the alphabet."],
+  ["t", "You get a log file of 50 GB and are to name the ten most frequent addresses. How do you proceed?", "I first ask what a line looks like and how many different addresses there are. Then I loop over the open file, so only one line is in memory, parse the address and update a Counter. At the end most_common(10). The memory depends on the different addresses, not on the size of the file. Broken lines are counted and reported. If the addresses do not fit into memory, I divide the lines by a hash of the address into smaller files, count each alone and take the best of all of them."],
+  ["t", "How do you divide a program that analyses a file so that it can be tested?", "Into reading, parsing, collecting and writing. parse takes one line and returns an object or None. analyse takes any iterable of lines, so a list in the test and an open file in real use. write_report takes rows and an open file, in the test a StringIO. Only a small main function knows paths. Then I can test a normal, a broken and an empty line without a single file, and also the case without any lines, in which an average would otherwise divide by zero."],
+  ["t", "How do you deal with broken lines in the input?", "A single bad line must not stop a run of several hours, but it must not vanish silently either. So the parser returns None or raises a ValueError, and the caller counts these cases and keeps the first few as examples. At the end the number stands in the report. If the share is above a limit, for example one per cent, I stop, because then the format has probably changed and the numbers would be wrong. For data about money I would be stricter and stop at the first error."],
+  ["t", "Which figures can be calculated in one pass with little memory, and which cannot?", "Number, sum, minimum and maximum can be continued step by step, and from sum and number I get the average. The variance works too with Welford’s method. The results of several parts can be joined, as long as I keep sum and number and not the finished averages. The median and percentiles need all values in order. For large data I count in classes, so a histogram, and give an approximate value, or I take a sample. The number of different values needs a set, or an estimate such as HyperLogLog."],
+  ["t", "Why is the csv module better than splitting at the comma? Which traps remain?", "Fields may stand in quotation marks and contain commas, quotation marks and line breaks. split tears these apart, the module does not. With DictReader I also access by name, so a new column does no harm. Traps that remain: everything is text and has to be converted, open needs newline=\"\" or there are empty lines on Windows, files from Excel may begin with a byte order mark or use a semicolon, and missing columns come as None. When exporting, texts beginning with an equals sign can be formulas in Excel."],
+  ["t", "How do you make sure that a report file is never half written?", "I write the new content completely into a temporary file in the same folder and close it. Then I call os.replace, which puts it in place of the old one in a single step. Whoever reads meanwhile gets the old or the new version. If the program dies during writing, the old report is untouched, only the temporary file is left. It must be in the same folder, because renaming across drives is not possible in one step. If a power failure matters, I call flush and os.fsync before."],
+  ["t", "What does it mean that a nightly job is idempotent, and how do you achieve it?", "Running it twice has the same result as running it once. That is important because jobs are repeated after errors or started twice by mistake. I achieve it by calculating the result for a given day completely and replacing the old one, instead of appending or adding to it. The day is a parameter and not simply today, so a failed run can be repeated later. In a database I use an upsert with a unique key, or I delete the day and insert it again in one transaction."],
+  ["t", "When do you take the shell, Python, SQL or pandas for an analysis?", "For one quick question to a log grep, cut, sort and uniq in the shell are enough. If the analysis runs regularly, has rules and must handle errors, I write a small Python program with tests. If there are many different questions to the same data or it is larger than the memory, I load it into a database such as SQLite and use GROUP BY. For exploring tables, joining and drawing pandas or Polars is convenient, but pandas usually needs all the data in memory. I would ask what is available and who maintains it."],
+  ["t", "How can the analysis of many log files be sped up?", "First I measure, usually parsing takes most of the time and not the counting. A simple split instead of a regular expression may help, or a quick check with in before the regex, so that uninteresting lines are dropped early. Then I divide by files: a ProcessPoolExecutor handles one file per process, because parsing is calculation and threads do not help with it in the normal build. Each process returns its Counter, and I add them up. It is important that partial results can be joined, so sums and numbers instead of averages."],
+  ["t", "How do you find the most frequent words in a text, and which questions do you ask first?", "I ask what counts as a word: upper and lower case, apostrophes, hyphens, numbers, and whether small words such as “the” are to be left out. Then I read line by line, change to lower case, find the words with a regular expression and update a Counter. most_common(k) uses a heap and is faster than sorting everything if k is small. For equal counts I ask for the desired order and sort by minus number and word. Without Counter it is a dict with get and sorted."],
+  ["c", "Log analysis", "Write `analyse(lines)`. A line looks like `10:15:02 GET /tea 200 13` (time, method, path, status, ms). Return a dict with `\"paths\"`: list of `(path, requests, average_ms)`, most requests first, equal ones by path, average rounded to 1 digit; `\"errors\"`: dict hour → number of answers with status ≥ 500 (only hours with errors); `\"broken\"`: number of lines that do not fit. Empty lines do not count. `lines` may be a generator.", `def analyse(lines):
+    counts, errors = {}, {}
+    for line in lines:
+        time, method, path, status, ms = line.split()
+        counts[path] = counts.get(path, 0) + 1
+        if status >= "500":
+            errors[time[:2]] = errors.get(time[:2], 0) + 1
+    return {"paths": sorted(counts.items()), "errors": errors, "broken": 0}`, `log = ["10:15:02 GET /tea 200 13\\n", "10:15:09 GET /ham 500 40\\n", "\\n", "11:59:59 GET /tea 200 28\\n",
+       "broken line\\n", "11:00:01 POST /egg 503 20\\n", "11:00:02 GET /tea abc 20\\n", "11:10:02 GET /egg 502 21"]
+r = analyse(line for line in log)
+assert r["paths"] == [("/egg", 2, 20.5), ("/tea", 2, 20.5), ("/ham", 1, 40.0)], r["paths"]
+assert r["errors"] == {10: 1, 11: 2}, "hours as numbers, only those with errors"
+assert r["broken"] == 2, "two lines do not fit, the empty one does not count"
+assert analyse([]) == {"paths": [], "errors": {}, "broken": 0}
+assert analyse(["09:00:00 GET / 404 1"])["errors"] == {}, "404 is not a server error"`, `import re
+from collections import Counter
+
+LINE = re.compile(r"(\\d\\d):\\d\\d:\\d\\d [A-Z]+ (\\S+) (\\d{3}) (\\d+)")
+
+def analyse(lines):
+    number, total, errors, broken = Counter(), Counter(), Counter(), 0
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        m = LINE.fullmatch(line)
+        if m is None:
+            broken += 1
+            continue
+        hour, path, status, ms = m.groups()
+        number[path] += 1
+        total[path] += int(ms)
+        if int(status) >= 500:
+            errors[int(hour)] += 1
+    paths = [(p, n, round(total[p] / n, 1)) for p, n in sorted(number.items(), key=lambda t: (-t[1], t[0]))]
+    return {"paths": paths, "errors": dict(errors), "broken": broken}`],
+  ["c", "Top words", "Write `top_words(lines, k, stop=())`: the k most frequent words as a list of `(word, number)`. Upper and lower case are the same, an apostrophe inside a word belongs to it (`don't`), punctuation does not. Words in `stop` do not count. Equal numbers: by the alphabet. `lines` may be a generator that is too large for the memory.", `from collections import Counter
+
+def top_words(lines, k, stop=()):
+    words = " ".join(lines).split()
+    return Counter(words).most_common(k)`, `text = ["Tea, tea and ham.\\n", "Don't forget the TEA and the ham!\\n", "\\n", "'Quoted' words: don't"]
+assert top_words(text, 3) == [("tea", 3), ("and", 2), ("don't", 2)], top_words(text, 3)
+assert top_words(text, 2, stop={"tea", "and", "the"}) == [("don't", 2), ("ham", 2)]
+assert ("quoted", 1) in top_words(text, 99), "the quotation marks do not belong to the word"
+assert top_words([], 5) == [] and top_words(["b a"], 5) == [("a", 1), ("b", 1)]
+import tracemalloc
+def many():
+    for i in range(20000):
+        yield "tea ham egg milk " * 5
+tracemalloc.start()
+assert top_words(many(), 1) == [("egg", 100000)]
+peak = tracemalloc.get_traced_memory()[1]
+tracemalloc.stop()
+assert peak < 500_000, "do not collect all the lines"`, `import re
+from collections import Counter
+
+WORD = re.compile(r"\\w+(?:'\\w+)*")
+
+def top_words(lines, k, stop=()):
+    stop, counts = set(stop), Counter()
+    for line in lines:
+        counts.update(w for w in WORD.findall(line.lower()) if w not in stop)
+    return sorted(counts.items(), key=lambda t: (-t[1], t[0]))[:k]`],
+  ["c", "CSV report", "Write `report(source, out)`: `source` is an open CSV file with the columns `name`, `category`, `price`, `count` (in any order, perhaps with others too). Write to `out` a CSV with the header `category,items,total`: items is the sum of `count`, total the sum of price · count with exactly two digits. Largest total first, equal ones by category. Calculate with `Decimal`. Line end `\\n`.", `def report(source, out):
+    totals = {}
+    next(source)
+    for line in source:
+        name, category, price, count = line.split(",")
+        totals[category] = totals.get(category, 0) + float(price) * int(count)
+    for category, total in totals.items():
+        out.write(f"{category},{total}\\n")`, `import csv, io
+def run(text):
+    out = io.StringIO()
+    report(io.StringIO(text), out)
+    return out.getvalue()
+a = run('name,category,price,count\\n"Tea, green",drinks,3.50,2\\nHam,food,12,1\\nMilk,drinks,0.10,3\\n')
+assert a == "category,items,total\\nfood,1,12.00\\ndrinks,5,7.30\\n", a
+b = run('count,note,price,category,name\\n1,x,0.10,"b, c",n\\n2,"two\\nlines",0.05,a,m\\n')
+assert b == 'category,items,total\\na,2,0.10\\n"b, c",1,0.10\\n', b
+assert run("name,category,price,count\\n") == "category,items,total\\n"
+big = run("name,category,price,count\\n" + "x,c,0.10,1\\n" * 1000)
+assert big == "category,items,total\\nc,1000,100.00\\n", "no rounding errors"`, `import csv
+from collections import Counter, defaultdict
+from decimal import Decimal
+
+def report(source, out):
+    items, totals = Counter(), defaultdict(Decimal)
+    for row in csv.DictReader(source):
+        n = int(row["count"])
+        items[row["category"]] += n
+        totals[row["category"]] += Decimal(row["price"]) * n
+    writer = csv.writer(out, lineterminator="\\n")
+    writer.writerow(["category", "items", "total"])
+    for category, total in sorted(totals.items(), key=lambda t: (-t[1], t[0])):
+        writer.writerow([category, items[category], f"{total:.2f}"])`],
+],
+/* == end coding-files-data == */
 };
