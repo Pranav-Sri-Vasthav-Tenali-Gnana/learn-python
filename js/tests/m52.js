@@ -501,4 +501,235 @@ def resumable(reserve_ms):
     return deco`],
 ],
 /* == end lambda-python == */
+/* == s3-dynamodb-python == */
+'s3-dynamodb-python': [
+  ["m", "Why should a browser upload photos directly to S3?", ["S3 checks the content of the photos","The bytes do not have to pass through your API, which only decides and signs","It needs no permission then","The files become smaller"], 1, "The API stays small and quick, S3 carries the load."],
+  ["m", "What are folders in S3?", ["Only a way of showing keys that contain a slash","Objects of their own with rights","Partitions with a limit of 1,000 files","Links to other buckets"], 0, "So renaming a “folder” means copying every object."],
+  ["m", "Which rights does the holder of a presigned GET address have?", ["All rights of the person who signed","Reading the whole bucket","Reading exactly this one object until the time is over","None, they still have to sign in"], 2, "Whoever has the address can use it, so keep the time short."],
+  ["m", "You sign an address for 7 days with the temporary credentials of a Lambda role. How long is it valid?", ["7 days","For ever","15 minutes, like the function","At most until these credentials expire"], 3, "With them the signature loses its basis."],
+  ["m", "A presigned PUT was made with `ContentType=\"image/jpeg\"`, and the browser sends no such header. What happens?", ["SignatureDoesNotMatch","S3 guesses the type","The file is stored as text","The upload works, the type is empty"], 0, "The header was signed too, so it must be sent exactly like this."],
+  ["m", "How do you limit the size of an upload by a customer?", ["With `ExpiresIn`","With a presigned POST and the condition `content-length-range`","With a presigned PUT and `MaxSize`","With a bucket name"], 1, "S3 itself checks the policy. A PUT address has no upper limit for the size."],
+  ["m", "What is the advantage of a multipart upload?", ["The file is compressed","It needs only one request","Parts run in parallel, and only a failed part is repeated","The object can be changed in part later"], 2, "`upload_file` does it by itself for larger files."],
+  ["m", "What remains when a program dies in the middle of a multipart upload?", ["Nothing","An incomplete object under the key","A lock on the bucket","Parts that are invisible in normal lists and still cost money"], 3, "A lifecycle rule aborts incomplete uploads after some days."],
+  ["m", "What does `put_object(..., IfNoneMatch=\"*\")` do?", ["It writes only if the key does not exist yet","It writes to all matching keys","It overwrites without a question","It deletes older versions"], 0, "If it exists, S3 answers with 412 PreconditionFailed."],
+  ["m", "What decides on which partition of DynamoDB an item lies?", ["The sort key","The hash of the partition key","The size of the item","The time of writing"], 1, "The sort key orders the items inside of one partition key."],
+  ["m", "Which operation reads several neighbouring items of one partition key?", ["get_item","scan","query","batch_write_item"], 2, "With a condition on the sort key such as begins_with or between."],
+  ["m", "What does a `FilterExpression` save?", ["Read units","The need for keys","Time in the database","Only network traffic: everything was already read and is paid for"], 3, "The filter is applied after reading."],
+  ["m", "In which order do you design a table for DynamoDB?", ["First the questions, then the keys","First the attributes, then the questions","First the indexes, then the partition key","It does not matter, keys can be changed at any time"], 0, "A forgotten question often means a new index or a new table."],
+  ["m", "What happens with `put_item(Item={\"price\": 12.9})` via `Table`?", ["12.9 is stored as text","TypeError: floats are not supported, use Decimal","It is rounded to 13","It is stored as binary"], 1, "Take `Decimal(\"12.90\")`, made from a text."],
+  ["m", "Why does one write `#s` for `status` in expressions?", ["It is shorter","It makes the query faster","`status` is a reserved word, so its name is given separately","Because of upper and lower case"], 2, "The real name stands in ExpressionAttributeNames."],
+  ["m", "What does ConditionalCheckFailedException mean?", ["The table is overloaded","The expression is written wrongly","The item is too large","The condition was not met, and nothing was written"], 3, "It is a normal answer, for example “sold out” or “somebody was faster”."],
+  ["m", "What is the idea of single-table design?", ["Items that are read together lie under the same partition key, whatever their kind","There is only one table per AWS account","Every customer gets a table","All attributes are stored in one JSON text"], 0, "One query then replaces what would be a join in SQL."],
+  ["m", "What is a sparse index?", ["An index with few partitions","An index that contains only the items that have its key attributes","An index that is updated only at night","An index without a sort key"], 1, "Ideal for “all open orders”: remove the attribute when they are done."],
+  ["m", "Which partition key leads to a hot partition?", ["The customer id","A random UUID","Today’s date, for all writes of the day","The album id"], 2, "All writes go to one place, and one partition manages only about 1,000 per second."],
+  ["m", "`batch_write_item` answers with status 200. What must you still check?", ["The ETag","The region","The number of indexes","`UnprocessedItems`, which have to be sent again"], 3, "`batch_writer()` of the Table resource does this by itself."],
+  ["o", `objects = {"uploads/anna/1.jpg": 1, "uploads/anna/2.jpg": 1, "uploads/annabel/1.jpg": 1}
+print(len([k for k in objects if k.startswith("uploads/anna")]), len([k for k in objects if k.startswith("uploads/anna/")]))`, ["2 2","3 3","3 2","2 3"], 2, "A prefix is only the beginning of a text. Without the final slash Annabel’s photos belong to it too."],
+  ["o", `import hashlib
+parts = [b"a" * 5, b"b" * 5]
+whole = hashlib.md5(b"".join(parts)).hexdigest()
+etag = hashlib.md5(b"".join(hashlib.md5(p).digest() for p in parts)).hexdigest() + f"-{len(parts)}"
+print(etag == whole, etag[-2:], len(etag))`, ["True -2 34","False -2 34","False -5 32","True b5 32"], 1, "After a multipart upload the ETag is a hash of hashes with the number of parts."],
+  ["o", `store = {"k": ("[1]", "e1")}
+def put(key, data, tag, if_match=None, if_none=None):
+    old = store.get(key)
+    if if_none == "*" and old: return 412
+    if if_match and (not old or old[1] != if_match): return 412
+    store[key] = (data, tag)
+    return 200
+
+print(put("k", "[1,2]", "e2", if_match="e1"), put("k", "[1,3]", "e3", if_match="e1"), put("k", "[]", "e4", if_none="*"), store["k"][0])`, ["200 412 412 [1,2]","200 200 412 [1,3]","200 412 200 []","412 412 412 [1]"], 0, "The second writer still knows e1, so it is refused, and nothing is lost."],
+  ["o", `from decimal import Decimal
+print(Decimal("12.90") * 3, Decimal(12.9) == Decimal("12.9"), 0.1 + 0.2 == 0.3)`, ["38.7 True False","38.70 True True","38.7 False False","38.70 False False"], 3, "From the float comes its inexact value. So make a Decimal from a text."],
+  ["o", `rows = sorted(["ORDER#2026-04", "PROFILE", "ALBUM#7", "ORDER#2026-12", "ORDER#2026-9"])
+print([r for r in rows if r.startswith("ORDER#")][::-1])`, ["['ORDER#2026-12', 'ORDER#2026-9', 'ORDER#2026-04']","['ORDER#2026-9', 'ORDER#2026-12', 'ORDER#2026-04']","['ORDER#2026-04', 'ORDER#2026-9', 'ORDER#2026-12']","['PROFILE', 'ORDER#2026-9', 'ORDER#2026-12']"], 1, "Sort keys are compared as text. Months and numbers therefore need leading zeros."],
+  ["o", `stock = {"left": 1}
+def naive(seen): stock["left"] = seen - 1; return "ok"
+def safe():
+    if stock["left"] < 1: return "sold out"
+    stock["left"] -= 1
+    return "ok"
+
+a = b = stock["left"]
+print(naive(a), naive(b), stock["left"], end=" ")
+stock["left"] = 1
+print(safe(), safe(), stock["left"])`, ["ok ok -1 ok sold out 0","ok sold out 0 ok sold out 0","ok ok 0 ok sold out 0","ok ok 0 ok ok -1"], 2, "The naive version sells one frame twice, and the stock does not even show it."],
+  ["o", `def scan(items, wanted, page=4):
+    for start in range(0, len(items), page):
+        yield [i for i in items[start:start + page] if wanted(i)]
+
+pages = list(scan(list(range(12)), lambda n: n > 9))
+print([len(p) for p in pages])`, ["[2]","[4, 4, 4]","[2, 0, 0]","[0, 0, 2]"], 3, "The filter works per page after reading. Empty pages are not the end."],
+  ["o", `orders = [{"id": 1, "open_since": "06-20"}, {"id": 2}, {"id": 3, "open_since": "06-18"}]
+index = sorted((o["open_since"], o["id"]) for o in orders if "open_since" in o)
+del orders[0]["open_since"]
+again = sorted((o["open_since"], o["id"]) for o in orders if "open_since" in o)
+print([i for _, i in index], [i for _, i in again])`, ["[3, 1] [3]","[1, 3] [3]","[1, 2, 3] [2, 3]","[3, 1] [3, 1]"], 0, "Whoever loses the key attribute of the index leaves the index."],
+  ["o", `left, rounds = list(range(60)), 0
+def batch(items):
+    assert len(items) <= 25
+    return items[20:]                 # the service manages only 20 at a time
+
+while left:
+    left = batch(left[:25]) + left[25:]
+    rounds += 1
+print(rounds)`, ["60","3","2","4"], 1, "60 items, 20 per round, and the unprocessed ones go in again. Without this loop 40 items would be missing."],
+  ["o", `import random
+random.seed(3)
+shards = {n: 0 for n in range(10)}
+for _ in range(1000):
+    shards[random.randrange(10)] += 1
+print(sum(shards.values()), max(shards.values()) < 200)`, ["100 True","1000 False","1000 True","10000 True"], 2, "No shard gets much more than a tenth of the writes. For reading you add all ten."],
+  ["o", `import math
+size = 40 * 1024 ** 3
+def parts(chunk): return math.ceil(size / chunk)
+MB = 1024 ** 2
+print(parts(8 * MB), parts(8 * MB) <= 10_000, parts(4 * MB) <= 10_000)`, ["5000 True False","5120 True True","5120 False False","5120 True False"], 3, "At most 10,000 parts are allowed. With 4 MB it would be 10,240, and below 5 MB parts are not allowed anyway."],
+  ["o", `item = {"PK": "USER#anna", "SK": "PROFILE", "name": "Anna", "city": "Bonn"}
+def put_item(table, new): table[new["PK"], new["SK"]] = new
+def update_item(table, key, **changes): table[key] = table[key] | changes
+
+table = {}
+put_item(table, item)
+update_item(table, ("USER#anna", "PROFILE"), city="Rome")
+a = len(table["USER#anna", "PROFILE"])
+put_item(table, {"PK": "USER#anna", "SK": "PROFILE", "city": "Oslo"})
+print(a, len(table["USER#anna", "PROFILE"]), "name" in table["USER#anna", "PROFILE"])`, ["4 3 False","4 4 True","5 4 True","4 3 True"], 0, "put_item replaces the whole item, so the name is gone. update_item changes single attributes."],
+  ["t", "How do you let users upload files safely to S3?", "The browser asks my API, which checks the user and the album. It then creates a presigned POST for a key that I choose, with a short validity and a policy: exact key or prefix, content type, and a range for the size, which S3 enforces. The bucket allows only the origin of my page by CORS and is otherwise private. The file lands in a separate prefix or bucket for unchecked uploads. An event starts a function that opens the file, checks the real type and the dimensions, writes it anew and moves it to the visible area. Unchecked files are deleted by a lifecycle rule, and users never see the raw upload of others."],
+  ["t", "What is a presigned URL technically, and what are its limits?", "It is an ordinary address with a signature in the query part. My program calculates it with its credentials over method, host, key, signed headers, time and expiry, without a call to AWS. S3 repeats the calculation and checks whether the signer has the right at this moment. So an address can be created for a missing object or without permission, and the error comes later. Whoever holds the address can use it as often as they like until it expires. The maximum is seven days, but not longer than the credentials it was signed with, which matters for roles. For many files or viewers I use CloudFront with signed cookies."],
+  ["t", "Explain optimistic locking with S3 and DynamoDB.", "Instead of locking a record I read it together with a mark of its state, change it in memory, and write it under the condition that the mark is still the same. In S3 the mark is the ETag and the condition IfMatch; in DynamoDB it is usually a version number in the item and a ConditionExpression. If somebody was faster, the write is refused, with 412 or ConditionalCheckFailedException, and nothing is lost: I read again, apply my change again and retry a limited number of times. It suits situations with few conflicts. For simple counters an update expression that calculates in the database is even better."],
+  ["t", "How do you design a table for DynamoDB?", "I start with a list of all questions the application has to answer, with their frequency and size. For each I look for a key so that it becomes a get_item or a query. The partition key should have many different values and spread the load, the sort key orders what belongs together and allows prefixes and ranges. Things that are read together get the same partition key, even if they are of different kinds. For further questions I add a global secondary index, preferably a sparse one. Then I check the limits: 400 KB per item, 1,000 writes per second on one partition. If the questions are open or need joins and sums, I choose a relational database."],
+  ["t", "What is the difference between query and scan, and why do filters not help?", "A query names one partition key and optionally a condition on the sort key, and reads only the neighbouring items that match. A scan reads the entire table page by page. A FilterExpression is applied to both only after reading, so it reduces what is sent over the network but not the consumed read units nor much of the time. In addition, pages of up to 1 MB are filtered one by one, so a page may be empty although more follow, and Limit counts items that were read, not returned. So a frequent question with a filter is a sign that a key or an index is missing."],
+  ["t", "What are the pros and cons of single-table design?", "All kinds of items of a service lie in one table with neutral key names, and what is read together shares the partition key. The advantage is that one query delivers a complete page, that there are few round trips and that capacity is shared. The price is that the table is hard to understand, that new questions may require rewriting keys, and that reports need an export. I use it when several kinds of items are really loaded together and the questions are stable. Otherwise several tables are easier to read and cost nothing extra. In code I hide the keys behind small functions, so that nobody builds them by hand."],
+  ["t", "What can go wrong with global secondary indexes?", "They are updated asynchronously, so right after writing the index may not contain the change yet, and strongly consistent reads are not possible. Each index costs storage and writes; if it is limited in capacity, it can even slow down the writes to the main table. A badly chosen partition key, such as a status with three values, makes the index hot. If I project only the keys, I need another read for the remaining attributes. On the other hand items without the index key do not appear in it, which I use on purpose for sparse indexes. Since November 2025 the keys may consist of several attributes, so fewer glued columns are needed."],
+  ["t", "A shop sold the last item twice. The table is in DynamoDB. How do you fix it?", "The program apparently reads the stock, checks it in Python and writes the new value. Between reading and writing a second request can do the same. I replace it with a single update_item that subtracts in the update expression and has the condition that the stock is at least the ordered quantity. DynamoDB carries out both as one step, so the second request receives ConditionalCheckFailedException, which I turn into the message “sold out”. If the order itself must be stored at the same time, I use transact_write_items with the update and a put of the order with attribute_not_exists, so a repeated request does not subtract twice."],
+  ["t", "How do you upload a file of 100 GB reliably?", "With a multipart upload, for a single put accepts only 5 GB. In Python upload_file does the work: it splits the file, sends parts in several threads and repeats failed ones. I choose the size of the parts so that there are fewer than 10,000, here for example 64 MB, and the number of threads according to the line. If the process must be able to continue after a restart, I store the upload id and ask S3 with list_parts what has arrived. I send a checksum such as SHA-256 and compare it, since the ETag of such an object is not the MD5 of the file. A lifecycle rule removes incomplete uploads."],
+  ["t", "When do you choose DynamoDB and when PostgreSQL?", "DynamoDB fits when the questions are known and go by key, when load is large or varies strongly, and when nobody wants to operate a server: sessions, shopping carts, events, states of devices, or data for Lambda functions, which have no trouble with connections there. PostgreSQL fits when questions change, when joins, sums and reports are needed, when many rules between tables have to hold, or simply when the data fits on one machine, which is usually true. It is more flexible and everybody knows SQL. Often both are used: the relational database for the core, DynamoDB for a part with a very high load."],
+  ["c", "Conditional update", "Write `update(table, key, change, attempts=3)` for a table (dict) with items that carry a `version`. `table.get(key)` returns a **copy** of the item or None, `table.put(key, item, expected)` writes only if the stored version equals `expected` (None: the item must not exist) and otherwise raises `Conflict`. Read the item, call `change(item)` (with `{}` if it does not exist), which returns the new item, write it with a version one higher (the first is 1), and return it. On a conflict start again with reading; after `attempts` conflicts let `Conflict` through. If `change` returns None, write nothing and return None.", `class Conflict(Exception): pass
+
+def update(table, key, change, attempts=3):
+    new = change(table.get(key))
+    table.put(key, new, None)
+    return new`, `class Table:
+    def __init__(self): self.d, self.before, self.puts = {}, [], 0
+    def get(self, key): return dict(self.d[key]) if key in self.d else None
+    def put(self, key, item, expected):
+        if self.before: self.before.pop(0)()
+        self.puts += 1
+        old = self.d.get(key)
+        if (old and old["version"]) != expected: raise Conflict(key)
+        self.d[key] = dict(item)
+t = Table()
+add = lambda n: lambda item: {**item, "photos": item.get("photos", []) + [n]}
+assert update(t, "album", add(1)) == {"photos": [1], "version": 1}
+assert update(t, "album", add(2)) == {"photos": [1, 2], "version": 2}
+def other(): t.d["album"] = {"photos": [1, 2, 99], "version": t.d["album"]["version"] + 1}
+t.before = [other]
+assert update(t, "album", add(3)) == {"photos": [1, 2, 99, 3], "version": 4}, "nothing of the other one is lost"
+assert t.d["album"]["photos"] == [1, 2, 99, 3]
+t.before = [other] * 3; t.puts = 0
+try: update(t, "album", add(4))
+except Conflict: assert t.puts == 3
+else: raise AssertionError("must give up")
+t.before, t.puts = [], 0
+assert update(t, "album", lambda item: None) is None and t.puts == 0
+t.before = [lambda: t.d.__setitem__("new", {"photos": [7], "version": 1})]
+assert update(t, "new", add(8)) == {"photos": [7, 8], "version": 2}, "somebody else created it"`, `class Conflict(Exception): pass
+
+def update(table, key, change, attempts=3):
+    for attempt in range(1, attempts + 1):
+        old = table.get(key)
+        version = old["version"] if old else None
+        new = change(old or {})
+        if new is None:
+            return None
+        new = {**new, "version": (version or 0) + 1}
+        try:
+            table.put(key, new, version)
+            return new
+        except Conflict:
+            if attempt == attempts:
+                raise`],
+  ["c", "Typed values", "Write `to_dynamo(value)` and `from_dynamo(value)`. The first turns Python values into the form of the client: str → `{\"S\": …}`, bool → `{\"BOOL\": …}`, None → `{\"NULL\": True}`, int and Decimal → `{\"N\": text}`, bytes → `{\"B\": …}`, list → `{\"L\": […]}`, dict → `{\"M\": {…}}`, a non-empty set of str → `{\"SS\": sorted list}`, a non-empty set of numbers → `{\"NS\": list of texts, sorted by value}`. A float, an empty set and everything else is a TypeError. The second goes back; numbers become int if they are whole, otherwise Decimal.", `def to_dynamo(value):
+    return {"S": str(value)}
+def from_dynamo(value):
+    return value["S"]`, `from decimal import Decimal
+cases = {"a": {"S": "a"}, 7: {"N": "7"}, Decimal("12.90"): {"N": "12.90"}, True: {"BOOL": True}, None: {"NULL": True}, b"x": {"B": b"x"}, frozenset({"b", "a"}): {"SS": ["a", "b"]}, frozenset({10, 9}): {"NS": ["9", "10"]}}
+for value, want in cases.items(): assert to_dynamo(value) == want, value
+item = {"name": "Anna", "tags": {"x", "y"}, "orders": [1, Decimal("2.5"), {"ok": False}], "none": None}
+wire = to_dynamo(item)
+assert wire == {"M": {"name": {"S": "Anna"}, "tags": {"SS": ["x", "y"]}, "orders": {"L": [{"N": "1"}, {"N": "2.5"}, {"M": {"ok": {"BOOL": False}}}]}, "none": {"NULL": True}}}
+assert from_dynamo(wire) == item
+assert type(from_dynamo({"N": "3"})) is int and type(from_dynamo({"N": "3.5"})) is Decimal and from_dynamo({"NS": ["1", "2"]}) == {1, 2}
+assert from_dynamo(to_dynamo(True)) is True and from_dynamo({"B": b"q"}) == b"q"
+for wrong in (1.5, set(), object(), [1.5], {"a": 2.0}, {1, "a"}):
+    try: to_dynamo(wrong)
+    except TypeError: pass
+    else: raise AssertionError(f"{wrong!r} must be refused")`, `from decimal import Decimal
+
+def to_dynamo(value):
+    if value is None: return {"NULL": True}
+    if isinstance(value, bool): return {"BOOL": value}
+    if isinstance(value, str): return {"S": value}
+    if isinstance(value, (int, Decimal)): return {"N": str(value)}
+    if isinstance(value, bytes): return {"B": value}
+    if isinstance(value, list): return {"L": [to_dynamo(v) for v in value]}
+    if isinstance(value, dict): return {"M": {k: to_dynamo(v) for k, v in value.items()}}
+    if isinstance(value, (set, frozenset)) and value:
+        if all(isinstance(v, str) for v in value): return {"SS": sorted(value)}
+        if all(isinstance(v, (int, Decimal)) for v in value): return {"NS": [str(v) for v in sorted(value)]}
+    raise TypeError(f"not supported: {value!r}")
+
+def number(text):
+    n = Decimal(text)
+    return int(n) if n == n.to_integral_value() else n
+
+def from_dynamo(value):
+    (kind, v), = value.items()
+    if kind == "NULL": return None
+    if kind == "N": return number(v)
+    if kind == "L": return [from_dynamo(x) for x in v]
+    if kind == "M": return {k: from_dynamo(x) for k, x in v.items()}
+    if kind == "SS": return set(v)
+    if kind == "NS": return {number(x) for x in v}
+    return v`],
+  ["c", "Batches with leftovers", "Write `write_all(write, items, size=25, attempts=5, sleep=...)`. `write(list)` accepts at most `size` items and returns the list of those that were not processed. Send all items (any iterable, also a generator) and put unprocessed ones in front of the next batch, filled up with new ones. Before each call that follows a call with leftovers, pause `sleep(0.05 * 2 ** n)`, where n counts the calls with leftovers in a row, starting with 0. If `attempts` calls in a row process nothing at all, raise `RuntimeError`. Return the number of calls. Never call `write` with an empty list.", `import time
+def write_all(write, items, size=25, attempts=5, sleep=time.sleep):
+    write(list(items))
+    return 1`, `stored, slept = [], []
+def good(batch):
+    assert 1 <= len(batch) <= 25; stored.extend(batch); return []
+assert write_all(good, (n for n in range(60)), sleep=slept.append) == 3
+assert stored == list(range(60)) and slept == []
+assert write_all(good, [], sleep=slept.append) == 0
+stored.clear(); sizes = []
+def half(batch):
+    sizes.append(len(batch)); stored.extend(batch[:2]); return batch[2:]
+assert write_all(half, range(7), size=4, sleep=slept.append) == 4
+assert sorted(stored) == list(range(7)) and stored[:4] == [0, 1, 2, 3], stored
+assert sizes == [4, 4, 3, 1] and slept == [0.05, 0.1, 0.2], (sizes, slept)
+calls = []
+def dead(batch): calls.append(1); return batch
+try: write_all(dead, range(3), attempts=3, sleep=lambda s: None)
+except RuntimeError: assert len(calls) == 3
+else: raise AssertionError("must give up")`, `import time
+from itertools import islice
+
+def write_all(write, items, size=25, attempts=5, sleep=time.sleep):
+    source, left = iter(items), []
+    calls = in_a_row = nothing = 0
+    while True:
+        batch = left + list(islice(source, size - len(left)))
+        if not batch:
+            return calls
+        if left:
+            sleep(0.05 * 2 ** (in_a_row - 1))
+        left = list(write(batch))
+        calls += 1
+        in_a_row = in_a_row + 1 if left else 0
+        nothing = nothing + 1 if len(left) == len(batch) else 0
+        if nothing == attempts:
+            raise RuntimeError(f"{len(left)} items cannot be written")`],
+],
+/* == end s3-dynamodb-python == */
 };

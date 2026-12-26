@@ -544,4 +544,308 @@ def handler(event: S3Event, context: LambdaContext) -> dict:
   cheat: ["`def handler(event, context)`: event = dict of the source, result = JSON. Never `async def`; `asyncio.run` inside.","Module level: once per environment (clients, configuration). Handler: everything about one event.","Global state survives, sometimes. `/tmp` too. After `return` everything is frozen.","Cold start = imports. Fewer packages, later imports, more memory, SnapStart, provisioned concurrency.","SnapStart: Python 3.12+, published versions. Ids, random numbers, connections after the restore.","Memory buys CPU: one core at 1,769 MB. Time limit up to 15 minutes, the default is 3 seconds.","S3 event: `unquote_plus(key)`, never write to where your trigger listens, expect doubles.","`aws-lambda-powertools`: Logger, Metrics, typed events, batches, idempotency."],
 }),
 /* == end lambda-python == */
+/* == s3-dynamodb-python == */
+'s3-dynamodb-python': lesson({
+  min: 40,
+  learn: ["Let browsers load files directly by presigned addresses","Upload large files in parts and clean up what was left","Prevent lost updates with conditions in S3 and DynamoDB","Design keys in DynamoDB from the questions you will ask","Read and write items with the right types","Put several kinds of items into one table, and know when not to"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["br","The browser","user","Anna uploads photos"],["api","Our API","server","decides who may"],["s3","S3","folder","the photos"],["ddb","DynamoDB","db","albums and orders"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Two gigabytes", h: "Does every photo have to pass through us?", 
+      p: ["Anna wants to upload 400 wedding photos, about two gigabytes. The simple way: the browser sends each photo to our API, the API writes it into S3. So every byte travels twice, a worker is busy for minutes, and with Lambda it does not work at all, since a request there may have at most 6 MB. For looking at the photos it is the same in the other direction. Our program does nothing with the bytes; it only stands in the way.",
+          "What the API really has to do is to **decide**: is this Anna, and does the album belong to her? Then it hands her a permit for exactly one file and a few minutes, and the browser speaks to S3 directly. The files go into **S3**, which can store anything but answer hardly any question. “Which albums does Anna have, newest first?” is answered by **DynamoDB**, a key-value database without a server. This lesson shows both, and one idea that they share: writing under a *condition*."],
+      c: ["key","The API decides, S3 carries the bytes, DynamoDB answers the questions."], on: ["br"], o: {"mem":{"l":"Two gigabytes","c":["400 photos, 2 GB","through the API: every byte twice","with a permit: directly into S3"],"hl":[2]}},
+      f: [["br","mem","good","through the API: every byte twice"]], note: "POST /albums/7/photos → {\"upload_url\": \"https://lab-photos.s3…&X-Amz-Signature=…\"}", m: ["400 photos, 2 GB","through the API: every byte twice","with a permit: directly into S3"], hub: [["java","aws-data"]] },
+    { tag: "CONCEPT", n: "Objects and keys", h: "What is S3, and what is it not?", 
+      p: ["S3 is a huge dict: a **key** such as `uploads/anna/1.jpg` leads to an **object**, that is bytes with a few metadata. There are no folders. The slash is a character like any other, and the console only draws folders from it; that is why “renaming a folder” means copying every object. An object cannot be changed in part either, only written anew as a whole. It may be up to 50 TB large since December 2025, but one single `put_object` takes at most 5 GB.",
+          "Since 2020 S3 is strongly consistent: after a successful write everybody sees the new object at once, also in lists. If two write the same key at the same time, the last one wins, silently. Name keys so that nobody has to guess and nothing collides: `uploads/{customer_id}/{uuid}.jpg`, and never take the file name of the user as it is. Set `ContentType`, or else the browser downloads the photo instead of showing it. And let a **lifecycle rule** delete or move old files, instead of a program of your own."],
+      c: ["key","Key → bytes. No folders, no partial changes, the last writer wins. Your own names, never those of the user."], on: ["s3"], o: {"mem":{"l":"Objects and keys","c":["rename the folder uploads/ to photos/","S3 knows no folders","copy and delete each of 3,400 objects"],"hl":[2]}},
+      f: [["s3","mem","good","S3 knows no folders"]], note: "s3.put_object(Bucket=B, Key=f\"uploads/{user}/{uuid4()}.jpg\", Body=data, ContentType=\"image/jpeg\")", m: ["rename the folder uploads/ to photos/","S3 knows no folders","copy and delete each of 3,400 objects"] },
+    { tag: "CONCEPT", n: "Presigned links", h: "How does Anna see a private photo?", 
+      p: ["The bucket is private, and it stays private. A **presigned URL** is an address that contains a signature: our program calculates it with its own credentials, over the method, bucket, key, headers and an expiry time. `s3.generate_presigned_url(\"get_object\", Params={\"Bucket\": B, \"Key\": key}, ExpiresIn=300)` returns such an address, and it does so **without a call to AWS**, purely by calculation. Whoever has the address may do exactly this one thing until the time is over. If they change a letter of the key, the signature does not fit any more.",
+          "Three consequences. First: you get an address for a photo that does not exist too, and even without having the right to it; the error appears only when somebody opens it. Second: the address is a key in itself. Whoever finds it in a chat or a log can use it, so keep the time short. Third: seven days are the maximum, but if you sign with the temporary credentials of a role, as on Lambda, the address dies **together with them**, often after a few hours or less. For large numbers of viewers, CloudFront with signed cookies is the better way."],
+      c: ["key","Presigning is calculation, no call. The address is valid for one operation, one key and a short time, and for anybody who holds it."], on: ["api"], o: {"mem":{"l":"Presigned links","c":["ExpiresIn = 7 days, signed by a role","credentials end after an hour","403 ExpiredToken after an hour"],"hl":[2]}},
+      f: [["api","mem","good","credentials end after an hour"]], note: "s3.generate_presigned_url(\"get_object\", Params={\"Bucket\": B, \"Key\": key}, ExpiresIn=300)", m: ["ExpiresIn = 7 days, signed by a role","credentials end after an hour","403 ExpiredToken after an hour"] },
+    { tag: "PROBLEM", n: "Upload links", h: "What may a stranger send us?", 
+      p: ["The same works for uploading, with `\"put_object\"`. But a PUT address says nothing about the **size**: whoever receives it for a photo can send 5 GB, again and again, and you pay for the storage. If you include `ContentType` in the parameters, it is signed too, and the browser must send exactly this header, otherwise it gets `SignatureDoesNotMatch`. That is the most frequent error with uploads. The second is CORS: the bucket has to allow the origin of your page, or the browser refuses.",
+          "`generate_presigned_post` can do more. It signs a **policy** with conditions: the key must begin with `uploads/anna/`, the type with `image/`, and `[\"content-length-range\", 1, 20_000_000]` limits the size, checked by S3 itself. The content is checked by nobody. A file with the type `image/jpeg` can be anything. So let uploads land in a separate prefix, check them there after the S3 event, by opening and writing them anew, and only then move them to where others can see them. The module “Security Engineering in Python” continues this."],
+      c: ["warn","A PUT address limits neither size nor content. Use the POST policy with content-length-range, and check the file afterwards."], bad: ["br"], o: {"mem":{"l":"Upload links","c":["presigned PUT for a photo","somebody sends 5 GB","S3 accepts it, and you pay"],"hl":[2]}},
+      f: [["br","mem","bad","somebody sends 5 GB"]], note: "Conditions=[[\"content-length-range\", 1, 20_000_000], [\"starts-with\", \"$Content-Type\", \"image/\"]]", m: ["presigned PUT for a photo","somebody sends 5 GB","S3 accepts it, and you pay"] },
+    { tag: "CONCEPT", n: "In parts", h: "How do 40 GB survive a broken line?", 
+      p: ["The wedding film has 40 GB. If the line breaks after 39, a simple upload begins again from zero. With a **multipart upload** you open an upload, send numbered parts of 5 MB to 5 GB, at most 10,000, in any order and next to each other, and close it with the list of numbers and ETags. If a part fails, only this one is repeated. `s3.upload_file(name, B, key)` does it all by itself from 8 MB on, with ten threads; `TransferConfig` changes the numbers. For a stream of unknown length use `upload_fileobj`.",
+          "Two things remain. If a program dies in the middle, the parts stay, **invisible** in normal lists, and cost money every month. A lifecycle rule `AbortIncompleteMultipartUpload` after some days belongs into every bucket. And the `ETag` of such an object is no longer the MD5 of the file, but a hash of the hashes with the number of parts at the end, `…-3`. For comparisons use the checksums of S3 instead: `ChecksumAlgorithm=\"SHA256\"`. Newer versions of boto3 send a checksum along anyway."],
+      c: ["key","`upload_file` splits, repeats and works in parallel. Against forgotten parts: a lifecycle rule in every bucket."], on: ["s3"], o: {"mem":{"l":"In parts","c":["40 GB in 5,000 parts of 8 MB, part 4,711 fails","repeat this part","8 MB instead of 40 GB"],"hl":[2]}},
+      f: [["s3","mem","good","repeat this part"]], note: "s3.upload_file(\"film.mp4\", B, key, Config=TransferConfig(multipart_chunksize=64 * 1024**2, max_concurrency=16))", m: ["40 GB in 5,000 parts of 8 MB, part 4,711 fails","repeat this part","8 MB instead of 40 GB"] },
+    { tag: "CONCEPT", n: "Conditions in S3", h: "Two write the same file. Who wins?", 
+      p: ["Two workers update `albums/7/index.json`. Both read version A, both add a photo, both write. The second one overwrites the first, and a photo is missing: a **lost update**. For a long time S3 could not prevent it, and people built locks in a database. Since the end of 2024 there are conditions for writing. `put_object(…, IfNoneMatch=\"*\")` writes only if the key does not exist yet. `put_object(…, IfMatch=etag)` writes only if the object still has the ETag that you have read.",
+          "If the condition is not met, S3 answers `412 PreconditionFailed`, and nothing was written. Then you read again, apply your change to the new state, and try once more. If two conditional writes run into each other at the very same moment, a `409 ConditionalRequestConflict` is possible, and the remedy is the same. `IfNoneMatch=\"*\"` also makes a repeated job harmless: the second run sees that the result is there. This pattern is called **optimistic locking**, and in the next database you will meet it again."],
+      c: ["key","`IfNoneMatch=\"*\"`: only if it is new. `IfMatch=etag`: only if nobody was faster. 412: read again and repeat."], on: ["s3"], o: {"mem":{"l":"Conditions in S3","c":["A and B read ETag \"a1\", A writes first","B writes with IfMatch=\"a1\"","412, no photo is lost"],"hl":[2]}},
+      f: [["s3","mem","good","B writes with IfMatch=\"a1\""]], note: "s3.put_object(Bucket=B, Key=key, Body=new, IfMatch=old[\"ETag\"])", m: ["A and B read ETag \"a1\", A writes first","B writes with IfMatch=\"a1\"","412, no photo is lost"] },
+    { tag: "THEORY", n: "Two keys", h: "How does DynamoDB find an item?", 
+      p: ["A table in DynamoDB contains **items**, which are dicts of up to 400 KB. Only the key is fixed. The **partition key** (PK) decides by a hash on which partition the item lies, so that a table with a billion items answers as fast as one with a thousand. The optional **sort key** (SK) orders the items with the same PK. Both together are unique. If PK is the customer and SK the date, all orders of a customer lie next to each other, sorted by date.",
+          "So there are cheap questions and expensive ones. `get_item` with the full key: one item, a few milliseconds. `query` with one PK and a condition on the SK, `begins_with`, `between` or `<`: neighbouring items in order, forwards or backwards. Everything else is a `scan`, which reads the whole table. By default reading is *eventually consistent*: right after writing you may still see the old state for a moment. With `ConsistentRead=True` you always see the newest, for twice the price, but not on global indexes."],
+      c: ["key","PK says where, SK says in which order. Cheap are only get_item and query on one PK."], on: ["ddb"], o: {"mem":{"l":"Two keys","c":["PK = \"USER#anna\", SK begins_with \"ORDER#2026\"","one query, no search","Anna’s orders of 2026, in order"],"hl":[2]}},
+      f: [["ddb","mem","good","one query, no search"]], note: "KeyConditionExpression=\"PK = :p AND begins_with(SK, :s)\"", m: ["PK = \"USER#anna\", SK begins_with \"ORDER#2026\"","one query, no search","Anna’s orders of 2026, in order"] },
+    { tag: "PROBLEM", n: "Questions first", h: "Why is the filter no help?", 
+      p: ["In SQL you design tables and ask later. In DynamoDB it is the other way round: first write down **every question** the application will ask, then choose the keys so that each becomes a `get_item` or a `query`. If a question is forgotten, there is no `JOIN` and no spontaneous `WHERE` to save you. Beginners then reach for `FilterExpression`, and it seems to work. But the filter works *after* reading: a scan with a filter reads a million items, pays for a million, and throws away 999,990.",
+          "You also notice it by strange pages. Each call reads at most 1 MB, and only then comes the filter. So a page can contain two items or none, although more follow, and `Limit=10` means “read ten”, not “give me ten”. As in the last lesson, only a missing `LastEvaluatedKey` says that it is over. If your questions change every week, if you need reports, sums and joins, then take PostgreSQL. DynamoDB is good when the questions are known and the load is large or uneven."],
+      c: ["warn","A filter saves network, not reading and not money. The question has to be in the key."], bad: ["ddb"], o: {"mem":{"l":"Questions first","c":["scan with FilterExpression status = \"open\"","1,000,000 items are read","10 come back, 1,000,000 are paid for"],"hl":[2]}},
+      f: [["ddb","mem","bad","1,000,000 items are read"]], note: "1. list the questions   2. choose PK and SK   3. write code", m: ["scan with FilterExpression status = \"open\"","1,000,000 items are read","10 come back, 1,000,000 are paid for"] },
+    { tag: "CONCEPT", n: "Types", h: "Why does it refuse my price?", 
+      p: ["There are two ways to speak to DynamoDB. The **client** wants the type of each value: `{\"price\": {\"N\": \"12.90\"}, \"name\": {\"S\": \"Anna\"}}`. The resource `boto3.resource(\"dynamodb\").Table(\"lab\")` does it for you and takes normal dicts. That is why it is still popular, although resources get no new features. For the client the helpers `TypeSerializer` and `TypeDeserializer` in `boto3.dynamodb.types` do the same. But a `float` is refused: `TypeError: Float types are not supported. Use Decimal types instead.`",
+          "Numbers have up to 38 digits and must not be rounded secretly, so use `Decimal(\"12.90\")`, with the text and not `Decimal(12.9)`. When reading, every number comes back as `Decimal`, which `json.dumps` cannot write: convert it at the edge, or let Pydantic do it. Names such as `name`, `status` or `date` are **reserved words**, more than 500 of them. In expressions you therefore write `#s` and give the real name in `ExpressionAttributeNames`. Values are always given as `:v`, which also protects against injection."],
+      c: ["key","Decimal instead of float, `#name` for names, `:value` for values."], on: ["ddb"], o: {"mem":{"l":"Types","c":["put_item(Item={\"price\": 12.9})","Float types are not supported","Decimal(\"12.90\")"],"hl":[2]}},
+      f: [["ddb","mem","good","Float types are not supported"]], note: "UpdateExpression=\"SET #s = :new\", ExpressionAttributeNames={\"#s\": \"status\"}, …", m: ["put_item(Item={\"price\": 12.9})","Float types are not supported","Decimal(\"12.90\")"] },
+    { tag: "CONCEPT", n: "Conditions in DynamoDB", h: "How are two orders for the last frame prevented?", 
+      p: ["One picture frame is left, and two customers order it at the same second. Both processes read `stock = 1`, both write 0, and one customer waits in vain. Never read, calculate and write back. `update_item` calculates **in the database**: `SET stock = stock - :one`, and a `ConditionExpression` allows it only if `stock >= :one`. The check and the change are one step that nothing can slip into. The second customer gets the error `ConditionalCheckFailedException`, and this is no breakdown but an answer: sold out.",
+          "The same tool solves more. `attribute_not_exists(PK)` with `put_item` creates only what is new; without it `put_item` silently replaces the whole item. For larger changes give the item a `version`: read it, change it, write under the condition `version = :old` and increase it. That is `IfMatch` from S3 again. If several items must change together, `transact_write_items` takes up to 100 of them, all or nothing, at twice the price. `ReturnValues=\"ALL_NEW\"` gives you the new state without another call."],
+      c: ["key","Let the database calculate and check in one step. ConditionalCheckFailedException is an answer, not a breakdown."], on: ["ddb"], o: {"mem":{"l":"Conditions in DynamoDB","c":["stock = 1, two orders at the same time","SET stock = stock - 1 IF stock >= 1","one succeeds, one is told “sold out”"],"hl":[2]}},
+      f: [["ddb","mem","good","SET stock = stock - 1 IF stock >= 1"]], note: "ConditionExpression=\"attribute_not_exists(PK)\"   # create, never overwrite", m: ["stock = 1, two orders at the same time","SET stock = stock - 1 IF stock >= 1","one succeeds, one is told “sold out”"] },
+    { tag: "CONCEPT", n: "One table", h: "Why do albums and orders share a table?", 
+      p: ["The page of a customer shows the profile, the albums and the last orders. In SQL that is three tables and a join. DynamoDB has no join, but it can deliver neighbours in one query. So put different kinds of items under the same PK: `USER#anna` with the sort keys `PROFILE`, `ALBUM#7` and `ORDER#2026-06-20#81`. One query on `USER#anna` returns the whole page. The attributes are called neutrally `PK` and `SK`, since they mean something else for each kind. This is **single-table design**.",
+          "It is quick and cheap for known questions, but hard to read, hard to change, and tools for reports are helpless. So do not do it out of principle. If the items are never read together, separate tables are clearer, and they cost nothing extra. A good middle way: one table per service, in which only that lies together what is read together. Write the keys in one place in your code, in small functions such as `order_key(user, day, number)`, and never build them by hand in ten places."],
+      c: ["key","Put under one PK what is read together. If it is never read together, it does not need the same table."], on: ["ddb"], o: {"mem":{"l":"One table","c":["profile, albums and orders of Anna","query PK = \"USER#anna\"","the whole page with one call"],"hl":[2]}},
+      f: [["ddb","mem","good","query PK = \"USER#anna\""]], note: "PK=USER#anna  SK=PROFILE · ALBUM#7 · ORDER#2026-06-20#81", m: ["profile, albums and orders of Anna","query PK = \"USER#anna\"","the whole page with one call"] },
+    { tag: "CONCEPT", n: "A second view", h: "How do you find all open orders?", 
+      p: ["The table is sorted by customer, but the workshop asks: “Which orders are open, oldest first?” For this there is the **global secondary index** (GSI): a copy of the table with other keys, which DynamoDB maintains by itself. An item appears in it only if it has the key attributes of the index. This is a gift: give only *open* orders the attribute `open_since`, remove it when they are finished, and the index contains exactly the open ones. That is called a **sparse index**.",
+          "For a long time you had to glue values together, such as `GSI1SK = \"OPEN#2026-06-20#81\"`. Since November 2025 the key of an index may consist of several attributes, up to four for the partition and four for the sorting, so many of these artificial columns are superfluous in new tables. Remember: an index is always eventually consistent, costs storage and writes of its own, and you choose what is copied into it (`KEYS_ONLY`, `INCLUDE`, `ALL`). Twenty per table are possible at first, but two or three are normal."],
+      c: ["key","A GSI is a copy with other keys, a moment behind. What lacks the key attributes is not in it, and that is useful."], on: ["ddb"], o: {"mem":{"l":"A second view","c":["100,000 orders, 12 are open","index on open_since, only open ones have it","the query reads 12"],"hl":[2]}},
+      f: [["ddb","mem","good","index on open_since, only open ones have it"]], note: "UpdateExpression=\"SET #s = :done REMOVE open_since\"", m: ["100,000 orders, 12 are open","index on open_since, only open ones have it","the query reads 12"] },
+    { tag: "PROBLEM", n: "Hot keys and leftovers", h: "Why is one key slow?", 
+      p: ["A partition can manage about 1,000 writes and 3,000 reads per second. If the PK is the **date**, all writes of a day go to one partition, and `ProvisionedThroughputExceededException` or `ThrottlingException` appears while the rest of the table sleeps. Choose a PK with many different values, such as the customer or the album. If a single one is still too hot, for example a counter of all likes, spread it over `LIKES#0` to `LIKES#9`, write to one at random, and add up all ten when reading.",
+          "A second trap is quiet. `batch_write_item` takes 25 items, `batch_get_item` 100, and both may answer with **success** and still leave some out: they stand in `UnprocessedItems`. Whoever does not look loses data without an error. The `batch_writer()` of the resource repeats them for you. And finally: items can delete themselves. If an attribute with a time in seconds is declared as **TTL**, DynamoDB removes the item after it, free of charge, but often hours later. So still check the time when you read."],
+      c: ["warn","Many different partition keys. And after a batch always look at UnprocessedItems."], bad: ["ddb"], o: {"mem":{"l":"Hot keys and leftovers","c":["batch_write_item with 25 items, status 200","UnprocessedItems contains 3","three orders are lost if nobody looks"],"hl":[2]}},
+      f: [["ddb","mem","bad","UnprocessedItems contains 3"]], note: "while left := client.batch_write_item(RequestItems=left)[\"UnprocessedItems\"]: pause()", m: ["batch_write_item with 25 items, status 200","UnprocessedItems contains 3","three orders are lost if nobody looks"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["The API decides and signs, and the browser speaks to S3. Links are short-lived, uploads are limited by a POST policy and checked afterwards, large files go in parts, and a lifecycle rule removes the leftovers. In DynamoDB write down the questions first, then the keys. Put together what is read together, and give other questions an index. Use `Decimal`, and look at `UnprocessedItems`. In both services a condition prevents that two overwrite each other, and a failed condition is a normal answer.",
+          "Anna uploads her 400 photos in three minutes, directly from the browser, and our API has sent her 400 small answers and no photo. She then orders the last frame a tenth of a second after somebody else and reads “sold out” instead of waiting for weeks. Her order for prints has to go to the workshop, to the bill and to the shipping, though, and one of them is always just being restarted. So a call is not enough; it needs a queue that can wait. That is the next lesson."],
+      c: ["key","Sign short, upload in parts, ask by key, write under a condition."], on: ["api"], o: {"mem":{"l":"The rules","c":["400 photos, one frame, two buyers","presigned POST, condition on stock","three minutes, one buyer, one honest answer"],"hl":[2]}},
+      f: [["api","mem","good","presigned POST, condition on stock"]], note: "decide → sign → browser ↔ S3 · questions → keys → query", m: ["400 photos, one frame, two buyers","presigned POST, condition on stock","three minutes, one buyer, one honest answer"],
+      table: [["Task","S3","DynamoDB"],["Only if it is new","IfNoneMatch=\"*\"","attribute_not_exists(PK)"],["Only if unchanged","IfMatch=etag","version = :old"],["Refused with","412 PreconditionFailed","ConditionalCheckFailedException"],["Largest piece","50 TB, 5 GB per put","400 KB per item"],["Clean up","lifecycle rule","TTL attribute"]] },
+  ],
+  code: { title: 'PYTHON', name: "links.py", lib: "botocore 1.36", src: `"""Presigned addresses are pure calculation: no network, not even a bucket is needed."""
+import base64, json
+from urllib.parse import parse_qs, urlsplit
+import botocore.session
+from botocore.config import Config
+
+s3 = botocore.session.Session().create_client(
+    "s3", region_name="eu-central-1", config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}),
+    aws_access_key_id="AKIAEXAMPLEEXAMPLE00", aws_secret_access_key="example-not-real")
+
+def look(url):
+    parts, query = urlsplit(url), parse_qs(urlsplit(url).query)
+    print(f"{parts.netloc}{parts.path}  valid for {query['X-Amz-Expires'][0]} s, signed headers: {query['X-Amz-SignedHeaders'][0]}")
+    return query["X-Amz-Signature"][0]
+
+get = lambda key: s3.generate_presigned_url("get_object", Params={"Bucket": "lab-photos", "Key": key}, ExpiresIn=300)
+a, b = look(get("uploads/anna/1.jpg")), look(get("uploads/tom/1.jpg"))
+print("the same signature for another photo:", a == b, "· length", len(a))
+
+look(s3.generate_presigned_url("put_object", ExpiresIn=300,
+     Params={"Bucket": "lab-photos", "Key": "uploads/anna/2.jpg", "ContentType": "image/jpeg"}))
+
+post = s3.generate_presigned_post("lab-photos", "uploads/anna/\${filename}", ExpiresIn=300,
+     Fields={"Content-Type": "image/jpeg"},
+     Conditions=[["content-length-range", 1, 20_000_000], ["starts-with", "$Content-Type", "image/"]])
+policy = json.loads(base64.b64decode(post["fields"]["policy"]))
+print(post["url"])
+for condition in policy["conditions"]:
+    if isinstance(condition, list) or "bucket" in condition: print("  S3 will check:", condition)`, out: `lab-photos.s3.eu-central-1.amazonaws.com/uploads/anna/1.jpg  valid for 300 s, signed headers: host
+lab-photos.s3.eu-central-1.amazonaws.com/uploads/tom/1.jpg  valid for 300 s, signed headers: host
+the same signature for another photo: False · length 64
+lab-photos.s3.eu-central-1.amazonaws.com/uploads/anna/2.jpg  valid for 300 s, signed headers: content-type;host
+https://lab-photos.s3.eu-central-1.amazonaws.com/
+  S3 will check: ['content-length-range', 1, 20000000]
+  S3 will check: ['starts-with', '$Content-Type', 'image/']
+  S3 will check: {'bucket': 'lab-photos'}
+  S3 will check: ['starts-with', '$key', 'uploads/anna/']
+` },
+  codes: [{ title: 'PYTHON', name: "table.py", src: `"""A table with partition key and sort key, small enough to see what is read and what is refused."""
+import bisect
+from decimal import Decimal
+
+class ConditionFailed(Exception): pass
+
+class Table:
+    def __init__(self): self.partitions, self.read = {}, 0
+
+    def get(self, pk, sk):
+        self.read += 1
+        return next((i for k, i in self.partitions.get(pk, []) if k == sk), None)
+
+    def put(self, pk, sk, item, condition=lambda old: True):
+        """Check and write are one step."""
+        rows, old = self.partitions.setdefault(pk, []), self.get(pk, sk)
+        if not condition(old): raise ConditionFailed(f"{pk} {sk}")
+        for value in item.values():
+            if isinstance(value, float): raise TypeError("Float types are not supported. Use Decimal types instead.")
+        if old is not None: rows[:] = [(k, i) for k, i in rows if k != sk]
+        bisect.insort(rows, (sk, item), key=lambda row: row[0])
+
+    def query(self, pk, prefix="", backwards=False):
+        hits = [(k, i) for k, i in self.partitions.get(pk, []) if k.startswith(prefix)]
+        self.read += len(hits)                                # only the neighbours are read
+        return hits[::-1] if backwards else hits
+
+    def scan(self, wanted):
+        rows = [(k, i) for part in self.partitions.values() for k, i in part]
+        self.read += len(rows)                                # everything is read, then filtered
+        return [(k, i) for k, i in rows if wanted(i)]
+
+lab = Table()
+for n in range(1000):
+    lab.put(f"USER#{n}", "PROFILE", {"name": f"customer {n}"})
+    for order in range(3): lab.put(f"USER#{n}", f"ORDER#2026-0{order + 4}", {"status": "open" if n == order == 2 else "done"})
+lab.put("USER#2", "ALBUM#7", {"title": "Wedding"})
+
+def reads(what, call):
+    lab.read = 0
+    print(f"{what:34} {len(call()):2} found, {lab.read:5} read")
+
+reads("query: the page of one customer", lambda: lab.query("USER#2"))
+reads("query: the orders, newest first", lambda: lab.query("USER#2", "ORDER#", backwards=True))
+reads("scan with a filter: open orders", lambda: lab.scan(lambda i: i.get("status") == "open"))
+print([k for k, _ in lab.query("USER#2")])
+
+lab.put("FRAME#oak", "STOCK", {"left": 1})
+def order(customer):
+    """Read, then write under the condition that nothing has changed since."""
+    seen = lab.get("FRAME#oak", "STOCK")
+    def write():
+        lab.put("FRAME#oak", "STOCK", {"left": seen["left"] - 1}, condition=lambda old: old["left"] == seen["left"] and old["left"] >= 1)
+        return f"{customer} gets the frame"
+    return write
+anna, tom = order("Anna"), order("Tom")                       # both have read left = 1
+print(tom())
+try: print(anna())
+except ConditionFailed: print("Anna: sold out. In stock:", lab.get("FRAME#oak", "STOCK")["left"])
+
+try: lab.put("USER#2", "PROFILE", {"name": "somebody else"}, condition=lambda old: old is None)
+except ConditionFailed as error: print("already there:", error)
+try: lab.put("FRAME#oak", "PRICE", {"price": 12.9})
+except TypeError as error: print(error)
+print(Decimal("12.90") * 3, 12.9 * 3)`, out: `query: the page of one customer     5 found,     5 read
+query: the orders, newest first     3 found,     3 read
+scan with a filter: open orders     1 found,  4001 read
+['ALBUM#7', 'ORDER#2026-04', 'ORDER#2026-05', 'ORDER#2026-06', 'PROFILE']
+Tom gets the frame
+Anna: sold out. In stock: 0
+already there: USER#2 PROFILE
+Float types are not supported. Use Decimal types instead.
+38.70 38.7
+` }, { title: 'PYTHON', name: "parts.py", src: `"""A bucket that knows multipart uploads and conditions."""
+import hashlib
+
+class Refused(Exception): pass
+md5 = lambda data: hashlib.md5(data, usedforsecurity=False)
+
+class Bucket:
+    def __init__(self, broken=()): self.objects, self.open, self.broken, self.sent = {}, {}, set(broken), 0
+
+    def put(self, key, data, if_match=None, if_none_match=None):
+        old = self.objects.get(key)
+        if if_none_match == "*" and old: raise Refused("412 PreconditionFailed: it exists")
+        if if_match and (not old or old[1] != if_match): raise Refused("412 PreconditionFailed: it was changed")
+        self.objects[key] = data, md5(data).hexdigest()
+        return self.objects[key][1]
+
+    def create(self, key): self.open[key] = {}
+    def part(self, key, number, data):
+        self.sent += len(data)
+        if number in self.broken:
+            self.broken.discard(number)                       # fails once
+            raise ConnectionError(f"part {number}")
+        self.open[key][number] = data
+        return md5(data).hexdigest()
+    def complete(self, key, etags):
+        parts = self.open.pop(key)
+        data = b"".join(parts[n] for n in sorted(etags))
+        etag = md5(b"".join(bytes.fromhex(etags[n]) for n in sorted(etags))).hexdigest() + f"-{len(etags)}"
+        self.objects[key] = data, etag
+
+def upload(bucket, key, data, size):
+    bucket.create(key)
+    etags = {}
+    for number, start in enumerate(range(0, len(data), size), 1):
+        for attempt in range(3):
+            try: etags[number] = bucket.part(key, number, data[start:start + size]); break
+            except ConnectionError as error: print("   repeat only", error)
+    bucket.complete(key, etags)
+
+film = bytes(range(256)) * 400                                # 102,400 bytes
+bucket = Bucket(broken={3})
+upload(bucket, "film.mp4", film, 30_000)
+data, etag = bucket.objects["film.mp4"]
+print("complete:", data == film, "· sent", bucket.sent, "instead of", 2 * len(film), "bytes")
+print("ETag ends with", etag[-2:], "· is it the MD5 of the file?", etag == md5(film).hexdigest())
+bucket.create("forgotten.mp4"); bucket.part("forgotten.mp4", 1, film)
+print("visible:", list(bucket.objects), "· paid for as well:", list(bucket.open))
+
+first = bucket.put("index.json", b"[1]", if_none_match="*")
+bucket.put("index.json", b"[1, 2]", if_match=first)           # worker A was faster
+for condition in ({"if_match": first}, {"if_none_match": "*"}):
+    try: bucket.put("index.json", b"[1, 3]", **condition)      # worker B still knows the old state
+    except Refused as error: print("worker B:", error)
+print(bucket.objects["index.json"][0])`, out: `   repeat only part 3
+complete: True · sent 132400 instead of 204800 bytes
+ETag ends with -4 · is it the MD5 of the file? False
+visible: ['film.mp4'] · paid for as well: ['forgotten.mp4']
+worker B: 412 PreconditionFailed: it was changed
+worker B: 412 PreconditionFailed: it exists
+b'[1, 2]'
+` }, { title: 'PYTHON', name: "albums.py", norun: true, src: `import uuid
+from decimal import Decimal
+import boto3
+from boto3.dynamodb.conditions import Key
+from botocore.config import Config
+from botocore.exceptions import ClientError
+
+s3 = boto3.client("s3", region_name="eu-central-1", config=Config(signature_version="s3v4"))
+table = boto3.resource("dynamodb").Table("lab")
+
+def upload_form(user: str, album: str) -> dict:
+    """The API has checked before that the album belongs to the user."""
+    return s3.generate_presigned_post(
+        "lab-uploads", f"uploads/{user}/{album}/{uuid.uuid4()}.jpg", ExpiresIn=300,
+        Fields={"Content-Type": "image/jpeg"},
+        Conditions=[{"Content-Type": "image/jpeg"}, ["content-length-range", 1, 20_000_000]])
+
+def page_of(user: str) -> dict:
+    """Profile, albums and orders with one query (follow LastEvaluatedKey for more than 1 MB)."""
+    page = {"PROFILE": [], "ALBUM": [], "ORDER": []}
+    for item in table.query(KeyConditionExpression=Key("PK").eq(f"USER#{user}"))["Items"]:
+        page[item["SK"].split("#")[0]].append(item)
+    return page
+
+def take_frame(frame: str, customer: str) -> bool:
+    try:
+        table.update_item(
+            Key={"PK": f"FRAME#{frame}", "SK": "STOCK"},
+            UpdateExpression="SET #left = #left - :one, last_buyer = :who",
+            ConditionExpression="#left >= :one",
+            ExpressionAttributeNames={"#left": "left"},
+            ExpressionAttributeValues={":one": 1, ":who": customer})
+        return True
+    except ClientError as error:
+        if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            return False                                       # sold out: an answer, not a breakdown
+        raise
+
+def open_orders():
+    """The sparse index contains only orders that have the attribute open_since."""
+    pages = boto3.client("dynamodb").get_paginator("query").paginate(
+        TableName="lab", IndexName="open-orders", KeyConditionExpression="shop = :s",
+        ExpressionAttributeValues={":s": {"S": "berlin"}})
+    for page in pages:
+        yield from page["Items"]
+
+def new_order(user, day, number, total: Decimal):
+    table.put_item(Item={"PK": f"USER#{user}", "SK": f"ORDER#{day}#{number}", "total": total, "shop": "berlin", "open_since": day},
+                   ConditionExpression="attribute_not_exists(PK)")` }],
+  quiz: [["What does generate_presigned_url send to AWS?",["The name of the bucket","Nothing, it only calculates","The credentials"],1,"That is why you get an address even for a photo that does not exist."],["A scan with a FilterExpression returns 10 of 1,000,000 items. How many do you pay for?",["10","None, filters are free","1,000,000"],2,"The filter works after reading. The question has to be in the key or in an index."],["Two workers read an item and both write back a changed version. How do you prevent a lost update?",["With a condition on the version that was read","By writing faster","With ConsistentRead=True"],0,"The second one gets ConditionalCheckFailedException, reads again and repeats. Consistent reading alone does not help."]],
+  cheat: ["Look: `generate_presigned_url(\"get_object\", Params={...}, ExpiresIn=300)`: calculated, short-lived, whoever has it may use it.","Upload: `generate_presigned_post` with `[\"content-length-range\", 1, 20_000_000]`. Check the file afterwards.","Large files: `upload_file` splits by itself. Lifecycle rule `AbortIncompleteMultipartUpload` in every bucket.","S3 conditions: `IfNoneMatch=\"*\"` (new), `IfMatch=etag` (unchanged). 412: read again, repeat.","DynamoDB: questions first. `get_item` and `query` on one PK are cheap, `scan` reads everything, filters save nothing.","`Decimal(\"12.90\")`, `#name`, `:value`. New only: `attribute_not_exists(PK)`.","`SET stock = stock - :n` with `ConditionExpression=\"stock >= :n\"`: check and change in one step.","Other questions: GSI, sparse if possible. After batches look at `UnprocessedItems`. PK with many values."],
+}),
+/* == end s3-dynamodb-python == */
 };
