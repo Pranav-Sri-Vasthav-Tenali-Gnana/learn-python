@@ -348,4 +348,145 @@ def grid_search(make_model, grid, rows, answers, k):
     return best[0], best[1], model`],
 ],
 /* == end sklearn-pipelines == */
+/* == model-evaluation == */
+'model-evaluation': [
+  ["m", "A parcel was late, and the model did not warn. What is this called?", ["True positive","True negative","False positive","False negative"], 3, "The model said “negative”, and that was false."],
+  ["m", "What does precision answer?", ["How many answers were right altogether?","How many of the warnings were right?","How many of the late parcels were found?","How far away was the forecast?"], 1, "TP / (TP + FP): the denominator is all the warnings."],
+  ["m", "What does recall answer?", ["How many warnings were right?","How sure is the model?","How many of the real cases were found?","How often is the model silent?"], 2, "TP / (TP + FN): the denominator is all the real cases."],
+  ["m", "You lower the limit from 0.5 to 0.2. What happens to recall?", ["It rises or stays the same","It falls","It does not depend on the limit","It becomes 1.0 for certain"], 0, "More warnings can only find more cases. Precision usually falls."],
+  ["m", "Precision 1.0 and recall 0.1. What is F1 roughly?", ["0.55","0.18","0.10","1.10"], 1, "2 · 1.0 · 0.1 / 1.1. The harmonic mean stays near the smaller value."],
+  ["m", "A warning costs 2 euros, a missed case 20. From which honest probability on do you warn?", ["0.1","0.2","0.5","0.9"], 0, "p · 20 > 2, so p > 0.1."],
+  ["m", "On which data do you choose the limit?", ["On the test set","On the training scores of the same model","On validation data or by cross-validation","Always 0.5"], 2, "The test set stays for the final number, and training scores are too optimistic."],
+  ["m", "ROC AUC is 0.9. What does that say?", ["90 % of the answers are right","The probabilities are off by 10 %","90 % of the positives are found","In 90 % of the pairs the positive case has the higher score"], 3, "It is a statement about the order, over all limits."],
+  ["m", "What ROC AUC does a guessing model have?", ["The share of the class","0.5","1.0","0"], 1, "For average precision, guessing gives the share of the class instead."],
+  ["m", "What does a ROC AUC of 0.2 usually mean?", ["The model is slightly worse than guessing","The class is rare","The test set is too small","The classes or the column of `predict_proba` are swapped"], 3, "Turned round it would be 0.8: the model has learned something."],
+  ["m", "Why is average precision better than ROC AUC for very rare classes?", ["It is faster to calculate","It needs no probabilities","It shows the effect of the many false alarms on the warnings","It ignores false alarms"], 2, "5 % false alarms among a million harmless cases are 50,000."],
+  ["m", "What does “calibrated” mean?", ["Of the cases with a predicted 70 %, about 70 % happen","Both classes are equally frequent","The model has a ROC AUC above 0.7","The limit is 0.7"], 0, "It is about the honesty of the numbers, not the order."],
+  ["m", "Which metric notices that all probabilities are twice as high as they should be?", ["Brier score","Average precision","ROC AUC","None"], 0, "The order is unchanged, so ROC AUC and average precision stay the same."],
+  ["m", "What does `class_weight=\"balanced\"` do to the probabilities of a rare class?", ["They stay the same","They become 0 or 1","They become too high","They become calibrated"], 2, "The model learns as if both classes were equally frequent."],
+  ["m", "What does `StratifiedKFold` do?", ["It balances the classes","It keeps customers together","It sorts by time","It keeps the share of the classes the same in all folds"], 3, "Important for rare classes: otherwise a fold may have hardly any cases."],
+  ["m", "What does cross-validation judge?", ["The training time","The recipe: preparation, algorithm and settings","The one model that is deployed","The quality of the test set"], 1, "The fold models are thrown away. The final one is trained on everything."],
+  ["m", "A: 0.80, B: 0.81, single folds range from 0.65 to 0.95. What do you conclude?", ["B is better","Nothing yet: look at the differences on the same folds","A is better, because it is simpler to spread","The folds are wrong"], 1, "One point is much smaller than the spread."],
+  ["m", "How does a bootstrap interval for a metric come about?", ["Halve the test set again and again","Move the limit in small steps","Draw rows with replacement many times and calculate the metric each time","Train a thousand models with other seeds"], 2, "The middle 95 % of the results are the interval."],
+  ["m", "Errors of 1, 1, 1 and 9 hours. Which statement is right?", ["The MAE is larger","Both are 3","The RMSE ignores the outlier","The RMSE is larger than the MAE, because the large error weighs more"], 3, "MAE 3.0, RMSE about 4.6."],
+  ["m", "What does R² = 0 mean?", ["As good as always saying the mean","Perfect","Always wrong","The target is constant"], 0, "It may also be negative: worse than the mean."],
+  ["o", `tp, fp, fn = 30, 10, 20
+p, r = tp / (tp + fp), tp / (tp + fn)
+print(p, r, round(2 * p * r / (p + r), 2))`, ["0.75 0.6 0.45","0.5 0.6 0.55","0.75 0.6 0.67","0.6 0.75 0.67"], 2, "40 warnings, 30 right. 50 cases, 30 found."],
+  ["o", `late  = [1, 1, 0, 0, 1]
+score = [.9, .4, .6, .2, .7]
+warned = [s >= .5 for s in score]
+print(sum(w and y for w, y in zip(warned, late)), sum(w and not y for w, y in zip(warned, late)), sum(not w and y for w, y in zip(warned, late)))`, ["2 1 0","2 1 1","2 0 1","3 1 1"], 1, "TP: 0.9 and 0.7. FP: 0.6. FN: 0.4."],
+  ["o", `from itertools import product
+pos, neg = [.9, .4], [.6, .2]
+print(sum(a > b for a, b in product(pos, neg)) / 4)`, ["0.75","0.25","1.0","0.5"], 0, "Only the pair 0.4 against 0.6 is in the wrong order."],
+  ["o", `from itertools import product
+def auc(pos, neg): return sum((a > b) + .5 * (a == b) for a, b in product(pos, neg)) / (len(pos) * len(neg))
+pos, neg = [.8, .6], [.6, .1]
+print(auc(pos, neg), auc([p / 2 for p in pos], [n / 2 for n in neg]), auc([1, 1], [1, 0]))`, ["0.875 0.875 0.875","1.0 1.0 1.0","0.875 0.4375 0.75","0.875 0.875 0.75"], 3, "Halving changes nothing. With yes/no instead of scores, information is lost."],
+  ["o", `def right(rate, recall, alarm): return recall * rate / (recall * rate + alarm * (1 - rate))
+print(right(.5, .8, .2), right(.01, .8, .2) < .05)`, ["0.8 False","0.8 True","0.4 True","0.2 True"], 1, "With 1 % cases: 0.008 right against 0.198 false, about 4 %."],
+  ["o", `def cost(limit, rows): return sum(1 if s >= limit else 10 * y for s, y in rows)
+rows = [(.9, 1), (.3, 1), (.2, 0), (.1, 0), (.05, 0)]
+print([cost(t, rows) for t in (.5, .25, .15, 0)])`, ["[20, 11, 3, 5]","[1, 2, 3, 5]","[11, 2, 3, 5]","[11, 2, 2, 5]"], 2, "At 0.5 one is missed (1 + 10). At 0.25 both are found with two warnings."],
+  ["o", `said = [.9, .9, .9, .9]
+true = [1, 1, 0, 1]
+brier = lambda p: sum((a - b) ** 2 for a, b in zip(p, true)) / 4
+print(sum(true) / 4, brier(said) > brier([.75] * 4))`, ["0.9 False","0.9 True","0.75 False","0.75 True"], 3, "0.2100 against 0.1875: the honest probability has the better score."],
+  ["o", `def folds(n, k): return [[i for i in range(n) if i % k == f] for f in range(k)]
+F = folds(7, 3)
+print(F, sorted(sum(F, [])) == list(range(7)))`, ["[[0, 3, 6], [1, 4], [2, 5]] True","[[0, 3], [1, 4], [2, 5]] False","[[0, 1, 2], [3, 4], [5, 6]] True","[[0, 3, 6], [1, 4], [2, 5]] False"], 0, "Each row is held back exactly once."],
+  ["o", `a = [.80, .70, .90, .75]
+b = [.82, .71, .91, .77]
+print(round(sum(b) / 4 - sum(a) / 4, 3), sum(y > x for x, y in zip(a, b)), round(max(a) - min(a), 2))`, ["0.015 4 0.02","0.015 4 0.2","0.06 4 0.2","0.015 2 0.2"], 1, "The folds spread by 0.2, but B is better in each one. That is why you compare fold by fold."],
+  ["o", `from math import sqrt
+errors = [3, -3, 0, 4, -4]
+print(sum(errors) / 5, sum(map(abs, errors)) / 5, round(sqrt(sum(e * e for e in errors) / 5), 2))`, ["2.8 2.8 3.16","0.0 0.0 3.16","0.0 2.8 3.16","0.0 2.8 10.0"], 2, "The plain mean only shows a bias. MAE and RMSE show the size of the errors."],
+  ["o", `y = [10, 20, 30]
+mean = sum(y) / 3
+def r2(p): return 1 - sum((a - b) ** 2 for a, b in zip(y, p)) / sum((a - mean) ** 2 for a in y)
+print(r2([20, 20, 20]), r2(y), r2([30, 20, 10]))`, ["0.0 1.0 -3.0","0.5 1.0 0.0","0.0 1.0 -1.0","1.0 0.0 -3.0"], 0, "800 / 200 = 4 for the reversed forecast, so 1 − 4."],
+  ["o", `rows = [("Berlin", 1, 1), ("Berlin", 1, 1), ("Berlin", 1, 0), ("island", 1, 0), ("island", 0, 0)]
+found = {}
+for city, late, warned in rows:
+    if late: found.setdefault(city, []).append(warned)
+print({c: round(sum(w) / len(w), 2) for c, w in found.items()})`, ["{'Berlin': 0.5, 'island': 0.0}","{'Berlin': 1.0, 'island': 0.0}","{'Berlin': 0.67, 'island': 0.5}","{'Berlin': 0.67, 'island': 0.0}"], 3, "Recall per group. The overall value, 0.5, would hide that the islands get nothing."],
+  ["t", "Explain precision and recall with an example, and say when you prefer which.", "Precision is the share of warnings that were right, recall the share of real cases that were found. With 40 warnings, 30 of them right, and 50 real cases, precision is 0.75 and recall 0.6. I prefer recall when a missed case is dear and a false alarm is cheap, for example in screening with a second test. I prefer precision when each alarm does harm, for example if an account is locked or an important mail is put into spam. By moving the limit I exchange one for the other, and I choose it by the costs of both mistakes."],
+  ["t", "Why is accuracy often a bad metric?", "It counts both kinds of mistakes alike and depends on how frequent the classes are. With one per cent fraud a model that never warns has 99 per cent accuracy and no use. Accuracy also hides which mistakes occur, although they have different prices. So I look at the confusion matrix first, then at precision and recall at the chosen limit, or directly at the expected costs. Accuracy is acceptable when the classes are about equally frequent and both mistakes cost the same, and even then I compare it with the baseline."],
+  ["t", "What does ROC AUC mean, and where are its limits?", "It is the probability that a random positive case gets a higher score than a random negative one, or the area below the curve of recall against the false positive rate over all limits. 0.5 is guessing. It judges only the order, so it says nothing about calibration and nothing about the quality at my limit. With very rare classes it flatters, because the false positive rate is divided by the huge number of negatives: five per cent can mean thousands of false alarms. Then I use the precision-recall curve and average precision, whose baseline is the share of the class."],
+  ["t", "How do you choose the threshold of a classifier?", "By the costs of the mistakes. If the probabilities are calibrated, I act when p times the cost of a missed case is greater than the cost of an action. If they are not, I try out all limits on validation data or by cross-validation and take the one with the lowest cost, for which scikit-learn has TunedThresholdClassifierCV. Sometimes there is a limit of capacity, for example only two hundred checks a day: then I take the two hundred highest scores. The limit is a setting that is stored with the model, versioned and checked again after each training."],
+  ["t", "What is calibration, and when do you need it?", "A model is calibrated if, of all cases with a predicted probability of seventy per cent, about seventy per cent happen. I need it whenever the number itself is used: for expected costs, for limits from costs, for combining several models or for showing a risk to people. I check it with a reliability diagram and the Brier score. Naive Bayes and boosted trees are often too extreme, forests too cautious, and balancing distorts strongly. CalibratedClassifierCV learns a correction on held-back data, sigmoid with little data, isotonic with much. The order hardly changes."],
+  ["t", "Your data have one per cent positives. How do you proceed?", "First I choose the right numbers: precision, recall and costs at a limit, average precision instead of accuracy. The split is stratified, so that each fold has positives, or by time. Then I train on the data as they are and move the limit by the costs; that alone often solves the problem. Weights or undersampling I use if the algorithm learns nothing otherwise or the data are too large, only in the training part, and I calibrate afterwards. More real positive examples and better features help more than artificial ones."],
+  ["t", "How do you decide whether model B is really better than model A?", "I evaluate both on the same folds or the same test rows and look at the differences pair by pair, not at two means. If B is better in almost all repetitions, I believe it; if it is a bit more than half, it is chance. On a large test set I use a paired bootstrap for an interval of the difference. Then I ask whether the gain is worth its price: response time, memory, dependencies, explainability. If they are equal within the spread, the simpler one wins. The last word has an A/B test with a real business metric."],
+  ["t", "Explain cross-validation and its variants.", "The data are cut into k parts; k times one trains on k minus one parts and measures on the remaining one. So every row is used for measuring once, and I get a mean and a spread. Stratified folds keep the share of the classes, group folds keep all rows of a customer together, TimeSeriesSplit trains only on the past. Repeating with other shuffles reduces the chance. The whole pipeline must be inside. If I also search settings, the best score is too optimistic, and I need nested cross-validation or a separate test set for the report."],
+  ["t", "MAE, RMSE or R²: which one do you report?", "For people I report the MAE, because it is in the unit of the target: wrong by three hours on average. RMSE punishes large errors more; I use it if one error of ten hours is worse than ten errors of one hour. R squared compares with always predicting the mean, so it contains a baseline and allows comparing problems, but nobody can feel what 0.6 means, and it can be negative. Besides, I look at the distribution of the errors and at bias, and often a range with quantiles is more useful than one number."],
+  ["t", "How do you present the quality of a model to people who are not experts?", "With counts from an ordinary day: of three thousand parcels ninety are late; with this limit we send two hundred and ten messages, sixty-five of them rightly, and miss twenty-five. Beside it I put the costs, the same row for doing nothing and for today's rule, and two other limits, so that they can choose. I say on which weeks it was measured and how much the numbers fluctuate. And I show groups for which it works badly. Curves and AUC go into the appendix, because nobody can make a decision with them."],
+  ["c", "Counts and rates", "Write `report(truth, scores, limit)`. A row is warned if `score >= limit`. Return a dict with `tp`, `fp`, `fn`, `tn`, `precision`, `recall`, `f1`. If a denominator is 0 the value is 0.0. Rates are not rounded.", `def report(truth, scores, limit):
+    right = sum((s > limit) == bool(y) for y, s in zip(truth, scores))
+    return {"tp": right, "fp": 0, "fn": 0, "tn": 0, "precision": 0, "recall": 0, "f1": 0}`, `y, s = [1, 1, 0, 0, 1], [.9, .4, .5, .2, .7]
+r = report(y, s, .5)
+assert (r["tp"], r["fp"], r["fn"], r["tn"]) == (2, 1, 1, 1), "0.5 itself is a warning"
+assert abs(r["precision"] - 2 / 3) < 1e-9 and abs(r["recall"] - 2 / 3) < 1e-9 and abs(r["f1"] - 2 / 3) < 1e-9
+r = report(y, s, 1.1)
+assert r["precision"] == r["recall"] == r["f1"] == 0.0 and r["fn"] == 3 and r["tn"] == 2
+r = report([0, 0], [.1, .9], .5)
+assert r["recall"] == 0.0 and r["fp"] == 1
+r = report(y, s, 0)
+assert r["recall"] == 1.0 and r["precision"] == .6`, `def report(truth, scores, limit):
+    pairs = [(bool(y), s >= limit) for y, s in zip(truth, scores)]
+    tp = pairs.count((True, True))
+    fp = pairs.count((False, True))
+    fn = pairs.count((True, False))
+    tn = pairs.count((False, False))
+    precision = tp / (tp + fp) if tp + fp else 0.0
+    recall = tp / (tp + fn) if tp + fn else 0.0
+    f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    return dict(tp=tp, fp=fp, fn=fn, tn=tn, precision=precision, recall=recall, f1=f1)`],
+  ["c", "ROC AUC, fast", "Write `auc(truth, scores)`: the share of pairs (positive, negative) in which the positive one has the higher score; equal scores count one half. It has to work for 100,000 rows in well under a second, so do not go through all pairs: sort and use ranks. If a class is missing raise `ValueError`.", `def auc(truth, scores):
+    pos = [s for y, s in zip(truth, scores) if y]
+    neg = [s for y, s in zip(truth, scores) if not y]
+    return sum(a > b for a in pos[:50] for b in neg[:50]) / (len(pos) * len(neg))`, `assert auc([1, 0], [.9, .1]) == 1.0 and auc([1, 0], [.1, .9]) == 0.0
+assert auc([1, 0, 1, 0], [.5, .5, .5, .5]) == .5, "ties count one half"
+assert abs(auc([1, 1, 0, 0], [.8, .6, .6, .1]) - .875) < 1e-12
+import random, time
+rng = random.Random(1)
+y = [rng.random() < .3 for _ in range(300)]; s = [round(rng.random() + .3 * a, 1) for a in y]
+slow = sum((a > b) + .5 * (a == b) for a, p in zip(s, y) if p for b, q in zip(s, y) if not q) / (sum(y) * (300 - sum(y)))
+assert abs(auc(y, s) - slow) < 1e-9
+n = 100_000; y = [i % 3 == 0 for i in range(n)]; s = [rng.random() for _ in range(n)]
+t = time.perf_counter(); a = auc(y, s); assert time.perf_counter() - t < 5, "too slow: all pairs?"
+assert abs(a - .5) < .02
+try: auc([1, 1], [.2, .3])
+except ValueError: pass
+else: assert False, "one class only"`, `def auc(truth, scores):
+    n_pos = sum(1 for y in truth if y)
+    n_neg = len(truth) - n_pos
+    if not n_pos or not n_neg:
+        raise ValueError("both classes are needed")
+    order = sorted(range(len(scores)), key=lambda i: scores[i])
+    rank_sum, i = 0.0, 0
+    while i < len(order):
+        j = i
+        while j < len(order) and scores[order[j]] == scores[order[i]]:
+            j += 1
+        rank = (i + 1 + j) / 2                       # the mean rank of equal scores
+        rank_sum += rank * sum(1 for k in order[i:j] if truth[k])
+        i = j
+    return (rank_sum - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg)`],
+  ["c", "The best limit", "Write `best_limit(truth, scores, warn_cost, miss_cost)`. Candidates are all different scores and `float(\"inf\")` (never warn). A row is warned if `score >= limit`; a warning costs `warn_cost`, a missed positive `miss_cost`. Return `(limit, total cost)` with the lowest total cost; with equal costs take the highest limit (the fewest warnings).", `def best_limit(truth, scores, warn_cost, miss_cost):
+    return 0.5, sum(warn_cost if s >= 0.5 else miss_cost * y for y, s in zip(truth, scores))`, `y, s = [1, 1, 0, 0, 0], [.9, .3, .2, .1, .05]
+assert best_limit(y, s, 1, 10) == (.3, 2)
+assert best_limit(y, s, 1, 1) == (float("inf"), 2), "warning never pays more than it costs: fewest warnings"
+assert best_limit(y, s, 5, 6) == (.3, 10)
+assert best_limit([0, 0], [.4, .6], 1, 10) == (float("inf"), 0)
+assert best_limit([1, 0, 1], [.2, .8, .2], 1, 100) == (.2, 3)
+assert best_limit([1, 1, 1], [.5, .5, .5], 0, 1) == (.5, 0)`, `def best_limit(truth, scores, warn_cost, miss_cost):
+    def cost(limit):
+        return sum(warn_cost if s >= limit else miss_cost * y for y, s in zip(truth, scores))
+
+    limits = sorted(set(scores) | {float("inf")}, reverse=True)
+    best = min(limits, key=cost)                     # min keeps the first, that is the highest limit
+    return best, cost(best)`],
+],
+/* == end model-evaluation == */
 };

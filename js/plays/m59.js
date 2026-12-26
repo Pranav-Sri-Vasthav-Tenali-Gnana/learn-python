@@ -182,7 +182,95 @@ const spEnd = play(r => {
   cell(r, 'a', 'no leakage in training', 300, 390, 230, 'good'); cell(r, 'b', 'no skew in production', 660, 390, 230, 'good'); r.beat('It prevents two errors for the same reason: everything exists once.');
 });
 
+/* ---------- model-evaluation ---------- */
+const evSetup = play(r => {
+  const A = r.arr('p', ['ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'late', 'ok', 'ok', 'ok', 'ok', 'ok'], 150, 80, { w: 56, idx: false }); r.beat('Almost all parcels arrive on time. One is late.');
+  cell(r, 'm', 'a model that never warns', 320, 180, 230, 'hot'); r.beat('This model is silent for every parcel.');
+  A.mark([0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11], 'good'); cell(r, 'a', '97 % accuracy', 700, 180, 160, 'good'); r.go('m', 'a', ''); r.beat('It is right almost always. 97 %!');
+  A.mark(6, 'bad'); cell(r, 'z', 'late parcels found: 0', 700, 260, 210, 'bad'); r.beat('But it does not find what we are looking for.', null, BAD);
+  cell(r, 'x', 'needless warning', 320, 350, 180, ''); cell(r, 'y', 'missed parcel', 620, 350, 180, ''); r.beat('So count the two mistakes separately.');
+});
+const evCounts = play(r => {
+  const v = ['.95', '.80', '.70', '.60', '.40', '.35', '.30', '.25', '.20', '.15', '.10', '.05'], late = [0, 1, 3, 6]; const A = r.arr('s', v, 130, 70, { w: 58, idx: false }); late.forEach(i => r.tag('l' + i, 'late', A.X(i), 112, 'hot')); r.beat('Twelve parcels, sorted by the score. Four are late.');
+  r.tag('c', 'limit 0.5', 361, 25, 'acc2'); r.beat('The model warns for the four with 0.5 or more.');
+  const F = (id, t, x, y, s) => cell(r, id, t, x, y, 230, s, 50); A.mark([0, 1, 3], 'good'); F('tp', 'TP 3: warned, late', 650, 280, 'good'); r.beat('Three warnings are right: true positives.');
+  A.mark(2, 'bad'); F('fp', 'FP 1: warned for nothing', 650, 200, 'bad'); r.beat('One warning was needless: a false positive.', null, BAD);
+  A.mark(6, 'bad'); F('fn', 'FN 1: late, nobody said it', 390, 280, 'bad'); r.beat('One late parcel was missed: a false negative.', null, BAD);
+  A.mark([4, 5, 7, 8, 9, 10, 11], 'dim'); F('tn', 'TN 7: rightly silent', 390, 200, 'good'); r.tag('h1', 'on time', 210, 200, 'dim'); r.tag('h2', 'late', 210, 280, 'dim'); r.beat('And seven times it was rightly silent. That is the confusion matrix.');
+});
+const evTwo = play(r => {
+  box(r, 'W', 380, 180, 380, 210, AMB, 'all warnings', 'hot'); box(r, 'L', 620, 180, 380, 210, VIO, 'all late parcels', 'acc2'); inn(r, 'f', 'FP 1', 260, 190, 90, 'bad'); inn(r, 't', 'TP 3', 500, 190, 100, 'good'); inn(r, 'n', 'FN 1', 740, 190, 90, 'bad'); r.beat('Two sets that overlap: the warnings and the late parcels.');
+  cell(r, 'p', 'precision = 3 / (3 + 1) = 0.75', 280, 340, 300, 'hot'); r.go('t', 'p', ''); r.go('f', 'p', '', 'bad'); r.beat('Precision: how many of the warnings are right?');
+  cell(r, 'q', 'recall = 3 / (3 + 1) = 0.75', 720, 340, 300, 'acc2'); r.go('t', 'q', ''); r.go('n', 'q', '', 'bad'); r.beat('Recall: how many of the late ones were found?');
+  cell(r, 'g', 'F1: 1.0 and 0.1 → 0.18', 500, 420, 260, ''); r.beat('F1 joins them and stays near the smaller one.');
+});
+const evLimit = play(r => {
+  const v = ['.95', '.80', '.70', '.60', '.40', '.35', '.30', '.25', '.20', '.15', '.10', '.05'], late = [0, 1, 3, 6]; const A = r.arr('s', v, 130, 90, { w: 58, idx: false }); late.forEach(i => r.tag('l' + i, 'late', A.X(i), 132, 'hot'));
+  cell(r, 'p', 'precision', 330, 230, 200, ''); cell(r, 'q', 'recall', 640, 230, 200, ''); const cut = (n, t, p, q, s1, s2, c) => { for (let i = 0; i < 12; i++) r.set('s' + i, { s: i < n ? (late.includes(i) ? 'good' : 'bad') : '' }); r.put('x', { k: 'ptr', l: t, x: A.X(n - 1) + 33, y: 170, s: 'hot' }); r.set('p', { v: 'precision ' + p, s: s1 }); r.set('q', { v: 'recall ' + q, s: s2 }); r.beat(c); };
+  r.beat('The scores stay the same. We only move the limit.');
+  cut(4, '0.5', '0.75', '0.75', '', '', 'At 0.5: both 0.75.');
+  r.del('x'); cut(1, '0.9', '1.00', '0.25', 'good', 'bad', 'At 0.9: a single warning, and it is right. Three are missed.');
+  r.del('x'); cut(7, '0.3', '0.57', '1.00', 'bad', 'good', 'At 0.3: all are found, with three false alarms.');
+  cell(r, 'e', 'warn if p · 10 € > 1 €', 485, 320, 250, 'hot'); r.beat('Which limit is right is decided by the costs: here 0.1.');
+});
+const evRoc = play(r => {
+  const x0 = 120, y0 = 400, X = f => x0 + f * 300, Y = t => y0 - t * 300, P = [[0, 0], [0, .25], [0, .5], [.125, .5], [.125, .75], [.25, .75], [.375, .75], [.375, 1], [1, 1]]; dot(r, 'o', '', X(0), Y(0), 5); dot(r, 'c', '', X(1), Y(1), 5); r.edge('o', 'c', 'dash'); r.tag('ax', 'needless warnings →', 270, 430, 'dim'); r.tag('ay', 'recall ↑', 60, 90, 'dim'); r.beat('Try all limits. A guessing model lies on the diagonal.');
+  P.forEach(([f, t], i) => { if (!i) return; if (i < P.length - 1) dot(r, 'd' + i, '', X(f), Y(t), 5, 'good'); r.edge(i > 1 ? 'd' + (i - 1) : 'o', i < P.length - 1 ? 'd' + i : 'c', 'ok'); }); r.beat('Each late parcel goes up a step, each punctual one a step to the right.');
+  cell(r, 'a', 'late: 0.80', 640, 100, 130, 'hot'); cell(r, 'b', 'punctual: 0.40', 850, 100, 150, ''); r.edge('a', 'b', 'ok', '>'); r.beat('Easier: take one late and one punctual parcel. Is the late one higher?');
+  cell(r, 'a2', 'late: 0.30', 640, 180, 130, 'hot'); cell(r, 'b2', 'punctual: 0.70', 850, 180, 150, ''); r.edge('a2', 'b2', 'bad', '<'); r.beat('Sometimes not.', null, BAD);
+  cell(r, 'z', '28 of 32 pairs = 0.875', 745, 280, 240, 'good'); r.beat('The share of pairs in the right order is the area: ROC AUC 0.875.');
+  r.tag('t', 'only the order counts, not the size of the scores', 740, 350, 'hot'); r.beat('Halve all scores, and it stays the same.');
+});
+const evRare = play(r => {
+  cell(r, 'm', 'finds 90 %, false alarm 5 %', 500, 50, 270, 'acc2'); r.beat('The same model, three kinds of world.');
+  [['30 % late', '27,000 right', '3,500 false', '89 %', 'good'], ['5 % late', '4,500 right', '4,750 false', '49 %', 'hot'], ['0.1 % late', '90 right', '4,995 false', '2 %', 'bad']].forEach((d, i) => { const y = 140 + i * 80; cell(r, 'a' + i, d[0], 150, y, 130, ''); cell(r, 'b' + i, d[1], 370, y, 150, 'good'); cell(r, 'c' + i, d[2], 570, y, 150, 'bad'); cell(r, 'd' + i, d[3] + ' right', 810, y, 140, d[4]); r.go('a' + i, 'b' + i, ''); r.beat(['100,000 parcels, 30 % late: nine of ten warnings are right.', 'With 5 % every second warning is false.', 'With 0.1 % one of fifty is genuine.'][i], null, i === 2 ? BAD : S); });
+  r.tag('t', 'ROC curve: the same point three times', 500, 390, 'hot'); r.beat('The ROC curve does not see the difference. Precision does.');
+});
+const evCalib = play(r => {
+  const x0 = 110, y0 = 400, X = f => x0 + f * 330, Y = t => y0 - t * 310; dot(r, 'o', '', X(0), Y(0), 4); dot(r, 'c', '', X(1), Y(1), 4); r.edge('o', 'c', 'dash'); r.tag('ax', 'said →', 280, 430, 'dim'); r.tag('ay', 'true ↑', 55, 100, 'dim'); r.beat('What the model says against what happens. Honest ones lie on the line.');
+  [[.05, .2], [.3, .4], [.5, .5], [.7, .6], [.96, .77]].forEach(([a, b], i) => dot(r, 'd' + i, '', X(a), Y(b), 8, 'bad')); r.beat('Naive Bayes exaggerates: too low below, too high above.', null, BAD);
+  cell(r, 'a', 'says 0.96', 660, 90, 130, ''); cell(r, 'b', 'true: 0.77', 850, 90, 130, 'bad'); r.go('a', 'b', '', 'bad'); r.beat('Where it says 96 %, 77 % are late.', null, BAD);
+  cell(r, 'k', 'CalibratedClassifierCV', 755, 190, 220, 'hot'); [[.05, .06], [.3, .31], [.5, .49], [.7, .71], [.97, .94]].forEach(([a, b], i) => r.set('d' + i, { x: X(a), y: Y(b), s: 'good' })); r.beat('A correction learned on held-back data puts them on the line.');
+  cell(r, 'e', 'says 0.97', 660, 280, 130, ''); cell(r, 'f', 'true: 0.94', 850, 280, 130, 'good'); r.go('e', 'f', ''); r.beat('Now you can calculate with the percentages.');
+  r.tag('t', 'the order stays, so ROC AUC notices nothing', 755, 360, 'dim'); r.beat('ROC AUC would not have shown this error.');
+});
+const evWeight = play(r => {
+  const A = r.arr('a', ['ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'late'], 230, 60, { w: 56, idx: false }); A.mark(9, 'hot'); r.beat('One of ten is late.');
+  cell(r, 'b', 'balanced: both count the same', 270, 160, 270, ''); cell(r, 'c', 'honest data', 740, 160, 180, ''); r.beat('Two ways to get more warnings.');
+  cell(r, 'b1', 'says 60 %, true 10 %', 270, 250, 220, 'bad'); r.go('b', 'b1', '', 'bad'); r.beat('With balancing the model believes that half of all are late.', null, BAD);
+  cell(r, 'c1', 'says 10 %, true 10 %', 740, 250, 220, 'good'); r.go('c', 'c1', ''); cell(r, 'c2', 'limit 0.1', 740, 340, 130, 'hot'); r.go('c1', 'c2', ''); r.beat('With honest data you just lower the limit.');
+  cell(r, 'z', 'almost the same warnings', 500, 430, 230, 'good'); r.go('b1', 'z', ''); r.go('c2', 'z', ''); r.beat('The decisions are nearly the same, but only one way keeps the percentages.');
+});
+const evFolds = play(r => {
+  const G = r.grid('g', [0, 1, 2, 3, 4].map(() => ['', '', '', '', '']), 250, 50, { w: 90, h: 40, gap: 12 }); [0, 1, 2, 3, 4].forEach(i => r.tag('t' + i, 'round ' + (i + 1), 130, 50 + i * 52, 'dim')); r.beat('Five parts, five rounds.');
+  ['0.78', '0.85', '0.74', '0.83', '0.80'].forEach((v, i) => { [0, 1, 2, 3, 4].forEach(j => G.set(i, j, j === i ? 'measure' : 'train', j === i ? 'hot' : 'good')); cell(r, 'v' + i, v, 800, 50 + i * 52, 90, ''); r.go(`g${i}_${i}`, 'v' + i, ''); r.beat(['Train on four parts, measure on the fifth.', 'Next round, another part is held back.', 'A difficult part gives a worse number.', 'And so on.', 'Now every row has been measured exactly once.'][i]); });
+  cell(r, 'm', 'mean 0.80, from 0.74 to 0.85', 500, 350, 280, 'good'); r.beat('The mean judges the recipe, the spread says how sure you are.');
+});
+const evBetter = play(r => {
+  cell(r, 'a', 'model A: 0.80', 220, 60, 160, ''); cell(r, 'b', 'model B: 0.81', 220, 130, 160, 'good'); r.beat('B has one point more. Is it better?');
+  const D = [3, -2, 1, -4, 2, 5, -3, -1, 4, 1]; D.forEach((d, i) => r.put('d' + i, { k: 'bar', x: 420 + i * 52, y: 110 - d * 9, w: 36, h: Math.abs(d) * 18, v: '', s: d > 0 ? 'good' : 'bad' })); r.tag('t0', 'B minus A, fold by fold', 655, 190, 'dim'); r.beat('On the same folds: sometimes B wins, sometimes A.');
+  cell(r, 'c', '6 of 10: chance', 655, 240, 170, 'bad'); r.beat('Six of ten is a coin toss.', null, BAD);
+  const L = lanes(r, 'l', ['A', 'B'], { x: 200, y: 320, dy: 50, T: 100, w: 720, h: 34 }); L.put(0, 65, 95, '0.65 to 0.95', ''); L.put(1, 66, 96, '0.66 to 0.96', 'good'); r.beat('The folds spread over 30 points. One point drowns in it.');
+  r.tag('t', 'equally good? take the simpler one', 500, 430, 'hot'); r.beat('If you cannot tell them apart, the simpler model wins.');
+});
+const evReg = play(r => {
+  const B = bars(r, 'b', [['parcel 1', 22, '1 h', ''], ['parcel 2', 22, '1 h', ''], ['parcel 3', 22, '1 h', ''], ['parcel 4', 198, '9 h', 'bad']], 290, { x: 150, step: 110, w: 70 }); [0, 1, 2, 3].forEach(i => B.put(i)); r.beat('Four forecasts, off by 1, 1, 1 and 9 hours.');
+  cell(r, 'm', 'MAE: (1 + 1 + 1 + 9) / 4 = 3.0 h', 740, 80, 330, 'good'); r.beat('The mean absolute error: off by three hours on average.');
+  cell(r, 'q', 'RMSE: √(84 / 4) = 4.6 h', 740, 150, 330, 'hot'); r.beat('Squared first, the large mistake weighs much more.');
+  cell(r, 's', 'R²: 0 = as good as the mean', 740, 220, 330, ''); r.beat('R² compares with a baseline, but it is not in hours.');
+  const L = lanes(r, 'l', ['arrival'], { x: 190, y: 390, T: 12, w: 740 }); L.put(0, 5, 8.5, '14 to 17 o’clock', 'good'); r.beat('For the customer a range is often the better answer.');
+});
+const evReport = play(r => {
+  cell(r, 'x', 'ROC AUC 0.875', 200, 50, 170, 'bad'); r.beat('Nobody in the meeting can decide anything with this.', null, BAD);
+  ['limit', 'messages', 'right', 'missed', 'cost per day'].forEach((h, i) => r.tag('h' + i, h, 170 + i * 165, 120, 'acc2')); [['none', '0', '0', '90', '900 €'], ['0.50', '40', '30', '60', '640 €'], ['0.12', '210', '65', '25', '460 €']].forEach((d, i) => { d.forEach((v, j) => cell(r, `c${i}_${j}`, v, 170 + j * 165, 170 + i * 60, 140, i === 2 ? 'good' : j === 4 && !i ? 'bad' : '')); r.beat(['3,000 parcels, 90 late. Without a model it costs 900 € a day.', 'The usual limit misses two thirds of them.', 'With 0.12 there are more messages and half the cost.'][i]); });
+  cell(r, 'g1', 'Berlin: recall 0.78', 300, 380, 200, 'good'); cell(r, 'g2', 'islands: recall 0.20', 640, 380, 200, 'bad'); r.beat('Then look into the groups. The islands are badly served.', null, BAD);
+});
+const evEnd = play(r => {
+  choose(r, [['what does a false alarm cost?', 'one message: 1 €', 'Cheap. So a few more of them do no harm.'], ['what does a missed case cost?', 'one call: 10 €', 'Dear. So we want to find many: recall.'], ['is the class rare?', 'yes: average precision', 'Then the ROC curve flatters.'], ['do you calculate with the percentages?', 'yes: check calibration', 'Otherwise the limit is wrong.'], ['is the difference larger than the spread?', 'only then believe it', 'Compare on the same folds.']], 'Recall or precision? Answer with prices, not with definitions.', 'Five questions, and the number has a meaning.', { w: 350, aw: 250 });
+});
+
 export default {
   'ml-workflow': { "Late again": mwSetup, "The question": mwQuestion, "The table": mwTable, "By heart": mwHeart, "Three parts": mwParts, "The random split": mwSplit, "Leakage": mwLeak, "The baseline": mwBase, "The metric": mwMetric, "The loop": mwLoop, "Is ML right here?": mwRight, "The first week": mwCase, "The rules": mwEnd },
   'sklearn-pipelines': { "Two programs": spSetup, "Three verbs": spVerbs, "fit_transform": spFit, "The pipeline": spPipe, "Different columns": spColumns, "Missing values": spMissing, "An unknown city": spUnknown, "Which model wants what?": spScale, "Searching settings": spSearch, "A step of your own": spOwn, "clone": spClone, "In the service": spService, "The rules": spEnd },
+  'model-evaluation': { "97 %": evSetup, "Four counts": evCounts, "Two questions": evTwo, "The limit": evLimit, "All limits at once": evRoc, "When it is rare": evRare, "Honest percentages": evCalib, "class_weight": evWeight, "Cross-validation": evFolds, "Is B better than A?": evBetter, "Numbers instead of classes": evReg, "The report": evReport, "The rules": evEnd },
 };

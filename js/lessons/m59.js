@@ -388,4 +388,171 @@ ValueError: The feature names should match those that were passed during fit.
   cheat: ["`fit` learns (names with `_`), `transform` changes, `predict` / `predict_proba` answers.","`fit_transform` only on training data. A pipeline does it by itself.","`ColumnTransformer([(name, transformer, columns)])`: by name; the rest is dropped.","`SimpleImputer(strategy=\"median\", add_indicator=True)` for gaps.","`OneHotEncoder(handle_unknown=\"ignore\", min_frequency=…)` for categories.","Scale for linear models, neighbours, SVMs, networks. Trees do not need it.","Search: `GridSearchCV(pipe, {\"clf__C\": […]})`, so each fold learns its own preparation.","Own step: `TransformerMixin, BaseEstimator`; `__init__` only stores, `fit` returns self."],
 }),
 /* == end sklearn-pipelines == */
+/* == model-evaluation == */
+'model-evaluation': lesson({
+  min: 40,
+  learn: ["Read a confusion matrix and derive precision, recall and F1 from it","Choose the limit for a warning by its costs instead of taking 0.5","Explain ROC AUC as a question about pairs, and say when it flatters","Check whether “31 %” really means 31 %","Compare models with cross-validation and know how much is luck","Report results in a way that others can decide with"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["model","Probabilities","brain","0.05 to 0.95"],["limit","The limit","filter","warn from here on"],["matrix","Four counts","grid","TP FP FN TN"],["curve","All limits","chart","ROC and PR"],["folds","Many splits","layers","mean and spread"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "97 %", h: "Is this model good?", 
+      p: ["The parcel model from the last lesson runs, and somebody asks: how good is it? “97 % accuracy” sounds excellent. But this month only 3 % of the parcels were late. A model that never warns also has 97 %, and it helps nobody. One number cannot describe two different kinds of mistake: warning without a reason, and staying silent when the parcel is late. In medicine, with fraud, spam or failing machines it is the same: the interesting case is rare, and the two mistakes have different prices.",
+          "In this lesson we take a tiny set: twelve parcels, four of them late. The model gives each one a number between 0 and 1. From these twelve numbers you can calculate everything by hand that a library prints: precision, recall, F1, ROC AUC and average precision. After that we ask three questions that are asked too rarely. Where should the limit be? Does 0.7 really mean 70 %? And is model B better than model A, or was it only lucky with this split?"],
+      c: ["key","One number hides which mistakes are made. Count them separately first."], on: ["matrix"], o: {"mem":{"l":"97 %","c":["3 % late, the model never warns","accuracy","97 %, and not one late parcel found"],"hl":[2]}},
+      f: [["matrix","mem","good","accuracy"]], note: "accuracy = (TP + TN) / all", m: ["3 % late, the model never warns","accuracy","97 %, and not one late parcel found"] },
+    { tag: "CONCEPT", n: "Four counts", h: "Which ways are there to be right or wrong?", 
+      p: ["The model warns or it does not, and the parcel is late or it is not. That makes four fields, the **confusion matrix**. **True positive**, TP: warned, and late. **False positive**, FP: warned for nothing. **False negative**, FN: late, and nobody said anything. **True negative**, TN: rightly silent. “Positive” only means the class you are looking for, however unpleasant it is. The second word is what the model said, the first word says whether that was true.",
+          "With the limit 0.5 the model warns for four of our twelve parcels. Three of them are really late, one is not: TP 3, FP 1. One late parcel had only the score 0.30 and was overlooked: FN 1. The remaining seven are TN. In scikit-learn, `confusion_matrix(y, p)` prints rows for the truth and columns for the prediction, sorted by label, so TN stands at the top left. Other books turn the table round. So always look at the axes before you read a value from it."],
+      c: ["key","First word: was the model right? Second word: what did it say? FN is the silent mistake."], on: ["matrix"], o: {"mem":{"l":"Four counts","c":["12 parcels, 4 late","warn from 0.5 on","TP 3, FP 1, FN 1, TN 7"],"hl":[2]}},
+      f: [["matrix","mem","good","warn from 0.5 on"]], note: "tn, fp, fn, tp = confusion_matrix(y, p).ravel()", m: ["12 parcels, 4 late","warn from 0.5 on","TP 3, FP 1, FN 1, TN 7"],
+      table: [["","not warned","warned"],["on time","TN 7","FP 1"],["late","FN 1","TP 3"]] },
+    { tag: "CONCEPT", n: "Two questions", h: "What are precision and recall?", 
+      p: ["**Precision** asks about the warnings: how many of them were right? TP / (TP + FP) = 3 of 4 = 0.75. It drops when you warn needlessly, and people stop reading the messages. **Recall** asks about the late parcels: how many of them did we find? TP / (TP + FN) = 3 of 4 = 0.75. It drops when cases are overlooked. The two have the same numerator, but different denominators: once all the warnings, once all the late ones. The TN do not appear in either, and so a huge number of harmless cases cannot embellish anything.",
+          "Which one matters depends on the mistake that hurts. A spam filter needs precision, because a lost invoice is worse than one more advertisement. Screening for a disease needs recall, because a second test clears up false alarms. **F1** is the harmonic mean of the two, `2PR / (P + R)`. It is close to the smaller one: 1.0 and 0.1 give 0.18, not 0.55. It is useful for comparing, but it claims that both mistakes are equally bad, and that is rarely true."],
+      c: ["key","Precision: are the warnings right? Recall: are the late ones found? F1 is near the smaller of the two."], on: ["matrix"], o: {"mem":{"l":"Two questions","c":["TP 3, FP 1, FN 1","3 / (3 + 1) and 3 / (3 + 1)","precision 0.75, recall 0.75, F1 0.75"],"hl":[2]}},
+      f: [["matrix","mem","good","3 / (3 + 1) and 3 / (3 + 1)"]], note: "precision = TP / (TP + FP)   ·   recall = TP / (TP + FN)", m: ["TP 3, FP 1, FN 1","3 / (3 + 1) and 3 / (3 + 1)","precision 0.75, recall 0.75, F1 0.75"] },
+    { tag: "THEORY", n: "The limit", h: "Why 0.5 of all numbers?", 
+      p: ["A classifier gives you a number, and `predict` compares it with 0.5. That is a habit and not a law. Move the limit in our example. From 0.9 on: one warning, and it is right, so precision 1.00, but recall only 0.25. From 0.3 on: all four late parcels are found, recall 1.00, but three of seven warnings are wrong, precision 0.57. **The two pull in opposite directions**: whoever wants to find more must accept more false alarms. The model stayed the same all the time.",
+          "So the limit is a business decision, and it can be calculated. A warning costs 1 euro, a missed parcel 10. Then a warning pays off as soon as `probability × 10 > 1`, that is from 0.1 on, provided the probability is honest. In our program with 5 % late parcels `TunedThresholdClassifierCV` finds a limit of about 0.12 by trying it out in cross-validation. Recall rises from 0.3 to 0.6 and the cost falls, without a better model. The limit is chosen on the validation data, never on the test set."],
+      c: ["key","The model gives a probability, the costs give the limit. 0.5 is only right when both mistakes cost the same."], on: ["limit"], o: {"mem":{"l":"The limit","c":["warning 1 €, missed parcel 10 €","warn if p · 10 > 1","limit 0.1 instead of 0.5"],"hl":[2]}},
+      f: [["limit","mem","good","warn if p · 10 > 1"]], note: "warned = model.predict_proba(X)[:, 1] >= 0.12", m: ["warning 1 €, missed parcel 10 €","warn if p · 10 > 1","limit 0.1 instead of 0.5"] },
+    { tag: "CONCEPT", n: "All limits at once", h: "What does ROC AUC measure?", 
+      p: ["If the limit is not fixed yet, you want to judge the model without it. For the **ROC curve** you try all limits and draw two rates: upwards the recall, to the right the **false positive rate**, FP / (FP + TN), the share of punctual parcels with a needless warning. A useless model lies on the diagonal, a perfect one goes straight up into the corner. The area below the curve is the **ROC AUC**: 0.5 means guessing, 1.0 perfect order. Below 0.5 usually means that somebody has swapped the classes.",
+          "There is a much simpler way to read this number. Take a late and a punctual parcel at random. How often does the late one have the higher score? In our example there are 4 · 8 = 32 pairs, and 28 of them are in the right order: 28 / 32 = 0.875. That is exactly the ROC AUC. It is a statement about the **order** only. If you halve all the scores, it does not change. So it says nothing about whether 0.7 means 70 %, and nothing about your limit."],
+      c: ["key","ROC AUC = the chance that a late parcel gets a higher score than a punctual one. It judges only the order."], on: ["curve"], o: {"mem":{"l":"All limits at once","c":["4 late, 8 punctual parcels","32 pairs, 28 in the right order","ROC AUC 0.875"],"hl":[2]}},
+      f: [["curve","mem","good","32 pairs, 28 in the right order"]], note: "roc_auc_score(y, scores)   # scores, never the yes/no of predict", m: ["4 late, 8 punctual parcels","32 pairs, 28 in the right order","ROC AUC 0.875"] },
+    { tag: "PROBLEM", n: "When it is rare", h: "Why does the ROC curve look so good?", 
+      p: ["A model finds 90 % of the late parcels and wrongly warns for only 5 % of the punctual ones. In the ROC curve that is a splendid point. How many of the warnings are right? That depends on something the curve does not show: how frequent lateness is. With 30 % late parcels, 89 % of the warnings are right. With 5 % it is 49 %. With 0.1 %, as with fraud, only **2 %**: of fifty alarms one is genuine. For 5 % of very many harmless cases is still a great many.",
+          "So for rare classes use the **precision-recall curve** and its area, the **average precision**. Its baseline is not 0.5 but the share of the class: with 5 % late parcels guessing gives 0.05. In our program the same model has a ROC AUC of about 0.83 and an average precision of about 0.5. Both are correct. The first says that the order is good, the second what you can expect when you act on the warnings. And if the share changes, precision changes too, although the model has stayed the same."],
+      c: ["warn","With rare classes a small false positive rate means many false alarms. Look at precision, not only at the ROC curve."], bad: ["curve"], o: {"mem":{"l":"When it is rare","c":["recall 90 %, false alarms 5 %, but only 0.1 % are late","90 real against 5,000 false per 100,000","2 % of the warnings are right"],"hl":[2]}},
+      f: [["curve","mem","bad","90 real against 5,000 false per 100,000"]], note: "average_precision_score(y, scores)   # guessing = share of the class", m: ["recall 90 %, false alarms 5 %, but only 0.1 % are late","90 real against 5,000 false per 100,000","2 % of the warnings are right"] },
+    { tag: "THEORY", n: "Honest percentages", h: "Does 70 % mean 70 %?", 
+      p: ["Take all the parcels for which the model said about 0.7. If 70 % of them are really late, the model is **calibrated**. That is needed whenever you calculate with the number: expected costs, a limit from costs, or a sentence such as “31 % risk” on the screen. Many models are not honest. Naive Bayes counts related clues twice and exaggerates: in our program it says 0.96 on average for its surest cases, but only 0.77 of them are true. Forests tend to avoid 0 and 1, boosting often goes too far out.",
+          "You see it in a **reliability diagram**: sort the predictions into ten bins and compare what was said with what happened. A single number for it is the **Brier score**, the mean squared distance between probability and result; smaller is better. The remedy is `CalibratedClassifierCV`, which learns a correction on held-back data, with `sigmoid` for little and `isotonic` for much data. Afterwards the sure cases in our program say 0.97, and 0.94 are true. The order hardly changes, so the ROC AUC stays the same."],
+      c: ["key","Calibrated means: of all cases with “70 %”, 70 % happen. ROC AUC does not notice when this is wrong."], on: ["model"], o: {"mem":{"l":"Honest percentages","c":["naive Bayes says 0.96 on average","count what really happened","0.77; after calibration 0.97 against 0.94"],"hl":[2]}},
+      f: [["model","mem","good","count what really happened"]], note: "CalibratedClassifierCV(model, method=\"isotonic\", cv=5)", m: ["naive Bayes says 0.96 on average","count what really happened","0.77; after calibration 0.97 against 0.94"] },
+    { tag: "PROBLEM", n: "class_weight", h: "What do weights and resampling do to the percentages?", 
+      p: ["For rare classes you often read this advice: `class_weight=\"balanced\"`, or throw away cases of the frequent class, or create artificial ones with SMOTE. The model then warns more often, and recall at 0.5 rises. It looks like progress. But you have told the model that lateness is as frequent as punctuality, and it believes you. Its probabilities are now far too high: it says 60 % where 10 % is true. Whoever multiplies them by euros gets nonsense, and the calibration is lost.",
+          "In most cases the same effect comes for free by **moving the limit**, with honest probabilities. For a logistic regression both ways lead to almost the same decisions. So first train on the data as they are, then choose the limit by the costs. Weights are useful when an algorithm would otherwise not learn the rare class at all, or when throwing away harmless cases makes training affordable. Then calibrate afterwards with data in their natural proportion. And resample only the training part, never the data on which you measure."],
+      c: ["warn","Balancing distorts the probabilities. Try the limit first; and never balance the data on which you measure."], bad: ["model"], o: {"mem":{"l":"class_weight","c":["class_weight=\"balanced\"","the rare class counts as much as the frequent one","says 60 % where 10 % is true"],"hl":[2]}},
+      f: [["model","mem","bad","the rare class counts as much as the frequent one"]], note: "first: threshold   ·   then perhaps: class_weight + calibration", m: ["class_weight=\"balanced\"","the rare class counts as much as the frequent one","says 60 % where 10 % is true"] },
+    { tag: "CONCEPT", n: "Cross-validation", h: "How do you get more out of few rows?", 
+      p: ["One split is a dice roll. If three difficult parcels happen to be in the test part, the number is bad. **Cross-validation** cuts the data into five parts and trains five times; each time another part is used for measuring. So every row is tested exactly once, and you get five numbers. `StratifiedKFold` keeps the share of the classes in each part the same, which is important when a class is rare, and it is what `cross_val_score` uses for classifiers. For time and groups there are the variants from the first lesson.",
+          "Five or ten folds are usual. More folds mean more training data per round, but also more time. `RepeatedStratifiedKFold` repeats the whole thing with other shuffles. Say what is being judged, too: cross-validation judges the **recipe**, preparation and algorithm and settings, not one finished model. The five models are thrown away afterwards, and the final one is trained on all the training data. If you use the same folds for searching settings and for reporting, the number is again a little too good. For small data there is nested cross-validation."],
+      c: ["key","Cross-validation judges the recipe on every row once. The final model is trained on everything afterwards."], on: ["folds"], o: {"mem":{"l":"Cross-validation","c":["5 folds","train on 4 parts, measure on the fifth, five times","5 numbers, their mean and their spread"],"hl":[2]}},
+      f: [["folds","mem","good","train on 4 parts, measure on the fifth, five times"]], note: "cross_val_score(pipe, X, y, cv=5, scoring=\"average_precision\")", m: ["5 folds","train on 4 parts, measure on the fifth, five times","5 numbers, their mean and their spread"] },
+    { tag: "PROBLEM", n: "Is B better than A?", h: "Is 0.81 more than 0.80?", 
+      p: ["Look at the spread, not only at the mean. In our program the same model is measured in 20 folds, and between the best and the worst one there are more than 30 points of average precision. The reason is that in each fold only a few rare cases decide. If model B has 0.81 and model A 0.80, that says nothing as long as single folds jump like this. Compare on the **same folds**, and look at the differences fold by fold: is B better in 19 of 20, or in 11 of 20?",
+          "A real confidence interval is not easy to get from the folds, because their training data overlap, so the numbers are not independent. On a large test set there is a simple way, the **bootstrap**: draw as many rows as there are, with replacement, calculate the metric, a thousand times, and take the middle 95 % of the results. And ask whether the difference matters. A gain of one point that costs ten times the memory and a new dependency is not a gain. If the models are equally good, take the simpler one."],
+      c: ["warn","A difference smaller than the spread between the folds is not a result."], bad: ["folds"], o: {"mem":{"l":"Is B better than A?","c":["A 0.80, B 0.81, folds between 0.65 and 0.95","compare fold by fold","B better in 11 of 20: chance"],"hl":[2]}},
+      f: [["folds","mem","bad","compare fold by fold"]], note: "rng.choice(n, n)  →  metric  ·  1,000 times  →  2.5 % and 97.5 %", m: ["A 0.80, B 0.81, folds between 0.65 and 0.95","compare fold by fold","B better in 11 of 20: chance"] },
+    { tag: "CONCEPT", n: "Numbers instead of classes", h: "How do you judge a forecast in hours?", 
+      p: ["If the target is a number, there is no right and wrong, only near and far. The **mean absolute error**, MAE, says by how many hours you are off on average; everybody understands it. The **root mean squared error**, RMSE, is in hours as well, but large mistakes weigh more: errors of 1, 1, 1 and 9 give an MAE of 3 and an RMSE of 4.6. Take it if a single large mistake is really worse than many small ones. The percentage error, MAPE, breaks down when the true value is near 0.",
+          "**R²** compares with a baseline: 0 is as good as always saying the mean, 1 is perfect, and it may be negative. The baseline is thus built in, but nobody can say what 0.63 means in hours. Often one number is not enough for the customer, and a **range** is better: “between 14 and 17 o’clock”. For that you train for quantiles, for example `loss=\"quantile\"` for 10 % and 90 %, and then check by counting whether 80 % of the parcels really arrive within the range."],
+      c: ["key","MAE in the unit of the target, RMSE if large mistakes are worse, R² against the mean. For customers often a range."], on: ["matrix"], o: {"mem":{"l":"Numbers instead of classes","c":["errors 1, 1, 1 and 9 hours","mean / root of the mean square","MAE 3.0, RMSE 4.6"],"hl":[2]}},
+      f: [["matrix","mem","good","mean / root of the mean square"]], note: "mean_absolute_error(y, p)  ·  root_mean_squared_error(y, p)  ·  r2_score(y, p)", m: ["errors 1, 1, 1 and 9 hours","mean / root of the mean square","MAE 3.0, RMSE 4.6"] },
+    { tag: "CASE", n: "The report", h: "What do you show the others?", 
+      p: ["Nobody in the meeting can use “ROC AUC 0.875”. Show what happens on an ordinary day instead: “Of 3,000 parcels, 90 are late. With the limit 0.12 we send 210 messages, 65 of them rightly, and we miss 25 late parcels. That costs 460 euros a day, against 900 without the model.” Put two or three limits side by side, so that others can choose. The table with counts leads to a decision, the curve does not. Beside it stand the baseline and the spread, so that nobody expects the third digit to come true.",
+          "Then look **into the groups**: cities, shops, new customers. A model may be good on average and useless for the islands, because they are rare in the training data. If the groups are people, that is also a question of fairness and sometimes of law. And write down what the test data were: which weeks, how many rows, how many late ones. After the launch the same numbers are measured on live data, as soon as the truth is known. If they are clearly worse, the split was not like production."],
+      c: ["key","Show counts per day at two or three limits, with the baseline, the spread and the weak groups."], on: ["limit"], o: {"mem":{"l":"The report","c":["3,000 parcels, 90 late, limit 0.12","210 messages, 65 rightly","210 + 25 · 10 = 460 € instead of 900 €"],"hl":[2]}},
+      f: [["limit","mem","good","210 messages, 65 rightly"]], note: "for city, part in df.groupby(\"city\"): recall_score(part.late, part.warned)", m: ["3,000 parcels, 90 late, limit 0.12","210 messages, 65 rightly","210 + 25 · 10 = 460 € instead of 900 €"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Count the four fields first. Precision judges the warnings, recall the late parcels, and moving the limit exchanges one for the other. The limit follows from the costs, not from a habit. ROC AUC judges the order over all limits; when the class is rare, average precision is the more honest number. If you calculate with percentages, check the calibration, and be careful with balancing. Cross-validation gives several numbers, and their spread tells you which differences you may believe.",
+          "The favourite interview question here: “When would you prefer recall to precision?” Do not answer with a definition but with prices: what does a false alarm cost, what does a missed case cost, and what happens afterwards to the warned ones? If a second check follows, false alarms are cheap, and you want recall. If each alarm locks a customer’s account, you want precision. The parcel model costs 460 euros instead of 900 now. Can another algorithm do better? The next lesson is about trees."],
+      c: ["key","Count, set the limit by costs, check the percentages, mind the spread."], on: ["curve"], o: {"mem":{"l":"The rules","c":["“How good is the model?”","counts at a limit, against the baseline, with a spread","an answer with which people can decide"],"hl":[2]}},
+      f: [["curve","mem","good","counts at a limit, against the baseline, with a spread"]], note: "TP FP FN TN → precision, recall → limit by costs → calibration → spread", m: ["“How good is the model?”","counts at a limit, against the baseline, with a spread","an answer with which people can decide"],
+      table: [["question","number"],["are the warnings right?","precision"],["are the cases found?","recall"],["is the order right?","ROC AUC, for rare classes average precision"],["are the percentages honest?","Brier score, reliability diagram"]] },
+  ],
+  code: { title: 'PYTHON', name: "counting.py", src: `from itertools import product
+
+late = [1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0]
+score = [.95, .80, .60, .30, .70, .40, .35, .25, .20, .15, .10, .05]     # what the model says
+
+def confusion(threshold):
+    warned = [s >= threshold for s in score]
+    tp = sum(w and y for w, y in zip(warned, late)); fp = sum(w and not y for w, y in zip(warned, late))
+    return tp, fp, sum(late) - tp, len(late) - sum(late) - fp            # tp, fp, fn, tn
+
+print("limit  TP FP FN TN  precision recall  F1")
+for t in (.9, .5, .3):
+    tp, fp, fn, tn = confusion(t)
+    p, r = tp / (tp + fp), tp / (tp + fn)
+    print(f" {t}    {tp}  {fp}  {fn}  {tn}     {p:.2f}     {r:.2f}  {2 * p * r / (p + r):.2f}")
+
+pairs = list(product([s for s, y in zip(score, late) if y], [s for s, y in zip(score, late) if not y]))
+auc = sum((a > b) + 0.5 * (a == b) for a, b in pairs) / len(pairs)
+print(f"ROC AUC: {sum(a > b for a, b in pairs)} of {len(pairs)} pairs in the right order = {auc:.3f}")
+
+found, total = 0, 0.0
+for rank, (s, y) in enumerate(sorted(zip(score, late), reverse=True), 1):
+    if y: found += 1; total += found / rank                              # precision at each hit
+print(f"average precision: {total / sum(late):.3f}, guessing would give {sum(late) / len(late):.2f}")
+
+def of_warnings(rate, recall=.9, false_alarm=.05):
+    return recall * rate / (recall * rate + false_alarm * (1 - rate))
+for rate in (.3, .05, .001): print(f"{rate:6.1%} late: {of_warnings(rate):4.0%} of the warnings are right")`, out: `limit  TP FP FN TN  precision recall  F1
+ 0.9    1  0  3  8     1.00     0.25  0.40
+ 0.5    3  1  1  7     0.75     0.75  0.75
+ 0.3    4  3  0  5     0.57     1.00  0.73
+ROC AUC: 28 of 32 pairs in the right order = 0.875
+average precision: 0.830, guessing would give 0.33
+ 30.0% late:  89% of the warnings are right
+  5.0% late:  49% of the warnings are right
+  0.1% late:   2% of the warnings are right
+` },
+  codes: [{ title: 'PYTHON', name: "threshold.py", lib: "scikit-learn 1.6", src: `import numpy as np
+from sklearn.datasets import make_classification
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import average_precision_score, make_scorer, recall_score, roc_auc_score
+from sklearn.model_selection import RepeatedStratifiedKFold, TunedThresholdClassifierCV, cross_val_score, train_test_split
+
+X, y = make_classification(12_000, 10, n_informative=4, weights=[0.95], flip_y=0.01, class_sep=1.0, random_state=2)
+X_train, X_test, y_train, y_test = train_test_split(X, y, stratify=y, test_size=0.5, random_state=0)
+
+def gain(y, warned): return -np.where(warned == 1, 1, 10 * y).mean()     # euros per parcel, more is better
+plain = LogisticRegression().fit(X_train, y_train)
+tuned = TunedThresholdClassifierCV(LogisticRegression(), scoring=make_scorer(gain), cv=5).fit(X_train, y_train)
+print("limit chosen, far below 0.5:", bool(0.03 < tuned.best_threshold_ < 0.3))
+a, b = plain.predict(X_test), tuned.predict(X_test)
+print("recall at 0.5 and tuned:", f"{recall_score(y_test, a):.1f} {recall_score(y_test, b):.1f}")
+print("cost: tuned < 0.5 < never warn:", bool(-gain(y_test, b) < -gain(y_test, a) < 10 * y_test.mean()))
+
+s = plain.predict_proba(X_test)[:, 1]
+print("ROC AUC looks better than average precision:", bool(roc_auc_score(y_test, s) > average_precision_score(y_test, s) + 0.2))
+folds = cross_val_score(plain, X_train, y_train, scoring="average_precision",
+                        cv=RepeatedStratifiedKFold(n_splits=5, n_repeats=4, random_state=0))
+print(len(folds), "results; best and worst fold differ by more than 0.1:", bool(np.ptp(folds) > 0.1))`, out: `limit chosen, far below 0.5: True
+recall at 0.5 and tuned: 0.3 0.6
+cost: tuned < 0.5 < never warn: True
+ROC AUC looks better than average precision: True
+20 results; best and worst fold differ by more than 0.1: True
+` }, { title: 'PYTHON', name: "calibration.py", lib: "scikit-learn 1.6", src: `import numpy as np
+from sklearn.calibration import CalibratedClassifierCV
+from sklearn.datasets import make_classification
+from sklearn.metrics import brier_score_loss, roc_auc_score
+from sklearn.model_selection import train_test_split
+from sklearn.naive_bayes import GaussianNB
+
+# Several columns say almost the same: naive Bayes counts the evidence twice and becomes too sure
+X, y = make_classification(20_000, 20, n_informative=3, n_redundant=12, random_state=4)
+X_train, X_test, y_train, y_test = train_test_split(X, y, random_state=0)
+raw = GaussianNB().fit(X_train, y_train)
+fixed = CalibratedClassifierCV(GaussianNB(), method="isotonic", cv=5).fit(X_train, y_train)
+
+for name, model in ("raw", raw), ("calibrated", fixed):
+    s = model.predict_proba(X_test)[:, 1]
+    sure = s > 0.9
+    print(f"{name:10} of the rows above 0.9: says {s[sure].mean():.2f}, true {y_test[sure].mean():.2f}")
+a, b = raw.predict_proba(X_test)[:, 1], fixed.predict_proba(X_test)[:, 1]
+print("Brier score clearly better:", bool(brier_score_loss(y_test, b) < brier_score_loss(y_test, a) - 0.01))
+print("the order is almost the same:", bool(abs(roc_auc_score(y_test, a) - roc_auc_score(y_test, b)) < 0.02))`, out: `raw        of the rows above 0.9: says 0.96, true 0.77
+calibrated of the rows above 0.9: says 0.97, true 0.94
+Brier score clearly better: True
+the order is almost the same: True
+` }],
+  quiz: [["Of 100 warnings 80 were right, and 40 late parcels were missed. What is the recall?",["0.80","80 / 120 = 0.67","80 / 140 = 0.57"],1,"Late were 80 + 40 = 120. The 20 false alarms belong to precision."],["You halve all the scores of a model. What happens to the ROC AUC?",["It is halved","It becomes 0.5","Nothing"],2,"It depends only on the order. Calibration and the choice of the limit do change."],["Fraud is 0.1 % of all cases. Which number do you look at?",["Average precision and precision at your limit","Accuracy","Only the ROC AUC"],0,"With so many harmless cases a small false positive rate already means thousands of false alarms."]],
+  cheat: ["TP warned and late · FP needless warning · FN missed · TN rightly silent.","Precision = TP / (TP + FP). Recall = TP / (TP + FN). F1 = 2PR / (P + R).","Limit: warn if p · cost(missed) > cost(warning). `TunedThresholdClassifierCV`.","ROC AUC: share of pairs in the right order. 0.5 = guessing.","Rare class: `average_precision_score`; guessing = share of the class.","Calibration: Brier score, `CalibratedClassifierCV`. Balancing distorts percentages.","`cross_val_score(pipe, X, y, cv=5, scoring=…)`: look at the spread too.","Numbers: MAE (understandable), RMSE (large errors), R² (against the mean)."],
+}),
+/* == end model-evaluation == */
 };
