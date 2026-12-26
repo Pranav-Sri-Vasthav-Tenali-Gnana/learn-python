@@ -273,4 +273,231 @@ def limits(environment, **kwargs):
   cheat: ["Question first: `600/min, p95 < 500 ms, < 0.1 % errors`.","`class C(HttpUser)`: `@task(10)`, `wait_time = between(2, 8)`, `on_start`, `name=\"/albums/[id]\"`, `catch_response=True`.","Closed: throughput = customers / (response time + pause). Open: arrivals are fixed, `constant_throughput(x)` with many users.","Coordinated omission: send at a fixed rate, measure from the planned time.","p50, p95, p99. Never average percentiles, add histogram counts.","Smoke, load, stress, spike, soak: `LoadTestShape.tick()` → `(users, rate)` or `None`.","Generator: `FastHttpUser`, `--processes 4`, watch its CPU. Only your own systems.","Pipeline: `--headless -u 50 -r 10 -t 3m`, limits in `events.quitting`, `environment.process_exit_code = 1`."],
 }),
 /* == end load-testing-python == */
+/* == capacity-workers == */
+'capacity-workers': lesson({
+  min: 36,
+  learn: ["Use Little’s law in all three directions","Calculate how many cores a load needs","Choose processes, threads and tasks from CPU time and waiting time","Size connection pools, and count them for all processes together","Explain why the last 20 % of capacity should stay free","Refuse early when too much arrives"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["load","The load","user","requests per second"],["proc","Processes","cpu","one per core"],["threads","Threads, tasks","layers","for those who wait"],["pool","The database","db","few connections, shared by all"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Twice as many servers?", h: "How large must it be next year?", 
+      p: ["The photo lab has survived the first of December: 640 orders per minute, all good. For next year the boss expects 1,200 and asks how many servers that needs. The first answer in the meeting is “twice as many”. The second: “We just set workers to 64, that is only a number in the configuration.” The third: “The database is allowed 500 connections, so let us give each process 50.” All three sound reasonable, and each of them would cause an outage or cost a lot of money for nothing.",
+          "The good news is that you can calculate it, with numbers you already have: how many requests arrive, how many milliseconds each one **calculates**, how many it **waits**, and for how long it holds a connection. From these four follow cores, processes, threads and pools. The result is not exact. But it is right within a factor of perhaps 1.3, and a load test then does the rest. Without a calculation people are often wrong by a factor of ten, in both directions."],
+      c: ["key","Four numbers are enough for a plan: arrivals, CPU time, waiting time, time with a connection."], on: ["load"], o: {"mem":{"l":"Twice as many servers?","c":["“twice as many”, “64 workers”, “50 connections each”","three guesses","too dear, too slow, database at its limit"],"hl":[2]}},
+      f: [["load","mem","good","three guesses"]], note: "rate · CPU ms · wait ms · connection ms → cores, threads, pool", m: ["“twice as many”, “64 workers”, “50 connections each”","three guesses","too dear, too slow, database at its limit"] },
+    { tag: "THEORY", n: "Little’s law", h: "How many are in the café?", 
+      p: ["In a café two guests arrive per minute, and each stays for 30 minutes. How many are sitting there on average? Sixty. You need nothing else, neither the opening hours nor whether they come alone or in groups. This is **Little’s law**, proved by John Little in 1961: *number inside = arrivals per time × time that each one stays*, or L = λ × W. It holds for everything into which something enters and which it leaves again, as long as it does not fill up for ever.",
+          "For a service that means: 400 requests per second that take 0.05 seconds each are **20 at the same time**. So 20 places are needed on average, no matter whether these are threads, tasks or connections. The law works in every direction. If you know that 200 requests are under way and 50 are finished per second, each takes 4 seconds, even if a dashboard claims something else. And it holds for any *part* as well: for the pool, the queue, or the one lock in the middle."],
+      c: ["key","Number inside = arrivals × duration. It holds for the service, a pool, a queue, a lock."], on: ["load"], o: {"mem":{"l":"Little’s law","c":["400 per second × 0.05 s","L = λ × W","20 requests are inside at the same time"],"hl":[2]}},
+      f: [["load","mem","good","L = λ × W"]], note: "L = λ · W      λ = L / W      W = L / λ", m: ["400 per second × 0.05 s","L = λ × W","20 requests are inside at the same time"] },
+    { tag: "CONCEPT", n: "Places and speed", h: "What is the largest load for a given number of places?", 
+      p: ["Turn the law round and you get the upper limit: *places ÷ duration = highest throughput*. A service with 4 processes of 8 threads has 32 places. If a request takes 0.2 seconds, 160 per second are possible, and not one more, however bored the CPU is. If the partner behind it slows down from 0.2 to 2 seconds, the limit falls to 16 per second, without a line of code having changed. That is the most frequent story behind a sudden outage.",
+          "So you have two levers, and people forget one of them. **More places**: more threads, more processes. Or a **shorter stay**: a faster query, a call moved out of the transaction, a time limit for the slow partner. If the stay is halved, you gain as much as with twice the places, and in most cases it is cheaper. A time limit is therefore also a statement about capacity: a limit of 30 seconds for a partner means that in the worst case each place serves two customers per minute."],
+      c: ["key","Highest throughput = places ÷ duration. A partner ten times slower costs you 90 % of your capacity."], on: ["threads"], o: {"mem":{"l":"Places and speed","c":["32 places, 0.2 s","the partner needs 2 s","160 → 16 requests per second"],"hl":[2]}},
+      f: [["threads","mem","good","the partner needs 2 s"]], note: "max_rate = processes * threads / seconds_per_request", m: ["32 places, 0.2 s","the partner needs 2 s","160 → 16 requests per second"] },
+    { tag: "THEORY", n: "The last 20 %", h: "Why is 100 % not a goal?", 
+      p: ["If requests came in step like a clock, a worker could be busy all the time. But they arrive by chance: nothing for a moment, then five at once. The fuller the service is, the longer the queue such a cluster leaves behind. As a rule of thumb for *one* worker, *time = work ÷ (1 − utilisation)*: at 50 % twice the pure work, at 80 % five times, at 90 % ten times, at 95 % twenty times. Between 90 and 95 % you gain five percent of throughput and double the waiting time.",
+          "Two things help. **Many workers at one common queue** are far better than many queues with one worker each, because no one stands idle while others are waiting next door. The program `queues.py` shows it: with the same load the average wait falls to about a fifth. That is why large servers can be filled higher than small ones. And equally long requests are better than mixed ones, so put slow reports into a service of their own. As a goal for services with people waiting, 60 to 70 % has proved itself."],
+      c: ["key","Waiting time grows as 1 ÷ (1 − utilisation). Plan with 60 to 70 %, and use one common queue."], on: ["proc"], o: {"mem":{"l":"The last 20 %","c":["80 % → 90 % → 95 % busy","the pure work stays 100 ms","500 ms → 1 s → 2 s"],"hl":[2]}},
+      f: [["proc","mem","good","the pure work stays 100 ms"]], note: "response = work / (1 - utilisation)", m: ["80 % → 90 % → 95 % busy","the pure work stays 100 ms","500 ms → 1 s → 2 s"] },
+    { tag: "CONCEPT", n: "Cores and processes", h: "How many processes do you start?", 
+      p: ["Add up the CPU: *cores = arrivals × CPU time per request*. 400 pages per second at 12 ms make 4.8 cores, 20 orders at 40 ms another 0.8, altogether 5.6. Divided by the goal of 60 % that is 9.3, so **10 cores**. You find the CPU time in measurements, not in your head: `time.process_time()` around a request, or in total, the CPU time of the process divided by the number of requests. The normal duration is useless here, for most of it is waiting.",
+          "In normal Python only one thread at a time runs Python code because of the GIL, so you start about **one process per core**. More do not make anything faster, they only fight for the cores and need memory. In a container watch out: `os.cpu_count()` returns the cores of the *machine*, 64 for example, although your container may use only two. `os.process_cpu_count()` knows the assigned cores, but not the time quota of a container. So write the number of processes into the configuration explicitly."],
+      c: ["key","Cores = arrivals × CPU time ÷ 0.6. One process per core, written down explicitly."], on: ["proc"], o: {"mem":{"l":"Cores and processes","c":["400 × 12 ms + 20 × 40 ms = 5.6 cores","÷ 0.6","10 cores, 10 processes"],"hl":[2]}},
+      f: [["proc","mem","good","÷ 0.6"]], note: "web: gunicorn --workers 2 --threads 8      # container with 2 CPUs", m: ["400 × 12 ms + 20 × 40 ms = 5.6 cores","÷ 0.6","10 cores, 10 processes"] },
+    { tag: "CONCEPT", n: "Threads and tasks", h: "How many wait at the same time?", 
+      p: ["While a request waits for the database or a partner, it needs no CPU, but it does need a place. How many places per core make sense? *Threads = 1 + waiting time ÷ CPU time*. An order calculates for 40 ms and waits for 360: with 10 threads one core is busy. A page with 12 ms of CPU and 30 of waiting needs only 3 or 4. Take the average of the mix, add some for fluctuations, and usually you end up between 4 and 16. A hundred threads are a sign that something else is wrong.",
+          "With **asyncio** a place costs only a few kilobytes, so one process can hold thousands of waiting requests. This makes the first limit disappear, but not the next: the CPU is the same, and now 3,000 tasks can fall upon the database at once. So here you have to set the limit **yourself**, with a `Semaphore` in front of everything scarce. In the free-threaded builds, since Python 3.14 officially supported, threads can also use several cores, and then you count cores and places together in one process."],
+      c: ["key","Threads per core = 1 + waiting ÷ calculating. In asyncio places are cheap, so limit what lies behind them."], on: ["threads"], o: {"mem":{"l":"Threads and tasks","c":["40 ms of CPU, 360 ms of waiting","1 + 360 / 40","10 threads for one core"],"hl":[2]}},
+      f: [["threads","mem","good","1 + 360 / 40"]], note: "partner = asyncio.Semaphore(20)      # async with partner: await client.post(…)", m: ["40 ms of CPU, 360 ms of waiting","1 + 360 / 40","10 threads for one core"] },
+    { tag: "CONCEPT", n: "Connections", h: "How large does the pool have to be?", 
+      p: ["Little again, this time with the duration for which a **connection is held**: 400 pages × 6 ms + 20 orders × 12 ms are 2.6 connections on average. That is not a misprint. For a load that seems large, three are enough on average, and perhaps ten for peaks. The database can do no more anyway: it has 8 or 16 cores, and 200 queries at the same time do not run in parallel, but get in each other’s way. A large pool only moves the queue from your service into the database, where it does more harm.",
+          "But each process has a pool **of its own**, and they add up. Ten processes with 20 connections each are 200, and during a deployment old and new ones run side by side, so 400. PostgreSQL allows 100 by default. So count: *processes × (pool + overflow) × 2 for the deployment + jobs + people*. If the sum is too large although each pool is small, put PgBouncer in between. The lesson “Connection Pools” explains how the pools themselves work."],
+      c: ["key","Connections = arrivals × holding time, usually amazingly few. Count all processes, and twice during a deployment."], on: ["pool"], o: {"mem":{"l":"Connections","c":["10 processes × 20 connections","deployment: old and new together","400, and PostgreSQL allows 100"],"hl":[2]}},
+      f: [["pool","mem","good","deployment: old and new together"]], note: "create_engine(url, pool_size=2, max_overflow=1, pool_timeout=2)", m: ["10 processes × 20 connections","deployment: old and new together","400, and PostgreSQL allows 100"] },
+    { tag: "PROBLEM", n: "The narrowest place", h: "Why do more workers make it slower?", 
+      p: ["Every service is a chain: load balancer, processes, pool, database, partner. The throughput of the chain is that of its **narrowest** link. If you widen another one, nothing gets faster, and often it even gets slower: with 64 workers in place of 8 there are now 64 queries at the same time in a database with 8 cores. Each takes eight times as long, locks are held longer, memory runs short. The queue has moved from a place where it was harmless to one where it hurts.",
+          "So arrange the places like a **funnel**: many outside, few inside. 200 may wait at the entrance, 80 threads work, 24 connections are lent, 8 cores in the database calculate. Each stage has a limit and a *time limit* for waiting in front of it, and the outer time limit is longer than the inner one. Then a problem shows up where you can see it, “no connection within 2 seconds”, and not as a general standstill. If you do not know the narrowest link, the four numbers of the last lesson will show it."],
+      c: ["warn","Only the narrowest place counts. More workers in front of a full database make everything slower."], bad: ["pool"], o: {"mem":{"l":"The narrowest place","c":["8 → 64 workers","database with 8 cores","the same throughput, each query takes 8 times as long"],"hl":[2]}},
+      f: [["pool","mem","bad","database with 8 cores"]], note: "200 waiting → 80 threads → 24 connections → 8 cores", m: ["8 → 64 workers","database with 8 cores","the same throughput, each query takes 8 times as long"] },
+    { tag: "THEORY", n: "Twice is not twice", h: "How well does it scale?", 
+      p: ["Two effects eat up part of what you add. The first is what cannot be divided: one lock, one table with a counter, one primary database. If 5 % of the work can happen only one after the other, then no matter how many servers you buy, it will never be more than 20 times as fast. That is **Amdahl’s law**. The second is agreement: caches that have to inform each other, transactions that wait for each other. This effort grows with the number of *pairs*, so at some point more servers make the whole **slower**.",
+          "Neil Gunther put both into one formula, the *Universal Scalability Law*, and you need only three or four measurements to fit it to your own system. The program `plan.py` contains an example: 8 servers do the work of 6.5, 32 that of 13, and 64 no more than 32. So measure with one, two, four and eight processes before you plan with a hundred. If two do not manage at least 1.8 times as much as one, first look for what they share."],
+      c: ["key","What cannot be divided sets a limit, and agreement makes it fall again. Measure 1, 2, 4, 8 before extrapolating."], on: ["proc"], o: {"mem":{"l":"Twice is not twice","c":["32 servers → 64 servers","locks and agreement","throughput 13.2 → 13.0: money for nothing"],"hl":[2]}},
+      f: [["proc","mem","good","locks and agreement"]], note: "X(n) = n / (1 + α·(n−1) + β·n·(n−1))", m: ["32 servers → 64 servers","locks and agreement","throughput 13.2 → 13.0: money for nothing"] },
+    { tag: "PROBLEM", n: "Too much arrives", h: "What do you do with the 61st?", 
+      p: ["50 per second are possible, 60 arrive. Without a limit the queue grows, and after ten seconds everybody waits two seconds. At that point the browsers give up. But your service does not know that: it goes on working through the queue, **for people who have long since left**, while the new ones wait behind them until they give up too. The CPU is at 100 %, and useful work is at zero. The program `overload.py` shows it: of 7,200 requests only a tenth is answered in time.",
+          "The remedy is to **refuse early**: a bounded queue, and whoever finds it full immediately gets a 503 or 429 with `Retry-After`. Then five of six are served quickly, and one gets a clear answer within a millisecond. That feels hard, but the alternative is that all six get nothing. In addition: throw away requests that have been waiting for longer than the client’s time limit, let important things such as payments pass first, and switch off extras, recommendations for example, when things get tight."],
+      c: ["warn","An unlimited queue turns overload into an outage. Limit it and refuse early, in a millisecond."], bad: ["load"], o: {"mem":{"l":"Too much arrives","c":["60 per second arrive, 50 are possible","queue limited to 25","50 are served quickly, 10 get a 503 at once"],"hl":[2]}},
+      f: [["load","mem","bad","queue limited to 25"]], note: "if queue.full(): return Response(status_code=503, headers={\"Retry-After\": \"2\"})", m: ["60 per second arrive, 50 are possible","queue limited to 25","50 are served quickly, 10 get a 503 at once"] },
+    { tag: "CASE", n: "The plan for December", h: "What does the lab need for 1,200 orders per minute?", 
+      p: ["Load: 20 orders and 400 pages per second. CPU: 5.6 cores, at a goal of 60 % that is 9.3, so 10. One container has 2 CPUs, that makes five. If one fails, the other four would be at 70 %, still bearable, but during a deployment one is missing too, so **six**, with 12 processes. Places: on average 24.8 requests are under way, hardly more than two per process. Eight threads each give 96 places, enough for peaks and for a partner that is three times slower.",
+          "Connections: 2.6 on average. With `pool_size=2, max_overflow=1` that is at most 36 for 12 processes, 72 during a deployment, and below the 100 of PostgreSQL. This year the lab has eight containers with 4 workers each and pools of 20. So next year it needs **fewer**, not twice as many, and only because somebody calculated. Two load tests confirm it: 1,250 orders per minute at 62 % CPU, and with one container switched off, 74 %. Compare: in the meeting 64 workers were proposed."],
+      c: ["key","Calculate, round up, add one for a failure, test it. The plan fits on half a page."], on: ["proc"], o: {"mem":{"l":"The plan for December","c":["5.6 cores of pure work","÷ 0.6, + 1 container for a failure","6 containers, 12 processes, 96 threads, 36 connections"],"hl":[2]}},
+      f: [["proc","mem","good","÷ 0.6, + 1 container for a failure"]], note: "6 × (2 CPU: --workers 2 --threads 8 · pool 2 + 1)", m: ["5.6 cores of pure work","÷ 0.6, + 1 container for a failure","6 containers, 12 processes, 96 threads, 36 connections"] },
+    { tag: "TRADE-OFF", n: "Reserve or autoscaling", h: "Who adds servers when it gets tight?", 
+      p: ["Autoscaling watches a number, CPU for example, and starts more containers. That fits the course of a day very well. For a television spot it is **too slow**: measuring takes 30 seconds, deciding 30, the start of a machine two minutes, importing Python packages ten seconds more. By then the wave has passed. So scale up *before* expected events by schedule, keep a reserve for unexpected ones, and let the early refusal handle the minutes in between.",
+          "Choose the number with care. CPU suits work that calculates. For a service that mostly waits, the CPU stays low even when all places are taken, so scale by *requests under way per container* or, for workers, by the length and age of the queue. Set an upper limit that your **database** survives, otherwise scaling only passes the overload on. And scale down slowly. Is a reserve too expensive? A container for a month costs less than an hour of outage on the first of December."],
+      c: ["key","Autoscaling for the course of the day, a plan for known peaks, refusal for the minutes in between. With an upper limit."], on: ["load"], o: {"mem":{"l":"Reserve or autoscaling","c":["spot at 20:15:00","new containers ready at 20:18:20","the wave is over at 20:18, so start them at 20:00"],"hl":[2]}},
+      f: [["load","mem","good","new containers ready at 20:18:20"]], note: "min 6 · max 14 · target: 5 requests under way per process", m: ["spot at 20:15:00","new containers ready at 20:18:20","the wave is over at 20:18, so start them at 20:00"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Four numbers: arrivals, CPU time, waiting time, time with a connection. Little’s law turns them into places. Cores are arrivals times CPU time, divided by 0.6, with one process per core. Threads per core are one plus waiting through calculating. Connections are arrivals times holding time, counted over all processes and twice for a deployment. Build a funnel with limits, refuse early, and look for the narrowest place before you add anything. In the end a load test decides.",
+          "At the meeting you now show half a page: six containers instead of eight, 36 connections in place of 640, and the reasons. The boss is pleased, and in January the plan goes live. For two weeks everything is calm. Then somebody notices that the containers restart every three days, always at night, with the message `OOMKilled`. The load is the same as before, but the memory has been growing for three days. Where it goes, and what may be done about it, is shown in the next lesson."],
+      c: ["key","Measure four numbers, calculate, add a reserve, test. And limits everywhere."], on: ["proc"], o: {"mem":{"l":"The rules","c":["1,200 orders per minute","four numbers and Little’s law","6 containers, not 16"],"hl":[2]}},
+      f: [["proc","mem","good","four numbers and Little’s law"]], note: "L = λ·W · cores = λ·cpu / 0.6 · threads = 1 + wait/cpu", m: ["1,200 orders per minute","four numbers and Little’s law","6 containers, not 16"],
+      table: [["What","Formula","In the lab"],["Under way","rate × duration","24.8"],["Cores","rate × CPU ÷ 0.6","10"],["Threads per core","1 + waiting ÷ CPU","4 to 10, chosen: 8"],["Connections","rate × holding time","2.6, at most 36"],["Highest rate","places ÷ duration","96 ÷ 0.059 s"]] },
+  ],
+  code: { title: 'PYTHON', name: "plan.py", src: `"""From four measured numbers to a plan."""
+from math import ceil
+
+LOAD = {"page": dict(rate=400, cpu=0.012, wait=0.030, db=0.006),
+        "order": dict(rate=20, cpu=0.040, wait=0.360, db=0.012)}
+
+def total(what): return sum(x["rate"] * what(x) for x in LOAD.values())
+
+busy_cores = total(lambda x: x["cpu"])                         # Little's law, three times
+under_way = total(lambda x: x["cpu"] + x["wait"])
+connections = total(lambda x: x["db"])
+print(f"on average: {busy_cores:.1f} cores, {under_way:.1f} requests under way, {connections:.1f} connections")
+for name, x in LOAD.items():
+    print(f"  {name}: threads per core = 1 + wait/cpu = {1 + x['wait'] / x['cpu']:.1f}")
+
+def plan(goal=0.6, cpus=2, threads=8, pool=3, spare=1):
+    containers = ceil(busy_cores / goal / cpus) + spare
+    processes = containers * cpus
+    return dict(containers=containers, processes=processes, places=processes * threads,
+                connections=processes * pool, during_deployment=2 * processes * pool,
+                cpu_if_one_fails=round(busy_cores / ((containers - 1) * cpus), 2))
+
+for key, value in plan().items(): print(f"  {key}: {value}")
+
+duration = under_way / total(lambda x: 1)
+for factor in (1, 3, 10):                                      # what if everything we wait for gets slower?
+    slow = duration + (factor - 1) * total(lambda x: x["wait"]) / total(lambda x: 1)
+    limit = plan()["places"] / slow
+    print(f"waiting × {factor}: at most {limit:.0f} per second:", "enough" if limit > 420 else "TOO FEW PLACES")
+
+def scaled(n, alpha=0.03, beta=0.0005): return n / (1 + alpha * (n - 1) + beta * n * (n - 1))
+print("servers → work done:", {n: round(scaled(n), 1) for n in (1, 2, 8, 16, 32, 64, 128)})`, out: `on average: 5.6 cores, 24.8 requests under way, 2.6 connections
+  page: threads per core = 1 + wait/cpu = 3.5
+  order: threads per core = 1 + wait/cpu = 10.0
+  containers: 6
+  processes: 12
+  places: 96
+  connections: 36
+  during_deployment: 72
+  cpu_if_one_fails: 0.56
+waiting × 1: at most 1626 per second: enough
+waiting × 3: at most 638 per second: enough
+waiting × 10: at most 204 per second: TOO FEW PLACES
+servers → work done: {1: 1.0, 2: 1.9, 8: 6.5, 16: 10.2, 32: 13.2, 64: 13.0, 128: 9.9}
+` },
+  codes: [{ title: 'PYTHON', name: "queues.py", src: `"""Waiting at a counter: how full it is, and one queue against four. With a clock of its own."""
+import heapq, random
+from statistics import mean
+
+def simulate(rate, workers, common, n=40_000, seed=7):
+    """rate per second; work takes 100 ms on average, by chance; returns the average wait in ms and Little's check."""
+    rng, now = random.Random(seed), 0.0
+    free = [[0.0] * workers] if common else [[0.0] for _ in range(workers)]
+    waits, stays = [], []
+    for _ in range(n):
+        now += rng.expovariate(rate)
+        queue = free[0] if common else free[rng.randrange(workers)]      # a random cash desk, and you stay there
+        start = max(now, heapq.heappop(queue))
+        end = start + rng.expovariate(10)
+        heapq.heappush(queue, end)
+        waits.append(start - now); stays.append(end - now)
+    return mean(waits) * 1000, n / now, mean(stays), sum(stays) / now
+
+print("one worker, 100 ms of work: how long is the wait on average?")
+last = 0
+for percent in (50, 80, 90):
+    wait, *_ = simulate(percent / 10, 1, True)
+    print(f"  {percent} % busy: wait is", "longer than the work itself" if wait > 130 else "about as long as the work")
+    assert wait > last * 1.5; last = wait
+
+four, *_ = simulate(32, 4, common=False)
+one, rate, stay, inside = simulate(32, 4, common=True)
+print("four queues / one common queue: the wait is", "more than 3 times" if four > 3 * one else "hardly", "as long")
+print("Little: rate × stay = number inside:", abs(rate * stay - inside) < 0.01)`, out: `one worker, 100 ms of work: how long is the wait on average?
+  50 % busy: wait is about as long as the work
+  80 % busy: wait is longer than the work itself
+  90 % busy: wait is longer than the work itself
+four queues / one common queue: the wait is more than 3 times as long
+Little: rate × stay = number inside: True
+` }, { title: 'PYTHON', name: "overload.py", src: `"""60 requests per second arrive, 50 are possible, and nobody waits longer than 2 seconds."""
+from collections import deque
+
+WORK, PATIENCE = 20, 2000                                      # ms
+
+def run(limit=None, drop_old=False, seconds=120, every=1000 / 60):
+    queue, clock, useful, useless, refused = deque(), 0.0, 0, 0, 0
+    def serve(until):
+        nonlocal clock, useful, useless
+        while queue and max(clock, queue[0]) < until:
+            arrived = queue.popleft(); clock = max(clock, arrived)
+            if drop_old and clock - arrived > PATIENCE - WORK: continue      # nobody is waiting for it any more
+            clock += WORK
+            if clock - arrived <= PATIENCE: useful += 1
+            else: useless += 1
+    for i in range(int(seconds * 60)):
+        now = i * every
+        serve(now)
+        if limit is not None and len(queue) >= limit: refused += 1
+        else: queue.append(now)
+    serve(float("inf"))
+    return useful, useless, refused
+
+for name, options in (("without a limit", {}), ("queue of at most 25", dict(limit=25)), ("throw old ones away", dict(drop_old=True))):
+    useful, useless, refused = run(**options)
+    print(f"{name:20} in time: {useful:5}   worked for nobody: {useless:5}   refused at once: {refused:5}")`, out: `without a limit      in time:   595   worked for nobody:  6605   refused at once:     0
+queue of at most 25  in time:  6025   worked for nobody:     0   refused at once:  1175
+throw old ones away  in time:  6099   worked for nobody:     0   refused at once:     0
+` }, { title: 'PYTHON', name: "limits.py", src: `"""asyncio: a thousand places are cheap, so the scarce thing behind them gets its own limit."""
+import asyncio
+
+class Partner:
+    """Allows 20 calls at the same time and breaks down beyond that."""
+    def __init__(self): self.now = self.most = self.broken = 0
+    async def call(self):
+        self.now += 1; self.most = max(self.most, self.now)
+        try:
+            if self.now > 20: self.broken += 1; raise ConnectionError("too many")
+            await asyncio.sleep(0.001)
+        finally: self.now -= 1
+
+async def orders(n, limit=None):
+    partner, gate = Partner(), asyncio.Semaphore(limit or n)
+    async def order():
+        async with gate: await partner.call()
+    results = await asyncio.gather(*(order() for _ in range(n)), return_exceptions=True)
+    print(f"limit {limit}: most at once {partner.most}, done {sum(r is None for r in results)} of {n}")
+
+class Door:
+    """Admission: so many inside, so many waiting, everybody else is refused at once."""
+    def __init__(self, inside, waiting): self.gate, self.free = asyncio.Semaphore(inside), inside + waiting
+    async def serve(self, work):
+        if self.free == 0: return 503
+        self.free -= 1
+        try:
+            async with self.gate: await work(); return 200
+        finally: self.free += 1
+
+async def main():
+    await orders(300)
+    await orders(300, limit=20)
+    door = Door(inside=10, waiting=30)
+    answers = await asyncio.gather(*(door.serve(lambda: asyncio.sleep(0.001)) for _ in range(100)))
+    print({code: answers.count(code) for code in sorted(set(answers))})
+
+asyncio.run(main())`, out: `limit None: most at once 21, done 20 of 300
+limit 20: most at once 20, done 300 of 300
+{200: 40, 503: 60}
+` }],
+  quiz: [["200 requests per second, each takes 0.3 s. How many are under way at the same time?",["600","60","67"],1,"Little: 200 × 0.3 = 60."],["The database is full and answers slowly. Somebody raises the workers from 8 to 64. What happens?",["Eight times the throughput","Nothing at all","Even more queries at the same time, everything gets slower"],2,"Only the narrowest link counts. More pressure in front of it does harm."],["A request calculates for 20 ms and waits for 100 ms. How many threads keep one core busy?",["6","2","100"],0,"1 + 100 ÷ 20 = 6."]],
+  cheat: ["Little: under way = rate × duration. Highest rate = places ÷ duration.","Cores = rate × CPU time ÷ 0.6. One process per core, set explicitly (containers!).","Threads per core = 1 + waiting ÷ calculating. asyncio: `Semaphore` in front of everything scarce.","Connections = rate × holding time. Sum: processes × (pool + overflow) × 2 for the deployment.","Response ≈ work ÷ (1 − utilisation): 80 % → 5 ×, 90 % → 10 ×. One common queue.","Funnel: many outside, few inside, a time limit at each stage.","Overload: bounded queue, 503 or 429 with `Retry-After`, throw old requests away.","Reserve for one failure, scale up before known peaks, upper limit for the database’s sake."],
+}),
+/* == end capacity-workers == */
 };
