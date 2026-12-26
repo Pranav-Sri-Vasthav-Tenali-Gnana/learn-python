@@ -1223,356 +1223,6 @@ assert len([s for s in sent if not s.startswith("--")]) == 1, "one statement"`, 
         ORDER BY seats DESC, p.title""").fetchall()`],
 ],
 /* == end django-orm-queries == */
-/* == django-transactions == */
-'django-transactions': [
-  ["m", "When does `transaction.atomic()` send a ROLLBACK?", ["When a `save()` returns `None`","When an exception leaves the block","When an exception is raised and caught within the block","At every nested block"], 1, "Django sees only the exceptions that get out. So `try` belongs outside."],
-  ["m", "What is **not** undone by a rollback?", ["Rows created in the block","Changes by `update()`","Deleted rows","The new values in your Python objects"], 3, "`show.sold` in memory stays as it was set. Load it again with `refresh_from_db()`."],
-  ["m", "What does Django do without any `atomic`?", ["Each query is committed at once","Each view is one transaction","Nothing is stored before `commit()`","Each model has its own transaction"], 0, "That is autocommit. Only `ATOMIC_REQUESTS` would wrap each view."],
-  ["m", "What is an `atomic` block within another one?", ["A second, independent transaction","An error","A savepoint in the same transaction","Without any effect"], 2, "If it fails and the exception is caught outside of it, the outer transaction goes on."],
-  ["m", "The inner block has ended well, then the outer one fails. What is stored?", ["The work of the inner block","Nothing","Everything up to the exception","Only the savepoints"], 1, "Only the outermost block commits."],
-  ["m", "What does `atomic(durable=True)` guarantee?", ["That the data survive a loss of power","That no savepoints are made","That nobody else can write","That the block is the outermost one, otherwise there is a `RuntimeError`"], 3, "So at the end of the block the work is really committed."],
-  ["m", "Why does a mail not belong directly into the block?", ["The block can still be rolled back, and the mail cannot","Mails need a transaction of their own","`send_mail` closes the connection","Django forbids it"], 0, "`on_commit` waits until the booking is certain."],
-  ["m", "A Celery task starts within the block and reports `DoesNotExist`. Why?", ["The task has too few rights","The number is wrong","The worker is faster than the COMMIT and does not see the row yet","Celery needs `select_for_update`"], 2, "Start it by `transaction.on_commit(partial(task.delay, pk))`."],
-  ["m", "What happens to `on_commit` functions after a rollback?", ["They are called with an error","They are thrown away","They wait for the next transaction","They are called anyway"], 1, "They were tied to this commit, and it never came."],
-  ["m", "Ada and Ben both run `get`, `sold += 1`, `save` in an `atomic` of their own. What can happen?", ["One of them gets an `IntegrityError`","The second one waits at `get`","Nothing, `atomic` protects them","The counter goes up by only one"], 3, "The lost update: both calculated with the same old value."],
-  ["m", "What does `select_for_update()` do?", ["It locks the rows read until the end of the transaction","It locks the whole table for reading","It writes the row immediately","It checks a version number"], 0, "Whoever asks for the same row in the same way waits and then sees the new value."],
-  ["m", "`select_for_update()` is evaluated without `atomic` on PostgreSQL. What happens?", ["The lock holds until the end of the request","It is ignored","`TransactionManagementError`","The row stays locked for ever"], 2, "In autocommit the lock would be gone at once, so Django refuses."],
-  ["m", "What does `filter(pk=7, sold__lt=F(\"seats\")).update(sold=F(\"sold\") + 1)` return if the show is sold out?", ["`None`","`0`","`False`","An `IntegrityError`"], 1, "The number of rows changed. Whoever ignores it sells too much."],
-  ["m", "What does `skip_locked=True` give you?", ["Rows without any lock","An error instead of waiting","Faster writing","Only rows that nobody else is holding, good for a job queue"], 3, "Each worker then takes a different row."],
-  ["m", "How do you avoid deadlocks between several rows?", ["Everybody locks them in the same order, for example by primary key","With a longer timeout","With `durable=True`","By more savepoints"], 0, "Then nobody can hold what the other needs first."],
-  ["m", "Why should no HTTP request run within `atomic`?", ["It would be rolled back","`requests` is not thread-safe","Locks and the connection are held as long as the other server takes","Django closes the block after a second"], 2, "One slow payment service could block the whole booking."],
-  ["m", "`ATOMIC_REQUESTS` is on. A view catches its exception and returns status 400. What about the writes before?", ["They are rolled back because of the 400","They are committed","They wait for the next request","They cause a `RuntimeError`"], 1, "Django looks at exceptions and not at the status code."],
-  ["m", "Where does a `post_save` receiver run?", ["In a background thread","After the COMMIT","In a Celery worker","In the middle of `save()`, in the same thread and transaction"], 3, "If it is slow or fails, `save()` is slow or fails."],
-  ["m", "Which of these sends `post_save`?", ["`Booking.objects.create(…)`","`Booking.objects.bulk_create(…)`","`Booking.objects.filter(…).update(…)`","`Booking.objects.bulk_update(…)`"], 0, "`create` calls `save()`. The others go to the database directly."],
-  ["m", "How do you use a transaction in an async view with Django 6.1?", ["`async with transaction.atomic():`","`await transaction.aatomic()`","The whole block in a synchronous function, called by `sync_to_async`","Not at all"], 2, "A block must run on one connection in one thread, and there is no async form of it."],
-  ["o", `import sqlite3
-db = sqlite3.connect(":memory:", isolation_level=None)
-db.execute("CREATE TABLE t (n INTEGER)")
-db.execute("BEGIN"); db.execute("INSERT INTO t VALUES (1)")
-db.execute("SAVEPOINT a"); db.execute("INSERT INTO t VALUES (2)")
-db.execute("ROLLBACK TO a"); db.execute("INSERT INTO t VALUES (3)")
-db.execute("COMMIT")
-print([n for n, in db.execute("SELECT n FROM t")])`, ["[1, 2, 3]","[1, 3]","[3]","[1]"], 1, "Only what came after the savepoint was undone."],
-  ["o", `stock = {"sold": 0}
-ada = dict(stock)
-ben = dict(stock)
-for person in (ada, ben):
-    person["sold"] += 1
-    stock.update(person)
-print(stock["sold"])`, ["0","1","2","3"], 1, "Both started from a copy with 0. That is what happens with `get` and `save`."],
-  ["o", `waiting = []
-for name in ("Ada", "Ben"):
-    waiting.append(lambda: name)
-print([f() for f in waiting])`, ["['Ada', 'Ben']","['Ada', 'Ada']","['Ben', 'Ben']","NameError"], 2, "The lambda looks the name up only when it is called, after the loop. For on_commit take partial."],
-  ["o", `import sqlite3
-db = sqlite3.connect(":memory:")
-db.execute("CREATE TABLE show (sold INTEGER, seats INTEGER)")
-db.execute("INSERT INTO show VALUES (1, 2)")
-take = lambda: db.execute("UPDATE show SET sold = sold + 1 WHERE sold < seats").rowcount
-print(take(), take(), db.execute("SELECT sold FROM show").fetchone()[0])`, ["1 1 3","1 1 2","1 0 2","2 2 2"], 2, "The second UPDATE finds no row any more. Zero rows means sold out."],
-  ["o", `from contextlib import contextmanager
-log = []
-@contextmanager
-def atomic():
-    log.append("BEGIN")
-    try: yield
-    except BaseException: log.append("ROLLBACK"); raise
-    else: log.append("COMMIT")
-
-with atomic():
-    try: 1 / 0
-    except ZeroDivisionError: pass
-try:
-    with atomic(): 1 / 0
-except ZeroDivisionError: pass
-print(log)`, ["['BEGIN', 'COMMIT', 'BEGIN', 'ROLLBACK']","['BEGIN', 'ROLLBACK', 'BEGIN', 'ROLLBACK']","['BEGIN', 'ROLLBACK', 'BEGIN', 'COMMIT']","['BEGIN', 'COMMIT', 'BEGIN', 'COMMIT']"], 0, "An exception caught inside is invisible to the block, so it commits."],
-  ["o", `rows = {7: {"title": "Hamlet", "version": 3}}
-def save(pk, version, title):
-    row = rows[pk]
-    if row["version"] != version: return 0
-    row.update(title=title, version=version + 1)
-    return 1
-
-print(save(7, 3, "Faust"), save(7, 3, "Medea"), rows[7]["title"])`, ["1 1 Medea","1 0 Faust","0 1 Medea","1 0 Hamlet"], 1, "Optimistic locking: the second one still had version 3 and must look again."],
-  ["o", `receivers = []
-def save(name, log):
-    log.append(f"save {name}")
-    for r in receivers: r(name, log)
-    log.append("done")
-
-receivers.append(lambda name, log: log.append(f"mail {name}"))
-log = []
-save("Ada", log)
-print(log)`, ["['save Ada', 'done', 'mail Ada']","['mail Ada', 'save Ada', 'done']","['save Ada', 'mail Ada', 'done']","['save Ada', 'done']"], 2, "A signal is only a list of functions that are called in the middle of save."],
-  ["o", `import django
-from django.apps import AppConfig, apps
-from django.conf import settings
-class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
-settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
-    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
-django.setup()
-from django.db import connection, models
-from django.db import transaction
-class Booking(models.Model): name = models.CharField(max_length=9)
-with connection.schema_editor() as editor:                          # creates the tables, without migrations
-    for model in apps.get_models():
-        if not model._meta.proxy: editor.create_model(model)
-def show(x): print(x, end=" ")
-with transaction.atomic():
-    transaction.on_commit(lambda: show("mail"))
-    with transaction.atomic(): transaction.on_commit(lambda: show("task"))
-    show("end")
-transaction.on_commit(lambda: show("now"))`, ["mail task end now","end mail task now","task end mail now","end mail task"], 1, "Everything waits for the outermost commit, in order. Without a transaction the function runs at once.", {"lib":"Django 6.1"}],
-  ["o", `import django
-from django.apps import AppConfig, apps
-from django.conf import settings
-class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
-settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
-    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
-django.setup()
-from django.db import connection, models
-from django.db import transaction
-class Show(models.Model): sold = models.IntegerField(default=0)
-with connection.schema_editor() as editor:                          # creates the tables, without migrations
-    for model in apps.get_models():
-        if not model._meta.proxy: editor.create_model(model)
-show = Show.objects.create()
-try:
-    with transaction.atomic():
-        show.sold = 5; show.save(); raise ValueError
-except ValueError: pass
-print(show.sold, end=" ")
-show.refresh_from_db()
-print(show.sold)`, ["0 0","5 5","5 0","0 5"], 2, "The database went back, the object did not.", {"lib":"Django 6.1"}],
-  ["o", `import django
-from django.apps import AppConfig, apps
-from django.conf import settings
-class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
-settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
-    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
-django.setup()
-from django.db import connection, models
-from django.db.models.signals import post_save
-class Booking(models.Model): name = models.CharField(max_length=9)
-with connection.schema_editor() as editor:                          # creates the tables, without migrations
-    for model in apps.get_models():
-        if not model._meta.proxy: editor.create_model(model)
-heard = []
-def listen(instance, created, **kw): heard.append(created)
-post_save.connect(listen, sender=Booking)
-b = Booking.objects.create(name="Ada")
-b.save()
-Booking.objects.bulk_create([Booking(name="Ben")])
-Booking.objects.update(name="Cem")
-print(heard)`, ["[True, True, True]","[True, False, True, False]","[True, False]","[True]"], 2, "create and save send the signal, bulk_create and update do not.", {"lib":"Django 6.1"}],
-  ["o", `import django
-from django.apps import AppConfig, apps
-from django.conf import settings
-class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
-settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
-    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
-django.setup()
-from django.db import connection, models
-from django.db import IntegrityError, transaction
-class Booking(models.Model): name = models.CharField(max_length=9, unique=True)
-with connection.schema_editor() as editor:                          # creates the tables, without migrations
-    for model in apps.get_models():
-        if not model._meta.proxy: editor.create_model(model)
-with transaction.atomic():
-    for name in ("Ada", "Ada", "Ben"):
-        try:
-            with transaction.atomic(): Booking.objects.create(name=name)
-        except IntegrityError: print("double", end=" ")
-print(Booking.objects.count())`, ["double 0","double 1","double 2","double 3"], 2, "The inner block is a savepoint, so only the double is undone.", {"lib":"Django 6.1"}],
-  ["o", `import django
-from django.apps import AppConfig, apps
-from django.conf import settings
-class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
-settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
-    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
-django.setup()
-from django.db import connection, models
-from django.db.models import F
-class Show(models.Model): sold = models.IntegerField(default=0); seats = models.IntegerField(default=2)
-with connection.schema_editor() as editor:                          # creates the tables, without migrations
-    for model in apps.get_models():
-        if not model._meta.proxy: editor.create_model(model)
-show = Show.objects.create()
-free = Show.objects.filter(pk=show.pk, sold__lt=F("seats"))
-print([free.update(sold=F("sold") + 1) for _ in range(4)], show.sold)`, ["[1, 2, 0, 0] 2","[1, 1, 0, 0] 0","[1, 1, 0, 0] 2","[1, 1, 1, 1] 4"], 1, "The queryset may be used again, update always asks the database. The object in memory still has 0.", {"lib":"Django 6.1"}],
-  ["t", "What does `transaction.atomic()` do, and what should you pay attention to?", "It opens a transaction, commits at a normal end and rolls back if an exception leaves the block. Nested blocks become savepoints, and only the outermost one commits. I catch exceptions outside the block, because an error caught inside either leaves a broken transaction or commits half of the work. Python objects keep their changed values after a rollback. Mails, tasks and webhooks go into on_commit, and I keep the block short, since locks are held until its end."],
-  ["t", "Two users buy the last ticket at the same moment. How do you prevent overselling?", "atomic alone is not enough, since both can read the old value. Either I lock the row with select_for_update inside atomic, check in Python and write; the second user waits and then sees the new number. Or I let the database decide with one conditional UPDATE, filter with sold less than seats and update with F, and check the number of changed rows. In addition I set a CheckConstraint, so that no other place in the code can oversell. I test it with two threads on the real database."],
-  ["t", "What is `on_commit` for, and what are its limits?", "It registers a function that Django calls after the outermost transaction was committed; after a rollback it is dropped. So a mail or a Celery task never refers to a row that does not exist or is not visible yet. The limits: the function runs outside of the transaction, so if it fails, the data stay stored. If the process dies between commit and call, the call is lost. For messages that must arrive I write them into an outbox table in the same transaction and let a worker send them."],
-  ["t", "Compare pessimistic and optimistic locking in Django.", "Pessimistic means select_for_update: I hold the row while I check and write, others wait. It fits short transactions with much competition, such as selling seats. Optimistic means a version column and an update with filter on pk and the old version; zero rows means that somebody else was quicker, and I report a conflict or try again. It fits forms that are open for minutes and rows with little competition, since no lock is held while a human being thinks."],
-  ["t", "How do deadlocks arise, and what do you do against them?", "Two transactions each hold a lock that the other one needs, for instance because they lock the same two rows in a different order. The database recognises it and aborts one of them with an error. I prevent it by locking in a fixed order, usually by primary key, by locking as few rows as possible and by keeping transactions short. Since it can still happen, I repeat the whole transaction a few times with a small pause, which requires that nothing outside has been done yet."],
-  ["t", "Is `ATOMIC_REQUESTS` a good idea?", "It is simple and prevents half-finished work in small projects. But each request then has a transaction, also the reading ones, and locks are held until the view is finished, including slow calls to other services. A view that catches an exception and answers with an error status commits nevertheless. It does not work with async views. I prefer atomic in the service function, because there it is clear which writes belong together, and it also holds for commands and tasks."],
-  ["t", "When would you use Django signals, and when not?", "I use them to react to models that I cannot change, such as those of a foreign package, or if a reusable app wants to offer a hook. Within my own project I avoid them, because the flow becomes invisible: a create triggers mails and counters elsewhere. They run synchronously in the same transaction, they are not sent by update, bulk_create and bulk_update, and tests have side effects. An explicit service function shows all steps in one place."],
-  ["t", "How do you test code with `on_commit`?", "TestCase wraps each test in a transaction that is rolled back, so the commit never happens and the functions are not called. With self.captureOnCommitCallbacks(execute=True) I collect them and let them run at the end of the with block, and I can also check how many there were. TransactionTestCase really commits and empties the tables afterwards; it is slower and I need it only for real concurrency with threads or for testing locks."],
-  ["t", "How do you handle transactions in async Django code?", "Up to 6.1 there is no asynchronous atomic. The async methods of the ORM such as acreate run each on its own in autocommit. So I put everything that belongs together into a synchronous function with atomic and call it as a whole with sync_to_async, which runs it in one thread on one connection. Splitting the block over several awaits would not work, since a transaction is tied to the connection of its thread. The service layer makes this easy."],
-  ["t", "A payment service must be called at a booking. How do you arrange this with transactions?", "I do not call it within the block, because locks would be held during the call, and a payment cannot be rolled back. First transaction: reserve the seat with the state pending and a time limit. Then call the service outside, with an idempotency key, so that a repetition does not charge twice. Second transaction: set the state to paid, or release the seat. A regular job looks for reservations that have stayed pending and asks the service for their state."],
-  ["c", "A transaction for a dictionary", "Write the class `Store` with `data` (a dict), `on_commit(func)` and `atomic(durable=False)`, a context manager. A block that is left by an exception restores the state at its beginning (**deep**, nested lists too) and passes the exception on; `data` stays the **same** dict object. Nested blocks work like savepoints. Functions of `on_commit` run after the end of the outermost block, in order; those registered in a failed block are dropped. Outside of any block they run at once. If one of them raises, the exception is passed on, the rest is dropped, and the data stay stored. A function may itself open a new block. `durable=True` within another block raises `RuntimeError` before anything is changed.", `from contextlib import contextmanager
-
-class Store:
-    def __init__(self): self.data = {}
-    def on_commit(self, func): func()
-    @contextmanager
-    def atomic(self, durable=False):
-        old = self.data
-        try: yield
-        except Exception: self.data = old`, `s, log = Store(), []
-same = s.data
-with s.atomic():
-    s.data["a"] = [1]; s.on_commit(lambda: log.append("A"))
-    try:
-        with s.atomic():
-            s.data["a"].append(2); s.data["b"] = 1; s.on_commit(lambda: log.append("lost")); raise KeyError
-    except KeyError: pass
-    assert s.data == {"a": [1]} and log == [], s.data
-    with s.atomic(): s.on_commit(lambda: log.append("B"))
-    assert log == []
-assert log == ["A", "B"] and s.data is same
-try:
-    with s.atomic(): s.data.clear(); s.on_commit(lambda: log.append("no")); raise ValueError
-except ValueError: pass
-else: raise AssertionError("the exception must get out")
-assert s.data == {"a": [1]} and s.data is same and log == ["A", "B"]
-s.on_commit(lambda: log.append("now")); assert log[-1] == "now"
-try:
-    with s.atomic():
-        with s.atomic(durable=True): pass
-except RuntimeError: pass
-else: raise AssertionError("durable")
-def again():
-    with s.atomic(durable=True): s.data["c"] = 3; s.on_commit(lambda: log.append("inner"))
-    log.append("outer")
-with s.atomic(): s.on_commit(again)
-assert s.data["c"] == 3 and log[-2:] == ["inner", "outer"], log
-def bad(): raise OSError
-try:
-    with s.atomic(): s.data["d"] = 4; s.on_commit(bad); s.on_commit(lambda: log.append("never"))
-except OSError: pass
-else: raise AssertionError("must be passed on")
-assert s.data["d"] == 4 and "never" not in log
-with s.atomic(): pass
-assert "never" not in log`, `from contextlib import contextmanager
-from copy import deepcopy
-
-class Store:
-    def __init__(self): self.data, self._depth, self._waiting = {}, 0, []
-
-    def on_commit(self, func):
-        if self._depth: self._waiting.append(func)
-        else: func()
-
-    @contextmanager
-    def atomic(self, durable=False):
-        if durable and self._depth:
-            raise RuntimeError("a durable block must be the outermost one")
-        old, mark = deepcopy(self.data), len(self._waiting)
-        self._depth += 1
-        try:
-            yield
-        except BaseException:
-            self._depth -= 1
-            self.data.clear(); self.data.update(old)
-            del self._waiting[mark:]
-            raise
-        self._depth -= 1
-        if not self._depth:
-            ready, self._waiting = self._waiting, []
-            for func in ready: func()`],
-  ["c", "The last seats", "Write `book(db, show_id, name, seats=1)` for an `sqlite3` connection in autocommit mode (`isolation_level=None`). Tables: `show(id, seats, sold)` and `booking(show_id, name, n)`, with a unique pair `(show_id, name)`. It takes `seats` places at once or none, and enters the booking. Results: `\"booked\"`, `\"sold out\"`, `\"double\"` (this person already has a booking there; then nothing changes) or `\"unknown\"` (no such show). A person who already has a booking gets `\"double\"` even if the show is sold out. `seats` below 1 raises `ValueError`. Decide with a conditional UPDATE, so that nothing read earlier is trusted. After each call no transaction may be open, not even after an unexpected exception, which is passed on.", `def book(db, show_id, name, seats=1):
-    total, sold = db.execute("SELECT seats, sold FROM show WHERE id = ?", (show_id,)).fetchone()
-    if sold + seats > total: return "sold out"
-    db.execute("INSERT INTO booking VALUES (?, ?, ?)", (show_id, name, seats))
-    db.execute("UPDATE show SET sold = ? WHERE id = ?", (sold + seats, show_id))
-    return "booked"`, `import sqlite3
-def new():
-    db = sqlite3.connect(":memory:", isolation_level=None)
-    db.executescript("CREATE TABLE show (id INTEGER PRIMARY KEY, seats INTEGER, sold INTEGER); CREATE TABLE booking (show_id INTEGER, name TEXT, n INTEGER, UNIQUE (show_id, name)); INSERT INTO show VALUES (1, 4, 0), (2, 1, 0);")
-    return db
-db = new()
-sold = lambda i=1: db.execute("SELECT sold FROM show WHERE id = ?", (i,)).fetchone()[0]
-assert book(db, 1, "Ada", 3) == "booked" and sold() == 3
-assert book(db, 1, "Ben", 2) == "sold out" and sold() == 3
-assert book(db, 1, "Ada") == "double" and sold() == 3 and not db.in_transaction
-assert book(db, 1, "Ben") == "booked" and sold() == 4
-assert book(db, 1, "Ada") == "double", "double comes before sold out"
-assert book(db, 1, "Cem") == "sold out" and book(db, 9, "Ada") == "unknown"
-assert book(db, 2, "Ada") == "booked" and sold(2) == 1
-assert db.execute("SELECT show_id, name, n FROM booking ORDER BY 1, 2").fetchall() == [(1, "Ada", 3), (1, "Ben", 1), (2, "Ada", 1)]
-assert not db.in_transaction
-for n in (0, -1):
-    try: book(db, 1, "Eva", n)
-    except ValueError: pass
-    else: raise AssertionError(n)
-db = new(); db.executescript("CREATE TRIGGER t BEFORE INSERT ON booking BEGIN SELECT RAISE(ABORT, 'disk full'); END;")
-try: book(db, 1, "Ada")
-except sqlite3.Error: pass
-else: raise AssertionError("an unexpected error must be passed on")
-assert sold() == 0 and not db.in_transaction, "rolled back"`, `def book(db, show_id, name, seats=1):
-    if seats < 1:
-        raise ValueError("at least one seat")
-    db.execute("BEGIN IMMEDIATE")
-    result = None
-    try:
-        if db.execute("SELECT 1 FROM booking WHERE show_id = ? AND name = ?", (show_id, name)).fetchone():
-            result = "double"
-        elif db.execute("UPDATE show SET sold = sold + ? WHERE id = ? AND sold + ? <= seats", (seats, show_id, seats)).rowcount:
-            db.execute("INSERT INTO booking VALUES (?, ?, ?)", (show_id, name, seats))
-            result = "booked"
-        else:
-            known = db.execute("SELECT 1 FROM show WHERE id = ?", (show_id,)).fetchone()
-            result = "sold out" if known else "unknown"
-    finally:
-        db.execute("COMMIT" if result == "booked" else "ROLLBACK")
-    return result`],
-  ["c", "Who waits for whom?", "Write `deadlock(steps)`. `steps` is a list of `(who, action, row)` in the order of time: `(\"Ada\", \"lock\", 3)` or `(\"Ada\", \"commit\", None)`. A lock on a free row is granted at once; the owner may ask again for his own row. Otherwise the person waits; when the row becomes free by a commit, it goes to the one who has waited longest. Steps of a person who is waiting are postponed and carried out in order as soon as the lock is granted. Return the list of the persons in the circle as soon as a circle of waiting arises: begin with the one whose request closed it, then the one he waits for, and so on. Return `None` if no circle arises.", `def deadlock(steps):
-    owner = {}
-    for who, action, row in steps:
-        if action == "lock":
-            if owner.get(row, who) != who: return [who, owner[row]]
-            owner[row] = who
-        else:
-            owner = {r: w for r, w in owner.items() if w != who}
-    return None`, `L = lambda who, row: (who, "lock", row)
-C = lambda who: (who, "commit", None)
-assert deadlock([L("Ada", 3), L("Ben", 7), L("Ada", 7), L("Ben", 3)]) == ["Ben", "Ada"]
-assert deadlock([L("Ada", 3), L("Ben", 3), L("Ada", 7), C("Ada"), L("Ben", 7), C("Ben")]) is None, "waiting alone is no deadlock"
-assert deadlock([L("a", 1), L("b", 2), L("c", 3), L("a", 2), L("b", 3), L("c", 1)]) == ["c", "a", "b"]
-assert deadlock([L("a", 1), L("a", 1), C("a"), L("b", 1)]) is None and deadlock([]) is None
-assert deadlock([L("a", 1), L("b", 1), L("b", 2), L("c", 2), L("c", 1), C("a")]) is not None, "b gets 1 first, then waits for 2 of c, who waits for 1"
-assert deadlock([L("a", 1), L("b", 1), L("b", 2), L("c", 2), L("c", 1), C("a")]) == ["b", "c"]
-assert deadlock([L("a", 1), L("b", 1), C("b"), L("c", 1), C("a"), L("a", 1)]) is None`, `from collections import defaultdict, deque
-
-def deadlock(steps):
-    owner, queue, wants, later = {}, defaultdict(deque), {}, defaultdict(deque)
-    todo = deque(steps)
-    while todo:
-        who, action, row = todo.popleft()
-        if who in wants:
-            later[who].append((who, action, row))
-        elif action == "lock":
-            if owner.setdefault(row, who) == who:
-                continue
-            queue[row].append(who); wants[who] = row
-            circle, at = [who], owner[row]
-            while at != who and at in wants:
-                circle.append(at); at = owner[wants[at]]
-            if at == who:
-                return circle
-        else:
-            woken = []
-            for r in [r for r, w in owner.items() if w == who]:
-                del owner[r]
-                if queue[r]:
-                    nxt = queue[r].popleft()
-                    owner[r] = nxt; del wants[nxt]
-                    woken.extend(later.pop(nxt, ()))
-            todo.extendleft(reversed(woken))
-    return None`],
-],
-/* == end django-transactions == */
 /* == django-views-urls == */
 'django-views-urls': [
   ["m", "Two patterns fit an address. Which view is called?", ["The one with the longer pattern","The one that stands first in the list","Both, one after the other","None, Django raises an error at the start"], 1, "So special patterns such as `shows/new/` come before general ones."],
@@ -1875,338 +1525,6 @@ else: raise AssertionError("size")`, `def page(items, number, size, orphans=0):
             "first": start + 1 if part else 0, "last": start + len(part)}`],
 ],
 /* == end django-views-urls == */
-/* == django-forms-templates == */
-'django-forms-templates': [
-  ["m", "What are the three tasks of a form?", ["Store, sort, show","Check the input, convert it, and report errors","Lock, write, send","Style, translate, print"], 1, "What comes out is `cleaned_data` with real Python values."],
-  ["m", "When is a form “bound”?", ["When it belongs to a model","When it was rendered","When it was given data, for example `F(request.POST)`","After `save()`"], 2, "Only a bound form can be valid. An empty one always gives `False`."],
-  ["m", "`is_valid()` returned `False`. What does the view do?", ["Raise `Http404`","Redirect to the same page","Create an empty form","Render the same form again"], 3, "It holds the messages and the input. After a redirect both would be gone."],
-  ["m", "From where do the values for your service come?", ["`form.cleaned_data`","`request.POST`","`form.data`","`form.fields`"], 0, "Only there are they checked and converted."],
-  ["m", "A checkbox “newsletter” is not ticked, and the form reports an error. Why?", ["Checkboxes need a widget","A `BooleanField` is compulsory without `required=False`, and the browser does not send an empty box","`False` is not a valid value","The CSRF token is missing"], 1, "Compulsory means here: must be ticked. That fits only for “I accept the terms”."],
-  ["m", "Why is `fields = \"__all__\"` dangerous in a ModelForm?", ["The form gets slow","Django does not allow it","The order of the fields is lost","A visitor may then set any column, also those that are added later"], 3, "An additional `is_staff=on` in the request is enough. List the fields by name."],
-  ["m", "A request contains `paid=on`, but `paid` is not in `Meta.fields`. What happens?", ["`is_valid()` returns `False`","`paid` is set to `True`","It is ignored","A `KeyError`"], 2, "The form only looks at its own fields."],
-  ["m", "What is `save(commit=False)` good for?", ["You get the object and can set values that do not come from the visitor before saving","It checks without saving","It saves without a transaction","It suppresses signals"], 0, "For example `booking.customer = request.user`. Then `save()` and, if needed, `form.save_m2m()`."],
-  ["m", "What must `clean_title()` return?", ["`True` or `False`","The (perhaps changed) value","Nothing","A list of errors"], 1, "If you forget it, the title becomes `None`."],
-  ["m", "A rule compares beginning and end. Where does it belong in the form?", ["Into `clean_starts`","Into the widget","Into `clean()`","Into `__init__`"], 2, "There all fields are available. Read them by `.get()`, since one may have failed."],
-  ["m", "Why does “is a seat still free?” not belong only into the form?", ["Forms may not ask the database","Since the visitor does not see it","`cleaned_data` contains no numbers","Between check and booking somebody else can be quicker"], 3, "The service decides, with a lock or a conditional UPDATE."],
-  ["m", "What does Django do with `{{ name }}` if the name contains `<script>`?", ["It writes `&lt;script&gt;`, and the browser shows the text","It removes the tag","It raises an error","It runs the script in a sandbox"], 0, "Auto-escaping. Only `safe` and `mark_safe` turn it off."],
-  ["m", "Where may `|safe` be used?", ["On comments of visitors","On everything that comes from the database","Only on HTML that you have produced yourself or cleaned","On values in `<script>`"], 2, "Data for scripts go through `json_script`."],
-  ["m", "What happens with `{{ show.tilte }}`, a typing error?", ["`VariableDoesNotExist`","The page gets status 500","“None” is shown","An empty text is shown"], 3, "That is why tests should look for the content."],
-  ["m", "What does `{% extends \"base.html\" %}` do?", ["The page takes the frame of `base.html` and fills its blocks","It copies `base.html` to this place","It loads the filters of `base.html`","It hands the context to `base.html` and ends"], 0, "It must be the first tag of the template."],
-  ["m", "What does `render(request, \"show.html#seats\", ctx)` do in Django 6?", ["It jumps to the anchor `seats` in the browser","It renders only the partial `seats` of this template","It renders the page without `seats`","It looks for the file `show.html#seats`"], 1, "Page and piece use the same lines, ideal for htmx."],
-  ["m", "What does `inline` in `{% partialdef seats inline %}` mean?", ["The CSS is written into the tag","The piece may be used only once","The piece is also shown at the place where it is defined","It is cached"], 2, "Without `inline` it only gets a name there."],
-  ["m", "A POST gives 403 “CSRF verification failed”. What is probably missing?", ["A login","`enctype`","`request.FILES`","`{% csrf_token %}` in the form"], 3, "It proves that the form came from your own page."],
-  ["m", "You arrange the fields by hand. An error from `clean()` is not shown. What have you forgotten?", ["`{{ form.non_field_errors }}`","`{{ form.media }}`","`{% csrf_token %}`","`as_field_group`"], 0, "Errors that belong to no field stand there."],
-  ["m", "What is a good place for the rule “may this user change the booking?”", ["An `{% if %}` in each template","A filter with `safe`","A method in Python with a name, whose result the template asks for","JavaScript"], 2, "Then it is tested once and is the same everywhere."],
-  ["o", `from html import escape
-name = '<b>"Ada" & Ben</b>'
-print(escape(name, quote=False))`, ["<b>\"Ada\" & Ben</b>","&lt;b&gt;\"Ada\" &amp; Ben&lt;/b&gt;","&lt;b&gt;\"Ada\" & Ben&lt;/b&gt;","\"Ada\" & Ben"], 1, "Nothing is removed, the special characters are only written differently."],
-  ["o", `def clean(data):
-    cleaned, errors = {}, {}
-    for key, kind in {"name": str, "seats": int}.items():
-        try: cleaned[key] = kind(data[key].strip())
-        except ValueError: errors[key] = "wrong"
-    return cleaned, errors
-
-print(clean({"name": " Ada ", "seats": "2.5", "paid": "on"}))`, ["({'name': ' Ada '}, {'seats': 'wrong'})","({'name': 'Ada', 'seats': 2}, {})","({'name': 'Ada'}, {'seats': 'wrong', 'paid': 'wrong'})","({'name': 'Ada'}, {'seats': 'wrong'})"], 3, "What is not expected (`paid`) is ignored, and one wrong field does not stop the others."],
-  ["o", `class Show:
-    title = "Hamlet"
-    def free(self): return 3
-
-def look(obj, path):
-    for part in path.split("."):
-        obj = obj.get(part, "") if isinstance(obj, dict) else getattr(obj, part, "")
-        if callable(obj): obj = obj()
-    return obj
-
-print([look({"s": Show()}, p) for p in ("s.title", "s.free", "s.tilte", "x.y.z")])`, ["['Hamlet', 3, '', '']","['Hamlet', 3, None, None]","['Hamlet', '', '', '']","AttributeError"], 0, "Methods are called, and missing names are silently empty: that is how the template language behaves."],
-  ["o", `import re
-base = "<h1>{% block t %}Lantern{% endblock %}</h1>{% block c %}{% endblock %}"
-page = {"c": "Hamlet"}
-print(re.sub(r"{% block (\\w+) %}(.*?){% endblock %}", lambda m: page.get(m[1], m[2]), base))`, ["<h1></h1>Hamlet","<h1>Hamlet</h1>Hamlet","<h1>Lantern</h1>Hamlet","<h1>Lantern</h1>"], 2, "A block that the page does not fill keeps the content of the frame."],
-  ["o", `from urllib.parse import parse_qs
-body = "name=Ada+B&seats=&newsletter_off="
-print(parse_qs(body), "newsletter" in parse_qs(body))`, ["{'name': ['Ada+B'], 'seats': ['']} False","{'name': ['Ada B']} False","{'name': ['Ada B'], 'seats': [''], 'newsletter_off': ['']} False","{'name': 'Ada B'} True"], 1, "Without `keep_blank_values` empty fields are left out, and a box that is not ticked is not sent at all."],
-  ["o", `class Row:
-    def __init__(self): self.title, self.secret = "", False
-def save(data, fields):
-    row = Row()
-    for f in fields: setattr(row, f, data.get(f, getattr(row, f)))
-    return row
-
-data = {"title": "Hamlet", "secret": True}
-print(save(data, ["title"]).secret, save(data, vars(Row())).secret)`, ["True True","False False","False True","True False"], 2, "With all columns the visitor also sets those that were not meant for them."],
-  ["o", `import django
-from django.apps import AppConfig, apps
-from django.conf import settings
-class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
-settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
-    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
-django.setup()
-from django.db import connection, models
-from django import forms
-class F(forms.Form):
-    seats = forms.IntegerField(min_value=1)
-    news = forms.BooleanField(required=False)
-for form in (F(), F({}), F({"seats": "3"})): print(form.is_valid(), dict(form.errors) and "error", end="; ")`, ["False error; False error; True {};","True {}; False error; True {};","False {}; False error; True {};","False {}; False {}; True {};"], 2, "An unbound form is not valid, but has no errors either. With an empty dict it is bound and checked.", {"lib":"Django 6.1"}],
-  ["o", `import django
-from django.apps import AppConfig, apps
-from django.conf import settings
-class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
-settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
-    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
-django.setup()
-from django.db import connection, models
-from django import forms
-class F(forms.Form):
-    title = forms.CharField(max_length=6)
-    def clean_title(self): self.cleaned_data["title"].upper()
-f = F({"title": " Faust "})
-print(f.is_valid(), f.cleaned_data)`, ["True {'title': 'FAUST'}","True {'title': None}","False {}","True {'title': 'Faust'}"], 1, "`clean_title` returns nothing, so the value is None. The blanks do not count for max_length, they are cut off first.", {"lib":"Django 6.1"}],
-  ["o", `import django
-from django.apps import AppConfig, apps
-from django.conf import settings
-class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
-settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
-    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
-django.setup()
-from django.db import connection, models
-from django import forms
-class Show(models.Model): title = models.CharField(max_length=9); paid = models.BooleanField(default=False)
-with connection.schema_editor() as editor:                          # creates the tables, without migrations
-    for model in apps.get_models():
-        if not model._meta.proxy: editor.create_model(model)
-class F(forms.ModelForm):
-    class Meta: model, fields = Show, ["title"]
-f = F({"title": "Hamlet", "paid": "on"})
-show = f.save(commit=False)
-print(show.title, show.paid, show.pk, Show.objects.count())`, ["Hamlet True 1 1","Hamlet False 1 1","Hamlet True None 0","Hamlet False None 0"], 3, "`paid` is not in the list. And with commit=False nothing has been written yet.", {"lib":"Django 6.1"}],
-  ["o", `import django
-from django.apps import AppConfig, apps
-from django.conf import settings
-class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
-settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
-    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}, TEMPLATES=[{"BACKEND": "django.template.backends.django.DjangoTemplates"}])
-django.setup()
-from django.db import connection, models
-from django.template import Context, Template
-t = Template("{% for s in shows %}{{ forloop.counter }}{{ s.title|lower }} {% empty %}none{% endfor %}")
-print(t.render(Context({"shows": [{"title": "Hamlet"}, {"tilte": "Faust"}]})) + t.render(Context({})))`, ["1hamlet 2 none","1hamlet none","0hamlet 1 none","1hamlet 2None none"], 0, "The second title is empty because of the typing error, and a missing list is an empty one.", {"lib":"Django 6.1"}],
-  ["o", `import django
-from django.apps import AppConfig, apps
-from django.conf import settings
-class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
-settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
-    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}, TEMPLATES=[{"BACKEND": "django.template.backends.django.DjangoTemplates"}])
-django.setup()
-from django.db import connection, models
-from django.template import Context, Template
-from django.utils.html import format_html
-def r(text, **v): return Template(text).render(Context(v))
-print(r("{{ a }}{{ a|safe }}", a="<i>"), r("{{ a }}", a=format_html("<b>{}</b>", "<i>")))`, ["<i><i> <b><i></b>","&lt;i&gt;<i> &lt;b&gt;&lt;i&gt;&lt;/b&gt;","&lt;i&gt;<i> <b>&lt;i&gt;</b>","&lt;i&gt;&lt;i&gt; <b>&lt;i&gt;</b>"], 2, "`format_html` marks its result as safe, but has escaped the value in it.", {"lib":"Django 6.1"}],
-  ["o", `import django
-from django.apps import AppConfig, apps
-from django.conf import settings
-class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
-settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
-    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}, TEMPLATES=[{"BACKEND": "django.template.backends.django.DjangoTemplates"}])
-django.setup()
-from django.db import connection, models
-from django.template import Context, Template
-t = Template("{% partialdef row %}[{{ s }}]{% endpartialdef %}{% for s in all %}{% partial row %}{% endfor %}")
-print(t.render(Context({"all": "ab", "s": "x"})))`, ["[x][a][b]","[a][b]","[x][x]","[][a][b]"], 1, "Without `inline` nothing is shown at the definition. The partial uses the values at the place of use.", {"lib":"Django 6.1"}],
-  ["t", "Explain the way of a form in a Django view, from GET to redirect.", "With GET the view creates an empty form and renders it. With POST it creates the form with request.POST and, if needed, request.FILES. is_valid runs the checks of each field, then clean_field and clean, for ModelForms also the validation of the model and its constraints. If it is valid, I hand cleaned_data to a service and redirect, so that a reload does not send it again. If not, I render the same bound form with status 200, and it shows the messages and the previous input."],
-  ["t", "Where do you put validation rules in a Django project?", "Rules about one value belong into the field or clean_field, rules about several fields into clean. What must always hold, no matter who writes, goes into the model as a constraint, since bulk_create, update and scripts do not see a form. Rules that depend on the current state, such as free seats, are decided in the service within a transaction, and the view puts the exception into the form by add_error. The browser attributes are only comfort and can be bypassed by anybody."],
-  ["t", "What is mass assignment, and how do you avoid it in Django?", "Mass assignment means that a client sets fields it should not set, because the program takes over all values of the request. With a ModelForm it arises from fields set to __all__ or from exclude, which does not know columns that are added later. I list the allowed fields explicitly, use different forms for visitors and staff, and set values such as owner or price in the view or service after save with commit False. A test sends an additional field and checks that it was ignored."],
-  ["t", "How does Django protect against XSS, and where does the protection end?", "Templates escape each value by default, so a script typed by a visitor is shown as text. The protection ends with the filter safe, mark_safe, autoescape off, with attributes without quotation marks, with values written straight into script blocks and with javascript links in href. For HTML built in Python I use format_html, for data in scripts json_script. If visitors may write HTML, I clean it with a library that has a list of allowed tags. A Content Security Policy is the second wall, built in since Django 6.0."],
-  ["t", "Why does the template language allow so little, and what are the consequences?", "It is to keep logic out of the page: no calls with arguments, no assignments, no arbitrary Python. Designers can work with it, and rules stay in tested code. The consequences: I prepare data in the view or the queryset, give rules a name as methods, and write filters or tags for formatting. A disadvantage is that missing names are silently empty, so I test for content. If that is too narrow, Django can also use Jinja2, but the admin and many packages need the built-in language."],
-  ["t", "What are template partials, and what do you use them for?", "Since Django 6.0 partialdef gives a piece of a template a name, partial shows it, and page.html#name in render renders only this piece. I use them for pages in which parts are exchanged without a reload, for example with htmx: the full page and the fragment come from the same lines, so they cannot drift apart, and I need no additional files. Within a page they replace small includes that are used only there. For pieces that several pages share include remains the better choice."],
-  ["t", "How do you handle a service exception such as SoldOut in a form view?", "The form has checked the types and ranges, then the view calls the service in a try block. If the service raises SoldOut, I call form.add_error with None or with the field, and render the same form again. So the visitor sees the message in the same place as every other error, and the input is kept. The check itself stays in the service, because only there it happens in the same transaction as the booking. I catch only the exceptions I know, all others lead to a 500 and to the log."],
-  ["t", "When do you choose server-side templates and when a JavaScript front end?", "Server-side templates fit pages that mostly show data and have some forms: one project, fast first view, simple login, little JavaScript. With htmx and partials many interactions work without a reload. A front end in React or Vue pays off if the page is an application with a lot of state in the browser, such as an editor or a seating plan, or if other clients need the API anyway. The price is a second build, duplicated validation and an API to maintain. Both can be mixed page by page."],
-  ["t", "How do you test forms and templates?", "A form can be tested without a request: I create it with a dictionary and check is_valid, errors and cleaned_data, including empty values, limits and additional fields that must be ignored. Pages I test with the client: assertContains for the important text, assertFormError for messages, and an empty list as well as a full one, since missing names in templates do not raise errors. I add one test with HTML in a name to make sure that it is escaped. Filters are ordinary functions and get their own small tests."],
-  ["t", "What does a ModelForm do in `is_valid()` and `save()`, and what not?", "is_valid checks the form fields, then puts the values onto the instance and calls the validation of the model: clean_fields, clean, uniqueness and constraints, but only for the fields that are part of the form. save writes the instance and then the many-to-many relations; with commit False both are left to me. It does not open a transaction around my further steps, does not lock anything and does not know who the user is. So for actions with rules I use the form only for checking and let a service write."],
-  ["c", "A form class", "Write the class `Form`. Subclasses list `fields = {name: func}`; `func(text)` converts a text or raises `ValueError(message)`. `Form(data)` with `data=None` is unbound. `is_valid()` is `False` for an unbound form, without errors. Otherwise for each field in order: the text (missing = `\"\"`) is stripped; if it is empty and the name is not in `optional` (a set, empty by default), the error is `\"required\"`; if it is empty and optional, the value is `None` without calling `func`. Then `clean_<name>(value)` runs, if there is one, also for `None`, and its result counts. At the end, always, `clean(cleaned)` runs, which does nothing by default and may call `self.add_error(name_or_None, message)`. `errors` is a dict name → list of messages; `add_error` removes the value from `cleaned_data`. `ValueError` from `clean` counts as an error with the key `None`. Several calls of `is_valid` check only once.", `class Form:
-    fields, optional = {}, set()
-    def __init__(self, data=None):
-        self.data, self.errors, self.cleaned_data = data, {}, {}
-    def is_valid(self):
-        for name, func in self.fields.items():
-            self.cleaned_data[name] = func(self.data[name])
-        return True`, `def whole(t):
-    try: return int(t)
-    except ValueError: raise ValueError("no number") from None
-class Swap(Form):
-    fields = {"name": str, "low": whole, "high": whole, "note": str}
-    optional = {"note"}
-    runs = 0
-    def clean_name(self, v):
-        if v == "Macbeth": raise ValueError("bad luck")
-        return v.title()
-    def clean_note(self, v): return v or "–"
-    def clean(self, c):
-        self.runs += 1
-        if c.get("low", 0) > c.get("high", 99): self.add_error("high", "too small")
-        if c.get("name") == "X": raise ValueError("no X")
-f = Swap(); assert f.is_valid() is False and f.errors == {} and f.runs == 0
-f = Swap({"name": " ada ", "low": "1", "high": " 5", "more": "x"})
-assert f.is_valid() is True and f.is_valid() and f.runs == 1
-assert f.cleaned_data == {"name": "Ada", "low": 1, "high": 5, "note": "–"}, f.cleaned_data
-f = Swap({"name": "  ", "low": "x"}); assert not f.is_valid()
-assert f.errors == {"name": ["required"], "low": ["no number"], "high": ["required"]} and f.cleaned_data == {"note": "–"}, f.errors
-f = Swap({"name": "Macbeth", "low": "7", "high": "3"}); assert not f.is_valid() and not f.is_valid()
-assert f.errors == {"name": ["bad luck"], "high": ["too small"]} and f.cleaned_data == {"low": 7, "note": "–"}, f.errors
-f = Swap({"name": "x", "low": "1", "high": "3"}); assert not f.is_valid() and f.errors == {None: ["no X"]}
-f.add_error(None, "second"); assert f.errors[None] == ["no X", "second"] and not f.is_valid()
-g = Swap({"name": "a", "low": "1", "high": "3"}); assert g.is_valid(); g.add_error(None, "sold out"); assert not g.is_valid()
-assert not Swap({}).is_valid() and Swap({}).errors == {}`, `class Form:
-    fields, optional = {}, set()
-
-    def __init__(self, data=None):
-        self.data, self.errors, self.cleaned_data, self._checked = data, {}, {}, False
-
-    def add_error(self, name, message):
-        self.errors.setdefault(name, []).append(message)
-        self.cleaned_data.pop(name, None)
-
-    def is_valid(self):
-        if self.data is None:
-            return False
-        if not self._checked:
-            self._checked = True
-            for name, func in self.fields.items():
-                self._clean_field(name, func)
-            try:
-                self.clean(self.cleaned_data)
-            except ValueError as e:
-                self.add_error(None, str(e))
-        return not self.errors
-
-    def _clean_field(self, name, func):
-        text = (self.data.get(name) or "").strip()
-        try:
-            if not text and name not in self.optional:
-                raise ValueError("required")
-            value = func(text) if text else None
-            check = getattr(self, f"clean_{name}", None)
-            self.cleaned_data[name] = check(value) if check else value
-        except ValueError as e:
-            self.add_error(name, str(e))
-
-    def clean(self, cleaned):
-        pass`],
-  ["c", "A small template engine", "Write `render(text, values)`. It knows `{{ path }}`, `{{ path|filter }}` with the filters `upper`, `length` and `safe` (several one after the other), `{% if path %}…{% else %}…{% endif %}` (`else` may be missing) and `{% for x in path %}…{% empty %}…{% endfor %}` (`empty` may be missing). Blocks may be nested. A path such as `show.title` tries at each point: key of a dictionary, attribute, position in a list (`rows.0`); a callable is called without arguments. If something is missing, the value is `\"\"`. Output is escaped by `html.escape`, unless `safe` was among the filters. In a loop `x` hides an outer name, and only there. In tags there is exactly one blank on each side. An unknown filter, unknown tag or a missing end raises `SyntaxError`.", `import re
-from html import escape
-
-def render(text, values):
-    return re.sub(r"{{ (\\w+) }}", lambda m: escape(str(values[m[1]])), text)`, `class Show:
-    title = "Hamlet & Co"
-    def free(self): return 2
-v = {"show": Show(), "names": ["Ada", "<Ben>"], "d": {"a": {"b": 1}}, "none": [], "x": "outer", "yes": True}
-assert render("{{ show.title }}|{{ show.free }}|{{ names.1 }}|{{ d.a.b }}|{{ nix.a }}|{{ show.tilte }}|{{ names.7 }}|", v) == "Hamlet &amp; Co|2|&lt;Ben&gt;|1||||"
-assert render("{{ names.1|safe }}{{ names.1|upper }}{{ names.1|safe|upper }}{{ names|length }}", v) == "<Ben>&lt;BEN&gt;<BEN>2"
-assert render("{% for x in names %}[{{ x }}]{% endfor %}{{ x }}", v) == "[Ada][&lt;Ben&gt;]outer"
-assert render("{% for x in none %}a{% empty %}no {{ x }}{% endfor %}{% for x in nix %}a{% endfor %}", v) == "no outer"
-assert render("{% if yes %}{% if nix %}1{% else %}2{% endif %}{% else %}3{% endif %}{% if none %}4{% endif %}", v) == "2"
-assert render("{% for r in rows %}{% for c in r %}{{ c }}{% empty %}-{% endfor %};{% endfor %}", {"rows": [[1, 2], [], [3]]}) == "12;-;3;"
-assert render("{% for r in rows %}{% if r %}{{ r }}{% else %}0{% endif %}{% empty %}e{% endfor %}", {"rows": [1, 0]}) == "10"
-assert render("a { b } {{x}} %}", v) == "a { b } {{x}} %}" and render("", {}) == ""
-for bad in ("{{ x|nix }}", "{% if yes %}a", "{% endfor %}", "{% nix %}", "{% if yes %}a{% endfor %}", "{% else %}"):
-    try: render(bad, v)
-    except SyntaxError: pass
-    else: raise AssertionError(bad)`, `import re
-from html import escape
-
-TOKEN = re.compile(r"({{ .+? }}|{% .+? %})", re.S)
-FILTERS = {"upper": lambda v: str(v).upper(), "length": len, "safe": lambda v: v}
-
-def look_up(path, values):
-    for i, part in enumerate(path.split(".")):
-        if isinstance(values, dict) and part in values: values = values[part]
-        elif i and hasattr(values, part): values = getattr(values, part)
-        else:
-            try: values = values[int(part)]
-            except (ValueError, TypeError, LookupError): return ""
-        if callable(values): values = values()
-    return values
-
-def output(expression, values):
-    path, *names = expression.split("|")
-    value = look_up(path, values)
-    for name in names:
-        if name not in FILTERS: raise SyntaxError(f"unknown filter {name}")
-        value = FILTERS[name](value)
-    return str(value) if "safe" in names else escape(str(value))
-
-def parse(tokens, ends=()):
-    nodes = []
-    while tokens:
-        token = tokens.pop(0)
-        if token.startswith("{{ ") and token.endswith(" }}"): nodes.append(("out", token[3:-3]))
-        elif token.startswith("{% ") and token.endswith(" %}"):
-            tag = token[3:-3]
-            if tag in ends: return nodes, tag
-            if m := re.fullmatch(r"if (\\S+)", tag): middle, end, head = "else", "endif", ("if", m[1])
-            elif m := re.fullmatch(r"for (\\w+) in (\\S+)", tag): middle, end, head = "empty", "endfor", ("for", m[2], m[1])
-            else: raise SyntaxError(f"unexpected tag {tag}")
-            body, stop = parse(tokens, (middle, end))
-            other = parse(tokens, (end,))[0] if stop == middle else []
-            nodes.append((*head, body, other))
-        else: nodes.append(("text", token))
-    if ends: raise SyntaxError(f"{ends[-1]} is missing")
-    return nodes, None
-
-def run(nodes, values):
-    out = []
-    for kind, what, *rest in nodes:
-        if kind == "text": out.append(what)
-        elif kind == "out": out.append(output(what, values))
-        elif kind == "if": out.append(run(rest[0] if look_up(what, values) else rest[1], values))
-        else:
-            name, body, other = rest
-            items = list(look_up(what, values))
-            out.extend(run(body, {**values, name: item}) for item in items)
-            if not items: out.append(run(other, values))
-    return "".join(out)
-
-def render(text, values):
-    return run(parse(TOKEN.split(text))[0], values)`],
-  ["c", "Only the allowed fields", "Write `apply(row, data, fields)`. `row` is a dict with the current values of a row, `data` the texts of a request (dict), `fields` a dict of the fields that this visitor may set, name → type (`str`, `int` or `bool`). Return `(changes, ignored, errors)` and leave `row` and `data` unchanged. `changes`: only values that differ from the row. `ignored`: sorted names in `data` that are not allowed. `errors`: name → `\"no number\"`. Rules: a `bool` field is `True` if the name occurs in `data` with a text other than `\"false\"` and `\"0\"`, and `False` if it is missing, for a box without a tick is not sent. A missing `str` or `int` field stays as it is. Texts are stripped. An empty text gives `None` for `int` and `\"\"` for `str`. A field that is allowed but does not exist in `row` raises `KeyError`, whatever the data contain.", `def apply(row, data, fields):
-    row.update(data)
-    return data, [], {}`, `row = {"title": "Hamlet", "seats": 100, "public": True, "paid": False, "note": ""}
-old = dict(row)
-F = {"title": str, "seats": int, "public": bool}
-data = {"title": " Faust ", "seats": "100", "public": "on", "paid": "on", "x": "1"}
-assert apply(row, data, F) == ({"title": "Faust"}, ["paid", "x"], {}) and row == old and data["title"] == " Faust "
-assert apply(row, {"title": "Hamlet"}, F) == ({"public": False}, [], {}), "no tick means False"
-assert apply(row, {"public": "false", "seats": "two"}, F) == ({"public": False}, [], {"seats": "no number"})
-assert apply(row, {"public": "", "seats": "", "title": ""}, F) == ({"seats": None, "title": ""}, [], {})
-assert apply(row, {"seats": " 7 "}, {"seats": int}) == ({"seats": 7}, [], {}) and apply(row, {}, {}) == ({}, [], {})
-assert apply(row, {"public": "0"}, {}) == ({}, ["public"], {})
-got = apply({"n": 1, "b": 1}, {"n": "1", "b": "on"}, {"n": int, "b": bool})
-assert got[0].get("n") is None and got == ({}, [], {}), "1 == True is not a change"
-try: apply(row, {}, {"nix": str})
-except KeyError: pass
-else: raise AssertionError("a field that does not exist is an error of the program")`, `def apply(row, data, fields):
-    if missing := fields.keys() - row.keys():
-        raise KeyError(*sorted(missing))
-    changes, errors = {}, {}
-    for name, kind in fields.items():
-        if kind is bool:
-            value = name in data and data[name].strip() not in ("false", "0")
-        elif name not in data:
-            continue
-        else:
-            value = data[name].strip()
-            if kind is int:
-                try:
-                    value = int(value) if value else None
-                except ValueError:
-                    errors[name] = "no number"
-                    continue
-        if value != row[name]:
-            changes[name] = value
-    return changes, sorted(data.keys() - fields.keys()), errors`],
-],
-/* == end django-forms-templates == */
 /* == django-orm-performance == */
 'django-orm-performance': [
   ["m", "What does “N+1” describe?", ["A query that returns one row too many","One query for a list and one more for each of its rows","An index with one column too many","A list that counts from 1"], 1, "It grows with the number of rows, and the result is right, so nobody notices."],
@@ -2812,4 +2130,686 @@ assert db == old`, `def deletion(db, relations, table, pk):
             sorted(c for c in clear if c[:2] not in gone), sorted(protected - gone))`],
 ],
 /* == end django-admin == */
+/* == django-transactions == */
+'django-transactions': [
+  ["m", "When does `transaction.atomic()` send a ROLLBACK?", ["When a `save()` returns `None`","When an exception leaves the block","When an exception is raised and caught within the block","At every nested block"], 1, "Django sees only the exceptions that get out. So `try` belongs outside."],
+  ["m", "What is **not** undone by a rollback?", ["Rows created in the block","Changes by `update()`","Deleted rows","The new values in your Python objects"], 3, "`show.sold` in memory stays as it was set. Load it again with `refresh_from_db()`."],
+  ["m", "What does Django do without any `atomic`?", ["Each query is committed at once","Each view is one transaction","Nothing is stored before `commit()`","Each model has its own transaction"], 0, "That is autocommit. Only `ATOMIC_REQUESTS` would wrap each view."],
+  ["m", "What is an `atomic` block within another one?", ["A second, independent transaction","An error","A savepoint in the same transaction","Without any effect"], 2, "If it fails and the exception is caught outside of it, the outer transaction goes on."],
+  ["m", "The inner block has ended well, then the outer one fails. What is stored?", ["The work of the inner block","Nothing","Everything up to the exception","Only the savepoints"], 1, "Only the outermost block commits."],
+  ["m", "What does `atomic(durable=True)` guarantee?", ["That the data survive a loss of power","That no savepoints are made","That nobody else can write","That the block is the outermost one, otherwise there is a `RuntimeError`"], 3, "So at the end of the block the work is really committed."],
+  ["m", "Why does a mail not belong directly into the block?", ["The block can still be rolled back, and the mail cannot","Mails need a transaction of their own","`send_mail` closes the connection","Django forbids it"], 0, "`on_commit` waits until the booking is certain."],
+  ["m", "A Celery task starts within the block and reports `DoesNotExist`. Why?", ["The task has too few rights","The number is wrong","The worker is faster than the COMMIT and does not see the row yet","Celery needs `select_for_update`"], 2, "Start it by `transaction.on_commit(partial(task.delay, pk))`."],
+  ["m", "What happens to `on_commit` functions after a rollback?", ["They are called with an error","They are thrown away","They wait for the next transaction","They are called anyway"], 1, "They were tied to this commit, and it never came."],
+  ["m", "Ada and Ben both run `get`, `sold += 1`, `save` in an `atomic` of their own. What can happen?", ["One of them gets an `IntegrityError`","The second one waits at `get`","Nothing, `atomic` protects them","The counter goes up by only one"], 3, "The lost update: both calculated with the same old value."],
+  ["m", "What does `select_for_update()` do?", ["It locks the rows read until the end of the transaction","It locks the whole table for reading","It writes the row immediately","It checks a version number"], 0, "Whoever asks for the same row in the same way waits and then sees the new value."],
+  ["m", "`select_for_update()` is evaluated without `atomic` on PostgreSQL. What happens?", ["The lock holds until the end of the request","It is ignored","`TransactionManagementError`","The row stays locked for ever"], 2, "In autocommit the lock would be gone at once, so Django refuses."],
+  ["m", "What does `filter(pk=7, sold__lt=F(\"seats\")).update(sold=F(\"sold\") + 1)` return if the show is sold out?", ["`None`","`0`","`False`","An `IntegrityError`"], 1, "The number of rows changed. Whoever ignores it sells too much."],
+  ["m", "What does `skip_locked=True` give you?", ["Rows without any lock","An error instead of waiting","Faster writing","Only rows that nobody else is holding, good for a job queue"], 3, "Each worker then takes a different row."],
+  ["m", "How do you avoid deadlocks between several rows?", ["Everybody locks them in the same order, for example by primary key","With a longer timeout","With `durable=True`","By more savepoints"], 0, "Then nobody can hold what the other needs first."],
+  ["m", "Why should no HTTP request run within `atomic`?", ["It would be rolled back","`requests` is not thread-safe","Locks and the connection are held as long as the other server takes","Django closes the block after a second"], 2, "One slow payment service could block the whole booking."],
+  ["m", "`ATOMIC_REQUESTS` is on. A view catches its exception and returns status 400. What about the writes before?", ["They are rolled back because of the 400","They are committed","They wait for the next request","They cause a `RuntimeError`"], 1, "Django looks at exceptions and not at the status code."],
+  ["m", "Where does a `post_save` receiver run?", ["In a background thread","After the COMMIT","In a Celery worker","In the middle of `save()`, in the same thread and transaction"], 3, "If it is slow or fails, `save()` is slow or fails."],
+  ["m", "Which of these sends `post_save`?", ["`Booking.objects.create(…)`","`Booking.objects.bulk_create(…)`","`Booking.objects.filter(…).update(…)`","`Booking.objects.bulk_update(…)`"], 0, "`create` calls `save()`. The others go to the database directly."],
+  ["m", "How do you use a transaction in an async view with Django 6.1?", ["`async with transaction.atomic():`","`await transaction.aatomic()`","The whole block in a synchronous function, called by `sync_to_async`","Not at all"], 2, "A block must run on one connection in one thread, and there is no async form of it."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:", isolation_level=None)
+db.execute("CREATE TABLE t (n INTEGER)")
+db.execute("BEGIN"); db.execute("INSERT INTO t VALUES (1)")
+db.execute("SAVEPOINT a"); db.execute("INSERT INTO t VALUES (2)")
+db.execute("ROLLBACK TO a"); db.execute("INSERT INTO t VALUES (3)")
+db.execute("COMMIT")
+print([n for n, in db.execute("SELECT n FROM t")])`, ["[1, 2, 3]","[1, 3]","[3]","[1]"], 1, "Only what came after the savepoint was undone."],
+  ["o", `stock = {"sold": 0}
+ada = dict(stock)
+ben = dict(stock)
+for person in (ada, ben):
+    person["sold"] += 1
+    stock.update(person)
+print(stock["sold"])`, ["0","1","2","3"], 1, "Both started from a copy with 0. That is what happens with `get` and `save`."],
+  ["o", `waiting = []
+for name in ("Ada", "Ben"):
+    waiting.append(lambda: name)
+print([f() for f in waiting])`, ["['Ada', 'Ben']","['Ada', 'Ada']","['Ben', 'Ben']","NameError"], 2, "The lambda looks the name up only when it is called, after the loop. For on_commit take partial."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE show (sold INTEGER, seats INTEGER)")
+db.execute("INSERT INTO show VALUES (1, 2)")
+take = lambda: db.execute("UPDATE show SET sold = sold + 1 WHERE sold < seats").rowcount
+print(take(), take(), db.execute("SELECT sold FROM show").fetchone()[0])`, ["1 1 3","1 1 2","1 0 2","2 2 2"], 2, "The second UPDATE finds no row any more. Zero rows means sold out."],
+  ["o", `from contextlib import contextmanager
+log = []
+@contextmanager
+def atomic():
+    log.append("BEGIN")
+    try: yield
+    except BaseException: log.append("ROLLBACK"); raise
+    else: log.append("COMMIT")
+
+with atomic():
+    try: 1 / 0
+    except ZeroDivisionError: pass
+try:
+    with atomic(): 1 / 0
+except ZeroDivisionError: pass
+print(log)`, ["['BEGIN', 'COMMIT', 'BEGIN', 'ROLLBACK']","['BEGIN', 'ROLLBACK', 'BEGIN', 'ROLLBACK']","['BEGIN', 'ROLLBACK', 'BEGIN', 'COMMIT']","['BEGIN', 'COMMIT', 'BEGIN', 'COMMIT']"], 0, "An exception caught inside is invisible to the block, so it commits."],
+  ["o", `rows = {7: {"title": "Hamlet", "version": 3}}
+def save(pk, version, title):
+    row = rows[pk]
+    if row["version"] != version: return 0
+    row.update(title=title, version=version + 1)
+    return 1
+
+print(save(7, 3, "Faust"), save(7, 3, "Medea"), rows[7]["title"])`, ["1 1 Medea","1 0 Faust","0 1 Medea","1 0 Hamlet"], 1, "Optimistic locking: the second one still had version 3 and must look again."],
+  ["o", `receivers = []
+def save(name, log):
+    log.append(f"save {name}")
+    for r in receivers: r(name, log)
+    log.append("done")
+
+receivers.append(lambda name, log: log.append(f"mail {name}"))
+log = []
+save("Ada", log)
+print(log)`, ["['save Ada', 'done', 'mail Ada']","['mail Ada', 'save Ada', 'done']","['save Ada', 'mail Ada', 'done']","['save Ada', 'done']"], 2, "A signal is only a list of functions that are called in the middle of save."],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django.db import transaction
+class Booking(models.Model): name = models.CharField(max_length=9)
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+def show(x): print(x, end=" ")
+with transaction.atomic():
+    transaction.on_commit(lambda: show("mail"))
+    with transaction.atomic(): transaction.on_commit(lambda: show("task"))
+    show("end")
+transaction.on_commit(lambda: show("now"))`, ["mail task end now","end mail task now","task end mail now","end mail task"], 1, "Everything waits for the outermost commit, in order. Without a transaction the function runs at once.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django.db import transaction
+class Show(models.Model): sold = models.IntegerField(default=0)
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+show = Show.objects.create()
+try:
+    with transaction.atomic():
+        show.sold = 5; show.save(); raise ValueError
+except ValueError: pass
+print(show.sold, end=" ")
+show.refresh_from_db()
+print(show.sold)`, ["0 0","5 5","5 0","0 5"], 2, "The database went back, the object did not.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django.db.models.signals import post_save
+class Booking(models.Model): name = models.CharField(max_length=9)
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+heard = []
+def listen(instance, created, **kw): heard.append(created)
+post_save.connect(listen, sender=Booking)
+b = Booking.objects.create(name="Ada")
+b.save()
+Booking.objects.bulk_create([Booking(name="Ben")])
+Booking.objects.update(name="Cem")
+print(heard)`, ["[True, True, True]","[True, False, True, False]","[True, False]","[True]"], 2, "create and save send the signal, bulk_create and update do not.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django.db import IntegrityError, transaction
+class Booking(models.Model): name = models.CharField(max_length=9, unique=True)
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+with transaction.atomic():
+    for name in ("Ada", "Ada", "Ben"):
+        try:
+            with transaction.atomic(): Booking.objects.create(name=name)
+        except IntegrityError: print("double", end=" ")
+print(Booking.objects.count())`, ["double 0","double 1","double 2","double 3"], 2, "The inner block is a savepoint, so only the double is undone.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django.db.models import F
+class Show(models.Model): sold = models.IntegerField(default=0); seats = models.IntegerField(default=2)
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+show = Show.objects.create()
+free = Show.objects.filter(pk=show.pk, sold__lt=F("seats"))
+print([free.update(sold=F("sold") + 1) for _ in range(4)], show.sold)`, ["[1, 2, 0, 0] 2","[1, 1, 0, 0] 0","[1, 1, 0, 0] 2","[1, 1, 1, 1] 4"], 1, "The queryset may be used again, update always asks the database. The object in memory still has 0.", {"lib":"Django 6.1"}],
+  ["t", "What does `transaction.atomic()` do, and what should you pay attention to?", "It opens a transaction, commits at a normal end and rolls back if an exception leaves the block. Nested blocks become savepoints, and only the outermost one commits. I catch exceptions outside the block, because an error caught inside either leaves a broken transaction or commits half of the work. Python objects keep their changed values after a rollback. Mails, tasks and webhooks go into on_commit, and I keep the block short, since locks are held until its end."],
+  ["t", "Two users buy the last ticket at the same moment. How do you prevent overselling?", "atomic alone is not enough, since both can read the old value. Either I lock the row with select_for_update inside atomic, check in Python and write; the second user waits and then sees the new number. Or I let the database decide with one conditional UPDATE, filter with sold less than seats and update with F, and check the number of changed rows. In addition I set a CheckConstraint, so that no other place in the code can oversell. I test it with two threads on the real database."],
+  ["t", "What is `on_commit` for, and what are its limits?", "It registers a function that Django calls after the outermost transaction was committed; after a rollback it is dropped. So a mail or a Celery task never refers to a row that does not exist or is not visible yet. The limits: the function runs outside of the transaction, so if it fails, the data stay stored. If the process dies between commit and call, the call is lost. For messages that must arrive I write them into an outbox table in the same transaction and let a worker send them."],
+  ["t", "Compare pessimistic and optimistic locking in Django.", "Pessimistic means select_for_update: I hold the row while I check and write, others wait. It fits short transactions with much competition, such as selling seats. Optimistic means a version column and an update with filter on pk and the old version; zero rows means that somebody else was quicker, and I report a conflict or try again. It fits forms that are open for minutes and rows with little competition, since no lock is held while a human being thinks."],
+  ["t", "How do deadlocks arise, and what do you do against them?", "Two transactions each hold a lock that the other one needs, for instance because they lock the same two rows in a different order. The database recognises it and aborts one of them with an error. I prevent it by locking in a fixed order, usually by primary key, by locking as few rows as possible and by keeping transactions short. Since it can still happen, I repeat the whole transaction a few times with a small pause, which requires that nothing outside has been done yet."],
+  ["t", "Is `ATOMIC_REQUESTS` a good idea?", "It is simple and prevents half-finished work in small projects. But each request then has a transaction, also the reading ones, and locks are held until the view is finished, including slow calls to other services. A view that catches an exception and answers with an error status commits nevertheless. It does not work with async views. I prefer atomic in the service function, because there it is clear which writes belong together, and it also holds for commands and tasks."],
+  ["t", "When would you use Django signals, and when not?", "I use them to react to models that I cannot change, such as those of a foreign package, or if a reusable app wants to offer a hook. Within my own project I avoid them, because the flow becomes invisible: a create triggers mails and counters elsewhere. They run synchronously in the same transaction, they are not sent by update, bulk_create and bulk_update, and tests have side effects. An explicit service function shows all steps in one place."],
+  ["t", "How do you test code with `on_commit`?", "TestCase wraps each test in a transaction that is rolled back, so the commit never happens and the functions are not called. With self.captureOnCommitCallbacks(execute=True) I collect them and let them run at the end of the with block, and I can also check how many there were. TransactionTestCase really commits and empties the tables afterwards; it is slower and I need it only for real concurrency with threads or for testing locks."],
+  ["t", "How do you handle transactions in async Django code?", "Up to 6.1 there is no asynchronous atomic. The async methods of the ORM such as acreate run each on its own in autocommit. So I put everything that belongs together into a synchronous function with atomic and call it as a whole with sync_to_async, which runs it in one thread on one connection. Splitting the block over several awaits would not work, since a transaction is tied to the connection of its thread. The service layer makes this easy."],
+  ["t", "A payment service must be called at a booking. How do you arrange this with transactions?", "I do not call it within the block, because locks would be held during the call, and a payment cannot be rolled back. First transaction: reserve the seat with the state pending and a time limit. Then call the service outside, with an idempotency key, so that a repetition does not charge twice. Second transaction: set the state to paid, or release the seat. A regular job looks for reservations that have stayed pending and asks the service for their state."],
+  ["c", "A transaction for a dictionary", "Write the class `Store` with `data` (a dict), `on_commit(func)` and `atomic(durable=False)`, a context manager. A block that is left by an exception restores the state at its beginning (**deep**, nested lists too) and passes the exception on; `data` stays the **same** dict object. Nested blocks work like savepoints. Functions of `on_commit` run after the end of the outermost block, in order; those registered in a failed block are dropped. Outside of any block they run at once. If one of them raises, the exception is passed on, the rest is dropped, and the data stay stored. A function may itself open a new block. `durable=True` within another block raises `RuntimeError` before anything is changed.", `from contextlib import contextmanager
+
+class Store:
+    def __init__(self): self.data = {}
+    def on_commit(self, func): func()
+    @contextmanager
+    def atomic(self, durable=False):
+        old = self.data
+        try: yield
+        except Exception: self.data = old`, `s, log = Store(), []
+same = s.data
+with s.atomic():
+    s.data["a"] = [1]; s.on_commit(lambda: log.append("A"))
+    try:
+        with s.atomic():
+            s.data["a"].append(2); s.data["b"] = 1; s.on_commit(lambda: log.append("lost")); raise KeyError
+    except KeyError: pass
+    assert s.data == {"a": [1]} and log == [], s.data
+    with s.atomic(): s.on_commit(lambda: log.append("B"))
+    assert log == []
+assert log == ["A", "B"] and s.data is same
+try:
+    with s.atomic(): s.data.clear(); s.on_commit(lambda: log.append("no")); raise ValueError
+except ValueError: pass
+else: raise AssertionError("the exception must get out")
+assert s.data == {"a": [1]} and s.data is same and log == ["A", "B"]
+s.on_commit(lambda: log.append("now")); assert log[-1] == "now"
+try:
+    with s.atomic():
+        with s.atomic(durable=True): pass
+except RuntimeError: pass
+else: raise AssertionError("durable")
+def again():
+    with s.atomic(durable=True): s.data["c"] = 3; s.on_commit(lambda: log.append("inner"))
+    log.append("outer")
+with s.atomic(): s.on_commit(again)
+assert s.data["c"] == 3 and log[-2:] == ["inner", "outer"], log
+def bad(): raise OSError
+try:
+    with s.atomic(): s.data["d"] = 4; s.on_commit(bad); s.on_commit(lambda: log.append("never"))
+except OSError: pass
+else: raise AssertionError("must be passed on")
+assert s.data["d"] == 4 and "never" not in log
+with s.atomic(): pass
+assert "never" not in log`, `from contextlib import contextmanager
+from copy import deepcopy
+
+class Store:
+    def __init__(self): self.data, self._depth, self._waiting = {}, 0, []
+
+    def on_commit(self, func):
+        if self._depth: self._waiting.append(func)
+        else: func()
+
+    @contextmanager
+    def atomic(self, durable=False):
+        if durable and self._depth:
+            raise RuntimeError("a durable block must be the outermost one")
+        old, mark = deepcopy(self.data), len(self._waiting)
+        self._depth += 1
+        try:
+            yield
+        except BaseException:
+            self._depth -= 1
+            self.data.clear(); self.data.update(old)
+            del self._waiting[mark:]
+            raise
+        self._depth -= 1
+        if not self._depth:
+            ready, self._waiting = self._waiting, []
+            for func in ready: func()`],
+  ["c", "The last seats", "Write `book(db, show_id, name, seats=1)` for an `sqlite3` connection in autocommit mode (`isolation_level=None`). Tables: `show(id, seats, sold)` and `booking(show_id, name, n)`, with a unique pair `(show_id, name)`. It takes `seats` places at once or none, and enters the booking. Results: `\"booked\"`, `\"sold out\"`, `\"double\"` (this person already has a booking there; then nothing changes) or `\"unknown\"` (no such show). A person who already has a booking gets `\"double\"` even if the show is sold out. `seats` below 1 raises `ValueError`. Decide with a conditional UPDATE, so that nothing read earlier is trusted. After each call no transaction may be open, not even after an unexpected exception, which is passed on.", `def book(db, show_id, name, seats=1):
+    total, sold = db.execute("SELECT seats, sold FROM show WHERE id = ?", (show_id,)).fetchone()
+    if sold + seats > total: return "sold out"
+    db.execute("INSERT INTO booking VALUES (?, ?, ?)", (show_id, name, seats))
+    db.execute("UPDATE show SET sold = ? WHERE id = ?", (sold + seats, show_id))
+    return "booked"`, `import sqlite3
+def new():
+    db = sqlite3.connect(":memory:", isolation_level=None)
+    db.executescript("CREATE TABLE show (id INTEGER PRIMARY KEY, seats INTEGER, sold INTEGER); CREATE TABLE booking (show_id INTEGER, name TEXT, n INTEGER, UNIQUE (show_id, name)); INSERT INTO show VALUES (1, 4, 0), (2, 1, 0);")
+    return db
+db = new()
+sold = lambda i=1: db.execute("SELECT sold FROM show WHERE id = ?", (i,)).fetchone()[0]
+assert book(db, 1, "Ada", 3) == "booked" and sold() == 3
+assert book(db, 1, "Ben", 2) == "sold out" and sold() == 3
+assert book(db, 1, "Ada") == "double" and sold() == 3 and not db.in_transaction
+assert book(db, 1, "Ben") == "booked" and sold() == 4
+assert book(db, 1, "Ada") == "double", "double comes before sold out"
+assert book(db, 1, "Cem") == "sold out" and book(db, 9, "Ada") == "unknown"
+assert book(db, 2, "Ada") == "booked" and sold(2) == 1
+assert db.execute("SELECT show_id, name, n FROM booking ORDER BY 1, 2").fetchall() == [(1, "Ada", 3), (1, "Ben", 1), (2, "Ada", 1)]
+assert not db.in_transaction
+for n in (0, -1):
+    try: book(db, 1, "Eva", n)
+    except ValueError: pass
+    else: raise AssertionError(n)
+db = new(); db.executescript("CREATE TRIGGER t BEFORE INSERT ON booking BEGIN SELECT RAISE(ABORT, 'disk full'); END;")
+try: book(db, 1, "Ada")
+except sqlite3.Error: pass
+else: raise AssertionError("an unexpected error must be passed on")
+assert sold() == 0 and not db.in_transaction, "rolled back"`, `def book(db, show_id, name, seats=1):
+    if seats < 1:
+        raise ValueError("at least one seat")
+    db.execute("BEGIN IMMEDIATE")
+    result = None
+    try:
+        if db.execute("SELECT 1 FROM booking WHERE show_id = ? AND name = ?", (show_id, name)).fetchone():
+            result = "double"
+        elif db.execute("UPDATE show SET sold = sold + ? WHERE id = ? AND sold + ? <= seats", (seats, show_id, seats)).rowcount:
+            db.execute("INSERT INTO booking VALUES (?, ?, ?)", (show_id, name, seats))
+            result = "booked"
+        else:
+            known = db.execute("SELECT 1 FROM show WHERE id = ?", (show_id,)).fetchone()
+            result = "sold out" if known else "unknown"
+    finally:
+        db.execute("COMMIT" if result == "booked" else "ROLLBACK")
+    return result`],
+  ["c", "Who waits for whom?", "Write `deadlock(steps)`. `steps` is a list of `(who, action, row)` in the order of time: `(\"Ada\", \"lock\", 3)` or `(\"Ada\", \"commit\", None)`. A lock on a free row is granted at once; the owner may ask again for his own row. Otherwise the person waits; when the row becomes free by a commit, it goes to the one who has waited longest. Steps of a person who is waiting are postponed and carried out in order as soon as the lock is granted. Return the list of the persons in the circle as soon as a circle of waiting arises: begin with the one whose request closed it, then the one he waits for, and so on. Return `None` if no circle arises.", `def deadlock(steps):
+    owner = {}
+    for who, action, row in steps:
+        if action == "lock":
+            if owner.get(row, who) != who: return [who, owner[row]]
+            owner[row] = who
+        else:
+            owner = {r: w for r, w in owner.items() if w != who}
+    return None`, `L = lambda who, row: (who, "lock", row)
+C = lambda who: (who, "commit", None)
+assert deadlock([L("Ada", 3), L("Ben", 7), L("Ada", 7), L("Ben", 3)]) == ["Ben", "Ada"]
+assert deadlock([L("Ada", 3), L("Ben", 3), L("Ada", 7), C("Ada"), L("Ben", 7), C("Ben")]) is None, "waiting alone is no deadlock"
+assert deadlock([L("a", 1), L("b", 2), L("c", 3), L("a", 2), L("b", 3), L("c", 1)]) == ["c", "a", "b"]
+assert deadlock([L("a", 1), L("a", 1), C("a"), L("b", 1)]) is None and deadlock([]) is None
+assert deadlock([L("a", 1), L("b", 1), L("b", 2), L("c", 2), L("c", 1), C("a")]) is not None, "b gets 1 first, then waits for 2 of c, who waits for 1"
+assert deadlock([L("a", 1), L("b", 1), L("b", 2), L("c", 2), L("c", 1), C("a")]) == ["b", "c"]
+assert deadlock([L("a", 1), L("b", 1), C("b"), L("c", 1), C("a"), L("a", 1)]) is None`, `from collections import defaultdict, deque
+
+def deadlock(steps):
+    owner, queue, wants, later = {}, defaultdict(deque), {}, defaultdict(deque)
+    todo = deque(steps)
+    while todo:
+        who, action, row = todo.popleft()
+        if who in wants:
+            later[who].append((who, action, row))
+        elif action == "lock":
+            if owner.setdefault(row, who) == who:
+                continue
+            queue[row].append(who); wants[who] = row
+            circle, at = [who], owner[row]
+            while at != who and at in wants:
+                circle.append(at); at = owner[wants[at]]
+            if at == who:
+                return circle
+        else:
+            woken = []
+            for r in [r for r, w in owner.items() if w == who]:
+                del owner[r]
+                if queue[r]:
+                    nxt = queue[r].popleft()
+                    owner[r] = nxt; del wants[nxt]
+                    woken.extend(later.pop(nxt, ()))
+            todo.extendleft(reversed(woken))
+    return None`],
+],
+/* == end django-transactions == */
+/* == django-forms-templates == */
+'django-forms-templates': [
+  ["m", "What are the three tasks of a form?", ["Store, sort, show","Check the input, convert it, and report errors","Lock, write, send","Style, translate, print"], 1, "What comes out is `cleaned_data` with real Python values."],
+  ["m", "When is a form “bound”?", ["When it belongs to a model","When it was rendered","When it was given data, for example `F(request.POST)`","After `save()`"], 2, "Only a bound form can be valid. An empty one always gives `False`."],
+  ["m", "`is_valid()` returned `False`. What does the view do?", ["Raise `Http404`","Redirect to the same page","Create an empty form","Render the same form again"], 3, "It holds the messages and the input. After a redirect both would be gone."],
+  ["m", "From where do the values for your service come?", ["`form.cleaned_data`","`request.POST`","`form.data`","`form.fields`"], 0, "Only there are they checked and converted."],
+  ["m", "A checkbox “newsletter” is not ticked, and the form reports an error. Why?", ["Checkboxes need a widget","A `BooleanField` is compulsory without `required=False`, and the browser does not send an empty box","`False` is not a valid value","The CSRF token is missing"], 1, "Compulsory means here: must be ticked. That fits only for “I accept the terms”."],
+  ["m", "Why is `fields = \"__all__\"` dangerous in a ModelForm?", ["The form gets slow","Django does not allow it","The order of the fields is lost","A visitor may then set any column, also those that are added later"], 3, "An additional `is_staff=on` in the request is enough. List the fields by name."],
+  ["m", "A request contains `paid=on`, but `paid` is not in `Meta.fields`. What happens?", ["`is_valid()` returns `False`","`paid` is set to `True`","It is ignored","A `KeyError`"], 2, "The form only looks at its own fields."],
+  ["m", "What is `save(commit=False)` good for?", ["You get the object and can set values that do not come from the visitor before saving","It checks without saving","It saves without a transaction","It suppresses signals"], 0, "For example `booking.customer = request.user`. Then `save()` and, if needed, `form.save_m2m()`."],
+  ["m", "What must `clean_title()` return?", ["`True` or `False`","The (perhaps changed) value","Nothing","A list of errors"], 1, "If you forget it, the title becomes `None`."],
+  ["m", "A rule compares beginning and end. Where does it belong in the form?", ["Into `clean_starts`","Into the widget","Into `clean()`","Into `__init__`"], 2, "There all fields are available. Read them by `.get()`, since one may have failed."],
+  ["m", "Why does “is a seat still free?” not belong only into the form?", ["Forms may not ask the database","Since the visitor does not see it","`cleaned_data` contains no numbers","Between check and booking somebody else can be quicker"], 3, "The service decides, with a lock or a conditional UPDATE."],
+  ["m", "What does Django do with `{{ name }}` if the name contains `<script>`?", ["It writes `&lt;script&gt;`, and the browser shows the text","It removes the tag","It raises an error","It runs the script in a sandbox"], 0, "Auto-escaping. Only `safe` and `mark_safe` turn it off."],
+  ["m", "Where may `|safe` be used?", ["On comments of visitors","On everything that comes from the database","Only on HTML that you have produced yourself or cleaned","On values in `<script>`"], 2, "Data for scripts go through `json_script`."],
+  ["m", "What happens with `{{ show.tilte }}`, a typing error?", ["`VariableDoesNotExist`","The page gets status 500","“None” is shown","An empty text is shown"], 3, "That is why tests should look for the content."],
+  ["m", "What does `{% extends \"base.html\" %}` do?", ["The page takes the frame of `base.html` and fills its blocks","It copies `base.html` to this place","It loads the filters of `base.html`","It hands the context to `base.html` and ends"], 0, "It must be the first tag of the template."],
+  ["m", "What does `render(request, \"show.html#seats\", ctx)` do in Django 6?", ["It jumps to the anchor `seats` in the browser","It renders only the partial `seats` of this template","It renders the page without `seats`","It looks for the file `show.html#seats`"], 1, "Page and piece use the same lines, ideal for htmx."],
+  ["m", "What does `inline` in `{% partialdef seats inline %}` mean?", ["The CSS is written into the tag","The piece may be used only once","The piece is also shown at the place where it is defined","It is cached"], 2, "Without `inline` it only gets a name there."],
+  ["m", "A POST gives 403 “CSRF verification failed”. What is probably missing?", ["A login","`enctype`","`request.FILES`","`{% csrf_token %}` in the form"], 3, "It proves that the form came from your own page."],
+  ["m", "You arrange the fields by hand. An error from `clean()` is not shown. What have you forgotten?", ["`{{ form.non_field_errors }}`","`{{ form.media }}`","`{% csrf_token %}`","`as_field_group`"], 0, "Errors that belong to no field stand there."],
+  ["m", "What is a good place for the rule “may this user change the booking?”", ["An `{% if %}` in each template","A filter with `safe`","A method in Python with a name, whose result the template asks for","JavaScript"], 2, "Then it is tested once and is the same everywhere."],
+  ["o", `from html import escape
+name = '<b>"Ada" & Ben</b>'
+print(escape(name, quote=False))`, ["<b>\"Ada\" & Ben</b>","&lt;b&gt;\"Ada\" &amp; Ben&lt;/b&gt;","&lt;b&gt;\"Ada\" & Ben&lt;/b&gt;","\"Ada\" & Ben"], 1, "Nothing is removed, the special characters are only written differently."],
+  ["o", `def clean(data):
+    cleaned, errors = {}, {}
+    for key, kind in {"name": str, "seats": int}.items():
+        try: cleaned[key] = kind(data[key].strip())
+        except ValueError: errors[key] = "wrong"
+    return cleaned, errors
+
+print(clean({"name": " Ada ", "seats": "2.5", "paid": "on"}))`, ["({'name': ' Ada '}, {'seats': 'wrong'})","({'name': 'Ada', 'seats': 2}, {})","({'name': 'Ada'}, {'seats': 'wrong', 'paid': 'wrong'})","({'name': 'Ada'}, {'seats': 'wrong'})"], 3, "What is not expected (`paid`) is ignored, and one wrong field does not stop the others."],
+  ["o", `class Show:
+    title = "Hamlet"
+    def free(self): return 3
+
+def look(obj, path):
+    for part in path.split("."):
+        obj = obj.get(part, "") if isinstance(obj, dict) else getattr(obj, part, "")
+        if callable(obj): obj = obj()
+    return obj
+
+print([look({"s": Show()}, p) for p in ("s.title", "s.free", "s.tilte", "x.y.z")])`, ["['Hamlet', 3, '', '']","['Hamlet', 3, None, None]","['Hamlet', '', '', '']","AttributeError"], 0, "Methods are called, and missing names are silently empty: that is how the template language behaves."],
+  ["o", `import re
+base = "<h1>{% block t %}Lantern{% endblock %}</h1>{% block c %}{% endblock %}"
+page = {"c": "Hamlet"}
+print(re.sub(r"{% block (\\w+) %}(.*?){% endblock %}", lambda m: page.get(m[1], m[2]), base))`, ["<h1></h1>Hamlet","<h1>Hamlet</h1>Hamlet","<h1>Lantern</h1>Hamlet","<h1>Lantern</h1>"], 2, "A block that the page does not fill keeps the content of the frame."],
+  ["o", `from urllib.parse import parse_qs
+body = "name=Ada+B&seats=&newsletter_off="
+print(parse_qs(body), "newsletter" in parse_qs(body))`, ["{'name': ['Ada+B'], 'seats': ['']} False","{'name': ['Ada B']} False","{'name': ['Ada B'], 'seats': [''], 'newsletter_off': ['']} False","{'name': 'Ada B'} True"], 1, "Without `keep_blank_values` empty fields are left out, and a box that is not ticked is not sent at all."],
+  ["o", `class Row:
+    def __init__(self): self.title, self.secret = "", False
+def save(data, fields):
+    row = Row()
+    for f in fields: setattr(row, f, data.get(f, getattr(row, f)))
+    return row
+
+data = {"title": "Hamlet", "secret": True}
+print(save(data, ["title"]).secret, save(data, vars(Row())).secret)`, ["True True","False False","False True","True False"], 2, "With all columns the visitor also sets those that were not meant for them."],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django import forms
+class F(forms.Form):
+    seats = forms.IntegerField(min_value=1)
+    news = forms.BooleanField(required=False)
+for form in (F(), F({}), F({"seats": "3"})): print(form.is_valid(), dict(form.errors) and "error", end="; ")`, ["False error; False error; True {};","True {}; False error; True {};","False {}; False error; True {};","False {}; False {}; True {};"], 2, "An unbound form is not valid, but has no errors either. With an empty dict it is bound and checked.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django import forms
+class F(forms.Form):
+    title = forms.CharField(max_length=6)
+    def clean_title(self): self.cleaned_data["title"].upper()
+f = F({"title": " Faust "})
+print(f.is_valid(), f.cleaned_data)`, ["True {'title': 'FAUST'}","True {'title': None}","False {}","True {'title': 'Faust'}"], 1, "`clean_title` returns nothing, so the value is None. The blanks do not count for max_length, they are cut off first.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django import forms
+class Show(models.Model): title = models.CharField(max_length=9); paid = models.BooleanField(default=False)
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+class F(forms.ModelForm):
+    class Meta: model, fields = Show, ["title"]
+f = F({"title": "Hamlet", "paid": "on"})
+show = f.save(commit=False)
+print(show.title, show.paid, show.pk, Show.objects.count())`, ["Hamlet True 1 1","Hamlet False 1 1","Hamlet True None 0","Hamlet False None 0"], 3, "`paid` is not in the list. And with commit=False nothing has been written yet.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}, TEMPLATES=[{"BACKEND": "django.template.backends.django.DjangoTemplates"}])
+django.setup()
+from django.db import connection, models
+from django.template import Context, Template
+t = Template("{% for s in shows %}{{ forloop.counter }}{{ s.title|lower }} {% empty %}none{% endfor %}")
+print(t.render(Context({"shows": [{"title": "Hamlet"}, {"tilte": "Faust"}]})) + t.render(Context({})))`, ["1hamlet 2 none","1hamlet none","0hamlet 1 none","1hamlet 2None none"], 0, "The second title is empty because of the typing error, and a missing list is an empty one.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}, TEMPLATES=[{"BACKEND": "django.template.backends.django.DjangoTemplates"}])
+django.setup()
+from django.db import connection, models
+from django.template import Context, Template
+from django.utils.html import format_html
+def r(text, **v): return Template(text).render(Context(v))
+print(r("{{ a }}{{ a|safe }}", a="<i>"), r("{{ a }}", a=format_html("<b>{}</b>", "<i>")))`, ["<i><i> <b><i></b>","&lt;i&gt;<i> &lt;b&gt;&lt;i&gt;&lt;/b&gt;","&lt;i&gt;<i> <b>&lt;i&gt;</b>","&lt;i&gt;&lt;i&gt; <b>&lt;i&gt;</b>"], 2, "`format_html` marks its result as safe, but has escaped the value in it.", {"lib":"Django 6.1"}],
+  ["o", `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}, TEMPLATES=[{"BACKEND": "django.template.backends.django.DjangoTemplates"}])
+django.setup()
+from django.db import connection, models
+from django.template import Context, Template
+t = Template("{% partialdef row %}[{{ s }}]{% endpartialdef %}{% for s in all %}{% partial row %}{% endfor %}")
+print(t.render(Context({"all": "ab", "s": "x"})))`, ["[x][a][b]","[a][b]","[x][x]","[][a][b]"], 1, "Without `inline` nothing is shown at the definition. The partial uses the values at the place of use.", {"lib":"Django 6.1"}],
+  ["t", "Explain the way of a form in a Django view, from GET to redirect.", "With GET the view creates an empty form and renders it. With POST it creates the form with request.POST and, if needed, request.FILES. is_valid runs the checks of each field, then clean_field and clean, for ModelForms also the validation of the model and its constraints. If it is valid, I hand cleaned_data to a service and redirect, so that a reload does not send it again. If not, I render the same bound form with status 200, and it shows the messages and the previous input."],
+  ["t", "Where do you put validation rules in a Django project?", "Rules about one value belong into the field or clean_field, rules about several fields into clean. What must always hold, no matter who writes, goes into the model as a constraint, since bulk_create, update and scripts do not see a form. Rules that depend on the current state, such as free seats, are decided in the service within a transaction, and the view puts the exception into the form by add_error. The browser attributes are only comfort and can be bypassed by anybody."],
+  ["t", "What is mass assignment, and how do you avoid it in Django?", "Mass assignment means that a client sets fields it should not set, because the program takes over all values of the request. With a ModelForm it arises from fields set to __all__ or from exclude, which does not know columns that are added later. I list the allowed fields explicitly, use different forms for visitors and staff, and set values such as owner or price in the view or service after save with commit False. A test sends an additional field and checks that it was ignored."],
+  ["t", "How does Django protect against XSS, and where does the protection end?", "Templates escape each value by default, so a script typed by a visitor is shown as text. The protection ends with the filter safe, mark_safe, autoescape off, with attributes without quotation marks, with values written straight into script blocks and with javascript links in href. For HTML built in Python I use format_html, for data in scripts json_script. If visitors may write HTML, I clean it with a library that has a list of allowed tags. A Content Security Policy is the second wall, built in since Django 6.0."],
+  ["t", "Why does the template language allow so little, and what are the consequences?", "It is to keep logic out of the page: no calls with arguments, no assignments, no arbitrary Python. Designers can work with it, and rules stay in tested code. The consequences: I prepare data in the view or the queryset, give rules a name as methods, and write filters or tags for formatting. A disadvantage is that missing names are silently empty, so I test for content. If that is too narrow, Django can also use Jinja2, but the admin and many packages need the built-in language."],
+  ["t", "What are template partials, and what do you use them for?", "Since Django 6.0 partialdef gives a piece of a template a name, partial shows it, and page.html#name in render renders only this piece. I use them for pages in which parts are exchanged without a reload, for example with htmx: the full page and the fragment come from the same lines, so they cannot drift apart, and I need no additional files. Within a page they replace small includes that are used only there. For pieces that several pages share include remains the better choice."],
+  ["t", "How do you handle a service exception such as SoldOut in a form view?", "The form has checked the types and ranges, then the view calls the service in a try block. If the service raises SoldOut, I call form.add_error with None or with the field, and render the same form again. So the visitor sees the message in the same place as every other error, and the input is kept. The check itself stays in the service, because only there it happens in the same transaction as the booking. I catch only the exceptions I know, all others lead to a 500 and to the log."],
+  ["t", "When do you choose server-side templates and when a JavaScript front end?", "Server-side templates fit pages that mostly show data and have some forms: one project, fast first view, simple login, little JavaScript. With htmx and partials many interactions work without a reload. A front end in React or Vue pays off if the page is an application with a lot of state in the browser, such as an editor or a seating plan, or if other clients need the API anyway. The price is a second build, duplicated validation and an API to maintain. Both can be mixed page by page."],
+  ["t", "How do you test forms and templates?", "A form can be tested without a request: I create it with a dictionary and check is_valid, errors and cleaned_data, including empty values, limits and additional fields that must be ignored. Pages I test with the client: assertContains for the important text, assertFormError for messages, and an empty list as well as a full one, since missing names in templates do not raise errors. I add one test with HTML in a name to make sure that it is escaped. Filters are ordinary functions and get their own small tests."],
+  ["t", "What does a ModelForm do in `is_valid()` and `save()`, and what not?", "is_valid checks the form fields, then puts the values onto the instance and calls the validation of the model: clean_fields, clean, uniqueness and constraints, but only for the fields that are part of the form. save writes the instance and then the many-to-many relations; with commit False both are left to me. It does not open a transaction around my further steps, does not lock anything and does not know who the user is. So for actions with rules I use the form only for checking and let a service write."],
+  ["c", "A form class", "Write the class `Form`. Subclasses list `fields = {name: func}`; `func(text)` converts a text or raises `ValueError(message)`. `Form(data)` with `data=None` is unbound. `is_valid()` is `False` for an unbound form, without errors. Otherwise for each field in order: the text (missing = `\"\"`) is stripped; if it is empty and the name is not in `optional` (a set, empty by default), the error is `\"required\"`; if it is empty and optional, the value is `None` without calling `func`. Then `clean_<name>(value)` runs, if there is one, also for `None`, and its result counts. At the end, always, `clean(cleaned)` runs, which does nothing by default and may call `self.add_error(name_or_None, message)`. `errors` is a dict name → list of messages; `add_error` removes the value from `cleaned_data`. `ValueError` from `clean` counts as an error with the key `None`. Several calls of `is_valid` check only once.", `class Form:
+    fields, optional = {}, set()
+    def __init__(self, data=None):
+        self.data, self.errors, self.cleaned_data = data, {}, {}
+    def is_valid(self):
+        for name, func in self.fields.items():
+            self.cleaned_data[name] = func(self.data[name])
+        return True`, `def whole(t):
+    try: return int(t)
+    except ValueError: raise ValueError("no number") from None
+class Swap(Form):
+    fields = {"name": str, "low": whole, "high": whole, "note": str}
+    optional = {"note"}
+    runs = 0
+    def clean_name(self, v):
+        if v == "Macbeth": raise ValueError("bad luck")
+        return v.title()
+    def clean_note(self, v): return v or "–"
+    def clean(self, c):
+        self.runs += 1
+        if c.get("low", 0) > c.get("high", 99): self.add_error("high", "too small")
+        if c.get("name") == "X": raise ValueError("no X")
+f = Swap(); assert f.is_valid() is False and f.errors == {} and f.runs == 0
+f = Swap({"name": " ada ", "low": "1", "high": " 5", "more": "x"})
+assert f.is_valid() is True and f.is_valid() and f.runs == 1
+assert f.cleaned_data == {"name": "Ada", "low": 1, "high": 5, "note": "–"}, f.cleaned_data
+f = Swap({"name": "  ", "low": "x"}); assert not f.is_valid()
+assert f.errors == {"name": ["required"], "low": ["no number"], "high": ["required"]} and f.cleaned_data == {"note": "–"}, f.errors
+f = Swap({"name": "Macbeth", "low": "7", "high": "3"}); assert not f.is_valid() and not f.is_valid()
+assert f.errors == {"name": ["bad luck"], "high": ["too small"]} and f.cleaned_data == {"low": 7, "note": "–"}, f.errors
+f = Swap({"name": "x", "low": "1", "high": "3"}); assert not f.is_valid() and f.errors == {None: ["no X"]}
+f.add_error(None, "second"); assert f.errors[None] == ["no X", "second"] and not f.is_valid()
+g = Swap({"name": "a", "low": "1", "high": "3"}); assert g.is_valid(); g.add_error(None, "sold out"); assert not g.is_valid()
+assert not Swap({}).is_valid() and Swap({}).errors == {}`, `class Form:
+    fields, optional = {}, set()
+
+    def __init__(self, data=None):
+        self.data, self.errors, self.cleaned_data, self._checked = data, {}, {}, False
+
+    def add_error(self, name, message):
+        self.errors.setdefault(name, []).append(message)
+        self.cleaned_data.pop(name, None)
+
+    def is_valid(self):
+        if self.data is None:
+            return False
+        if not self._checked:
+            self._checked = True
+            for name, func in self.fields.items():
+                self._clean_field(name, func)
+            try:
+                self.clean(self.cleaned_data)
+            except ValueError as e:
+                self.add_error(None, str(e))
+        return not self.errors
+
+    def _clean_field(self, name, func):
+        text = (self.data.get(name) or "").strip()
+        try:
+            if not text and name not in self.optional:
+                raise ValueError("required")
+            value = func(text) if text else None
+            check = getattr(self, f"clean_{name}", None)
+            self.cleaned_data[name] = check(value) if check else value
+        except ValueError as e:
+            self.add_error(name, str(e))
+
+    def clean(self, cleaned):
+        pass`],
+  ["c", "A small template engine", "Write `render(text, values)`. It knows `{{ path }}`, `{{ path|filter }}` with the filters `upper`, `length` and `safe` (several one after the other), `{% if path %}…{% else %}…{% endif %}` (`else` may be missing) and `{% for x in path %}…{% empty %}…{% endfor %}` (`empty` may be missing). Blocks may be nested. A path such as `show.title` tries at each point: key of a dictionary, attribute, position in a list (`rows.0`); a callable is called without arguments. If something is missing, the value is `\"\"`. Output is escaped by `html.escape`, unless `safe` was among the filters. In a loop `x` hides an outer name, and only there. In tags there is exactly one blank on each side. An unknown filter, unknown tag or a missing end raises `SyntaxError`.", `import re
+from html import escape
+
+def render(text, values):
+    return re.sub(r"{{ (\\w+) }}", lambda m: escape(str(values[m[1]])), text)`, `class Show:
+    title = "Hamlet & Co"
+    def free(self): return 2
+v = {"show": Show(), "names": ["Ada", "<Ben>"], "d": {"a": {"b": 1}}, "none": [], "x": "outer", "yes": True}
+assert render("{{ show.title }}|{{ show.free }}|{{ names.1 }}|{{ d.a.b }}|{{ nix.a }}|{{ show.tilte }}|{{ names.7 }}|", v) == "Hamlet &amp; Co|2|&lt;Ben&gt;|1||||"
+assert render("{{ names.1|safe }}{{ names.1|upper }}{{ names.1|safe|upper }}{{ names|length }}", v) == "<Ben>&lt;BEN&gt;<BEN>2"
+assert render("{% for x in names %}[{{ x }}]{% endfor %}{{ x }}", v) == "[Ada][&lt;Ben&gt;]outer"
+assert render("{% for x in none %}a{% empty %}no {{ x }}{% endfor %}{% for x in nix %}a{% endfor %}", v) == "no outer"
+assert render("{% if yes %}{% if nix %}1{% else %}2{% endif %}{% else %}3{% endif %}{% if none %}4{% endif %}", v) == "2"
+assert render("{% for r in rows %}{% for c in r %}{{ c }}{% empty %}-{% endfor %};{% endfor %}", {"rows": [[1, 2], [], [3]]}) == "12;-;3;"
+assert render("{% for r in rows %}{% if r %}{{ r }}{% else %}0{% endif %}{% empty %}e{% endfor %}", {"rows": [1, 0]}) == "10"
+assert render("a { b } {{x}} %}", v) == "a { b } {{x}} %}" and render("", {}) == ""
+for bad in ("{{ x|nix }}", "{% if yes %}a", "{% endfor %}", "{% nix %}", "{% if yes %}a{% endfor %}", "{% else %}"):
+    try: render(bad, v)
+    except SyntaxError: pass
+    else: raise AssertionError(bad)`, `import re
+from html import escape
+
+TOKEN = re.compile(r"({{ .+? }}|{% .+? %})", re.S)
+FILTERS = {"upper": lambda v: str(v).upper(), "length": len, "safe": lambda v: v}
+
+def look_up(path, values):
+    for i, part in enumerate(path.split(".")):
+        if isinstance(values, dict) and part in values: values = values[part]
+        elif i and hasattr(values, part): values = getattr(values, part)
+        else:
+            try: values = values[int(part)]
+            except (ValueError, TypeError, LookupError): return ""
+        if callable(values): values = values()
+    return values
+
+def output(expression, values):
+    path, *names = expression.split("|")
+    value = look_up(path, values)
+    for name in names:
+        if name not in FILTERS: raise SyntaxError(f"unknown filter {name}")
+        value = FILTERS[name](value)
+    return str(value) if "safe" in names else escape(str(value))
+
+def parse(tokens, ends=()):
+    nodes = []
+    while tokens:
+        token = tokens.pop(0)
+        if token.startswith("{{ ") and token.endswith(" }}"): nodes.append(("out", token[3:-3]))
+        elif token.startswith("{% ") and token.endswith(" %}"):
+            tag = token[3:-3]
+            if tag in ends: return nodes, tag
+            if m := re.fullmatch(r"if (\\S+)", tag): middle, end, head = "else", "endif", ("if", m[1])
+            elif m := re.fullmatch(r"for (\\w+) in (\\S+)", tag): middle, end, head = "empty", "endfor", ("for", m[2], m[1])
+            else: raise SyntaxError(f"unexpected tag {tag}")
+            body, stop = parse(tokens, (middle, end))
+            other = parse(tokens, (end,))[0] if stop == middle else []
+            nodes.append((*head, body, other))
+        else: nodes.append(("text", token))
+    if ends: raise SyntaxError(f"{ends[-1]} is missing")
+    return nodes, None
+
+def run(nodes, values):
+    out = []
+    for kind, what, *rest in nodes:
+        if kind == "text": out.append(what)
+        elif kind == "out": out.append(output(what, values))
+        elif kind == "if": out.append(run(rest[0] if look_up(what, values) else rest[1], values))
+        else:
+            name, body, other = rest
+            items = list(look_up(what, values))
+            out.extend(run(body, {**values, name: item}) for item in items)
+            if not items: out.append(run(other, values))
+    return "".join(out)
+
+def render(text, values):
+    return run(parse(TOKEN.split(text))[0], values)`],
+  ["c", "Only the allowed fields", "Write `apply(row, data, fields)`. `row` is a dict with the current values of a row, `data` the texts of a request (dict), `fields` a dict of the fields that this visitor may set, name → type (`str`, `int` or `bool`). Return `(changes, ignored, errors)` and leave `row` and `data` unchanged. `changes`: only values that differ from the row. `ignored`: sorted names in `data` that are not allowed. `errors`: name → `\"no number\"`. Rules: a `bool` field is `True` if the name occurs in `data` with a text other than `\"false\"` and `\"0\"`, and `False` if it is missing, for a box without a tick is not sent. A missing `str` or `int` field stays as it is. Texts are stripped. An empty text gives `None` for `int` and `\"\"` for `str`. A field that is allowed but does not exist in `row` raises `KeyError`, whatever the data contain.", `def apply(row, data, fields):
+    row.update(data)
+    return data, [], {}`, `row = {"title": "Hamlet", "seats": 100, "public": True, "paid": False, "note": ""}
+old = dict(row)
+F = {"title": str, "seats": int, "public": bool}
+data = {"title": " Faust ", "seats": "100", "public": "on", "paid": "on", "x": "1"}
+assert apply(row, data, F) == ({"title": "Faust"}, ["paid", "x"], {}) and row == old and data["title"] == " Faust "
+assert apply(row, {"title": "Hamlet"}, F) == ({"public": False}, [], {}), "no tick means False"
+assert apply(row, {"public": "false", "seats": "two"}, F) == ({"public": False}, [], {"seats": "no number"})
+assert apply(row, {"public": "", "seats": "", "title": ""}, F) == ({"seats": None, "title": ""}, [], {})
+assert apply(row, {"seats": " 7 "}, {"seats": int}) == ({"seats": 7}, [], {}) and apply(row, {}, {}) == ({}, [], {})
+assert apply(row, {"public": "0"}, {}) == ({}, ["public"], {})
+got = apply({"n": 1, "b": 1}, {"n": "1", "b": "on"}, {"n": int, "b": bool})
+assert got[0].get("n") is None and got == ({}, [], {}), "1 == True is not a change"
+try: apply(row, {}, {"nix": str})
+except KeyError: pass
+else: raise AssertionError("a field that does not exist is an error of the program")`, `def apply(row, data, fields):
+    if missing := fields.keys() - row.keys():
+        raise KeyError(*sorted(missing))
+    changes, errors = {}, {}
+    for name, kind in fields.items():
+        if kind is bool:
+            value = name in data and data[name].strip() not in ("false", "0")
+        elif name not in data:
+            continue
+        else:
+            value = data[name].strip()
+            if kind is int:
+                try:
+                    value = int(value) if value else None
+                except ValueError:
+                    errors[name] = "no number"
+                    continue
+        if value != row[name]:
+            changes[name] = value
+    return changes, sorted(data.keys() - fields.keys()), errors`],
+],
+/* == end django-forms-templates == */
 };

@@ -1222,324 +1222,6 @@ async def play(request, pk):
   cheat: ["Refining is free; `for`, `list`, `len`, `bool`, index and `repr` ask. Every method returns a new queryset.","Cache: only the same, completely read object. `exists()` / `count()` if you do not need the rows.","`show__play__title=…` follows relations; backwards rows are doubled → `Exists(… OuterRef(\"pk\"))`.","`Q(a) | Q(b)`, `~Q(a)`; `F(\"sold\") + 2` lets the database calculate.","`aggregate` = one dict (`Sum(…, default=0)`), `annotate` = per row, `values()` before it = GROUP BY.","Two many-relations multiply: `Count(distinct=True)`, for sums `Subquery`.","`get` exactly one, `first` or None, `in_bulk` many; order for pages ends with `pk`.","`filter(state=\"open\").update(…)` returns the number: 1 = you were the one."],
 }),
 /* == end django-orm-queries == */
-/* == django-transactions == */
-'django-transactions': lesson({
-  min: 36,
-  learn: ["Bundle writes that belong together with atomic, and know when it rolls back","Catch exceptions outside the block, and use savepoints on purpose","Send mails and start tasks only after the commit, with on_commit","Prevent the lost update with select_for_update or with one conditional UPDATE","Keep transactions short and avoid deadlocks","Know what signals do not see, and call a service instead"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["book","The booking","doc","services.book()"],["tx","The transaction","layers","all or nothing"],["lock","The lock","lock","one after the other"],["after","After the commit","send","mail, task, signal"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "One seat left", h: "What can go wrong with three lines?", 
-      p: ["Booking a seat is three steps: look whether a seat is free, create the booking, count `show.sold` up by one. On the laptop that works. In the theatre it goes wrong in two ways. The server is restarted between step two and step three, and there is a booking that nobody has counted. Or Ada and Ben press “book” at the same moment. Both read “one seat free”, both get a booking, and on the evening two people stand before one chair.",
-          "The first problem is about **all or nothing**: either all steps take effect or none. For that the database has transactions, and Django has `transaction.atomic()`. The second one is about **one after the other**: transactions alone do not solve it, that needs a lock or a clever UPDATE. And there is a third question: when does the confirmation go out by mail? If it leaves before the booking is really stored, Ben gets a ticket for a seat that he does not have."],
-      c: ["key","Three questions: does everything take effect together, who may go first, and what happens only afterwards?"], on: ["book"], o: {"mem":{"l":"One seat left","c":["1 seat, Ada and Ben at the same moment","both read “1 free”","2 bookings for one chair"],"hl":[2]}},
-      f: [["book","mem","good","both read “1 free”"]], note: "if show.free > 0: Booking.objects.create(…); show.sold += 1; show.save()", m: ["1 seat, Ada and Ben at the same moment","both read “1 free”","2 bookings for one chair"] },
-    { tag: "THEORY", n: "atomic", h: "How do three writes become one?", 
-      p: ["Without further instructions Django works in **autocommit**: each query is stored at once and for good. `with transaction.atomic():` opens a transaction. Everything you write in the block is visible only to you at first. If the block ends normally, Django sends COMMIT, and all of it takes effect in one moment. If an exception leaves the block, Django sends ROLLBACK, and the database looks as if nothing had happened. The exception goes on to the caller.",
-          "It works as a decorator too: `@transaction.atomic` above a service function. What is rolled back is only the database, however. Your Python objects keep their new values: `show.sold` is still 1 higher after the rollback, and a booking that no longer exists still has a number. So throw such objects away, or load them again by `refresh_from_db()`. Files that were written and mails that were sent do not come back either."],
-      c: ["key","Leaving normally = COMMIT, leaving with an exception = ROLLBACK. Python objects are not rolled back."], on: ["tx"], o: {"mem":{"l":"atomic","c":["booking created, then an exception","ROLLBACK","0 bookings, but show.sold in memory is still 1"],"hl":[2]}},
-      f: [["tx","mem","good","ROLLBACK"]], note: "with transaction.atomic(): …", m: ["booking created, then an exception","ROLLBACK","0 bookings, but show.sold in memory is still 1"], hub: [["sql","acid"]] },
-    { tag: "PROBLEM", n: "Catch it outside", h: "Where does the try belong?", 
-      p: ["You want to answer politely if the seat is already taken, so you put `try/except IntegrityError` around the `create` **within** the atomic block. The exception never leaves the block, so Django does not know that something went wrong. On PostgreSQL the transaction is broken at this point, though, and refuses each further query. Django notices that itself in most cases and raises `TransactionManagementError: An error occurred in the current transaction. You can't execute queries until the end of the 'atomic' block.`",
-          "The rule is simple: put the `try` **around** the `atomic`, not into it. Then the exception leaves the block, everything is rolled back, and you catch it in a clean state. The same mistake happens with other exceptions, only more quietly: if you catch a `ValueError` in the block and go on, Django commits the half of the work that was already done. If you really want to roll back without an exception, there is `transaction.set_rollback(True)`."],
-      c: ["warn","An exception caught inside the block does not roll back. `try` outside, `atomic` inside."], bad: ["tx"], o: {"mem":{"l":"Catch it outside","c":["except IntegrityError inside atomic, then another query","TransactionManagementError","the real reason is hidden"],"hl":[2]}},
-      f: [["tx","mem","bad","TransactionManagementError"]], note: "try: with transaction.atomic(): … except IntegrityError: …", m: ["except IntegrityError inside atomic, then another query","TransactionManagementError","the real reason is hidden"] },
-    { tag: "CONCEPT", n: "Savepoints", h: "What if only one part may fail?", 
-      p: ["An import reads 500 bookings, and a few of them are doubles. They are to be skipped, and the rest is to be stored together. For that you nest: an outer `atomic` around everything, an inner one around each row, and the `try` in between. The inner block does not open a second transaction, for there is no such thing. It sets a **savepoint**. If the inner block fails, Django goes back exactly to that point, and the outer transaction remains usable.",
-          "Important: the inner block stores nothing for good. If the outer one fails later, everything is gone, also what the inner blocks had finished. If a function must be certain that its work is really stored at the end, write `atomic(durable=True)`. It raises a `RuntimeError` if somebody calls it within another block. And savepoints cost something, two more statements each. For 100,000 rows `bulk_create(ignore_conflicts=True)` is the better way."],
-      c: ["key","Nested `atomic` = savepoint: a part may fail. Only the outermost block commits."], on: ["tx"], o: {"mem":{"l":"Savepoints","c":["3 rows, the second one is a double","ROLLBACK TO SAVEPOINT for this one","2 rows are stored"],"hl":[2]}},
-      f: [["tx","mem","good","ROLLBACK TO SAVEPOINT for this one"]], note: "with atomic(): for row in rows: try: with atomic(): … except IntegrityError: …", m: ["3 rows, the second one is a double","ROLLBACK TO SAVEPOINT for this one","2 rows are stored"] },
-    { tag: "THEORY", n: "on_commit", h: "When does the mail go out?", 
-      p: ["Within the transaction nothing is certain yet. If you send the mail there and the block fails afterwards, the mail has gone, and the booking has not. With a task queue it is even trickier: the worker is so quick that it looks for booking 17 before the transaction is stored, and reports `DoesNotExist`. `transaction.on_commit(func)` solves both. Django keeps the function and calls it after the COMMIT of the **outermost** block. If there is a rollback, it is forgotten.",
-          "Hand over a number and not an object: `on_commit(partial(send_ticket.delay, booking.pk))`. In a loop `partial` is better than a `lambda`, since a lambda sees only the last value of the variable. If the function itself fails, the booking stays stored, and the functions behind it are not called; with `robust=True` the error is only logged and the next one goes on. If the process dies exactly between COMMIT and mail, the mail is lost. Whoever may not lose it writes it into a table: an outbox."],
-      c: ["key","Mails, tasks and webhooks belong into `on_commit`. After a rollback they never happen."], on: ["after"], o: {"mem":{"l":"on_commit","c":["on_commit(send), then an exception in the block","ROLLBACK, the list is emptied","no mail"],"hl":[2]}},
-      f: [["after","mem","good","ROLLBACK, the list is emptied"]], note: "transaction.on_commit(partial(send_ticket.delay, booking.pk))", m: ["on_commit(send), then an exception in the block","ROLLBACK, the list is emptied","no mail"], hub: [["sys","sagas-outbox"]] },
-    { tag: "PROBLEM", n: "The lost update", h: "Why is atomic not enough for one seat?", 
-      p: ["Ada and Ben both have their own transaction, and both are perfectly atomic. Ada reads `sold = 99`, Ben reads `sold = 99`. Ada calculates 100 and saves, Ben calculates 100 and saves. Two bookings, but the counter says 100. This is the **lost update**. In the usual isolation level, READ COMMITTED on PostgreSQL, a transaction does not prevent it: it protects you against half-finished work of others, not against the fact that what you have read is old by now.",
-          "The trap has a clear shape: **read, decide in Python, write**. Between reading and writing there is time, and in this time somebody else can do the same. In tests you never see it, for there is only one user. In production it happens on the evening when the sale opens, when hundreds press at once. There are two remedies, and you need both in practice: hold the row while you decide, or let the database decide in one single statement."],
-      c: ["warn","Read, decide, write: without a lock somebody else gets in between. `atomic` does not change that."], bad: ["lock"], o: {"mem":{"l":"The lost update","c":["sold = 99; Ada and Ben each read 99","both write 100","101 bookings, the counter says 100"],"hl":[2]}},
-      f: [["lock","mem","bad","both write 100"]], note: "show = Show.objects.get(pk=7); show.sold += 1; show.save()", m: ["sold = 99; Ada and Ben each read 99","both write 100","101 bookings, the counter says 100"], hub: [["sys","lost-updates-write-skew"]] },
-    { tag: "THEORY", n: "select_for_update", h: "How does Ben wait for Ada?", 
-      p: ["`Show.objects.select_for_update().get(pk=7)` reads the row and **locks** it until the end of the transaction. If Ben sends the same query, the database lets him wait. As soon as Ada has committed, Ben gets the row, with the new value: 100 of 100 sold. He decides correctly: sold out. So the sequence is: open `atomic`, fetch the show with a lock, check, write, done. The lock holds only for the one row, and other evenings can be booked at the same time.",
-          "It needs a transaction, otherwise Django raises `TransactionManagementError`. Ordinary readers do not wait, on PostgreSQL the programme page goes on working. With `nowait=True` you get an error instead of waiting, with `skip_locked=True` you pass over locked rows, which makes a table into a small job queue. If you add `select_related`, use `of=(\"self\",)`, or the play is locked too. SQLite does not know such locks: Django simply leaves the words out there, so test this with your real database."],
-      c: ["key","Lock, then check, then write, all in one `atomic`. Whoever comes second sees the new value."], on: ["lock"], o: {"mem":{"l":"select_for_update","c":["Ada holds show 7, Ben asks for it","he waits until COMMIT","he reads sold = 100: sold out"],"hl":[2]}},
-      f: [["lock","mem","good","he waits until COMMIT"]], note: "with atomic(): show = Show.objects.select_for_update().get(pk=pk)", m: ["Ada holds show 7, Ben asks for it","he waits until COMMIT","he reads sold = 100: sold out"], hub: [["sql","locking-deadlocks"]] },
-    { tag: "CONCEPT", n: "One UPDATE", h: "Can the database decide by itself?", 
-      p: ["Often you need no lock of your own. `Show.objects.filter(pk=7, sold__lt=F(\"seats\")).update(sold=F(\"sold\") + 1)` is a single statement: check and count together, and the database lets nobody in between. The result is the number of rows changed. One: Ada has the seat. Zero: sold out. There is nothing read in Python that could be old. Then create the booking in the same `atomic`. If that fails, the counter goes back too.",
-          "Add a constraint as a safety net: `CheckConstraint(condition=Q(sold__lte=F(\"seats\")))`. Then an error in another place cannot oversell either, the database refuses. If the user edits a form for minutes, no lock helps, since a transaction must not wait for a human being. Then use a **version**: a column that goes up with every change, and `filter(pk=…, version=old).update(…)`. Zero rows means: somebody was quicker, please look again. That is called optimistic locking."],
-      c: ["key","`filter(condition).update(F(…) + 1)` checks and writes in one step. 0 rows = did not work."], on: ["lock"], o: {"mem":{"l":"One UPDATE","c":["sold = 100, seats = 100","UPDATE … WHERE sold < seats","0 rows: sold out"],"hl":[2]}},
-      f: [["lock","mem","good","UPDATE … WHERE sold < seats"]], note: "Show.objects.filter(pk=pk, sold__lt=F(\"seats\")).update(sold=F(\"sold\") + 1)", m: ["sold = 100, seats = 100","UPDATE … WHERE sold < seats","0 rows: sold out"] },
-    { tag: "PROBLEM", n: "Short and in order", h: "What makes a transaction dangerous?", 
-      p: ["As long as your block is open, its locks hold. If you call the payment service within it, and it takes ten seconds, everybody else waits ten seconds for this show, and each one occupies a connection to the database. After a minute all connections are taken, and the pages that have nothing to do with it fail as well. So: no HTTP request, no mail, no large file within `atomic`. First ask outside, then write quickly, then `on_commit`.",
-          "The second danger is the **deadlock**. Ada swaps a ticket from show 3 to show 7 and locks 3, then 7. Ben swaps the other way round and locks 7, then 3. Each waits for the other. The database notices it and throws one of them out with `OperationalError`. It is avoided by always locking in the same order: `filter(pk__in=[7, 3]).order_by(\"pk\").select_for_update()`. And whoever is thrown out may try the whole block again, two or three times."],
-      c: ["warn","No network call within `atomic`. Several locks always in the same order."], bad: ["tx"], o: {"mem":{"l":"Short and in order","c":["Ada holds 3 and wants 7, Ben holds 7 and wants 3","both wait for each other","the database aborts one of them"],"hl":[2]}},
-      f: [["tx","mem","bad","both wait for each other"]], note: "Show.objects.filter(pk__in=ids).order_by(\"pk\").select_for_update()", m: ["Ada holds 3 and wants 7, Ben holds 7 and wants 3","both wait for each other","the database aborts one of them"] },
-    { tag: "TRADE-OFF", n: "How large?", h: "One transaction per request or per service?", 
-      p: ["With `\"ATOMIC_REQUESTS\": True` in the settings of the database Django wraps each view in a transaction. That is convenient: if the view raises an exception, everything it wrote is gone. But then each page that only reads has a transaction too, each slow view holds its locks to the end, and `atomic` in a service is only a savepoint. A view that catches its exception and returns an error page commits. And async views do not work with it at all.",
-          "Better in most projects: the **service** knows what belongs together, so it opens the block. `services.book()` is atomic, regardless of whether a view, a command or a task calls it. In async code there is still no asynchronous `atomic` in Django 6.1. Put the whole block into a synchronous function and call it with `await sync_to_async(book)(…)`. For tests: `TestCase` wraps each test in a transaction that is rolled back, so on_commit functions run only in `captureOnCommitCallbacks(execute=True)`."],
-      c: ["key","The service opens the transaction, not the request. Async: the whole block in `sync_to_async`."], on: ["tx"], o: {"mem":{"l":"How large?","c":["a view catches the error and returns status 400","ATOMIC_REQUESTS sees no exception","the half is committed"],"hl":[2]}},
-      f: [["tx","mem","good","ATOMIC_REQUESTS sees no exception"]], note: "with self.captureOnCommitCallbacks(execute=True): services.book(show, \"Ada\")", m: ["a view catches the error and returns status 400","ATOMIC_REQUESTS sees no exception","the half is committed"] },
-    { tag: "CONCEPT", n: "Signals", h: "What do signals really do?", 
-      p: ["`post_save` and its relatives call your function when a model was saved: `@receiver(post_save, sender=Booking)`. It looks like something that runs “sometime later in the background”. In fact it is an ordinary function call, in the middle of `save()`, in the same thread and the same transaction. If the receiver takes a second, `save()` takes a second. If it raises an exception, `save()` fails, and the block is rolled back. And if the block is rolled back later, the signal has already happened.",
-          "The parameters help you: `created` tells new ones from changed ones, `raw=True` comes with `loaddata`, where related rows may still be missing. The receiver must be registered, so import the module in `ready()` of the AppConfig, and give a `dispatch_uid` so that a double import does not connect it twice. If you send something outside in it, again use `on_commit`. Signals are the right tool in one case: you want to react to models of a **foreign** package that you cannot change."],
-      c: ["key","A signal is a function call within `save()`: same thread, same transaction, no background."], on: ["after"], o: {"mem":{"l":"Signals","c":["post_save sends a mail, then the block fails","ROLLBACK","a mail about a booking that never existed"],"hl":[2]}},
-      f: [["after","mem","good","ROLLBACK"]], note: "@receiver(post_save, sender=Booking, dispatch_uid=\"ticket\")", m: ["post_save sends a mail, then the block fails","ROLLBACK","a mail about a booking that never existed"] },
-    { tag: "PROBLEM", n: "What signals miss", h: "Why does the counter drift away?", 
-      p: ["Somebody counts `show.sold` in a `post_save` signal. After a month the number is wrong. The reason: `update()`, `bulk_create()` and `bulk_update()` send **no** `save` signals, since they work without `save()`. The importer wrote 300 bookings with `bulk_create`, and nobody counted them. With `F` in the database, with raw SQL and with `DB_CASCADE` it is the same. Deleting through a queryset does send `post_delete`, but it loads all rows for it.",
-          "The other price is paid by the reader. In `book()` stands `Booking.objects.create(…)`, and that a counter, a mail and an entry in the log hang on it is written in another file. When a test needs a booking, a mail is sent. So within your own project write it out: `services.book()` creates, counts and sends, three lines one below the other. Whoever wants to know what happens at a booking reads one function. And a number that must be right is counted, or secured by a constraint."],
-      c: ["warn","`update`, `bulk_create` and `bulk_update` send no save signals. Your own steps belong into a service."], bad: ["after"], o: {"mem":{"l":"What signals miss","c":["counter in post_save, import with bulk_create","no signal","300 bookings are missing in the counter"],"hl":[2]}},
-      f: [["after","mem","bad","no signal"]], note: "Booking.objects.bulk_create(rows)   # no post_save", m: ["counter in post_save, import with bulk_create","no signal","300 bookings are missing in the counter"] },
-    { tag: "RECAP", n: "One booking, done right", h: "What do you take along?", 
-      p: ["`atomic` makes several writes into one: normal end COMMIT, exception ROLLBACK. The `try` stands outside. Nested blocks are savepoints. What goes outside, mail, task, webhook, waits in `on_commit`. Against two people for one seat a transaction does not help, but a lock with `select_for_update`, or a conditional UPDATE whose number of rows you check. Keep blocks short, lock in a fixed order. And signals are neither background nor complete.",
-          "The counter of the theatre now has one function, `services.book()`: one UPDATE that takes the seat, a `create`, an `on_commit` for the ticket. Two people for the last chair get two different answers, and a crash in the middle leaves no trace. What is still missing is the way there: a browser sends a POST, somebody has to receive it, call the service and answer. That is what views do, and they are the next lesson."],
-      c: ["key","atomic for all or nothing, a lock or conditional UPDATE for one after the other, on_commit for the outside."], on: ["book"], o: {"mem":{"l":"One booking, done right","c":["Ada and Ben, one seat","UPDATE … WHERE sold < seats: 1 row and 0 rows","one ticket, one “sold out”"],"hl":[2]}},
-      f: [["book","mem","good","UPDATE … WHERE sold < seats: 1 row and 0 rows"]], note: "services.book(show_id=7, name=\"Ada\")", m: ["Ada and Ben, one seat","UPDATE … WHERE sold < seats: 1 row and 0 rows","one ticket, one “sold out”"],
-      table: [["Problem","Tool","Note"],["all or nothing","transaction.atomic()","try outside"],["one row may fail","atomic within atomic","savepoint"],["mail, task, webhook","on_commit","hand over the pk"],["last seat","filter(…).update(F…)","check the number of rows"],["check in Python","select_for_update()","short, fixed order"],["form open for minutes","version column","0 rows = conflict"],["foreign package","signal","not with update or bulk"]] },
-  ],
-  code: { title: 'PYTHON', name: "one_booking.py", lib: "Django 6.1", src: `import django
-from django.apps import AppConfig, apps
-from django.conf import settings
-class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
-settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
-    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
-django.setup()
-from django.db import connection, models
-from functools import partial
-from django.db import IntegrityError, transaction
-from django.db.models import F, Q
-from django.test.utils import CaptureQueriesContext
-
-class Show(models.Model):
-    title = models.CharField(max_length=20)
-    seats = models.PositiveIntegerField()
-    sold = models.PositiveIntegerField(default=0)
-    class Meta: constraints = [models.CheckConstraint(condition=Q(sold__lte=F("seats")), name="not_oversold")]
-class Booking(models.Model):
-    show = models.ForeignKey(Show, on_delete=models.CASCADE, related_name="bookings")
-    name = models.CharField(max_length=20)
-    class Meta: constraints = [models.UniqueConstraint(fields=["show", "name"], name="once_per_show")]
-
-with connection.schema_editor() as editor:                          # creates the tables, without migrations
-    for model in apps.get_models():
-        if not model._meta.proxy: editor.create_model(model)
-class SoldOut(Exception): pass
-mails = []
-
-@transaction.atomic
-def book(show_id, name):
-    """Takes the seat, creates the booking, and sends the ticket after the commit."""
-    if not Show.objects.filter(pk=show_id, sold__lt=F("seats")).update(sold=F("sold") + 1): raise SoldOut
-    booking = Booking.objects.create(show_id=show_id, name=name)
-    transaction.on_commit(partial(mails.append, f"ticket for {name}"))
-    return booking
-
-def state(show): show.refresh_from_db(); return f"sold {show.sold}, bookings {show.bookings.count()}, mails {mails}"
-
-show = Show.objects.create(title="Hamlet", seats=2)
-book(show.pk, "Ada")
-print("one booking:  ", state(show))
-try: book(show.pk, "Ada")                                             # the UPDATE has already counted …
-except IntegrityError as e: print("Ada again:    ", state(show))      # … and is rolled back
-book(show.pk, "Ben")
-try: book(show.pk, "Cem")
-except SoldOut: print("Cem:           sold out |", state(show))
-
-print("\\nthe lost update")
-Show.objects.update(sold=0)
-ada, ben = Show.objects.get(), Show.objects.get()                     # both read 0
-for person in (ada, ben): person.sold += 1; person.save()
-print("two sales, the counter says", Show.objects.get().sold)
-
-print("\\nthe object in memory is not rolled back")
-try:
-    with transaction.atomic(): show.sold = 2; show.save(); raise RuntimeError
-except RuntimeError: print("in memory", show.sold, "| in the database", Show.objects.get().sold)
-
-print("\\nan import with savepoints")
-big = Show.objects.create(title="Faust", seats=100)
-with CaptureQueriesContext(connection) as sent, transaction.atomic():
-    for name in ("Ada", "Ada", "Ben"):
-        try:
-            with transaction.atomic(): Booking.objects.create(show=big, name=name)
-        except IntegrityError: print("  a double:", name)
-print("  stored:", list(big.bookings.values_list("name", flat=True)))
-print("  statements:", [q["sql"].split()[0] for q in sent])`, out: `one booking:   sold 1, bookings 1, mails ['ticket for Ada']
-Ada again:     sold 1, bookings 1, mails ['ticket for Ada']
-Cem:           sold out | sold 2, bookings 2, mails ['ticket for Ada', 'ticket for Ben']
-
-the lost update
-two sales, the counter says 1
-
-the object in memory is not rolled back
-in memory 2 | in the database 1
-
-an import with savepoints
-  a double: Ada
-  stored: ['Ada', 'Ben']
-  statements: ['BEGIN', 'SAVEPOINT', 'INSERT', 'RELEASE', 'SAVEPOINT', 'INSERT', 'ROLLBACK', 'RELEASE', 'SAVEPOINT', 'INSERT', 'RELEASE', 'COMMIT']
-` },
-  codes: [{ title: 'PYTHON', name: "surprises.py", lib: "Django 6.1", src: `import django
-from django.apps import AppConfig, apps
-from django.conf import settings
-class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
-settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
-    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
-django.setup()
-from django.db import connection, models
-from django.db import IntegrityError, transaction
-from django.db.models.signals import post_save
-
-class Booking(models.Model): name = models.CharField(max_length=20, unique=True)
-
-with connection.schema_editor() as editor:                          # creates the tables, without migrations
-    for model in apps.get_models():
-        if not model._meta.proxy: editor.create_model(model)
-heard = []
-def listen(sender, instance, created, **kw): heard.append(f"{instance.name}{'' if created else ' again'}")
-post_save.connect(listen, sender=Booking, dispatch_uid="listen")
-
-ada = Booking.objects.create(name="Ada"); ada.save()
-Booking.objects.bulk_create([Booking(name="Ben"), Booking(name="Cem")])
-Booking.objects.filter(name="Ben").update(name="Bea")
-print("the signal heard:", heard, "| rows:", Booking.objects.count())
-
-try:
-    with transaction.atomic():
-        Booking.objects.create(name="Dora")
-        transaction.on_commit(lambda: heard.append("mail to Dora"))
-        raise RuntimeError("the server is switched off")
-except RuntimeError: pass
-print("after a rollback:", heard, "| Dora exists:", Booking.objects.filter(name="Dora").exists())
-
-print("\\ncaught inside")
-try:
-    with transaction.atomic():
-        Booking.objects.create(name="Eva")
-        try: Booking.objects.create(name="Ada")                       # a double, caught at the wrong place
-        except IntegrityError: pass
-        Booking.objects.create(name="Finn")
-    print("stored")
-except transaction.TransactionManagementError as e: print("TransactionManagementError:", str(e)[:49])
-print("Eva exists:", Booking.objects.filter(name="Eva").exists())
-
-print("\\nafter the commit")
-with transaction.atomic():
-    for name in ("Gil", "Hal"): transaction.on_commit(lambda: print("  with lambda:", name))
-print("  the block has ended")
-try:
-    with transaction.atomic():
-        with transaction.atomic(durable=True): pass
-except RuntimeError as e: print("durable:", e)`, out: `the signal heard: ['Ada', 'Ada again'] | rows: 3
-after a rollback: ['Ada', 'Ada again', 'Dora'] | Dora exists: False
-
-caught inside
-TransactionManagementError: An error occurred in the current transaction. You
-Eva exists: False
-
-after the commit
-  with lambda: Hal
-  with lambda: Hal
-  the block has ended
-durable: A durable atomic block cannot be nested within another atomic block.
-` }, { title: 'PYTHON', name: "mini_atomic.py", src: `# atomic, savepoints and on_commit by hand (standard library, runs in the browser)
-import sqlite3
-from contextlib import contextmanager
-
-class Database:
-    def __init__(self):
-        self.db = sqlite3.connect(":memory:", isolation_level=None)      # autocommit, as in Django
-        self.depth, self.waiting, self.log = 0, [], []
-    def run(self, sql, *args):
-        self.log.append(" ".join(sql.split()[:3]))
-        return self.db.execute(sql, args)
-    @contextmanager
-    def atomic(self):
-        outer, mark, name = self.depth == 0, len(self.waiting), f"s{self.depth}"
-        self.run("BEGIN" if outer else f"SAVEPOINT {name}")
-        self.depth += 1
-        try: yield
-        except BaseException:
-            self.depth -= 1
-            del self.waiting[mark:]                                       # what was waiting never happens
-            self.run("ROLLBACK" if outer else f"ROLLBACK TO {name}")
-            raise
-        self.depth -= 1
-        self.run("COMMIT" if outer else f"RELEASE {name}")
-        if outer:
-            ready, self.waiting = self.waiting, []
-            for func in ready: func()
-    def on_commit(self, func): self.waiting.append(func) if self.depth else func()
-
-d = Database()
-d.run("CREATE TABLE show (id INTEGER PRIMARY KEY, seats INTEGER, sold INTEGER)")
-d.run("CREATE TABLE booking (show INTEGER, name TEXT, UNIQUE (show, name))")
-d.run("INSERT INTO show VALUES (1, 2, 0)")
-
-def book(name):
-    with d.atomic():
-        if d.run("UPDATE show SET sold = sold + 1 WHERE id = 1 AND sold < seats").rowcount == 0: raise LookupError("sold out")
-        d.run("INSERT INTO booking VALUES (1, ?)", name)
-        d.on_commit(lambda: print("    mail to", name))
-
-for name in ("Ada", "Ada", "Ben", "Cem"):
-    d.log.clear()
-    try: book(name); result = "booked"
-    except (LookupError, sqlite3.IntegrityError) as e: result = f"{type(e).__name__}: {e}"
-    print(f"{name}: {result:62} {d.log[-1]}")
-print("sold", *d.run("SELECT sold FROM show").fetchone(), "| bookings", *d.run("SELECT count(*) FROM booking").fetchone())
-
-d.log.clear()
-with d.atomic():                                                         # one part may fail
-    try: book("Dora")
-    except LookupError: pass
-    d.run("UPDATE show SET seats = 3")
-print(d.log)`, out: `    mail to Ada
-Ada: booked                                                         COMMIT
-Ada: IntegrityError: UNIQUE constraint failed: booking.show, booking.name ROLLBACK
-    mail to Ben
-Ben: booked                                                         COMMIT
-Cem: LookupError: sold out                                          ROLLBACK
-sold 2 | bookings 2
-['BEGIN', 'SAVEPOINT s1', 'UPDATE show SET', 'ROLLBACK TO s1', 'UPDATE show SET', 'COMMIT']
-` }, { title: 'PYTHON', name: "services.py", norun: true, src: `# box_office/services.py: everything that happens at a booking, in one place
-@transaction.atomic
-def swap(booking_id, new_show_id):
-    """Checks in Python, therefore with locks (PostgreSQL, MySQL, Oracle)."""
-    booking = Booking.objects.select_for_update().get(pk=booking_id)
-    ids = [booking.show_id, new_show_id]
-    shows = {s.pk: s for s in Show.objects.filter(pk__in=ids).order_by("pk").select_for_update()}   # fixed order
-    old, new = shows[booking.show_id], shows[new_show_id]
-    if new.sold >= new.seats: raise SoldOut(new)
-    if new.starts <= timezone.now(): raise TooLate(new)
-    old.sold -= 1; new.sold += 1
-    old.save(update_fields=["sold"]); new.save(update_fields=["sold"])
-    booking.show = new; booking.save(update_fields=["show"])
-    transaction.on_commit(partial(send_ticket.delay, booking.pk))          # the pk, not the object
-    return booking
-
-# A table as a small job queue: each worker takes a different row
-def next_job():
-    with transaction.atomic():
-        job = Job.objects.select_for_update(skip_locked=True).filter(done=False).order_by("pk").first()
-        if job: job.run(); job.done = True; job.save(update_fields=["done"])
-    return job
-
-# async: the whole block in one synchronous function
-async def book_view(request, show_id):
-    booking = await sync_to_async(services.book)(show_id, request.POST["name"])
-    return JsonResponse({"booking": booking.pk}, status=201)
-
-# box_office/tests.py
-class BookTest(TestCase):
-    def test_ticket_goes_out_after_the_commit(self):
-        with self.captureOnCommitCallbacks(execute=True) as callbacks:
-            services.book(self.show.pk, "Ada")
-        self.assertEqual(len(callbacks), 1)` }],
-  quiz: [["Where does try/except IntegrityError belong?",["Inside the atomic block","Around the atomic block","It is not needed"],1,"The exception must leave the block, so that Django rolls back."],["Two people buy the last seat. Which line is safe?",["if show.free > 0: show.sold += 1; show.save()","filter(pk=7, sold__lt=F('seats')).update(sold=F('sold') + 1)","with atomic(): the first line"],1,"One statement checks and writes. The second person gets 0 rows."],["Which call sends no post_save?",["booking.save()","Booking.objects.create(…)","Booking.objects.bulk_create(…)"],2,"bulk_create, bulk_update and update work without save()."]],
-  cheat: ["`with transaction.atomic():` normal end = COMMIT, exception = ROLLBACK. `try` outside. Python objects keep their values.","Nested `atomic` = savepoint. `durable=True` = must be the outermost block.","`transaction.on_commit(partial(task.delay, obj.pk))` for mails, tasks and webhooks.","Lost update: `filter(pk=…, sold__lt=F(\"seats\")).update(sold=F(\"sold\") + 1)`, 0 rows = sold out.","Check in Python: `select_for_update()` within `atomic`; `nowait`, `skip_locked`, `of=(\"self\",)`. Not on SQLite.","Short blocks, no HTTP inside, several locks in the order of the pk. Deadlock: repeat the whole block.","Async: no `atomic`; whole block in `sync_to_async`. Tests: `captureOnCommitCallbacks(execute=True)`.","Signals run within `save()`, and not with `update`, `bulk_create`, `bulk_update`. Better a service."],
-}),
-/* == end django-transactions == */
 /* == django-views-urls == */
 'django-views-urls': lesson({
   min: 36,
@@ -1868,296 +1550,6 @@ class BookingDetailTest(TestCase):
   cheat: ["`path(\"shows/<int:pk>/\", view, name=\"show-detail\")`: first match wins, special patterns before general ones.","`reverse(\"app:name\", args=[…], query={…})`, `redirect(\"app:name\", pk=…)`, `{% url %}`; class attributes `reverse_lazy`.","View: `@require_POST`, `get_object_or_404`, service, `redirect`. After a POST always a redirect.","`raise Http404`, `raise PermissionDenied` work from anywhere. Input is text: check it.","`as_view()` = function; one object per request; `dispatch` → `get` / `post`; otherwise 405.","Generic: `get_queryset` (own rows only!), `get_context_data`, `form_valid`, `get_success_url`.","`class X(LoginRequiredMixin, ListView)`: mixins on the left. For everything: `LoginRequiredMiddleware`.","`async def` for waiting on others, with ASGI; `aget`, `async for`, `sync_to_async`; never `time.sleep` or `requests`."],
 }),
 /* == end django-views-urls == */
-/* == django-forms-templates == */
-'django-forms-templates': lesson({
-  min: 35,
-  learn: ["Let a form check, convert and report what a visitor types","Derive a form from a model, and name its fields explicitly","Put each rule in the right place: field, clean, model, constraint","Write templates with inheritance, filters and auto-escaping","Use partials for the pieces that are replaced on the page","Avoid the traps: safe, silent errors, logic in the template"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["input","The input","doc","text from outside"],["form","The form","gear","checks and converts"],["model","The model","db","rows and constraints"],["tpl","The template","layers","HTML with gaps"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "Never trust the input", h: "What does a visitor really type?", 
-      p: ["The theatre's booking form has a name and a number of seats. In the view stands `seats = int(request.POST[\"seats\"])`. That works until somebody writes “two”, leaves the field empty, orders −3 tickets, or sends a request without a browser and adds a field `paid=on` that was never on the page. Each of these cases is an error 500 or something worse. And if you check everything by hand, each view gets twenty lines of `if`.",
-          "A **form** in Django is a class that describes the allowed input. It does three things: it **checks**, it **converts** text into real Python values, and it **reports** the errors in such a way that the visitor can correct them, with everything still filled in. What comes out of it is `cleaned_data`, and nothing else gets into your service. For the way back there are **templates**: HTML with gaps, in which Django makes foreign text harmless. Both together are this lesson."],
-      c: ["key","Everything from outside is text and may be wrong. A form checks, converts and reports."], on: ["input"], o: {"mem":{"l":"Never trust the input","c":["seats = \"two\", int(request.POST[\"seats\"])","ValueError","500 instead of “Enter a whole number.”"],"hl":[2]}},
-      f: [["input","mem","good","ValueError"]], note: "form = BookingForm(request.POST); if form.is_valid(): services.book(**form.cleaned_data)", m: ["seats = \"two\", int(request.POST[\"seats\"])","ValueError","500 instead of “Enter a whole number.”"], hub: [["rest","validation"]] },
-    { tag: "THEORY", n: "The life of a form", h: "What happens between GET and POST?", 
-      p: ["With a GET you create an empty form, `BookingForm()`, and render it. With a POST you hand over the data, `BookingForm(request.POST)`; the form is now **bound**. `form.is_valid()` starts the check. If it is fine, the values stand in `form.cleaned_data`, converted: `seats` is an `int`, a date is a `date`. If not, `form.errors` contains the messages for each field, and you render the same template with the same form. It shows the messages and keeps what was typed.",
-          "The whole view is nine lines and always looks alike: bound or empty, `is_valid`, call the service, redirect, otherwise render. The two frequent mistakes: somebody creates a fresh form in the error case, so that the messages are gone; or files are missing, since `request.FILES` was not handed over and `enctype=\"multipart/form-data\"` does not stand in the form tag. And the values come from `cleaned_data`, never from `request.POST` again."],
-      c: ["key","Empty at GET, bound at POST. Valid: `cleaned_data` to the service and redirect. Otherwise render the same form."], on: ["form"], o: {"mem":{"l":"The life of a form","c":["seats = \"two\"","is_valid() is False, form.errors[\"seats\"]","the page again, with message and input"],"hl":[2]}},
-      f: [["form","mem","good","is_valid() is False, form.errors[\"seats\"]"]], note: "form = BookingForm(request.POST or None)", m: ["seats = \"two\"","is_valid() is False, form.errors[\"seats\"]","the page again, with message and input"] },
-    { tag: "CONCEPT", n: "Fields", h: "What does a field check?", 
-      p: ["A field is a type with rules: `IntegerField(min_value=1, max_value=10)`, `CharField(max_length=40)`, `EmailField`, `DateField`, `DecimalField`, `ChoiceField(choices=…)`. `ModelChoiceField(queryset=…)` accepts only rows from this queryset, so it is a protection too: limit it to what this visitor may choose. Each field is compulsory unless you write `required=False`. `CharField` cuts off blanks at both ends by itself. The **widget** is only the appearance: a `CharField` with `Textarea`, a date with `DateInput(attrs={\"type\": \"date\"})`.",
-          "The browser helps with `required`, `min` and `max`, which Django writes into the HTML. That is comfort, not security: whoever sends the request with a script does not see these attributes. The check on the server is the one that counts. And one trap of HTML: a checkbox that is not ticked is **not sent at all**. `BooleanField` without `required=False` therefore means “must be ticked”, which is right for the terms and wrong for a newsletter."],
-      c: ["key","Field = check and conversion, widget = appearance. What the browser checks is only comfort."], on: ["form"], o: {"mem":{"l":"Fields","c":["BooleanField for “newsletter”, not ticked","the field is compulsory","“This field is required.” → required=False"],"hl":[2]}},
-      f: [["form","mem","good","the field is compulsory"]], note: "seats = forms.IntegerField(min_value=1, max_value=10)", m: ["BooleanField for “newsletter”, not ticked","the field is compulsory","“This field is required.” → required=False"] },
-    { tag: "THEORY", n: "ModelForm", h: "Do you write every field twice?", 
-      p: ["The model already knows that the title has at most 80 characters and that the seats are a number. A **ModelForm** takes this over: `class Meta: model = Show; fields = [\"title\", \"seats\"]`. Lengths, types, choices and `unique` are checked, and `form.save()` creates the row, or changes the one you handed over by `instance=show`. With `save(commit=False)` you get the object without a query, add what does not come from the visitor, and save it yourself; then `form.save_m2m()` for many-to-many.",
-          "The list `fields` is a safety matter. `fields = \"__all__\"` opens every column, and also each one that will be added next year: `is_staff`, `price`, `paid`. An attacker only has to add the field to the request. That is called **mass assignment**. So name the fields that this visitor may set. `exclude` has the same weakness, since it forgets new columns. What is not in the form is not touched by `save()`, even if it stands in the request."],
-      c: ["key","`fields = [explicit names]`. Whatever is not listed cannot be set from outside."], on: ["model"], o: {"mem":{"l":"ModelForm","c":["POST with title, seats and secret=on; fields = [\"title\", \"seats\"]","secret is ignored","the row keeps secret = False"],"hl":[2]}},
-      f: [["model","mem","good","secret is ignored"]], note: "class Meta: model = Show; fields = [\"title\", \"seats\", \"starts\"]", m: ["POST with title, seats and secret=on; fields = [\"title\", \"seats\"]","secret is ignored","the row keeps secret = False"] },
-    { tag: "CONCEPT", n: "Where does a rule belong?", h: "Field, clean, model or constraint?", 
-      p: ["From small to large. A rule about **one value**: `max_length`, a validator, or `clean_title()`, which must return the value. A rule about **several fields**: `clean()`, there you call `super().clean()` and report by `self.add_error(\"ends\", \"…\")`. In it use `cleaned_data.get(\"starts\")`, since a field that has failed is missing. A rule that holds **always**, whoever writes: into the model, as a constraint. A ModelForm checks constraints before saving and shows their `violation_error_message`.",
-          "A rule about the **world**, “is a seat free?”, belongs into the service with its lock, and not into the form. Between check and booking somebody else may be quicker. Of course the form may show early that an evening is sold out, but the decision falls in `services.book()`. If it raises `SoldOut`, the view writes the message into the form: `form.add_error(None, \"Sold out.\")`, and renders it once more. For the visitor it looks like any other error."],
-      c: ["key","One value: `clean_<field>`. Several: `clean`. Always: a constraint. The world: the service."], on: ["form"], o: {"mem":{"l":"Where does a rule belong?","c":["the form says “2 free”, meanwhile Ben books","services.book raises SoldOut","form.add_error(None, \"Sold out.\")"],"hl":[2]}},
-      f: [["form","mem","good","services.book raises SoldOut"]], note: "def clean(self): data = super().clean(); … self.add_error(\"ends\", \"Ends before it starts.\")", m: ["the form says “2 free”, meanwhile Ben books","services.book raises SoldOut","form.add_error(None, \"Sold out.\")"], hub: [["sql","constraints-keys"]] },
-    { tag: "THEORY", n: "The template language", h: "What may a template do?", 
-      p: ["`{{ show.title }}` puts a value in. The point tries four things in turn: key of a dictionary, attribute, position in a list, and if the result can be called, it is called without arguments. `{% if %}`, `{% for %}` with `{% empty %}`, `{% url %}`, `{% include %}` are tags. Filters change a value: `{{ show.starts|date:\"D, j M, H:i\" }}`, `{{ seats|pluralize }}`, `{{ text|truncatewords:20 }}`, `{{ note|default:\"–\" }}`. That is about all, and it is meant to be little.",
-          "Pages share a frame by **inheritance**. `base.html` contains the head, the navigation and gaps: `{% block content %}{% endblock %}`. Each page begins with `{% extends \"base.html\" %}` and fills the blocks. Small pieces that occur in many pages come in by `{% include \"box_office/_seat.html\" with seat=s only %}`. The folder is `templates/box_office/` within the app, with the name of the app twice, because all apps share one space of names. If two apps have a `list.html`, the first one wins."],
-      c: ["key","Values, tags, filters. `extends` for the frame, `include` for pieces. The folder contains the name of the app."], on: ["tpl"], o: {"mem":{"l":"The template language","c":["{% for s in shows %} … {% empty %} no evenings {% endfor %}","shows is empty","“no evenings”"],"hl":[2]}},
-      f: [["tpl","mem","good","shows is empty"]], note: "{% extends \"base.html\" %}{% block content %} … {% endblock %}", m: ["{% for s in shows %} … {% empty %} no evenings {% endfor %}","shows is empty","“no evenings”"] },
-    { tag: "CONCEPT", n: "Escaping", h: "Why is foreign text harmless?", 
-      p: ["Ben writes into the field “name”: `<script>steal()</script>`. If this text stood in the page as it is, the browser of every visitor would execute it. That is **cross-site scripting**. Django escapes every value: `<` becomes `&lt;`, and the page shows the text instead of running it. You need to do nothing for this. It ends where you switch it off: `{{ text|safe }}`, `mark_safe(…)` or `{% autoescape off %}`. A text that a human being has typed must never go through there.",
-          "If you build HTML in Python, use `format_html(\"<b>{}</b>\", name)`: it escapes the values and leaves the frame. Data for JavaScript go into the page by `{{ data|json_script:\"show-data\" }}`, not by writing `{{ }}` between script tags, since other rules hold there. Attributes always in quotation marks. As a second wall Django 6.0 brings a **Content Security Policy**: `SECURE_CSP` in the settings and a middleware, and the browser runs only scripts that you have allowed."],
-      c: ["key","Django escapes everything. `safe` only for text that you have written yourself."], on: ["tpl"], o: {"mem":{"l":"Escaping","c":["name = <script>…, {{ name }}","&lt;script&gt;","the text is shown, not run"],"hl":[2]}},
-      f: [["tpl","mem","good","&lt;script&gt;"]], note: "format_html(\"<b>{}</b>\", booking.name)", m: ["name = <script>…, {{ name }}","&lt;script&gt;","the text is shown, not run"], hub: [["rest","injection"]] },
-    { tag: "CONCEPT", n: "Rendering a form", h: "How does the form get onto the page?", 
-      p: ["`{{ form }}` writes all fields, with label, help text and messages. For the first version that is enough. Later you want to arrange them, and since Django 5.0 a field has a method for it: `{{ form.name.as_field_group }}` writes label, messages, help text and widget of one field together. How that looks is decided by one template, `django/forms/field.html`, which you can replace for the whole project. So the arrangement stands in the page and the appearance in one place. Never write `<input>` by hand: name, value, `maxlength` and the connection to the error message would be missing.",
-          "Around it you write yourself: `<form method=\"post\">`, `{% csrf_token %}`, the button. Without the token the answer to a POST is 403, for a foreign page could send the form in the name of your visitor. Errors that belong to no field, from `clean()` or a constraint, are in `form.non_field_errors`; if you arrange the fields yourself, do not forget them, otherwise the page comes back without any explanation. Several equal forms at once, such as five guests, are a **formset**."],
-      c: ["key","`as_field_group` per field, one template for the look. `{% csrf_token %}` and `non_field_errors` by hand."], on: ["tpl"], o: {"mem":{"l":"Rendering a form","c":["fields arranged by hand, clean() reports an error","non_field_errors is missing in the template","the page comes back without a word"],"hl":[2]}},
-      f: [["tpl","mem","good","non_field_errors is missing in the template"]], note: "<form method=\"post\">{% csrf_token %}{{ form.non_field_errors }}{{ form.name.as_field_group }}…", m: ["fields arranged by hand, clean() reports an error","non_field_errors is missing in the template","the page comes back without a word"] },
-    { tag: "VERSION", n: "Partials", h: "How do you replace only one row?", v: "Django 6.0", 
-      p: ["Somebody presses “book”, and only the row with the free seats should change, not the whole page. Libraries such as htmx fetch a piece of HTML for this and put it in. Until now this piece needed a file of its own, away from the page it belongs to. Since Django 6.0 there are **partials**: `{% partialdef seats inline %} … {% endpartialdef %}` gives a piece of a template a name. With `inline` it is also shown right there. `{% partial seats %}` shows it once more elsewhere.",
-          "The point is the third way: `render(request, \"box_office/show.html#seats\", context)` renders **only** this piece. So the view for the whole page and the view for the row use the same lines, and they cannot drift apart. No separate files, no JSON, no second description of the HTML in JavaScript. For many pages with a little movement that is enough, and a large front end is not needed. Before 6.0 the package django-template-partials did the same."],
-      c: ["key","`{% partialdef name %}` names a piece, `\"page.html#name\"` renders it alone."], on: ["tpl"], o: {"mem":{"l":"Partials","c":["hx-post to /shows/7/book/","render(request, \"show.html#seats\", …)","one row of HTML is exchanged"],"hl":[2]}},
-      f: [["tpl","mem","good","render(request, \"show.html#seats\", …)"]], note: "{% partialdef seats inline %}<b>{{ show.free }} free</b>{% endpartialdef %}", m: ["hx-post to /shows/7/book/","render(request, \"show.html#seats\", …)","one row of HTML is exchanged"] },
-    { tag: "PROBLEM", n: "Silent errors", h: "Why is the place empty?", 
-      p: ["You have written `{{ show.tilte }}`, and the page shows nothing. No error, no line in the log. In templates a missing name is an **empty text**. The same with `{% if show.sold_out %}` when the attribute is called `is_sold_out`: the condition is simply false, and the warning never appears. That is meant to keep a page alive, but it hides typing errors for months. `{% include %}` of a missing template, however, does raise an error, and so does an unknown filter.",
-          "What helps: tests that look for the important text with `assertContains`, not only for status 200. During development `string_if_invalid` in the options of the templates, for instance `\"!! %s !!\"`, shows the places; not in production, as the admin relies on the silence. Look at the page with an empty list, with one row and with a very long title. And give a value a default only if its absence is normal, otherwise you hide the next error."],
-      c: ["warn","A missing name in a template is an empty text, a wrong condition is false. Test for the content."], bad: ["tpl"], o: {"mem":{"l":"Silent errors","c":["{{ show.tilte }}","\"\"","the page has status 200 and no title"],"hl":[2]}},
-      f: [["tpl","mem","bad","\"\""]], note: "self.assertContains(response, \"Hamlet\")", m: ["{{ show.tilte }}","\"\"","the page has status 200 and no title"] },
-    { tag: "PROBLEM", n: "Logic in the template", h: "How much may stand in there?", 
-      p: ["A template can call methods without arguments, loop and compare. So over time things creep in: `{% if user.is_staff or show.customer == user and not show.is_over %}`, in three pages, each a little different. Rules in the template cannot be tested alone, they are easily forgotten, and each `{{ show.bookings.count }}` in a loop is a query. If a rule has a name, it belongs into Python: `show.can_be_changed_by(user)`, calculated in the view and handed over.",
-          "For your own small conversions there are **filters** and **tags** in `templatetags/box_office.py`: `@register.filter def euro(value)`, or `@register.simple_tag` with several arguments. Load them by `{% load box_office %}`. They are ordinary functions and easily tested. Methods that change something get `alters_data = True`, then a template cannot call them by accident; `delete` and `save` of the models have it already. And if you prefer more freedom, Django can also use Jinja2, but the admin remains with its own language."],
-      c: ["warn","Rules belong into Python, with a name. The template asks only for the result."], bad: ["tpl"], o: {"mem":{"l":"Logic in the template","c":["the same condition in three templates","one is forgotten at the change","show.can_be_changed_by(user) in one place"],"hl":[2]}},
-      f: [["tpl","mem","bad","one is forgotten at the change"]], note: "@register.filter def euro(value): return f\"{value:.2f} €\"", m: ["the same condition in three templates","one is forgotten at the change","show.can_be_changed_by(user) in one place"] },
-    { tag: "TRADE-OFF", n: "Which tool?", h: "Templates, a form, or a JavaScript front end?", 
-      p: ["Take Django **forms** wherever text comes from outside, even without HTML: an import from CSV, the parameters of a search, `SearchForm(request.GET)`. They check and convert just as well there. For JSON with nested data the serializers of the REST framework or Pydantic are better suited, and they come in the second Django module. Take **templates** if the page mostly shows and has a few forms: it is quick, search engines read it, and there is only one application to operate.",
-          "With partials and htmx you also get by for lists that filter themselves, for buttons without a reload, for dialogs. A front end in React or Vue is worth it if the page is rather a program: a seating plan that several people draw on, an editor, much state in the browser. The price is a second project with its own checks, its own build and an API between them. Many teams begin there and would have been finished with templates. You can also mix, one page at a time."],
-      c: ["key","Forms for every input from outside. Templates by default, a JavaScript front end when the page is a program."], on: ["tpl"], o: {"mem":{"l":"Which tool?","c":["a search with 4 filters","SearchForm(request.GET) + \"list.html#rows\"","no JavaScript project needed"],"hl":[2]}},
-      f: [["tpl","mem","good","SearchForm(request.GET) + \"list.html#rows\""]], note: "form = SearchForm(request.GET); if form.is_valid(): shows = shows.filter(…)", m: ["a search with 4 filters","SearchForm(request.GET) + \"list.html#rows\"","no JavaScript project needed"] },
-    { tag: "RECAP", n: "From text to row and back", h: "What do you take along?", 
-      p: ["A form is bound to the data, `is_valid()` checks, `cleaned_data` contains real values, and in the error case the same form is rendered again. A ModelForm takes types and constraints from the model, with an explicit list of fields. Rules about the world remain in the service. Templates inherit from a frame, escape everything, and swallow typing errors, so tests look for content. Partials render a piece of a page alone.",
-          "The visitors of the Lantern Theatre can now book: the form checks name and seats, the service decides, the page answers, and foreign text stays text. What is missing is the other side. Somebody in the office wants to enter new plays, correct a booking and search for a name on the phone. For this you will not write a single form of your own. The admin does it, and the last lesson shows how far it goes and where it ends."],
-      c: ["key","Text → form → cleaned_data → service → template. Escaped by default."], on: ["form"], o: {"mem":{"l":"From text to row and back","c":["“ hamlet ”, “10”","strip, int, clean, constraints","Show(title=\"Hamlet\", seats=10)"],"hl":[2]}},
-      f: [["form","mem","good","strip, int, clean, constraints"]], note: "form.is_valid() and services.book(show.pk, **form.cleaned_data)", m: ["“ hamlet ”, “10”","strip, int, clean, constraints","Show(title=\"Hamlet\", seats=10)"],
-      table: [["A rule about","Belongs into","Example"],["one value","field, clean_<name>","1 to 10 seats"],["several fields","clean()","ends after starts"],["always, whoever writes","constraint of the model","sold ≤ seats"],["the world right now","service","is a seat free?"],["the appearance","widget, field template","date picker"]] },
-  ],
-  code: { title: 'PYTHON', name: "booking_form.py", lib: "Django 6.1", src: `import django
-from django.apps import AppConfig, apps
-from django.conf import settings
-class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
-settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
-    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}, TEMPLATES=[{"BACKEND": "django.template.backends.django.DjangoTemplates"}])
-django.setup()
-from django.db import connection, models
-from django import forms
-from django.core.exceptions import ImproperlyConfigured
-from django.db.models import F, Q
-
-class Show(models.Model):
-    title = models.CharField(max_length=12)
-    seats = models.PositiveIntegerField()
-    sold = models.PositiveIntegerField(default=0)
-    secret = models.BooleanField(default=False)
-    class Meta: constraints = [models.CheckConstraint(condition=Q(sold__lte=F("seats")), name="not_oversold",
-                                                      violation_error_message="More sold than there are seats.")]
-with connection.schema_editor() as editor:                          # creates the tables, without migrations
-    for model in apps.get_models():
-        if not model._meta.proxy: editor.create_model(model)
-class ShowForm(forms.ModelForm):
-    class Meta: model, fields = Show, ["title", "seats", "sold"]      # secret is not in the list
-    def clean_title(self):                                            # one value: must return it
-        title = self.cleaned_data["title"].title()
-        if title == "Macbeth": raise forms.ValidationError("Nobody says this name in a theatre.")
-        return title
-    def clean(self):                                                  # several fields
-        data = super().clean()
-        if data.get("title") == "Hamlet" and data.get("seats", 50) < 50: self.add_error("seats", "Hamlet needs at least 50.")
-        return data
-
-def send(**data):
-    form = ShowForm(data)
-    if form.is_valid(): print("valid  ", form.cleaned_data, "→ secret:", form.save().secret)
-    else: print("invalid", {k: v[0] for k, v in form.errors.items()})
-
-send(title="  hamlet ", seats="100", sold="0", secret="on")
-send(title="", seats="two", sold="0")
-send(title="macbeth", seats="-5", sold="0")
-send(title="The Tempest in full length", seats="10", sold="0")
-send(title="hamlet", seats="10", sold="0")
-send(title="faust", seats="10", sold="11")
-
-show = Show.objects.get()
-form = ShowForm({"title": "Hamlet", "seats": "120", "sold": "0"}, instance=show)
-print("changed:", form.changed_data, "| rows:", (form.save(), Show.objects.count())[1], "| seats:", Show.objects.get().seats)
-
-class GuestForm(forms.Form):                                          # without a model
-    name = forms.CharField(max_length=20)
-    seats = forms.IntegerField(min_value=1, max_value=10, initial=2)
-    day = forms.DateField()
-    newsletter = forms.BooleanField(required=False)
-form = GuestForm({"name": " Ada ", "seats": "3", "day": "2027-01-15"})
-print(form.is_valid(), form.cleaned_data)
-print(GuestForm()["seats"])
-try:
-    class Careless(forms.ModelForm):
-        class Meta: model = Show
-except ImproperlyConfigured as e: print("ImproperlyConfigured:", str(e)[:52], "…")`, out: `valid   {'title': 'Hamlet', 'seats': 100, 'sold': 0} → secret: False
-invalid {'title': 'This field is required.', 'seats': 'Enter a whole number.'}
-invalid {'title': 'Nobody says this name in a theatre.', 'seats': 'Ensure this value is greater than or equal to 0.'}
-invalid {'title': 'Ensure this value has at most 12 characters (it has 26).'}
-invalid {'seats': 'Hamlet needs at least 50.'}
-invalid {'__all__': 'More sold than there are seats.'}
-changed: ['seats'] | rows: 1 | seats: 120
-True {'name': 'Ada', 'seats': 3, 'day': datetime.date(2027, 1, 15), 'newsletter': False}
-<input type="number" name="seats" value="2" min="1" max="10" required id="id_seats">
-ImproperlyConfigured: Creating a ModelForm without either the 'fields' att …
-` },
-  codes: [{ title: 'PYTHON', name: "templates.py", lib: "Django 6.1", src: `import django
-from types import SimpleNamespace as Obj
-from django.conf import settings
-from django.template import Library, TemplateDoesNotExist, engines
-from django.template.loader import render_to_string
-from django.utils.html import format_html
-
-PAGES = {
-    "base.html": "<h1>{% block title %}Lantern{% endblock %}</h1>{% block content %}{% endblock %}",
-    "show.html": """{% extends "base.html" %}{% load theatre %}{% block title %}{{ block.super }}: {{ show.title }}{% endblock %}
-{% block content %}{% partialdef seats inline %}<b id="seats">{{ show.free }} seat{{ show.free|pluralize }} free</b>{% endpartialdef %}
-{{ show.price|euro }}, {{ show.note|default:"no note" }}
-{% for b in bookings %}{{ forloop.counter }}. {{ b.name }}
-{% empty %}no bookings
-{% endfor %}{% endblock %}""",
-}
-register = Library()
-@register.filter
-def euro(value): return f"{value:.2f} €"
-
-settings.configure(TEMPLATES=[{"BACKEND": "django.template.backends.django.DjangoTemplates", "OPTIONS": {
-    "loaders": [("django.template.loaders.locmem.Loader", PAGES)], "libraries": {"theatre": __name__}}}])
-django.setup()
-
-show = Obj(title="Hamlet & Co", free=1, price=20)
-print(render_to_string("show.html", {"show": show, "bookings": [{"name": "Ada"}, {"name": "<script>steal()</script>"}]}))
-print("only the piece: ", render_to_string("show.html#seats", {"show": Obj(free=0)}))
-
-def quick(text, **values): return engines["django"].from_string(text).render(values)
-print("typing error:   ", repr(quick("{{ show.tilte }}{% if show.sold_uot %}sold out{% endif %}", show=show)))
-print("dict, list, call:", quick("{{ d.a }} {{ l.1 }} {{ name.upper }}", d={"a": 1}, l=[5, 6], name="ada"))
-print("safe is not safe:", quick("{{ name|safe }}", name="<b>Ben</b>"), "| format_html:", format_html("<b>{}</b>", "<Ben>"))
-print(quick("{{ d|json_script:'show' }}", d={"title": "</script>"}))
-try: render_to_string("shwo.html")
-except TemplateDoesNotExist as e: print("TemplateDoesNotExist:", e)`, out: `<h1>Lantern: Hamlet &amp; Co</h1><b id="seats">1 seat free</b>
-20.00 €, no note
-1. Ada
-2. &lt;script&gt;steal()&lt;/script&gt;
-
-only the piece:  <b id="seats">0 seats free</b>
-typing error:    ''
-dict, list, call: 1 6 ADA
-safe is not safe: <b>Ben</b> | format_html: <b>&lt;Ben&gt;</b>
-<script id="show" type="application/json">{"title": "\\u003C/script\\u003E"}</script>
-TemplateDoesNotExist: shwo.html
-` }, { title: 'PYTHON', name: "mini_forms.py", src: `# A form and a template engine by hand (standard library, runs in the browser)
-import re
-from html import escape
-
-class Error(Exception): pass
-class Field:
-    def __init__(self, required=True): self.required = required
-    def convert(self, text): return text
-    def clean(self, text):
-        text = (text or "").strip()
-        if not text:
-            if self.required: raise Error("This field is required.")
-            return None
-        return self.convert(text)
-class Text(Field):
-    def __init__(self, longest, **kw): super().__init__(**kw); self.longest = longest
-    def convert(self, text):
-        if len(text) > self.longest: raise Error(f"At most {self.longest} characters.")
-        return text
-class Whole(Field):
-    def __init__(self, low, high, **kw): super().__init__(**kw); self.low, self.high = low, high
-    def convert(self, text):
-        try: n = int(text)
-        except ValueError: raise Error("Enter a whole number.") from None
-        if not self.low <= n <= self.high: raise Error(f"Between {self.low} and {self.high}.")
-        return n
-
-class Form:
-    def __init_subclass__(cls): cls.fields = {k: v for k, v in vars(cls).items() if isinstance(v, Field)}
-    def __init__(self, data): self.data, self.errors, self.cleaned = data, {}, {}
-    def is_valid(self):
-        for name, field in self.fields.items():
-            try:
-                self.cleaned[name] = field.clean(self.data.get(name))
-                if check := getattr(self, f"clean_{name}", None): self.cleaned[name] = check(self.cleaned[name])
-            except Error as e: self.errors[name] = str(e); self.cleaned.pop(name, None)
-        return not self.errors
-
-def look_up(path, values):
-    for part in path.split("."):                                         # a missing name is an empty text
-        values = values.get(part, "") if isinstance(values, dict) else getattr(values, part, "")
-    return values
-def render(template, **values):
-    def loop(m): return "".join(render(m[3], **values, **{m[1]: v}) for v in look_up(m[2], values))
-    template = re.sub(r"{% for (\\w+) in ([\\w.]+) %}(.*?){% endfor %}", loop, template, flags=re.S)
-    return re.sub(r"{{ ([\\w.]+)(\\|safe)? }}", lambda m: (str if m[2] else escape)(str(look_up(m[1], values))), template)
-
-class Booking(Form):
-    name, seats, note = Text(12), Whole(1, 10), Text(40, required=False)
-    def clean_name(self, name): return name.title()
-
-for data in ({"name": " ada ", "seats": "2", "paid": "on"}, {"name": "", "seats": "two"}, {"name": "Ben the Magnificent", "seats": "99"}):
-    form = Booking(data)
-    print("valid" if form.is_valid() else "invalid", form.cleaned, form.errors)
-print(render("<ul>{% for b in bookings %}<li>{{ b.name }}: {{ b.seats }}{{ b.tilte }}</li>{% endfor %}</ul>", bookings=[{"name": "<Ada>", "seats": 2}, {"name": "Ben", "seats": 1}]))`, out: `valid {'name': 'Ada', 'seats': 2, 'note': None} {}
-invalid {'note': None} {'name': 'This field is required.', 'seats': 'Enter a whole number.'}
-invalid {'note': None} {'name': 'At most 12 characters.', 'seats': 'Between 1 and 10.'}
-<ul><li>&lt;Ada&gt;: 2</li><li>Ben: 1</li></ul>
-` }, { title: 'PYTHON', name: "book_show.py", norun: true, src: `# box_office/forms.py
-class BookingForm(forms.Form):
-    seats = forms.IntegerField(min_value=1, max_value=10, initial=2)
-    note = forms.CharField(max_length=200, required=False, widget=forms.Textarea(attrs={"rows": 2}))
-
-# box_office/views.py: one view for the page and for the piece (htmx sends the header HX-Request)
-@login_required
-def show_detail(request, pk):
-    show = get_object_or_404(Show.objects.for_programme(), pk=pk)
-    form = BookingForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
-        try:
-            booking = services.book(show.pk, customer=request.user, **form.cleaned_data)
-        except SoldOut:
-            form.add_error(None, "Not enough seats are left.")            # looks like any other error
-        else:
-            return redirect(booking)
-    piece = "#booking" if request.headers.get("HX-Request") else ""
-    return render(request, f"box_office/show_detail.html{piece}", {"show": show, "form": form})
-
-# templates/box_office/show_detail.html
-"""
-{% extends "base.html" %}
-{% block content %}
-  <h1>{{ show.play.title }}</h1>
-  <p>{{ show.starts|date:"l, j F, H:i" }}, {{ show.room.name }}</p>
-  {% partialdef booking inline %}
-    <form method="post" hx-post="{% url 'box_office:show-detail' show.pk %}" hx-swap="outerHTML">
-      {% csrf_token %}
-      {{ form.non_field_errors }}
-      {{ form.seats.as_field_group }}
-      {{ form.note.as_field_group }}
-      <button>Book</button>
-    </form>
-  {% endpartialdef %}
-{% endblock %}
-"""` }],
-  quiz: [["is_valid() returned False. What do you render?",["A new, empty form","The same bound form","request.POST"],1,"It contains the messages and what the visitor typed."],["Why not fields = '__all__' in a ModelForm?",["It is slower","Each column, also a future one, can then be set from outside","It does not work with constraints"],1,"Mass assignment: name exactly the fields that this visitor may set."],["{{ show.tilte }} with a typing error. What happens?",["TemplateSyntaxError","An empty text","The name is shown"],1,"Missing names are silent. So test the content of the page."]],
-  cheat: ["`form = F(request.POST or None)`; `if form.is_valid():` service with `cleaned_data`, `redirect`; otherwise render the same form.","ModelForm: `Meta.model`, `Meta.fields = [names]`, never `\"__all__\"`; `instance=obj` to change; `save(commit=False)`.","One value: `clean_<field>` (return it!). Several: `clean` + `add_error`. Always: constraint. The world: service.","Checkbox: `BooleanField(required=False)`. Upload: `request.FILES` and `enctype=\"multipart/form-data\"`.","Page: `<form method=\"post\">{% csrf_token %}{{ form.non_field_errors }}{{ form.name.as_field_group }}`.","Templates: `extends`/`block`, `include`, filters; missing names are empty; everything is escaped. `safe` never for foreign text.","Partials (6.0): `{% partialdef x inline %}…{% endpartialdef %}`, `render(request, \"page.html#x\", …)`.","JavaScript data: `{{ data|json_script:\"id\" }}`. HTML in Python: `format_html(\"<b>{}</b>\", name)`."],
-}),
-/* == end django-forms-templates == */
 /* == django-orm-performance == */
 'django-orm-performance': lesson({
   min: 36,
@@ -2727,4 +2119,612 @@ class AdminTest(TestCase):
   cheat: ["`@admin.register(Show) class ShowAdmin(admin.ModelAdmin):` attributes describe the pages; a good `__str__` first.","List: `list_display`, `list_filter`, `search_fields = [\"=code\", \"^name\"]`, `@admin.display(ordering=…)`.","Speed: `list_select_related = [\"show__play\"]` (a list, `True` is deprecated), `autocomplete_fields`, `get_queryset` + `annotate`.","Form: `fieldsets`, `readonly_fields`, `inlines` with `extra = 0` for a few rows.","Action: `@admin.action(description=…, permissions=[\"change\"])`, call the service, `message_user`. 6.1: `location=` for one object.","Rights: `is_staff`, groups with view/add/change/delete, rows by `get_queryset`, dropdowns by `formfield_for_foreignkey`.","The admin goes past services: constraints, `has_add_permission → False`, `save_model`.","Second factor, not public, few superusers. Tasks over several tables: a page of your own."],
 }),
 /* == end django-admin == */
+/* == django-transactions == */
+'django-transactions': lesson({
+  min: 36,
+  learn: ["Bundle writes that belong together with atomic, and know when it rolls back","Catch exceptions outside the block, and use savepoints on purpose","Send mails and start tasks only after the commit, with on_commit","Prevent the lost update with select_for_update or with one conditional UPDATE","Keep transactions short and avoid deadlocks","Know what signals do not see, and call a service instead"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["book","The booking","doc","services.book()"],["tx","The transaction","layers","all or nothing"],["lock","The lock","lock","one after the other"],["after","After the commit","send","mail, task, signal"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "One seat left", h: "What can go wrong with three lines?", 
+      p: ["Booking a seat is three steps: look whether a seat is free, create the booking, count `show.sold` up by one. On the laptop that works. In the theatre it goes wrong in two ways. The server is restarted between step two and step three, and there is a booking that nobody has counted. Or Ada and Ben press “book” at the same moment. Both read “one seat free”, both get a booking, and on the evening two people stand before one chair.",
+          "The first problem is about **all or nothing**: either all steps take effect or none. For that the database has transactions, and Django has `transaction.atomic()`. The second one is about **one after the other**: transactions alone do not solve it, that needs a lock or a clever UPDATE. And there is a third question: when does the confirmation go out by mail? If it leaves before the booking is really stored, Ben gets a ticket for a seat that he does not have."],
+      c: ["key","Three questions: does everything take effect together, who may go first, and what happens only afterwards?"], on: ["book"], o: {"mem":{"l":"One seat left","c":["1 seat, Ada and Ben at the same moment","both read “1 free”","2 bookings for one chair"],"hl":[2]}},
+      f: [["book","mem","good","both read “1 free”"]], note: "if show.free > 0: Booking.objects.create(…); show.sold += 1; show.save()", m: ["1 seat, Ada and Ben at the same moment","both read “1 free”","2 bookings for one chair"] },
+    { tag: "THEORY", n: "atomic", h: "How do three writes become one?", 
+      p: ["Without further instructions Django works in **autocommit**: each query is stored at once and for good. `with transaction.atomic():` opens a transaction. Everything you write in the block is visible only to you at first. If the block ends normally, Django sends COMMIT, and all of it takes effect in one moment. If an exception leaves the block, Django sends ROLLBACK, and the database looks as if nothing had happened. The exception goes on to the caller.",
+          "It works as a decorator too: `@transaction.atomic` above a service function. What is rolled back is only the database, however. Your Python objects keep their new values: `show.sold` is still 1 higher after the rollback, and a booking that no longer exists still has a number. So throw such objects away, or load them again by `refresh_from_db()`. Files that were written and mails that were sent do not come back either."],
+      c: ["key","Leaving normally = COMMIT, leaving with an exception = ROLLBACK. Python objects are not rolled back."], on: ["tx"], o: {"mem":{"l":"atomic","c":["booking created, then an exception","ROLLBACK","0 bookings, but show.sold in memory is still 1"],"hl":[2]}},
+      f: [["tx","mem","good","ROLLBACK"]], note: "with transaction.atomic(): …", m: ["booking created, then an exception","ROLLBACK","0 bookings, but show.sold in memory is still 1"], hub: [["sql","acid"]] },
+    { tag: "PROBLEM", n: "Catch it outside", h: "Where does the try belong?", 
+      p: ["You want to answer politely if the seat is already taken, so you put `try/except IntegrityError` around the `create` **within** the atomic block. The exception never leaves the block, so Django does not know that something went wrong. On PostgreSQL the transaction is broken at this point, though, and refuses each further query. Django notices that itself in most cases and raises `TransactionManagementError: An error occurred in the current transaction. You can't execute queries until the end of the 'atomic' block.`",
+          "The rule is simple: put the `try` **around** the `atomic`, not into it. Then the exception leaves the block, everything is rolled back, and you catch it in a clean state. The same mistake happens with other exceptions, only more quietly: if you catch a `ValueError` in the block and go on, Django commits the half of the work that was already done. If you really want to roll back without an exception, there is `transaction.set_rollback(True)`."],
+      c: ["warn","An exception caught inside the block does not roll back. `try` outside, `atomic` inside."], bad: ["tx"], o: {"mem":{"l":"Catch it outside","c":["except IntegrityError inside atomic, then another query","TransactionManagementError","the real reason is hidden"],"hl":[2]}},
+      f: [["tx","mem","bad","TransactionManagementError"]], note: "try: with transaction.atomic(): … except IntegrityError: …", m: ["except IntegrityError inside atomic, then another query","TransactionManagementError","the real reason is hidden"] },
+    { tag: "CONCEPT", n: "Savepoints", h: "What if only one part may fail?", 
+      p: ["An import reads 500 bookings, and a few of them are doubles. They are to be skipped, and the rest is to be stored together. For that you nest: an outer `atomic` around everything, an inner one around each row, and the `try` in between. The inner block does not open a second transaction, for there is no such thing. It sets a **savepoint**. If the inner block fails, Django goes back exactly to that point, and the outer transaction remains usable.",
+          "Important: the inner block stores nothing for good. If the outer one fails later, everything is gone, also what the inner blocks had finished. If a function must be certain that its work is really stored at the end, write `atomic(durable=True)`. It raises a `RuntimeError` if somebody calls it within another block. And savepoints cost something, two more statements each. For 100,000 rows `bulk_create(ignore_conflicts=True)` is the better way."],
+      c: ["key","Nested `atomic` = savepoint: a part may fail. Only the outermost block commits."], on: ["tx"], o: {"mem":{"l":"Savepoints","c":["3 rows, the second one is a double","ROLLBACK TO SAVEPOINT for this one","2 rows are stored"],"hl":[2]}},
+      f: [["tx","mem","good","ROLLBACK TO SAVEPOINT for this one"]], note: "with atomic(): for row in rows: try: with atomic(): … except IntegrityError: …", m: ["3 rows, the second one is a double","ROLLBACK TO SAVEPOINT for this one","2 rows are stored"] },
+    { tag: "THEORY", n: "on_commit", h: "When does the mail go out?", 
+      p: ["Within the transaction nothing is certain yet. If you send the mail there and the block fails afterwards, the mail has gone, and the booking has not. With a task queue it is even trickier: the worker is so quick that it looks for booking 17 before the transaction is stored, and reports `DoesNotExist`. `transaction.on_commit(func)` solves both. Django keeps the function and calls it after the COMMIT of the **outermost** block. If there is a rollback, it is forgotten.",
+          "Hand over a number and not an object: `on_commit(partial(send_ticket.delay, booking.pk))`. In a loop `partial` is better than a `lambda`, since a lambda sees only the last value of the variable. If the function itself fails, the booking stays stored, and the functions behind it are not called; with `robust=True` the error is only logged and the next one goes on. If the process dies exactly between COMMIT and mail, the mail is lost. Whoever may not lose it writes it into a table: an outbox."],
+      c: ["key","Mails, tasks and webhooks belong into `on_commit`. After a rollback they never happen."], on: ["after"], o: {"mem":{"l":"on_commit","c":["on_commit(send), then an exception in the block","ROLLBACK, the list is emptied","no mail"],"hl":[2]}},
+      f: [["after","mem","good","ROLLBACK, the list is emptied"]], note: "transaction.on_commit(partial(send_ticket.delay, booking.pk))", m: ["on_commit(send), then an exception in the block","ROLLBACK, the list is emptied","no mail"], hub: [["sys","sagas-outbox"]] },
+    { tag: "PROBLEM", n: "The lost update", h: "Why is atomic not enough for one seat?", 
+      p: ["Ada and Ben both have their own transaction, and both are perfectly atomic. Ada reads `sold = 99`, Ben reads `sold = 99`. Ada calculates 100 and saves, Ben calculates 100 and saves. Two bookings, but the counter says 100. This is the **lost update**. In the usual isolation level, READ COMMITTED on PostgreSQL, a transaction does not prevent it: it protects you against half-finished work of others, not against the fact that what you have read is old by now.",
+          "The trap has a clear shape: **read, decide in Python, write**. Between reading and writing there is time, and in this time somebody else can do the same. In tests you never see it, for there is only one user. In production it happens on the evening when the sale opens, when hundreds press at once. There are two remedies, and you need both in practice: hold the row while you decide, or let the database decide in one single statement."],
+      c: ["warn","Read, decide, write: without a lock somebody else gets in between. `atomic` does not change that."], bad: ["lock"], o: {"mem":{"l":"The lost update","c":["sold = 99; Ada and Ben each read 99","both write 100","101 bookings, the counter says 100"],"hl":[2]}},
+      f: [["lock","mem","bad","both write 100"]], note: "show = Show.objects.get(pk=7); show.sold += 1; show.save()", m: ["sold = 99; Ada and Ben each read 99","both write 100","101 bookings, the counter says 100"], hub: [["sys","lost-updates-write-skew"]] },
+    { tag: "THEORY", n: "select_for_update", h: "How does Ben wait for Ada?", 
+      p: ["`Show.objects.select_for_update().get(pk=7)` reads the row and **locks** it until the end of the transaction. If Ben sends the same query, the database lets him wait. As soon as Ada has committed, Ben gets the row, with the new value: 100 of 100 sold. He decides correctly: sold out. So the sequence is: open `atomic`, fetch the show with a lock, check, write, done. The lock holds only for the one row, and other evenings can be booked at the same time.",
+          "It needs a transaction, otherwise Django raises `TransactionManagementError`. Ordinary readers do not wait, on PostgreSQL the programme page goes on working. With `nowait=True` you get an error instead of waiting, with `skip_locked=True` you pass over locked rows, which makes a table into a small job queue. If you add `select_related`, use `of=(\"self\",)`, or the play is locked too. SQLite does not know such locks: Django simply leaves the words out there, so test this with your real database."],
+      c: ["key","Lock, then check, then write, all in one `atomic`. Whoever comes second sees the new value."], on: ["lock"], o: {"mem":{"l":"select_for_update","c":["Ada holds show 7, Ben asks for it","he waits until COMMIT","he reads sold = 100: sold out"],"hl":[2]}},
+      f: [["lock","mem","good","he waits until COMMIT"]], note: "with atomic(): show = Show.objects.select_for_update().get(pk=pk)", m: ["Ada holds show 7, Ben asks for it","he waits until COMMIT","he reads sold = 100: sold out"], hub: [["sql","locking-deadlocks"]] },
+    { tag: "CONCEPT", n: "One UPDATE", h: "Can the database decide by itself?", 
+      p: ["Often you need no lock of your own. `Show.objects.filter(pk=7, sold__lt=F(\"seats\")).update(sold=F(\"sold\") + 1)` is a single statement: check and count together, and the database lets nobody in between. The result is the number of rows changed. One: Ada has the seat. Zero: sold out. There is nothing read in Python that could be old. Then create the booking in the same `atomic`. If that fails, the counter goes back too.",
+          "Add a constraint as a safety net: `CheckConstraint(condition=Q(sold__lte=F(\"seats\")))`. Then an error in another place cannot oversell either, the database refuses. If the user edits a form for minutes, no lock helps, since a transaction must not wait for a human being. Then use a **version**: a column that goes up with every change, and `filter(pk=…, version=old).update(…)`. Zero rows means: somebody was quicker, please look again. That is called optimistic locking."],
+      c: ["key","`filter(condition).update(F(…) + 1)` checks and writes in one step. 0 rows = did not work."], on: ["lock"], o: {"mem":{"l":"One UPDATE","c":["sold = 100, seats = 100","UPDATE … WHERE sold < seats","0 rows: sold out"],"hl":[2]}},
+      f: [["lock","mem","good","UPDATE … WHERE sold < seats"]], note: "Show.objects.filter(pk=pk, sold__lt=F(\"seats\")).update(sold=F(\"sold\") + 1)", m: ["sold = 100, seats = 100","UPDATE … WHERE sold < seats","0 rows: sold out"] },
+    { tag: "PROBLEM", n: "Short and in order", h: "What makes a transaction dangerous?", 
+      p: ["As long as your block is open, its locks hold. If you call the payment service within it, and it takes ten seconds, everybody else waits ten seconds for this show, and each one occupies a connection to the database. After a minute all connections are taken, and the pages that have nothing to do with it fail as well. So: no HTTP request, no mail, no large file within `atomic`. First ask outside, then write quickly, then `on_commit`.",
+          "The second danger is the **deadlock**. Ada swaps a ticket from show 3 to show 7 and locks 3, then 7. Ben swaps the other way round and locks 7, then 3. Each waits for the other. The database notices it and throws one of them out with `OperationalError`. It is avoided by always locking in the same order: `filter(pk__in=[7, 3]).order_by(\"pk\").select_for_update()`. And whoever is thrown out may try the whole block again, two or three times."],
+      c: ["warn","No network call within `atomic`. Several locks always in the same order."], bad: ["tx"], o: {"mem":{"l":"Short and in order","c":["Ada holds 3 and wants 7, Ben holds 7 and wants 3","both wait for each other","the database aborts one of them"],"hl":[2]}},
+      f: [["tx","mem","bad","both wait for each other"]], note: "Show.objects.filter(pk__in=ids).order_by(\"pk\").select_for_update()", m: ["Ada holds 3 and wants 7, Ben holds 7 and wants 3","both wait for each other","the database aborts one of them"] },
+    { tag: "TRADE-OFF", n: "How large?", h: "One transaction per request or per service?", 
+      p: ["With `\"ATOMIC_REQUESTS\": True` in the settings of the database Django wraps each view in a transaction. That is convenient: if the view raises an exception, everything it wrote is gone. But then each page that only reads has a transaction too, each slow view holds its locks to the end, and `atomic` in a service is only a savepoint. A view that catches its exception and returns an error page commits. And async views do not work with it at all.",
+          "Better in most projects: the **service** knows what belongs together, so it opens the block. `services.book()` is atomic, regardless of whether a view, a command or a task calls it. In async code there is still no asynchronous `atomic` in Django 6.1. Put the whole block into a synchronous function and call it with `await sync_to_async(book)(…)`. For tests: `TestCase` wraps each test in a transaction that is rolled back, so on_commit functions run only in `captureOnCommitCallbacks(execute=True)`."],
+      c: ["key","The service opens the transaction, not the request. Async: the whole block in `sync_to_async`."], on: ["tx"], o: {"mem":{"l":"How large?","c":["a view catches the error and returns status 400","ATOMIC_REQUESTS sees no exception","the half is committed"],"hl":[2]}},
+      f: [["tx","mem","good","ATOMIC_REQUESTS sees no exception"]], note: "with self.captureOnCommitCallbacks(execute=True): services.book(show, \"Ada\")", m: ["a view catches the error and returns status 400","ATOMIC_REQUESTS sees no exception","the half is committed"] },
+    { tag: "CONCEPT", n: "Signals", h: "What do signals really do?", 
+      p: ["`post_save` and its relatives call your function when a model was saved: `@receiver(post_save, sender=Booking)`. It looks like something that runs “sometime later in the background”. In fact it is an ordinary function call, in the middle of `save()`, in the same thread and the same transaction. If the receiver takes a second, `save()` takes a second. If it raises an exception, `save()` fails, and the block is rolled back. And if the block is rolled back later, the signal has already happened.",
+          "The parameters help you: `created` tells new ones from changed ones, `raw=True` comes with `loaddata`, where related rows may still be missing. The receiver must be registered, so import the module in `ready()` of the AppConfig, and give a `dispatch_uid` so that a double import does not connect it twice. If you send something outside in it, again use `on_commit`. Signals are the right tool in one case: you want to react to models of a **foreign** package that you cannot change."],
+      c: ["key","A signal is a function call within `save()`: same thread, same transaction, no background."], on: ["after"], o: {"mem":{"l":"Signals","c":["post_save sends a mail, then the block fails","ROLLBACK","a mail about a booking that never existed"],"hl":[2]}},
+      f: [["after","mem","good","ROLLBACK"]], note: "@receiver(post_save, sender=Booking, dispatch_uid=\"ticket\")", m: ["post_save sends a mail, then the block fails","ROLLBACK","a mail about a booking that never existed"] },
+    { tag: "PROBLEM", n: "What signals miss", h: "Why does the counter drift away?", 
+      p: ["Somebody counts `show.sold` in a `post_save` signal. After a month the number is wrong. The reason: `update()`, `bulk_create()` and `bulk_update()` send **no** `save` signals, since they work without `save()`. The importer wrote 300 bookings with `bulk_create`, and nobody counted them. With `F` in the database, with raw SQL and with `DB_CASCADE` it is the same. Deleting through a queryset does send `post_delete`, but it loads all rows for it.",
+          "The other price is paid by the reader. In `book()` stands `Booking.objects.create(…)`, and that a counter, a mail and an entry in the log hang on it is written in another file. When a test needs a booking, a mail is sent. So within your own project write it out: `services.book()` creates, counts and sends, three lines one below the other. Whoever wants to know what happens at a booking reads one function. And a number that must be right is counted, or secured by a constraint."],
+      c: ["warn","`update`, `bulk_create` and `bulk_update` send no save signals. Your own steps belong into a service."], bad: ["after"], o: {"mem":{"l":"What signals miss","c":["counter in post_save, import with bulk_create","no signal","300 bookings are missing in the counter"],"hl":[2]}},
+      f: [["after","mem","bad","no signal"]], note: "Booking.objects.bulk_create(rows)   # no post_save", m: ["counter in post_save, import with bulk_create","no signal","300 bookings are missing in the counter"] },
+    { tag: "RECAP", n: "One booking, done right", h: "What do you take along?", 
+      p: ["`atomic` makes several writes into one: normal end COMMIT, exception ROLLBACK. The `try` stands outside. Nested blocks are savepoints. What goes outside, mail, task, webhook, waits in `on_commit`. Against two people for one seat a transaction does not help, but a lock with `select_for_update`, or a conditional UPDATE whose number of rows you check. Keep blocks short, lock in a fixed order. And signals are neither background nor complete.",
+          "The counter of the theatre now has one function, `services.book()`: one UPDATE that takes the seat, a `create`, an `on_commit` for the ticket. Two people for the last chair get two different answers, and a crash in the middle leaves no trace. What is still missing is the way there: a browser sends a POST, somebody has to receive it, call the service and answer. That is what views do, and they are the next lesson."],
+      c: ["key","atomic for all or nothing, a lock or conditional UPDATE for one after the other, on_commit for the outside."], on: ["book"], o: {"mem":{"l":"One booking, done right","c":["Ada and Ben, one seat","UPDATE … WHERE sold < seats: 1 row and 0 rows","one ticket, one “sold out”"],"hl":[2]}},
+      f: [["book","mem","good","UPDATE … WHERE sold < seats: 1 row and 0 rows"]], note: "services.book(show_id=7, name=\"Ada\")", m: ["Ada and Ben, one seat","UPDATE … WHERE sold < seats: 1 row and 0 rows","one ticket, one “sold out”"],
+      table: [["Problem","Tool","Note"],["all or nothing","transaction.atomic()","try outside"],["one row may fail","atomic within atomic","savepoint"],["mail, task, webhook","on_commit","hand over the pk"],["last seat","filter(…).update(F…)","check the number of rows"],["check in Python","select_for_update()","short, fixed order"],["form open for minutes","version column","0 rows = conflict"],["foreign package","signal","not with update or bulk"]] },
+  ],
+  code: { title: 'PYTHON', name: "one_booking.py", lib: "Django 6.1", src: `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from functools import partial
+from django.db import IntegrityError, transaction
+from django.db.models import F, Q
+from django.test.utils import CaptureQueriesContext
+
+class Show(models.Model):
+    title = models.CharField(max_length=20)
+    seats = models.PositiveIntegerField()
+    sold = models.PositiveIntegerField(default=0)
+    class Meta: constraints = [models.CheckConstraint(condition=Q(sold__lte=F("seats")), name="not_oversold")]
+class Booking(models.Model):
+    show = models.ForeignKey(Show, on_delete=models.CASCADE, related_name="bookings")
+    name = models.CharField(max_length=20)
+    class Meta: constraints = [models.UniqueConstraint(fields=["show", "name"], name="once_per_show")]
+
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+class SoldOut(Exception): pass
+mails = []
+
+@transaction.atomic
+def book(show_id, name):
+    """Takes the seat, creates the booking, and sends the ticket after the commit."""
+    if not Show.objects.filter(pk=show_id, sold__lt=F("seats")).update(sold=F("sold") + 1): raise SoldOut
+    booking = Booking.objects.create(show_id=show_id, name=name)
+    transaction.on_commit(partial(mails.append, f"ticket for {name}"))
+    return booking
+
+def state(show): show.refresh_from_db(); return f"sold {show.sold}, bookings {show.bookings.count()}, mails {mails}"
+
+show = Show.objects.create(title="Hamlet", seats=2)
+book(show.pk, "Ada")
+print("one booking:  ", state(show))
+try: book(show.pk, "Ada")                                             # the UPDATE has already counted …
+except IntegrityError as e: print("Ada again:    ", state(show))      # … and is rolled back
+book(show.pk, "Ben")
+try: book(show.pk, "Cem")
+except SoldOut: print("Cem:           sold out |", state(show))
+
+print("\\nthe lost update")
+Show.objects.update(sold=0)
+ada, ben = Show.objects.get(), Show.objects.get()                     # both read 0
+for person in (ada, ben): person.sold += 1; person.save()
+print("two sales, the counter says", Show.objects.get().sold)
+
+print("\\nthe object in memory is not rolled back")
+try:
+    with transaction.atomic(): show.sold = 2; show.save(); raise RuntimeError
+except RuntimeError: print("in memory", show.sold, "| in the database", Show.objects.get().sold)
+
+print("\\nan import with savepoints")
+big = Show.objects.create(title="Faust", seats=100)
+with CaptureQueriesContext(connection) as sent, transaction.atomic():
+    for name in ("Ada", "Ada", "Ben"):
+        try:
+            with transaction.atomic(): Booking.objects.create(show=big, name=name)
+        except IntegrityError: print("  a double:", name)
+print("  stored:", list(big.bookings.values_list("name", flat=True)))
+print("  statements:", [q["sql"].split()[0] for q in sent])`, out: `one booking:   sold 1, bookings 1, mails ['ticket for Ada']
+Ada again:     sold 1, bookings 1, mails ['ticket for Ada']
+Cem:           sold out | sold 2, bookings 2, mails ['ticket for Ada', 'ticket for Ben']
+
+the lost update
+two sales, the counter says 1
+
+the object in memory is not rolled back
+in memory 2 | in the database 1
+
+an import with savepoints
+  a double: Ada
+  stored: ['Ada', 'Ben']
+  statements: ['BEGIN', 'SAVEPOINT', 'INSERT', 'RELEASE', 'SAVEPOINT', 'INSERT', 'ROLLBACK', 'RELEASE', 'SAVEPOINT', 'INSERT', 'RELEASE', 'COMMIT']
+` },
+  codes: [{ title: 'PYTHON', name: "surprises.py", lib: "Django 6.1", src: `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}})
+django.setup()
+from django.db import connection, models
+from django.db import IntegrityError, transaction
+from django.db.models.signals import post_save
+
+class Booking(models.Model): name = models.CharField(max_length=20, unique=True)
+
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+heard = []
+def listen(sender, instance, created, **kw): heard.append(f"{instance.name}{'' if created else ' again'}")
+post_save.connect(listen, sender=Booking, dispatch_uid="listen")
+
+ada = Booking.objects.create(name="Ada"); ada.save()
+Booking.objects.bulk_create([Booking(name="Ben"), Booking(name="Cem")])
+Booking.objects.filter(name="Ben").update(name="Bea")
+print("the signal heard:", heard, "| rows:", Booking.objects.count())
+
+try:
+    with transaction.atomic():
+        Booking.objects.create(name="Dora")
+        transaction.on_commit(lambda: heard.append("mail to Dora"))
+        raise RuntimeError("the server is switched off")
+except RuntimeError: pass
+print("after a rollback:", heard, "| Dora exists:", Booking.objects.filter(name="Dora").exists())
+
+print("\\ncaught inside")
+try:
+    with transaction.atomic():
+        Booking.objects.create(name="Eva")
+        try: Booking.objects.create(name="Ada")                       # a double, caught at the wrong place
+        except IntegrityError: pass
+        Booking.objects.create(name="Finn")
+    print("stored")
+except transaction.TransactionManagementError as e: print("TransactionManagementError:", str(e)[:49])
+print("Eva exists:", Booking.objects.filter(name="Eva").exists())
+
+print("\\nafter the commit")
+with transaction.atomic():
+    for name in ("Gil", "Hal"): transaction.on_commit(lambda: print("  with lambda:", name))
+print("  the block has ended")
+try:
+    with transaction.atomic():
+        with transaction.atomic(durable=True): pass
+except RuntimeError as e: print("durable:", e)`, out: `the signal heard: ['Ada', 'Ada again'] | rows: 3
+after a rollback: ['Ada', 'Ada again', 'Dora'] | Dora exists: False
+
+caught inside
+TransactionManagementError: An error occurred in the current transaction. You
+Eva exists: False
+
+after the commit
+  with lambda: Hal
+  with lambda: Hal
+  the block has ended
+durable: A durable atomic block cannot be nested within another atomic block.
+` }, { title: 'PYTHON', name: "mini_atomic.py", src: `# atomic, savepoints and on_commit by hand (standard library, runs in the browser)
+import sqlite3
+from contextlib import contextmanager
+
+class Database:
+    def __init__(self):
+        self.db = sqlite3.connect(":memory:", isolation_level=None)      # autocommit, as in Django
+        self.depth, self.waiting, self.log = 0, [], []
+    def run(self, sql, *args):
+        self.log.append(" ".join(sql.split()[:3]))
+        return self.db.execute(sql, args)
+    @contextmanager
+    def atomic(self):
+        outer, mark, name = self.depth == 0, len(self.waiting), f"s{self.depth}"
+        self.run("BEGIN" if outer else f"SAVEPOINT {name}")
+        self.depth += 1
+        try: yield
+        except BaseException:
+            self.depth -= 1
+            del self.waiting[mark:]                                       # what was waiting never happens
+            self.run("ROLLBACK" if outer else f"ROLLBACK TO {name}")
+            raise
+        self.depth -= 1
+        self.run("COMMIT" if outer else f"RELEASE {name}")
+        if outer:
+            ready, self.waiting = self.waiting, []
+            for func in ready: func()
+    def on_commit(self, func): self.waiting.append(func) if self.depth else func()
+
+d = Database()
+d.run("CREATE TABLE show (id INTEGER PRIMARY KEY, seats INTEGER, sold INTEGER)")
+d.run("CREATE TABLE booking (show INTEGER, name TEXT, UNIQUE (show, name))")
+d.run("INSERT INTO show VALUES (1, 2, 0)")
+
+def book(name):
+    with d.atomic():
+        if d.run("UPDATE show SET sold = sold + 1 WHERE id = 1 AND sold < seats").rowcount == 0: raise LookupError("sold out")
+        d.run("INSERT INTO booking VALUES (1, ?)", name)
+        d.on_commit(lambda: print("    mail to", name))
+
+for name in ("Ada", "Ada", "Ben", "Cem"):
+    d.log.clear()
+    try: book(name); result = "booked"
+    except (LookupError, sqlite3.IntegrityError) as e: result = f"{type(e).__name__}: {e}"
+    print(f"{name}: {result:62} {d.log[-1]}")
+print("sold", *d.run("SELECT sold FROM show").fetchone(), "| bookings", *d.run("SELECT count(*) FROM booking").fetchone())
+
+d.log.clear()
+with d.atomic():                                                         # one part may fail
+    try: book("Dora")
+    except LookupError: pass
+    d.run("UPDATE show SET seats = 3")
+print(d.log)`, out: `    mail to Ada
+Ada: booked                                                         COMMIT
+Ada: IntegrityError: UNIQUE constraint failed: booking.show, booking.name ROLLBACK
+    mail to Ben
+Ben: booked                                                         COMMIT
+Cem: LookupError: sold out                                          ROLLBACK
+sold 2 | bookings 2
+['BEGIN', 'SAVEPOINT s1', 'UPDATE show SET', 'ROLLBACK TO s1', 'UPDATE show SET', 'COMMIT']
+` }, { title: 'PYTHON', name: "services.py", norun: true, src: `# box_office/services.py: everything that happens at a booking, in one place
+@transaction.atomic
+def swap(booking_id, new_show_id):
+    """Checks in Python, therefore with locks (PostgreSQL, MySQL, Oracle)."""
+    booking = Booking.objects.select_for_update().get(pk=booking_id)
+    ids = [booking.show_id, new_show_id]
+    shows = {s.pk: s for s in Show.objects.filter(pk__in=ids).order_by("pk").select_for_update()}   # fixed order
+    old, new = shows[booking.show_id], shows[new_show_id]
+    if new.sold >= new.seats: raise SoldOut(new)
+    if new.starts <= timezone.now(): raise TooLate(new)
+    old.sold -= 1; new.sold += 1
+    old.save(update_fields=["sold"]); new.save(update_fields=["sold"])
+    booking.show = new; booking.save(update_fields=["show"])
+    transaction.on_commit(partial(send_ticket.delay, booking.pk))          # the pk, not the object
+    return booking
+
+# A table as a small job queue: each worker takes a different row
+def next_job():
+    with transaction.atomic():
+        job = Job.objects.select_for_update(skip_locked=True).filter(done=False).order_by("pk").first()
+        if job: job.run(); job.done = True; job.save(update_fields=["done"])
+    return job
+
+# async: the whole block in one synchronous function
+async def book_view(request, show_id):
+    booking = await sync_to_async(services.book)(show_id, request.POST["name"])
+    return JsonResponse({"booking": booking.pk}, status=201)
+
+# box_office/tests.py
+class BookTest(TestCase):
+    def test_ticket_goes_out_after_the_commit(self):
+        with self.captureOnCommitCallbacks(execute=True) as callbacks:
+            services.book(self.show.pk, "Ada")
+        self.assertEqual(len(callbacks), 1)` }],
+  quiz: [["Where does try/except IntegrityError belong?",["Inside the atomic block","Around the atomic block","It is not needed"],1,"The exception must leave the block, so that Django rolls back."],["Two people buy the last seat. Which line is safe?",["if show.free > 0: show.sold += 1; show.save()","filter(pk=7, sold__lt=F('seats')).update(sold=F('sold') + 1)","with atomic(): the first line"],1,"One statement checks and writes. The second person gets 0 rows."],["Which call sends no post_save?",["booking.save()","Booking.objects.create(…)","Booking.objects.bulk_create(…)"],2,"bulk_create, bulk_update and update work without save()."]],
+  cheat: ["`with transaction.atomic():` normal end = COMMIT, exception = ROLLBACK. `try` outside. Python objects keep their values.","Nested `atomic` = savepoint. `durable=True` = must be the outermost block.","`transaction.on_commit(partial(task.delay, obj.pk))` for mails, tasks and webhooks.","Lost update: `filter(pk=…, sold__lt=F(\"seats\")).update(sold=F(\"sold\") + 1)`, 0 rows = sold out.","Check in Python: `select_for_update()` within `atomic`; `nowait`, `skip_locked`, `of=(\"self\",)`. Not on SQLite.","Short blocks, no HTTP inside, several locks in the order of the pk. Deadlock: repeat the whole block.","Async: no `atomic`; whole block in `sync_to_async`. Tests: `captureOnCommitCallbacks(execute=True)`.","Signals run within `save()`, and not with `update`, `bulk_create`, `bulk_update`. Better a service."],
+}),
+/* == end django-transactions == */
+/* == django-forms-templates == */
+'django-forms-templates': lesson({
+  min: 35,
+  learn: ["Let a form check, convert and report what a visitor types","Derive a form from a model, and name its fields explicitly","Put each rule in the right place: field, clean, model, constraint","Write templates with inheritance, filters and auto-escaping","Use partials for the pieces that are replaced on the page","Avoid the traps: safe, silent errors, logic in the template"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["input","The input","doc","text from outside"],["form","The form","gear","checks and converts"],["model","The model","db","rows and constraints"],["tpl","The template","layers","HTML with gaps"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Never trust the input", h: "What does a visitor really type?", 
+      p: ["The theatre's booking form has a name and a number of seats. In the view stands `seats = int(request.POST[\"seats\"])`. That works until somebody writes “two”, leaves the field empty, orders −3 tickets, or sends a request without a browser and adds a field `paid=on` that was never on the page. Each of these cases is an error 500 or something worse. And if you check everything by hand, each view gets twenty lines of `if`.",
+          "A **form** in Django is a class that describes the allowed input. It does three things: it **checks**, it **converts** text into real Python values, and it **reports** the errors in such a way that the visitor can correct them, with everything still filled in. What comes out of it is `cleaned_data`, and nothing else gets into your service. For the way back there are **templates**: HTML with gaps, in which Django makes foreign text harmless. Both together are this lesson."],
+      c: ["key","Everything from outside is text and may be wrong. A form checks, converts and reports."], on: ["input"], o: {"mem":{"l":"Never trust the input","c":["seats = \"two\", int(request.POST[\"seats\"])","ValueError","500 instead of “Enter a whole number.”"],"hl":[2]}},
+      f: [["input","mem","good","ValueError"]], note: "form = BookingForm(request.POST); if form.is_valid(): services.book(**form.cleaned_data)", m: ["seats = \"two\", int(request.POST[\"seats\"])","ValueError","500 instead of “Enter a whole number.”"], hub: [["rest","validation"]] },
+    { tag: "THEORY", n: "The life of a form", h: "What happens between GET and POST?", 
+      p: ["With a GET you create an empty form, `BookingForm()`, and render it. With a POST you hand over the data, `BookingForm(request.POST)`; the form is now **bound**. `form.is_valid()` starts the check. If it is fine, the values stand in `form.cleaned_data`, converted: `seats` is an `int`, a date is a `date`. If not, `form.errors` contains the messages for each field, and you render the same template with the same form. It shows the messages and keeps what was typed.",
+          "The whole view is nine lines and always looks alike: bound or empty, `is_valid`, call the service, redirect, otherwise render. The two frequent mistakes: somebody creates a fresh form in the error case, so that the messages are gone; or files are missing, since `request.FILES` was not handed over and `enctype=\"multipart/form-data\"` does not stand in the form tag. And the values come from `cleaned_data`, never from `request.POST` again."],
+      c: ["key","Empty at GET, bound at POST. Valid: `cleaned_data` to the service and redirect. Otherwise render the same form."], on: ["form"], o: {"mem":{"l":"The life of a form","c":["seats = \"two\"","is_valid() is False, form.errors[\"seats\"]","the page again, with message and input"],"hl":[2]}},
+      f: [["form","mem","good","is_valid() is False, form.errors[\"seats\"]"]], note: "form = BookingForm(request.POST or None)", m: ["seats = \"two\"","is_valid() is False, form.errors[\"seats\"]","the page again, with message and input"] },
+    { tag: "CONCEPT", n: "Fields", h: "What does a field check?", 
+      p: ["A field is a type with rules: `IntegerField(min_value=1, max_value=10)`, `CharField(max_length=40)`, `EmailField`, `DateField`, `DecimalField`, `ChoiceField(choices=…)`. `ModelChoiceField(queryset=…)` accepts only rows from this queryset, so it is a protection too: limit it to what this visitor may choose. Each field is compulsory unless you write `required=False`. `CharField` cuts off blanks at both ends by itself. The **widget** is only the appearance: a `CharField` with `Textarea`, a date with `DateInput(attrs={\"type\": \"date\"})`.",
+          "The browser helps with `required`, `min` and `max`, which Django writes into the HTML. That is comfort, not security: whoever sends the request with a script does not see these attributes. The check on the server is the one that counts. And one trap of HTML: a checkbox that is not ticked is **not sent at all**. `BooleanField` without `required=False` therefore means “must be ticked”, which is right for the terms and wrong for a newsletter."],
+      c: ["key","Field = check and conversion, widget = appearance. What the browser checks is only comfort."], on: ["form"], o: {"mem":{"l":"Fields","c":["BooleanField for “newsletter”, not ticked","the field is compulsory","“This field is required.” → required=False"],"hl":[2]}},
+      f: [["form","mem","good","the field is compulsory"]], note: "seats = forms.IntegerField(min_value=1, max_value=10)", m: ["BooleanField for “newsletter”, not ticked","the field is compulsory","“This field is required.” → required=False"] },
+    { tag: "THEORY", n: "ModelForm", h: "Do you write every field twice?", 
+      p: ["The model already knows that the title has at most 80 characters and that the seats are a number. A **ModelForm** takes this over: `class Meta: model = Show; fields = [\"title\", \"seats\"]`. Lengths, types, choices and `unique` are checked, and `form.save()` creates the row, or changes the one you handed over by `instance=show`. With `save(commit=False)` you get the object without a query, add what does not come from the visitor, and save it yourself; then `form.save_m2m()` for many-to-many.",
+          "The list `fields` is a safety matter. `fields = \"__all__\"` opens every column, and also each one that will be added next year: `is_staff`, `price`, `paid`. An attacker only has to add the field to the request. That is called **mass assignment**. So name the fields that this visitor may set. `exclude` has the same weakness, since it forgets new columns. What is not in the form is not touched by `save()`, even if it stands in the request."],
+      c: ["key","`fields = [explicit names]`. Whatever is not listed cannot be set from outside."], on: ["model"], o: {"mem":{"l":"ModelForm","c":["POST with title, seats and secret=on; fields = [\"title\", \"seats\"]","secret is ignored","the row keeps secret = False"],"hl":[2]}},
+      f: [["model","mem","good","secret is ignored"]], note: "class Meta: model = Show; fields = [\"title\", \"seats\", \"starts\"]", m: ["POST with title, seats and secret=on; fields = [\"title\", \"seats\"]","secret is ignored","the row keeps secret = False"] },
+    { tag: "CONCEPT", n: "Where does a rule belong?", h: "Field, clean, model or constraint?", 
+      p: ["From small to large. A rule about **one value**: `max_length`, a validator, or `clean_title()`, which must return the value. A rule about **several fields**: `clean()`, there you call `super().clean()` and report by `self.add_error(\"ends\", \"…\")`. In it use `cleaned_data.get(\"starts\")`, since a field that has failed is missing. A rule that holds **always**, whoever writes: into the model, as a constraint. A ModelForm checks constraints before saving and shows their `violation_error_message`.",
+          "A rule about the **world**, “is a seat free?”, belongs into the service with its lock, and not into the form. Between check and booking somebody else may be quicker. Of course the form may show early that an evening is sold out, but the decision falls in `services.book()`. If it raises `SoldOut`, the view writes the message into the form: `form.add_error(None, \"Sold out.\")`, and renders it once more. For the visitor it looks like any other error."],
+      c: ["key","One value: `clean_<field>`. Several: `clean`. Always: a constraint. The world: the service."], on: ["form"], o: {"mem":{"l":"Where does a rule belong?","c":["the form says “2 free”, meanwhile Ben books","services.book raises SoldOut","form.add_error(None, \"Sold out.\")"],"hl":[2]}},
+      f: [["form","mem","good","services.book raises SoldOut"]], note: "def clean(self): data = super().clean(); … self.add_error(\"ends\", \"Ends before it starts.\")", m: ["the form says “2 free”, meanwhile Ben books","services.book raises SoldOut","form.add_error(None, \"Sold out.\")"], hub: [["sql","constraints-keys"]] },
+    { tag: "THEORY", n: "The template language", h: "What may a template do?", 
+      p: ["`{{ show.title }}` puts a value in. The point tries four things in turn: key of a dictionary, attribute, position in a list, and if the result can be called, it is called without arguments. `{% if %}`, `{% for %}` with `{% empty %}`, `{% url %}`, `{% include %}` are tags. Filters change a value: `{{ show.starts|date:\"D, j M, H:i\" }}`, `{{ seats|pluralize }}`, `{{ text|truncatewords:20 }}`, `{{ note|default:\"–\" }}`. That is about all, and it is meant to be little.",
+          "Pages share a frame by **inheritance**. `base.html` contains the head, the navigation and gaps: `{% block content %}{% endblock %}`. Each page begins with `{% extends \"base.html\" %}` and fills the blocks. Small pieces that occur in many pages come in by `{% include \"box_office/_seat.html\" with seat=s only %}`. The folder is `templates/box_office/` within the app, with the name of the app twice, because all apps share one space of names. If two apps have a `list.html`, the first one wins."],
+      c: ["key","Values, tags, filters. `extends` for the frame, `include` for pieces. The folder contains the name of the app."], on: ["tpl"], o: {"mem":{"l":"The template language","c":["{% for s in shows %} … {% empty %} no evenings {% endfor %}","shows is empty","“no evenings”"],"hl":[2]}},
+      f: [["tpl","mem","good","shows is empty"]], note: "{% extends \"base.html\" %}{% block content %} … {% endblock %}", m: ["{% for s in shows %} … {% empty %} no evenings {% endfor %}","shows is empty","“no evenings”"] },
+    { tag: "CONCEPT", n: "Escaping", h: "Why is foreign text harmless?", 
+      p: ["Ben writes into the field “name”: `<script>steal()</script>`. If this text stood in the page as it is, the browser of every visitor would execute it. That is **cross-site scripting**. Django escapes every value: `<` becomes `&lt;`, and the page shows the text instead of running it. You need to do nothing for this. It ends where you switch it off: `{{ text|safe }}`, `mark_safe(…)` or `{% autoescape off %}`. A text that a human being has typed must never go through there.",
+          "If you build HTML in Python, use `format_html(\"<b>{}</b>\", name)`: it escapes the values and leaves the frame. Data for JavaScript go into the page by `{{ data|json_script:\"show-data\" }}`, not by writing `{{ }}` between script tags, since other rules hold there. Attributes always in quotation marks. As a second wall Django 6.0 brings a **Content Security Policy**: `SECURE_CSP` in the settings and a middleware, and the browser runs only scripts that you have allowed."],
+      c: ["key","Django escapes everything. `safe` only for text that you have written yourself."], on: ["tpl"], o: {"mem":{"l":"Escaping","c":["name = <script>…, {{ name }}","&lt;script&gt;","the text is shown, not run"],"hl":[2]}},
+      f: [["tpl","mem","good","&lt;script&gt;"]], note: "format_html(\"<b>{}</b>\", booking.name)", m: ["name = <script>…, {{ name }}","&lt;script&gt;","the text is shown, not run"], hub: [["rest","injection"]] },
+    { tag: "CONCEPT", n: "Rendering a form", h: "How does the form get onto the page?", 
+      p: ["`{{ form }}` writes all fields, with label, help text and messages. For the first version that is enough. Later you want to arrange them, and since Django 5.0 a field has a method for it: `{{ form.name.as_field_group }}` writes label, messages, help text and widget of one field together. How that looks is decided by one template, `django/forms/field.html`, which you can replace for the whole project. So the arrangement stands in the page and the appearance in one place. Never write `<input>` by hand: name, value, `maxlength` and the connection to the error message would be missing.",
+          "Around it you write yourself: `<form method=\"post\">`, `{% csrf_token %}`, the button. Without the token the answer to a POST is 403, for a foreign page could send the form in the name of your visitor. Errors that belong to no field, from `clean()` or a constraint, are in `form.non_field_errors`; if you arrange the fields yourself, do not forget them, otherwise the page comes back without any explanation. Several equal forms at once, such as five guests, are a **formset**."],
+      c: ["key","`as_field_group` per field, one template for the look. `{% csrf_token %}` and `non_field_errors` by hand."], on: ["tpl"], o: {"mem":{"l":"Rendering a form","c":["fields arranged by hand, clean() reports an error","non_field_errors is missing in the template","the page comes back without a word"],"hl":[2]}},
+      f: [["tpl","mem","good","non_field_errors is missing in the template"]], note: "<form method=\"post\">{% csrf_token %}{{ form.non_field_errors }}{{ form.name.as_field_group }}…", m: ["fields arranged by hand, clean() reports an error","non_field_errors is missing in the template","the page comes back without a word"] },
+    { tag: "VERSION", n: "Partials", h: "How do you replace only one row?", v: "Django 6.0", 
+      p: ["Somebody presses “book”, and only the row with the free seats should change, not the whole page. Libraries such as htmx fetch a piece of HTML for this and put it in. Until now this piece needed a file of its own, away from the page it belongs to. Since Django 6.0 there are **partials**: `{% partialdef seats inline %} … {% endpartialdef %}` gives a piece of a template a name. With `inline` it is also shown right there. `{% partial seats %}` shows it once more elsewhere.",
+          "The point is the third way: `render(request, \"box_office/show.html#seats\", context)` renders **only** this piece. So the view for the whole page and the view for the row use the same lines, and they cannot drift apart. No separate files, no JSON, no second description of the HTML in JavaScript. For many pages with a little movement that is enough, and a large front end is not needed. Before 6.0 the package django-template-partials did the same."],
+      c: ["key","`{% partialdef name %}` names a piece, `\"page.html#name\"` renders it alone."], on: ["tpl"], o: {"mem":{"l":"Partials","c":["hx-post to /shows/7/book/","render(request, \"show.html#seats\", …)","one row of HTML is exchanged"],"hl":[2]}},
+      f: [["tpl","mem","good","render(request, \"show.html#seats\", …)"]], note: "{% partialdef seats inline %}<b>{{ show.free }} free</b>{% endpartialdef %}", m: ["hx-post to /shows/7/book/","render(request, \"show.html#seats\", …)","one row of HTML is exchanged"] },
+    { tag: "PROBLEM", n: "Silent errors", h: "Why is the place empty?", 
+      p: ["You have written `{{ show.tilte }}`, and the page shows nothing. No error, no line in the log. In templates a missing name is an **empty text**. The same with `{% if show.sold_out %}` when the attribute is called `is_sold_out`: the condition is simply false, and the warning never appears. That is meant to keep a page alive, but it hides typing errors for months. `{% include %}` of a missing template, however, does raise an error, and so does an unknown filter.",
+          "What helps: tests that look for the important text with `assertContains`, not only for status 200. During development `string_if_invalid` in the options of the templates, for instance `\"!! %s !!\"`, shows the places; not in production, as the admin relies on the silence. Look at the page with an empty list, with one row and with a very long title. And give a value a default only if its absence is normal, otherwise you hide the next error."],
+      c: ["warn","A missing name in a template is an empty text, a wrong condition is false. Test for the content."], bad: ["tpl"], o: {"mem":{"l":"Silent errors","c":["{{ show.tilte }}","\"\"","the page has status 200 and no title"],"hl":[2]}},
+      f: [["tpl","mem","bad","\"\""]], note: "self.assertContains(response, \"Hamlet\")", m: ["{{ show.tilte }}","\"\"","the page has status 200 and no title"] },
+    { tag: "PROBLEM", n: "Logic in the template", h: "How much may stand in there?", 
+      p: ["A template can call methods without arguments, loop and compare. So over time things creep in: `{% if user.is_staff or show.customer == user and not show.is_over %}`, in three pages, each a little different. Rules in the template cannot be tested alone, they are easily forgotten, and each `{{ show.bookings.count }}` in a loop is a query. If a rule has a name, it belongs into Python: `show.can_be_changed_by(user)`, calculated in the view and handed over.",
+          "For your own small conversions there are **filters** and **tags** in `templatetags/box_office.py`: `@register.filter def euro(value)`, or `@register.simple_tag` with several arguments. Load them by `{% load box_office %}`. They are ordinary functions and easily tested. Methods that change something get `alters_data = True`, then a template cannot call them by accident; `delete` and `save` of the models have it already. And if you prefer more freedom, Django can also use Jinja2, but the admin remains with its own language."],
+      c: ["warn","Rules belong into Python, with a name. The template asks only for the result."], bad: ["tpl"], o: {"mem":{"l":"Logic in the template","c":["the same condition in three templates","one is forgotten at the change","show.can_be_changed_by(user) in one place"],"hl":[2]}},
+      f: [["tpl","mem","bad","one is forgotten at the change"]], note: "@register.filter def euro(value): return f\"{value:.2f} €\"", m: ["the same condition in three templates","one is forgotten at the change","show.can_be_changed_by(user) in one place"] },
+    { tag: "TRADE-OFF", n: "Which tool?", h: "Templates, a form, or a JavaScript front end?", 
+      p: ["Take Django **forms** wherever text comes from outside, even without HTML: an import from CSV, the parameters of a search, `SearchForm(request.GET)`. They check and convert just as well there. For JSON with nested data the serializers of the REST framework or Pydantic are better suited, and they come in the second Django module. Take **templates** if the page mostly shows and has a few forms: it is quick, search engines read it, and there is only one application to operate.",
+          "With partials and htmx you also get by for lists that filter themselves, for buttons without a reload, for dialogs. A front end in React or Vue is worth it if the page is rather a program: a seating plan that several people draw on, an editor, much state in the browser. The price is a second project with its own checks, its own build and an API between them. Many teams begin there and would have been finished with templates. You can also mix, one page at a time."],
+      c: ["key","Forms for every input from outside. Templates by default, a JavaScript front end when the page is a program."], on: ["tpl"], o: {"mem":{"l":"Which tool?","c":["a search with 4 filters","SearchForm(request.GET) + \"list.html#rows\"","no JavaScript project needed"],"hl":[2]}},
+      f: [["tpl","mem","good","SearchForm(request.GET) + \"list.html#rows\""]], note: "form = SearchForm(request.GET); if form.is_valid(): shows = shows.filter(…)", m: ["a search with 4 filters","SearchForm(request.GET) + \"list.html#rows\"","no JavaScript project needed"] },
+    { tag: "RECAP", n: "From text to row and back", h: "What do you take along?", 
+      p: ["A form is bound to the data, `is_valid()` checks, `cleaned_data` contains real values, and in the error case the same form is rendered again. A ModelForm takes types and constraints from the model, with an explicit list of fields. Rules about the world remain in the service. Templates inherit from a frame, escape everything, and swallow typing errors, so tests look for content. Partials render a piece of a page alone.",
+          "The visitors of the Lantern Theatre can now book: the form checks name and seats, the service decides, the page answers, and foreign text stays text. What is missing is the other side. Somebody in the office wants to enter new plays, correct a booking and search for a name on the phone. For this you will not write a single form of your own. The admin does it, and the last lesson shows how far it goes and where it ends."],
+      c: ["key","Text → form → cleaned_data → service → template. Escaped by default."], on: ["form"], o: {"mem":{"l":"From text to row and back","c":["“ hamlet ”, “10”","strip, int, clean, constraints","Show(title=\"Hamlet\", seats=10)"],"hl":[2]}},
+      f: [["form","mem","good","strip, int, clean, constraints"]], note: "form.is_valid() and services.book(show.pk, **form.cleaned_data)", m: ["“ hamlet ”, “10”","strip, int, clean, constraints","Show(title=\"Hamlet\", seats=10)"],
+      table: [["A rule about","Belongs into","Example"],["one value","field, clean_<name>","1 to 10 seats"],["several fields","clean()","ends after starts"],["always, whoever writes","constraint of the model","sold ≤ seats"],["the world right now","service","is a seat free?"],["the appearance","widget, field template","date picker"]] },
+  ],
+  code: { title: 'PYTHON', name: "booking_form.py", lib: "Django 6.1", src: `import django
+from django.apps import AppConfig, apps
+from django.conf import settings
+class Box(AppConfig): name, label, path = __name__, "box", "."      # this file is the app
+settings.configure(INSTALLED_APPS=[f"{__name__}.Box"], DATABASES={"default": {
+    "ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}, TEMPLATES=[{"BACKEND": "django.template.backends.django.DjangoTemplates"}])
+django.setup()
+from django.db import connection, models
+from django import forms
+from django.core.exceptions import ImproperlyConfigured
+from django.db.models import F, Q
+
+class Show(models.Model):
+    title = models.CharField(max_length=12)
+    seats = models.PositiveIntegerField()
+    sold = models.PositiveIntegerField(default=0)
+    secret = models.BooleanField(default=False)
+    class Meta: constraints = [models.CheckConstraint(condition=Q(sold__lte=F("seats")), name="not_oversold",
+                                                      violation_error_message="More sold than there are seats.")]
+with connection.schema_editor() as editor:                          # creates the tables, without migrations
+    for model in apps.get_models():
+        if not model._meta.proxy: editor.create_model(model)
+class ShowForm(forms.ModelForm):
+    class Meta: model, fields = Show, ["title", "seats", "sold"]      # secret is not in the list
+    def clean_title(self):                                            # one value: must return it
+        title = self.cleaned_data["title"].title()
+        if title == "Macbeth": raise forms.ValidationError("Nobody says this name in a theatre.")
+        return title
+    def clean(self):                                                  # several fields
+        data = super().clean()
+        if data.get("title") == "Hamlet" and data.get("seats", 50) < 50: self.add_error("seats", "Hamlet needs at least 50.")
+        return data
+
+def send(**data):
+    form = ShowForm(data)
+    if form.is_valid(): print("valid  ", form.cleaned_data, "→ secret:", form.save().secret)
+    else: print("invalid", {k: v[0] for k, v in form.errors.items()})
+
+send(title="  hamlet ", seats="100", sold="0", secret="on")
+send(title="", seats="two", sold="0")
+send(title="macbeth", seats="-5", sold="0")
+send(title="The Tempest in full length", seats="10", sold="0")
+send(title="hamlet", seats="10", sold="0")
+send(title="faust", seats="10", sold="11")
+
+show = Show.objects.get()
+form = ShowForm({"title": "Hamlet", "seats": "120", "sold": "0"}, instance=show)
+print("changed:", form.changed_data, "| rows:", (form.save(), Show.objects.count())[1], "| seats:", Show.objects.get().seats)
+
+class GuestForm(forms.Form):                                          # without a model
+    name = forms.CharField(max_length=20)
+    seats = forms.IntegerField(min_value=1, max_value=10, initial=2)
+    day = forms.DateField()
+    newsletter = forms.BooleanField(required=False)
+form = GuestForm({"name": " Ada ", "seats": "3", "day": "2027-01-15"})
+print(form.is_valid(), form.cleaned_data)
+print(GuestForm()["seats"])
+try:
+    class Careless(forms.ModelForm):
+        class Meta: model = Show
+except ImproperlyConfigured as e: print("ImproperlyConfigured:", str(e)[:52], "…")`, out: `valid   {'title': 'Hamlet', 'seats': 100, 'sold': 0} → secret: False
+invalid {'title': 'This field is required.', 'seats': 'Enter a whole number.'}
+invalid {'title': 'Nobody says this name in a theatre.', 'seats': 'Ensure this value is greater than or equal to 0.'}
+invalid {'title': 'Ensure this value has at most 12 characters (it has 26).'}
+invalid {'seats': 'Hamlet needs at least 50.'}
+invalid {'__all__': 'More sold than there are seats.'}
+changed: ['seats'] | rows: 1 | seats: 120
+True {'name': 'Ada', 'seats': 3, 'day': datetime.date(2027, 1, 15), 'newsletter': False}
+<input type="number" name="seats" value="2" min="1" max="10" required id="id_seats">
+ImproperlyConfigured: Creating a ModelForm without either the 'fields' att …
+` },
+  codes: [{ title: 'PYTHON', name: "templates.py", lib: "Django 6.1", src: `import django
+from types import SimpleNamespace as Obj
+from django.conf import settings
+from django.template import Library, TemplateDoesNotExist, engines
+from django.template.loader import render_to_string
+from django.utils.html import format_html
+
+PAGES = {
+    "base.html": "<h1>{% block title %}Lantern{% endblock %}</h1>{% block content %}{% endblock %}",
+    "show.html": """{% extends "base.html" %}{% load theatre %}{% block title %}{{ block.super }}: {{ show.title }}{% endblock %}
+{% block content %}{% partialdef seats inline %}<b id="seats">{{ show.free }} seat{{ show.free|pluralize }} free</b>{% endpartialdef %}
+{{ show.price|euro }}, {{ show.note|default:"no note" }}
+{% for b in bookings %}{{ forloop.counter }}. {{ b.name }}
+{% empty %}no bookings
+{% endfor %}{% endblock %}""",
+}
+register = Library()
+@register.filter
+def euro(value): return f"{value:.2f} €"
+
+settings.configure(TEMPLATES=[{"BACKEND": "django.template.backends.django.DjangoTemplates", "OPTIONS": {
+    "loaders": [("django.template.loaders.locmem.Loader", PAGES)], "libraries": {"theatre": __name__}}}])
+django.setup()
+
+show = Obj(title="Hamlet & Co", free=1, price=20)
+print(render_to_string("show.html", {"show": show, "bookings": [{"name": "Ada"}, {"name": "<script>steal()</script>"}]}))
+print("only the piece: ", render_to_string("show.html#seats", {"show": Obj(free=0)}))
+
+def quick(text, **values): return engines["django"].from_string(text).render(values)
+print("typing error:   ", repr(quick("{{ show.tilte }}{% if show.sold_uot %}sold out{% endif %}", show=show)))
+print("dict, list, call:", quick("{{ d.a }} {{ l.1 }} {{ name.upper }}", d={"a": 1}, l=[5, 6], name="ada"))
+print("safe is not safe:", quick("{{ name|safe }}", name="<b>Ben</b>"), "| format_html:", format_html("<b>{}</b>", "<Ben>"))
+print(quick("{{ d|json_script:'show' }}", d={"title": "</script>"}))
+try: render_to_string("shwo.html")
+except TemplateDoesNotExist as e: print("TemplateDoesNotExist:", e)`, out: `<h1>Lantern: Hamlet &amp; Co</h1><b id="seats">1 seat free</b>
+20.00 €, no note
+1. Ada
+2. &lt;script&gt;steal()&lt;/script&gt;
+
+only the piece:  <b id="seats">0 seats free</b>
+typing error:    ''
+dict, list, call: 1 6 ADA
+safe is not safe: <b>Ben</b> | format_html: <b>&lt;Ben&gt;</b>
+<script id="show" type="application/json">{"title": "\\u003C/script\\u003E"}</script>
+TemplateDoesNotExist: shwo.html
+` }, { title: 'PYTHON', name: "mini_forms.py", src: `# A form and a template engine by hand (standard library, runs in the browser)
+import re
+from html import escape
+
+class Error(Exception): pass
+class Field:
+    def __init__(self, required=True): self.required = required
+    def convert(self, text): return text
+    def clean(self, text):
+        text = (text or "").strip()
+        if not text:
+            if self.required: raise Error("This field is required.")
+            return None
+        return self.convert(text)
+class Text(Field):
+    def __init__(self, longest, **kw): super().__init__(**kw); self.longest = longest
+    def convert(self, text):
+        if len(text) > self.longest: raise Error(f"At most {self.longest} characters.")
+        return text
+class Whole(Field):
+    def __init__(self, low, high, **kw): super().__init__(**kw); self.low, self.high = low, high
+    def convert(self, text):
+        try: n = int(text)
+        except ValueError: raise Error("Enter a whole number.") from None
+        if not self.low <= n <= self.high: raise Error(f"Between {self.low} and {self.high}.")
+        return n
+
+class Form:
+    def __init_subclass__(cls): cls.fields = {k: v for k, v in vars(cls).items() if isinstance(v, Field)}
+    def __init__(self, data): self.data, self.errors, self.cleaned = data, {}, {}
+    def is_valid(self):
+        for name, field in self.fields.items():
+            try:
+                self.cleaned[name] = field.clean(self.data.get(name))
+                if check := getattr(self, f"clean_{name}", None): self.cleaned[name] = check(self.cleaned[name])
+            except Error as e: self.errors[name] = str(e); self.cleaned.pop(name, None)
+        return not self.errors
+
+def look_up(path, values):
+    for part in path.split("."):                                         # a missing name is an empty text
+        values = values.get(part, "") if isinstance(values, dict) else getattr(values, part, "")
+    return values
+def render(template, **values):
+    def loop(m): return "".join(render(m[3], **values, **{m[1]: v}) for v in look_up(m[2], values))
+    template = re.sub(r"{% for (\\w+) in ([\\w.]+) %}(.*?){% endfor %}", loop, template, flags=re.S)
+    return re.sub(r"{{ ([\\w.]+)(\\|safe)? }}", lambda m: (str if m[2] else escape)(str(look_up(m[1], values))), template)
+
+class Booking(Form):
+    name, seats, note = Text(12), Whole(1, 10), Text(40, required=False)
+    def clean_name(self, name): return name.title()
+
+for data in ({"name": " ada ", "seats": "2", "paid": "on"}, {"name": "", "seats": "two"}, {"name": "Ben the Magnificent", "seats": "99"}):
+    form = Booking(data)
+    print("valid" if form.is_valid() else "invalid", form.cleaned, form.errors)
+print(render("<ul>{% for b in bookings %}<li>{{ b.name }}: {{ b.seats }}{{ b.tilte }}</li>{% endfor %}</ul>", bookings=[{"name": "<Ada>", "seats": 2}, {"name": "Ben", "seats": 1}]))`, out: `valid {'name': 'Ada', 'seats': 2, 'note': None} {}
+invalid {'note': None} {'name': 'This field is required.', 'seats': 'Enter a whole number.'}
+invalid {'note': None} {'name': 'At most 12 characters.', 'seats': 'Between 1 and 10.'}
+<ul><li>&lt;Ada&gt;: 2</li><li>Ben: 1</li></ul>
+` }, { title: 'PYTHON', name: "book_show.py", norun: true, src: `# box_office/forms.py
+class BookingForm(forms.Form):
+    seats = forms.IntegerField(min_value=1, max_value=10, initial=2)
+    note = forms.CharField(max_length=200, required=False, widget=forms.Textarea(attrs={"rows": 2}))
+
+# box_office/views.py: one view for the page and for the piece (htmx sends the header HX-Request)
+@login_required
+def show_detail(request, pk):
+    show = get_object_or_404(Show.objects.for_programme(), pk=pk)
+    form = BookingForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            booking = services.book(show.pk, customer=request.user, **form.cleaned_data)
+        except SoldOut:
+            form.add_error(None, "Not enough seats are left.")            # looks like any other error
+        else:
+            return redirect(booking)
+    piece = "#booking" if request.headers.get("HX-Request") else ""
+    return render(request, f"box_office/show_detail.html{piece}", {"show": show, "form": form})
+
+# templates/box_office/show_detail.html
+"""
+{% extends "base.html" %}
+{% block content %}
+  <h1>{{ show.play.title }}</h1>
+  <p>{{ show.starts|date:"l, j F, H:i" }}, {{ show.room.name }}</p>
+  {% partialdef booking inline %}
+    <form method="post" hx-post="{% url 'box_office:show-detail' show.pk %}" hx-swap="outerHTML">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      {{ form.seats.as_field_group }}
+      {{ form.note.as_field_group }}
+      <button>Book</button>
+    </form>
+  {% endpartialdef %}
+{% endblock %}
+"""` }],
+  quiz: [["is_valid() returned False. What do you render?",["A new, empty form","The same bound form","request.POST"],1,"It contains the messages and what the visitor typed."],["Why not fields = '__all__' in a ModelForm?",["It is slower","Each column, also a future one, can then be set from outside","It does not work with constraints"],1,"Mass assignment: name exactly the fields that this visitor may set."],["{{ show.tilte }} with a typing error. What happens?",["TemplateSyntaxError","An empty text","The name is shown"],1,"Missing names are silent. So test the content of the page."]],
+  cheat: ["`form = F(request.POST or None)`; `if form.is_valid():` service with `cleaned_data`, `redirect`; otherwise render the same form.","ModelForm: `Meta.model`, `Meta.fields = [names]`, never `\"__all__\"`; `instance=obj` to change; `save(commit=False)`.","One value: `clean_<field>` (return it!). Several: `clean` + `add_error`. Always: constraint. The world: service.","Checkbox: `BooleanField(required=False)`. Upload: `request.FILES` and `enctype=\"multipart/form-data\"`.","Page: `<form method=\"post\">{% csrf_token %}{{ form.non_field_errors }}{{ form.name.as_field_group }}`.","Templates: `extends`/`block`, `include`, filters; missing names are empty; everything is escaped. `safe` never for foreign text.","Partials (6.0): `{% partialdef x inline %}…{% endpartialdef %}`, `render(request, \"page.html#x\", …)`.","JavaScript data: `{{ data|json_script:\"id\" }}`. HTML in Python: `format_html(\"<b>{}</b>\", name)`."],
+}),
+/* == end django-forms-templates == */
 };
