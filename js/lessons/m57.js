@@ -493,4 +493,246 @@ pandas_df = arrow.to_pandas(types_mapper=pd.ArrowDtype)                         
   cheat: ["Parquet: row groups → column chunks → pages; footer at the end with position, min, max, types.","`pq.read_table(path, columns=[…], filters=[(\"day\", \"==\", 14)])`: few columns, few groups.","Sort by the column you filter by, before writing. `compression=\"zstd\"`.","Look inside: `pq.ParquetFile(path).metadata.row_group(0).column(0).statistics`.","Folders: `month=2026-05/part-0.parquet`; files of 100 MB to 1 GB, not thousands of small ones.","Arrow: block of values + bitmap for null + offsets for texts. Read-only, passed on without a copy.","Copies arise from null → NumPy, texts → objects, several pieces. `zero_copy_only=True` makes them visible.","Give a schema: decimal for money, time zone for times. Write to a temporary name, then `os.replace`."],
 }),
 /* == end arrow-parquet == */
+/* == matplotlib-seaborn == */
+'matplotlib-seaborn': lesson({
+  min: 33,
+  learn: ["Tell Figure, Axes and Artist apart and work with the object interface","Choose the chart by the question, not by taste","Recognise and avoid misleading axes","Show distributions instead of only a mean","Use Seaborn with tidy data and read its error bars","Create charts on a server without leaks"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["data","The data","list","rides per month"],["fig","The figure","layers","the sheet of paper"],["ax","The axes","chart","one coordinate system"],["eye","The reader","user","the mayor, 5 seconds"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The mayor’s picture", h: "What does she see in five seconds?", 
+      p: ["The bicycle city wants to show the mayor how things are going. In April there were 980,000 rides, in May 1,020,000. Somebody draws two bars and lets the axis begin at 970,000. The bar for May is five times as high. The mayor has five seconds, sees “five times as many” and tells the newspaper. Every number in the picture is right, and the message is still wrong. In truth it was four per cent more.",
+          "A chart is a statement, and the reader trusts the eye more than the number at the edge. So this lesson has two halves. The first is the tool: **Matplotlib**, the library on which most of Python’s charts are built, and **Seaborn**, which draws statistical charts with one call. The second is the judgement: which chart answers which question, where the axis has to begin, and what a mean conceals. The tool takes an afternoon to learn. The judgement is what the interviewers ask about."],
+      c: ["key","A chart is a statement. The eye believes the length of the bar, not the number at the axis."], on: ["eye"], o: {"mem":{"l":"The mayor’s picture","c":["980,000 → 1,020,000, axis from 970,000","bars 10 and 50 high","looks like 5 times, is 4 per cent"],"hl":[2]}},
+      f: [["eye","mem","good","bars 10 and 50 high"]], note: "ax.set_ylim(970_000, 1_030_000)     # each number right, the picture wrong", m: ["980,000 → 1,020,000, axis from 970,000","bars 10 and 50 high","looks like 5 times, is 4 per cent"] },
+    { tag: "CONCEPT", n: "Figure and Axes", h: "What do you draw on?", 
+      p: ["Two words are confused all the time. The **Figure** is the whole sheet of paper, with a size in inches. An **Axes** is one coordinate system on it: one chart with its title, its x axis and its y axis. The word is singular in spite of the s. A figure can hold several axes, side by side or one below the other. The usual beginning is a single line: `fig, ax = plt.subplots(figsize=(8, 4))`. With `plt.subplots(1, 3, sharey=True)` you get an array of three axes that share one scale.",
+          "Everything you draw is a method of the axes: `ax.plot`, `ax.bar`, `ax.scatter`, `ax.hist`. Everything you write on it too: `ax.set_title`, `ax.set_xlabel`. What belongs to the whole sheet is a method of the figure: `fig.suptitle`, `fig.savefig`. A sheet of 8 × 4 inches at 100 dots per inch gives a picture of 800 × 400 pixels. So `figsize` decides how large the text looks in relation to the picture, and `dpi` only how sharp it is."],
+      c: ["key","Figure = the sheet, Axes = one chart on it. Draw with methods of `ax`, save with `fig`."], on: ["fig"], o: {"mem":{"l":"Figure and Axes","c":["plt.subplots(1, 3)","one figure, three axes","ax[0], ax[1], ax[2]"],"hl":[2]}},
+      f: [["fig","mem","good","one figure, three axes"]], note: "fig, ax = plt.subplots(figsize=(8, 4), layout=\"constrained\")", m: ["plt.subplots(1, 3)","one figure, three axes","ax[0], ax[1], ax[2]"] },
+    { tag: "THEORY", n: "Two interfaces", h: "plt.plot or ax.plot?", 
+      p: ["Matplotlib has two ways of speaking. `plt.plot(…)`, `plt.title(…)` comes from the model MATLAB: there is an invisible “current axes”, and everything goes there. It is short and fine for two lines in a notebook. In a program it becomes a trap, because it is **global state**: a function that calls `plt.title` changes whatever happened to be drawn last. If somebody creates another figure in between, the title lands on the wrong chart.",
+          "The other way is the object interface: you hold `ax` in your hand and say `ax.set_title(…)`. So write functions that **receive an axes** and draw on it: `def rides_per_month(ax, data)`. The caller decides whether the chart stands alone or as the third of six, and in a test you hand over an axes and look at it afterwards. For what you see are objects too, *artists*: each line, each bar, each text can be asked and changed, `ax.patches[0].get_height()`. A picture is a tree of objects that is painted at the very end."],
+      c: ["key","`plt.…` works on hidden global state. Functions take an `ax` and draw on it."], on: ["ax"], o: {"mem":{"l":"Two interfaces","c":["plt.title(\"A\") after a second figure was opened","goes to the current axes","the wrong chart has the title"],"hl":[2]}},
+      f: [["ax","mem","good","goes to the current axes"]], note: "def rides_per_month(ax, data): ax.bar(data.month, data.rides)", m: ["plt.title(\"A\") after a second figure was opened","goes to the current axes","the wrong chart has the title"] },
+    { tag: "CONCEPT", n: "Which chart?", h: "Which question do you have?", 
+      p: ["Do not begin with “I would like something with circles”. Begin with the sentence that the picture shall say. *How does it develop?* A line over time. *Which is larger?* Bars, sorted by size, lying down if the names are long. *How are two quantities related?* Points in a scatter plot. *How is it spread?* A histogram or a box plot. *What does the whole consist of?* Stacked bars, or a pie with at most three slices, because the eye compares lengths well and angles badly.",
+          "A line between points claims that there is something in between. Between April and May there is, between “sun” and “rain” there is not, so categories get bars. With many lines, more than about five, the picture becomes spaghetti: draw one small chart for each, all with the same axes, or colour the one that matters and make the others grey. And sometimes no chart is needed at all: two numbers are said best in a sentence, ten exact values in a table."],
+      c: ["key","First the sentence, then the chart. Time: line. Comparison: sorted bars. Relation: points. Spread: histogram."], on: ["data"], o: {"mem":{"l":"Which chart?","c":["“Which station has the most rides?”","8 names, one number each","lying bars, sorted, not a pie"],"hl":[2]}},
+      f: [["data","mem","good","8 names, one number each"]], note: "ax.barh(stations, rides)", m: ["“Which station has the most rides?”","8 names, one number each","lying bars, sorted, not a pie"],
+      table: [["Question","Chart","Beware of"],["development over time","line","gaps in the data drawn as a line"],["comparison of categories","bars, sorted","an axis that does not begin at 0"],["relation of two quantities","scatter plot","thousands of points on top of each other"],["spread of one quantity","histogram, box plot","the choice of the bins"]] },
+    { tag: "CASE", n: "The cut axis", h: "When must the axis begin at 0?", 
+      p: ["With **bars always**. A bar says its value by its length, and if you cut off the bottom, the length is a lie. How large the lie is can be calculated: the change in the picture divided by the change in the data. For the mayor the bar grows by 400 %, the rides by 4 %, so the picture exaggerates about a hundred times. Edward Tufte called this the *lie factor*. It ought to be 1. If the difference is too small to see with an honest axis, then this *is* the message: hardly anything has changed.",
+          "A **line** is different. It says its value by its position and its slope, and an axis from 0 to 40 °C would make a fever curve useless. So a cut axis is allowed there, but write it clearly and choose a range that means something. If you want to show small differences between categories, do not use bars but points, `ax.plot(x, y, \"o\")`, for points claim no length. Or draw the difference itself: “+4 % compared with April”. Matplotlib starts bars at 0 by itself; it is people who change it."],
+      c: ["warn","Bars begin at 0, without exception. Lines and points may use a cut axis if it is clearly labelled."], bad: ["ax"], o: {"mem":{"l":"The cut axis","c":["bars 10 → 50, data 980 → 1,020","400 % in the picture, 4.1 % in the data","lie factor 98"],"hl":[2]}},
+      f: [["ax","mem","bad","400 % in the picture, 4.1 % in the data"]], note: "ax.set_ylim(bottom=0)", m: ["bars 10 → 50, data 980 → 1,020","400 % in the picture, 4.1 % in the data","lie factor 98"] },
+    { tag: "PROBLEM", n: "More tricks", h: "How else does a picture lie?", 
+      p: ["**Two y axes.** Rides on the left, ice cream on the right, and both curves run beautifully together. By choosing the two scales you can make *any* two curves meet, cross or run away. Better two charts, one below the other, with the same time axis. **Area.** The number doubles, so somebody draws a bicycle twice as high. But it is also twice as wide, and the eye sees four times as much. In `scatter` the parameter `s` is an area, so give it the value itself and not its square.",
+          "**The window.** “Rides are falling since August” is true every year, because autumn follows. Show the same month of last year with it. **Growing sums.** A cumulative curve always rises, even if the business is dying. **Missing data.** If the counter was broken for a week, a line draws a straight connection and nobody sees the gap; with NaN Matplotlib interrupts the line. The test for all of this is one question: would the reader say the same if they saw the table?"],
+      c: ["warn","Two axes, areas, a chosen window, cumulative curves. Ask: would the table say the same?"], bad: ["eye"], o: {"mem":{"l":"More tricks","c":["value 2 times as large, symbol 2 times as high and wide","2 × 2","4 times the area"],"hl":[2]}},
+      f: [["eye","mem","bad","2 × 2"]], note: "ax.plot(days, [40, 42, float(\"nan\"), 41])     # the gap stays visible", m: ["value 2 times as large, symbol 2 times as high and wide","2 × 2","4 times the area"] },
+    { tag: "THEORY", n: "Behind the mean", h: "What does one number conceal?", 
+      p: ["“A ride takes 24 minutes on average.” But hardly any ride takes 24 minutes. There are commuters with 10 and tourists with 90, and the mean stands in the empty space between. Look at the **distribution** first, before you calculate anything. A histogram cuts the values into *bins* and counts. Two humps mean two groups, a long tail means that the median tells more than the mean, a single column at 0 means a broken counter.",
+          "The bins are a decision, and they can change the picture. Three wide ones hide the two humps, two hundred narrow ones show only noise. Try several, give the edges yourself, `bins=range(0, 121, 5)`, and use the same ones when you compare two groups. If you want to compare many groups, a **box plot** is compact: the line is the median, the box contains the middle half, the points are outliers. But it hides the humps. With few values simply show every point. In 1973 Francis Anscombe drew four tables with equal mean, variance and correlation, and four completely different pictures."],
+      c: ["key","First the distribution, then the mean. The number of bins is a decision, so try several."], on: ["data"], o: {"mem":{"l":"Behind the mean","c":["commuters 10, tourists 90, mean 24","histogram with bins of 5 minutes","two humps, and nobody at 24"],"hl":[2]}},
+      f: [["data","mem","good","histogram with bins of 5 minutes"]], note: "ax.hist(minutes, bins=range(0, 121, 5))", m: ["commuters 10, tourists 90, mean 24","histogram with bins of 5 minutes","two humps, and nobody at 24"] },
+    { tag: "CONCEPT", n: "Seaborn", h: "How do you get groups with one call?", 
+      p: ["Matplotlib draws what you give it. If you want bars by weather and colours by type of customer, you have to group, calculate and shift the bars yourself. **Seaborn** does it from a table: `sns.barplot(rides, x=\"weather\", y=\"minutes\", hue=\"customer\", ax=ax)`. You name columns, not values. For this the table has to be **tidy**: one row per observation, one column per variable. A table with the months as columns must first be turned with `melt`, as you know from pandas.",
+          "There are two kinds of functions, and this explains most of the confusion. *Axes-level* ones, such as `histplot`, `boxplot`, `scatterplot`, draw on an axes that you give them, and return it: you go on working with Matplotlib. *Figure-level* ones, `displot`, `catplot`, `relplot`, create a figure of their own with a small chart for each group, `col=\"station\"`, and return a `FacetGrid`. They accept no `ax`. Seaborn is no replacement but a layer above: at the bottom there are the same artists."],
+      c: ["key","Seaborn takes a tidy table and names of columns. Axes-level functions take `ax`, figure-level ones make their own figure."], on: ["data"], o: {"mem":{"l":"Seaborn","c":["sns.barplot(rides, x=\"weather\", y=\"minutes\")","groups, calculates the mean, draws","one bar per weather, with an error bar"],"hl":[2]}},
+      f: [["data","mem","good","groups, calculates the mean, draws"]], note: "g = sns.relplot(rides, x=\"temp\", y=\"minutes\", col=\"station\")", m: ["sns.barplot(rides, x=\"weather\", y=\"minutes\")","groups, calculates the mean, draws","one bar per weather, with an error bar"] },
+    { tag: "CONCEPT", n: "Error bars", h: "What is the small line on the bar?", 
+      p: ["In `sns.barplot` the bar is the **mean** of the group, and the line on it is the 95 % **confidence interval** of this mean. It answers: how certain is this mean, if I had other rides from the same city? It does *not* say that 95 % of the rides lie there. That would be the spread, `errorbar=\"sd\"` or `errorbar=(\"pi\", 95)`. With many rides the confidence interval becomes tiny, while the spread stays as large as it is.",
+          "Seaborn calculates the interval by drawing random samples from your data again and again, *bootstrapping*. So the line is slightly different at each run, unless you give `seed=1`. Always write into the chart what the line means, because half of the readers take it for the other thing. And if you want to count, take `countplot`: `barplot` with a column of numbers shows means, and many a report has shown the mean ride as the number of rides. If a group consists of three values, show the three points instead of a bar."],
+      c: ["key","`barplot` shows mean and 95 % confidence interval of the mean, not the spread. Write into the chart what the line means."], on: ["ax"], o: {"mem":{"l":"Error bars","c":["10 rides, then 10,000 rides of the same kind","confidence interval shrinks to a thirtieth","the spread stays"],"hl":[2]}},
+      f: [["ax","mem","good","confidence interval shrinks to a thirtieth"]], note: "sns.barplot(rides, x=\"weather\", y=\"minutes\", errorbar=\"sd\")", m: ["10 rides, then 10,000 rides of the same kind","confidence interval shrinks to a thirtieth","the spread stays"] },
+    { tag: "CONCEPT", n: "Colour and words", h: "Who can read it?", 
+      p: ["About one man in twelve can hardly tell red from green. So never let the colour alone carry the meaning: write the name beside the line, use different markers, or shades of different brightness. There are three kinds of colour scales. For **categories** clearly different colours, at most seven. For **more or less** one that becomes evenly brighter, such as `viridis`, the default. For **deviations from a middle** a two-sided one such as `RdBu`, with the middle at 0. The old rainbow `jet` shows edges where there are none.",
+          "Then the words. The title is the *statement*, not the subject: “Rain halves the rides at the weekend” instead of “Rides by weather”. Label the axes with the unit. Write names directly at the lines instead of a legend that the eye has to run to. Take away what says nothing: the frame on the right, the third decimal, a grid as dark as the data. And make the text large enough. In a presentation a chart from a notebook is mostly unreadable from the third row on."],
+      c: ["key","Title = statement, axes with units, names at the lines. Colour never alone, brightness counts."], on: ["eye"], o: {"mem":{"l":"Colour and words","c":["“Rides by weather”","the reader has to find out the message","“Rain halves the rides at the weekend”"],"hl":[2]}},
+      f: [["eye","mem","good","the reader has to find out the message"]], note: "ax.spines[[\"top\", \"right\"]].set_visible(False)", m: ["“Rides by weather”","the reader has to find out the message","“Rain halves the rides at the weekend”"] },
+    { tag: "PROBLEM", n: "On the server", h: "Why does the report job die?", 
+      p: ["In a notebook everything runs. On the server the nightly job makes 300 charts, one per station, and after two hours the memory is full. `plt.subplots()` registers each figure with pyplot so that a window could still show it, and it is **kept until you close it**. Matplotlib warns after 20 open figures. So call `plt.close(fig)` after saving, best in `finally`, or create the figure without pyplot: `fig = Figure(figsize=(8, 4)); ax = fig.subplots()`. Such a figure belongs to nobody else and disappears with its variable.",
+          "A server has no screen either. There the *backend* `Agg` paints into memory: `matplotlib.use(\"Agg\")` before the first drawing. For web requests take the `Figure` way too, for pyplot’s “current figure” is shared by all threads, and then two customers get each other’s lines. Save with `fig.savefig(buffer, format=\"png\", dpi=150, bbox_inches=\"tight\")`, for print and web better as SVG. In tests do not compare pixels, as fonts differ from computer to computer. Ask the objects: the heights of the bars, the title, the limits."],
+      c: ["warn","pyplot keeps every figure until `plt.close(fig)`. On servers use `Figure` directly and the backend Agg."], bad: ["fig"], o: {"mem":{"l":"On the server","c":["300 charts without close","300 figures stay alive","memory full; with Figure() nothing remains"],"hl":[2]}},
+      f: [["fig","mem","bad","300 figures stay alive"]], note: "fig = Figure(figsize=(8, 4), layout=\"constrained\"); ax = fig.subplots()", m: ["300 charts without close","300 figures stay alive","memory full; with Figure() nothing remains"] },
+    { tag: "INTERVIEW", n: "Criticise a chart", h: "What do you say in which order?", 
+      p: ["You are shown a chart and asked for your opinion. Go in this order. **What does it want to say?** If nobody can name the sentence, the rest does not matter. **Does the form fit?** A pie with twelve slices, a line between categories. **Are the axes honest?** Start at 0, one scale, units, the period. **What is missing?** The number of observations, the spread, the comparison with last year. **Can it be read?** Size, colours, legend. Then make a suggestion, and not only a list of errors.",
+          "Then come questions about the tool. Say that Seaborn stands on top of Matplotlib, that figure and axes are two things, that functions should take an axes, and that figures on servers must be closed. If they ask for alternatives: Plotly and Altair for charts that can be used in the browser, which is the topic of the next lesson; Matplotlib for print, papers and automatic reports. Since version **3.11** of June 2026 it also draws groups of bars by one call, `ax.grouped_bar`, so the old calculation with shifted positions is no longer needed."],
+      c: ["key","Statement → form → axes → what is missing → readability. And end with a better suggestion."], on: ["eye"], o: {"mem":{"l":"Criticise a chart","c":["“A pretty chart.”","statement, form, axes, gaps, legibility","“I would draw sorted bars from 0 and add last year.”"],"hl":[2]}},
+      f: [["eye","mem","good","statement, form, axes, gaps, legibility"]], note: "ax.grouped_bar({\"2025\": a, \"2026\": b}, tick_labels=months)     # Matplotlib 3.11", m: ["“A pretty chart.”","statement, form, axes, gaps, legibility","“I would draw sorted bars from 0 and add last year.”"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["First the sentence, then the chart. Lines for time, sorted bars for comparisons, points for relations, histograms for spread. Bars begin at 0. One y axis, no area tricks, gaps stay visible. Look at the distribution before you trust a mean, and say what an error bar means. In code: `fig, ax = plt.subplots()`, functions that take an `ax`, Seaborn for tidy tables, `plt.close` or `Figure` on servers. The title is the statement, and colour never stands alone.",
+          "The mayor gets a new picture: a line over 24 months, this year strong, last year in grey, the axis from 0. The title says: “Four per cent more rides than in April, as every spring.” It is less exciting, but it still holds next month. She has one question: “And what does it look like at the station in front of the town hall?” She would like to click. For this a picture is not enough, and the next lesson makes it interactive: Plotly, Streamlit and Dash."],
+      c: ["key","Statement, fitting form, honest axis, visible spread. `ax` in the hand, figures closed."], on: ["eye"], o: {"mem":{"l":"The rules","c":["two bars, axis from 970,000","a line over 24 months from 0, last year in grey","“+4 %, as every spring”"],"hl":[2]}},
+      f: [["eye","mem","good","a line over 24 months from 0, last year in grey"]], note: "fig.savefig(\"rides.svg\"); plt.close(fig)", m: ["two bars, axis from 970,000","a line over 24 months from 0, last year in grey","“+4 %, as every spring”"] },
+  ],
+  code: { title: 'PYTHON', name: "honest.py", src: `import statistics
+
+def draw(values, bottom, width=40):
+    """Bars as text: how long is each one if the axis begins at \`bottom\`?"""
+    top = max(v for _, v in values)
+    lengths = {}
+    for name, v in values:
+        lengths[name] = round((v - bottom) / (top - bottom) * width)
+        print(f"  {name:6}{'█' * lengths[name]} {v:,}")
+    return list(lengths.values())
+
+rides = [("April", 980_000), ("May", 1_020_000)]
+in_data = 1_020_000 / 980_000 - 1
+for bottom in (970_000, 0):
+    print(f"axis from {bottom:,}")
+    draw(rides, bottom)
+    in_picture = (1_020_000 - bottom) / (980_000 - bottom) - 1
+    print(f"  picture {in_picture:+.0%}, data {in_data:+.1%}, lie factor {in_picture / in_data:.0f}")
+
+# a mean between two humps
+minutes = [8, 9, 9, 10, 10, 10, 11, 11, 12, 13] * 4 + [80, 85, 90, 90, 95, 100] + [12, 14]
+mean = statistics.mean(minutes)
+print(f"mean {mean:.0f}, median {statistics.median(minutes):.0f}, rides within 5 minutes of the mean: {sum(abs(m - mean) < 5 for m in minutes)}")
+
+def histogram(values, width):
+    counts = {}
+    for v in values: counts[v // width * width] = counts.get(v // width * width, 0) + 1
+    return {f"{k}–{k + width - 1}": counts.get(k, 0) for k in range(0, max(counts) + 1, width)}
+
+for width in (60, 20):
+    print(f"bins of {width}: ", histogram(minutes, width))
+
+# two y axes: each curve can be stretched to run beside any other
+def stretched(values): lo, hi = min(values), max(values); return [round((v - lo) / (hi - lo), 2) for v in values]
+print("rides    ", stretched([980, 1000, 1020]))
+print("ice cream", stretched([3, 50, 97]), "→ the same curve on its own axis")`, out: `axis from 970,000
+  April ████████ 980,000
+  May   ████████████████████████████████████████ 1,020,000
+  picture +400%, data +4.1%, lie factor 98
+axis from 0
+  April ██████████████████████████████████████ 980,000
+  May   ████████████████████████████████████████ 1,020,000
+  picture +4%, data +4.1%, lie factor 1
+mean 20, median 10, rides within 5 minutes of the mean: 0
+bins of 60:  {'0–59': 42, '60–119': 6}
+bins of 20:  {'0–19': 42, '20–39': 0, '40–59': 0, '60–79': 0, '80–99': 5, '100–119': 1}
+rides     [0.0, 0.5, 1.0]
+ice cream [0.0, 0.5, 1.0] → the same curve on its own axis
+` },
+  codes: [{ title: 'PYTHON', name: "figure_axes.py", lib: "matplotlib", src: `import io, warnings
+import matplotlib
+matplotlib.use("Agg")                                                   # paints into memory, no window
+import matplotlib.pyplot as plt
+from matplotlib.figure import Figure
+
+months, rides = ["Mar", "Apr", "May"], [760, 980, 1020]
+
+def rides_per_month(ax, months, rides, highlight):
+    """Draws on the axes that it is given. The caller decides about the sheet."""
+    bars = ax.bar(months, rides, color=["tab:blue" if m == highlight else "lightgrey" for m in months])
+    ax.bar_label(bars)
+    ax.set_title("4 % more rides than in April", loc="left")
+    ax.set_ylabel("rides in thousands")
+    ax.spines[["top", "right"]].set_visible(False)
+
+fig = Figure(figsize=(8, 4), layout="constrained")                       # no pyplot: nobody else holds it
+left, right = fig.subplots(1, 2, sharey=True)
+rides_per_month(left, months, rides, "May")
+right.plot([1, 2, 3, 4], [40, 42, float("nan"), 41], "o-")                  # the gap stays a gap
+
+print("figure:", type(fig).__name__, "| axes on it:", len(fig.axes), "| size in inches:", fig.get_size_inches().tolist())
+print("bars:", [int(b.get_height()) for b in left.patches], "| texts on them:", [t.get_text() for t in left.texts])
+print("title:", left.get_title("left"), "| axis begins at", left.get_ylim()[0])
+
+buffer = io.BytesIO(); fig.savefig(buffer, format="png", dpi=100)
+png = buffer.getvalue()
+print("picture:", int.from_bytes(png[16:20]), "x", int.from_bytes(png[20:24]), "pixels")
+
+# pyplot has a hidden “current” axes …
+fig1, ax1 = plt.subplots(); fig2, ax2 = plt.subplots()
+ax1.bar(["a"], [1]); plt.title("belongs to the first chart")
+print("title of chart 1:", repr(ax1.get_title()), "| of chart 2:", repr(ax2.get_title()))
+# … and keeps every figure
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    for station in range(20): plt.subplots()
+print("open figures:", len(plt.get_fignums()), "| warnings:", len(caught) > 0)
+plt.close("all"); print("after close:", len(plt.get_fignums()))`, out: `figure: Figure | axes on it: 2 | size in inches: [8.0, 4.0]
+bars: [760, 980, 1020] | texts on them: ['760', '980', '1020']
+title: 4 % more rides than in April | axis begins at 0.0
+picture: 800 x 400 pixels
+title of chart 1: '' | of chart 2: 'belongs to the first chart'
+open figures: 22 | warnings: True
+after close: 0
+` }, { title: 'PYTHON', name: "seaborn_groups.py", lib: "seaborn", src: `import random, statistics, warnings
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt, pandas as pd, seaborn as sns
+
+rng = random.Random(5)
+wide = pd.DataFrame({"weather": ["sun", "rain"], "Apr": [700, 280], "May": [800, 220]})
+tidy = wide.melt(id_vars="weather", var_name="month", value_name="rides")            # one row per observation
+print(tidy.to_dict("records")[1])
+
+rides = pd.DataFrame({"weather": ["sun"] * 60 + ["rain"] * 60,
+                      "minutes": [rng.gauss(30, 10) for _ in range(60)] + [rng.gauss(15, 5) for _ in range(60)]})
+fig, axes = plt.subplots(1, 3, figsize=(12, 4))
+ax = sns.barplot(rides, x="weather", y="minutes", errorbar=("ci", 95), seed=1, ax=axes[0])
+print("the same axes comes back:", ax is axes[0])
+means = [round(float(b.get_height()), 1) for b in ax.patches]
+print("bars are means:", means == [round(statistics.mean(rides.minutes[rides.weather == w]), 1) for w in ("sun", "rain")])
+
+def length(ax, i=0): y = ax.lines[i].get_ydata(); return float(max(y) - min(y))
+ci = length(ax)
+sd = length(sns.barplot(rides, x="weather", y="minutes", errorbar="sd", ax=axes[1]))
+print("spread is much longer than the confidence interval:", sd > 3 * ci)
+more = pd.concat([rides] * 25)                                                         # 25 times as many rides
+ci_more = length(sns.barplot(more, x="weather", y="minutes", errorbar=("ci", 95), seed=1, ax=axes[2]))
+print("25 times the rides, interval about a fifth:", 0.12 < ci_more / ci < 0.30)
+
+grid = sns.displot(rides, x="minutes", col="weather", binwidth=5)                      # figure-level: its own figure
+print(type(grid).__name__, "with", len(grid.axes.flat), "axes, another figure:", grid.figure is not fig)
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    sns.displot(rides, x="minutes", ax=axes[0])
+print("displot with ax:", str(caught[0].message).split(" and ")[0])
+plt.close("all")`, out: `{'weather': 'rain', 'month': 'Apr', 'rides': 280}
+the same axes comes back: True
+bars are means: True
+spread is much longer than the confidence interval: True
+25 times the rides, interval about a fifth: True
+FacetGrid with 2 axes, another figure: True
+displot with ax: \`displot\` is a figure-level function
+` }, { title: 'PYTHON', name: "report.py", norun: true, src: `# the nightly report: 300 stations, one SVG each, nothing stays in memory
+from matplotlib.figure import Figure
+import matplotlib as mpl
+
+mpl.rcParams.update({"font.size": 12, "axes.spines.top": False, "axes.spines.right": False, "svg.fonttype": "none"})
+
+def two_years(ax, months, last_year, this_year):
+    ax.plot(months, last_year, color="lightgrey", lw=2)
+    ax.plot(months, this_year, color="tab:blue", lw=3)
+    ax.annotate("2025", (months[-1], last_year[-1]), xytext=(5, 0), textcoords="offset points", color="grey")
+    ax.annotate("2026", (months[-1], this_year[-1]), xytext=(5, 0), textcoords="offset points", color="tab:blue")
+    ax.set_ylim(bottom=0)
+    ax.set_ylabel("rides in thousands")
+
+for station, data in rides_by_station():
+    fig = Figure(figsize=(8, 4), layout="constrained")
+    ax = fig.subplots()
+    two_years(ax, data.months, data.y2025, data.y2026)
+    ax.set_title(statement(data), loc="left")                 # “4 % more rides than last May”
+    fig.savefig(f"out/{station}.svg")
+
+# Matplotlib 3.11: bars side by side without calculating positions
+ax.grouped_bar({"2025": [760, 940], "2026": [790, 980]}, tick_labels=["Mar", "Apr"])
+
+# a test asks the objects, not the pixels
+def test_axis_is_honest():
+    ax = Figure().subplots()
+    rides_per_month(ax, ["Apr", "May"], [980, 1020], "May")
+    assert [b.get_height() for b in ax.patches] == [980, 1020]
+    assert ax.get_ylim()[0] == 0` }],
+  quiz: [["Where must the axis of a bar chart begin?",["At 0, because the length of the bar is the value","Slightly below the smallest value","Wherever the difference is seen best"],0,"With a cut axis the eye sees a factor that does not exist in the data."],["What is an Axes in Matplotlib?",["The x axis and the y axis as a pair of lines","The window","One chart with its own coordinate system on a figure"],2,"One figure can hold many axes."],["What does the small line on a bar of `sns.barplot` show by default?",["Where 95 % of the values lie","The 95 % confidence interval of the mean","Smallest and largest value"],1,"It shrinks with more data. The spread, errorbar=\"sd\", does not."]],
+  cheat: ["`fig, ax = plt.subplots(figsize=(8, 4), layout=\"constrained\")`; draw with `ax.…`, save with `fig.savefig`.","Functions take an `ax`. `plt.title` writes on the hidden “current” axes.","Time: line. Comparison: sorted bars from 0. Relation: scatter. Spread: histogram, box plot.","Lie factor = change in the picture / change in the data. It should be 1.","No second y axis, no doubled height and width, gaps as NaN.","Seaborn: tidy table + column names; `histplot(ax=…)` axes-level, `displot(col=…)` figure-level.","`barplot`: mean + 95 % CI (`seed=`), `errorbar=\"sd\"` for the spread, `countplot` for counting.","Server: `Figure()` or `plt.close(fig)`, backend Agg, tests ask the objects."],
+}),
+/* == end matplotlib-seaborn == */
 };

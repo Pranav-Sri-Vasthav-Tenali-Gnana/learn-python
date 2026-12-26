@@ -360,4 +360,166 @@ assert len(Texts([])) == 0 and Texts([]).offsets == [0]`, `class Texts:
         return new`],
 ],
 /* == end arrow-parquet == */
+/* == matplotlib-seaborn == */
+'matplotlib-seaborn': [
+  ["m", "What is an Axes in Matplotlib?", ["The x axis","One chart with its own coordinate system on a figure","The window of the program","A list of all lines"], 1, "A figure can hold several of them. The x axis alone is called `ax.xaxis`."],
+  ["m", "Where must the value axis of a bar chart begin?", ["At 0","At the smallest value","At 90 % of the smallest value","It does not matter if the numbers stand there"], 0, "A bar says its value by its length."],
+  ["m", "For which chart may the axis be cut off, if it is clearly labelled?", ["Stacked bars","Bars","Histogram","Line"], 3, "A line speaks by position and slope and claims no length."],
+  ["m", "What is the lie factor?", ["The number of wrong values in a chart","The share of missing data","The change in the picture divided by the change in the data","The size of the figure in inches"], 2, "It ought to be 1. Edward Tufte introduced the term."],
+  ["m", "Why is `ax.set_title(…)` better than `plt.title(…)` in a function?", ["It is faster","`plt.title` writes on the hidden current axes, which may be another chart","`plt.title` is deprecated","`ax.set_title` allows longer texts"], 1, "Global state surprises you as soon as two charts exist."],
+  ["m", "A job creates 300 figures with `plt.subplots()` and saves them. What is missing?", ["`plt.close(fig)` after saving","`plt.show()`","`gc.collect()`","`fig.clear_all()`"], 0, "pyplot keeps each figure until it is closed. Or use `Figure()` directly."],
+  ["m", "Which chart shows the relation of two numeric quantities?", ["Pie chart","Histogram","Lying bars","Scatter plot"], 3, "One point for each observation."],
+  ["m", "Why are pie charts with many slices poor?", ["They need colours","They cannot show percentages","The eye compares angles and areas badly, but lengths well","Matplotlib draws them slowly"], 2, "Sorted bars show the same better."],
+  ["m", "The mean is 24 minutes, but hardly any ride takes 24 minutes. What is likely?", ["The mean was calculated wrongly","The distribution has two humps","All values are equal","The data is sorted"], 1, "Look at the histogram before trusting a mean."],
+  ["m", "What does `sns.barplot(df, x=\"weather\", y=\"minutes\")` show?", ["The mean of minutes per weather with a 95 % confidence interval","The number of rows per weather","The sum of minutes per weather","The largest value per weather"], 0, "For counting there is `countplot`."],
+  ["m", "What does a 95 % confidence interval of the mean say?", ["95 % of the values lie in it","The mean is 95 % right","5 % of the data is missing","How certain the mean is; it shrinks with more observations"], 3, "The spread of the values is something else."],
+  ["m", "What does Seaborn expect most of the time?", ["A table with one column per month","A nested dictionary","A tidy table: one row per observation, one column per variable","A NumPy array with three dimensions"], 2, "`melt` turns a wide table into a tidy one."],
+  ["m", "What is the difference between `histplot` and `displot`?", ["`displot` is the old name","`histplot` draws on a given axes, `displot` creates its own figure with a grid","`histplot` works only with integers","`displot` cannot use colours"], 1, "Axes-level and figure-level functions."],
+  ["m", "Which colour scale fits “deviation from the average”?", ["A rainbow","Seven random colours","One that becomes evenly brighter","A two-sided one with the middle at 0"], 3, "For example `RdBu` with limits of equal size on both sides."],
+  ["m", "Why should colour never carry the meaning alone?", ["Some readers cannot tell the colours apart, and prints may be grey","Colours make the file larger","Matplotlib knows only ten","Colours are forbidden in reports"], 0, "Add names, markers or different brightness."],
+  ["m", "What is wrong with two y axes in one chart?", ["Matplotlib cannot do it","The legend disappears","By choosing the scales any two curves can be made to run together","Both axes must begin at 0"], 2, "Two charts below each other with the same time axis are honest."],
+  ["m", "How does Matplotlib draw a line through data with NaN in the middle?", ["It raises an error","It interrupts the line there","It draws the value 0","It connects the neighbours"], 1, "So the gap stays visible. Dropping the rows would hide it."],
+  ["m", "What is a good title?", ["“Chart 3”","“Rides by weather”","“Data 2026, final”","“Rain halves the rides at the weekend”"], 3, "The statement, not the subject."],
+  ["m", "What does the backend `Agg` do?", ["It paints into memory, without a screen","It opens a faster window","It draws only in grey","It sends charts to the browser"], 0, "Right for servers, tests and jobs."],
+  ["m", "How do you test a function that draws?", ["Compare the pixels with a stored picture on each computer","It cannot be tested","Hand over an axes and ask the objects: heights, title, limits","Look at it once a month"], 2, "Fonts differ between computers, the objects do not."],
+  ["o", `def lie(old, new, bottom):
+    picture = (new - bottom) / (old - bottom) - 1
+    return round(picture / (new / old - 1))
+print(lie(100, 110, 0), lie(100, 110, 90), lie(100, 110, 95))`, ["1 2 3","0 10 20","1 10 20","1 90 95"], 2, "From 0 the factor is 1. The closer the axis begins to the data, the larger the exaggeration."],
+  ["o", `side = 1
+value = 2
+print((side * value) ** 2, round((side * value ** 0.5) ** 2, 10))`, ["4 2.0","2 2.0","4 4.0","2 4.0"], 0, "Twice as high and twice as wide is four times the area. For twice the area the side grows by the root of 2."],
+  ["o", `import statistics
+minutes = [10] * 8 + [90] * 2
+m = statistics.mean(minutes)
+print(m, statistics.median(minutes), sum(abs(x - m) < 10 for x in minutes))`, ["26 26 10","26 10.0 0","50 10.0 0","26 10.0 8"], 1, "No ride is near the mean. The median describes at least the larger group."],
+  ["o", `values = [1, 9, 11, 19, 21, 29]
+def bins(width):
+    out = {}
+    for v in values:
+        out[v // width * width] = out.get(v // width * width, 0) + 1
+    return list(out.values())
+print(bins(10), bins(5), bins(30))`, ["[2, 2, 2] [1, 1, 1, 1, 1, 1] [3, 3]","[3, 3] [2, 2, 2] [6]","[1, 1, 1, 1, 1, 1] [2, 2, 2] [6]","[2, 2, 2] [1, 1, 1, 1, 1, 1] [6]"], 3, "The same values, three pictures. The width of the bins is a decision."],
+  ["o", `class State:
+    current = None
+def subplots(name):
+    State.current = {"name": name, "title": ""}
+    return State.current
+def title(text): State.current["title"] = text
+
+a = subplots("a")
+b = subplots("b")
+title("Rides")
+print(repr(a["title"]), repr(b["title"]))`, ["'Rides' ''","'Rides' 'Rides'","'' 'Rides'","'' ''"], 2, "This is how pyplot works: the last axes created is the current one."],
+  ["o", `wide = {"sun": {"Apr": 700, "May": 800}, "rain": {"Apr": 280}}
+tidy = [(w, m, n) for w, months in wide.items() for m, n in months.items()]
+print(len(tidy), tidy[2])`, ["3 ('rain', 'Apr', 280)","2 ('rain', 'Apr', 280)","3 ('sun', 'May', 800)","4 ('rain', 'May', None)"], 0, "One row per observation. This is what `melt` does."],
+  ["o", `def stretched(values):
+    lo, hi = min(values), max(values)
+    return [(v - lo) / (hi - lo) for v in values]
+print(stretched([980, 1000, 1020]) == stretched([3, 50, 97]), stretched([5, 0, 10]))`, ["False [0.5, 0.0, 1.0]","True [0.5, 0.0, 1.0]","True [5.0, 0.0, 10.0]","False [1.0, 0.0, 0.5]"], 1, "On its own axis each rising curve looks alike. Two y axes prove nothing."],
+  ["o", `import math
+def interval(sd, n): return round(1.96 * sd / math.sqrt(n), 2)
+print(interval(10, 100), interval(10, 10_000))`, ["1.96 1.96","0.2 0.02","19.6 1.96","1.96 0.2"], 3, "A hundred times as many rides, a tenth of the interval. The spread of 10 stays the same."],
+  ["o", `inches, dpi = (8, 4), 150
+print([side * dpi for side in inches], inches[0] / inches[1])`, ["[1200, 600] 2.0","[800, 400] 2.0","[158, 154] 2.0","[1200, 600] 0.5"], 0, "Pixels = inches × dpi. More dpi makes it sharper, the proportions stay."],
+  ["o", `rides = [("sun", 30), ("rain", 10), ("sun", 50), ("sun", 40)]
+count, mean = {}, {}
+for w, m in rides: count.setdefault(w, []).append(m)
+mean = {w: sum(v) / len(v) for w, v in count.items()}
+print(mean, {w: len(v) for w, v in count.items()})`, ["{'sun': 120.0, 'rain': 10.0} {'sun': 3, 'rain': 1}","{'sun': 3, 'rain': 1} {'sun': 40.0, 'rain': 10.0}","{'sun': 40.0, 'rain': 10.0} {'sun': 3, 'rain': 1}","{'sun': 40.0, 'rain': 10.0} {'sun': 4, 'rain': 4}"], 2, "The first is what `barplot` draws, the second `countplot`. They are confused again and again."],
+  ["o", `import statistics as st
+x = [10, 8, 13, 9, 11, 14, 6, 4, 12, 7, 5]
+y1 = [8.04, 6.95, 7.58, 8.81, 8.33, 9.96, 7.24, 4.26, 10.84, 4.82, 5.68]
+y2 = [9.14, 8.14, 8.74, 8.77, 9.26, 8.10, 6.13, 3.10, 9.13, 7.26, 4.74]
+print(round(st.mean(y1), 1) == round(st.mean(y2), 1), round(st.correlation(x, y1), 2), round(st.correlation(x, y2), 2))`, ["False 0.82 0.12","True 0.82 0.82","True 0.82 0.0","True 1.0 1.0"], 1, "Two of Anscombe’s tables: equal mean and correlation. One is a cloud along a line, the other a clear curve. Draw it."],
+  ["o", `open_figures = []
+class Figure: pass
+def subplots():
+    f = Figure()
+    open_figures.append(f)
+    return f
+def close(f): open_figures.remove(f)
+
+for i in range(5):
+    fig = subplots()
+    if i % 2: close(fig)
+del fig
+print(len(open_figures))`, ["0","2","5","3"], 3, "`del fig` does not help, for the list still holds the figure. pyplot has such a list too."],
+  ["t", "Explain Figure, Axes and Artist in Matplotlib.", "The Figure is the whole sheet with its size in inches and the method savefig. An Axes is one chart on it with its own coordinate system, title and labels; a figure can contain many. Everything visible is an Artist: lines, bars, texts, the axis itself. They form a tree that is painted only at saving or showing. This is practical, since objects can still be changed after creation and be asked in tests. I create figure and axes with plt.subplots and write functions that receive an axes, so they can be used alone or as one part of a larger figure."],
+  ["t", "What is the difference between the pyplot interface and the object interface?", "pyplot keeps a hidden current figure and current axes, and calls such as plt.plot or plt.title go there. This is short and useful in a notebook. In programs it is global state: when another function opens a figure, the title lands on the wrong chart, and with several threads users get each other’s content. With the object interface I hold fig and ax explicitly and call their methods. On servers I even create Figure directly without pyplot, because pyplot keeps every figure until it is closed, which fills the memory in long jobs."],
+  ["t", "How do you decide which chart to use?", "I first write down the sentence that the reader should take away, and derive the question from it. Development over time gets a line, a comparison of categories gets sorted bars that start at 0, the relation of two quantities a scatter plot, and a spread a histogram or box plot. Parts of a whole I show as bars rather than as a pie. If there are many lines, I highlight one or draw small charts with a common scale. If it is only two numbers, I write a sentence. And I look at the distribution before I summarise it as a mean."],
+  ["t", "When is a cut axis misleading, and when is it fine?", "With bars it is always misleading, because the length of the bar stands for the value. If the axis begins just below the smallest value, a difference of four per cent looks like a factor of five. The size of the lie can be measured as the change in the picture divided by the change in the data. For lines and points the value is read from the position, so a range that suits the topic is useful, for example body temperature from 35 degrees. Then I label it clearly. If a small difference is the message, I draw the difference itself."],
+  ["t", "What do the error bars of Seaborn mean, and how can they be misunderstood?", "By default barplot and pointplot show the mean and its 95 per cent confidence interval, estimated by bootstrapping. It tells how certain the mean is, and it becomes shorter with more observations. Many readers believe that 95 per cent of the values lie in it, which is wrong; for this one shows the standard deviation or a percentile interval with errorbar=\"sd\" or (\"pi\", 95). The interval is random in the last digits, so I set seed for reproducible pictures. I always write below the chart what the line means and how many observations are behind it."],
+  ["t", "What does tidy data mean, and why does Seaborn want it?", "In tidy data each row is one observation and each column one variable: weather, month, number of rides. In a wide table the months are columns, so the variable month is hidden in the names. Seaborn assigns columns to roles such as x, y, hue and col, groups by them and calculates, and this works only if each variable is a column of its own. With pandas melt turns wide into tidy, pivot goes back. For people a wide table is often easier to read, so I keep the tidy one for calculating and drawing and the wide one for display."],
+  ["t", "A nightly job that writes hundreds of charts runs out of memory. What do you check?", "Most likely the figures are never closed. plt.subplots registers each figure with pyplot, which keeps it alive even if my variable is gone, and Matplotlib warns after twenty open ones. I close with plt.close(fig) in a finally block or use matplotlib.figure.Figure directly, which nobody else holds. I also check that the backend is Agg, that no axes are collected in lists, and that enormous scatter plots are reduced before drawing, since each vector file contains every point. A loop over ten stations with the number of open figures printed shows it quickly."],
+  ["t", "How do you make charts accessible?", "I never let colour alone carry the meaning, because a part of the readers cannot tell red from green: names stand directly at the lines, markers and line styles differ, and the colours differ in brightness too. For ordered values I use an evenly brighter scale such as viridis, for deviations a two-sided one with a neutral middle. The text is large enough for the place where it is shown, and the contrast is sufficient. The title states the message, and on web pages I add a text alternative and offer the data as a table."],
+  ["t", "How do you test and automate charts?", "I separate calculating from drawing. The numbers are tested as ordinary data. The drawing function takes an axes and the data, and in the test I give it an axes of a Figure without a window and ask the objects: heights of the bars, title, labels, whether the axis begins at 0. Comparing pixels is fragile, because fonts and versions change them, so I use it only for a few important pictures with a tolerance and fixed versions. In jobs I use Agg, fixed sizes, a seed for bootstrapped intervals, and close each figure."],
+  ["t", "You are shown a chart with two y axes whose curves run in parallel. What do you say?", "The parallel course proves nothing, because the author chose both scales, and with a suitable choice any two rising curves lie on top of each other. The points where they cross mean nothing either. I ask what the message should be. To compare the development, I set both to 100 at the beginning and draw them on one axis, or I draw two charts below each other with the same time axis. To show a relation, I use a scatter plot. And I add that a correlation is no proof of a cause; the season can drive both."],
+  ["c", "Honest axis", "Write `axis(kind, values)` that returns `(bottom, top)`. For `\"bar\"`: the axis contains 0 (also with negative values). For `\"line\"`: from the smallest to the largest value with a margin of 5 % of the range on both sides; if all values are equal, 1 above and below. For bars the end that is not 0 gets 5 % of the whole length as a margin, and an end that is 0 gets none. `None` values are skipped, and without values the result is `(0, 1)`.", `def axis(kind, values):
+    return min(values), max(values)`, `assert axis("bar", [980, 1000]) == (0, 1050)
+assert axis("bar", [-100, 100]) == (-110, 110)
+assert axis("bar", [-200, -100]) == (-210, 0)
+assert axis("line", [980, None, 1080]) == (975, 1085)
+assert axis("line", [7, 7]) == (6, 8)
+assert axis("line", [None]) == (0, 1) and axis("bar", []) == (0, 1)`, `def axis(kind, values):
+    values = [v for v in values if v is not None]
+    if not values:
+        return 0, 1
+    low, high = min(values), max(values)
+    if kind == "line":
+        margin = (high - low) * 5 / 100 or 1
+        return low - margin, high + margin
+    low, high = min(low, 0), max(high, 0)
+    margin = (high - low) * 5 / 100
+    return (low - margin if low else 0), (high + margin if high else 0)`],
+  ["c", "Histogram with given edges", "Write `histogram(values, edges)`. Return a list with the number of values per bin. Bin i goes from `edges[i]` (included) to `edges[i + 1]` (not included); only the last bin includes its right edge too. Values outside and `None` are not counted. The function also returns how many were left out: `(counts, outside)`.", `def histogram(values, edges):
+    counts = [0] * (len(edges) - 1)
+    for v in values:
+        counts[0] += 1
+    return counts, 0`, `assert histogram([0, 4, 5, 9, 10], [0, 5, 10]) == ([2, 3], 0), "10 belongs to the last bin"
+assert histogram([-1, 3, 11, None], [0, 5, 10]) == ([1, 0], 3)
+assert histogram([], [0, 1, 2, 3]) == ([0, 0, 0], 0)
+assert histogram([1, 2, 50, 99], [0, 10, 100]) == ([2, 2], 0), "bins may have different widths"
+import random
+v = [random.Random(1).random() for _ in range(1000)]
+c, out = histogram(v, [0, .25, .5, .75, 1])
+assert sum(c) == 1000 and out == 0`, `from bisect import bisect_right
+
+def histogram(values, edges):
+    counts, outside = [0] * (len(edges) - 1), 0
+    for v in values:
+        if v is None or not edges[0] <= v <= edges[-1]:
+            outside += 1
+        else:
+            counts[min(bisect_right(edges, v) - 1, len(counts) - 1)] += 1
+    return counts, outside`],
+  ["c", "Tidy and back", "Write `melt(rows, id_vars)` and `pivot(rows, index, columns, values)`. `melt` turns `[{\"weather\": \"sun\", \"Apr\": 700, \"May\": 800}]` with `id_vars=[\"weather\"]` into `[{\"weather\": \"sun\", \"variable\": \"Apr\", \"value\": 700}, …]`, row by row, in the order of the columns. `pivot` goes back to one dict per index value (order of first appearance); missing combinations are `None`. Two values for the same cell raise `ValueError`.", `def melt(rows, id_vars):
+    return rows
+
+def pivot(rows, index, columns, values):
+    return rows`, `wide = [{"weather": "sun", "Apr": 700, "May": 800}, {"weather": "rain", "Apr": 280, "May": 220}]
+tidy = melt(wide, ["weather"])
+assert tidy[0] == {"weather": "sun", "variable": "Apr", "value": 700} and len(tidy) == 4
+assert tidy[2] == {"weather": "rain", "variable": "Apr", "value": 280}
+assert pivot(tidy, "weather", "variable", "value") == wide
+assert pivot(tidy[:3], "weather", "variable", "value")[1] == {"weather": "rain", "Apr": 280, "May": None}
+try: pivot(tidy + tidy[:1], "weather", "variable", "value")
+except ValueError: pass
+else: assert False, "two values for one cell"`, `def melt(rows, id_vars):
+    return [{**{k: row[k] for k in id_vars}, "variable": name, "value": value}
+            for row in rows for name, value in row.items() if name not in id_vars]
+
+def pivot(rows, index, columns, values):
+    names = list(dict.fromkeys(r[columns] for r in rows))
+    out, seen = {}, set()
+    for r in rows:
+        cell = (r[index], r[columns])
+        if cell in seen:
+            raise ValueError(f"two values for {cell}")
+        seen.add(cell)
+        out.setdefault(r[index], {index: r[index], **dict.fromkeys(names)})[r[columns]] = r[values]
+    return list(out.values())`],
+],
+/* == end matplotlib-seaborn == */
 };
