@@ -550,4 +550,243 @@ class Watch:
         return [name for _, name in sorted(found, key=lambda f: (-f[0], f[1]))]`],
 ],
 /* == end gc-memory-services == */
+/* == incident-python == */
+'incident-python': [
+  ["m", "What does the leader of an incident do?", ["Decide, distribute tasks, keep the overview, and type no commands","Search for the mistake alone","Restart all servers","Write the postmortem during the incident"], 0, "Whoever examines has no overview, and whoever has the overview does not examine."],
+  ["m", "What is done before a restart if it takes only half a minute?", ["Informing the press","Saving evidence: a dump of the stacks and the metrics","Finding the cause","Updating the packages"], 1, "After the restart it is gone, and the incident will come again."],
+  ["m", "An hour ago there was a deployment, now everything is slow. What do you do first?", ["Look for the proof that it was the deployment","Wait whether it settles","Roll it back and understand afterwards","Add more servers"], 2, "Help first. Most incidents follow a change by less than a day."],
+  ["m", "CPU is low, the answers are slow. What does this mean?", ["The service calculates too much","The CPU is broken","Too few users","The service is waiting for something"], 3, "For a connection, a lock, a partner, or because the loop is held up."],
+  ["m", "An async service does not even answer `/health`, CPU 3 %. What is the most likely cause?", ["A blocking call in an `async def`","An empty pool","A slow query with `await`","Too many log lines"], 0, "All requests share one thread. If one blocks, all of them stand."],
+  ["m", "Why does `requests.get` in an `async def` do so much harm?", ["It is forbidden and raises an exception","It stops the whole event loop until the answer is there","It uses 100 % CPU","It opens too many connections"], 1, "Without a time limit perhaps for minutes."],
+  ["m", "What does `py-spy dump --pid 1` show?", ["The memory by type","The requests of the last hour","What each thread of the running process is doing at this moment","The open files"], 2, "From outside, without a restart and without preparation in the program."],
+  ["m", "Why do you take three dumps at intervals?", ["Only what is at the top each time is really stuck","One is always wrong","The first starts the program","To calculate an average time"], 0, "A single one may catch a chance moment."],
+  ["m", "Which command of Python 3.14 shows who waits for whom among the tasks of a process?", ["`python -m trace PID`","`python -m tasks PID`","`python -m await PID`","`python -m asyncio pstree PID`"], 3, "`ps` prints the flat list, `pstree` the tree."],
+  ["m", "What is the lag of the event loop?", ["The time a request needs","How much later than planned a sleeping task is woken up","The distance to the database","The time until the loop ends"], 1, "If it exceeds half a second, something is blocking. A good alarm."],
+  ["m", "Only pages with the database hang, each for exactly 30 seconds. What does the round number point to?", ["A slow disk","A leak","A time limit, here for waiting for a free connection","A cron job"], 2, "The pool is empty, and everybody waits until the limit."],
+  ["m", "What does `idle in transaction` in `pg_stat_activity` mean?", ["A connection is keeping a transaction open and does nothing","The database is being restarted","A query is calculating","The connection is free in the pool"], 0, "Somebody has not given it back, or is waiting for something else in the middle of it."],
+  ["m", "How do you make sure that a connection always returns to the pool?", ["With a larger pool","With `gc.collect()`","With `putconn` as the last line of the function","With `with pool.connection() as conn:`"], 3, "Also after an exception, a `return` or a cancellation."],
+  ["m", "Containers die one after the other, and each new one dies faster. What do you do first?", ["Start memray in all of them","Buy time: more memory or containers, and keep one aside as evidence","Wait","Switch off the monitoring"], 1, "Then examine the one that gets no more traffic."],
+  ["m", "The process has 900 MB, `tracemalloc` shows 100. Where is the rest?", ["In the garbage collector","On the disk","Probably in a library written in C","In the other container"], 2, "tracemalloc sees only what goes through Python’s allocators."],
+  ["m", "The app repeats 3 times, the service 3 times. How many calls to the partner can one order become?", ["9","3","6","27"], 0, "Levels multiply. So repeat at one of them only."],
+  ["m", "What is a retry budget?", ["Money for more servers","The number of attempts per user and day","The time limit of a call","A limit for the share of repeated calls, for example 10 % of all"], 3, "So repetitions cannot multiply the load in an outage."],
+  ["m", "How should a cause appear in a postmortem?", ["“Tom was careless”","“Review and linter let a call without a time limit through”","“Bad luck”","“It will not happen again”"], 1, "Without blame: how was it possible, and what must change?"],
+  ["m", "What does a useful measure in a postmortem need?", ["At least one page of text","The approval of the boss","A name, a date, and something you can check","A new tool"], 2, "“Be more careful” is none."],
+  ["m", "For what should an alarm wake somebody?", ["If customers feel it: error rate or p95 of important addresses","If CPU is above 80 %","For each exception","For each deployment"], 0, "A full CPU with quick answers is no emergency."],
+  ["o", `import asyncio, time
+async def bad(): time.sleep(0.05); return "a"
+async def good(): await asyncio.sleep(0.05); return "b"
+
+async def main():
+    start = time.perf_counter()
+    await asyncio.gather(*(good() for _ in range(10)))
+    a = time.perf_counter() - start; start = time.perf_counter()
+    await asyncio.gather(*(bad() for _ in range(10)))
+    print(a < 0.3, time.perf_counter() - start > 0.45)
+asyncio.run(main())`, ["False True","True True","True False","False False"], 1, "Ten that wait properly need as long as one. Ten that block need ten times as long."],
+  ["o", `def suspect(cpu, health_ok, seconds):
+    if cpu > 0.9: return "calculating"
+    if not health_ok: return "loop blocked"
+    if seconds in (5, 30, 60): return "time limit"
+    return "partner"
+
+print(suspect(0.03, False, 25), "|", suspect(0.04, True, 30), "|", suspect(0.98, False, 9))`, ["loop blocked | time limit | calculating","loop blocked | time limit | loop blocked","partner | time limit | calculating","time limit | loop blocked | calculating"], 0, "With a full CPU `/health` may be silent too, but then something is calculating."],
+  ["o", `class Pool:
+    def __init__(self, n): self.free = n
+    def get(self): self.free -= 1
+    def put(self): self.free += 1
+
+def voucher(pool, valid):
+    pool.get()
+    if not valid: raise ValueError
+    pool.put()
+
+pool = Pool(3)
+for valid in (True, False, True, False):
+    try: voucher(pool, valid)
+    except ValueError: pass
+print(pool.free)`, ["3","-1","1","0"], 2, "Every exception costs one connection for ever."],
+  ["o", `from contextlib import contextmanager
+log = []
+@contextmanager
+def connection():
+    log.append("get")
+    try: yield
+    finally: log.append("put")
+
+def work():
+    with connection(): return log.append("work")
+work()
+print(log)`, ["['get', 'work']","['get', 'put', 'work']","['work', 'get', 'put']","['get', 'work', 'put']"], 3, "Also with a `return` in the middle, `finally` gives back."],
+  ["o", `app, service, orders = 3, 3, 60
+print(orders * app * service, orders * (1 + 0.1))`, ["360 66.0","540 66.0","540 60.1","180 66.0"], 1, "Without a budget ninefold load in an outage, with one 10 % more."],
+  ["o", `def delays(base, attempts, cap): return [min(cap, base * 2 ** n) for n in range(attempts)]
+
+print(delays(0.5, 6, 8))`, ["[0.5, 1.0, 2.0, 4.0, 8, 8]","[0.5, 1.0, 1.5, 2.0, 2.5, 3.0]","[1.0, 2.0, 4.0, 8, 8, 8]","[0.5, 1.0, 2.0, 4.0, 8.0, 16.0]"], 0, "Growing distances with an upper limit. In reality with chance as well."],
+  ["o", `from datetime import datetime
+t = {k: datetime.strptime(v, "%H:%M") for k, v in dict(begin="17:32", noticed="17:40", over="17:49").items()}
+def minutes(a, b): return (t[b] - t[a]).seconds // 60
+
+print(minutes("begin", "noticed"), minutes("noticed", "over"), minutes("begin", "over"))`, ["8 9 9","9 8 17","8 9 17","40 49 32"], 2, "The first number falls with a better alarm, the second with practice and a quick rollback."],
+  ["o", `minutes = 30 * 24 * 60
+print([round(minutes * (1 - a), 1) for a in (0.99, 0.999, 0.9999)])`, ["[43.2, 4.3, 0.4]","[720.0, 72.0, 7.2]","[14.4, 1.4, 0.1]","[432.0, 43.2, 4.3]"], 3, "Minutes of outage allowed per month. An hour on a Friday already breaks 99.9 %."],
+  ["o", `dumps = [["recv_into", "get", "order"], ["recv_into", "get", "order"], ["loads", "order"]]
+from collections import Counter
+print(Counter(d[0] for d in dumps).most_common(1), set.intersection(*map(set, dumps)))`, ["[('order', 3)] {'get'}","[('recv_into', 2)] {'order'}","[('recv_into', 3)] {'order'}","[('loads', 1)] {'recv_into'}"], 1, "`order` is in all three dumps, and two of three times it is waiting for the network."],
+  ["o", `state, failures, log = "closed", 0, []
+for ok in (True, False, False, False, True):
+    if state == "open": log.append("skip"); continue
+    failures = 0 if ok else failures + 1
+    log.append("ok" if ok else "fail")
+    if failures == 3: state = "open"
+print(log)`, ["['ok', 'fail', 'fail', 'fail', 'skip']","['ok', 'fail', 'fail', 'fail', 'ok']","['ok', 'fail', 'fail', 'skip', 'skip']","['ok', 'fail', 'skip', 'skip', 'skip']"], 0, "After three failures in a row the circuit breaker no longer asks at all."],
+  ["o", `import asyncio
+async def rate():
+    try:
+        async with asyncio.timeout(0.02): await asyncio.sleep(1); return "new"
+    except TimeoutError: return "this morning's"
+
+print(asyncio.run(rate()))`, ["new","TimeoutError","this morning's","None"], 2, "A time limit and an answer for this case: the partner’s trouble does not become yours."],
+  ["o", `changes = [("Mon", "config"), ("Thu", "library"), ("Fri", "deploy")]
+incident = "Fri"
+order = ["Mon", "Tue", "Wed", "Thu", "Fri"]
+near = [what for day, what in changes if order.index(incident) - order.index(day) <= 1]
+print(near[::-1])`, ["['library', 'deploy']","['deploy', 'library', 'config']","['deploy']","['deploy', 'library']"], 3, "Look at the latest change first, then at the one before."],
+  ["t", "Your async service hangs, but CPU is at 3 percent. How do you proceed?", "First I check whether a simple address without a database answers. If it does not, the event loop is blocked. I save the evidence with py-spy dump, three times at short intervals, and look for the line of our own code at the top of each. Then I help the customers: roll back if there was a deployment, otherwise switch off the function or restart. The cause is typically a blocking call such as requests.get, time.sleep or a synchronous database driver in an async function. The repair is an asynchronous client or asyncio.to_thread, always with a time limit and a fallback. As prevention I add a metric for the lag of the loop with an alarm, and linter rules for blocking calls."],
+  ["t", "How do you recognise an exhausted connection pool, and what are possible causes?", "Everything that needs the database is slow, and the rest is quick. The requests end after a constant time, exactly the waiting limit of the pool, with an error that says no connection could be obtained. The database itself has little to do. In pg_stat_activity I see the connections of the service: if they are idle in transaction, the code has borrowed them and does not return them, for example after an exception without with, or because it calls a partner in the middle of a transaction. If they are active, slow queries or locks are the reason. The pool can also be too small for the load, which I check with Little’s law. The repair is with blocks, short transactions and short limits, and not simply a larger pool."],
+  ["t", "Describe the order in which you act during an incident.", "First somebody takes the lead, and a channel is opened in which everything is noted with the time. Then we estimate who is affected and how badly, and inform the customers. Before changing anything we quickly save evidence: stack dumps, metrics, a container taken out of the traffic. Next comes mitigation: roll back the last change, switch off a function, restart, or let in less load. Only one change at a time, and announced in the channel. When the customers are helped, we look for the cause calmly. Finally there is a postmortem within a few days with the timeline, several causes and a few measures with names and dates. The most frequent mistake is to look for the cause while customers are waiting."],
+  ["t", "What is a retry storm, and how do you prevent it?", "If a service becomes slow, clients repeat their requests. When several levels repeat, the attempts multiply, for example three times three, and the load rises exactly when capacity is lowest. Even after the original cause has gone, the repeated requests keep the system overloaded, so it does not recover by itself. To end it I have to take away load, for example by refusing a part of the requests. For prevention, repeat at only one level, only for errors that may pass, and only for operations that are safe to repeat. The distances grow and contain chance, there is a budget for the share of repetitions, and a circuit breaker stops the calls after several failures. Bounded queues and early refusal help as well."],
+  ["t", "What belongs in a postmortem, and what does blameless mean?", "It contains the effect on customers in numbers, a timeline from the beginning to the end, the causes and contributing circumstances, what went well or was luck, and measures. Every measure has a responsible person, a date and a check, and there are only a few that really get done. Blameless means that we ask how the system made the mistake possible and not who made it. The person acted sensibly with the knowledge they had. If people have to fear consequences, they hide information, and the organisation learns nothing. Instead of telling someone to be careful, we change the pipeline, the defaults or the alarms so that the same mistake is caught or does less harm."],
+  ["t", "How do you prepare a Python service so that you can examine it in an emergency?", "py-spy is available, either in the image or in a debug container, and the permission to attach has been clarified and tried out. faulthandler is registered for a signal, so that a dump of all stacks goes to the log. The metrics contain the lag of the event loop, waiting time and use of the connection pools, memory, requests under way and the duration of calls to partners. Logs are structured and carry a trace id. Each instance shows its version and the time of its deployment. There is a rollback with one command that everybody on call may use, and switches for risky functions. Finally we practise regularly on the test system, since permissions and runbooks go out of date."],
+  ["t", "A container is in a crash loop with OOMKilled during the main season. What do you do?", "The first aim is time. I raise the memory limit or the number of containers, or lower the number of requests after which workers restart, since a dying container passes its load to the others and speeds up their end. At the same time I take one container out of the traffic by changing its label, so that it stays alive for examination. I look at what has changed in the last days, including the versions of dependencies, and roll that back on suspicion. In the isolated container I compare the number of objects by type and what tracemalloc sees with the resident memory; if there is a large difference, native memory is the reason, and memray helps. After that come repair, test and postmortem."],
+  ["t", "Which alarms do you set up for a web service, and which not?", "I alarm on what customers feel: the share of errors and the p95 of the important addresses, measured against a goal, preferably as the speed at which the error budget is used up. That wakes somebody, and for each such alarm there is a short runbook. In addition there are a few early signs that give time to act: memory with a forecast, the age of the queue, the waiting time for connections, the lag of the event loop, the expiry of certificates. They create a ticket or a message during the day. I do not wake anybody for a high CPU alone, single exceptions or a restarted container, as long as customers notice nothing. Alarms that are ignored regularly are deleted or changed."],
+  ["t", "When is a restart the right reaction and when does it do harm?", "A restart is right if it brings customers a quick improvement, for example with lost connections, a blocked process or high memory, and if I have saved evidence beforehand. I do it one after the other, so that the rest carries the load. It does harm when the load is the problem: starting costs CPU, caches are empty, and all connections are opened again at once, so the remaining processes become even more overloaded. It also does harm when it destroys the only trace of a rare mistake, or cuts long-lived connections and running jobs that are not idempotent. And a restart is no repair. If it is needed more than once, the cause belongs on the list with a date."],
+  ["t", "How do you prevent the failure of a partner from bringing down your own service?", "Every call has a time limit that fits our own response time, and there is a limited number of calls to this partner at the same time, so that it cannot occupy all places. Repetitions happen only with growing random distances and a budget. After several failures a circuit breaker opens, and calls are answered at once without asking. For this case there is a prepared answer: a stored value, a reduced page, or accepting the order and finishing it later through a queue. No transaction or connection is held during the call. In load tests and drills the stand-in of the partner is made slow deliberately, since slowness does more harm than a clear failure. And a metric per partner shows whose fault it is."],
+  ["c", "The budget for repetitions", "Write the class `RetryBudget(share, minimum=1)`. `request()` counts a normal request. `may_retry()` returns True and counts a repetition if the repetitions including this one do not exceed `max(minimum, share × requests)`, otherwise False. `tick()` is called at the end of each period and halves both counters (rounded down), so that the past slowly loses its weight.", `class RetryBudget:
+    def __init__(self, share, minimum=1):
+        self.share, self.minimum = share, minimum
+        self.requests = self.retries = 0
+    def request(self):
+        self.requests += 1
+    def may_retry(self):
+        self.retries += 1
+        return True
+    def tick(self):
+        self.requests = self.retries = 0`, `b = RetryBudget(0.1)
+assert b.may_retry() is True and b.may_retry() is False, "one is always allowed"
+b = RetryBudget(0.1)
+for _ in range(100): b.request()
+assert sum(b.may_retry() for _ in range(50)) == 10
+assert b.retries == 10, "refused ones do not count"
+b.tick(); assert (b.requests, b.retries) == (50, 5)
+assert sum(b.may_retry() for _ in range(50)) == 0
+for _ in range(50): b.request()
+assert sum(b.may_retry() for _ in range(50)) == 5
+c = RetryBudget(0.5, minimum=0); assert c.may_retry() is False
+c.request(); assert c.may_retry() is False, "0.5 is less than 1"
+c.request(); assert c.may_retry() is True
+for _ in range(20): c.tick()
+assert (c.requests, c.retries) == (0, 0)`, `class RetryBudget:
+    def __init__(self, share, minimum=1):
+        self.share, self.minimum = share, minimum
+        self.requests = self.retries = 0
+
+    def request(self):
+        self.requests += 1
+
+    def may_retry(self):
+        if self.retries + 1 > max(self.minimum, self.share * self.requests):
+            return False
+        self.retries += 1
+        return True
+
+    def tick(self):
+        self.requests //= 2
+        self.retries //= 2`],
+  ["c", "The pool that names the culprit", "Write `Pool(size)` with `connection(who)`, a context manager that lends a number (`0 … size-1`, the smallest free one). If all are lent, it raises `PoolEmpty` with a text that contains the names of all who keep one, sorted, joined by `\", \"`. The connection comes back in any case, also after an exception, which must pass through. `report()` returns a dict `{who: number of connections}` of those currently lent.", `from contextlib import contextmanager
+class PoolEmpty(Exception): pass
+class Pool:
+    def __init__(self, size):
+        self.free, self.lent = list(range(size)), {}
+    @contextmanager
+    def connection(self, who):
+        n = self.free.pop()
+        self.lent[n] = who
+        yield n
+        self.free.append(n)
+    def report(self):
+        return self.lent`, `pool = Pool(2)
+with pool.connection("order") as a:
+    assert a == 0
+    with pool.connection("album") as b:
+        assert b == 1 and pool.report() == {"order": 1, "album": 1}
+        try:
+            with pool.connection("voucher"): assert False, "there is none left"
+        except PoolEmpty as error: assert str(error) == "album, order", error
+    assert pool.report() == {"order": 1}
+for _ in range(5):
+    try:
+        with pool.connection("voucher"): raise ValueError("invalid")
+    except ValueError as error: assert str(error) == "invalid"
+assert pool.report() == {}, "lost after an exception"
+with pool.connection("a") as x, pool.connection("a") as y: assert (x, y) == (0, 1) and pool.report() == {"a": 2}
+def early():
+    with pool.connection("early") as n: return n
+assert early() == 0 and early() == 0 and pool.report() == {}`, `from collections import Counter
+from contextlib import contextmanager
+
+class PoolEmpty(Exception):
+    pass
+
+class Pool:
+    def __init__(self, size):
+        self.free, self.lent = set(range(size)), {}
+
+    @contextmanager
+    def connection(self, who):
+        if not self.free:
+            raise PoolEmpty(", ".join(sorted(self.lent.values())))
+        n = min(self.free)
+        self.free.remove(n)
+        self.lent[n] = who
+        try:
+            yield n
+        finally:
+            del self.lent[n]
+            self.free.add(n)
+
+    def report(self):
+        return dict(Counter(self.lent.values()))`],
+  ["c", "Read three dumps", "`py-spy` prints stacks like `    get (requests/api.py:73)`, innermost first, under lines such as `Thread 0x1 (active): \"MainThread\"`. Write `stuck(dumps, prefix=\"shop\")`. `dumps` is a list of such texts. Look at the thread `\"MainThread\"` only. Return `(function, \"file:line\")` of the **innermost** line whose file begins with `prefix` if it is the same in all dumps, otherwise None. Without such a line in one of the dumps the result is None too.", `def stuck(dumps, prefix="shop"):
+    for line in dumps[0].splitlines():
+        if prefix in line:
+            return line.split()[0], line.split()[1]`, `def dump(*main, other=()):
+    lines = ['Process 1: python -m shop', 'Python v3.14.2', '', 'Thread 0x9 (idle): "worker"', *("    " + o for o in other),
+             'Thread 0x1 (active): "MainThread"', *("    " + m for m in main)]
+    return "\\n".join(lines)
+bad = ("recv_into (socket.py:719)", "get (requests/api.py:73)", "fetch (shop/rate.py:12)", "order (shop/main.py:88)")
+assert stuck([dump(*bad)] * 3) == ("fetch", "shop/rate.py:12"), stuck([dump(*bad)] * 3)
+other = ("loads (json/__init__.py:352)", "show (shop/main.py:40)")
+assert stuck([dump(*bad), dump(*other), dump(*bad)]) is None, "a chance moment"
+assert stuck([dump(*bad), dump("select (selectors.py:452)")]) is None
+assert stuck([dump("select (selectors.py:452)", other=("run (shop/jobs.py:5)",))] * 2) is None, "only the main thread"
+x = "<lambda> (shop/main.py:7)"
+assert stuck([dump(x, other=("wait (shop/a.py:1)",))] * 2) == ("<lambda>", "shop/main.py:7")
+y = "call (other/shop.py:7)"; assert stuck([dump(y)]) is None, "begins with the prefix"
+late = dump(*bad) + '\\nThread 0x5 (idle): "timer"\\n    tick (shop/timer.py:3)'
+assert stuck([late] * 2) == ("fetch", "shop/rate.py:12")`, `import re
+
+def innermost(text, prefix):
+    main = False
+    for line in text.splitlines():
+        if line.startswith("Thread "):
+            main = line.endswith('"MainThread"')
+        elif main and (m := re.fullmatch(r"\\s+(\\S+) \\((.+:\\d+)\\)", line)) and m[2].startswith(prefix):
+            return m[1], m[2]
+    return None
+
+def stuck(dumps, prefix="shop"):
+    found = {innermost(text, prefix) for text in dumps}
+    return found.pop() if len(found) == 1 else None`],
+],
+/* == end incident-python == */
 };

@@ -737,4 +737,240 @@ Python sees less than the system: True
   cheat: ["Exit code 137 = signal 9, `OOMKilled`: nothing in the log of the application.","RSS: all, USS: only its own, PSS: shared in shares. Container: `memory.current`, working set.","Curve over requests: flattens = warming up, stairs = high-water mark, teeth = cycles, line = leak.","Stream large answers. Cache: entries × size × processes, limit in bytes.","`--max-requests` = room ÷ growth per request, jitter 20 %. Uvicorn: `--limit-max-requests`.","After loading: `gc.collect(); gc.freeze()`. Measure: `gc.callbacks`, 3.15: `duration` in `gc.get_stats()`.","Preload + freeze: shared pages. No connections, no threads before the fork.","Labels in metrics: route instead of path, never ids or users."],
 }),
 /* == end gc-memory-services == */
+/* == incident-python == */
+'incident-python': lesson({
+  min: 36,
+  learn: ["Act in the right order: help first, then understand","Narrow down the cause from CPU, latency and errors","Recognise a blocked event loop and find the line","Recognise an exhausted pool and find who keeps the connections","Avoid that repeated requests turn a hiccup into an outage","Write a postmortem from which something really follows"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["alarm","The alarm","bolt","customers notice something"],["service","The service","server","Python in six containers"],["look","Looking inside","search","py-spy, asyncio, metrics"],["paper","The postmortem","scroll","what follows from it"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Friday, 17:40", h: "“The website is hanging!” What do you do first?", 
+      p: ["The telephone rings, and at the same time an alarm appears on the screen: p95 above 30 seconds. You open the dashboard. CPU at 3 %. Memory level at 310 MB. Number of errors: hardly any. The log is quiet, suspiciously quiet. Everything looks healthy, and yet no customer gets an answer. Two colleagues have already logged in. One wants to restart everything, the other is reading the code of yesterday’s deployment, and the boss is asking in the chat every two minutes how long it will take.",
+          "Under pressure people do strange things: three of them change something at the same time, nobody writes anything down, and afterwards no one knows what helped. So **incidents** are practised, like a fire drill. This lesson plays through three of them from the everyday life of Python services: a blocked event loop, an exhausted pool, and a leak that comes at the worst moment. Each has a pattern by which you can recognise it in five minutes, if you have seen it once."],
+      c: ["key","Under pressure an order helps that you decided on beforehand. Three patterns cover a large part of all Python incidents."], on: ["alarm"], o: {"mem":{"l":"Friday, 17:40","c":["CPU 3 %, no errors, no answers","three people, three ideas","without an order nobody knows what helped"],"hl":[2]}},
+      f: [["alarm","mem","good","three people, three ideas"]], note: "help → narrow down → repair → learn", m: ["CPU 3 %, no errors, no answers","three people, three ideas","without an order nobody knows what helped"] },
+    { tag: "CONCEPT", n: "The first five minutes", h: "Who does what?", 
+      p: ["**One** person leads. They type no commands, but decide, distribute tasks and keep the overview. One or two others examine. One writes to customers and the boss, at fixed times: “We know about it, the next message comes at 18:00”, even if there is nothing new. And everything goes into *one* channel with the time: what you see, what you suspect, what you change. This is not bureaucracy. In an hour nobody will remember whether the restart came before or after the first recovery.",
+          "Then the most important rule: **first help, then understand**. The question is not “what is the cause?” but “what makes it better *now*?” Was there a deployment an hour ago? Roll it back, without proof. Is a feature suspicious? Switch it off. Only one thing comes before that and takes 30 seconds: **save evidence**, a dump of the stacks and of the metrics. After a restart it is gone, and the incident will come again, next Friday."],
+      c: ["key","One leads, everything into one channel with the time. Save evidence for 30 seconds, then help, then understand."], on: ["alarm"], o: {"mem":{"l":"The first five minutes","c":["17:41 leader named, 17:43 stacks saved, 17:44 rollback begun","everything written down","17:49 it works again"],"hl":[2]}},
+      f: [["alarm","mem","good","everything written down"]], note: "17:43 py-spy dump --pid 1 > before-restart.txt", m: ["17:41 leader named, 17:43 stacks saved, 17:44 rollback begun","everything written down","17:49 it works again"] },
+    { tag: "THEORY", n: "The map", h: "What do CPU and latency tell you?", 
+      p: ["Four combinations suffice for the beginning. **CPU high, slow**: it is calculating. A bad regular expression, a huge JSON, an endless loop, or simply too much load. **CPU low, slow**: it is *waiting*, for a connection, a lock, a partner, or the event loop is held up by a call that blocks. **CPU low, fast, many errors**: something is refusing at once, for example a partner is gone or a password has expired. **Everything normal, and customers complain all the same**: the fault lies in front of you, in the DNS, the certificate or the load balancer.",
+          "The second question: **everybody or some?** If one container of six is concerned, take it out of the traffic, and you have time and a living example for examination. If one address is concerned, look at its code. If all are concerned at the same moment, it is something they share: the database, a partner, a deployment, an expired certificate. The third question: **what has changed?** Most incidents follow a change by less than a day."],
+      c: ["key","CPU high = calculating. CPU low and slow = waiting. Then: all or some? And what has changed?"], on: ["look"], o: {"mem":{"l":"The map","c":["CPU 3 %, 30 s, all six containers","waiting for something they share","partner, database, or the same blocking code"],"hl":[2]}},
+      f: [["look","mem","good","waiting for something they share"]], note: "CPU × latency → all or some? → last change?", m: ["CPU 3 %, 30 s, all six containers","waiting for something they share","partner, database, or the same blocking code"] },
+    { tag: "CASE", n: "One: nothing moves", h: "Why does not even /health answer?", 
+      p: ["Back to 17:40. A detail stands out: `/health` does not answer either, although it only returns `{\"ok\": true}` and asks no database. With an async service that is **the** sign: the event loop itself is standing still. All requests of a process run in *one* thread. If one of them executes a normal blocking call, all others stand, including the simplest. With CPU at 100 % it would be a calculation. At 3 % it is waiting inside a function that does not say `await`.",
+          "Yesterday’s deployment brought a new line: when ordering, the exchange rate is fetched, with `requests.get(url)` in an `async def`. On the test system the partner answered in 40 ms, and nobody noticed anything. On Friday evening it needs 25 seconds. Each order now stops *everybody* for 25 seconds, and two orders 50. The number of errors is low because nothing gets finished, neither well nor badly. And Kubernetes makes it worse: it regards the containers as dead and restarts them, in the middle of orders."],
+      c: ["warn","Even `/health` is silent and the CPU is low: somebody is blocking the event loop."], bad: ["service"], o: {"mem":{"l":"One: nothing moves","c":["requests.get(rate) in async def, partner takes 25 s","the loop is standing still","200 other requests wait, and /health too"],"hl":[2]}},
+      f: [["service","mem","bad","the loop is standing still"]], note: "async def order(): rate = requests.get(URL).json()      # without await, without a time limit", m: ["requests.get(rate) in async def, partner takes 25 s","the loop is standing still","200 other requests wait, and /health too"] },
+    { tag: "CONCEPT", n: "Look inside", h: "How do you find the line, now and without a restart?", 
+      p: ["**py-spy** reads the memory of a running process from outside: `py-spy dump --pid 1` prints what each thread is doing at this moment. Your program notices nothing and needs no preparation. In a container it needs the permission `SYS_PTRACE`, so clarify that *before* the incident. Take three dumps at intervals of a few seconds. If the same line is at the top all three times, you have it: `recv_into (socket.py)`, below it `get (requests/api.py)`, below it `order (shop.py:88)`.",
+          "For the many tasks of an event loop there have been tools of Python itself since version 3.14: `python -m asyncio ps PID` lists all tasks with what they are waiting for, and `pstree` shows who waits for whom. This is useful when the loop is running but some tasks are stuck. And without anything installed: `faulthandler.register(signal.SIGUSR1)` in the program, and `kill -USR1 1` writes all stacks into the log. One line at the start of each service, and one day you will be glad of it."],
+      c: ["key","`py-spy dump` three times. For tasks `python -m asyncio ps`. And `faulthandler` built into every service."], on: ["look"], o: {"mem":{"l":"Look inside","c":["three dumps, five seconds apart","the same line at the top each time","shop.py:88 in order(): requests.get"],"hl":[2]}},
+      f: [["look","mem","good","the same line at the top each time"]], note: "py-spy dump --pid 1      python3.14 -m asyncio pstree 1", m: ["three dumps, five seconds apart","the same line at the top each time","shop.py:88 in order(): requests.get"] },
+    { tag: "SOLUTION", n: "The loop runs again", h: "What helps at once, and what for ever?", 
+      p: ["At once: **roll back**, that takes four minutes. Then calmly. The right repair is an asynchronous client, `await client.get(url, timeout=2)`, with `httpx` or `aiohttp`. If there is only a blocking library, `await asyncio.to_thread(fetch)` puts it into a thread. Or you write the endpoint as a normal `def`, and FastAPI does this for you. In any case with a **time limit**, and with an answer for the case that nothing comes: yesterday’s exchange rate is better than no order.",
+          "So that you notice it next time *before* the customers do: a small task sleeps for 100 ms again and again and measures how much later it wakes up. This **lag of the loop** belongs in the metrics, with an alarm from half a second. In tests, `asyncio.run(…, debug=True)` reports every step that takes longer than 100 ms. And the linter Ruff knows rules (`ASYNC210` and its relatives) that find `requests.get` in an `async def` before anything is deployed. The program `blocked.py` contains a watchman that even names the line."],
+      c: ["key","Async client or `to_thread`, always with a time limit. Measure the lag of the loop, and let Ruff search."], on: ["service"], o: {"mem":{"l":"The loop runs again","c":["the watchman wakes 25 s late","alarm: lag of the loop > 0.5 s","noticed at 17:32 and not at 17:40"],"hl":[2]}},
+      f: [["service","mem","good","alarm: lag of the loop > 0.5 s"]], note: "r = await client.get(URL, timeout=2.0)      # or: await asyncio.to_thread(fetch, URL)", m: ["the watchman wakes 25 s late","alarm: lag of the loop > 0.5 s","noticed at 17:32 and not at 17:40"] },
+    { tag: "CASE", n: "Two: the empty pool", h: "Why does everything take exactly 30 seconds?", 
+      p: ["Three weeks later, a Tuesday. Again low CPU and slow answers, but a different picture: `/health` answers at once, and so do pages from the cache. Everything that needs the database takes *exactly* 30 seconds and then ends with `PoolTimeout: couldn't get a connection after 30.00 sec`. Round numbers such as 5, 30 or 60 seconds are nearly always a **time limit** that somebody has set. The database itself is bored: three connections per process, all in the state `idle in transaction`.",
+          "So the connections have been lent, but nobody is working with them. Someone has not given them back. `pg_stat_activity` shows since when, and with which query as the last one: `SELECT … FROM vouchers`. In the code for vouchers there is `conn = pool.getconn()`, then the check, then `putconn`. If the voucher is invalid, an exception is raised in between, and the connection is lost for ever. Three invalid vouchers, and a process is dead. A larger pool would only have made it last longer."],
+      c: ["warn","Everything with the database takes exactly 30 s: the pool is empty. `idle in transaction` shows who is keeping connections."], bad: ["service"], o: {"mem":{"l":"Two: the empty pool","c":["voucher invalid → exception before putconn","after 3 times","all database pages of this process stand still"],"hl":[2]}},
+      f: [["service","mem","bad","after 3 times"]], note: "SELECT pid, state, now() - xact_start, query FROM pg_stat_activity WHERE state = 'idle in transaction';", m: ["voucher invalid → exception before putconn","after 3 times","all database pages of this process stand still"] },
+    { tag: "SOLUTION", n: "Giving back for certain", h: "How does the pool never become empty again?", 
+      p: ["At once: restart the affected processes one after the other, the connections are then free. As a repair a **`with`**: `with pool.connection() as conn:` gives back in any case, also after an exception, `return` or the cancellation of a task. In FastAPI the same is done by a dependency with `yield`. Then set limits so that a mistake stays small: `timeout=2` in place of 30, so that you see an error after two seconds and not a standstill, and in PostgreSQL `idle_in_transaction_session_timeout = '30s'`, which cleans up by itself.",
+          "And a number for the dashboard: how many are lent, and *how long does one wait* for a connection? A pool in which people wait for longer than 100 ms is an early sign, hours before the standstill. The program `pool.py` goes further and notes for each connection which function has borrowed it, and since when. With that the search takes a minute. If on the other hand the connections really are working, slow queries for example, the pool is only the messenger, and the search goes on in the database."],
+      c: ["key","Only ever borrow with `with`. Short waiting limit, a limit in the database, and measure the waiting for a connection."], on: ["service"], o: {"mem":{"l":"Giving back for certain","c":["check_voucher raises","with pool.connection()","given back, the next one gets it"],"hl":[2]}},
+      f: [["service","mem","good","with pool.connection()"]], note: "with pool.connection(timeout=2) as conn: check(conn, code)", m: ["check_voucher raises","with pool.connection()","given back, the next one gets it"] },
+    { tag: "CASE", n: "Three: the leak on the wrong day", h: "What if the restart is part of the problem?", 
+      p: ["A Saturday before Christmas. A process grows quickly, is killed, starts again. While it is starting, the others get its load, grow faster and die too. Soon all six are always about to start: a **crash loop**. The first idea, “more memory”, buys an hour, and that is quite right as a first help! Doubling the limit, more containers, a lower `max-requests`: all of it gives time. But take **one** container out of the traffic beforehand and let it live, as evidence.",
+          "In this container you look calmly: which types become more? This time `tracemalloc` shows nothing, although the process has 900 MB. Then the memory does not belong to Python objects but to a library written in C, here the one that shrinks pictures. `memray attach` would show it, but the look at the changes is quicker: since Thursday there has been a new version of it. Back to the old one, pinned, and reported to the project. The lesson “Memory of Long-running Services” describes the calmer version of this search."],
+      c: ["warn","In a crash loop buy time first: more memory, more containers. And save one process as evidence."], bad: ["service"], o: {"mem":{"l":"Three: the leak on the wrong day","c":["one dies → the others get its load → they die sooner","crash loop","limit doubled: one hour gained"],"hl":[2]}},
+      f: [["service","mem","bad","crash loop"]], note: "kubectl label pod lab-7f9 app=evidence --overwrite      # gets no more traffic, lives on", m: ["one dies → the others get its load → they die sooner","crash loop","limit doubled: one hour gained"] },
+    { tag: "PROBLEM", n: "The storm", h: "Why does it not get better although the cause is gone?", 
+      p: ["The partner was slow for only two minutes, yet the shop stands still for an hour. Why? A customer who gets no answer presses reload. The app repeats three times. The service itself repeats its call to the partner three times. In the worst case one order becomes **3 × 3 = 9** calls. The load rises just when everything is at its limit, and even when the partner is healthy again, the ninefold load keeps it down. Such a state holds itself up. Nothing is broken any more, and still nothing works.",
+          "The way out: **take load away** until the queue is empty, for example by letting in only one of ten requests for five minutes. So that it does not come to that: repeat at *one* level only, with growing and random distances, and with a **budget**: repeated calls may make up at most 10 % of all. And a circuit breaker: after many failures do not ask at all for 30 seconds, but answer at once. The program `storm.py` shows the same two minutes with and without a budget."],
+      c: ["warn","Repeating at several levels multiplies. A state that holds itself up is only ended by less load."], bad: ["alarm"], o: {"mem":{"l":"The storm","c":["3 attempts in the app × 3 in the service","9 calls per order","2 minutes of trouble, 1 hour of outage"],"hl":[2]}},
+      f: [["alarm","mem","bad","9 calls per order"]], note: "if retries / requests < 0.1: retry_after(random() * 2 ** attempt)", m: ["3 attempts in the app × 3 in the service","9 calls per order","2 minutes of trouble, 1 hour of outage"] },
+    { tag: "THEORY", n: "The postmortem", h: "How do you write down what happened?", 
+      p: ["Within a few days, not more than two pages. **What did customers notice**, how many, for how long? A **timeline** with times from the channel. The **causes**, in the plural, for there is never just one: a blocking call, *and* no time limit, *and* no alarm for the loop, *and* a test system with a partner that is always quick. What went well, what was luck? And then **measures**, each with a name and a date. Three that get done are better than fifteen that nobody looks at again.",
+          "It is written **without blame**. Not “Tom forgot the timeout”, but “the review and the linter let a call without a time limit through”. That is not politeness. If people have to fear punishment, they will conceal the next near-accident, and you learn nothing. Moreover, it is usually true: Tom did what made sense with what they knew. The question is always: *how was it possible*, and what must change so that the next person cannot do the same thing?"],
+      c: ["key","Effect, timeline, several causes, few measures with name and date. Without blame, or nobody will tell you anything."], on: ["paper"], o: {"mem":{"l":"The postmortem","c":["“Tom forgot the timeout”","asked again: how was that possible?","rule ASYNC210 in the pipeline, default time limit in the client"],"hl":[2]}},
+      f: [["paper","mem","good","asked again: how was that possible?"]], note: "17:32 begins · 17:40 noticed · 17:44 rollback · 17:49 over", m: ["“Tom forgot the timeout”","asked again: how was that possible?","rule ASYNC210 in the pipeline, default time limit in the client"] },
+    { tag: "CONCEPT", n: "Before the next time", h: "What do you prepare on quiet days?", 
+      p: ["**Alarms on what customers feel**: error rate and p95 of important addresses, and not “CPU above 80 %”, which wakes people at night for nothing. For each alarm a **runbook**, half a page: what does it mean, where do I look, what can I switch off? **Tools in place**: py-spy in the image or as a debug container, `faulthandler` registered, the loop lag and the pool in the metrics, a rollback that anybody can start with one command. All of this costs an afternoon.",
+          "And practise. On a Tuesday at eleven somebody makes the partner slow on the test system, and a colleague who does not know it has to find the cause. You will learn more in this hour than from ten documents: the password for the dashboard has expired, nobody has the permission for py-spy, the runbook names a server that no longer exists. Measure two numbers over the year: the time until you **notice** it, and the time until it is **over**. The first can nearly always be halved with one alarm."],
+      c: ["key","Alarms on symptoms, half a page of runbook each, tools ready beforehand, and a drill every few months."], on: ["paper"], o: {"mem":{"l":"Before the next time","c":["drill on Tuesday, 11:00","py-spy: “Permission denied”","corrected today and not on a Friday evening"],"hl":[2]}},
+      f: [["paper","mem","good","py-spy: “Permission denied”"]], note: "time to detect: 8 min · time to mitigate: 9 min", m: ["drill on Tuesday, 11:00","py-spy: “Permission denied”","corrected today and not on a Friday evening"] },
+    { tag: "RECAP", n: "The way", h: "What do you take along?", 
+      p: ["First save evidence for 30 seconds, then help, by rolling back, switching off, restarting, then understand. CPU and latency show the direction. If even `/health` is silent, the event loop is blocked, and `py-spy dump` names the line. If only the database pages hang, and for a round number of seconds, the pool is empty. If containers die in turn, buy time and keep one. Repeat calls at one level only and with a budget. And write down afterwards what must change, without looking for someone to blame.",
+          "It is Friday again, 17:40, half a year later. The partner for exchange rates is slow. After two seconds the call is given up, the shop takes the rate of this morning, and a yellow light goes on. Nobody rings. The module is finished: you can test load, calculate capacity, keep an eye on memory and help in an emergency. Until now all disturbances came from chance. The next module deals with people who cause them **on purpose**."],
+      c: ["key","Evidence, help, understand, learn. In this order, every time."], on: ["paper"], o: {"mem":{"l":"The way","c":["partner slow again","time limit 2 s, old rate, yellow light","nobody notices anything"],"hl":[2]}},
+      f: [["paper","mem","good","time limit 2 s, old rate, yellow light"]], note: "symptom → pattern → first help → repair → measure", m: ["partner slow again","time limit 2 s, old rate, yellow light","nobody notices anything"],
+      table: [["What you see","Suspicion","First look"],["CPU low, `/health` silent","loop blocked","`py-spy dump`"],["Exactly 30 s, only the database","pool empty","`pg_stat_activity`"],["CPU 100 %","calculation, regex","`py-spy top`"],["Exit code 137 in turn","leak, crash loop","types, native memory"],["All well, still slow","storm of retries","requests per order"]] },
+  ],
+  code: { title: 'PYTHON', name: "blocked.py", local: "it needs a second thread that keeps watch", src: `"""A watchman in a thread of its own: it notices that the event loop is standing still, and names the line."""
+import asyncio, sys, threading, time
+
+HERE = (lambda: 0).__code__.co_filename                        # we look for lines of our own file
+
+class Watchman:
+    def __init__(self, limit=0.5): self.limit, self.beat, self.found, self.stop = limit, time.perf_counter(), [], False
+    async def pulse(self):                                     # runs in the loop and proves that it is alive
+        while not self.stop:
+            self.beat = time.perf_counter()
+            await asyncio.sleep(0.01)
+    def watch(self, thread_id):                                # runs outside and looks at the pulse
+        while not self.stop:
+            time.sleep(0.02)
+            if time.perf_counter() - self.beat > self.limit:
+                frame = sys._current_frames()[thread_id]
+                while frame and frame.f_code.co_filename != HERE: frame = frame.f_back
+                name = frame.f_code.co_name if frame else "?"
+                if name not in self.found: self.found.append(name)
+
+def fetch_rate():                                              # a library that knows nothing of asyncio
+    time.sleep(0.7)
+    return 1.08
+
+async def order_bad(): return fetch_rate()
+async def order_good(): return await asyncio.to_thread(fetch_rate)
+
+async def health(times):
+    for _ in range(20):
+        start = time.perf_counter(); await asyncio.sleep(0.01)
+        times.append(time.perf_counter() - start)
+
+async def run(order):
+    await asyncio.to_thread(int)                               # the first call loads the thread pool: do it beforehand
+    man, times = Watchman(), []
+    pulse = asyncio.create_task(man.pulse())
+    threading.Thread(target=man.watch, args=(threading.get_ident(),), daemon=True).start()
+    await asyncio.gather(health(times), order(), order())
+    man.stop = True; await pulse
+    print(f"{order.__name__:11} /health waited more than 1 s: {max(times) > 1}   blocked by: {man.found or 'nobody'}")
+
+if __name__ == "__main__":
+    asyncio.run(run(order_bad))
+    asyncio.run(run(order_good))`, out: `order_bad   /health waited more than 1 s: True   blocked by: ['fetch_rate']
+order_good  /health waited more than 1 s: False   blocked by: nobody
+` },
+  codes: [{ title: 'PYTHON', name: "pool.py", src: `"""Who is keeping the connections? A pool that notes the borrower, and the mistake with the voucher."""
+import asyncio, sys
+from contextlib import asynccontextmanager
+
+class Pool:
+    def __init__(self, size): self.free, self.lent, self.next = asyncio.Semaphore(size), {}, 0
+    async def get(self, timeout=0.05):
+        borrower = sys._getframe(1).f_code.co_name
+        try:
+            async with asyncio.timeout(timeout): await self.free.acquire()
+        except TimeoutError:
+            holders = sorted(self.lent.values())
+            raise TimeoutError(f"pool empty, kept by {holders}") from None
+        self.next += 1; self.lent[self.next] = borrower
+        return self.next
+    def put(self, conn): del self.lent[conn]; self.free.release()
+    @asynccontextmanager
+    async def connection(self):
+        conn = await self.get()
+        try: yield conn
+        finally: self.put(conn)
+
+def check(code):
+    if not code.startswith("XMAS"): raise ValueError("invalid voucher")
+
+async def voucher_bad(pool, code):
+    conn = await pool.get()
+    check(code)                                                # raises, and put is never reached
+    pool.put(conn)
+
+async def voucher_good(pool, code):
+    async with pool.connection(): check(code)
+
+async def show_album(pool):
+    async with pool.connection(): return "album"
+
+async def main():
+    for voucher in (voucher_bad, voucher_good):
+        pool = Pool(3)
+        for code in ("XMAS1", "HACK", "", "FREE"):
+            try: await voucher(pool, code)
+            except ValueError: pass
+        try: result = await show_album(pool)
+        except TimeoutError as error: result = f"TimeoutError, {error}"
+        print(f"{voucher.__name__}: still lent {len(pool.lent)} → {result}")
+
+asyncio.run(main())`, out: `voucher_bad: still lent 3 → TimeoutError, pool empty, kept by ['voucher_bad', 'voucher_bad', 'voucher_bad']
+voucher_good: still lent 0 → album
+` }, { title: 'PYTHON', name: "storm.py", src: `"""A partner is down for two minutes. How long does the trouble last? One step = one second."""
+
+def play(attempts, budget=None, capacity=100, orders=60, seconds=900):
+    due, bad_seconds, most = {}, 0, 0                          # due: {second: [number of calls, by attempt]}
+    for now in range(seconds):
+        calls = due.pop(now, {}); calls[1] = orders
+        total = sum(calls.values()); most = max(most, total)
+        broken = 60 <= now < 180
+        # overloaded, it gets even less done than normally: everybody disturbs everybody
+        done = 0 if broken else min(total, capacity if total <= capacity * 1.2 else capacity * capacity // total)
+        failed = total - done
+        if failed > orders * 0.1: bad_seconds += 1
+        for attempt, n in calls.items():
+            again = failed * n // total if attempt < attempts else 0
+            if budget is not None: again = min(again, int(orders * budget))
+            if again:
+                slot = due.setdefault(now + 1, {}); slot[attempt + 1] = slot.get(attempt + 1, 0) + again
+    return bad_seconds, most
+
+for name, options in (("no repetition", dict(attempts=1)), ("9 attempts (3 × 3)", dict(attempts=9)),
+                      ("9 attempts, budget 10 %", dict(attempts=9, budget=0.1))):
+    bad, most = play(**options)
+    print(f"{name:24} disturbed for {bad:3} seconds, at most {most:3} calls per second")`, out: `no repetition            disturbed for 120 seconds, at most  60 calls per second
+9 attempts (3 × 3)       disturbed for 840 seconds, at most 540 calls per second
+9 attempts, budget 10 %  disturbed for 121 seconds, at most 108 calls per second
+` }, { title: 'PYTHON', name: "postmortem.py", src: `"""From the channel to the numbers of the postmortem."""
+import re
+from datetime import datetime
+
+CHANNEL = """
+17:32 [begin] partner for exchange rates becomes slow
+17:40 [noticed] customer rings, alarm p95 > 30 s
+17:41 Lea leads, Tom examines, Ben writes to customers
+17:43 [evidence] py-spy dump saved: shop.py:88 order() requests.get
+17:44 [action] rollback of yesterday's deployment
+17:46 [action] /health answers again in container 1
+17:49 [over] p95 at 210 ms
+"""
+events = [(datetime.strptime(t, "%H:%M"), kind, text) for t, kind, text
+          in re.findall(r"^(\\d\\d:\\d\\d) (?:\\[(\\w+)\\] )?(.+)$", CHANNEL, re.M)]
+at = {kind: when for when, kind, _ in reversed(events) if kind}
+
+def minutes(a, b): return int((at[b] - at[a]).total_seconds() // 60)
+
+print("until noticed :", minutes("begin", "noticed"), "min")
+print("until first action:", minutes("noticed", "action"), "min")
+print("until over    :", minutes("noticed", "over"), "min, altogether", minutes("begin", "over"))
+print("evidence before the first action:", at["evidence"] < at["action"])
+
+measures = [("rule ASYNC210 in the pipeline", "Tom", "2027-01-15"), ("alarm on loop lag > 0.5 s", "Lea", "2027-01-20"),
+            ("be more careful", None, None)]
+for what, who, until in measures:
+    print("  ok     " if who and until else "  NO GOOD", what, f"({who}, {until})" if who else "(nobody, never)")
+availability = 1 - minutes("begin", "over") / (30 * 24 * 60)
+print(f"availability this month: {availability:.3%}, allowed at 99.9 %: {30 * 24 * 60 * 0.001:.0f} minutes")`, out: `until noticed : 8 min
+until first action: 4 min
+until over    : 9 min, altogether 17
+evidence before the first action: True
+  ok      rule ASYNC210 in the pipeline (Tom, 2027-01-15)
+  ok      alarm on loop lag > 0.5 s (Lea, 2027-01-20)
+  NO GOOD be more careful (nobody, never)
+availability this month: 99.961%, allowed at 99.9 %: 43 minutes
+` }],
+  quiz: [["An async service: CPU 3 %, nobody gets an answer, not even /health. What do you suspect?",["The database is full","A blocking call is holding up the event loop","The disk is full"],1,"`/health` needs neither database nor disk. If it is silent, the loop is standing still."],["Only pages with the database hang, each for exactly 30 seconds. What is it?",["A blocked event loop","A leak","An empty connection pool with a waiting limit"],2,"Round numbers are time limits. Look into `pg_stat_activity` for who keeps connections."],["What comes first in an incident?",["Save evidence briefly, then make it better for customers","Find the cause completely","Write the postmortem"],0,"First help, then understand. But a stack dump of 30 seconds beforehand is worth gold."]],
+  cheat: ["Order: one leads · save evidence (30 s) · help (rollback, switch off, restart) · understand · learn.","CPU high = calculating. CPU low and slow = waiting. All or some? What has changed?","`/health` silent: loop blocked → `py-spy dump --pid 1` three times, `python -m asyncio ps PID` (3.14).","Repair: async client or `asyncio.to_thread`, time limit, metric for the lag of the loop, Ruff `ASYNC210`.","Exactly 30 s: pool empty → `idle in transaction` in `pg_stat_activity`; `with pool.connection(timeout=2)`.","Crash loop: buy time, take one container out of the traffic as evidence.","Retries at one level only, random growing distance, budget 10 %, circuit breaker.","Postmortem: effect, timeline, causes (plural), measures with name and date, no blame."],
+}),
+/* == end incident-python == */
 };
