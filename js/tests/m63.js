@@ -186,268 +186,6 @@ class Gate:
         return {k: (self.running[k], len(self.refused[k])) for k in self.limits}`],
 ],
 /* == end hld-python-stack == */
-/* == hld-ai-platform == */
-'hld-ai-platform': [
-  ["m", "Why should all teams call the models through one gateway?", ["So that keys, limits, fallback and logging are in one place","Because models only accept one customer","So that prompts become shorter","Because it makes the answers right"], 0, "And no way around it, otherwise the limits do not count."],
-  ["m", "What does not belong in the gateway?", ["Counting tokens","Limits per team","Prompts and business logic of the products","Switching to a second provider"], 2, "It should be as thin as possible, because everything depends on it."],
-  ["m", "Why do teams name a purpose such as “standard” instead of a model?", ["Model names are secret","The model behind it can be exchanged in one place after the tests","It saves tokens","Providers demand it"], 1, "Otherwise a switched-off model means changes in twelve projects."],
-  ["m", "What mostly decides the time a user waits for the whole answer?", ["The number of input tokens","The size of the index","The number of teams","The number of output tokens"], 3, "Reading is quick, writing is slow. So stream the answer."],
-  ["m", "Why is “100 requests a minute” a weak limit?", ["One request may cost several hundred times as much as another","Requests cannot be counted","A minute is too short","Providers forbid it"], 0, "Limit tokens per minute and dollars per month."],
-  ["m", "What does “reserve” mean with token limits?", ["Buying tokens in advance","Storing the answer","Deduct the estimated input and the maximum output before the call, settle afterwards","Blocking the model for other teams"], 2, "Otherwise many parallel requests slip through before the first is counted."],
-  ["m", "Which timeouts suit a streamed answer?", ["One of 5 seconds for the whole answer","One until the first token and one between tokens","None at all","Only the one of the load balancer"], 1, "In addition a generous limit for everything."],
-  ["m", "The user closes the window while the answer is running. What should happen?", ["The answer is written to the end","The question is asked again","The user is blocked","The request to the provider is cancelled"], 3, "Otherwise you pay for text nobody reads."],
-  ["m", "What is retrieval (RAG)?", ["Search passages first, then let the model answer from them","Training a model on the documents","A cache for answers","Repeating a question until it is right"], 0, "New documents take effect at once, without training."],
-  ["m", "Why is search by words used besides search by meaning?", ["Because vectors are forbidden for texts","Because it understands synonyms better","It finds clauses, numbers and names for which vectors are weak","Because it needs no index"], 2, "“§ 7.3” hardly has a meaning, but it is an exact word."],
-  ["m", "What does a reranker do?", ["It sorts the teams by cost","It looks at the best 30 passages more closely and picks the best 5","It repeats failed requests","It translates the documents"], 1, "Less input costs less and distracts less."],
-  ["m", "Where are the rights for documents checked?", ["In the prompt","In the answer","By the model","Inside the search, with the groups of the user"], 3, "What is in the prompt can come out."],
-  ["m", "Why should you not filter by rights only after the search?", ["Too few passages may be left, although there would have been more permitted ones","It would be too precise","The model would notice","Lists cannot be filtered"], 0, "Of five found four might be removed."],
-  ["m", "What is prompt injection?", ["A prompt that is too long","A mistake in SQL","Text from outside contains orders that the model follows","An empty answer"], 2, "There is no sure defence in the prompt, so limit what the model can do."],
-  ["m", "Which combination is dangerous for an assistant with tools?", ["Small model and short prompt","Secret data, foreign text and a way out at the same time","Two providers","A cache and a log"], 1, "Take away at least one of the three."],
-  ["m", "Which measure usually saves the most?", ["Shorter variable names","More gateways","A log in colour","A smaller model for simple purposes"], 3, "The test set shows where it is good enough."],
-  ["m", "Why does what is fixed belong at the beginning of the prompt?", ["The provider can then store this beginning and charge less for it","The model forgets the end","It looks tidier","Otherwise the rights do not apply"], 0, "Instructions and examples first, passages and question last."],
-  ["m", "Why is a cache by similar meaning dangerous?", ["Vectors are too large","It is slower than the model","“Insured” and “not insured” are very similar and have opposite answers","It would be too expensive"], 2, "So compare the exact or normalised text, and respect the rights."],
-  ["m", "What belongs in the test set besides normal questions?", ["Only questions the model can answer","Questions to which the right answer is “that is not in there”","Only short questions","Questions about the weather"], 1, "Otherwise nobody notices that it invents answers."],
-  ["m", "How does a program notice an invented source without a second model?", ["By the length of the answer","By the time of day","Not at all","It checks whether the cited number was among the passages found"], 3, "That does not prove that the statement is right, but it catches the crudest inventions."],
-  ["o", `def cost(i, o, pi=3, po=15):
-    return (i * pi + o * po) / 1e6
-print(cost(6500, 500), round(cost(6500, 500) * 30_000))`, ["0.0105 315","0.27 8100","0.027 81","0.027 810"], 3, "2.7 cents per question, 810 dollars a day."],
-  ["o", `first, per_second, tokens = 0.8, 60, 480
-print(first + tokens / per_second)`, ["8.8","8.0","480.8","0.8"], 0, "After 0.8 seconds something can be seen, after 8.8 it is complete."],
-  ["o", `left = 100
-def late(n):
-    global left
-    started = [40 for _ in range(n) if left >= 40]
-    left -= sum(started)
-    return len(started), left
-print(late(5))`, ["(2, 20)","(5, 100)","(5, -100)","(3, -20)"], 2, "All were checked before the first was deducted."],
-  ["o", `left, ok = 100, 0
-for _ in range(5):
-    if left >= 40:
-        left -= 40
-        ok += 1
-print(ok, left)`, ["5 -100","2 20","3 -20","2 100"], 1, "Reserved at once, only two get through."],
-  ["o", `import re
-def checked(answer, found):
-    cited = {int(n) for n in re.findall(r"\\[(\\d+)\\]", answer)}
-    return bool(cited) and cited <= found
-print(checked("Yes [1][3].", {1, 2, 3}), checked("Yes [4].", {1, 2, 3}), checked("Yes.", {1, 2}))`, ["True True False","True False True","False False False","True False False"], 3, "An answer without a source counts as unchecked."],
-  ["o", `docs = [(0.9, {"hr"}), (0.8, {"hr"}), (0.7, {"all"}), (0.6, {"all"})]
-mine = {"all"}
-after = [s for s, g in docs[:2] if g & mine]
-inside = [s for s, g in docs if g & mine][:2]
-print(after, inside)`, ["[] [0.7, 0.6]","[0.9, 0.8] [0.7, 0.6]","[0.7, 0.6] []","[0.7] [0.7, 0.6]"], 0, "Filtered afterwards, nothing is left."],
-  ["o", `by_meaning, by_words = ["a", "b", "c"], ["c", "a", "d"]
-score = {}
-for found in (by_meaning, by_words):
-    for place, id in enumerate(found, 1):
-        score[id] = score.get(id, 0) + 1 / (60 + place)
-print(sorted(score, key=score.get, reverse=True))`, ["['a', 'b', 'c', 'd']","['c', 'a', 'b', 'd']","['a', 'c', 'b', 'd']","['d', 'c', 'b', 'a']"], 2, "Reciprocal rank fusion: whoever is far up in both lists wins."],
-  ["o", `tests = {"q1": 7, "q2": 3, "q3": 9, "q4": 1}
-found = {"q1": [7, 2], "q2": [5, 3], "q3": [1, 2], "q4": [1]}
-print(sum(tests[q] in found[q] for q in tests) / len(tests))`, ["1.0","0.75","0.5","0.25"], 1, "Recall: in three of four questions the right passage is among those found."],
-  ["o", `import json
-def parse(text):
-    try:
-        d = json.loads(text)
-    except ValueError:
-        return "again"
-    return d["amount"] if isinstance(d.get("amount"), int) else "again"
-print(parse('{"amount": 80}'), parse('Sure! {"amount": 80}'), parse('{"amount": "80"}'))`, ["80 again again","80 80 80","80 80 again","again again again"], 0, "What the model delivers is checked like any input from outside."],
-  ["o", `text = "one two three four five six seven eight"
-w = text.split()
-size, overlap = 4, 1
-print([" ".join(w[i:i + size]) for i in range(0, len(w) - overlap, size - overlap)])`, ["['one two three four', 'five six seven eight']","['one two three four', 'four five six seven', 'seven eight', 'eight']","['one two three', 'four five six', 'seven eight']","['one two three four', 'four five six seven', 'seven eight']"], 3, "Overlap keeps sentences at the border understandable."],
-  ["o", `before = {"q1": 1, "q2": 1, "q3": 0, "q4": 0, "q5": 1}
-after = {"q1": 1, "q2": 0, "q3": 1, "q4": 1, "q5": 1}
-print(sum(before.values()), sum(after.values()), [q for q in before if after[q] < before[q]])`, ["3 4 []","3 4 ['q3', 'q4']","3 4 ['q2']","4 3 ['q2']"], 2, "Better on the whole, but q2 got worse and has to be looked at."],
-  ["o", `cache = {}
-def ask(q, groups):
-    key = " ".join(q.lower().split()), frozenset(groups)
-    if key in cache:
-        return "cache"
-    cache[key] = 1
-    return "model"
-print(ask("Opening hours?", ["all"]), ask("opening  hours?", ["all"]), ask("Opening hours?", ["all", "hr"]))`, ["model model model","model cache model","model cache cache","model model cache"], 1, "The rights belong in the key, otherwise foreign knowledge comes out of the cache."],
-  ["t", "Design a common platform on which twelve teams build assistants with language models.", "In the middle is a thin gateway: a key per team, purposes instead of model names, limits in tokens and money, timeouts, fallback to a second provider, streaming, log. Beside it a retrieval service: documents are cut, indexed by meaning and by words, filtered by the rights of the user and reranked. A test set with real questions runs with every change of prompt or model. Costs are visible per team and purpose. The products of the teams build on it; for anything expensive or binding, the model only suggests and a person or a program decides."],
-  ["t", "How do you limit the cost of language models in a company?", "Every call goes through the gateway, which counts tokens and money per team. Before the call it reserves the estimated input plus the maximum output in one atomic step and settles afterwards, so that parallel requests do not slip through. There are limits per minute and per month, with a message at 80 per cent and a smaller model or a stop at 100. Repetitions are limited. Then I lower the cost itself: smaller models for simple purposes, fewer passages, a fixed prompt beginning that the provider caches, a cache of my own, and batches at night."],
-  ["t", "Explain retrieval-augmented generation and its weak points.", "Documents are cut into chunks and indexed. For a question the best passages are searched, by meaning and by words, reranked, and put into the prompt with the instruction to answer only from them and to name the source. New documents take effect without training. Weak points: if the right passage is not found, the answer is wrong or invented; bad cutting separates what belongs together; old versions contradict new ones; and rights must be checked in the search. So I measure retrieval on its own, with questions for which the right passage is known."],
-  ["t", "How do you prevent the assistant from giving out confidential information?", "What the model does not get, it cannot tell. So the rights are checked in the search, with the groups of the user, and not in the prompt. The rights come from the source systems and are updated soon after a change. Caches carry the rights in their key. Tools act with the rights of the user. Personal data are removed before the call if they are not needed. Links and pictures in answers may only lead to our own addresses, since they could carry data out. And the logs with texts are encrypted and deleted after a short time."],
-  ["t", "What is prompt injection, and how do you protect a system against it?", "Text from outside, such as an e-mail or a PDF, contains instructions, and the model cannot reliably tell them apart from ours. Marking foreign text helps a little but is not sure. So I limit the possible damage: narrow tools with checked parameters, no free SQL, a person confirms effects such as payments, and a run that has read foreign text does not have both secrets and a way out. Output is treated as untrusted input. I test known attacks regularly and log all calls of tools."],
-  ["t", "How do you test a system whose answers vary and may be wrong?", "With a set of about 200 real questions, with the right answer and passage, including some that cannot be answered. Retrieval is measured by calculation: is the right passage among those found? Answers are judged for correctness and support by the passages, by a second model with a clear scale, of which people check a sample. This runs with each change in the CI. I compare not only the total but the questions that changed, since small differences can be chance. Wrong answers from operation become new questions."],
-  ["t", "What do you do if the model provider fails or becomes slow?", "I have a timeout for the first token and one between tokens. For 429 and 503 I try again at most twice with growing random pauses and respect Retry-After. After that the gateway switches to a second provider or a smaller model, which has been tested with the same questions beforehand. A circuit breaker spares further requests the waiting. If a stream breaks in the middle, I do not secretly start again but offer to repeat. For features that can wait, the job goes into a queue. The product tells the user honestly."],
-  ["t", "Which numbers do you need before you size such a platform?", "Questions per day and their peak, tokens for instructions, passages, history and answer, the prices per million tokens, the time to the first token and the tokens per second. From them follow the cost per question and month, the duration of an answer, and the number of answers running at the same time, which decides connections and provider limits. For retrieval I need the number of documents and chunks and how often they change. And above all the question of what a wrong answer costs, because it decides how much the system may do alone."],
-  ["t", "How do you deal with invented statements?", "I cannot switch them off, but I can narrow and recognise them. The model gets the passages and the permission to say that nothing is in there; if the search finds nothing good enough, it is not even asked. Each statement names its source, and the program checks that this passage was among those found. Structured data are checked against a schema. In addition the use is chosen by the damage: internally as a help with visible sources, to customers only as a draft that a person releases. The test set measures how often it still happens."],
-  ["t", "When would you run a model of your own instead of using a provider?", "If data must not leave the house by law or contract, if the load is high and steady so that rented graphics cards are well used, or if a small specialised model solves a simple task much more cheaply. Against it speak operation around the clock, idle cards at night, updates and mostly weaker quality for difficult questions. I calculate cost per million tokens at the real utilisation, not at full load. Thanks to the gateway the choice is made per purpose, and both can stand side by side."],
-  ["c", "Reserve and settle", "Write the class `Budget(per_minute, clock)` for tokens. `reserve(team, tokens)` returns a number for the reservation, or raises `Limit` if the used and reserved tokens of this team in the **last 60 seconds** plus `tokens` would exceed `per_minute`. `settle(number, used)` replaces the reserved amount by the used one (it may also be larger); the time of the reservation still counts. `settle` a second time or with an unknown number raises `KeyError`. `used(team)` gives the current sum. An entry counts as long as `now - time < 60`; for open reservations too. Old entries must be removed from memory: `size()` returns the number of stored entries after the last call for the team. Define `Limit` yourself.", `class Limit(Exception):
-    pass
-class Budget:
-    def __init__(self, per_minute, clock):
-        self.per_minute, self.clock, self.sum = per_minute, clock, {}
-    def reserve(self, team, tokens):
-        self.sum[team] = self.sum.get(team, 0) + tokens
-        return 1
-    def settle(self, number, used):
-        pass
-    def used(self, team):
-        return self.sum.get(team, 0)
-    def size(self):
-        return len(self.sum)`, `now = [0]
-b = Budget(1000, lambda: now[0])
-def refused(team, n):
-    try:
-        b.reserve(team, n)
-    except Limit:
-        return True
-    return False
-a = b.reserve("claims", 600)
-assert refused("claims", 401) and b.used("claims") == 600, "a refused one costs nothing"
-assert b.reserve("letters", 1000) != a, "each team has its own limit"
-b.settle(a, 150)
-assert b.used("claims") == 150
-now[0] = 30
-c = b.reserve("claims", 850)
-assert refused("claims", 1)
-for n in (a, 12345):
-    try:
-        b.settle(n, 1)
-    except KeyError:
-        pass
-    else:
-        raise AssertionError("KeyError expected")
-now[0] = 59.9
-assert refused("claims", 1)
-now[0] = 60
-assert b.used("claims") == 850 and not refused("claims", 150)
-b.settle(c, 2000)
-assert b.used("claims") == 2150 and refused("claims", 1), "may also be larger"
-now[0] = 90
-assert b.used("claims") == 150
-now[0] = 500
-assert b.used("claims") == 0 and b.used("letters") == 0 and b.size() == 0, b.size()
-late = b.reserve("claims", 10)
-now[0] = 600
-assert b.used("claims") == 0
-b.settle(late, 10)
-assert b.used("claims") == 0, "settled long afterwards: no longer counts"`, `class Limit(Exception):
-    pass
-
-class Budget:
-    def __init__(self, per_minute, clock):
-        self.per_minute, self.clock = per_minute, clock
-        self.entries, self.open, self.number = {}, {}, 0      # entries: number -> [team, time, tokens]
-
-    def used(self, team):
-        now = self.clock()
-        for n in [n for n, (t, at, _) in self.entries.items() if t == team and now - at >= 60]:
-            del self.entries[n]
-        return sum(tokens for t, _, tokens in self.entries.values() if t == team)
-
-    def reserve(self, team, tokens):
-        if self.used(team) + tokens > self.per_minute:
-            raise Limit(team)
-        self.number += 1
-        self.entries[self.number] = self.open[self.number] = [team, self.clock(), tokens]
-        return self.number
-
-    def settle(self, number, used):
-        self.open.pop(number)[2] = used                       # KeyError if unknown or already settled
-
-    def size(self):
-        return len(self.entries)`],
-  ["c", "Search with rights and two lists", "Write `retrieve(by_meaning, by_words, chunks, groups, k)`. `by_meaning` and `by_words` are lists of ids, the best first. `chunks` is a dict `id → {\"groups\": set, \"doc\": str, \"text\": str}`. First remove what the user may not see (no common group with `groups`) or what no longer exists in `chunks`; **only then** the places are counted, from 1. Score: the sum of `1 / (60 + place)` over both lists. Return the ids of the best `k`, the best first, if equal the smaller id; but at most **2** from the same `doc`. An id that occurs twice within a list counts only with its best place, and the repetition takes up no place.", `def retrieve(by_meaning, by_words, chunks, groups, k):
-    found = list(dict.fromkeys(by_meaning + by_words))
-    return found[:k]`, `def ch(doc, *groups): return {"groups": set(groups), "doc": doc, "text": ""}
-C = {1: ch("A", "all"), 2: ch("A", "all"), 3: ch("A", "all"), 4: ch("B", "hr"), 5: ch("B", "all", "hr"), 6: ch("C", "all"), 7: ch("D", "all")}
-all_ = {"all"}
-assert retrieve([1, 6], [6, 7], C, all_, 5) == [6, 1, 7]
-assert retrieve([4, 5], [7], C, all_, 5) == [5, 7], "4 may not be seen and takes up no place: 5 and 7 are equal"
-assert retrieve([4, 5], [7], C, {"hr"}, 5) == [4, 5]
-assert retrieve([1, 2, 3, 6], [], C, all_, 4) == [1, 2, 6], "at most two from A"
-assert retrieve([1, 2, 3, 6], [], C, all_, 3) == [1, 2, 6], "the third from A makes room"
-assert retrieve([99, 7], [6], C, all_, 5) == [6, 7], "deleted chunks do not count"
-assert retrieve([7, 7, 7, 1], [6, 1], C, all_, 5) == [1, 6, 7]
-assert retrieve([], [], C, all_, 3) == [] and retrieve([1], [1], C, set(), 3) == []
-m, w = [1, 6], [7]
-retrieve(m, w, C, all_, 1)
-assert (m, w) == ([1, 6], [7]), "do not change the lists"`, `def retrieve(by_meaning, by_words, chunks, groups, k):
-    score = {}
-    for found in (by_meaning, by_words):
-        allowed = [id for id in dict.fromkeys(found) if id in chunks and chunks[id]["groups"] & groups]
-        for place, id in enumerate(allowed, 1):
-            score[id] = score.get(id, 0) + 1 / (60 + place)
-    result, per_doc = [], {}
-    for id in sorted(score, key=lambda i: (-score[i], i)):
-        doc = chunks[id]["doc"]
-        if len(result) < k and per_doc.get(doc, 0) < 2:
-            per_doc[doc] = per_doc.get(doc, 0) + 1
-            result.append(id)
-    return result`],
-  ["c", "A stream with two timeouts", "Write the async generator `guarded(stream, first, gap)`. `stream` is an async iterator of texts. Pass on each text at once. If the **first** text does not come within `first` seconds, raise `NoAnswer`. If later more than `gap` seconds pass between two texts, raise `Broken`, whose attribute `text` contains everything passed on so far, joined. In both cases, and also when the caller stops early (`aclose`), the `stream` must be closed (`await stream.aclose()`), so that the provider stops writing. An ordinary end is no error. Define both exceptions yourself.", `class NoAnswer(Exception):
-    pass
-class Broken(Exception):
-    pass
-async def guarded(stream, first, gap):
-    async for text in stream:
-        yield text`, `import asyncio
-async def main():
-    closed = []
-    async def provider(*parts):
-        try:
-            for wait, text in parts:
-                await asyncio.sleep(wait)
-                yield text
-        finally:
-            closed.append(True)
-    async def read(stream, first=0.4, gap=0.4):
-        out = []
-        try:
-            async for t in guarded(stream, first, gap):
-                out.append(t)
-        except (NoAnswer, Broken) as e:
-            return out, e
-        return out, None
-    assert await read(provider((0, "It "), (0, "is "), (0, "insured."))) == (["It ", "is ", "insured."], None)
-    assert closed == [True]
-    out, e = await read(provider((3, "late")), first=0.05)
-    assert out == [] and type(e) is NoAnswer and len(closed) == 2, "the stream must be closed"
-    out, e = await read(provider((0, "It "), (0, "is "), (3, "x")), gap=0.05)
-    assert out == ["It ", "is "] and type(e) is Broken and e.text == "It is " and len(closed) == 3
-    out, e = await read(provider((0.15, "a"), (0, "b")), first=2, gap=0.05)
-    assert out == ["a", "b"] and e is None, "for the first text only first counts"
-    assert await read(provider()) == ([], None)
-    n = len(closed)
-    g = guarded(provider((0, "a"), (0, "b"), (0, "c")), 1, 1)
-    assert await anext(g) == "a"
-    await g.aclose()
-    assert len(closed) == n + 1, "the user has left: close the stream"
-await main()`, `import asyncio
-
-class NoAnswer(Exception):
-    pass
-
-class Broken(Exception):
-    def __init__(self, text):
-        super().__init__(f"broken after {len(text)} characters")
-        self.text = text
-
-async def guarded(stream, first, gap):
-    text, limit = "", first
-    started = False
-    try:
-        while True:
-            try:
-                async with asyncio.timeout(limit):
-                    part = await anext(stream)
-            except StopAsyncIteration:
-                return
-            except TimeoutError:
-                raise (Broken(text) if started else NoAnswer()) from None
-            text, limit, started = text + part, gap, True
-            yield part
-    finally:
-        await stream.aclose()`],
-],
-/* == end hld-ai-platform == */
 /* == scaling-python-services == */
 'scaling-python-services': [
   ["m", "A service is slow. What do you do before adding pods?", ["Find out which part is full","Double the pool of connections","Rewrite it in another language","Switch on the autoscaler"], 0, "More pods relieve only what lies in the pods."],
@@ -1514,4 +1252,266 @@ def query(rollup, measure, by, start, end):
     return {key: MEASURES[measure](*totals[key]) for key in sorted(totals)}`],
 ],
 /* == end hld-data-platform == */
+/* == hld-ai-platform == */
+'hld-ai-platform': [
+  ["m", "Why should all teams call the models through one gateway?", ["So that keys, limits, fallback and logging are in one place","Because models only accept one customer","So that prompts become shorter","Because it makes the answers right"], 0, "And no way around it, otherwise the limits do not count."],
+  ["m", "What does not belong in the gateway?", ["Counting tokens","Limits per team","Prompts and business logic of the products","Switching to a second provider"], 2, "It should be as thin as possible, because everything depends on it."],
+  ["m", "Why do teams name a purpose such as “standard” instead of a model?", ["Model names are secret","The model behind it can be exchanged in one place after the tests","It saves tokens","Providers demand it"], 1, "Otherwise a switched-off model means changes in twelve projects."],
+  ["m", "What mostly decides the time a user waits for the whole answer?", ["The number of input tokens","The size of the index","The number of teams","The number of output tokens"], 3, "Reading is quick, writing is slow. So stream the answer."],
+  ["m", "Why is “100 requests a minute” a weak limit?", ["One request may cost several hundred times as much as another","Requests cannot be counted","A minute is too short","Providers forbid it"], 0, "Limit tokens per minute and dollars per month."],
+  ["m", "What does “reserve” mean with token limits?", ["Buying tokens in advance","Storing the answer","Deduct the estimated input and the maximum output before the call, settle afterwards","Blocking the model for other teams"], 2, "Otherwise many parallel requests slip through before the first is counted."],
+  ["m", "Which timeouts suit a streamed answer?", ["One of 5 seconds for the whole answer","One until the first token and one between tokens","None at all","Only the one of the load balancer"], 1, "In addition a generous limit for everything."],
+  ["m", "The user closes the window while the answer is running. What should happen?", ["The answer is written to the end","The question is asked again","The user is blocked","The request to the provider is cancelled"], 3, "Otherwise you pay for text nobody reads."],
+  ["m", "What is retrieval (RAG)?", ["Search passages first, then let the model answer from them","Training a model on the documents","A cache for answers","Repeating a question until it is right"], 0, "New documents take effect at once, without training."],
+  ["m", "Why is search by words used besides search by meaning?", ["Because vectors are forbidden for texts","Because it understands synonyms better","It finds clauses, numbers and names for which vectors are weak","Because it needs no index"], 2, "“§ 7.3” hardly has a meaning, but it is an exact word."],
+  ["m", "What does a reranker do?", ["It sorts the teams by cost","It looks at the best 30 passages more closely and picks the best 5","It repeats failed requests","It translates the documents"], 1, "Less input costs less and distracts less."],
+  ["m", "Where are the rights for documents checked?", ["In the prompt","In the answer","By the model","Inside the search, with the groups of the user"], 3, "What is in the prompt can come out."],
+  ["m", "Why should you not filter by rights only after the search?", ["Too few passages may be left, although there would have been more permitted ones","It would be too precise","The model would notice","Lists cannot be filtered"], 0, "Of five found four might be removed."],
+  ["m", "What is prompt injection?", ["A prompt that is too long","A mistake in SQL","Text from outside contains orders that the model follows","An empty answer"], 2, "There is no sure defence in the prompt, so limit what the model can do."],
+  ["m", "Which combination is dangerous for an assistant with tools?", ["Small model and short prompt","Secret data, foreign text and a way out at the same time","Two providers","A cache and a log"], 1, "Take away at least one of the three."],
+  ["m", "Which measure usually saves the most?", ["Shorter variable names","More gateways","A log in colour","A smaller model for simple purposes"], 3, "The test set shows where it is good enough."],
+  ["m", "Why does what is fixed belong at the beginning of the prompt?", ["The provider can then store this beginning and charge less for it","The model forgets the end","It looks tidier","Otherwise the rights do not apply"], 0, "Instructions and examples first, passages and question last."],
+  ["m", "Why is a cache by similar meaning dangerous?", ["Vectors are too large","It is slower than the model","“Insured” and “not insured” are very similar and have opposite answers","It would be too expensive"], 2, "So compare the exact or normalised text, and respect the rights."],
+  ["m", "What belongs in the test set besides normal questions?", ["Only questions the model can answer","Questions to which the right answer is “that is not in there”","Only short questions","Questions about the weather"], 1, "Otherwise nobody notices that it invents answers."],
+  ["m", "How does a program notice an invented source without a second model?", ["By the length of the answer","By the time of day","Not at all","It checks whether the cited number was among the passages found"], 3, "That does not prove that the statement is right, but it catches the crudest inventions."],
+  ["o", `def cost(i, o, pi=3, po=15):
+    return (i * pi + o * po) / 1e6
+print(cost(6500, 500), round(cost(6500, 500) * 30_000))`, ["0.0105 315","0.27 8100","0.027 81","0.027 810"], 3, "2.7 cents per question, 810 dollars a day."],
+  ["o", `first, per_second, tokens = 0.8, 60, 480
+print(first + tokens / per_second)`, ["8.8","8.0","480.8","0.8"], 0, "After 0.8 seconds something can be seen, after 8.8 it is complete."],
+  ["o", `left = 100
+def late(n):
+    global left
+    started = [40 for _ in range(n) if left >= 40]
+    left -= sum(started)
+    return len(started), left
+print(late(5))`, ["(2, 20)","(5, 100)","(5, -100)","(3, -20)"], 2, "All were checked before the first was deducted."],
+  ["o", `left, ok = 100, 0
+for _ in range(5):
+    if left >= 40:
+        left -= 40
+        ok += 1
+print(ok, left)`, ["5 -100","2 20","3 -20","2 100"], 1, "Reserved at once, only two get through."],
+  ["o", `import re
+def checked(answer, found):
+    cited = {int(n) for n in re.findall(r"\\[(\\d+)\\]", answer)}
+    return bool(cited) and cited <= found
+print(checked("Yes [1][3].", {1, 2, 3}), checked("Yes [4].", {1, 2, 3}), checked("Yes.", {1, 2}))`, ["True True False","True False True","False False False","True False False"], 3, "An answer without a source counts as unchecked."],
+  ["o", `docs = [(0.9, {"hr"}), (0.8, {"hr"}), (0.7, {"all"}), (0.6, {"all"})]
+mine = {"all"}
+after = [s for s, g in docs[:2] if g & mine]
+inside = [s for s, g in docs if g & mine][:2]
+print(after, inside)`, ["[] [0.7, 0.6]","[0.9, 0.8] [0.7, 0.6]","[0.7, 0.6] []","[0.7] [0.7, 0.6]"], 0, "Filtered afterwards, nothing is left."],
+  ["o", `by_meaning, by_words = ["a", "b", "c"], ["c", "a", "d"]
+score = {}
+for found in (by_meaning, by_words):
+    for place, id in enumerate(found, 1):
+        score[id] = score.get(id, 0) + 1 / (60 + place)
+print(sorted(score, key=score.get, reverse=True))`, ["['a', 'b', 'c', 'd']","['c', 'a', 'b', 'd']","['a', 'c', 'b', 'd']","['d', 'c', 'b', 'a']"], 2, "Reciprocal rank fusion: whoever is far up in both lists wins."],
+  ["o", `tests = {"q1": 7, "q2": 3, "q3": 9, "q4": 1}
+found = {"q1": [7, 2], "q2": [5, 3], "q3": [1, 2], "q4": [1]}
+print(sum(tests[q] in found[q] for q in tests) / len(tests))`, ["1.0","0.75","0.5","0.25"], 1, "Recall: in three of four questions the right passage is among those found."],
+  ["o", `import json
+def parse(text):
+    try:
+        d = json.loads(text)
+    except ValueError:
+        return "again"
+    return d["amount"] if isinstance(d.get("amount"), int) else "again"
+print(parse('{"amount": 80}'), parse('Sure! {"amount": 80}'), parse('{"amount": "80"}'))`, ["80 again again","80 80 80","80 80 again","again again again"], 0, "What the model delivers is checked like any input from outside."],
+  ["o", `text = "one two three four five six seven eight"
+w = text.split()
+size, overlap = 4, 1
+print([" ".join(w[i:i + size]) for i in range(0, len(w) - overlap, size - overlap)])`, ["['one two three four', 'five six seven eight']","['one two three four', 'four five six seven', 'seven eight', 'eight']","['one two three', 'four five six', 'seven eight']","['one two three four', 'four five six seven', 'seven eight']"], 3, "Overlap keeps sentences at the border understandable."],
+  ["o", `before = {"q1": 1, "q2": 1, "q3": 0, "q4": 0, "q5": 1}
+after = {"q1": 1, "q2": 0, "q3": 1, "q4": 1, "q5": 1}
+print(sum(before.values()), sum(after.values()), [q for q in before if after[q] < before[q]])`, ["3 4 []","3 4 ['q3', 'q4']","3 4 ['q2']","4 3 ['q2']"], 2, "Better on the whole, but q2 got worse and has to be looked at."],
+  ["o", `cache = {}
+def ask(q, groups):
+    key = " ".join(q.lower().split()), frozenset(groups)
+    if key in cache:
+        return "cache"
+    cache[key] = 1
+    return "model"
+print(ask("Opening hours?", ["all"]), ask("opening  hours?", ["all"]), ask("Opening hours?", ["all", "hr"]))`, ["model model model","model cache model","model cache cache","model model cache"], 1, "The rights belong in the key, otherwise foreign knowledge comes out of the cache."],
+  ["t", "Design a common platform on which twelve teams build assistants with language models.", "In the middle is a thin gateway: a key per team, purposes instead of model names, limits in tokens and money, timeouts, fallback to a second provider, streaming, log. Beside it a retrieval service: documents are cut, indexed by meaning and by words, filtered by the rights of the user and reranked. A test set with real questions runs with every change of prompt or model. Costs are visible per team and purpose. The products of the teams build on it; for anything expensive or binding, the model only suggests and a person or a program decides."],
+  ["t", "How do you limit the cost of language models in a company?", "Every call goes through the gateway, which counts tokens and money per team. Before the call it reserves the estimated input plus the maximum output in one atomic step and settles afterwards, so that parallel requests do not slip through. There are limits per minute and per month, with a message at 80 per cent and a smaller model or a stop at 100. Repetitions are limited. Then I lower the cost itself: smaller models for simple purposes, fewer passages, a fixed prompt beginning that the provider caches, a cache of my own, and batches at night."],
+  ["t", "Explain retrieval-augmented generation and its weak points.", "Documents are cut into chunks and indexed. For a question the best passages are searched, by meaning and by words, reranked, and put into the prompt with the instruction to answer only from them and to name the source. New documents take effect without training. Weak points: if the right passage is not found, the answer is wrong or invented; bad cutting separates what belongs together; old versions contradict new ones; and rights must be checked in the search. So I measure retrieval on its own, with questions for which the right passage is known."],
+  ["t", "How do you prevent the assistant from giving out confidential information?", "What the model does not get, it cannot tell. So the rights are checked in the search, with the groups of the user, and not in the prompt. The rights come from the source systems and are updated soon after a change. Caches carry the rights in their key. Tools act with the rights of the user. Personal data are removed before the call if they are not needed. Links and pictures in answers may only lead to our own addresses, since they could carry data out. And the logs with texts are encrypted and deleted after a short time."],
+  ["t", "What is prompt injection, and how do you protect a system against it?", "Text from outside, such as an e-mail or a PDF, contains instructions, and the model cannot reliably tell them apart from ours. Marking foreign text helps a little but is not sure. So I limit the possible damage: narrow tools with checked parameters, no free SQL, a person confirms effects such as payments, and a run that has read foreign text does not have both secrets and a way out. Output is treated as untrusted input. I test known attacks regularly and log all calls of tools."],
+  ["t", "How do you test a system whose answers vary and may be wrong?", "With a set of about 200 real questions, with the right answer and passage, including some that cannot be answered. Retrieval is measured by calculation: is the right passage among those found? Answers are judged for correctness and support by the passages, by a second model with a clear scale, of which people check a sample. This runs with each change in the CI. I compare not only the total but the questions that changed, since small differences can be chance. Wrong answers from operation become new questions."],
+  ["t", "What do you do if the model provider fails or becomes slow?", "I have a timeout for the first token and one between tokens. For 429 and 503 I try again at most twice with growing random pauses and respect Retry-After. After that the gateway switches to a second provider or a smaller model, which has been tested with the same questions beforehand. A circuit breaker spares further requests the waiting. If a stream breaks in the middle, I do not secretly start again but offer to repeat. For features that can wait, the job goes into a queue. The product tells the user honestly."],
+  ["t", "Which numbers do you need before you size such a platform?", "Questions per day and their peak, tokens for instructions, passages, history and answer, the prices per million tokens, the time to the first token and the tokens per second. From them follow the cost per question and month, the duration of an answer, and the number of answers running at the same time, which decides connections and provider limits. For retrieval I need the number of documents and chunks and how often they change. And above all the question of what a wrong answer costs, because it decides how much the system may do alone."],
+  ["t", "How do you deal with invented statements?", "I cannot switch them off, but I can narrow and recognise them. The model gets the passages and the permission to say that nothing is in there; if the search finds nothing good enough, it is not even asked. Each statement names its source, and the program checks that this passage was among those found. Structured data are checked against a schema. In addition the use is chosen by the damage: internally as a help with visible sources, to customers only as a draft that a person releases. The test set measures how often it still happens."],
+  ["t", "When would you run a model of your own instead of using a provider?", "If data must not leave the house by law or contract, if the load is high and steady so that rented graphics cards are well used, or if a small specialised model solves a simple task much more cheaply. Against it speak operation around the clock, idle cards at night, updates and mostly weaker quality for difficult questions. I calculate cost per million tokens at the real utilisation, not at full load. Thanks to the gateway the choice is made per purpose, and both can stand side by side."],
+  ["c", "Reserve and settle", "Write the class `Budget(per_minute, clock)` for tokens. `reserve(team, tokens)` returns a number for the reservation, or raises `Limit` if the used and reserved tokens of this team in the **last 60 seconds** plus `tokens` would exceed `per_minute`. `settle(number, used)` replaces the reserved amount by the used one (it may also be larger); the time of the reservation still counts. `settle` a second time or with an unknown number raises `KeyError`. `used(team)` gives the current sum. An entry counts as long as `now - time < 60`; for open reservations too. Old entries must be removed from memory: `size()` returns the number of stored entries after the last call for the team. Define `Limit` yourself.", `class Limit(Exception):
+    pass
+class Budget:
+    def __init__(self, per_minute, clock):
+        self.per_minute, self.clock, self.sum = per_minute, clock, {}
+    def reserve(self, team, tokens):
+        self.sum[team] = self.sum.get(team, 0) + tokens
+        return 1
+    def settle(self, number, used):
+        pass
+    def used(self, team):
+        return self.sum.get(team, 0)
+    def size(self):
+        return len(self.sum)`, `now = [0]
+b = Budget(1000, lambda: now[0])
+def refused(team, n):
+    try:
+        b.reserve(team, n)
+    except Limit:
+        return True
+    return False
+a = b.reserve("claims", 600)
+assert refused("claims", 401) and b.used("claims") == 600, "a refused one costs nothing"
+assert b.reserve("letters", 1000) != a, "each team has its own limit"
+b.settle(a, 150)
+assert b.used("claims") == 150
+now[0] = 30
+c = b.reserve("claims", 850)
+assert refused("claims", 1)
+for n in (a, 12345):
+    try:
+        b.settle(n, 1)
+    except KeyError:
+        pass
+    else:
+        raise AssertionError("KeyError expected")
+now[0] = 59.9
+assert refused("claims", 1)
+now[0] = 60
+assert b.used("claims") == 850 and not refused("claims", 150)
+b.settle(c, 2000)
+assert b.used("claims") == 2150 and refused("claims", 1), "may also be larger"
+now[0] = 90
+assert b.used("claims") == 150
+now[0] = 500
+assert b.used("claims") == 0 and b.used("letters") == 0 and b.size() == 0, b.size()
+late = b.reserve("claims", 10)
+now[0] = 600
+assert b.used("claims") == 0
+b.settle(late, 10)
+assert b.used("claims") == 0, "settled long afterwards: no longer counts"`, `class Limit(Exception):
+    pass
+
+class Budget:
+    def __init__(self, per_minute, clock):
+        self.per_minute, self.clock = per_minute, clock
+        self.entries, self.open, self.number = {}, {}, 0      # entries: number -> [team, time, tokens]
+
+    def used(self, team):
+        now = self.clock()
+        for n in [n for n, (t, at, _) in self.entries.items() if t == team and now - at >= 60]:
+            del self.entries[n]
+        return sum(tokens for t, _, tokens in self.entries.values() if t == team)
+
+    def reserve(self, team, tokens):
+        if self.used(team) + tokens > self.per_minute:
+            raise Limit(team)
+        self.number += 1
+        self.entries[self.number] = self.open[self.number] = [team, self.clock(), tokens]
+        return self.number
+
+    def settle(self, number, used):
+        self.open.pop(number)[2] = used                       # KeyError if unknown or already settled
+
+    def size(self):
+        return len(self.entries)`],
+  ["c", "Search with rights and two lists", "Write `retrieve(by_meaning, by_words, chunks, groups, k)`. `by_meaning` and `by_words` are lists of ids, the best first. `chunks` is a dict `id → {\"groups\": set, \"doc\": str, \"text\": str}`. First remove what the user may not see (no common group with `groups`) or what no longer exists in `chunks`; **only then** the places are counted, from 1. Score: the sum of `1 / (60 + place)` over both lists. Return the ids of the best `k`, the best first, if equal the smaller id; but at most **2** from the same `doc`. An id that occurs twice within a list counts only with its best place, and the repetition takes up no place.", `def retrieve(by_meaning, by_words, chunks, groups, k):
+    found = list(dict.fromkeys(by_meaning + by_words))
+    return found[:k]`, `def ch(doc, *groups): return {"groups": set(groups), "doc": doc, "text": ""}
+C = {1: ch("A", "all"), 2: ch("A", "all"), 3: ch("A", "all"), 4: ch("B", "hr"), 5: ch("B", "all", "hr"), 6: ch("C", "all"), 7: ch("D", "all")}
+all_ = {"all"}
+assert retrieve([1, 6], [6, 7], C, all_, 5) == [6, 1, 7]
+assert retrieve([4, 5], [7], C, all_, 5) == [5, 7], "4 may not be seen and takes up no place: 5 and 7 are equal"
+assert retrieve([4, 5], [7], C, {"hr"}, 5) == [4, 5]
+assert retrieve([1, 2, 3, 6], [], C, all_, 4) == [1, 2, 6], "at most two from A"
+assert retrieve([1, 2, 3, 6], [], C, all_, 3) == [1, 2, 6], "the third from A makes room"
+assert retrieve([99, 7], [6], C, all_, 5) == [6, 7], "deleted chunks do not count"
+assert retrieve([7, 7, 7, 1], [6, 1], C, all_, 5) == [1, 6, 7]
+assert retrieve([], [], C, all_, 3) == [] and retrieve([1], [1], C, set(), 3) == []
+m, w = [1, 6], [7]
+retrieve(m, w, C, all_, 1)
+assert (m, w) == ([1, 6], [7]), "do not change the lists"`, `def retrieve(by_meaning, by_words, chunks, groups, k):
+    score = {}
+    for found in (by_meaning, by_words):
+        allowed = [id for id in dict.fromkeys(found) if id in chunks and chunks[id]["groups"] & groups]
+        for place, id in enumerate(allowed, 1):
+            score[id] = score.get(id, 0) + 1 / (60 + place)
+    result, per_doc = [], {}
+    for id in sorted(score, key=lambda i: (-score[i], i)):
+        doc = chunks[id]["doc"]
+        if len(result) < k and per_doc.get(doc, 0) < 2:
+            per_doc[doc] = per_doc.get(doc, 0) + 1
+            result.append(id)
+    return result`],
+  ["c", "A stream with two timeouts", "Write the async generator `guarded(stream, first, gap)`. `stream` is an async iterator of texts. Pass on each text at once. If the **first** text does not come within `first` seconds, raise `NoAnswer`. If later more than `gap` seconds pass between two texts, raise `Broken`, whose attribute `text` contains everything passed on so far, joined. In both cases, and also when the caller stops early (`aclose`), the `stream` must be closed (`await stream.aclose()`), so that the provider stops writing. An ordinary end is no error. Define both exceptions yourself.", `class NoAnswer(Exception):
+    pass
+class Broken(Exception):
+    pass
+async def guarded(stream, first, gap):
+    async for text in stream:
+        yield text`, `import asyncio
+async def main():
+    closed = []
+    async def provider(*parts):
+        try:
+            for wait, text in parts:
+                await asyncio.sleep(wait)
+                yield text
+        finally:
+            closed.append(True)
+    async def read(stream, first=0.4, gap=0.4):
+        out = []
+        try:
+            async for t in guarded(stream, first, gap):
+                out.append(t)
+        except (NoAnswer, Broken) as e:
+            return out, e
+        return out, None
+    assert await read(provider((0, "It "), (0, "is "), (0, "insured."))) == (["It ", "is ", "insured."], None)
+    assert closed == [True]
+    out, e = await read(provider((3, "late")), first=0.05)
+    assert out == [] and type(e) is NoAnswer and len(closed) == 2, "the stream must be closed"
+    out, e = await read(provider((0, "It "), (0, "is "), (3, "x")), gap=0.05)
+    assert out == ["It ", "is "] and type(e) is Broken and e.text == "It is " and len(closed) == 3
+    out, e = await read(provider((0.15, "a"), (0, "b")), first=2, gap=0.05)
+    assert out == ["a", "b"] and e is None, "for the first text only first counts"
+    assert await read(provider()) == ([], None)
+    n = len(closed)
+    g = guarded(provider((0, "a"), (0, "b"), (0, "c")), 1, 1)
+    assert await anext(g) == "a"
+    await g.aclose()
+    assert len(closed) == n + 1, "the user has left: close the stream"
+await main()`, `import asyncio
+
+class NoAnswer(Exception):
+    pass
+
+class Broken(Exception):
+    def __init__(self, text):
+        super().__init__(f"broken after {len(text)} characters")
+        self.text = text
+
+async def guarded(stream, first, gap):
+    text, limit = "", first
+    started = False
+    try:
+        while True:
+            try:
+                async with asyncio.timeout(limit):
+                    part = await anext(stream)
+            except StopAsyncIteration:
+                return
+            except TimeoutError:
+                raise (Broken(text) if started else NoAnswer()) from None
+            text, limit, started = text + part, gap, True
+            yield part
+    finally:
+        await stream.aclose()`],
+],
+/* == end hld-ai-platform == */
 };
