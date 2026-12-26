@@ -266,4 +266,145 @@ assert "per_room" not in df.columns, "leave the table of the caller alone"`, `de
             .reset_index(drop=True))`, {"lib":"pandas 2.2"}],
 ],
 /* == end pandas-selection == */
+/* == pandas-cleaning == */
+'pandas-cleaning': [
+  ["m", "In which order do you clean best?", ["Duplicates, types, holes, text","Types, duplicates, text, holes","Holes, text, types, duplicates","The order does not matter"], 2, "Only cleaned keys are equal, so duplicates come after the text."],
+  ["m", "`raw.isna().sum()` gives 0 for a column in which “n/a” stands ten times. Why?", ["isna counts only numbers","“n/a” was deleted when reading","isna works only with whole tables","For pandas it is an ordinary text"], 3, "Replace such signs by NaN first, or name them in `na_values` when reading."],
+  ["m", "What does `df.dropna(subset=[\"mail\"])` delete?", ["Rows in which the mail is missing","The column mail","Rows in which any column has a hole","Rows with a double mail"], 0, "Without subset one hole in any column is enough."],
+  ["m", "A table has 10 columns, in each of them 10 % are missing by chance. What share of the rows is left by `dropna()`?", ["About 90 %","About 35 %","About 10 %","About 65 %"], 1, "0.9 to the power of 10 is about 0.35."],
+  ["m", "For which data does `ffill` fit?", ["For the ages of different people","For missing sales on closed days","For free text","For a state that stays until it changes, such as a price"], 3, "It carries the last known value on. For closed days 0 is right."],
+  ["m", "What does `pd.to_numeric(s, errors=\"coerce\")` do with \"3,5\"?", ["3.5","35","NaN","ValueError"], 2, "The comma does not fit. Replace it first, and always list what was lost."],
+  ["m", "`pd.Series([\"no\", \"False\"]).astype(bool)` gives …", ["True, True","False, False","True, False","an error"], 0, "Every text that is not empty is true. Use map with a dictionary."],
+  ["m", "Why do you always give a format to `to_datetime`?", ["Otherwise the result is text","Otherwise the time zone is missing","Otherwise pandas guesses, and day and month can be swapped without an error","Without a format it does not work"], 2, "As long as all days are up to 12, nobody notices."],
+  ["m", "What happens with \"1979-02-30\" and `errors=\"coerce\"`?", ["It becomes 28 February","It becomes 2 March","The program stops","It becomes NaT"], 3, "There is no such day. The value belongs on the list of open cases."],
+  ["m", "What does `df.duplicated()` compare without arguments?", ["Only the first column","Whole rows, exactly","The Index","Texts without regard to capital letters"], 1, "For real duplicates you need a cleaned key."],
+  ["m", "You want to keep the newest row per customer. How?", ["`sort_values(\"date\").drop_duplicates(\"customer\", keep=\"last\")`","`drop_duplicates(\"customer\", keep=\"newest\")`","`drop_duplicates(\"date\")`","`sort_values(\"customer\").head(1)`"], 0, "First and last refer to the order in the table, so sort first."],
+  ["m", "Two rows without a mail address: what does `drop_duplicates(\"mail\")` do?", ["It keeps both","It deletes both","It raises an error","It keeps only one, since holes count as equal"], 3, "So take the rows without a key out of the comparison."],
+  ["m", "What do you use `str.casefold()` for?", ["To put capital letters at the start of words","To compare texts without regard to capital letters","To remove blanks","To find regular expressions"], 1, "It is stricter than lower: ß becomes ss."],
+  ["m", "Two texts look the same, “Süd” and “Süd”, but they are not equal. What is a probable cause?", ["One is longer in memory because of the font","pandas compares only the first letter","ü is stored once as one character and once as u plus two dots","One is a category"], 2, "`str.normalize(\"NFC\")` makes both the same."],
+  ["m", "What does `s.str.contains(\"3.5\")` find?", ["Only the text 3.5","Numbers above 3.5","Nothing, the dot must be doubled","Also 355, since the dot means any character"], 3, "The pattern is a regular expression. For plain text: `regex=False`."],
+  ["m", "What is a good way to treat an improbable but possible value?", ["Mark it and keep it","Delete the row","Replace it by the mean","Set it to 0"], 0, "Only impossible values become holes. Rules find candidates, people decide."],
+  ["m", "Why is filling with the mean problematic?", ["The mean changes","It is not possible with decimals","The spread looks smaller, and invented values look like measured ones","It takes too much time"], 2, "In addition it is wrong if the values are not missing by chance."],
+  ["m", "What do rules at the end of the cleaning achieve?", ["They repair wrong values","They stop when an assumption no longer holds","They make the program faster","They replace tests of the functions"], 1, "Today's assumptions need not hold for tomorrow's file."],
+  ["m", "What does `df.pipe(f)` do?", ["It calls `f(df)` and returns the result","It calls f for each row","It calls f for each column","It writes df into a file"], 0, "So functions from table to table can be put into a chain."],
+  ["m", "A runner's time is missing because slow people do not like to state it. What follows?", ["Filling with the median repairs it","dropna gives a fair sample","It does not matter, since pandas skips holes","The mean of the known times is too good, and the table alone cannot repair it"], 3, "It depends on the missing value itself. That must be said in the evaluation."],
+  ["o", `import numpy as np
+import pandas as pd
+s = pd.Series(["a", "", "-", None, " - "])
+print(s.isna().sum(), s.replace(["", "-"], np.nan).isna().sum(), s.str.strip().replace(["", "-"], np.nan).isna().sum())`, ["1 3 4","1 4 4","3 3 4","1 3 3"], 0, "\" - \" with blanks escapes the first replacement. So strip first.", {"lib":"pandas 2.2"}],
+  ["o", `import numpy as np
+import pandas as pd
+s = pd.Series([2.0, np.nan, np.nan, 8.0, np.nan])
+print(s.ffill(limit=1).tolist(), s.interpolate().tolist())`, ["[2.0, 2.0, 2.0, 8.0, 8.0] [2.0, 4.0, 6.0, 8.0, 10.0]","[2.0, 2.0, nan, 8.0, nan] [2.0, 4.0, 6.0, 8.0, nan]","[2.0, 2.0, nan, 8.0, 8.0] [2.0, 4.0, 6.0, 8.0, 8.0]","[2.0, 2.0, nan, 8.0, 8.0] [2.0, 5.0, 5.0, 8.0, 8.0]"], 2, "limit counts per gap. interpolate carries the last value on at the end.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+df = pd.DataFrame({"a": [1, None, 3], "b": [None, None, 6]})
+print(len(df.dropna()), len(df.dropna(subset=["a"])), len(df.dropna(how="all")), len(df.dropna(thresh=2)))`, ["1 2 3 2","1 2 2 1","2 2 2 1","1 1 2 1"], 1, "how=\"all\" deletes only empty rows, thresh=2 demands two values that are there.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+s = pd.Series(["7", "3,5", None, "x"])
+n = pd.to_numeric(s, errors="coerce")
+print(n.isna().sum(), s[s.notna() & n.isna()].tolist())`, ["2 ['3,5', 'x']","3 ['3,5', None, 'x']","1 ['x']","3 ['3,5', 'x']"], 3, "Three holes, but only two of them come from the conversion.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+s = pd.Series(["05.02.2026", "07.03.2026"])
+a = pd.to_datetime(s)
+b = pd.to_datetime(s, format="%d.%m.%Y")
+print(a.dt.month.tolist(), b.dt.month.tolist())`, ["[5, 7] [2, 3]","[2, 3] [2, 3]","[5, 7] [5, 7]","[2, 3] [5, 7]"], 0, "Without a format the month is assumed to come first, with no error.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+df = pd.DataFrame({"m": ["a@x", "A@x", "b@x", None, None]})
+k = df["m"].str.casefold()
+print(df.duplicated().sum(), k.duplicated().sum(), (k.duplicated() & k.notna()).sum())`, ["0 1 1","0 2 2","1 2 1","2 2 1"], 2, "Two holes count as equal, already in the raw table. With the key a@x is found as well.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+df = pd.DataFrame({"k": ["a", "b", "a"], "t": [3, 1, 2]})
+print(df.drop_duplicates("k")["t"].tolist(), df.sort_values("t").drop_duplicates("k", keep="last")["t"].tolist(), df.drop_duplicates("k", keep=False)["t"].tolist())`, ["[3, 1] [2, 1] [1]","[3, 1] [1, 3] [1]","[1, 2] [1, 3] [3, 1]","[3, 1] [3, 1] []"], 1, "After sorting the order is 1, 2, 3. keep=False removes all that occur more than once.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+s = pd.Series(["  anna  BO ", "O'neil", None])
+print(s.str.strip().str.replace(r"\\s+", " ", regex=True).str.title().tolist())`, ["['Anna  Bo', \"O'Neil\", None]","['Anna BO', \"O'neil\", None]","['Anna Bo', \"O'Neil\", 'None']","['Anna Bo', \"O'Neil\", None]"], 3, "Holes are skipped. title begins a new word also after the apostrophe.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+s = pd.Series(["1.5", "1x5", None])
+print(s.str.contains("1.5", na=False).tolist(), s.str.contains("1.5", regex=False, na=False).tolist())`, ["[True, True, False] [True, False, False]","[True, False, False] [True, False, False]","[True, True, None] [True, False, None]","[True, True, False] [True, True, False]"], 0, "As a regular expression the dot fits any character.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+s = pd.Series(["yes", "no", "maybe"])
+print(s.astype(bool).sum(), s.map({"yes": True, "no": False}).isna().sum(), s.replace({"yes": 1, "no": 0}).tolist())`, ["1 1 [1, 0, nan]","3 0 [1, 0, 'maybe']","3 1 [1, 0, 'maybe']","2 1 [1, 0, 'maybe']"], 2, "map makes unknown values into holes, replace leaves them as they are.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+t = pd.Series([1, 2, 3, 4, 100])
+q1, q3 = t.quantile([.25, .75])
+print(q1, q3, t[t > q3 + 1.5 * (q3 - q1)].tolist(), t.mean(), t.median())`, ["1.5 4.5 [100] 22.0 3.0","2.0 4.0 [100] 22.0 3.0","2.0 4.0 [4, 100] 22.0 3.0","2.0 4.0 [100] 2.5 3.0"], 1, "The limit is 4 + 1.5 · 2 = 7. The mean is pulled up, the median is not.", {"lib":"pandas 2.2"}],
+  ["o", `import pandas as pd
+s = pd.Series(["1.200,50 €", "80,00 €"])
+n = pd.to_numeric(s.str.replace("[.€ ]", "", regex=True).str.replace(",", "."))
+print(n.tolist(), n.dtype)`, ["[1.2005, 80.0] float64","['1200.50', '80.00'] object","[120050.0, 8000.0] float64","[1200.5, 80.0] float64"], 3, "First dots, blanks and the sign go away, then the comma becomes a dot.", {"lib":"pandas 2.2"}],
+  ["t", "You get an unknown, dirty table. How do you proceed?", "First I ask what a row stands for, which columns make it unique, and what will be calculated with it. Then I look: shape, a sample, info, describe and value_counts with holes. I keep the raw data and write a function that cleans in a fixed order: strip blanks, turn signs for nothing into holes, make the text comparable, convert types with fixed formats, then look for duplicates by a key, and mark improbable values. At each step I count rows and holes and collect everything that could not be read. At the end rules are checked that stop the program with the next file if an assumption no longer holds."],
+  ["t", "How do you decide whether to delete, fill or leave a missing value?", "I ask why it is missing and what the table is for. If missing means nothing, for instance no order, I fill with 0. For a state that continues I carry the last value on, with a limit and per group, and for even measurements I interpolate. I delete rows only if a column is missing without which the row is useless, and with subset. Otherwise I leave the hole, since pandas skips it, and say from how many values a result comes. Filled values I mark in a column. If the values are missing because of their own size, I say in the evaluation that the result is distorted."],
+  ["t", "What is dangerous about `errors=\"coerce\"`, and how do you use it safely?", "It turns everything that cannot be converted into a missing value without a message. If the format changes, for example a comma instead of a dot, a whole column can become empty and the program goes on with means of the few remaining values. I use it to find the bad cells: I compare which values were there before and are missing after, write these to a log or a table of open cases, and stop if their share is above a limit. Without such a check I prefer the default, which raises an error."],
+  ["t", "How do you find duplicates if the names are spelled differently?", "First I build a key: strip blanks, casefold, normalise Unicode, unify known spellings with a table. Then I look for a better criterion than the name, such as mail address, date of birth or customer number, and combine several. duplicated with keep=False shows all candidates, and I look at a sample. For similar spellings there are measures of similarity, which I compare only within small groups, for example the same postcode, as otherwise each would be compared with each. Unclear cases are decided by a person. At the end I define which row stays or how the rows are combined, and I keep the assignment."],
+  ["t", "Why should cleaning be a function and not a series of manual steps?", "Manual corrections cannot be repeated: with the next delivery everything begins anew, and nobody knows afterwards what was changed. A function from raw table to clean table can be run again at any time, stands under version control, can be reviewed, and each part can be tested with a few rows. If a mistake is found, I correct one place and calculate everything anew from the raw data, which I have kept unchanged. In a notebook I also avoid the danger that cells were run in a different order or twice."],
+  ["t", "Which rules would you check automatically for a table with orders?", "The expected columns and their types, a unique order number, no holes in customer, date and amount, amounts above zero and below a plausible limit, dates not in the future, only known currencies and states, and each customer number present in the customer table. In addition the size: the number of rows and the sum should not deviate much from those of the previous days, and the newest date must be recent. Some rules stop the processing, others only send a warning. The report contains the number of violations and a few examples, so that somebody can act on it."],
+  ["t", "How do you treat outliers?", "I distinguish impossible from improbable values. A negative weight or a birthday in the future is an error: it becomes a missing value and goes onto the list for the source. For improbable values I use a rule, for example one and a half times the range between the quartiles, or a limit from expert knowledge, and mark them in a column of their own. I do not delete them automatically, since they can be real and are often the most interesting part. In the evaluation I use measures that withstand them, such as the median, or show the results with and without them."],
+  ["t", "A column contains dates in several formats. What do you do?", "I do not let pandas guess, because day and month could be swapped without any error. I look at which patterns occur, for instance by replacing digits with a placeholder and counting. Then I read the column once per known format with errors set to coerce, and fill the holes of the first result with the next one. If formats are ambiguous, such as 03/04/2026 from two countries, only another column can decide, for example the country, or I ask the source. What remains unreadable is listed. In future the source should deliver ISO dates."],
+  ["t", "What does the kind of missing mean for an evaluation?", "If values are missing by pure chance, the rest is a smaller but fair sample. If it depends on something that I know, such as the age, I can compare within groups or weight. If it depends on the missing value itself, for instance people with a high income do not state it, then every mean over the known values is distorted, and neither deleting nor filling repairs this. I check it by comparing the rows with and without the value in other columns, and I state the share of missing values together with the result."],
+  ["t", "How do you test a cleaning function?", "With small tables written by hand, one per rule: a name with blanks, a mail in capitals, an impossible date, two rows without a key, an empty table. I compare with pandas.testing.assert_frame_equal, which also checks types and Index. I also check properties that always hold: a second run changes nothing, there are never more rows than before, the raw table is unchanged, and rows plus removed rows give the original number. In addition the function runs over a real old file, and I compare its key figures with the known ones."],
+  ["c", "Readable dates", "Plain Python: write `read_dates(texts, formats)`. It returns two values: a list with a `date` or `None` per text, and a list of the **unreadable** texts. The formats are tried in their order. Empty texts, `-` and `None` are missing, not unreadable. Blanks at the edges do not count.", `from datetime import datetime
+
+def read_dates(texts, formats):
+    return [datetime.strptime(t, formats[0]).date() for t in texts], []`, `from datetime import date
+F = ["%Y-%m-%d", "%d.%m.%Y"]
+good, bad = read_dates(["1990-04-12", " 03.11.1985 ", "1979-02-30", "", None, "-"], F)
+assert good == [date(1990, 4, 12), date(1985, 11, 3), None, None, None, None], good
+assert bad == ["1979-02-30"], bad
+assert read_dates(["03.04.2026"], ["%m.%d.%Y", "%d.%m.%Y"])[0] == [date(2026, 3, 4)], "the first format that fits"
+assert read_dates([], F) == ([], [])`, `from datetime import datetime
+
+def read_dates(texts, formats):
+    good, bad = [], []
+    for text in texts:
+        clean, found = (text or "").strip(), None
+        if clean not in ("", "-"):
+            for f in formats:
+                try:
+                    found = datetime.strptime(clean, f).date()
+                    break
+                except ValueError:
+                    pass
+            else:
+                bad.append(clean)
+        good.append(found)
+    return good, bad`],
+  ["c", "The newest per key", "Write `newest(df)`. The table has the columns `mail` and `when`. Per mail address (without regard to capital letters and blanks at the edges) only the row with the newest `when` stays. Rows **without** a mail all stay. Keep the original order and the original columns.", `def newest(df):
+    return df.drop_duplicates("mail")`, `import pandas as pd
+df = pd.DataFrame({"mail": ["a@x", " A@x", "b@x", None, None, "a@X "], "when": [3, 9, 1, 5, 5, 4]})
+r = newest(df)
+assert r.index.tolist() == [1, 2, 3, 4], r.index.tolist()
+assert r["mail"].tolist()[0] == " A@x", "show the original spelling"
+assert r.columns.tolist() == ["mail", "when"] and len(df) == 6
+assert len(newest(df.iloc[:0])) == 0`, `def newest(df):
+    key = df["mail"].str.strip().str.casefold()
+    order = df.assign(key=key).sort_values("when", kind="stable")
+    older = order.duplicated("key", keep="last") & order["key"].notna()
+    return df[~older.reindex(df.index)]`, {"lib":"pandas 2.2"}],
+  ["c", "Convert and report", "Write `to_number(s, limit=0.1)`. It converts a text column with numbers such as `3,5` or `12` to `float64`. Holes stay holes. If more than the share `limit` of the values that are there is unreadable, raise a `ValueError`; otherwise the unreadable ones become `NaN`.", `import pandas as pd
+
+def to_number(s, limit=0.1):
+    return pd.to_numeric(s, errors="coerce")`, `import pandas as pd
+r = to_number(pd.Series(["3,5", "12", None, " 7 "]))
+assert r.tolist()[:2] == [3.5, 12.0] and r.tolist()[3] == 7.0 and r.isna().sum() == 1
+assert str(r.dtype) == "float64"
+s = pd.Series(["1"] * 9 + ["x"])
+assert to_number(s).isna().sum() == 1, "exactly a tenth is still allowed"
+for bad, limit in ((s, 0.05), (pd.Series(["x", None, None]), 0.5)):
+    try:
+        to_number(bad, limit)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("too many unreadable values")
+assert len(to_number(pd.Series([], dtype=object))) == 0`, `import pandas as pd
+
+def to_number(s, limit=0.1):
+    n = pd.to_numeric(s.astype("string").str.strip().str.replace(",", ".", regex=False), errors="coerce").astype("float64")
+    there = s.notna()
+    lost = there & n.isna()
+    if lost.sum() > limit * there.sum():
+        raise ValueError(f"{lost.sum()} of {there.sum()} values unreadable, e.g. {s[lost].iloc[0]!r}")
+    return n`, {"lib":"pandas 2.2"}],
+],
+/* == end pandas-cleaning == */
 };

@@ -418,4 +418,210 @@ the others still share: True
   cheat: ["`df.loc[rows, cols]` labels, end included; `df.iloc[rows, cols]` positions, end excluded.","`df[\"a\"]` Series, `df[[\"a\"]]` DataFrame; missing labels: KeyError, or `reindex`.","`df[(df.a > 1) & (df.b < 5)]`; `~mask`; `isin`, `between`, `str.contains`; `mask.sum()`.","`df.query(\"a > @limit and b in [1, 2]\")`; never build the text from foreign input.","Write: `df.loc[mask, \"a\"] = value`. Never `df[mask][\"a\"] = value`.","pandas 3 = Copy-on-Write: results behave like copies; `df[\"a\"].replace(…, inplace=True)` has no effect on df.","`assign(new=lambda d: …)`, `sort_values`, `nlargest`, `drop`, `rename` return a new table.","`np.where`, `np.select`, `pd.cut`, `map`; `where` keeps, `mask` replaces, `clip` limits."],
 }),
 /* == end pandas-selection == */
+/* == pandas-cleaning == */
+'pandas-cleaning': lesson({
+  min: 35,
+  learn: ["Find hidden missing values and give them one sign","Decide between leaving, deleting and filling a hole","Convert text to numbers, dates and truth values without losing data silently","Clean text columns with the str methods","Find duplicates by a key and choose which one stays","Put rules at the end that stop a bad table"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["raw","The raw table","file","sign-ups by hand"],["miss","Holes","search","find, decide"],["conv","Converting","tool","types and text"],["rule","The rules","shield","checked at the end"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The sign-ups", h: "What does a table from real life look like?", 
+      p: ["A city marathon collects sign-ups in a form with free text. Six rows, and nearly everything that can go wrong is in them. “ Ada Lovelace” and “ada lovelace ” are the same person, once with capital letters in the mail address. Ben's birthday is written as 03.11.1985, all the others start with the year. Cleo was born on 30 February. Missing target times appear as `n/a`, `-` or an empty field, and one club has three spellings.",
+          "Whoever counts now gets six runners instead of five, and the average age is not even calculable. Cleaning is not a preliminary that one does quickly; in many projects it takes most of the time. What helps is a fixed order, and one attitude: **every** change can destroy data, so count before and after. In this lesson we build a function `clean(raw)` step by step. It leaves the raw table alone, reports what it could not read, and checks its own result at the end."],
+      c: ["key","Never change the raw data. A function makes a clean table out of it, again and again in the same way."], on: ["raw"], o: {"mem":{"l":"The sign-ups","c":["6 raw rows","clean(raw): holes, text, types, duplicates, rules","5 runners and a list of open cases"],"hl":[2]}},
+      f: [["raw","mem","good","clean(raw): holes, text, types, duplicates, rules"]], note: "raw = pd.read_csv(\"signups.csv\", dtype=\"string\", keep_default_na=False)", m: ["6 raw rows","clean(raw): holes, text, types, duplicates, rules","5 runners and a list of open cases"] },
+    { tag: "CONCEPT", n: "Hidden holes", h: "Why does isna find only one?", 
+      p: ["`raw.isna().sum()` reports a single hole, the mail address of Dan. But an empty text, `-` and `n/a` are holes for a human as well. For pandas they are ordinary texts. So the first step is to give all of them **one** sign: `raw.replace([\"\", \"-\", \"n/a\"], np.nan)`. After that isna finds 1 in `born`, 2 in `time` and 1 in `club`. When reading a file you do the same with `na_values=[\"-\", \"n/a\"]`, best per column.",
+          "How do you find such signs in an unknown table? `value_counts()` of a column shows them, since they occur often: “unknown”, “999”, “1900-01-01”, “x”. Numbers are the most dangerous: an age of 999 or a price of −1 joins in every mean without an error. Also strip blanks first, or `\"- \"` escapes you. And write down what the sign meant. “Not asked”, “not applicable” and “refused” are three different things, and after replacing them nobody can tell them apart any more."],
+      c: ["key","First strip blanks, then turn every sign for “nothing” into a real hole."], on: ["miss"], o: {"mem":{"l":"Hidden holes","c":["\"\", \"-\", \"n/a\"","replace([...], np.nan)","isna finds 5 instead of 1"],"hl":[2]}},
+      f: [["miss","mem","good","replace([...], np.nan)"]], note: "raw.replace([\"\", \"-\", \"n/a\"], np.nan).isna().sum()", m: ["\"\", \"-\", \"n/a\"","replace([...], np.nan)","isna finds 5 instead of 1"] },
+    { tag: "THEORY", n: "Why is it missing?", h: "May you simply delete the row?", 
+      p: ["Before you fill or delete, ask why the value is missing. Statistics knows three cases. **By pure chance**: a sheet of paper got lost; then the rest is still a fair sample. **Depending on something you know**: older runners give a target time less often, and the age is in the table; then you can compare within age groups. **Depending on the missing value itself**: whoever expects to be slow leaves the time empty. Then the known times are too good, and no calculation on the table can repair that.",
+          "So deleting is not neutral. `raw.dropna()` removes every row that has a hole **anywhere**, and with 20 columns of 5 % holes each only about a third of the rows would be left, 0.95²⁰ ≈ 36 %. Say which column matters: `dropna(subset=[\"mail\"])`. Often the best decision is to leave the hole in place. pandas skips it, and the column says honestly what is known. Add a column `time_missing` if the fact itself could be of interest."],
+      c: ["key","Ask first why it is missing. `dropna()` without `subset` deletes far too much."], on: ["miss"], o: {"mem":{"l":"Why is it missing?","c":["20 columns, 5 % holes in each","dropna() keeps complete rows only","about 36 % are left"],"hl":[2]}},
+      f: [["miss","mem","good","dropna() keeps complete rows only"]], note: "df.dropna(subset=[\"mail\"])   # only if the mail is really needed", m: ["20 columns, 5 % holes in each","dropna() keeps complete rows only","about 36 % are left"] },
+    { tag: "TRADE-OFF", n: "Filling holes", h: "Which value do you put in?", 
+      p: ["Filling means inventing, so it needs a reason. `fillna(0)` is right if missing means “nothing”, such as no order on that day. For a target time it would be nonsense: 0 minutes pulls the mean down. `ffill()` carries the last known value on, which suits a state such as a price or a room temperature; with `limit=1` it does not cross long gaps. `interpolate()` draws a line between two measurements. The median is a makeshift for models, and it makes the spread look smaller than it is.",
+          "The series 3, hole, hole, 9 shows the difference: filled with 0 it becomes 3, 0, 0, 9, with `ffill` 3, 3, 3, 9, with `interpolate` 3, 5, 7, 9. Three answers to the same question, and all of them look like measurements afterwards. That is the danger. Keep a column that says which values are filled. And fill per group if there are groups: the last value of runner A does not belong to runner B, so `df.groupby(\"runner\")[\"time\"].ffill()`."],
+      c: ["key","0 for “nothing there”, `ffill` for a state, `interpolate` for measurements. Otherwise leave the hole."], on: ["miss"], o: {"mem":{"l":"Filling holes","c":["3, –, –, 9","0 · ffill · interpolate","3 0 0 9 · 3 3 3 9 · 3 5 7 9"],"hl":[2]}},
+      f: [["miss","mem","good","0 · ffill · interpolate"]], note: "df[\"filled\"] = df[\"time\"].isna(); df[\"time\"] = df[\"time\"].ffill(limit=1)", m: ["3, –, –, 9","0 · ffill · interpolate","3 0 0 9 · 3 3 3 9 · 3 5 7 9"] },
+    { tag: "CONCEPT", n: "Text", h: "How do you make spellings equal?", 
+      p: ["The `.str` methods work on the whole column and skip holes. A good order for names: `s.str.strip()` removes blanks at the edges, `s.str.replace(r\"\\s+\", \" \", regex=True)` turns several blanks into one, `s.str.title()` puts capital letters at the start. The result: `Ada Lovelace` twice, `Cleo Marsh` with one blank. But careful, `title` turns `McDonald` into `Mcdonald`. So keep the original for display, and use the cleaned form only as a **key** for comparing.",
+          "For keys use `str.casefold()`, which is stricter than `lower` and knows ß, and `str.normalize(\"NFC\")`, since “ü” can be stored as one character or as two, which look the same and are not equal. Spellings that no rule covers go into a table: `replace({\"sc sued\": \"sc süd\"})`. Two traps in `str.contains` and `str.replace`: the pattern may be a regular expression, in which a dot means any character, so say `regex=False` for plain text. And for holes `contains` returns a hole again, so give `na=False` for a mask."],
+      c: ["key","strip, blanks, casefold, NFC: this makes a key. Show the original."], on: ["conv"], o: {"mem":{"l":"Text","c":["\"SC Süd\", \"SC Sued\", \"lg nord\", \"LG Nord\"","casefold + table of spellings","2 clubs"],"hl":[2]}},
+      f: [["conv","mem","good","casefold + table of spellings"]], note: "key = s.str.strip().str.casefold().str.normalize(\"NFC\")", m: ["\"SC Süd\", \"SC Sued\", \"lg nord\", \"LG Nord\"","casefold + table of spellings","2 clubs"] },
+    { tag: "PROBLEM", n: "Numbers in text", h: "Why does the column stay object?", 
+      p: ["A single cell such as `n/a` or `12 €` is enough, and the whole column is text. `astype(int)` then stops with a `ValueError`, which is good, because it shows you the problem. `pd.to_numeric(s, errors=\"coerce\")` does not stop: whatever does not fit becomes `NaN`. That is comfortable and dangerous. If somebody has written the numbers with a comma, `\"3,5\"`, **all** of them become holes, and the program goes on as if nothing had happened.",
+          "So never coerce without counting: which cells were there before and are now holes? `lost = s[s.notna() & n.isna()]` shows them, and this list belongs in the log. German amounts such as `1.234,50 €` you prepare with two replacements, first delete dots and signs, then turn the comma into a dot. And truth values: `astype(bool)` turns every text that is not empty into `True`, also `\"no\"` and `\"False\"`. Here only a table helps: `s.map({\"yes\": True, \"no\": False}).astype(\"boolean\")`."],
+      c: ["warn","`errors=\"coerce\"` makes holes out of everything unfit. Look at what was lost, each time."], bad: ["conv"], o: {"mem":{"l":"Numbers in text","c":["\"yes\", \"no\", \"\"","astype(bool)","True, True (!), False"],"hl":[2]}},
+      f: [["conv","mem","bad","astype(bool)"]], note: "lost = s[s.notna() & pd.to_numeric(s, errors=\"coerce\").isna()]", m: ["\"yes\", \"no\", \"\"","astype(bool)","True, True (!), False"] },
+    { tag: "PROBLEM", n: "Dates", h: "Is 03.11. in March or in November?", 
+      p: ["`pd.to_datetime([\"03.11.1985\", \"04.12.1985\"])` works without an error, and gives 11 March and 12 April. pandas guesses the American order, month first, from the first value. If later a 25.11. follows, it stops, because there is no month 25. But if by chance all days are up to 12, nobody notices. A month swapped with a day is one of the mistakes that show only in the evaluation, when the winter has too many sign-ups.",
+          "So **always** give the format: `format=\"%d.%m.%Y\"`. If two spellings occur, read twice and put them together: first `%Y-%m-%d` with `errors=\"coerce\"`, then fill the holes with the result of `%d.%m.%Y`. Ben gets 3 November. Cleo's 30 February remains `NaT`, as it does not exist, and it belongs on the list of open cases: somebody has to ask. The best date is the one that was entered unambiguously, as `2026-11-03`. Demand that at the source, in the form, not in the cleaning."],
+      c: ["warn","Without `format=` pandas guesses, and a day up to 12 can become a month without any error."], bad: ["conv"], o: {"mem":{"l":"Dates","c":["\"03.11.1985\"","guessed: month first","11 March; with format=\"%d.%m.%Y\": 3 November"],"hl":[2]}},
+      f: [["conv","mem","bad","guessed: month first"]], note: "pd.to_datetime(s, format=\"%d.%m.%Y\", errors=\"coerce\")", m: ["\"03.11.1985\"","guessed: month first","11 March; with format=\"%d.%m.%Y\": 3 November"] },
+    { tag: "CONCEPT", n: "Duplicates", h: "When are two rows the same?", 
+      p: ["`raw.duplicated().sum()` says 0 although Ada stands there twice. The method compares **whole** rows, character by character, and capital letters in the mail make a difference. First clean, then look for a **key**: which columns say who somebody is? Here the mail address in lower case. `df.duplicated(\"mail_key\", keep=False)` shows **all** rows of such groups, so that you can look at them before you delete anything.",
+          "Which one stays? `drop_duplicates(\"mail_key\")` keeps the first one, and “first” only means: whichever comes first in the table. Decide it by sorting: `sort_values(\"signed_up\").drop_duplicates(\"mail_key\", keep=\"last\")` keeps the newest sign-up. If one row knows the club and the other the time, `groupby(\"mail_key\").first()` takes the first value per column that is **not** missing. And a trap: two holes count as equal. Without `dropna` first, only one of all the runners without a mail address would be left."],
+      c: ["key","Clean first, then compare by a key, look at them, sort, and only then delete."], on: ["conv"], o: {"mem":{"l":"Duplicates","c":["ada@x.org and ADA@x.org","key in lower case","duplicated: False, True"],"hl":[2]}},
+      f: [["conv","mem","good","key in lower case"]], note: "df.sort_values(\"signed_up\").drop_duplicates(\"mail_key\", keep=\"last\")", m: ["ada@x.org and ADA@x.org","key in lower case","duplicated: False, True"] },
+    { tag: "CASE", n: "Outliers", h: "Is 42 hours a typing mistake or a record?", 
+      p: ["Four runners give 3.9, 4.1, 4.2 and 4.4 hours as their goal, the fifth 42. The mean is 11.7 hours, which fits nobody; the median is 4.2. So look at `describe()` first: if the largest value is ten times the median, something is wrong or something is interesting. A usual rule marks what lies more than one and a half times the middle range outside the quartiles. Here the quartiles are 4.1 and 4.4, so the upper limit is 4.4 + 1.5 × 0.3 = 4.85 hours.",
+          "Such a rule finds candidates, it does not decide. Somebody who walks the marathon in 7 hours is above the limit and quite real. So distinguish: **impossible** values, such as a negative time or a birthday in the future, become holes and go onto the list. **Improbable** ones are marked in a column of their own and stay. Whoever deletes everything unusual finds only what they already expected. And 42 is probably a forgotten decimal point, but “probably” is a question to the runner, not a reason for a correction."],
+      c: ["key","Impossible: hole and list. Improbable: mark and keep. Do not delete by a rule alone."], on: ["miss"], o: {"mem":{"l":"Outliers","c":["3.9, 4.1, 4.2, 4.4, 42","limit 4.4 + 1.5 × 0.3","42 is marked, mean 11.7, median 4.2"],"hl":[2]}},
+      f: [["miss","mem","good","limit 4.4 + 1.5 × 0.3"]], note: "q1, q3 = s.quantile([.25, .75]); s > q3 + 1.5 * (q3 - q1)", m: ["3.9, 4.1, 4.2, 4.4, 42","limit 4.4 + 1.5 × 0.3","42 is marked, mean 11.7, median 4.2"] },
+    { tag: "SOLUTION", n: "One function", h: "How does cleaning become repeatable?", 
+      p: ["Put all the steps into one function that receives the raw table and returns a new one. No cells that have to be run in the right order, no corrections by hand in Excel. If tomorrow a new file comes, you run the same function. The chain from the last lesson makes it readable: `raw.pipe(to_holes).pipe(clean_text).pipe(convert).pipe(drop_doubles)`. Each of these is a small function from table to table, and each can be tested with three rows.",
+          "The order matters: first strip blanks, then recognise holes, then convert, then look for duplicates, since only cleaned keys are equal. Next to the clean table the function returns a second one, the **open cases**: row, column, original value. In our example there is one line in it: row 3, `born`, `1979-02-30`. That is the difference between “cleaned” and “made to fit”. Nobody has to believe you; everybody can look up what was not readable and what became of it."],
+      c: ["key","`raw.pipe(f).pipe(g)`: small functions from table to table, plus a list of what was not readable."], on: ["conv"], o: {"mem":{"l":"One function","c":["raw","holes → text → types → duplicates","5 rows and 1 open case"],"hl":[2]}},
+      f: [["conv","mem","good","holes → text → types → duplicates"]], note: "df = raw.pipe(to_holes).pipe(clean_text).pipe(convert)", m: ["raw","holes → text → types → duplicates","5 rows and 1 open case"] },
+    { tag: "THEORY", n: "Rules at the end", h: "Who notices when tomorrow's file is different?", 
+      p: ["Cleaning rests on assumptions: mail addresses are unique, times are between 2 and 8 hours, there are only known clubs. Today that is true. Tomorrow somebody changes the form, and the function runs without an error and delivers nonsense. So write the assumptions down as rules that are **checked** after cleaning, each time. In the simplest case these are a few `assert` lines or a function that raises a `ValueError` with the number of the violations and some examples.",
+          "Useful rules: the expected columns with their types, no holes in required columns, a unique key, values within limits, only allowed categories, and the number of rows not much smaller than yesterday. Sort them by weight: some must stop the program, others only warn. For many tables there are libraries, `pandera` for schemas in code and Great Expectations for whole pipelines. But the thought is the same as with the validation at the edge of an API: check at the entrance, and trust inside."],
+      c: ["key","Write assumptions as checked rules. A loud error today is cheaper than a wrong number in a month."], on: ["rule"], o: {"mem":{"l":"Rules at the end","c":["a new file, club “Nord”","rule: known clubs only","ValueError before the evaluation"],"hl":[2]}},
+      f: [["rule","mem","good","rule: known clubs only"]], note: "assert df[\"mail\"].is_unique and df[\"time\"].dropna().between(2, 8).all()", m: ["a new file, club “Nord”","rule: known clubs only","ValueError before the evaluation"] },
+    { tag: "INTERVIEW", n: "Typical question", h: "“Here is a dirty table. What do you do?”", 
+      p: ["This question likes to come as a live exercise. Whoever starts at once with `dropna()` has lost, whoever first asks makes a good impression. What is one row, and what makes it unique? What will be calculated with it later? Where does the data come from, and can the source be repaired? Then look, aloud: `shape`, `sample`, `info`, `value_counts(dropna=False)`, `describe`. Name what you notice before you change anything.",
+          "Then work in the fixed order and give your reasons: “I leave the missing times as holes, because the mean skips them, and I would say from how many values it is.” Show that you count before and after. At the end name the rules that you would check in operation, and what you would tell the people who fill in the form. Typical follow-ups: what does `errors=\"coerce\"` hide, how do you find duplicates with different spellings, when is filling with the mean harmful? You now know the answers to all of them."],
+      c: ["key","First ask, then look, then change in a fixed order, count, and check rules."], on: ["rule"], o: {"mem":{"l":"Typical question","c":["“clean this table”","what is a row? what is it for?","a plan instead of dropna()"],"hl":[2]}},
+      f: [["rule","mem","good","what is a row? what is it for?"]], note: "before = len(df); df = step(df); print(before, \"→\", len(df))", m: ["“clean this table”","what is a row? what is it for?","a plan instead of dropna()"] },
+    { tag: "RECAP", n: "The order", h: "What do you take along?", 
+      p: ["Leave the raw data alone and clean in a function. Strip blanks, give every sign for “nothing” a real hole, make text into keys with casefold and NFC. Convert numbers with `to_numeric` and dates with a **given** format, and look at everything that `coerce` has lost. Look for duplicates by a key and choose by sorting. Mark the improbable, remove the impossible. At the end stand rules that stop the program if an assumption no longer holds.",
+          "The marathon has five runners now, not six. Three birthdays are readable, one is missing and one is an open case. The clubs are two, and everybody can see what was done to the data. That is the real aim: not a table without holes, but one whose holes and corrections can be explained. With such a table you can calculate, and the next lesson does exactly that: it splits a table into groups, calculates per group, and puts the results together again."],
+      c: ["key","Holes → text → types → duplicates → outliers → rules. Count at each step."], on: ["rule"], o: {"mem":{"l":"The order","c":["six dirty rows","a function in a fixed order","five runners, one open case, checked rules"],"hl":[2]}},
+      f: [["rule","mem","good","a function in a fixed order"]], note: "clean, open_cases = clean(raw)", m: ["six dirty rows","a function in a fixed order","five runners, one open case, checked rules"] },
+  ],
+  code: { title: 'PYTHON', name: "cleaning.py", lib: "pandas 2.2", src: `import numpy as np
+import pandas as pd
+
+raw = pd.DataFrame({
+    "name": [" Ada Lovelace", "ada lovelace ", "Ben Oke", "Cleo  Marsh", "Dan Wu", "Eva Lind"],
+    "mail": ["ada@x.org", "ADA@x.org", "ben@x.org", "cleo@x.org", None, "eva@x.org"],
+    "born": ["1990-04-12", "1990-04-12", "03.11.1985", "1979-02-30", "2001-07-09", ""],
+    "time": ["4:05", "4:05", "3:58", "n/a", "5:10", "-"],
+    "club": ["LG Nord", "LG Nord", "lg nord", "SC Süd", "-", "SC Sued"]})
+
+def to_holes(df):
+    return df.apply(lambda s: s.str.strip()).replace(["", "-", "n/a"], np.nan)
+
+def clean_text(df):
+    return df.assign(name=df["name"].str.replace(r"\\s+", " ", regex=True).str.title(),
+                     mail=df["mail"].str.casefold(),
+                     club=df["club"].str.casefold().replace({"sc sued": "sc süd"}).astype("category"))
+
+def convert(df):
+    day = lambda f: pd.to_datetime(df["born"], format=f, errors="coerce")
+    t = df["time"].str.extract(r"^(\\d+):(\\d\\d)$").astype("float64")
+    return df.assign(born=day("%Y-%m-%d").fillna(day("%d.%m.%Y")), time=(t[0] + t[1] / 60).round(2))
+
+def one_per_mail(df):
+    return df[df["mail"].isna() | ~df.duplicated("mail")]           # two missing addresses are not one person
+
+def check(df):
+    assert df["mail"].dropna().is_unique, "a mail address twice"
+    assert df["time"].dropna().between(2, 8).all(), "impossible time"
+    assert df["club"].dropna().isin(["lg nord", "sc süd"]).all(), "unknown club"
+    return df
+
+print("holes before:", raw.isna().sum().sum(), "  after to_holes:", raw.pipe(to_holes).isna().sum().sum())
+holes = to_holes(raw)
+typed = holes.pipe(clean_text).pipe(convert)
+for col in ("born", "time"):
+    lost = holes.loc[holes[col].notna() & typed[col].isna(), col]
+    print(f"not readable in {col}:", lost.to_dict())
+clean = typed.pipe(one_per_mail).pipe(check).reset_index(drop=True)
+print("rows:", len(raw), "->", len(clean), "\\n")
+print(clean.to_string())`, out: `holes before: 1   after to_holes: 5
+not readable in born: {3: '1979-02-30'}
+not readable in time: {}
+rows: 6 -> 5 
+
+           name        mail       born  time     club
+0  Ada Lovelace   ada@x.org 1990-04-12  4.08  lg nord
+1       Ben Oke   ben@x.org 1985-11-03  3.97  lg nord
+2    Cleo Marsh  cleo@x.org        NaT   NaN   sc süd
+3        Dan Wu        None 2001-07-09  5.17      NaN
+4      Eva Lind   eva@x.org        NaT   NaN   sc süd
+` },
+  codes: [{ title: 'PYTHON', name: "traps.py", lib: "pandas 2.2", src: `import numpy as np
+import pandas as pd
+
+s = pd.Series([3, np.nan, np.nan, 9])
+print("fill 0:     ", s.fillna(0).tolist())
+print("ffill:      ", s.ffill().tolist(), " limit=1:", s.ffill(limit=1).tolist())
+print("interpolate:", s.interpolate().tolist())
+
+print("\\nguessed:    ", pd.to_datetime(pd.Series(["03.11.1985", "04.12.1985"])).dt.strftime("%d %B").tolist())
+print("with format:", pd.to_datetime(pd.Series(["03.11.1985", "04.12.1985"]), format="%d.%m.%Y").dt.strftime("%d %B").tolist())
+
+answers = pd.Series(["yes", "no", ""])
+print("\\nastype(bool):", answers.astype(bool).tolist(), "  map:", answers.map({"yes": True, "no": False}).tolist())
+
+prices = pd.Series(["3,5", "12", None])
+n = pd.to_numeric(prices, errors="coerce")
+print("coerce:", n.tolist(), "  lost:", prices[prices.notna() & n.isna()].tolist())
+
+euro = pd.Series(["1.234,50 €", "99,00 €"])
+print("euro:", pd.to_numeric(euro.str.replace("[ €.]", "", regex=True).str.replace(",", ".")).tolist())
+
+t = pd.Series([3.9, 4.1, 4.2, 4.4, 42.0])
+q1, q3 = t.quantile([.25, .75])
+print("\\nmean", round(t.mean(), 2), " median", t.median(), " limit", round(q3 + 1.5 * (q3 - q1), 2), " marked", t[t > q3 + 1.5 * (q3 - q1)].tolist())`, out: `fill 0:      [3.0, 0.0, 0.0, 9.0]
+ffill:       [3.0, 3.0, 3.0, 9.0]  limit=1: [3.0, 3.0, nan, 9.0]
+interpolate: [3.0, 5.0, 7.0, 9.0]
+
+guessed:     ['11 March', '12 April']
+with format: ['03 November', '04 December']
+
+astype(bool): [True, True, False]   map: [True, False, nan]
+coerce: [nan, 12.0, nan]   lost: ['3,5']
+euro: [1234.5, 99.0]
+
+mean 11.72  median 4.2  limit 4.85  marked [42.0]
+` }, { title: 'PYTHON', name: "keys.py", src: `"""Clean with the standard library: keys for comparing, a list of open cases."""
+import re
+import unicodedata
+from datetime import datetime
+
+NOTHING = {"", "-", "n/a"}
+CLUBS = {"sc sued": "sc süd"}
+
+def key(text):
+    text = re.sub(r"\\s+", " ", text.strip())
+    return unicodedata.normalize("NFC", text).casefold()
+
+def day(text):
+    for f in ("%Y-%m-%d", "%d.%m.%Y"):                    # known formats, no guessing
+        try:
+            return datetime.strptime(text, f).date()
+        except ValueError:
+            pass
+    return None
+
+rows = [(" Ada Lovelace", "ada@x.org", "1990-04-12", "LG Nord"), ("ada lovelace ", "ADA@x.org", "1990-04-12", "LG Nord"),
+        ("Ben Oke", "ben@x.org", "03.11.1985", "lg nord"), ("Cleo  Marsh", "cleo@x.org", "1979-02-30", "SC Süd"),
+        ("Eva Lind", "eva@x.org", "", "SC Sued")]
+
+clean, open_cases = {}, []
+for i, (name, mail, born, club) in enumerate(rows):
+    d = None if key(born) in NOTHING else day(born)
+    if d is None and key(born) not in NOTHING:
+        open_cases.append((i, "born", born))
+    clean.setdefault(key(mail), (name.strip(), d, CLUBS.get(key(club), key(club))))
+
+for mail, row in clean.items():
+    print(f"{mail:11} {row[0]:14} {str(row[1]):11} {row[2]}")
+print("open cases:", open_cases)
+print("two ways to write ü:", "Su\\u0308d" == "Süd", key("Su\\u0308d") == key("Süd"))`, out: `ada@x.org   Ada Lovelace   1990-04-12  lg nord
+ben@x.org   Ben Oke        1985-11-03  lg nord
+cleo@x.org  Cleo  Marsh    None        sc süd
+eva@x.org   Eva Lind       None        sc süd
+open cases: [(3, 'born', '1979-02-30')]
+two ways to write ü: False True
+` }],
+  quiz: [["What does `df.dropna()` without arguments delete?",["Columns with holes","Every row that has a hole in any column","Only completely empty rows"],1,"Use `subset=` to say which column matters."],["`pd.to_datetime([\"03.11.1985\"])` without a format gives …",["3 November","an error","11 March"],2,"The month is assumed to come first. Always give the format."],["What do you do after `errors=\"coerce\"`?",["Look at which values became holes","Delete all holes","Nothing, it is done"],0,"Otherwise data get lost silently."]],
+  cheat: ["Order: holes → text → types → duplicates → outliers → rules. Count before and after.","`df.replace([\"\", \"-\", \"n/a\"], np.nan)`; when reading: `na_values=[…]`.","`dropna(subset=[…])`; `fillna(0)`, `ffill(limit=1)`, `interpolate()`: only with a reason.","Key: `s.str.strip().str.casefold().str.normalize(\"NFC\")`; `str.contains(x, regex=False, na=False)`.","`pd.to_numeric(s, errors=\"coerce\")`, then `s[s.notna() & n.isna()]` = what was lost.","`pd.to_datetime(s, format=\"%d.%m.%Y\", errors=\"coerce\")`: never without a format.","`duplicated(key, keep=False)` to look, `sort_values(…).drop_duplicates(key, keep=\"last\")` to choose.","Rules at the end: `is_unique`, `between`, `isin`, required columns. `raw.pipe(f).pipe(g)`."],
+}),
+/* == end pandas-cleaning == */
 };
