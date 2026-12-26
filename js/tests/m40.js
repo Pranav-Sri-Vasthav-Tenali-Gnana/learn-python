@@ -734,4 +734,270 @@ assert g.ack(2, "w1") and g.ack(3, "w1") and g.pending() == {} and g.ack(0, "w3"
         return {n: (who, deliveries) for n, (who, _, deliveries) in self.open.items()}`],
 ],
 /* == end redis-locks-limits == */
+/* == mongodb-python == */
+'mongodb-python': [
+  ["m", "When do documents fit better than tables?", ["If a thing is read as a whole and the forms differ greatly","If everything is linked with everything","If rules between many tables must hold","If the questions of tomorrow are unknown"], 0, "And PostgreSQL with jsonb is often a good middle way."],
+  ["m", "What should be embedded in a document?", ["Everything that refers to it","What is read together, stays small and has one parent","What grows without limit","What many documents share"], 1, "Growing lists make every change slower, up to the limit of 16 MB."],
+  ["m", "`find_one({\"_id\": \"66f1a…\"})` returns None although the document exists. Why?", ["The index is missing","find_one needs a list","The `_id` is an ObjectId, and a text is never equal to it","The connection is closed"], 2, "Types are compared strictly, without an error message."],
+  ["m", "What happens at `db.tolls.insert_one(doc)` if the collection is called `tools`?", ["An exception","A question","The document goes to tools","A new collection `tolls` is created silently"], 3, "Collections come into being with the first writing."],
+  ["m", "What does `insert_one(doc)` do to your dict?", ["It adds `_id` to it","Nothing","It empties it","It converts it to JSON"], 0, "So inserting the same dict twice raises a DuplicateKeyError."],
+  ["m", "A login builds the filter `{\"name\": body[\"name\"]}` from JSON. What is dangerous?", ["Names may be too long","The value may be a dict such as `{\"$ne\": null}`","JSON knows no texts","The index is not used"], 1, "Check that the value is a text. This is NoSQL injection."],
+  ["m", "`{\"ratings.by\": \"mia\", \"ratings.stars\": 5}`: which documents are found?", ["Only those in which Mia gave 5 stars","None, dots are not allowed","Also those in which Mia gave 1 star and somebody else 5","Only those with one rating"], 2, "`$elemMatch` demands both of the same element."],
+  ["m", "What does `find()` return?", ["A list","A dict","A number","A cursor that loads in portions and can be used once"], 3, "`to_list` or `list(…)` loads everything into memory."],
+  ["m", "Why `$inc` instead of reading, calculating and saving?", ["Otherwise a change by somebody else in between is lost","It is shorter","Because of the index","MongoDB cannot replace documents"], 0, "Send the change and not the result."],
+  ["m", "`update_one` found nothing. How do you notice?", ["By an exception","By `matched_count == 0`","By None","Not at all"], 1, "An empty match is no error, so look at the result."],
+  ["m", "“Lend it only if one is free.” What is right?", ["find_one, then update_one","A Redis lock","`free: {\"$gt\": 0}` in the filter of update_one, with `$inc`","A TTL index"], 2, "A change to one document is atomic, including its condition."],
+  ["m", "In a transaction, one command has no `session=`. What happens?", ["An error","The transaction ends","The session is added automatically","The command runs outside of the transaction, without a warning"], 3, "After a rollback its effect remains."],
+  ["m", "Filter by district (equal) and price (range), sort by name. Which index?", ["district, name, price","price, district, name","name, price, district","district, price, name"], 0, "ESR: equality, sort, range."],
+  ["m", "`explain` shows 40,000 examined and 20 returned documents. What does it mean?", ["Everything is fine","A suitable index is missing","The documents are too large","The cursor is too slow"], 1, "Both numbers should be close together."],
+  ["m", "What does a TTL index do?", ["It limits the time of a query","It sorts by time","It deletes documents some time after the date in a field","It speeds up writing"], 2, "It checks about once a minute, so not to the second."],
+  ["m", "Where does `$match` belong in a pipeline?", ["At the end","After $group","After $lookup","As far to the front as possible"], 3, "Only there can it use an index, and everything afterwards has less to do."],
+  ["m", "What does `\"$price\"` mean in `{\"$avg\": \"$price\"}`?", ["The value of the field price","The text $price","A variable of Python","An operator"], 0, "Without the dollar sign it would be a constant text."],
+  ["m", "Which client do you take for FastAPI today?", ["Motor","`AsyncMongoClient` from PyMongo","MongoClient in each request","requests"], 1, "Motor reached the end of its life in May 2026."],
+  ["m", "With the async client: what is awaited?", ["`find()`, but not `aggregate()`","Both","`aggregate()`, but not `find()`","Neither"], 2, "`async for d in await coll.aggregate(…)`, but `async for d in coll.find(…)`."],
+  ["m", "“MongoDB has no schema.” What is true?", ["Then no rules are needed","The database guesses the types","All documents must be the same","The schema lies in the code, and somebody has to check it there"], 3, "Pydantic at the edge, a validator in the database, a version in the document."],
+  ["o", `docs = [{"n": 7}, {"n": "7"}, {}]
+def eq(d, v): return "n" in d and type(d["n"]) is type(v) and d["n"] == v
+print(len([d for d in docs if eq(d, 7)]), len([d for d in docs if eq(d, "7")]), len([d for d in docs if d.get("n") is None]))`, ["1 1 1","2 2 1","2 2 0","1 1 0"], 0, "Types are strict, and a missing field counts like null."],
+  ["o", `ratings = [{"by": "mia", "stars": 1}, {"by": "ben", "stars": 5}]
+careless = any(r["by"] == "mia" for r in ratings) and any(r["stars"] == 5 for r in ratings)
+elem = any(r["by"] == "mia" and r["stars"] == 5 for r in ratings)
+print(careless, elem)`, ["True True","False False","True False","False True"], 2, "Without $elemMatch each condition may be fulfilled by another element."],
+  ["o", `def update(doc, change):
+    for k, v in change.get("$set", {}).items(): doc[k] = v
+    for k, v in change.get("$inc", {}).items(): doc[k] = doc.get(k, 0) + v
+    for k, v in change.get("$addToSet", {}).items():
+        if v not in doc.setdefault(k, []): doc[k].append(v)
+    return doc
+d = {"free": 2, "tags": ["heavy"]}
+update(d, {"$inc": {"free": -1, "lent": 1}, "$addToSet": {"tags": "heavy"}})
+print(d)`, ["{'free': 1, 'tags': ['heavy', 'heavy'], 'lent': 1}","{'free': -1, 'tags': ['heavy'], 'lent': 1}","{'free': 1, 'tags': ['heavy']}","{'free': 1, 'tags': ['heavy'], 'lent': 1}"], 3, "$inc begins with 0 for a missing field, and $addToSet adds nothing twice."],
+  ["o", `doc = {"_id": 2, "free": 1, "holders": []}
+def lend(who):
+    if not doc["free"] > 0: return 0
+    doc["free"] -= 1; doc["holders"].append(who); return 1
+print([lend(w) for w in ("mia", "ben", "zoe")], doc["free"], doc["holders"])`, ["[1, 1, 1] -2 ['mia', 'ben', 'zoe']","[1, 0, 0] 0 ['mia']","[1, 0, 0] 1 ['mia']","[0, 0, 1] 0 ['zoe']"], 1, "The condition is part of the change, so nobody gets in between."],
+  ["o", `from collections import Counter
+loans = [{"kind": "tent", "tags": ["a", "b"]}, {"kind": "drill", "tags": ["a"]}, {"kind": "book", "tags": []}]
+unwound = [l | {"tags": t} for l in loans for t in l["tags"]]
+print(len(unwound), Counter(u["tags"] for u in unwound).most_common(1), "book" in {u["kind"] for u in unwound})`, ["3 [('a', 2)] False","3 [('a', 2)] True","4 [('a', 2)] True","2 [('b', 2)] False"], 0, "$unwind drops documents with an empty list, unless you ask it to keep them."],
+  ["o", `def usable(index, equal):
+    n = 0
+    for field in index:
+        if field not in equal: break
+        n += 1
+    return n
+i = ["district", "kind", "name"]
+print(usable(i, {"district"}), usable(i, {"district", "name"}), usable(i, {"kind", "name"}))`, ["1 2 2","1 1 1","1 1 0","1 2 0"], 2, "An index helps from the left, without gaps."],
+  ["o", `import struct
+oid = "694e8d00" + "a1b2c3d4e5" + "000001"
+seconds = struct.unpack(">I", bytes.fromhex(oid[:8]))[0]
+later = f"{seconds + 60:08x}" + "0000000000" + "000000"
+print(len(bytes.fromhex(oid)), later > oid, isinstance(oid, bytes))`, ["24 True False","12 True False","12 False False","12 True True"], 1, "An ObjectId begins with the time, so later ones are larger."],
+  ["o", `doc = {"v": 1, "nr_persons": 4}
+def upgrade(d):
+    d = dict(d)
+    if d.get("v", 1) == 1: d["persons"] = d.pop("nr_persons", None); d["v"] = 2
+    return d
+a = upgrade(doc); b = upgrade(a)
+print(a == b, a, "persons" in doc)`, ["False {'v': 2, 'persons': 4} True","True {'v': 1, 'persons': 4} False","True {'v': 2, 'nr_persons': 4} False","True {'v': 2, 'persons': 4} False"], 3, "Converting while reading: new documents stay as they are."],
+  ["o", `def cursor(docs):
+    for d in docs: yield d
+c = cursor([1, 2, 3])
+print(next(c), list(c), list(c))`, ["1 [2, 3] []","1 [1, 2, 3] [1, 2, 3]","1 [2, 3] [2, 3]","1 [1, 2, 3] []"], 0, "A cursor behaves like a generator: used up is used up."],
+  ["o", `def push_slice(items, new, keep): return (items + [new])[-keep:]
+last = []
+for i in range(1, 8): last = push_slice(last, i, 3)
+print(last)`, ["[1, 2, 3]","[7]","[5, 6, 7]","[1, 2, 3, 4, 5, 6, 7]"], 2, "$push with $slice: -3 keeps the last three, so the list never grows."],
+  ["o", `from datetime import datetime, timezone
+t = datetime(2026, 12, 26, 18, 0, 0, 123456, tzinfo=timezone.utc)
+stored = t.replace(microsecond=t.microsecond // 1000 * 1000, tzinfo=None)
+print(stored.microsecond, stored.tzinfo, stored == t)`, ["123456 UTC True","123000 UTC False","123 None False","123000 None False"], 3, "Without tz_aware=True a naive time comes back, cut to milliseconds. It is not equal to the original."],
+  ["o", `body = {"name": {"$ne": None}}
+def safe(b):
+    if not isinstance(b.get("name"), str): return "400"
+    return {"name": b["name"]}
+print(safe(body), safe({"name": "mia"}), safe({}))`, ["{'name': {'$ne': None}} {'name': 'mia'} 400","400 {'name': 'mia'} 400","400 400 400","400 {'name': 'mia'} {}"], 1, "Only texts become part of the filter."],
+  ["t", "How do you decide between embedding and referring?", "I ask what is read together. Something that is always shown with the parent, remains small and belongs to exactly one parent is embedded, for then one read is enough and changes are atomic. What grows without limit, is shared by several, or is asked for on its own gets a collection with a reference. Between these there are mixtures: a copy of the name beside the id, or the last five entries embedded and all of them outside. Copies must be cared for, and I decide whether an old value is allowed to remain. The limit of 16 MB is not the goal: documents of a few kilobytes are healthy."],
+  ["t", "Which guarantees of atomicity does MongoDB give?", "A change to a single document is atomic, including all embedded fields and lists. With a condition in the filter, such as free greater than zero, it replaces read-and-check, and by modified_count I see whether it worked. For several documents there are transactions on replica sets; in PyMongo I use with_transaction, which repeats after temporary conflicts, and pass the session to every command. They cost more, so I design documents such that I seldom need them. With write concern majority a confirmed change survives the failure of the primary; reading from secondaries may return old values."],
+  ["t", "How do you find out why a MongoDB query is slow?", "I look at explain with executionStats. COLLSCAN means that no index is used; otherwise I compare the number of examined documents and keys with the returned ones. If they are far apart, the order of the index does not fit: equality first, then sorting, then range. A SORT stage in memory shows that the index does not deliver the order. Then I check whether a projection saves loading large documents, whether skip with a large number is involved, and whether a loop asks one by one instead of using $in. The profiler and the slow query log show which queries matter at all."],
+  ["t", "What does an aggregation pipeline do, and how do you keep it quick and readable?", "It is a list of stages through which documents flow: filter, take lists apart, group, sort, limit, join. I put $match at the front so that an index is used and little flows on, and I project only necessary fields. $lookup needs an index on the other collection. Before $unwind I filter, because it multiplies the documents. In Python I build stages from small functions with names and test them with a few documents. If a stage needs more than 100 MB, it writes to the disk, which is slow. If I constantly need several $lookups, the model does not fit, and a relational database would be better."],
+  ["t", "What has changed for asynchronous MongoDB code in Python?", "In the past one used the library Motor, which carried out PyMongo in threads. Now PyMongo brings its own AsyncMongoClient that works directly with asyncio; it has been stable since version 4.13, and Motor reached its end of life in May 2026. The names are largely the same. find returns a cursor without await and is gone through with async for, whereas aggregate has to be awaited. The client belongs to one event loop and is not safe for threads, so I create it in the lifespan of the application and close it at the end. Libraries such as Beanie build on it since version 2."],
+  ["t", "How do you keep order without a fixed schema?", "The schema exists anyway, namely in the code that reads the documents. So I write it down: Pydantic models at the edge check when reading and writing, for different kinds with a discriminator. In the database a validator with JSON Schema refuses wrong documents, also from other programs. A unique index protects against duplicates. Each document carries a version; old ones are converted when read, and a job converts the rest, so that the old form disappears from the code one day. I look regularly for unexpected fields with an aggregation. Without all that, after a year there are three spellings of the same field."],
+  ["t", "What is NoSQL injection, and how do you prevent it?", "Filters are dicts, and values from JSON can be dicts as well. If somebody sends {\"$ne\": null} instead of a name, my comparison becomes the operator “not equal to null” and matches every document, so a login may succeed without a password. With $regex information can be guessed character by character, and with $where even code was possible. I check every input for its type before it gets into a filter, best with a Pydantic model that demands a text, and I never pass on a whole object from the request. Field names for sorting come from a fixed list. In addition the account of the application has only the necessary rights."],
+  ["t", "When do you recommend PostgreSQL instead of MongoDB?", "If data are linked in many ways, if rules between them must be guaranteed, if new questions keep appearing, or if the team knows SQL well. That holds for most business applications: members, loans, invoices. If only some fields vary, I take a jsonb column with a GIN index beside fixed columns, then I have both. MongoDB I recommend for documents that are read as a whole and differ greatly, for contents and events, and if the data must be spread over many servers by a clear key. The decisive points are the questions, the rules and the amounts, not the fashion."],
+  ["t", "Which mistakes with PyMongo do you see most often?", "A client is created for each request instead of once per process, which costs connections and time. An id is passed as a text instead of an ObjectId and nothing is found. A document is read, changed and replaced as a whole, and somebody else’s change is lost. Nobody looks at matched_count. A cursor is turned into a list although it contains a million documents. The session is missing in one command of a transaction. Times come back without a zone and are compared with aware ones. A typing error in the name of a collection creates a new one. And indexes exist only on the developer’s machine, because nobody creates them in the deployment."],
+  ["t", "Explain the ESR rule for compound indexes.", "It says in which order the fields should stand in the index: first those that are compared for equality, then those by which the result is sorted, last those with a range. Equality narrows the index to one connected part. In it the entries are already sorted by the next field, so MongoDB can read in the desired order and stop after the limit, without sorting in memory. If the range came before the sorting, the entries would be sorted only within each value, and everything would have to be collected and sorted. It is a rule of thumb: if the range is extremely narrow and the limit large, the other order may win, and explain decides."],
+  ["c", "A matcher for filters", "Write `match(doc, query)`. `query` maps field names to a value (equality) or to a dict of operators: `$gt`, `$gte`, `$lt`, `$lte`, `$ne`, `$in`, `$exists`. All conditions must hold, and an empty query matches everything. A dot leads into nested dicts (`\"shed.street\"`). If the value in the document is a **list**, equality, comparisons, and `$in` hold if one element fulfils them (equality also if the whole list is equal); `$ne` is the opposite of equality. A missing field counts as None, but `$exists` distinguishes it from a stored None. Comparisons between values of different types are False and never raise. `True` and `1` count as different, `1` and `1.0` as equal. An unknown operator is a `ValueError`.", `def match(doc, query):
+    return all(doc.get(k) == v for k, v in query.items())`, `d = {"n": 4, "name": "Tent", "tags": ["heavy", "summer"], "shed": {"street": "Mill", "no": None}, "ok": True, "sizes": [1, 9]}
+assert match(d, {}) and match(d, {"n": 4, "name": "Tent"}) and not match(d, {"n": 4, "name": "x"}) and not match(d, {"n": "4"})
+assert match(d, {"n": {"$gte": 4, "$lt": 5}}) and not match(d, {"n": {"$gt": 4}}) and match(d, {"n": {"$lte": 4.0}}) and match(d, {"n": 4.0})
+assert match(d, {"shed.street": "Mill"}) and not match(d, {"shed.street.x": "Mill"}) and match(d, {"shed": {"street": "Mill", "no": None}})
+assert match(d, {"tags": "heavy"}) and match(d, {"tags": ["heavy", "summer"]}) and not match(d, {"tags": ["heavy"]})
+assert match(d, {"tags": {"$in": ["x", "summer"]}}) and not match(d, {"tags": {"$ne": "heavy"}}) and match(d, {"tags": {"$ne": "x"}})
+assert match(d, {"sizes": {"$gt": 5}}) and match(d, {"sizes": {"$gt": 5, "$lt": 3}}), "two elements may fulfil the two conditions"
+assert match(d, {"missing": None}) and match(d, {"shed.no": None}) and match(d, {"missing": {"$ne": 3}})
+assert match(d, {"missing": {"$exists": False}}) and match(d, {"shed.no": {"$exists": True}}) and not match(d, {"shed.x": {"$exists": True}})
+assert not match(d, {"name": {"$gt": 3}}) and not match(d, {"missing": {"$lt": 3}}) and not match(d, {"ok": 1}) and match(d, {"ok": True}) and not match(d, {"ok": {"$gt": 0}})
+assert match(d, {"n": {"$in": [1, 4]}}) and not match(d, {"n": {"$in": []}}) and not match(d, {"ok": {"$in": [1]}})
+try: match(d, {"n": {"$foo": 1}}); assert False
+except ValueError: pass`, `import operator
+
+COMPARE = {"$gt": operator.gt, "$gte": operator.ge, "$lt": operator.lt, "$lte": operator.le}
+MISSING = object()
+
+def reach(doc, path):
+    for part in path.split("."):
+        if not isinstance(doc, dict) or part not in doc:
+            return MISSING
+        doc = doc[part]
+    return doc
+
+def same(a, b):
+    return isinstance(a, bool) == isinstance(b, bool) and a == b
+
+def compare(op, a, b):
+    if isinstance(a, bool) != isinstance(b, bool):
+        return False
+    try:
+        return op(a, b)
+    except TypeError:
+        return False
+
+def holds(value, op, arg):
+    if op == "$exists":
+        return (value is not MISSING) == bool(arg)
+    value = None if value is MISSING else value
+    options = [value, *value] if isinstance(value, list) else [value]
+    if op == "$eq":
+        return any(same(v, arg) for v in options)
+    if op == "$ne":
+        return not holds(value, "$eq", arg)
+    if op == "$in":
+        return any(same(v, a) for v in options for a in arg)
+    if op in COMPARE:
+        return any(compare(COMPARE[op], v, arg) for v in options)
+    raise ValueError(f"unknown operator {op}")
+
+def match(doc, query):
+    for path, want in query.items():
+        value = reach(doc, path)
+        operators = isinstance(want, dict) and want and all(str(k).startswith("$") for k in want)
+        for op, arg in (want.items() if operators else [("$eq", want)]):
+            if not holds(value, op, arg):
+                return False
+    return True`],
+  ["c", "Update operators", "Write `update(doc, change)` for `$set`, `$unset`, `$inc`, `$push`, `$addToSet` and `$pull`. It returns a **new** document; the old one remains unchanged, also in nested things. The names may contain dots (`\"shed.no\"`), and `$set`, `$inc`, `$push` and `$addToSet` create missing dicts on the way. `$unset` and `$pull` do nothing if something is missing. `$inc` begins with 0, `$push` and `$addToSet` with an empty list, `$pull` removes all equal elements. If a name does not begin with `$`, or the operator is unknown, or `_id` would be changed: `ValueError`. If `$inc` meets something that is not a number or a list operator something that is not a list: `TypeError`.", `def update(doc, change):
+    for op, fields in change.items():
+        for k, v in fields.items(): doc[k] = v
+    return doc`, `d = {"_id": 7, "free": 2, "tags": ["a", "b", "a"], "shed": {"no": 1}, "name": "Tent"}
+import copy; before = copy.deepcopy(d)
+r = update(d, {"$inc": {"free": -1, "lent": 1, "shed.no": 2}, "$set": {"shed.street": "Mill", "x.y.z": 5}, "$push": {"tags": "c", "log": 1}})
+assert r == {"_id": 7, "free": 1, "lent": 1, "tags": ["a", "b", "a", "c"], "shed": {"no": 3, "street": "Mill"}, "x": {"y": {"z": 5}}, "name": "Tent", "log": [1]}
+assert d == before, "the old document stays as it is"
+assert update(d, {"$addToSet": {"tags": "a", "new": 1}}) == before | {"new": [1]} and update(d, {"$pull": {"tags": "a", "none": 1}})["tags"] == ["b"]
+assert update(d, {"$unset": {"name": "", "shed.no": "", "q.w": ""}}) == {"_id": 7, "free": 2, "tags": ["a", "b", "a"], "shed": {}}
+for bad in ({"free": 1}, {"$foo": {"a": 1}}, {"$set": {"_id": 8}}, {"$inc": {"_id": 1}}):
+    try: update(d, bad); assert False, bad
+    except ValueError: pass
+for bad in ({"$inc": {"name": 1}}, {"$push": {"name": 1}}, {"$pull": {"free": 1}}):
+    try: update(d, bad); assert False, bad
+    except TypeError: pass
+assert update(d, {}) == d == before and update(d, {}) is not d
+value = [1]; r = update(d, {"$set": {"v": value}}); r["v"].append(2); assert value == [1]`, `import copy
+
+def parent(doc, path, create):
+    *way, last = path.split(".")
+    for part in way:
+        if part not in doc:
+            if not create:
+                return None, last
+            doc[part] = {}
+        doc = doc[part]
+    return doc, last
+
+def as_list(value):
+    if not isinstance(value, list):
+        raise TypeError("not a list")
+    return value
+
+def update(doc, change):
+    new = copy.deepcopy(doc)
+    for op, fields in change.items():
+        if op not in ("$set", "$unset", "$inc", "$push", "$addToSet", "$pull"):
+            raise ValueError(f"unknown operator {op}")
+        for path, value in fields.items():
+            if path.split(".")[0] == "_id":
+                raise ValueError("_id cannot be changed")
+            value = copy.deepcopy(value)
+            place, name = parent(new, path, create=op not in ("$unset", "$pull"))
+            if place is None:
+                continue
+            if op == "$set":
+                place[name] = value
+            elif op == "$unset":
+                place.pop(name, None)
+            elif op == "$inc":
+                old = place.get(name, 0)
+                if isinstance(old, bool) or not isinstance(old, (int, float)):
+                    raise TypeError("not a number")
+                place[name] = old + value
+            elif op == "$pull":
+                if name in place:
+                    place[name] = [v for v in as_list(place[name]) if v != value]
+            else:
+                items = as_list(place.setdefault(name, []))
+                if op == "$push" or value not in items:
+                    items.append(value)
+    return new`],
+  ["c", "Group and sum", "Write `group(docs, by, **fields)` as `$group`. `by` is the name of a field or a list of names; the result is a list of dicts in the order in which the groups first appear. Each has `_id`: the value, or for a list a dict `{name: value}`. A missing field counts as None. `fields` maps new names to `(operation, field)` with `\"sum\"`, `\"avg\"`, `\"min\"`, `\"max\"`, `\"first\"`, or `\"push\"`, or to `\"count\"`. None and missing values are ignored by sum, avg, min and max; sum of nothing is 0, the others give None. `first` takes the value of the first document, even None, and `push` collects all values that are not missing (None too). `docs` may be a generator. An unknown operation is a `ValueError`, also when there are no documents.", `def group(docs, by, **fields):
+    out = {}
+    for d in docs: out.setdefault(d[by], []).append(d)
+    return [{"_id": k, "n": len(v)} for k, v in out.items()]`, `L = [{"k": "tent", "d": 7, "w": "mia"}, {"k": "drill", "d": 1}, {"k": "tent", "d": None, "w": None}, {"d": 4}, {"k": "tent", "d": 5}]
+r = group((x for x in L), "k", n="count", days=("sum", "d"), avg=("avg", "d"), lo=("min", "d"), hi=("max", "d"))
+assert [g["_id"] for g in r] == ["tent", "drill", None], r
+assert r[0] == {"_id": "tent", "n": 3, "days": 12, "avg": 6.0, "lo": 5, "hi": 7} and r[2]["days"] == 4
+r = group(L, "k", f=("first", "w"), all=("push", "w"), s=("sum", "w2"), a=("avg", "w2"), m=("max", "w2"))
+assert r[0] == {"_id": "tent", "f": "mia", "all": ["mia", None], "s": 0, "a": None, "m": None} and r[1]["f"] is None and r[1]["all"] == []
+r = group([{"a": 1, "b": 2}, {"a": 1, "b": 3}, {"b": 2, "a": 1}, {"a": 1}], ["a", "b"], n="count")
+assert r == [{"_id": {"a": 1, "b": 2}, "n": 2}, {"_id": {"a": 1, "b": 3}, "n": 1}, {"_id": {"a": 1, "b": None}, "n": 1}]
+assert group([], "k", n="count") == [] and group(L, "k")[0] == {"_id": "tent"}
+for bad in (("median", "d"), "total"):
+    for docs in ([], L):
+        try: group(docs, "k", x=bad); assert False
+        except ValueError: pass`, `def average(values):
+    return sum(values) / len(values) if values else None
+
+CALC = {
+    "sum": sum,
+    "avg": average,
+    "min": lambda v: min(v, default=None),
+    "max": lambda v: max(v, default=None),
+}
+
+def calculate(how, docs):
+    if how == "count":
+        return len(docs)
+    operation, field = how
+    if operation == "first":
+        return docs[0].get(field)
+    if operation == "push":
+        return [d[field] for d in docs if field in d]
+    return CALC[operation]([d[field] for d in docs if d.get(field) is not None])
+
+def group(docs, by, **fields):
+    for how in fields.values():
+        if how != "count" and (isinstance(how, str) or how[0] not in (*CALC, "first", "push")):
+            raise ValueError(f"unknown operation {how!r}")
+    names = [by] if isinstance(by, str) else list(by)
+    groups = {}
+    for d in docs:
+        groups.setdefault(tuple(d.get(n) for n in names), []).append(d)
+    result = []
+    for key, members in groups.items():
+        id = key[0] if isinstance(by, str) else dict(zip(names, key))
+        result.append({"_id": id} | {name: calculate(how, members) for name, how in fields.items()})
+    return result`],
+],
+/* == end mongodb-python == */
 };

@@ -680,4 +680,240 @@ while running:
   cheat: ["Lock: `r.set(key, token, nx=True, ex=30)`. Release: compare and delete in one step (Lua, `DELEX … IFEQ`), or `r.lock(…)`.","Long work: watchdog with `extend`. If that fails: stop. Often `blocking=False` is right.","Pause longer than the lock → two inside. For correctness: fencing token, constraint, `UPDATE … WHERE`, `FOR UPDATE`.","Limits: fixed window (double at the border) · sliding log (exact, memory) · sliding counter · token bucket (peaks).","Refuse: 429 + `Retry-After`. Read and count in one script. Decide: without Redis let through or refuse?","Stream: `XADD … MAXLEN ~`, `XREADGROUP … >`, `XACK`, stuck: `XAUTOCLAIM`, poison after 5 → dead stream.","At least once → recognise repetitions (`ON CONFLICT DO NOTHING`).","Pub/Sub: only for listeners. Job belongs to the transaction: table with `SKIP LOCKED`."],
 }),
 /* == end redis-locks-limits == */
+/* == mongodb-python == */
+'mongodb-python': lesson({
+  min: 34,
+  learn: ["Say what a document is, and when documents fit better than tables","Decide between embedding and referring","Read and change with PyMongo: filters, projections, update operators","Make changes atomic, with one document, a condition, or a transaction","Build indexes by the ESR rule and read `explain`","Write aggregation pipelines","Use the async client and models with Beanie or Pydantic"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["doc","The document","file","a dict with everything in it"],["col","The collection","layers","many documents"],["py","PyMongo","code","dicts in, dicts out"],["idx","The index","list","find without searching"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "200 empty columns", h: "How do you store a drill, a tent, and a book together?", 
+      p: ["The districts now describe their tools themselves. A drill has power and voltage, a tent the number of persons and a height, a book an author and pages. In one table that makes 200 columns, 190 of them empty in each row. With a table per kind there are 60 tables, and the list “all things in north” becomes a query over all of them. And next week somebody lends out telescopes.",
+          "A **document database** stores each thing as it is: `{\"name\": \"Tent\", \"persons\": 4, \"photos\": [\"a.jpg\"]}`. The next document may have other fields, no migration, no empty columns. **MongoDB** is the best known. In fairness: PostgreSQL has the type `jsonb`, and a table with ten fixed columns plus one `jsonb` column solves exactly this task as well. So this lesson shows two things: how to work with MongoDB from Python, and how to recognise whether you need it at all."],
+      c: ["key","A document holds what belongs together, and each may look different. PostgreSQL with `jsonb` can do that too."], on: ["doc"], o: {"mem":{"l":"200 empty columns","c":["drill: power · tent: persons · book: author","one table with 200 columns","or one collection, each with its own fields"],"hl":[2]}},
+      f: [["doc","mem","good","one table with 200 columns"]], note: "{\"_id\": 7, \"kind\": \"tent\", \"name\": \"Tent\", \"persons\": 4}", m: ["drill: power · tent: persons · book: author","one table with 200 columns","or one collection, each with its own fields"] },
+    { tag: "CONCEPT", n: "The document", h: "What does a document consist of?", 
+      p: ["Database, **collection**, **document**: that corresponds roughly to database, table, row. A document looks like JSON, but it is stored as **BSON**, with more types: dates, whole numbers of 32 and 64 bits, `Decimal128`, bytes, and `ObjectId`. Every document has an `_id` that is unique in the collection. If you do not give one, the client creates an `ObjectId`: 12 bytes, beginning with the time, so roughly sorted by creation. A document may be 16 MB at most.",
+          "In Python these are simply **dicts**. Mind the types: a `datetime` comes back in UTC, but without a time zone, unless you create the client with `tz_aware=True`; a `date` alone is not accepted at all, nor is a `Decimal` or a `set`. Microseconds are cut to milliseconds. And `\"7\"` and `7` are different values: a filter with the wrong type gives no error, but simply finds nothing. The same with `_id` as text instead of `ObjectId(text)`, the classic of the first day."],
+      c: ["warn","A filter with the wrong type finds nothing and says nothing: `\"7\"` is not `7`, and a text is not an ObjectId."], on: ["doc"], o: {"mem":{"l":"The document","c":["find_one({\"_id\": \"66f…\"})","text against ObjectId","None, without an error"],"hl":[2]}},
+      f: [["doc","mem","good","text against ObjectId"]], note: "tools.find_one({\"_id\": ObjectId(text)})", m: ["find_one({\"_id\": \"66f…\"})","text against ObjectId","None, without an error"] },
+    { tag: "CONCEPT", n: "Embed or refer", h: "Does the loan belong inside the tool?", 
+      p: ["In tables you ask “what is it?”, in documents “**what is read together?**”. Photos, fields, and the address of the shed are always shown with the tool: so **embed** them, and one read brings everything, without a join. But embed only what remains small and belongs to exactly one parent. The loans of a drill grow for years; a list that grows without limit makes the document larger and slower with each change, until it hits 16 MB.",
+          "Such things get their own collection and **refer** by id: `{\"tool_id\": 7, \"member_id\": 5, …}`. Often you take a mixture: the loan contains the id of the member *and* a copy of the name, because the list shows it. If Mia changes her name, you have to update the copies, or you say deliberately that the loan keeps the name of that day. Another mixture: the last five loans embedded, the complete list outside. No database decides that for you, and changing it later is work."],
+      c: ["key","Embed what is read together, stays small, and has one parent. Refer to what grows or is shared."], on: ["doc"], o: {"mem":{"l":"Embed or refer","c":["loans embedded in the drill","3 per week, for 20 years","the document grows, each change rewrites it"],"hl":[2]}},
+      f: [["doc","mem","good","3 per week, for 20 years"]], note: "{\"tool_id\": 7, \"member\": {\"id\": 5, \"name\": \"Mia\"}, \"from\": …}", m: ["loans embedded in the drill","3 per week, for 20 years","the document grows, each change rewrites it"] },
+    { tag: "CONCEPT", n: "PyMongo", h: "How do you connect and write?", 
+      p: ["`client = MongoClient(uri)`, one per process, made at the start; it contains a pool and is safe for threads. As with Redis, creating it does not connect, a wrong address shows itself at the first command, after 30 seconds, unless you set `serverSelectionTimeoutMS`. `db = client.library; tools = db.tools`. Databases and collections come into being with the first writing, also with a **typing error**: `db.tolls.insert_one(…)` silently creates a second collection.",
+          "`insert_one(doc)` returns the `inserted_id`, and it also writes `_id` into **your** dict. If you insert the same dict twice in a loop, the second one raises a `DuplicateKeyError`. For many take `insert_many(docs, ordered=False)`: then it goes on after an error and reports all of them at the end. After forking (Gunicorn with `--preload`) each process needs its own client. And user input never goes in directly as a filter: `{\"name\": request.json[\"name\"]}` may be a dict such as `{\"$ne\": null}`."],
+      c: ["warn","Check that input is text. A dict as a value becomes an operator, and `{\"$ne\": null}` matches everybody."], on: ["py"], o: {"mem":{"l":"PyMongo","c":["{\"name\": {\"$ne\": null}, \"password\": {\"$ne\": null}}","sent as JSON","finds the first member"],"hl":[2]}},
+      f: [["py","mem","good","sent as JSON"]], note: "tools.insert_many(docs, ordered=False)", m: ["{\"name\": {\"$ne\": null}, \"password\": {\"$ne\": null}}","sent as JSON","finds the first member"] },
+    { tag: "CONCEPT", n: "Finding", h: "How do you ask?", 
+      p: ["A filter is a dict: `{\"kind\": \"tent\", \"persons\": {\"$gte\": 4}}` means both. Operators begin with a dollar sign: `$gt`, `$in`, `$ne`, `$exists`, `$or`, `$regex`. Into nested things you go with a dot: `{\"shed.street\": \"Mill Lane\"}`. On a list, `{\"tags\": \"heavy\"}` means “contains heavy”. If several conditions have to hold for **the same** element, use `$elemMatch`, or else one element fulfils the first condition and another one the second.",
+          "`find` returns a **cursor**, not a list: it loads in portions while you go through it, and it can be used only once. `find(filter, {\"name\": 1, \"_id\": 0}).sort(\"name\", 1).limit(20)`. The second argument is the *projection*, take only what you need. `find_one` returns a dict or `None`. A missing field counts like `null`, so `{\"persons\": None}` also finds all the drills. And `skip(100000)` goes through 100,000 documents; for pages remember the last value, as with SQL."],
+      c: ["key","Filters are dicts, dots lead inside, a condition on a list means “contains”. `$elemMatch` for the same element."], on: ["col"], o: {"mem":{"l":"Finding","c":["ratings: [{by: \"mia\", stars: 1}, {by: \"ben\", stars: 5}]","by = mia and stars = 5","found without $elemMatch!"],"hl":[2]}},
+      f: [["col","mem","good","by = mia and stars = 5"]], note: "tools.find({\"ratings\": {\"$elemMatch\": {\"by\": \"mia\", \"stars\": 5}}})", m: ["ratings: [{by: \"mia\", stars: 1}, {by: \"ben\", stars: 5}]","by = mia and stars = 5","found without $elemMatch!"] },
+    { tag: "CONCEPT", n: "Changing", h: "Why not load, change, and save?", 
+      p: ["`doc = find_one(…); doc[\"free\"] -= 1; replace_one({\"_id\": 7}, doc)`: between the two somebody else may change something, and it is lost. So send the **change** instead of the result: `update_one({\"_id\": 7}, {\"$inc\": {\"free\": -1}})`. There are `$set`, `$unset`, `$inc`, `$push`, `$addToSet` (only if not yet present), `$pull`, and `$push` with `$slice: -5` for “the last five”. A dict without a `$` is refused by `update_one`, which has saved many a document from being overwritten completely.",
+          "The result says what happened: `matched_count` and `modified_count`. If a filter found nothing, that is no error, so look at it. `upsert=True` creates the document if there is none, but two at the same time can create two, unless a **unique index** prevents it. `find_one_and_update(…, return_document=ReturnDocument.AFTER)` changes and returns in one step, good for numbers and for “give me the next job”. Many changes go in one trip with `bulk_write([UpdateOne(…), …])`."],
+      c: ["key","Send the change ($inc, $push), not the finished document. Look at `matched_count`."], on: ["py"], o: {"mem":{"l":"Changing","c":["Mia and Ben load free = 2","both write 1","two lent, but only one counted"],"hl":[2]}},
+      f: [["py","mem","good","both write 1"]], note: "tools.update_one({\"_id\": 7}, {\"$inc\": {\"free\": -1}})", m: ["Mia and Ben load free = 2","both write 1","two lent, but only one counted"] },
+    { tag: "SOLUTION", n: "Atomic", h: "How do you lend the last tent safely?", 
+      p: ["A change to **one** document is atomic, however many fields and lists it touches. Together with a condition in the filter that is a complete lock: `update_one({\"_id\": 7, \"free\": {\"$gt\": 0}}, {\"$inc\": {\"free\": -1}, \"$push\": {\"holders\": 5}})`. If `modified_count` is 0, nothing was free. That is the reason why good documents contain what changes together: then you hardly ever need a transaction.",
+          "For several documents there are **transactions**, on a replica set: `with client.start_session() as s: s.with_transaction(lambda s: …)`. Every command in it needs `session=s`; if you forget it, the command runs outside, without any warning. `with_transaction` repeats on short conflicts, so the function must be harmless when run twice. Then the question of when a write counts: `w=\"majority\"` is the default, most servers have it, and it survives the failure of the main one. Reading from a secondary may return something old."],
+      c: ["key","One document = atomic. Condition in the filter plus `$inc` replaces the lock. Transactions: pass `session=` everywhere."], on: ["col"], o: {"mem":{"l":"Atomic","c":["filter: _id 7 and free > 0","Mia: modified 1, Ben: modified 0","nobody gets a tent that is not there"],"hl":[2]}},
+      f: [["col","mem","good","Mia: modified 1, Ben: modified 0"]], note: "ok = tools.update_one({\"_id\": 7, \"free\": {\"$gt\": 0}}, change).modified_count == 1", m: ["filter: _id 7 and free > 0","Mia: modified 1, Ben: modified 0","nobody gets a tent that is not there"] },
+    { tag: "CONCEPT", n: "Indexes", h: "Why does the query need 800 ms?", 
+      p: ["Without an index MongoDB goes through all the documents, `COLLSCAN`. `tools.create_index([(\"district\", 1), (\"name\", 1)])` builds a sorted tree as in SQL, and the rule of the left side holds: it helps for `district`, and for `district` plus `name`, not for `name` alone. For the order remember **ESR**: first the fields with *equality*, then the *sorting*, then the *range*. For “north, up to 20 euros, sorted by name” this means `district, name, price`.",
+          "`find(…).explain()` shows it: `IXSCAN` or `COLLSCAN`, and `totalDocsExamined` against `nReturned`. If 40,000 are examined for 20 results, something is missing. A list in an indexed field gives one entry **per element** (*multikey*). Special kinds: `unique=True`; *partial* only for some documents; **TTL**, `expireAfterSeconds=3600`, deletes documents by a date field, checked about once a minute; and text and vector search. Each index costs memory and time for writing, so ten are too many."],
+      c: ["key","ESR: equality, sort, range. `explain()`: IXSCAN, and examined ≈ returned."], on: ["idx"], o: {"mem":{"l":"Indexes","c":["district = north, price < 20, sorted by name","index district, name, price","60 examined instead of 40,000"],"hl":[2]}},
+      f: [["idx","mem","good","index district, name, price"]], note: "tools.create_index([(\"district\", 1), (\"name\", 1), (\"price\", 1)])", m: ["district = north, price < 20, sorted by name","index district, name, price","60 examined instead of 40,000"] },
+    { tag: "CONCEPT", n: "Aggregation", h: "How do you calculate over many documents?", 
+      p: ["A **pipeline** is a list of stages, and documents flow through: `$match` filters, `$group` puts together, `$sort`, `$limit`, `$project` or `$set` builds fields, `$unwind` makes one document out of each element of a list, `$lookup` fetches from another collection, a left join. `[{\"$match\": {\"district\": \"north\"}}, {\"$group\": {\"_id\": \"$kind\", \"n\": {\"$sum\": 1}, \"average\": {\"$avg\": \"$price\"}}}]`. With a dollar sign in front of the name you mean the **value** of the field.",
+          "`$match` belongs at the **beginning**, because only there does it use an index, and everything afterwards becomes smaller. `$lookup` without an index on the other side searches it completely for each document. If the result does not fit into 100 MB, a stage writes to the disk. In Python such pipelines are simply lists of dicts, so build them from small functions with names, and test them on ten documents. If most of your questions need three `$lookup`, that is a hint: your data are relational, and SQL says it more briefly."],
+      c: ["key","Stages one after another. `$match` first, `\"$field\"` means the value, `$unwind` takes lists apart."], on: ["col"], o: {"mem":{"l":"Aggregation","c":["40,000 → $match north: 3,000","→ $group by kind: 12","→ $sort, $limit: 3"],"hl":[2]}},
+      f: [["col","mem","good","→ $group by kind: 12"]], note: "tools.aggregate([{\"$match\": …}, {\"$group\": {\"_id\": \"$kind\", \"n\": {\"$sum\": 1}}}])", m: ["40,000 → $match north: 3,000","→ $group by kind: 12","→ $sort, $limit: 3"] },
+    { tag: "CONCEPT", n: "Async", h: "What replaced Motor?", 
+      p: ["For FastAPI there was the library **Motor**. It is history: since version 4.9 PyMongo itself contains an `AsyncMongoClient`, finished in 4.13, and Motor reached the end of its life in May 2026. The names are the same, only with `await`: `await tools.find_one(…)`, `await tools.insert_one(…)`. `find()` itself is not awaited, for it only creates the cursor: `async for doc in tools.find(…)`, or `await tools.find(…).to_list(100)`. But `aggregate` **is** awaited first: `async for d in await tools.aggregate(…)`.",
+          "Create the client within the running loop, in the `lifespan` of the app, and close it with `await client.close()`. It belongs to **one** event loop and is not safe for threads, so in tests each loop needs its own. When moving from Motor, look for `to_list(None)`, the import, and the missing `await` before `aggregate`; there is a guide for it. In a Flask app stay with the normal client: it waits in threads, and that is all right there."],
+      c: ["key","`from pymongo import AsyncMongoClient`. `find` without await, `aggregate` with it. One client per loop."], on: ["py"], o: {"mem":{"l":"Async","c":["tools.find(…)","returns a cursor at once","async for … does the reading"],"hl":[2]}},
+      f: [["py","mem","good","returns a cursor at once"]], note: "async for tool in db.tools.find({\"district\": \"north\"}): …", m: ["tools.find(…)","returns a cursor at once","async for … does the reading"] },
+    { tag: "CONCEPT", n: "Order in the documents", h: "Who checks that a tent has persons?", 
+      p: ["“Without a schema” is not true, the schema only moves: into your code. After a year there are documents with `persons`, `Persons`, and `nr_persons`. Two places help. In the **database** a validator, `db.create_collection(\"tools\", validator={\"$jsonSchema\": …})`, refuses what does not fit. In **Python** a Pydantic model at the edge: `Tool.model_validate(doc)` when reading, `model_dump()` when writing. **Beanie** joins both: classes such as `class Tool(Document)`, with `await Tool.find(Tool.district == \"north\").to_list()`, indexes, and references, on top of the async client.",
+          "Changes of form happen here too. Write a **version** into the document, `\"v\": 2`, and convert old ones while reading, and then a job converts the rest in the background. That works without a pause, but only if somebody really finishes it; otherwise your code knows five forms for ever. For different kinds in one collection, Pydantic has discriminated unions with `kind` as the mark: a tent without `persons` then fails, and a drill may do without."],
+      c: ["key","The schema is in the code: Pydantic at the edge, a validator in the database, a version in the document."], on: ["doc"], o: {"mem":{"l":"Order in the documents","c":["{\"kind\": \"tent\", \"nr_persons\": 4}","validator: persons is missing","refused, instead of found in a year"],"hl":[2]}},
+      f: [["doc","mem","good","validator: persons is missing"]], note: "class Tent(Tool): kind: Literal[\"tent\"]; persons: int = Field(gt=0)", m: ["{\"kind\": \"tent\", \"nr_persons\": 4}","validator: persons is missing","refused, instead of found in a year"] },
+    { tag: "INTERVIEW", n: "MongoDB or PostgreSQL?", h: "How do you answer without preaching?", 
+      p: ["Ask about the **questions** that the data must answer. Documents fit if one thing is always read as a whole, if forms differ greatly, if a large amount has to be spread over several servers by a key (*sharding*), or if the data arrive as JSON anyway: catalogues, events, contents. Tables fit if everything is linked with everything, if you need questions tomorrow that you do not know today, and if rules between the data must hold: members, loans, invoices. In doubt take PostgreSQL, and `jsonb` for the fields that vary.",
+          "Three sentences you should be able to correct. “MongoDB has no transactions”: it has had them since 2018. “MongoDB loses data”: that comes from old default settings, today the majority confirms. “Without a schema you are quicker”: in the first month. A good story from practice is worth more: “We embedded the loans, after two years the documents had 4 MB, and we moved them out.” Whoever says what went wrong and why is believed on the rest too."],
+      c: ["key","Read as a whole, various forms, spreading: documents. Links, rules, unknown questions: tables. `jsonb` in between."], on: ["col"], o: {"mem":{"l":"MongoDB or PostgreSQL?","c":["“which one?”","which questions, which rules, how large?","often PostgreSQL + jsonb"],"hl":[2]}},
+      f: [["col","mem","good","which questions, which rules, how large?"]], note: "SELECT * FROM tools WHERE fields @> '{\"persons\": 4}'", m: ["“which one?”","which questions, which rules, how large?","often PostgreSQL + jsonb"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["A document holds what is read together, embed the small, refer to what grows. Filters are dicts, and a wrong type finds nothing without saying so. Send changes with operators, put the condition into the filter, and one document is atomic. Indexes by ESR, and check with `explain`. Pipelines begin with `$match`. The async client is part of PyMongo, Motor is over. And the schema lives in your models, or nowhere.",
+          "The city took PostgreSQL with a `jsonb` column for the tools, after Mia had asked which questions they really have. The *descriptions* and photos of the twelve districts, contents with a different form in each one, went to MongoDB, and nobody has regretted either. But now people type “dril for concreet wall” into the search field. No database finds anything with that, neither by `LIKE` nor by `$regex`. For forgiving search with a ranking there is another specialist: Elasticsearch, in the next lesson."],
+      c: ["key","Together what is read together. Changes, not results. One document is atomic. The schema is in the code."], on: ["doc"], o: {"mem":{"l":"The rules","c":["“dril for concreet wall”","LIKE '%…%': nothing","search with typing errors and ranking: next lesson"],"hl":[2]}},
+      f: [["doc","mem","good","LIKE '%…%': nothing"]], note: "filter → index → documents → pipeline → model", m: ["“dril for concreet wall”","LIKE '%…%': nothing","search with typing errors and ranking: next lesson"] },
+  ],
+  code: { title: 'PYTHON', name: "mini_mongo.py", src: `import copy, re
+
+OPS = {"$gt": lambda a, b: a is not None and type(a) is type(b) and a > b, "$gte": lambda a, b: a is not None and a >= b,
+       "$lt": lambda a, b: a is not None and a < b, "$ne": lambda a, b: a != b, "$in": lambda a, b: a in b,
+       "$exists": lambda a, b: (a is not None) == b, "$regex": lambda a, b: isinstance(a, str) and re.search(b, a) is not None}
+
+def reach(doc, path):                                           # "shed.street", also through lists
+    values = [doc]
+    for part in path.split("."):
+        values = [v.get(part) for x in values for v in (x if isinstance(x, list) else [x]) if isinstance(v, dict)]
+    return values or [None]
+def match(doc, query):
+    for path, want in query.items():
+        if path == "$or":
+            if not any(match(doc, q) for q in want): return False
+            continue
+        found = reach(doc, path); found = found + [e for v in found if isinstance(v, list) for e in v]
+        for op, arg in (want.items() if isinstance(want, dict) and all(k[0] == "$" for k in want) else [("$eq", want)]):
+            if op == "$elemMatch": ok = any(isinstance(e, dict) and match(e, arg) for e in found)
+            elif op == "$eq": ok = any(type(v) is type(arg) and v == arg for v in found)
+            elif op == "$ne": ok = arg not in found
+            else: ok = any(OPS[op](v, arg) for v in found)
+            if not ok: return False
+    return True
+
+class Collection:
+    def __init__(self, *docs): self.docs = list(docs)
+    def find(self, query): return [copy.deepcopy(d) for d in self.docs if match(d, query)]
+    def update_one(self, query, change):
+        if not all(k[0] == "$" for k in change): raise ValueError("update only works with $ operators")
+        for d in self.docs:
+            if match(d, query):
+                for k, v in change.get("$set", {}).items(): d[k] = v
+                for k, v in change.get("$inc", {}).items(): d[k] = d.get(k, 0) + v
+                for k, v in change.get("$push", {}).items(): d.setdefault(k, []).append(v)
+                return 1
+        return 0
+
+tools = Collection(
+    {"_id": 1, "kind": "drill", "name": "Drill", "free": 2, "power": 800, "shed": {"street": "Mill Lane"}, "ratings": [{"by": "mia", "stars": 1}, {"by": "ben", "stars": 5}]},
+    {"_id": 2, "kind": "tent", "name": "Tent", "free": 1, "persons": 4, "tags": ["heavy", "summer"], "shed": {"street": "High Street"}},
+    {"_id": 3, "kind": "book", "name": "Knots", "free": 1, "author": "Ash", "tags": ["summer"]})
+def show(text, query): print(f"{text:28}", [d["name"] for d in tools.find(query)])
+show("persons >= 4", {"persons": {"$gte": 4}})
+show("shed.street", {"shed.street": "Mill Lane"})
+show("tags contains summer", {"tags": "summer"})
+show("_id as a text", {"_id": "2"})
+show("mia and 5 stars, careless", {"ratings.by": "mia", "ratings.stars": 5})
+show("mia and 5 stars, $elemMatch", {"ratings": {"$elemMatch": {"by": "mia", "stars": 5}}})
+show("or", {"$or": [{"kind": "book"}, {"power": {"$gt": 500}}]})
+
+lend = lambda who: tools.update_one({"_id": 2, "free": {"$gt": 0}}, {"$inc": {"free": -1}, "$push": {"holders": who}})
+print("the last tent:", {who: lend(who) for who in ("mia", "ben")}, tools.find({"_id": 2})[0]["holders"])
+login = {"name": {"$ne": None}}                                 # came in as JSON
+print("injection finds everything:", len(tools.find(login)), "| checked:", "refused" if not isinstance(login["name"], str) else "ok")
+try: tools.update_one({"_id": 1}, {"free": 9})
+except ValueError as e: print("ValueError:", e)`, out: `persons >= 4                 ['Tent']
+shed.street                  ['Drill']
+tags contains summer         ['Tent', 'Knots']
+_id as a text                []
+mia and 5 stars, careless    ['Drill']
+mia and 5 stars, $elemMatch  []
+or                           ['Drill', 'Knots']
+the last tent: {'mia': 1, 'ben': 0} ['mia']
+injection finds everything: 3 | checked: refused
+ValueError: update only works with $ operators
+` },
+  codes: [{ title: 'PYTHON', name: "pipeline.py", src: `from collections import defaultdict
+from functools import reduce
+
+def value(doc, x):                                              # "$price" means the value of the field
+    return doc.get(x[1:]) if isinstance(x, str) and x.startswith("$") else x
+def s_match(docs, q): return [d for d in docs if all(d.get(k) == v for k, v in q.items())]
+def s_unwind(docs, path): return [d | {path[1:]: e} for d in docs for e in d.get(path[1:], [])]
+def s_group(docs, spec):
+    groups = defaultdict(list)
+    for d in docs: groups[value(d, spec["_id"])].append(d)
+    calc = {"$sum": sum, "$avg": lambda v: round(sum(v) / len(v), 1), "$max": max}
+    return [{"_id": key} | {name: calc[op]([value(d, arg) for d in ds]) for name, how in spec.items() if name != "_id" for op, arg in how.items()} for key, ds in groups.items()]
+def s_sort(docs, by):
+    for k, direction in reversed(by.items()): docs = sorted(docs, key=lambda d: d[k], reverse=direction < 0)
+    return docs
+STAGES = {"$match": s_match, "$unwind": s_unwind, "$group": s_group, "$sort": s_sort, "$limit": lambda docs, n: docs[:n]}
+def aggregate(docs, pipeline):
+    for stage in pipeline:
+        (name, arg), = stage.items(); docs = STAGES[name](docs, arg); print(f"  {name:8} → {len(docs)}")
+    return docs
+
+loans = [{"district": d, "kind": k, "days": n, "tags": t} for d, k, n, t in [
+    ("north", "drill", 1, ["heavy"]), ("north", "tent", 7, ["summer", "heavy"]), ("south", "tent", 3, ["summer"]),
+    ("north", "tent", 5, ["summer"]), ("north", "book", 20, []), ("north", "drill", 2, ["heavy"])]]
+print("average duration per kind:")
+for d in aggregate(loans, [{"$match": {"district": "north"}}, {"$group": {"_id": "$kind", "n": {"$sum": 1}, "days": {"$avg": "$days"}}}, {"$sort": {"n": -1, "_id": 1}}]): print("   ", d)
+print("popular tags:")
+print("   ", aggregate(loans, [{"$unwind": "$tags"}, {"$group": {"_id": "$tags", "n": {"$sum": 1}}}, {"$sort": {"n": -1, "_id": 1}}, {"$limit": 1}]))
+
+# why ESR: district = north, price < 20, sorted by name, the first 3
+docs = [("north" if i % 10 == 0 else "south", f"tool{(i * 7919) % 5000:04}", i % 40) for i in range(5000)]
+def scan(index, keep, enough_sorted):                           # goes through the index in order, counts what it looks at
+    looked, hits = 0, []
+    for d in index:
+        if d[0] != "north": continue
+        looked += 1
+        if keep(d): hits.append(d)
+        if enough_sorted and len(hits) == 3: break
+    return looked, sorted(h[1] for h in hits)[:3]
+cheap = lambda d: d[2] < 20
+esr, ers = scan(sorted(docs), cheap, True), scan(sorted(docs, key=lambda d: (d[0], d[2])), cheap, False)
+print("examined: without an index", len(docs), "| district, price, name", ers[0], "| district, name, price", esr[0], "| same result:", esr[1] == ers[1])`, out: `average duration per kind:
+  $match   → 5
+  $group   → 3
+  $sort    → 3
+    {'_id': 'drill', 'n': 2, 'days': 1.5}
+    {'_id': 'tent', 'n': 2, 'days': 6.0}
+    {'_id': 'book', 'n': 1, 'days': 20.0}
+popular tags:
+  $unwind  → 6
+  $group   → 2
+  $sort    → 2
+  $limit   → 1
+    [{'_id': 'heavy', 'n': 3}]
+examined: without an index 5000 | district, price, name 500 | district, name, price 5 | same result: True
+` }, { title: 'PYTHON', name: "with_pymongo.py", norun: true, src: `# PyMongo 4.20, Beanie 2.4 (not run here)
+from pymongo import MongoClient, AsyncMongoClient, ReturnDocument, UpdateOne
+from pymongo.errors import DuplicateKeyError
+
+client = MongoClient(uri, serverSelectionTimeoutMS=3000, tz_aware=True)       # one per process
+tools = client.library.tools
+tools.create_index([("district", 1), ("name", 1), ("price", 1)])
+client.library.sessions.create_index("last_seen", expireAfterSeconds=3600)    # TTL
+
+for doc in tools.find({"district": "north", "persons": {"$gte": 4}}, {"name": 1}).sort("name", 1).limit(20): print(doc["name"])
+number = client.library.counters.find_one_and_update({"_id": "invoice"}, {"$inc": {"n": 1}}, upsert=True, return_document=ReturnDocument.AFTER)["n"]
+tools.bulk_write([UpdateOne({"_id": i}, {"$set": {"price": p}}) for i, p in prices.items()], ordered=False)
+plan = tools.find({"district": "north"}).explain()["executionStats"]          # totalDocsExamined, nReturned
+
+def lend(tool, member):
+    def work(session):
+        r = tools.update_one({"_id": tool, "free": {"$gt": 0}}, {"$inc": {"free": -1}}, session=session)
+        if r.modified_count == 0: raise NothingFree(tool)
+        client.library.loans.insert_one({"tool_id": tool, "member_id": member}, session=session)   # never forget session=
+    with client.start_session() as s: s.with_transaction(work)
+
+# async, for FastAPI (Motor is over)
+async def overview(uri):
+    async with AsyncMongoClient(uri) as c:
+        names = [t["name"] async for t in c.library.tools.find({"district": "north"})]
+        async for row in await c.library.tools.aggregate([{"$group": {"_id": "$kind", "n": {"$sum": 1}}}]): print(row)
+
+# models
+from beanie import Document, Indexed, init_beanie
+class Tool(Document):
+    name: Indexed(str); district: str; kind: str; free: int = 1; fields: dict = {}
+    class Settings: name = "tools"
+
+async def start():
+    await init_beanie(database=AsyncMongoClient(uri).library, document_models=[Tool])
+    tents = await Tool.find(Tool.kind == "tent", Tool.free > 0).sort(+Tool.name).to_list()` }],
+  quiz: [["The loans of a tool grow for years. Where do they go?",["Embedded in the tool","In their own collection with tool_id","In the _id"],1,"Embed only what remains small."],["Two members want the last tent. What is safe?",["find_one, check, replace_one","update_one with free > 0 in the filter and $inc","A longer timeout"],1,"A change to one document is atomic, with the condition."],["find_one({\"_id\": \"66f1…\"}) returns None although the document exists. Why?",["The index is missing","The _id is an ObjectId and not a text","MongoDB is too slow"],1,"Types are compared strictly, and there is no error."]],
+  cheat: ["Embed: read together, small, one parent. Refer: grows, shared. At most 16 MB per document.","`MongoClient(uri)` once per process. Types are strict: `ObjectId(text)`. `tz_aware=True`. No `date`, `Decimal`, `set`.","Filter: `{\"a.b\": 1, \"n\": {\"$gte\": 4}}`, on lists “contains”, `$elemMatch` for the same element. Input must be text (injection!).","Change: `$set $inc $push $addToSet $pull`; look at `matched_count`/`modified_count`; `find_one_and_update`; `bulk_write`.","One document is atomic: condition in the filter. Several: `with_transaction`, `session=` in every command.","Index by ESR: equality, sort, range. `explain()`: IXSCAN, examined ≈ returned. TTL with `expireAfterSeconds`.","Pipeline: `$match` first → `$unwind` → `$group` → `$sort` → `$limit`; `$lookup` = join, needs an index.","Async: `pymongo.AsyncMongoClient` (Motor has ended). Models: Pydantic or Beanie. In doubt PostgreSQL + `jsonb`."],
+}),
+/* == end mongodb-python == */
 };
