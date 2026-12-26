@@ -195,4 +195,169 @@ assert optimise([("scan", ["a", "b"]), ("filter", "a", {"a"}), ("filter", "b", {
     return [("scan", list(columns)), *ordered]`],
 ],
 /* == end polars-lazy == */
+/* == arrow-parquet == */
+'arrow-parquet': [
+  ["m", "Which question is a row-oriented store best for?", ["The mean of one column over all rows","Show one order with all its fields","Count the rows per station","The maximum of a column"], 1, "All fields of a record lie together. Analysis wants columns."],
+  ["m", "Why do columns compress better than rows?", ["Values of the same kind lie together and resemble each other","They contain fewer values","They are always numbers","The file leaves out null rows"], 0, "Dictionary, run length and delta use exactly this."],
+  ["m", "What is a row group in Parquet?", ["All rows with the same key","One column of the file","A folder of files","A horizontal slice of the table, within which the columns lie one after the other"], 3, "So the file can be written piece by piece and read in parallel."],
+  ["m", "Where are the types and the minimum and maximum of each piece stored?", ["In a separate index file","In the first line","In the footer at the end of the file","In the name of the file"], 2, "A reader therefore begins at the end."],
+  ["m", "A Parquet upload was cut off at 90 %. What can you read?", ["90 % of the rows","Practically nothing, the footer is missing","All the columns except the last","Everything, the rest is repaired"], 1, "Without the footer nobody knows what lies where."],
+  ["m", "What does the dictionary encoding do?", ["It stores each different value once and small numbers in the column","It sorts the values","It translates column names","It encrypts texts"], 0, "Good for columns with few different values."],
+  ["m", "A filter `day == 14` reads all the row groups although only one day is wanted. Most likely reason?", ["The file is too small","Parquet cannot filter","The rows are not sorted by day, so each group covers all the days","The column is an integer"], 2, "Min and max can only rule out a group whose range does not contain the value."],
+  ["m", "What can minimum and maximum of a row group tell a reader?", ["That the value is certainly in it","At which position the value stands","How often the value occurs","That the value is certainly not in it"], 3, "That is enough to skip it."],
+  ["m", "What is a good column for partitioning into folders?", ["The id of the ride","The month, because nearly every query names a period and there are few values","The price","Station, day and hour together"], 1, "Few values, used often, files large enough."],
+  ["m", "What is the small files problem?", ["Small files cannot be compressed","Parquet has a minimum size of 1 GB","Opening many tiny files and reading their footers takes longer than reading the data","Small files lose their schema"], 2, "Better files from about 100 MB upwards."],
+  ["m", "What is Apache Arrow at its heart?", ["A specification of how columns lie in memory","A database server","A file format for archives","A replacement for NumPy written in Java"], 0, "Libraries in many languages follow it, so data can be shared."],
+  ["m", "How does Arrow mark a missing value in a column of whole numbers?", ["With NaN","With -1","With the text “null”","With a 0 bit in a separate bitmap"], 3, "The type stays int64. NumPy would need floats."],
+  ["m", "How does Arrow store texts?", ["As Python objects","As one block of characters with a block of offsets","As numbers of equal length","As JSON"], 1, "Text i goes from offset i to offset i + 1."],
+  ["m", "What does zero copy mean?", ["The data is deleted after sending","Only the first value is copied","The receiver uses the same memory, only address, length and type are passed on","The data is compressed before copying"], 2, "The size of the table plays no role."],
+  ["m", "Why is a NumPy array that was taken from Arrow without a copy read-only?", ["Others may be looking at the same memory","NumPy arrays always are","Because it lies on the disk","To save memory for the flags"], 0, "For changes you need a copy."],
+  ["m", "Which column cannot go to NumPy without a copy?", ["float64 without gaps","int32 without gaps","A slice of an int64 column","int64 with null values"], 3, "NumPy has no place for null, so it becomes float64 with NaN."],
+  ["m", "One monthly file has the type `null` for `discount`, another `double`. How do you avoid it?", ["Fill gaps with the text “none”","Give a fixed schema when writing","Use CSV","Delete the column in January"], 1, "Without a schema the first data decides the type."],
+  ["m", "Which type fits prices in Parquet?", ["double","string","decimal128(10, 2)","int8"], 2, "Floats cannot hold most cent amounts exactly."],
+  ["m", "You must change the price of single rides all day long. Which store?", ["A database such as PostgreSQL","One Parquet file","An Arrow file","A CSV per ride"], 0, "Parquet files are written once and not changed."],
+  ["m", "How do you write a Parquet file that others may be reading?", ["Write directly over the old one","Delete the old one first","Lock the folder with a text file","Write to a temporary name, then rename it with `os.replace`"], 3, "Readers then see either the old or the new file, never half of one."],
+  ["o", `values = ["A", "A", "B", "A"]
+words = list(dict.fromkeys(values))
+print(words, [words.index(v) for v in values])`, ["['A', 'B'] [0, 0, 1, 0]","['A', 'B'] [0, 1, 2, 0]","['A', 'A', 'B', 'A'] [0, 0, 2, 0]","['B', 'A'] [1, 1, 0, 1]"], 0, "This is dictionary encoding: each word once, numbers in the column."],
+  ["o", `from itertools import groupby
+def runs(values): return [(k, len(list(g))) for k, g in groupby(values)]
+mixed = "ABABAABB"
+print(len(runs(mixed)), len(runs(sorted(mixed))))`, ["2 2","8 2","6 2","4 4"], 2, "A B A B AA BB are six runs. Sorted there are only two, so sorted data packs better."],
+  ["o", `groups = [(1, 6), (7, 13), (14, 20), (14, 31)]
+print([i for i, (lo, hi) in enumerate(groups) if lo <= 14 <= hi])`, ["[2]","[2, 3]","[1, 2, 3]","[3]"], 1, "Both ranges could contain the 14th, so both must be read."],
+  ["o", `import random
+days = [d for d in range(1, 31) for _ in range(100)]
+def to_read(rows, day, size=300):
+    parts = [rows[i:i + size] for i in range(0, len(rows), size)]
+    return sum(min(p) <= day <= max(p) for p in parts), len(parts)
+
+a = to_read(days, 14)
+random.Random(1).shuffle(days)
+print(a, to_read(days, 14))`, ["(1, 30) (1, 30)","(10, 10) (10, 10)","(1, 10) (1, 10)","(1, 10) (10, 10)"], 3, "Three days per group when sorted. Shuffled, each group spans almost the whole month."],
+  ["o", `chars, offsets = b"OakPineElm", [0, 3, 3, 7, 10]
+known = [1, 0, 1, 1]
+print([chars[offsets[i]:offsets[i + 1]].decode() if known[i] else None for i in range(4)])`, ["['Oak', None, 'Pine', 'Elm']","['Oak', '', 'Pine', 'Elm']","['Oak', 'Pine', 'Elm', None]","['Oak', None, 'Elm', 'Pine']"], 0, "The offsets give the borders, the bitmap says that the second text is null and not empty."],
+  ["o", `table = [("t1", "A", 47), ("t2", "A", 12), ("t3", "B", 30)]
+rows = [v for row in table for v in row]
+columns = [v for col in zip(*table) for v in col]
+print(rows[2::3] == columns[6:], columns[3:6])`, ["False ['A', 'A', 'B']","True ['A', 'A', 'B']","True ['t1', 't2', 't3']","False [47, 12, 30]"], 1, "By row the minutes are every third value, by column one connected piece."],
+  ["o", `data = bytearray(b"47123055")
+view = memoryview(data)[2:4]
+data[2:4] = b"99"
+print(bytes(view), view.obj is data)`, ["b'12' True","b'12' False","b'99' True","b'99' False"], 2, "A slice of a memoryview is no copy. It sees the change, because it is the same memory."],
+  ["o", `view = memoryview(b"abc")
+try:
+    view[0] = 120
+    print("changed")
+except TypeError as e:
+    print(e)`, ["changed","'bytes' object does not support item assignment","index out of range","cannot modify read-only memory"], 3, "bytes cannot be changed, and neither can a view of them. Arrow buffers behave alike."],
+  ["o", `times = [1000, 1003, 1004, 1009]
+delta = [times[0]] + [b - a for a, b in zip(times, times[1:])]
+back, now = [], 0
+for d in delta:
+    now += d
+    back.append(now)
+print(delta, back == times)`, ["[1000, 3, 1, 5] True","[1000, 1003, 1004, 1009] True","[3, 1, 5] False","[1000, 3, 1, 5] False"], 0, "Growing values become small differences, and those need few bits."],
+  ["o", `print(365 * 300, 12 * 1, round(4_000_000_000 / (365 * 300) / 1000), "KB")`, ["109500 12 365 KB","109500 12 37 KB","10950 12 37 KB","109500 12 370 KB"], 1, "By day and station 4 GB become files of about 37 KB. By month there are twelve files."],
+  ["o", `def footer_first(file):
+    size = int.from_bytes(file[-4:], "little")
+    return file[-4 - size:-4]
+
+file = b"DATA" * 3 + b"FOOT" + (4).to_bytes(4, "little")
+print(footer_first(file), footer_first(file[:-1] + b"\\x00") == b"FOOT", len(file))`, ["b'DATA' False 20","b'FOOT' False 16","b'FOOT' True 20","b'FOOT' False 20"], 2, "The last four bytes give the length of the footer. The highest byte was 0 already, so the second file is the same."],
+  ["o", `zips = ["01067", "80331"]
+as_numbers = [int(z) for z in zips]
+print([str(n) for n in as_numbers] == zips, as_numbers)`, ["True [1067, 80331]","False [01067, 80331]","True ['01067', '80331']","False [1067, 80331]"], 3, "The zero in front is lost and does not come back. Zip codes are texts, and the schema should say so."],
+  ["t", "Why is Parquet so much better than CSV for analysis?", "Parquet stores columns together, so a query reads only those it needs, while a CSV must be read from the first to the last character. Equal and similar values lie side by side, so dictionary, run-length and delta encoding plus compression shrink the file, often to a fifth. The file contains types, so nothing has to be parsed from text or guessed. The footer holds minimum and maximum for each row group, so a reader can skip whole groups for a filter. CSV remains useful for people and old systems, and because it can be opened everywhere."],
+  ["t", "Explain the structure of a Parquet file and how a reader uses it.", "The table is cut into row groups of perhaps a million rows. In each row group the columns lie one after the other as column chunks, and a chunk consists of pages that are encoded and compressed one by one. At the end stands the footer with the schema and, for each chunk, position, size, minimum, maximum and number of nulls. The reader first reads the footer, then decides which columns it needs and which row groups the filter can rule out, and finally fetches exactly these byte ranges, also from object storage and on several threads."],
+  ["t", "What does predicate pushdown need to be effective in Parquet?", "It needs statistics that can rule something out. A reader compares the filter with minimum and maximum of each row group and skips the groups whose range does not contain the value. This works when the data is sorted or at least clustered by the filtered column, because the ranges then hardly overlap. In random order each group covers the whole range and nothing is skipped. The row groups must also not be too large, since a single one cannot be skipped in part. For ids with random values bloom filters help. And the filter must be a plain comparison, not a Python function."],
+  ["t", "How would you lay out ten years of sensor data as files?", "I first ask for the most frequent queries. Mostly they name a period and then a sensor. So I partition by year and month, which gives folders with few values, and sort within the files by sensor and time, or by day and sensor, so that row groups can be skipped. I aim at files between 100 MB and 1 GB and row groups of around a million rows, with zstd and a fixed schema with real timestamps in UTC. New data is written daily into small files, and a job joins them into large ones once a week. I do not partition by sensor."],
+  ["t", "What is Apache Arrow, and how does it differ from Parquet?", "Arrow is a specification for columns in memory: a block of values, a bitmap for missing values, and offsets for texts. Every value can be reached directly, so programs calculate on it without unpacking. Parquet is a file format that is encoded and compressed to be small and readable in parts; it must be decoded before calculating. They belong together: Parquet on the disk is decoded into Arrow in memory. Arrow also has a file format, IPC or Feather, which is larger than Parquet but can be mapped into memory and used at once."],
+  ["t", "What does zero copy mean between libraries, and where does it end?", "Libraries that use the Arrow layout pass on only the address, length and type of a column, in Python through the PyCapsule interface with __arrow_c_stream__. So Polars, DuckDB and pyarrow can use the same memory, no matter how large the table is. It ends where the layout differs: whole numbers with null have no NumPy counterpart and become floats, texts become Python objects in classic pandas, and columns in several pieces must be joined. The shared memory is read-only, and a small slice can keep a large block alive. With zero_copy_only=True I make hidden copies visible."],
+  ["t", "A query on a folder of Parquet files is slow. How do you proceed?", "I look at the layout before the engine. I count the files and their sizes, because thousands of small ones cost more in opening than in reading. I check whether the query names only the columns it needs. Then I read the metadata: if minimum and maximum of the filtered column overlap in all row groups, the data is not sorted by it. I also look whether there is only one giant row group, and whether a filter is hidden in a function. The remedy is mostly to write the data again: sorted, with reasonable sizes and partitions. After that I measure the same query again."],
+  ["t", "Why should you give a schema when writing Parquet?", "Without it the types come from the values that happen to be in this batch. A month with only missing values gives the type null, zip codes turn into numbers and lose zeros, a whole number with one gap becomes a float. Such files do not fit together later, and the error appears months afterwards in a report. With a fixed schema a deviation fails on the day of writing, where it can be repaired. I use decimals for money, timestamps with a time zone, and dictionary types for texts with few values. The schema stands in the code and is reviewed like any interface."],
+  ["t", "When is a database the better choice than Parquet files?", "When single rows are inserted, changed or deleted, when several writers work at the same time, when transactions, constraints or fast access by a key are needed. Parquet files are written once; a change of one value means writing the file again, and two writers can overwrite each other. A row store such as PostgreSQL finds one order with all its fields quickly. For large scans Parquet is cheaper and faster. Often both are combined: the application works on the database, and a regular export as Parquet serves the analysis without disturbing it. Table formats such as Iceberg add transactions to files."],
+  ["t", "How do you choose between partitioning and sorting?", "Partitioning puts rows with the same value into a folder of their own, so other values are not even opened, and a whole partition can be replaced. It suits columns with few values that nearly every query uses, mostly a date. Each additional partition column multiplies the number of files, and with many values it produces tiny ones. Sorting works within a file: rows with near values lie together, so statistics can skip row groups, and compression improves. It suits columns with many values such as customer or station. So I partition by month and sort by the next most important filter."],
+  ["c", "Dictionary and runs", "Write `encode(values)` and `decode(words, runs)`. `encode` returns `(words, runs)`: `words` contains each different value once in the order of first appearance, `runs` is a list of `(index, length)` for equal neighbours. `None` is an ordinary value here. `decode(*encode(v)) == v` must hold.", `def encode(values):
+    return sorted(set(values)), [(0, len(values))]
+
+def decode(words, runs):
+    return [words[i] for i, n in runs for _ in range(n)]`, `assert encode(["B", "B", "A", "B"]) == (["B", "A"], [(0, 2), (1, 1), (0, 1)])
+assert encode([]) == ([], []) and decode([], []) == []
+for v in (["x"], [None, None, "a", None], list("mississippi"), [1] * 1000):
+    assert decode(*encode(v)) == v, v
+assert len(encode([1] * 1000)[1]) == 1
+assert len(encode(sorted("mississippi"))[1]) == 4`, `def encode(values):
+    number, runs = {}, []
+    for v in values:
+        i = number.setdefault(v, len(number))
+        if runs and runs[-1][0] == i:
+            runs[-1] = (i, runs[-1][1] + 1)
+        else:
+            runs.append((i, 1))
+    return list(number), runs
+
+def decode(words, runs):
+    return [words[i] for i, n in runs for _ in range(n)]`],
+  ["c", "Skip what cannot match", "`groups` is a list of dicts `{column: (min, max)}`, one per row group; `(None, None)` means that the column contains only null there. Write `candidates(groups, filters)`. `filters` is a list of `(column, op, value)` with op one of `\"==\"`, `\"<\"`, `\">\"`, all of which must hold. Return the indices of the groups that could contain a matching row. A column without statistics (not in the dict) can never rule out a group.", `def candidates(groups, filters):
+    return list(range(len(groups)))`, `g = [{"day": (1, 6), "m": (5, 90)}, {"day": (7, 13), "m": (1, 30)}, {"day": (14, 20), "m": (40, 80)}, {"day": (None, None)}]
+assert candidates(g, [("day", "==", 14)]) == [2]
+assert candidates(g, [("day", ">", 13)]) == [2], "13 is the largest day of group 1, and 13 > 13 is false"
+assert candidates(g, [("day", "<", 7)]) == [0], "the smallest day of group 1 is 7"
+assert candidates(g, [("m", ">", 85)]) == [0, 3], "group 3 has no statistics for m"
+assert candidates(g, [("day", ">", 5), ("m", "<", 40)]) == [0, 1]
+assert candidates(g, []) == [0, 1, 2, 3]
+assert candidates(g, [("day", "==", 6)]) == [0]`, `def candidates(groups, filters):
+    def possible(stats, column, op, value):
+        if column not in stats:
+            return True
+        low, high = stats[column]
+        if low is None:
+            return False
+        return {"==": low <= value <= high, "<": low < value, ">": high > value}[op]
+    return [i for i, stats in enumerate(groups) if all(possible(stats, *f) for f in filters)]`],
+  ["c", "Texts in two blocks", "Write the class `Texts(values)`, a column of texts like in Arrow. It keeps only `chars` (all the texts as UTF-8, `bytes`), `offsets` (list, one longer than the column) and `known` (list of 0 and 1). `len(column)` and `column[i]` (a text or `None`, also with a negative index, `IndexError` outside) work. `column.slice(start, length)` gives a new `Texts` that shares the same `chars` object.", `class Texts:
+    def __init__(self, values):
+        self.values = values
+    def __len__(self):
+        return len(self.values)
+    def __getitem__(self, i):
+        return self.values[i]
+    def slice(self, start, length):
+        return Texts(self.values[start:start + length])`, `c = Texts(["Oak", None, "Bäume", ""])
+assert c.chars == "OakBäume".encode() and c.offsets == [0, 3, 3, 9, 9] and list(c.known) == [1, 0, 1, 1]
+assert len(c) == 4 and [c[i] for i in range(4)] == ["Oak", None, "Bäume", ""], "ä needs two bytes"
+assert c[-1] == "" and c[-2] == "Bäume"
+try: c[4]
+except IndexError: pass
+else: assert False, "IndexError expected"
+s = c.slice(1, 2)
+assert len(s) == 2 and s[0] is None and s[1] == "Bäume" and s.chars is c.chars, "no copy of the characters"
+assert len(Texts([])) == 0 and Texts([]).offsets == [0]`, `class Texts:
+    def __init__(self, values):
+        parts = [b"" if v is None else v.encode() for v in values]
+        self.chars, self.offsets = b"".join(parts), [0]
+        for p in parts:
+            self.offsets.append(self.offsets[-1] + len(p))
+        self.known = [int(v is not None) for v in values]
+
+    def __len__(self):
+        return len(self.known)
+
+    def __getitem__(self, i):
+        n = len(self)
+        if not -n <= i < n:
+            raise IndexError(i)
+        i %= n
+        return self.chars[self.offsets[i]:self.offsets[i + 1]].decode() if self.known[i] else None
+
+    def slice(self, start, length):
+        new = object.__new__(Texts)
+        new.chars = self.chars
+        new.known = self.known[start:start + length]
+        new.offsets = self.offsets[start:start + length + 1]
+        return new`],
+],
+/* == end arrow-parquet == */
 };
