@@ -1086,4 +1086,240 @@ assert publish_all([], make()) == [] and publish_all(["a"], make(set()), attempt
     return open_`],
 ],
 /* == end rabbitmq-python == */
+/* == kafka-python == */
+'kafka-python': [
+  ["m", "What happens to an event after a consumer has read it?", ["Nothing, it stays until the retention deletes it","It is deleted","It moves to another partition","It is locked for one hour"], 0, "Reading only moves the position of the group."],
+  ["m", "Within which limits does Kafka keep the order?", ["Within a topic","Within a partition","Within a consumer group","Within a minute"], 1, "So choose a key for which the order matters."],
+  ["m", "How does the producer choose the partition of an event with a key?", ["At random","The one with the fewest events","Hash of the key modulo number of partitions","The consumer decides"], 2, "The same key, the same partition, as long as the number stays the same."],
+  ["m", "What is dangerous about raising the number of partitions later?", ["All events are deleted","Consumers must be rewritten","It is not possible","The same key can land in another partition from then on, which breaks the order at that moment"], 3, "So begin with a sufficient number."],
+  ["m", "A topic has 4 partitions. How many consumers of a normal group can work at the same time at most?", ["4","1","8","Any number"], 0, "Further ones are idle. Share groups lift this limit."],
+  ["m", "Two services with different `group.id` read the same topic. What does each get?", ["Half of the events","All events","Only those with its key","Only the first gets something"], 1, "Each group has its own positions."],
+  ["m", "`producer.produce(…)` returned without an exception, and the program ended. Where is the event?", ["Safely in Kafka","In the dead-letter topic","Probably lost: it was still in the buffer","With the consumer"], 2, "`flush()` before the end, and a delivery callback."],
+  ["m", "What does `acks=all` mean?", ["All consumers have read it","All topics have got it","The producer waits for all partitions","The leader answers only when the copies that are in sync have the event"], 3, "Together with `min.insync.replicas=2` at least two servers have it."],
+  ["m", "What is wrong with the default auto commit?", ["It confirms events that were given out but perhaps not processed yet","It never commits","It is too slow","It works only with one partition"], 0, "After a crash these events are skipped."],
+  ["m", "You have processed the event with offset 41. Which number do you commit?", ["41","42","40","0"], 1, "The committed number is the next one to be read."],
+  ["m", "Between two calls of `poll` pass seven minutes. What happens with the defaults?", ["Nothing","The events are deleted","The consumer counts as dead, and its partitions go to others","The broker stops"], 2, "`max.poll.interval.ms` is five minutes. Use smaller batches."],
+  ["m", "What do you do in `on_revoke`?", ["Close the producer","Start a new consumer","Delete the topic","Commit what has been finished, before somebody else gets the partition"], 3, "Otherwise the successor repeats it."],
+  ["m", "An event contains broken JSON, and the consumer restarts for ever at the same place. What is the solution?", ["Write it into a dead-letter topic, commit, and go on","More partitions","`acks=0`","Another group.id at each start"], 0, "Kafka itself cannot put aside a single event in a normal group."],
+  ["m", "The database is down. Why is it wrong to put failing events into the dead-letter topic?", ["The topic is too small","All events would land there, although nothing is wrong with them","Kafka does not allow it","The key gets lost"], 1, "Wait and repeat, since the next event would fail as well."],
+  ["m", "What does “exactly once” in Kafka cover?", ["Mails and payments too","Every consumer automatically","Reading from Kafka and writing to Kafka in one transaction","Only producers without a key"], 2, "For everything outside you need idempotence."],
+  ["m", "What does `cleanup.policy=compact` keep?", ["The last seven days","The first event of each key","Only events with a schema","At least the last event of each key"], 3, "Right for “current state of each customer”. An empty value deletes the key."],
+  ["m", "What is the lag of a group?", ["The distance between the end of the log and its position","The time a rebalance takes","The number of failed events","The size of the buffer in the producer"], 0, "Per partition. In seconds it is easiest to understand."],
+  ["m", "The lag grows in only one of twelve partitions. What do you suspect?", ["Too few consumers","A stuck event or a key with far too many events","Too short a retention","Too many partitions"], 1, "More consumers do not help here."],
+  ["m", "What do share groups (Kafka 4.2) offer?", ["Strict order over the whole topic","Reading without a server","Several consumers per partition with confirmation of single events","Free storage"], 2, "A queue on top of the log. In return the order is given up."],
+  ["m", "A new group with `auto.offset.reset=latest` reads nothing old. Why?", ["The old events were deleted","latest is only for tests","The key is missing","Without a stored position it starts at the end"], 3, "`earliest` starts at the beginning. Both apply only when no position is stored."],
+  ["o", `import zlib
+part = lambda key, n: zlib.crc32(key.encode()) % n
+print(part("order-17", 3) == part("order-17", 3), len({part(f"order-{i}", 3) for i in range(100)}))`, ["True 3","False 3","True 100","True 1"], 0, "The same key always lands in the same one, and many keys are spread over all."],
+  ["o", `def assign(partitions, consumers):
+    return {c: [p for p in range(partitions) if p % consumers == c] for c in range(consumers)}
+
+print([len(ps) for ps in assign(3, 2).values()], [len(ps) for ps in assign(3, 5).values()])`, ["[2, 1] [1, 1, 1, 1, 1]","[2, 1] [1, 1, 1, 0, 0]","[3, 3] [3, 3, 3, 3, 3]","[1, 2] [0, 0, 1, 1, 1]"], 1, "Five consumers, three partitions: two are idle."],
+  ["o", `log, committed, done = ["a", "b", "c"], 0, []
+def run(crash_at=None, commit_first=True):
+    global committed
+    for offset in range(committed, len(log)):
+        if commit_first: committed = offset + 1
+        if log[offset] == crash_at: return
+        done.append(log[offset])
+        if not commit_first: committed = offset + 1
+
+run(crash_at="b"); run()
+print(done)`, ["['a', 'b', 'c']","['a', 'b', 'b', 'c']","['a', 'c']","['a']"], 2, "Committed before the work: b is skipped for ever."],
+  ["o", `log, committed, done = ["a", "b", "c"], 0, []
+for attempt in range(2):
+    for offset in range(committed, len(log)):
+        done.append(log[offset])
+        if attempt == 0 and log[offset] == "b":
+            break                       # crash after the work, before the commit
+        committed = offset + 1
+print(done)`, ["['a', 'b', 'c']","['a', 'c']","['a', 'b', 'a', 'b', 'c']","['a', 'b', 'b', 'c']"], 3, "At least once: b comes twice. So the processing must be idempotent."],
+  ["o", `events = [("k1", 1), ("k2", 5), ("k1", 2), ("k2", None), ("k1", 3)]
+state = {}
+for key, value in events:
+    if value is None: state.pop(key, None)
+    else: state[key] = value
+print(state)`, ["{'k1': 3}","{'k1': 3, 'k2': None}","{'k1': 1, 'k2': 5}","{'k1': 3, 'k2': 5}"], 0, "Compaction: the last value per key counts, and an empty one deletes."],
+  ["o", `end = {0: 120, 1: 95, 2: 300}
+position = {0: 118, 1: 95, 2: 100}
+lag = {p: end[p] - position[p] for p in end}
+print(sum(lag.values()), max(lag, key=lag.get))`, ["202 0","202 2","515 2","200 1"], 1, "Nearly everything is in partition 2. Look there for a stuck event or a hot key."],
+  ["o", `import json
+dead, done = [], []
+for offset, raw in enumerate(['{"id": 1}', '{broken', '{"id": 3}']):
+    try:
+        done.append(json.loads(raw)["id"])
+    except ValueError:
+        dead.append(offset)
+print(done, dead)`, ["[1] [1, 2]","[1, 3] ['{broken']","[1, 3] [1]","[1] [1]"], 2, "Put aside with its origin and go on. Otherwise event 3 would wait for ever."],
+  ["o", `buffer, broker = [], []
+def produce(event): buffer.append(event)
+def flush():
+    broker.extend(buffer); buffer.clear()
+
+produce("a"); produce("b"); flush(); produce("c")
+print(broker, len(buffer))`, ["['a', 'b', 'c'] 0","[] 3","['a', 'b', 'c'] 1","['a', 'b'] 1"], 3, "If the program ends now, c is lost, without an exception."],
+  ["o", `db = {"sales": 0, "offset": 0}
+log = [10, 20, 30]
+def process(crash_before_commit):
+    for offset in range(db["offset"], len(log)):
+        change = {"sales": db["sales"] + log[offset], "offset": offset + 1}
+        if crash_before_commit and offset == 1: return
+        db.update(change)               # one transaction
+
+process(True); process(False)
+print(db)`, ["{'sales': 60, 'offset': 3}","{'sales': 80, 'offset': 3}","{'sales': 40, 'offset': 3}","{'sales': 60, 'offset': 2}"], 0, "Result and position in one transaction: nothing doubled and nothing missing."],
+  ["o", `events = [("17", "placed"), ("18", "placed"), ("17", "paid"), ("17", "cancelled")]
+logs = {0: [], 1: []}
+for key, what in events:
+    logs[int(key) % 2].append(f"{key} {what}")
+print(logs[1])`, ["['17 placed', '18 placed', '17 paid', '17 cancelled']","['17 placed', '17 paid', '17 cancelled']","['18 placed']","['17 cancelled']"], 1, "All events of order 17 in one partition, in their order."],
+  ["o", `retention, now = 7, 100
+log = [(offset, 90 + offset) for offset in range(10)]      # (offset, day)
+kept = [offset for offset, day in log if now - day <= retention]
+position = 1
+print(kept[0], kept[0] - position)`, ["0 0","1 0","3 2","7 6"], 2, "The group stood at 1, but the log now begins at 3: two events were deleted unread."],
+  ["o", `processing_ms, batch, limit_ms = 700, 500, 300_000
+print(processing_ms * batch > limit_ms, limit_ms // processing_ms)`, ["False 428","True 500","False 600","True 428"], 3, "350 seconds for a batch is more than max.poll.interval.ms. At most 428 events fit, better far fewer."],
+  ["t", "Explain topic, partition, offset and key with an example.", "The topic orders is a log of events, divided into, say, twelve partitions that lie on several servers. Each partition is a sequence to which only something is appended, and each event has a number in it, the offset. The producer gives the order number as key; its hash decides the partition, so all events of one order are in the same one and in the right order. Between partitions there is no order. A consumer group remembers for each partition the next offset it has to read. Because of this it can go on after a restart, and also go back and read again."],
+  ["t", "When do you commit offsets, and what are the consequences of the possible choices?", "The default commits every few seconds what poll has given out. If the process dies before the processing, these events are skipped: at most once. If I commit after the processing, events since the last commit come again after a crash: at least once, so the processing must be idempotent. I switch auto commit off, commit per batch, and when partitions are revoked. A committed number stands for everything before it, so a failed event must have been put aside before I go beyond it. If the result goes into a database, I can store the offset in the same transaction and get an effect that happens exactly once."],
+  ["t", "What is a rebalance, what triggers it, and how do you reduce the damage?", "The partitions of a group are divided anew when a consumer joins, leaves, sends no heartbeats, or takes too long between two polls; also when partitions are added. During it reading can stand still, and uncommitted work is done twice. I use the new protocol with `group.protocol=consumer`, or cooperative-sticky, so that only the necessary partitions move. In on_revoke I commit what is finished. I keep batches small enough for max.poll.interval.ms, close consumers properly at a deployment, and use a fixed `group.instance.id` if short restarts should cause no rebalance."],
+  ["t", "How do you deal with an event that cannot be processed?", "First I distinguish between broken data and an outage. If the data are broken, repeating is useless, and since a normal group has only one position, the event would block its partition. So I write it into a dead-letter topic with error text and origin, commit and go on. With an alarm and a tool to feed it in again after the repair. If the database is down, every event would fail, so I wait with growing pauses and do not commit. For single temporary errors there are retry topics with delay, but then later events of the same key can overtake, which has to be acceptable."],
+  ["t", "What does “exactly once” mean in Kafka, and where does it end?", "With an idempotent producer and transactions a program can read events, write new ones, and commit its offsets, all together or not at all. Readers with read_committed then see each result once. That covers the way from Kafka to Kafka. It ends as soon as something outside happens: a mail, a payment, a row in PostgreSQL. There I need an idempotent receiver, for example a unique event id with ON CONFLICT DO NOTHING, or I store the offset in the same database transaction as the result. In most Python services the second way is simpler than Kafka transactions."],
+  ["t", "How do you choose the number of partitions and the key?", "The key follows from the question for what the order matters: order number, customer or device. It should have many values that occur evenly, since one large customer would otherwise make a hot partition. The number of partitions follows from the throughput and from the largest number of consumers I will ever need, since more consumers than partitions are idle. As raising it later moves keys to other partitions, I start with a reserve, often 6 or 12. Too many cost memory and time at a rebalance, so hundreds without a reason are no solution either."],
+  ["t", "An event was “sent”, but it is not in the topic. What do you check with confluent-kafka?", "produce only puts it into a buffer. Was flush called before the end of the program, or did the process die before? Was a delivery callback registered, and what did it report; without one, errors remain invisible, and without poll callbacks never run. Then the contents of the callback: message too large, topic unknown, no permission, time limit reached. Then the settings: acks, min.insync.replicas. If it was sent, I look into the right partition with a console consumer, and check whether the reader is perhaps at the wrong position, for example through latest with a new group."],
+  ["t", "Which Python client for Kafka do you choose, and why?", "confluent-kafka if throughput, new functions of the broker or the schema registry count. It is based on librdkafka, is fast and well maintained, and has classes for asyncio now. In return it wants some care: callbacks, poll, and errors as values. aiokafka if my service is async anyway and the load is moderate: `async for` over the messages, no extra thread, start and stop in the lifespan of FastAPI. In both cases the processing is a normal function without Kafka, so that I can test it without a broker and could change the client later."],
+  ["t", "How do you monitor a consumer group?", "The most important number is the lag per partition, best expressed in time: how old is the event that is being processed. An alarm goes off if it exceeds the promise of the service, for example two minutes. If all partitions grow, the processing is too slow or stands still. If only one does, an event is stuck or one key is too hot. In addition I count processed and failed events, the size of the dead-letter topic, rebalances and the duration of processing. And I compare the lag in time with the retention, because beyond that events are deleted unread."],
+  ["t", "A colleague wants to introduce Kafka for sending 2,000 mails a day. What do you say?", "I ask what is wanted from it. Mails are work: they take different lengths of time, fail singly and are to be repeated singly, and afterwards nobody needs them. For that Kafka is awkward, since one position per partition knows no single confirmation, and running a cluster costs time. A task queue or a table with SKIP LOCKED is enough. Kafka would be right if several teams read the same events, want to read them again, or need the order per customer. For the beginning of that a table of events, with readers that remember the last id, does it too, and later we can change."],
+  ["c", "A log with groups", "Write the class `Topic(partitions)`. `produce(key, value)` appends to the partition `zlib.crc32(key.encode()) % partitions` and returns `(partition, offset)`. `poll(group, max_events)` returns up to `max_events` events `(partition, offset, value)` from the committed positions on, first from partition 0, then 1 and so on; without a commit the same ones come again. `commit(group, partition, offset)` says that the event with this `offset` has been processed (and all before it); going back is not possible this way. `seek(group, offset)` sets all partitions to this position. `lag(group)` is the number of unprocessed events.", `import zlib
+
+class Topic:
+    def __init__(self, partitions):
+        self.logs = [[] for _ in range(partitions)]
+    def produce(self, key, value):
+        self.logs[0].append(value)
+        return 0, len(self.logs[0]) - 1
+    def poll(self, group, max_events): return []
+    def commit(self, group, partition, offset): pass
+    def seek(self, group, offset): pass
+    def lag(self, group): return 0`, `import zlib
+t = Topic(3)
+where = lambda k: zlib.crc32(k.encode()) % 3
+assert t.produce("a", 1) == (where("a"), 0) and t.produce("a", 2) == (where("a"), 1)
+p = where("a")
+assert t.poll("g", 10) == [(p, 0, 1), (p, 1, 2)] == t.poll("g", 10), "without a commit the same comes again"
+assert t.poll("g", 1) == [(p, 0, 1)] and t.lag("g") == 2
+t.commit("g", p, 0)
+assert t.poll("g", 10) == [(p, 1, 2)] and t.lag("g") == 1 and t.lag("other") == 2
+t.commit("g", p, 1); t.commit("g", p, 0)
+assert t.poll("g", 10) == [] and t.lag("g") == 0
+t.seek("g", 0)
+assert t.lag("g") == 2 and t.poll("g", 5)[0] == (p, 0, 1)
+for i in range(30): t.produce(f"k{i}", i)
+got = t.poll("new", 100)
+assert len(got) == 32 and [x[0] for x in got] == sorted(x[0] for x in got)
+t.seek("new", 1000)
+assert t.poll("new", 10) == [] and t.lag("new") == 0`, `import zlib
+from collections import defaultdict
+
+class Topic:
+    def __init__(self, partitions):
+        self.logs = [[] for _ in range(partitions)]
+        self.positions = defaultdict(lambda: [0] * partitions)
+
+    def produce(self, key, value):
+        p = zlib.crc32(key.encode()) % len(self.logs)
+        self.logs[p].append(value)
+        return p, len(self.logs[p]) - 1
+
+    def poll(self, group, max_events):
+        events = [(p, offset, self.logs[p][offset])
+                  for p, start in enumerate(self.positions[group])
+                  for offset in range(start, len(self.logs[p]))]
+        return events[:max_events]
+
+    def commit(self, group, partition, offset):
+        positions = self.positions[group]
+        positions[partition] = max(positions[partition], offset + 1)
+
+    def seek(self, group, offset):
+        self.positions[group] = [min(offset, len(log)) for log in self.logs]
+
+    def lag(self, group):
+        return sum(len(log) - at for log, at in zip(self.logs, self.positions[group]))`],
+  ["c", "Commit with threads", "Events of a partition are processed in several threads and finish in any order. Write the class `Tracker(start=0)`: `started(offset)` is called in ascending order, `finished(offset)` in any order. `committable()` returns the position that may be committed: the smallest offset that is not finished yet, or, if all are finished, the one after the last started. Offsets can have gaps (after compaction).", `class Tracker:
+    def __init__(self, start=0):
+        self.position = start
+    def started(self, offset): pass
+    def finished(self, offset):
+        self.position = offset + 1
+    def committable(self):
+        return self.position`, `t = Tracker(5)
+assert t.committable() == 5
+for o in (5, 6, 9): t.started(o)
+assert t.committable() == 5
+t.finished(9); assert t.committable() == 5, "5 and 6 are still running"
+t.finished(5); assert t.committable() == 6
+t.finished(6); assert t.committable() == 10
+t.started(10); assert t.committable() == 10
+t.finished(10); assert t.committable() == 11
+import random
+for seed in range(20):
+    t, order = Tracker(), list(range(50))
+    for o in order: t.started(o)
+    random.Random(seed).shuffle(order)
+    left = set(order)
+    for o in order:
+        t.finished(o); left.discard(o)
+        assert t.committable() == (min(left) if left else 50)`, `class Tracker:
+    def __init__(self, start=0):
+        self.next, self.running = start, {}
+
+    def started(self, offset):
+        self.running[offset] = True          # a dict keeps the ascending order
+        self.next = offset + 1
+
+    def finished(self, offset):
+        del self.running[offset]
+
+    def committable(self):
+        return next(iter(self.running), self.next)`],
+  ["c", "Data error or outage?", "Write `consume(events, handle, dead, sleep, max_wait=60)`. For each event call `handle(event)`. A `ValueError` means broken data: append `(index, event, text of the error)` to the list `dead` and go on. A `ConnectionError` means an outage: call `sleep(1)`, `sleep(2)`, `sleep(4)` … (at most `max_wait` each) and try the **same** event again until it works; for the next event the pauses begin at 1 again. Return the number of successfully processed events. Other exceptions pass through.", `def consume(events, handle, dead, sleep, max_wait=60):
+    for event in events:
+        handle(event)
+    return len(events)`, `pauses, dead, seen = [], [], []
+down = {"b": 3, "d": 1}
+def handle(e):
+    if down.get(e, 0):
+        down[e] -= 1
+        raise ConnectionError
+    if e == "c": raise ValueError("no json")
+    seen.append(e)
+assert consume(list("abcde"), handle, dead, pauses.append) == 4
+assert seen == list("abde") and pauses == [1, 2, 4, 1], (seen, pauses)
+assert dead == [(2, "c", "no json")]
+down = {"x": 9}; pauses.clear()
+assert consume(["x"], handle, dead, pauses.append) == 1 and pauses == [1, 2, 4, 8, 16, 32, 60, 60, 60]
+def bug(e): raise KeyError(e)
+try: consume(["x"], bug, dead, pauses.append)
+except KeyError: pass
+else: raise SystemExit("a KeyError must pass through")
+assert consume([], handle, dead, pauses.append) == 0`, `def consume(events, handle, dead, sleep, max_wait=60):
+    done = 0
+    for index, event in enumerate(events):
+        pause = 1
+        while True:
+            try:
+                handle(event)
+                done += 1
+            except ConnectionError:
+                sleep(min(pause, max_wait))
+                pause *= 2
+                continue
+            except ValueError as error:
+                dead.append((index, event, str(error)))
+            break
+    return done`],
+],
+/* == end kafka-python == */
 };
