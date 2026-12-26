@@ -171,3 +171,4 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - Predict-the-output tables: write puzzles as `P: code ~~ why` and let a generator run them on two Pythons (drafts/bin/puzzles.py); no output is typed by hand. ⏎ marks a new line, no-break spaces keep the indentation.
 - A Bash command longer than about 30,000 characters is refused on Windows: write long files with the Write tool.
 - The message for an unhashable member of a set or key changed in 3.14: print the exception type, not the text.
+- Lesson programs share one Python worker in the browser: a program that writes and imports its own package must first delete that name from `sys.modules`; write files with `newline="\n"` when sizes or hashes are printed (Windows writes `\r\n`, Pyodide does not).
