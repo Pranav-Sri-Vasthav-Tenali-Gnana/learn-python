@@ -678,4 +678,224 @@ class Router:
         return 200, {}, None if method == "HEAD" else body`],
 ],
 /* == end http-from-scratch == */
+/* == requests-httpx == */
+'requests-httpx': [
+  ["m", "Which time limit does `requests.get(url)` have if none is given?", ["None at all","5 seconds","30 seconds","The one of the server"], 0, "A server that accepts and never answers holds the program for ever."],
+  ["m", "What does `read=10` limit in `httpx.Timeout`?", ["The whole duration of the call","The wait for the next piece of the answer","The number of bytes","The time for connecting"], 1, "For a limit on the whole you have to add your own."],
+  ["m", "Why one `Client` for many calls?", ["It is the only way to send JSON","It makes calls parallel","It keeps connections open and saves the handshakes","It repeats failed calls by itself"], 2, "In addition it holds common headers, address and time limits."],
+  ["m", "Which status is worth a repetition?", ["400","401","404","503"], 3, "The same wrong request stays wrong, an overloaded service recovers."],
+  ["m", "A `POST` ends with a `ReadTimeout`. What do you know?", ["Nothing certain: it may have been executed","It was not executed","It was executed","The server has crashed"], 0, "Only the answer is missing. An idempotency key makes repeating safe."],
+  ["m", "What is jitter for?", ["It makes the pauses shorter","Clients that failed at the same time do not all come back at the same time","It encrypts the pause","It prevents repetitions"], 1, "Without chance the load comes back as one wave."],
+  ["m", "What does `Retry-After: 7` tell the client?", ["To repeat seven times","That the answer is 7 seconds old","To wait 7 seconds before the next attempt","That the page has moved"], 2, "Whoever knows the service best is the service. It can also be a date."],
+  ["m", "Three layers each repeat three times. How many calls can arrive at the bottom?", ["3","6","9","27"], 3, "So repeat in one place only."],
+  ["m", "What is the difference between `json=` and `data=` with a dict?", ["`json=` sends JSON with a fitting content type, `data=` a form","None","`data=` is faster","`json=` works only with GET"], 0, "An API that expects JSON often answers 422 to a form."],
+  ["m", "Why `params=` instead of an f-string for the address?", ["It is shorter","Special characters are encoded, so a value cannot become a further parameter","The address gets encrypted","httpx refuses f-strings"], 1, "`wind & rain` would otherwise be cut off at `&`."],
+  ["m", "What does `raise_for_status()` do?", ["It repeats at 5xx","It checks the JSON","It raises an exception at 4xx and 5xx","It raises at every status except 201"], 2, "Without it a 404 is an ordinary answer."],
+  ["m", "How does `httpx` behave with redirects by default?", ["It follows up to 20","It raises an exception","It asks the user","It returns the 3xx answer and does not follow"], 3, "Different from `requests`. `follow_redirects=True` switches it on."],
+  ["m", "How do you load a 5 GB file?", ["With `client.stream(...)`, piece by piece into a temporary file","With `client.get(url).content`","With a bigger timeout","With `json()`"], 0, "Rename the file only when everything has arrived."],
+  ["m", "You leave a loop over a streamed answer early without closing it. What is the consequence?", ["The rest is loaded in the background","The connection stays occupied and is missing in the pool","The server crashes","Nothing at all"], 1, "That is why `with client.stream(...)` is the right form."],
+  ["m", "What is a circuit breaker?", ["A limit for memory","A test for certificates","After several failures it stops asking for a while and answers at once","A function that divides requests among servers"], 2, "It spares the service and the patience of your users."],
+  ["m", "How do you best test the behaviour at a 503?", ["Overload the real service","Replace `httpx.get` with a mock that returns a dict","Not at all","With a replaced transport whose handler returns 503"], 3, "Everything above the transport is then the real code."],
+  ["m", "What does `httpx.HTTPTransport(retries=3)` repeat?", ["Only failed connecting","Every status from 500","Every exception","Only `GET`"], 0, "Status codes and read errors are your own task."],
+  ["m", "Where does the code belong that writes a log line for each call?", ["At every place that calls something","In the client: event hook or transport","In the server","In the test"], 1, "Then nobody can forget it."],
+  ["m", "Why should a token not be in the address?", ["Addresses may have only 100 characters","It would be encoded","Addresses end up in logs, histories and proxies","The server cannot read it there"], 2, "It belongs in the `Authorization` header."],
+  ["m", "Why does a client class for a service raise exceptions of its own?", ["They are faster","httpx exceptions cannot be caught","To hide errors","So that the rest of the program does not depend on the HTTP library"], 3, "`ServiceDown` says what is going on, `ReadTimeout` only how it was noticed."],
+  ["o", `from urllib.parse import urlencode
+print(urlencode({"q": "wind & rain", "at": ["a", "b"]}, doseq=True))`, ["q=wind+%26+rain&at=a&at=b","q=wind & rain&at=a&at=b","q=wind+%26+rain&at=['a', 'b']","q=wind%20&%20rain&at=a,b"], 0, "The & in the value is encoded, a list becomes several parameters."],
+  ["o", `print([min(30, 0.5 * 2 ** n) for n in range(1, 8)])`, ["[1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0]","[1.0, 2.0, 4.0, 8.0, 16.0, 30, 30]","[0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 30]","[1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]"], 1, "Doubling with an upper limit."],
+  ["o", `import random
+r = random.Random(0)
+p = [r.uniform(0, 4) for _ in range(1000)]
+print(min(p) >= 0, max(p) <= 4, 1.8 < sum(p) / 1000 < 2.2)`, ["True True False","False True True","True True True","True False True"], 2, "Full jitter: spread evenly between 0 and the limit, on average half of it."],
+  ["o", `calls = []
+def flaky():
+    calls.append(1)
+    if len(calls) < 3: raise ConnectionError
+    return "ok"
+for attempt in range(5):
+    try: print(flaky(), len(calls)); break
+    except ConnectionError: pass
+else: print("gave up")`, ["gave up","ok 1","ok 5","ok 3"], 3, "The else of the loop runs only without break."],
+  ["o", `import json
+try:
+    json.loads("<h1>502</h1>")
+except ValueError as e:
+    print(type(e).__name__, e.pos)`, ["JSONDecodeError 0","ValueError 0","JSONDecodeError 1","KeyError 0"], 0, "JSONDecodeError is a ValueError. The error page was no JSON from the first character."],
+  ["o", `def layer(f, n=2):
+    def g():
+        for i in range(n):
+            try: return f()
+            except OSError:
+                if i == n - 1: raise
+    return g
+count = [0]
+def call(): count[0] += 1; raise OSError
+try: layer(layer(layer(call)))()
+except OSError: print(count[0])`, ["2","8","6","3"], 1, "Two attempts on three layers: 2 · 2 · 2."],
+  ["o", `class A(Exception): pass
+class B(Exception): pass
+def f():
+    try: raise A("slow")
+    except A as e: raise B("down") from e
+try: f()
+except B as e: print(e, repr(e.__cause__))`, ["down None","slow A('slow')","down A('slow')","down B('down')"], 2, "With from the cause stays visible for the log."],
+  ["o", `limit, got, out = 10, 0, []
+for chunk in [b"abcd", b"efgh", b"ijkl", b"mnop"]:
+    got += len(chunk)
+    if got > limit: print("stop at", got, end=" / "); break
+    out.append(chunk)
+print(len(b"".join(out)))`, ["stop at 10 / 10","stop at 16 / 12","16","stop at 12 / 8"], 3, "Counting before writing. The third piece goes over the limit."],
+  ["o", `from email.utils import parsedate_to_datetime
+from datetime import datetime, timezone
+d = parsedate_to_datetime("Wed, 21 Oct 2026 07:28:00 GMT")
+print((d - datetime(2026, 10, 21, 7, 27, tzinfo=timezone.utc)).total_seconds())`, ["60.0","1.0","TypeError","-60.0"], 0, "Retry-After may also be a date in this format."],
+  ["o", `state, fails = "closed", 0
+log = []
+for ok in [0, 0, 0, 1, 1]:
+    if state == "open": log.append("skip"); continue
+    fails = 0 if ok else fails + 1
+    log.append("ok" if ok else "fail")
+    if fails == 3: state = "open"
+print(log)`, ["['fail', 'fail', 'fail', 'ok', 'ok']","['fail', 'fail', 'fail', 'skip', 'skip']","['fail', 'fail', 'skip', 'skip', 'skip']","['skip', 'skip', 'skip', 'ok', 'ok']"], 1, "Without a time after which it is tested again it would stay open for ever."],
+  ["o", `def auth_flow(request):
+    response = yield request | {"token": "old"}
+    if response == 401:
+        yield request | {"token": "new"}
+g = auth_flow({"path": "/x"})
+print(next(g)["token"], g.send(401)["token"])`, ["old old","new new","old new","old StopIteration"], 2, "In exactly this way a class for auth works in httpx."],
+  ["o", `import urllib.request
+r = urllib.request.Request("https://x.example/a", data=b"{}", headers={"Content-Type": "application/json"})
+print(r.get_method(), r.host, r.has_header("Content-type"))`, ["GET x.example True","POST https://x.example True","PUT x.example False","POST x.example True"], 3, "With data it becomes a POST. Nothing has been sent yet."],
+  ["t", "Which time limits does an HTTP client have, and how do you choose them?", "Waiting for a free connection in the pool, connecting, writing, and reading, where reading means the wait for the next piece, not for the complete answer. I choose connecting short, about three seconds, since a reachable server answers quickly. Reading depends on the service, a little above its 99th percentile. In addition I limit the total duration, for example with `asyncio.timeout`, because a slow server can otherwise send single bytes for hours. The total must be shorter than the time limit of whoever is waiting for my answer. `requests` has no limit by default."],
+  ["t", "When and how do you repeat failed calls?", "Only if repeating can help: connection errors, 429, 502, 503 and 504, but not 400 or 404. Only if it is allowed: idempotent methods, or a `POST` with an idempotency key, or if it is certain that nothing arrived. Between the attempts there are exponentially growing pauses with an upper limit and with jitter; `Retry-After` takes precedence. After a few attempts I stop and report it. The repetition sits in exactly one layer so that attempts do not multiply. And I count the repetitions, since many of them are an early sign of a problem."],
+  ["t", "Why does a shared client speed up many calls, and what do you have to watch out for?", "Without it every call opens a new connection, with one round trip for TCP and one or two for TLS. A client keeps connections in a pool and uses them again. I create it once at the start and close it at the end. Watch out: the pool is limited, so answers have to be read completely or closed, otherwise connections are missing. Cookies are shared, which matters if calls belong to different users. An idle connection may have been closed by the server, which shows as an error at the next call and is repeated harmlessly for a `GET`."],
+  ["t", "What does a circuit breaker do, and how does it differ from repetition?", "Repetition helps against short disturbances: one call fails, the next one works. If a service is down for minutes, each user waits for all the failed attempts, and the service gets additional load. A circuit breaker counts failures. After a certain number it opens and refuses further calls immediately for a while, so that the program can answer quickly with a replacement. After the time has expired it lets a single call through; if that succeeds, it closes, otherwise it stays open. The two complement each other, with the circuit breaker around the repetition."],
+  ["t", "How do you test code that calls an HTTP API?", "I replace the lowest layer, the transport, with a function that turns requests into prepared answers: `httpx.MockTransport` or `respx`, for `requests` the library `responses`. Then encoding, headers, status handling and my repetition run for real. I test the unpleasant cases: timeouts, 503 followed by success, HTML instead of JSON, missing fields, and I check what was sent and how often. The pauses are passed in as a function so that no test sleeps. In addition a few tests run regularly against the test environment of the service to notice changes there."],
+  ["t", "How do you load a large file reliably over HTTP?", "I use streaming so that only small pieces are in memory. First I check the status and, if present, the announced size against a limit; while reading I count along, since the information may be missing or wrong. I write into a temporary file in the target folder. At the end I compare the length and a checksum, then I rename it atomically. If the connection breaks, I continue with a `Range` header and check that the answer is 206; with 200 I start from the beginning. Time limits apply to each piece, plus one for the whole."],
+  ["t", "What do you check in the answer of an API before you use it?", "First the status, usually with `raise_for_status`, treating expected codes such as 404 separately. Then the format: is it JSON at all, since proxies send HTML error pages? Then the content: are the fields there, do types and ranges fit? For that I use a model, for example with `pydantic`, and turn the data into an object of my own at this border. An answer from outside is input like any other. If something does not fit, I raise my own exception with the cause attached and log an excerpt, without secrets or personal data."],
+  ["t", "Compare `requests` and `httpx`.", "Both have a similar interface for synchronous calls. `requests` is very widespread and stable, but only synchronous and limited to HTTP/1.1; it has no time limit by default and follows redirects. `httpx` offers a synchronous and an asynchronous client, optional HTTP/2, a default limit of five seconds, and replaceable transports that make testing easy; it does not follow redirects unless asked. Its development has slowed down, and `httpx2` continues it with the same interface. For existing `requests` code there is seldom a reason to change; for `async` I need `httpx` or `aiohttp`."],
+  ["t", "How would you build a client class for an external service?", "It gets the HTTP client from outside, so that address, limits and transport can be set and replaced in tests. It has one method per question of my application, with my own types as parameters and results. A private method contains the rules for all calls: limits, repetition, logging, a request number. It translates errors into a few exceptions of its own, separating what the caller can handle, such as “not found”, from a failure of the service. So HTTP details stay in one file, and a change of the interface affects only this one."],
+  ["t", "Your program becomes slow because a service it calls has become slow. What do you do?", "In the short term I limit the damage: a shorter time limit, a circuit breaker, and an answer without this service, such as a cached value. Slow calls hold threads and connections, and when all are waiting, parts that do not need the service at all stand still. That is why I give each service its own limited number of places, so-called bulkheads. Then I measure where the time goes: connecting, waiting for the first byte, or the pool. In the long term I consider caching, calling in advance or moving it into a background job, and I talk to the operators."],
+  ["c", "Pauses with a budget", "Write `pauses(errors, base, cap, budget, rnd)`. `errors` is a list of the failed attempts, each `(status, retry_after)` with `retry_after` None or seconds; `rnd()` returns a number from 0 to 1. For attempt n (from 1) the pause is `rnd() * min(cap, base * 2 ** (n - 1))`. If `retry_after` is given, the pause is `max` of it and the calculated one. Stop (without this pause) if the sum of the pauses would exceed `budget`, or if the status is not worth a repetition: only 429, 500, 502, 503, 504 and None (connection error). `rnd` is called exactly once per pause calculated, also with `retry_after`. Return `(list of pauses, \"retry\" or \"give up\")`, \"retry\" if all errors were followed by a pause.", `def pauses(errors, base, cap, budget, rnd):
+    return [base * 2 ** n for n in range(len(errors))], "retry"`, `half = lambda: 0.5
+assert pauses([(503, None)] * 4, 1, 4, 100, half) == ([0.5, 1.0, 2.0, 2.0], "retry")
+assert pauses([(429, 7), (429, 0)], 1, 4, 100, half) == ([7, 1.0], "retry")
+assert pauses([(503, None), (404, None), (503, None)], 1, 4, 100, half) == ([0.5], "give up")
+assert pauses([(None, None)] * 3, 2, 60, 3.0, half) == ([1.0, 2.0], "give up"), "1 + 2 fits exactly, 4 does not"
+assert pauses([(503, 60)], 1, 4, 30, half) == ([], "give up"), "longer than the budget: do not wait at all"
+assert pauses([], 1, 1, 1, half) == ([], "retry")
+n = []
+pauses([(429, 7), (400, None)], 1, 1, 100, lambda: n.append(1) or 0.1); assert len(n) == 1`, `def pauses(errors, base, cap, budget, rnd):
+    out = []
+    for n, (status, retry_after) in enumerate(errors):
+        if status not in (None, 429, 500, 502, 503, 504):
+            return out, "give up"
+        pause = rnd() * min(cap, base * 2 ** n)
+        if retry_after is not None:
+            pause = max(pause, retry_after)
+        if sum(out) + pause > budget:
+            return out, "give up"
+        out.append(pause)
+    return out, "retry"`],
+  ["c", "A circuit breaker", "Write the class `Breaker(limit, pause, clock)`. `call(f)` executes `f()` and passes on its result or exception. After `limit` failures (exceptions) in a row the breaker is open: `call` then raises `Open` (define this exception) without executing `f`. As soon as `pause` seconds have passed since opening, the next call is let through as a test: success closes the breaker and resets the counter, failure opens it anew for `pause` seconds. If, during the test call, `call` is called again (inside `f`), it raises `Open`. A success in the closed state resets the counter. The attribute `state` is \"closed\", \"open\" or \"half-open\" (time is up or test is running).", `class Open(Exception): pass
+class Breaker:
+    state = "closed"
+    def __init__(self, limit, pause, clock): self.limit, self.n = limit, 0
+    def call(self, f):
+        if self.n >= self.limit: raise Open
+        try: return f()
+        except Exception: self.n += 1; raise`, `t = [0]; b = Breaker(2, 10, lambda: t[0]); ran = []
+def bad(): ran.append("bad"); raise KeyError
+def good(): ran.append("good"); return 1
+def attempt(f):
+    try: return b.call(f)
+    except (KeyError, Open) as e: return type(e).__name__
+assert [attempt(f) for f in (bad, good, bad)] == ["KeyError", 1, "KeyError"] and b.state == "closed", "success resets"
+assert attempt(bad) == "KeyError" and b.state == "open"
+ran.clear(); t[0] = 9.9; assert attempt(good) == "Open" and ran == []
+t[0] = 10; assert b.state == "half-open" and attempt(bad) == "KeyError" and b.state == "open"
+t[0] = 19; assert attempt(good) == "Open", "opened anew at 10"
+t[0] = 20; inner = []
+assert attempt(lambda: inner.append((attempt(good), b.state)) or "ok") == "ok" and inner == [("Open", "half-open")], inner
+assert b.state == "closed" and attempt(bad) == "KeyError" and b.state == "closed", "counter begins anew"`, `class Open(Exception):
+    pass
+class Breaker:
+    def __init__(self, limit, pause, clock):
+        self.limit, self.pause, self.clock = limit, pause, clock
+        self.failures, self.opened, self.testing = 0, None, False
+    @property
+    def state(self):
+        if self.opened is None:
+            return "closed"
+        if self.testing or self.clock() - self.opened >= self.pause:
+            return "half-open"
+        return "open"
+    def call(self, f):
+        state = self.state
+        if state == "open" or self.testing:
+            raise Open
+        self.testing = state == "half-open"
+        try:
+            result = f()
+        except Exception:
+            self.failures += 1
+            if state == "half-open" or self.failures >= self.limit:
+                self.opened = self.clock()
+            raise
+        else:
+            self.failures, self.opened = 0, None
+            return result
+        finally:
+            self.testing = False`],
+  ["c", "Continue a download", "Write `download(get, limit, attempts)`. `get(start)` asks for the file from byte `start` (header Range) and returns `(status, total, chunks)`: `total` is the complete size of the file or None, `chunks` an iterator of bytes that may raise `ConnectionError` in the middle; `get` itself may raise it too. Status 206: the pieces continue at `start`. Status 200: the server ignores the range and sends everything from the beginning. Any other status: `RuntimeError(status)`. After a `ConnectionError`, or if the pieces end before `total`, ask again from what you have; at most `attempts` calls of `get`, then `ConnectionError`. If more than `limit` bytes come together, `ValueError`. If `total` changes between two answers, the file has changed: discard everything and begin again from 0 (this counts as an attempt). Return the bytes.", `def download(get, limit, attempts):
+    status, total, chunks = get(0)
+    return b"".join(chunks)`, `def server(data, breaks, ranges=True, change=None, tell=True):
+    asked = []
+    def get(start):
+        nonlocal data
+        asked.append(start); n = breaks.pop(0) if breaks else None
+        if n == "refused": raise ConnectionError
+        if change and len(asked) == 2: data = change
+        body = data[start:] if ranges and start else data
+        def chunks():
+            for i in range(0, len(body), 3):
+                if n is not None and i >= n: raise ConnectionError
+                yield body[i:i + 3]
+        return (206 if ranges and start else 200), (len(data) if tell else None), chunks()
+    return get, asked
+D = b"0123456789abcdef"
+g, a = server(D, []); assert download(g, 100, 3) == D and a == [0]
+g, a = server(D, [6, "refused", 3]); assert download(g, 100, 4) == D and a == [0, 6, 6, 9], a
+g, a = server(D, [6], ranges=False); assert download(g, 100, 3) == D, "200: begin again"
+g, a = server(D, [6], change=b"NEW FILE, LONGER THAN BEFORE"); assert download(g, 100, 4) == b"NEW FILE, LONGER THAN BEFORE", a
+g, a = server(D, [], tell=False); assert download(g, 100, 1) == D
+for args, error in (((server(D, [3] * 9)[0], 100, 3), ConnectionError), ((server(D, [])[0], 10, 3), ValueError), ((lambda s: (404, None, iter([])), 9, 3), RuntimeError)):
+    try: download(*args)
+    except error: continue
+    raise AssertionError(error)
+short = iter([(200, 6, iter([b"abc"])), (206, 6, iter([b"def"]))]); assert download(lambda s: next(short), 9, 2) == b"abcdef", "ended too early"`, `def download(get, limit, attempts):
+    data, known = b"", None
+    for _ in range(attempts):
+        try:
+            status, total, chunks = get(len(data))
+            if status not in (200, 206):
+                raise RuntimeError(status)
+            if data and total != known:
+                data, known = b"", None
+                if status == 206:
+                    continue
+            known = total
+            if status == 200:
+                data = b""
+            for chunk in chunks:
+                data += chunk
+                if len(data) > limit:
+                    raise ValueError("too big")
+        except ConnectionError:
+            continue
+        if total is None or len(data) == total:
+            return data
+    raise ConnectionError(f"gave up after {attempts} attempts")`],
+],
+/* == end requests-httpx == */
 };

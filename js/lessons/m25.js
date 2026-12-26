@@ -687,4 +687,238 @@ huge          413 {"error": "body too big"}
   cheat: ["Request: `METHOD path HTTP/1.1\\r\\n`, headers, `\\r\\n`, body. Response: `HTTP/1.1 200 OK\\r\\n`, the same afterwards.","End of the head: `\\r\\n\\r\\n`. Body: chunked → `Content-Length` → until the connection ends.","No body: `HEAD`, 204, 304. `Content-Length` counts bytes: `len(text.encode())`.","2 worked · 3 `Location` · 4 the client’s mistake · 5 the server’s mistake (perhaps later).","Repeatable: GET, HEAD, PUT, DELETE; `POST` only with an `Idempotency-Key`.","Strict: both lengths, two `Content-Length`, `+5`, space before the colon → 400 and close (request smuggling).","No `\\r\\n` from strangers in header values; limits for line, headers, body (414, 431, 413).","Tools: `curl -v`, `python -m http.server`, `http.client`, `urllib.request.urlopen(url, timeout=10)`."],
 }),
 /* == end http-from-scratch == */
+/* == requests-httpx == */
+'requests-httpx': lesson({
+  min: 32,
+  learn: ["Send requests with params, json and headers correctly","Share a client and its pool of connections","Set the four time limits on purpose","Repeat only what may be repeated, with growing pauses","Stream large answers","Test code that calls an API without a network"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["code","Your code","user","get, post"],["client","Client and pool","layers","one for the whole program"],["time","Time and retries","clock","limits, pauses"],["api","The other side","cloud","slow, busy, sometimes gone"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "One line, five faults", h: "What is wrong with requests.get(url).json()?", 
+      p: ["`gull` wants to compare its measurements with the forecast of a weather service. `requests.get(url).json()`, one line, and it works. On Sunday the whole program stands still: the service accepts connections but no longer answers, and the call waits for ever. On Monday it reports “Expecting value: line 1 column 1”: the service had sent an error page in HTML with status 502, and nobody looked at the status. On Tuesday it is slow, since each of 500 calls opens a new connection.",
+          "On Wednesday somebody adds a loop that tries again at once after an error. The service, just about to recover, gets ten times the load from all stations at the same time and goes down again. The one line was not wrong, it was only the friendly half. This lesson adds the other half: time limits, checking the status, a shared client, sensible repetition, and tests that do not need the service."],
+      c: ["key","The call is one line. The work is in what happens when it goes wrong."], bad: ["api"], o: {"mem":{"l":"One line, five faults","c":["requests.get(url).json()","the service does not answer","the program stands still for ever"],"hl":[2]}},
+      f: [["api","mem","bad","the service does not answer"]], note: "json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)", m: ["requests.get(url).json()","the service does not answer","the program stands still for ever"] },
+    { tag: "CONCEPT", n: "Two libraries", h: "requests or httpx?", 
+      p: ["`requests` is the old friend: since 2011, in countless examples, only synchronous, only HTTP/1.1. `httpx` has almost the same interface and in addition an asynchronous client, HTTP/2, and time limits switched on by default. For new code I take the `httpx` interface; in a project that uses `requests` nobody has to change. Two differences to remember: `requests` has no time limit at all if you say nothing, `httpx` 5 seconds. `requests` follows redirects by itself, `httpx` only with `follow_redirects=True`.",
+          "A note on the state in 2026: `httpx` itself has hardly moved since version 0.28. Pydantic continues it under the name `httpx2`, a fork with the same interface; to change over you replace the name in the dependencies and in the import. Do not mix the two carelessly, since `httpx.ConnectError` and `httpx2.ConnectError` are different classes, and an `except` for one does not catch the other. Everything in this lesson applies to both, and the ideas apply to every client."],
+      c: ["key","Same interface, different defaults: requests waits for ever, httpx for 5 seconds."], on: ["code"], o: {"mem":{"l":"Two libraries","c":["requests: no time limit, follows redirects","httpx: 5 s, does not follow","check both when changing"],"hl":[2]}},
+      f: [["code","mem","good","httpx: 5 s, does not follow"]], note: "r = httpx.get(\"https://api.example/forecast\", params={\"at\": \"pier\"}, timeout=10)", m: ["requests: no time limit, follows redirects","httpx: 5 s, does not follow","check both when changing"],
+      table: [["Topic","`requests`","`httpx`"],["time limit","none","5 seconds"],["redirects","followed","only if you say so"],["shared client","`Session()`","`Client()`"],["`async`","no","`AsyncClient()`"],["raw body","`data=`","`content=`"]] },
+    { tag: "CONCEPT", n: "Asking correctly", h: "Where do the values go?", 
+      p: ["Never build an address with an f-string from values. `params={\"q\": \"wind & rain\"}` encodes `&`, spaces and `ü` correctly, and nobody can smuggle in a further parameter. `json={…}` turns a dict into JSON and sets `Content-Type`; `data={…}` sends it as a form instead, a popular cause of a 400 or 422. Headers go into `headers=`, login into `headers={\"Authorization\": f\"Bearer {token}\"}`, never into the address, since addresses end up in logs.",
+          "On the way back look at the status first. `r.raise_for_status()` turns 4xx and 5xx into an exception; without it, a 404 is simply an answer. Only then `r.json()`. This can still fail if the service sends something else, and it says nothing about whether the fields are right. For that check the content as with any input from outside, with `pydantic` for example. The three steps, status, format, content, belong into one function, and the rest of your program sees only a `Forecast`."],
+      c: ["key","params, json, headers for sending. Status, format, content for receiving."], on: ["code"], o: {"mem":{"l":"Asking correctly","c":["params={\"q\": \"wind & rain\"}","encoded","?q=wind+%26+rain"],"hl":[2]}},
+      f: [["code","mem","good","encoded"]], note: "r = client.post(\"/values\", json={\"temp\": 12.5}); r.raise_for_status(); data = r.json()", m: ["params={\"q\": \"wind & rain\"}","encoded","?q=wind+%26+rain"] },
+    { tag: "CONCEPT", n: "One client", h: "Why not call httpx.get everywhere?", 
+      p: ["`httpx.get` creates a client, opens a connection, asks, and closes everything again. The handshakes for TCP and TLS take two to three round trips, often longer than the question itself. A `Client` keeps connections in a pool: the next call to the same host takes one that is already open. With 500 calls to a service 40 ms away that saves a minute. It also holds what is always the same: `base_url`, headers, time limits, and cookies.",
+          "So one client for the whole program, created at the start, closed at the end, passed on to the functions that need it. The most frequent mistake is a `with httpx.Client()` inside the function that is called in a loop; that is again a new pool each time. A client may be used by several threads. The pool has limits: 100 connections, of which 20 are kept idle. If all are busy, a call waits for a free one. And an answer that you never read completely or close occupies its place."],
+      c: ["key","One client per program, not per call. It keeps connections open and holds the settings."], on: ["client"], o: {"mem":{"l":"One client","c":["500 calls, 500 handshakes","one Client","500 calls, a few connections"],"hl":[2]}},
+      f: [["client","mem","good","one Client"]], note: "client = httpx.Client(base_url=\"https://api.example\", headers={\"User-Agent\": \"gull/1.0\"}, timeout=10)", m: ["500 calls, 500 handshakes","one Client","500 calls, a few connections"] },
+    { tag: "THEORY", n: "Four time limits", h: "What exactly does timeout=5 limit?", 
+      p: ["Not the whole call! There are four different waits. `connect`: until the connection stands. `read`: until the next piece of the answer comes, not until the answer is complete. `write`: until a piece has been sent. `pool`: until a connection of the pool is free. `timeout=5` means 5 seconds for each of them. A server that sends one byte every four seconds never exceeds this limit, and your call lasts for hours. `requests` knows only connect and read: `timeout=(3, 10)`.",
+          "If you need a limit for everything, you have to add it. In `async` code with `asyncio.timeout(20)`, in synchronous code by streaming and looking at the clock yourself. How long is right? Connect short, 3 seconds. Read according to what the other side needs in bad cases, a little above its 99th percentile, not “60 to be on the safe side”: every waiting call blocks one of your threads. And your own limit has to be shorter than the one of whoever is waiting for you."],
+      c: ["warn","timeout=5 limits each wait, not the whole call."], on: ["time"], o: {"mem":{"l":"Four time limits","c":["one byte every 4 seconds","read limit of 5 s is never exceeded","the call lasts for hours"],"hl":[2]}},
+      f: [["time","mem","good","read limit of 5 s is never exceeded"]], note: "httpx.Timeout(10, connect=3)", m: ["one byte every 4 seconds","read limit of 5 s is never exceeded","the call lasts for hours"],
+      table: [["Limit","waits for","Exception"],["`connect`","connection","`ConnectTimeout`"],["`read`","the next piece","`ReadTimeout`"],["`write`","sending a piece","`WriteTimeout`"],["`pool`","a free connection","`PoolTimeout`"]], hub: [["rest","timeouts-retries"]] },
+    { tag: "PROBLEM", n: "Trying again", h: "When does repeating do harm?", 
+      p: ["Three questions before each repetition. First: can it help? 400, 401, 404 no, the same request brings the same answer. 429, 502, 503, 504 and connection errors yes. Second: is it allowed? `GET`, `PUT`, `DELETE` yes. With `POST` a `ReadTimeout` means: perhaps it has already happened. Only with an idempotency key, or if it is certain that nothing arrived, such as `ConnectError`. Third: when? Not at once. If the service is overloaded, it needs rest, not more.",
+          "So growing pauses: 0.5, 1, 2, 4 seconds, with an upper limit, and with chance in them, jitter. Without chance, 10,000 stations that failed at the same second come back at the same second. If the service names a time itself, in the header `Retry-After`, take this one. After three or four attempts stop. And repeat in one place only: if three layers above each other each try three times, 27 calls arrive at the bottom. That is how a small disturbance becomes a big one."],
+      c: ["key","Can it help, is it allowed, when? With growing, random pauses, and in one place only."], bad: ["time"], o: {"mem":{"l":"Trying again","c":["10,000 stations fail at once","pause of exactly 1 s","all come back at the same moment"],"hl":[2]}},
+      f: [["time","mem","bad","pause of exactly 1 s"]], note: "pause = random.uniform(0, min(30, 0.5 * 2 ** attempt))", m: ["10,000 stations fail at once","pause of exactly 1 s","all come back at the same moment"] },
+    { tag: "SOLUTION", n: "Retries built in", h: "Which part do the libraries take over?", 
+      p: ["In `requests` the ability sits in `urllib3`: `Retry(total=3, backoff_factor=0.5, status_forcelist=[502, 503, 504])`, mounted with `session.mount(\"https://\", HTTPAdapter(max_retries=retry))`. It observes `Retry-After` and by default does not repeat a `POST` after it has been sent. In `httpx` there is only `HTTPTransport(retries=3)`, and that applies exclusively to failed connecting. For everything else you write a small function or take `tenacity`, which offers all this as a decorator.",
+          "Your own function is about fifteen lines, and there you see what it decides. Give it `sleep` and the clock as parameters, then the test takes milliseconds. If a service is down for a long time, even polite repeating is a waste: each user waits for three failed attempts. Then a circuit breaker helps: after five failures in a row do not ask at all for 30 seconds but answer with an error or an old value at once. After that one single call tests whether it works again."],
+      c: ["key","requests: Retry of urllib3. httpx: only connecting, the rest is your function or tenacity."], on: ["client"], o: {"mem":{"l":"Retries built in","c":["5 failures in a row","circuit open for 30 s","answer at once, spare the service"],"hl":[2]}},
+      f: [["client","mem","good","circuit open for 30 s"]], note: "session.mount(\"https://\", HTTPAdapter(max_retries=Retry(total=3, backoff_factor=0.5)))", m: ["5 failures in a row","circuit open for 30 s","answer at once, spare the service"] },
+    { tag: "CONCEPT", n: "Large answers", h: "How do I load 5 GB?", 
+      p: ["`httpx.get(url)` reads the whole answer into memory before you get it. For the archive of all measurements that is 5 GB. With `client.stream(\"GET\", url)` you get the head first and can look at status and `Content-Length`; then `iter_bytes()` returns piece by piece, and you write each one into a file. In `requests` it is `stream=True` and `iter_content(65536)`. The `with` around it matters: it gives the connection back, even if you stop halfway.",
+          "While you are at it, protect yourself. Count along and stop above a limit, since `Content-Length` can be missing or wrong. Write into a temporary file and rename it only when everything is there, as with every file that must not be half finished. Compare a checksum, if there is one. After a break you can continue with the header `Range: bytes=1000-`; if the server answers 206, it sends only the rest, if 200, it begins again from the start, and you have to as well."],
+      c: ["key","stream, count, temporary file, rename. Never 5 GB into memory."], on: ["client"], o: {"mem":{"l":"Large answers","c":["client.stream(\"GET\", url)","pieces of a few KB","temporary file, then rename"],"hl":[2]}},
+      f: [["client","mem","good","pieces of a few KB"]], note: "with client.stream(\"GET\", url) as r: for chunk in r.iter_bytes(): f.write(chunk)", m: ["client.stream(\"GET\", url)","pieces of a few KB","temporary file, then rename"] },
+    { tag: "CONCEPT", n: "Hooks and auth", h: "Where does code for every call belong?", 
+      p: ["Log each call, add a request number, renew an expired token: that does not belong at every place that calls something. A client has places for it. `event_hooks={\"request\": [log_request], \"response\": [log_response]}` calls your functions before and after each call. For login there is `auth=`: a class with a generator `auth_flow` that sends the request, looks at the answer, fetches a new token at 401, and sends the request once more.",
+          "The lowest place is the transport, the part that really sends. You can exchange it or put your own around it. That is where a limit per second fits, a cache, or the repetition. In the log write method, host, path, status and duration, but not the header `Authorization` and no parameters with secrets. A number per call, sent along as `X-Request-ID`, helps enormously when you ask the operators of the other side: they find precisely this call in their log."],
+      c: ["key","What applies to every call belongs in the client: hooks, auth, transport."], on: ["client"], o: {"mem":{"l":"Hooks and auth","c":["request → hook → transport","response 401","auth fetches a token, sends once more"],"hl":[2]}},
+      f: [["client","mem","good","response 401"]], note: "httpx.Client(event_hooks={\"response\": [lambda r: r.raise_for_status()]})", m: ["request → hook → transport","response 401","auth fetches a token, sends once more"] },
+    { tag: "CONCEPT", n: "Testing without a network", h: "How do I test a 503?", 
+      p: ["Tests must not call the real service: it is slow, sometimes gone, and you cannot order a 503 there. With `httpx` it is built in: `httpx.MockTransport(handler)`, a function that gets a request and returns a response. Everything above it is real, encoding, hooks, status, `raise_for_status`. For `requests` there is the library `responses`, for `httpx` in addition `respx`. Do not replace `httpx.get` with a mock: then your test checks only that you called it as you called it.",
+          "Test above all what never happens on your desk: a timeout, `raise httpx.ReadTimeout(\"slow\", request=request)` in the handler, a 503 twice and then a 200, HTML instead of JSON, a missing field. And check how often was asked and with what. Added to that belongs a single test against the real service or its test environment, once a day and not with every change. It tells you when the other side has changed something; the many fast ones tell you when you did."],
+      c: ["key","Replace the lowest layer, not your own call. Then everything above is really tested."], on: ["code"], o: {"mem":{"l":"Testing without a network","c":["handler(request) → Response(503)","the client above is real","two repetitions, then success"],"hl":[2]}},
+      f: [["code","mem","good","the client above is real"]], note: "client = httpx.Client(transport=httpx.MockTransport(handler))", m: ["handler(request) → Response(503)","the client above is real","two repetitions, then success"] },
+    { tag: "CASE", n: "The forecast client", h: "What does it look like when everything is there?", 
+      p: ["The client for the weather service is a class of its own. It gets the `httpx.Client` from outside, for tests with a different transport. One method per question, `forecast(place)`, that returns a `Forecast` and not a dict. One method `_get` with the rules: time limits, four attempts, growing pauses, `Retry-After`, a log line. And exceptions of its own: `NotFound` for what the caller can understand, `ServiceDown` for everything after which nobody can do anything except wait.",
+          "The rest of the program does not know that HTTP is involved. If the service is down, `gull` shows the last forecast with its time, instead of nothing; that decision is made by the one who calls, not by the client. When the operators changed from version 1 to 2 of their interface, one file changed. And on the Sunday on which the service hung again, there was one line in the log after 40 seconds: “forecast pier: ServiceDown after 4 attempts”. Nobody had to get up."],
+      c: ["key","A class for the service: inside HTTP and its rules, outside only your own words."], on: ["api"], o: {"mem":{"l":"The forecast client","c":["gull asks for the forecast","ForecastClient: limits, repetition, check","Forecast or ServiceDown"],"hl":[2]}},
+      f: [["api","mem","good","ForecastClient: limits, repetition, check"]], note: "except (httpx.TransportError, httpx.HTTPStatusError) as e: raise ServiceDown(place) from e", m: ["gull asks for the forecast","ForecastClient: limits, repetition, check","Forecast or ServiceDown"] },
+    { tag: "INTERVIEW", n: "A call that lasts", h: "“How do you call another service reliably?”", 
+      p: ["Answer in the order in which it goes wrong. A time limit for every call, for connecting and reading separately. Check status and content. One client with a pool. Repeat only what helps and what is allowed, with growing random pauses and a maximum number, in one place. For long failures a circuit breaker and a replacement: an old value, a default, a clear message. And measure: duration, errors, number of repetitions. Then name the sentence that carries it all: the other side will fail, the question is what we do then.",
+          "Follow-ups: “What is the default time limit of `requests`?” None. “May you repeat a POST after a ReadTimeout?” Only with a key, it may have arrived. “What is jitter for?” So that not all come back at the same moment. “Why a session?” Handshakes. “How do you test it?” With a replaced transport. “Which duration do you choose?” Above the 99th percentile of the service, below the patience of my own caller."],
+      c: ["key","Limit, check, pool, repeat with sense, give up with dignity, measure."], on: ["time"], o: {"mem":{"l":"A call that lasts","c":["“the other service hangs”","time limit and repetition with pauses","circuit breaker, old value"],"hl":[2]}},
+      f: [["time","mem","good","time limit and repetition with pauses"]], note: "timeout → status → retry + jitter → circuit breaker → fallback", m: ["“the other service hangs”","time limit and repetition with pauses","circuit breaker, old value"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["A call to another service is one line, and everything else is preparation for the day on which it fails. Use one client for the whole program, with time limits for connecting and reading, since `requests` has none by itself. Values go into `params` and `json`, the answer is checked for status, format and content. Repeat only what helps and is allowed, with growing and random pauses.",
+          "Large answers are streamed into a temporary file. Rules for every call live in the client, words of your own live outside. And with a replaced transport you can test all the bad days in milliseconds. So far one call follows another, though. `gull` now wants the forecast for 300 places at once, without taking the service down. That is the next lesson: many requests at the same time, and politely."],
+      c: ["key","One client, four limits, checked answers, polite repetition, own exceptions."], on: ["client"], o: {"mem":{"l":"The rules","c":["requests.get(url).json()","limits, status, client, repetition","works on Sunday too"],"hl":[2]}},
+      f: [["client","mem","good","limits, status, client, repetition"]], note: "r = client.get(\"/forecast\", params={\"at\": place}); r.raise_for_status()", m: ["requests.get(url).json()","limits, status, client, repetition","works on Sunday too"],
+      table: [["Need","Tool"],["parameters","`params={…}`"],["send JSON","`json={…}`"],["time limits","`httpx.Timeout(10, connect=3)`"],["errors of the connection","`httpx.TransportError`"],["errors by status","`raise_for_status()` → `HTTPStatusError`"],["large answer","`client.stream(…)`, `iter_bytes()`"],["tests","`httpx.MockTransport(handler)`"]] },
+  ],
+  code: { title: 'PYTHON', name: "forecast.py", lib: "httpx", src: `# A client for a service, with all the bad days in a test and no network
+import random
+from dataclasses import dataclass
+
+import httpx
+
+class NotFound(Exception):
+    pass
+
+class ServiceDown(Exception):
+    pass
+
+@dataclass
+class Forecast:
+    place: str
+    temp: float
+
+class ForecastClient:
+    def __init__(self, http, sleep, attempts=4):
+        self.http, self.sleep, self.attempts = http, sleep, attempts
+
+    def forecast(self, place):
+        r = self._get("/forecast", params={"at": place})
+        if r.status_code == 404:
+            raise NotFound(place)
+        try:
+            r.raise_for_status()
+            data = r.json()
+            return Forecast(place, float(data["temp"]))
+        except (httpx.HTTPStatusError, ValueError, KeyError, TypeError) as e:
+            raise ServiceDown(f"{place}: {type(e).__name__}") from e
+
+    def _get(self, path, **kw):                         # only GET: may be repeated
+        for attempt in range(1, self.attempts + 1):
+            pause = random.uniform(0, min(30, 0.5 * 2 ** attempt))
+            try:
+                r = self.http.get(path, **kw)
+            except httpx.TransportError as e:           # connection, time limit, broken answer
+                problem = type(e).__name__
+            else:
+                if r.status_code not in (429, 502, 503, 504):
+                    return r
+                problem = r.status_code
+                if r.headers.get("Retry-After", "").isdigit():
+                    pause = int(r.headers["Retry-After"])
+            if attempt < self.attempts:
+                self.sleep(pause)
+        raise ServiceDown(f"{problem} after {self.attempts} attempts")
+
+def service(*answers):
+    answers, asked = list(answers), []
+    def handler(request):
+        asked.append(str(request.url))
+        a = answers.pop(0) if len(answers) > 1 else answers[0]
+        if isinstance(a, type):
+            raise a("test", request=request)
+        return a
+    http = httpx.Client(transport=httpx.MockTransport(handler), base_url="https://api.example",
+                        timeout=httpx.Timeout(10, connect=3))
+    return http, asked
+
+R = httpx.Response
+days = {
+    "good": (R(200, json={"temp": 12.5}),),
+    "busy": (R(503), R(429, headers={"Retry-After": "7"}), R(200, json={"temp": 9.1})),
+    "Sunday": (httpx.ReadTimeout,),
+    "Monday": (R(200, text="<h1>Error</h1>"),),
+    "unknown": (R(404),),
+}
+random.seed(1)
+for day, answers in days.items():
+    http, asked = service(*answers)
+    pauses = []
+    try:
+        result = ForecastClient(http, pauses.append).forecast("pier & quay")
+    except (NotFound, ServiceDown) as e:
+        result = f"{type(e).__name__}: {e}"
+    print(f"{day:8} {len(asked)} call(s), pauses {[round(p, 1) for p in pauses]} -> {result}")
+print(asked[0])
+print("default time limit of httpx:", httpx.Client().timeout, "| follows redirects:", httpx.Client().follow_redirects)`, out: `good     1 call(s), pauses [] -> Forecast(place='pier & quay', temp=12.5)
+busy     3 call(s), pauses [0.8, 7] -> Forecast(place='pier & quay', temp=9.1)
+Sunday   4 call(s), pauses [0.5, 0.9, 2.6] -> ServiceDown: ReadTimeout after 4 attempts
+Monday   1 call(s), pauses [] -> ServiceDown: pier & quay: JSONDecodeError
+unknown  1 call(s), pauses [] -> NotFound: pier & quay
+https://api.example/forecast?at=pier+%26+quay
+default time limit of httpx: Timeout(timeout=5.0) | follows redirects: False
+` },
+  codes: [{ title: 'PYTHON', name: "retry.py", src: `# The same rules with the standard library only: can it help, is it allowed, when?
+import random
+
+class HTTPError(Exception):
+    def __init__(self, status, retry_after=None):
+        super().__init__(status)
+        self.status, self.retry_after = status, retry_after
+
+SAFE = {"GET", "HEAD", "PUT", "DELETE"}
+
+def retry(method, call, *, attempts=4, base=0.5, cap=30, key=False, sleep, rnd=random.random):
+    for attempt in range(1, attempts + 1):
+        try:
+            return call()
+        except HTTPError as e:
+            helps, arrived, wait, error = e.status in (429, 502, 503, 504), True, e.retry_after, e
+        except ConnectionRefusedError as e:              # nothing arrived: harmless for POST too
+            helps, arrived, wait, error = True, False, None, e
+        except TimeoutError as e:                        # perhaps it arrived
+            helps, arrived, wait, error = True, True, None, e
+        allowed = method in SAFE or key or not arrived
+        if not (helps and allowed) or attempt == attempts:
+            raise error
+        sleep(wait if wait is not None else rnd() * min(cap, base * 2 ** attempt))
+
+def script(*events):
+    events = list(events)
+    def call():
+        e = events.pop(0)
+        if isinstance(e, Exception):
+            raise e
+        return e
+    return call
+
+cases = [
+    ("GET", False, (HTTPError(503), HTTPError(503), "ok")),
+    ("GET", False, (HTTPError(404), "never asked")),
+    ("GET", False, (HTTPError(429, 7), "ok")),
+    ("POST", False, (TimeoutError(), "a second order!")),
+    ("POST", True, (TimeoutError(), "ok, same key")),
+    ("POST", False, (ConnectionRefusedError(), "ok, nothing had arrived")),
+]
+for method, key, events in cases:
+    pauses = []
+    try:
+        result = retry(method, script(*events), key=key, sleep=pauses.append, rnd=lambda: 0.5)
+    except Exception as e:
+        result = f"gives up: {type(e).__name__} {e}"
+    print(f"{method:4} {'key' if key else '   '} pauses {pauses} -> {result}")
+
+def comeback(jitter, stations=10_000, seconds=8):        # all failed at the same moment
+    rnd = random.Random(3)
+    load = [0] * seconds
+    for _ in range(stations):
+        load[int(rnd.random() * seconds if jitter else 1)] += 1
+    return max(load)
+print("largest load per second without jitter:", comeback(False), "| with:", comeback(True))
+print("three layers, three attempts each:", 3 ** 3, "calls at the bottom")`, out: `GET      pauses [0.5, 1.0] -> ok
+GET      pauses [] -> gives up: HTTPError 404
+GET      pauses [7] -> ok
+POST     pauses [] -> gives up: TimeoutError 
+POST key pauses [0.5] -> ok, same key
+POST     pauses [0.5] -> ok, nothing had arrived
+largest load per second without jitter: 10000 | with: 1335
+three layers, three attempts each: 27 calls at the bottom
+` }],
+  quiz: [["What is the time limit of `requests.get(url)` if you give none?",["There is none, it can wait for ever","5 seconds","30 seconds"],0,"httpx has 5 seconds by default, requests has none. So always give one."],["What does `timeout=5` in httpx limit?",["The whole call","Only connecting","Each single wait, for example until the next piece of the answer"],2,"A server that sends a byte every four seconds never exceeds it."],["A `POST` ends with a `ReadTimeout`. May you repeat it?",["Yes, nothing arrived","Only with an idempotency key, it may have been executed","No, never under any circumstances"],1,"Only the answer is missing. With a `ConnectError` on the other hand nothing arrived."]],
+  cheat: ["One `httpx.Client(base_url=…, headers=…, timeout=httpx.Timeout(10, connect=3))` per program; `requests`: `Session()`, always `timeout=(3, 10)`.","Values: `params=`, `json=` (JSON), `data=` (form); token in the header, never in the address.","Answer: `raise_for_status()` → `json()` → check the content.","Limits: connect, read (next piece), write, pool; for everything `asyncio.timeout(…)` or your own clock.","Repeat: 429, 502, 503, 504, `TransportError`; GET, PUT, DELETE; `random.uniform(0, min(cap, base * 2**n))`; `Retry-After`.","Large: `with client.stream(\"GET\", url) as r: for c in r.iter_bytes()` → temporary file → rename.","For every call: `event_hooks`, `auth`, transport. Tests: `httpx.MockTransport(handler)`.","httpx does not follow redirects by itself; `httpx2` is the maintained fork with the same interface."],
+}),
+/* == end requests-httpx == */
 };
