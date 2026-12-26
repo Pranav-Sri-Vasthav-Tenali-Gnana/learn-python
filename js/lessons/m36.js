@@ -1311,4 +1311,260 @@ all pairs: [[0, 3, 5, 6], [5, 0, 2, 3], [3, 6, 0, 1], [2, 5, 7, 0]]
   cheat: ["Equal weights: BFS. 0 and 1: deque. None negative: Dijkstra. Negative: Bellman-Ford.","Dijkstra: heap `(d, node)`; `if d > dist[node]: continue`; relax edges. O(E log V).","Goal: stop when it is taken out, not when it is first seen.","Relax: `if d + w < dist.get(m, inf): dist[m] = d + w; came[m] = node`.","Bellman-Ford: V − 1 rounds over all edges, O(V · E); round V improves → negative circle.","At most k stops: k + 1 rounds, `old = dist.copy()`, read from old.","0-1 BFS: weight 0 → `appendleft`, weight 1 → `append`. A*: heap by `g + h`, h never too large.","All pairs: Floyd-Warshall, `for k` outside, O(V³)."],
 }),
 /* == end shortest-paths == */
+/* == topological-union-find == */
+'topological-union-find': lesson({
+  min: 28,
+  learn: ["Bring dependent tasks into a valid order","Write Kahn’s algorithm and find the circle","Use `graphlib`, also for work in parallel","Join groups quickly with union-find","Build a minimum spanning tree with Kruskal","Tell apart tasks for each of the three tools"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["topo","Topological order","list","first what is needed"],["lib","graphlib","box","ready made in Python"],["uf","Union-find","branch","who belongs together?"],["mst","Spanning tree","scale","join all, cheaply"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "First socks, then shoes", h: "Which tasks have an order that is only partly fixed?", 
+      p: ["You cannot put on shoes before socks, but whether the shirt or the trousers come first does not matter. Build steps, database migrations, courses at university, cells in a spreadsheet: everywhere some things depend on others, and between the rest there is freedom. Somebody has to find an order in which each thing comes after everything it needs. This is called a topological order.",
+          "Two more questions belong to this lesson, since they also look at the graph as a whole and not at single ways. First: which things belong together if new connections keep arriving? For this there is union-find, a structure with ten lines and astonishing speed. Second: how do I join all places with as little cable as possible? This is the minimum spanning tree, and Kruskal’s way of finding it uses union-find. All three are popular in interviews because they are short, if you know the idea."],
+      c: ["key","Order with dependencies, groups that grow, cheapest network: three questions, three tools."], on: ["topo"], o: {"mem":{"l":"First socks, then shoes","c":["socks → shoes, trousers → shoes, shirt","several orders are right","shoes only after both"],"hl":[2]}},
+      f: [["topo","mem","good","several orders are right"]], note: "needs = {\"shoes\": {\"socks\", \"trousers\"}}", m: ["socks → shoes, trousers → shoes, shirt","several orders are right","shoes only after both"] },
+    { tag: "CONCEPT", n: "What nothing waits for", h: "How does Kahn’s algorithm find the order?", 
+      p: ["Count for each task how many things it still waits for; this is its in-degree. Whoever has 0 can start. Take one of those, put it into the result, and tell all that wait for it: one less. If one of them comes down to 0, it can start too. So it goes on until nothing is left. It is BFS, only that a node enters the queue not when it is first seen but when the last of its conditions is met.",
+          "Each task is taken once, and each dependency crossed out once: O(V + E). If several are ready at the same time, the choice is free, and that is why there are mostly many correct orders. If the task wants a certain one, for example the alphabetically smallest, take a heap instead of the queue. And be careful with the direction: “a needs b” is an edge from b to a, because b comes first. Half of all wrong solutions have turned this round."],
+      c: ["key","Take what waits for nothing, cross it out everywhere, repeat."], on: ["topo"], o: {"mem":{"l":"What nothing waits for","c":["in-degree shoes 2","socks done: 1 · trousers done: 0","shoes ready"],"hl":[2]}},
+      f: [["topo","mem","good","socks done: 1 · trousers done: 0"]], note: "ready = deque(t for t in tasks if waits[t] == 0)", m: ["in-degree shoes 2","socks done: 1 · trousers done: 0","shoes ready"] },
+    { tag: "PROBLEM", n: "Nothing is ready", h: "What if everything waits for something else?", 
+      p: ["A needs B, B needs C, C needs A. None of the three ever comes down to 0. Kahn’s algorithm simply ends, and its result is too short. That is the test for a circle: are fewer tasks in the result than there are tasks, then the rest contains a circle. No order exists then. “Can you finish all courses?” is exactly this question, and the comparison of two lengths answers it.",
+          "Never forget this comparison, because otherwise you return an incomplete order and nobody notices. For the user the length is not enough: they want to know which ones form the circle. Among the rest are also tasks that only wait for the circle but do not belong to it. To find the circle itself, start at any of the rest and always go to something it still waits for; at some point you meet one for the second time, and from there on it is the circle. Such a message saves an hour of searching."],
+      c: ["warn","Is the result shorter than the number of tasks? Then there is a circle, and no order."], bad: ["topo"], o: {"mem":{"l":"Nothing is ready","c":["5 tasks, result has 2","3 are left","circle among them"],"hl":[2]}},
+      f: [["topo","mem","bad","3 are left"]], note: "if len(order) < len(tasks): raise ValueError(\"circle\")", m: ["5 tasks, result has 2","3 are left","circle among them"] },
+    { tag: "CASE", n: "graphlib", h: "What does Python bring along?", 
+      p: ["Since Python 3.9 there is `graphlib.TopologicalSorter`. You give it a dictionary from each task to what it **needs**: `{\"shoes\": {\"socks\", \"trousers\"}}`. Note the direction; it is the opposite of an ordinary adjacency list with arrows forwards. `static_order()` gives an iterator over a valid order. If there is a circle, a `CycleError` is raised, and in `e.args[1]` stands the circle itself, first and last element the same.",
+          "Things that appear only as a condition do not need an entry of their own; they are included automatically. With `add(task, *needs)` you can build it step by step. Which of several correct orders you get is not promised by the documentation, so do not write a test that compares with one fixed list. Test the property instead: does each thing stand behind everything it needs? This is a good example of a test that checks what is meant and not what happens to come out."],
+      c: ["key","`TopologicalSorter({task: what it needs})`, `static_order()`, `CycleError` with the circle."], on: ["lib"], o: {"mem":{"l":"graphlib","c":["{\"shoes\": {\"socks\"}}","static_order()","socks, shoes"],"hl":[2]}},
+      f: [["lib","mem","good","static_order()"]], note: "from graphlib import TopologicalSorter, CycleError", m: ["{\"shoes\": {\"socks\"}}","static_order()","socks, shoes"] },
+    { tag: "CASE", n: "In parallel", h: "How do you do independent tasks at the same time?", 
+      p: ["A finished list says one after the other. But whoever builds software wants to use eight cores. For this `TopologicalSorter` has a second way: `prepare()` checks for circles, `get_ready()` gives everything that can start now, and `done(x)` reports that x is finished, whereby others become ready. As long as `is_active()` is true, there is something left. The work itself you give to a pool of threads, processes, or to asyncio.",
+          "If you always wait for the whole group, you get levels: everything in level 0 needs nothing, level 1 only things from level 0. That is easy to understand but wastes time, because one slow task holds up everybody. It is better to report each task as soon as it is finished. The shortest possible total time is the longest way through the graph, the critical path; even with endless cores it cannot go faster. If you want to be quicker, shorten something on this path; anywhere else it brings nothing."],
+      c: ["key","`prepare`, `get_ready`, `done`: start whatever is ready, report whatever is finished."], on: ["lib"], o: {"mem":{"l":"In parallel","c":["level 0: socks, shirt, trousers · level 1: shoes","together 2 rounds","not 4 steps"],"hl":[2]}},
+      f: [["lib","mem","good","together 2 rounds"]], note: "while ts.is_active(): for t in ts.get_ready(): run(t); ts.done(t)", m: ["level 0: socks, shirt, trousers · level 1: shoes","together 2 rounds","not 4 steps"] },
+    { tag: "CONCEPT", n: "Backwards from the end", h: "How does depth first give the order?", 
+      p: ["There is a second way to a topological order, with DFS. Walk from a task to everything that needs it, and note each task when you leave it, when everything behind it is finished. The last one noted needs nothing any more that comes later. So turned round this list is a valid order. If you walk along “needs” instead, turning round is not necessary: first the conditions are noted, then the task itself.",
+          "With the three colours from the lesson on graphs this version finds circles too, and knows them exactly, because they lie on the current way. It is short, but recursive. So for large data from outside take Kahn. What do you gain from an order? You can calculate on it: longest way, number of ways, earliest finishing time. In one pass, since everything a node needs has been calculated before. Exactly this is dynamic programming on a graph, and you will see it again in the next lesson."],
+      c: ["key","DFS: note when leaving. Along “needs” the order is right at once, otherwise turn it round."], on: ["topo"], o: {"mem":{"l":"Backwards from the end","c":["start(task) = max(end of all it needs)","one pass in this order","critical path"],"hl":[2]}},
+      f: [["topo","mem","good","one pass in this order"]], note: "end[t] = cost[t] + max((end[n] for n in needs[t]), default=0)", m: ["start(task) = max(end of all it needs)","one pass in this order","critical path"] },
+    { tag: "CONCEPT", n: "Who belongs together?", h: "What is union-find?", 
+      p: ["Friendships arrive one after the other, and in between somebody asks: do Ada and Zoe belong to the same group? A new BFS for each question would be expensive. Union-find keeps groups as little trees: each element points to a parent, and at the top stands the representative of the group, which points to itself. `find(x)` climbs up to it. Two elements belong together if they have the same representative. `union(a, b)` hangs one representative below the other.",
+          "That is all: a dictionary or a list `parent` and two short functions. If you count one down at each successful union, you always know the number of groups. The structure can only join, not separate. If edges disappear, go through the events backwards, if you know them all beforehand: then disappearing turns into arriving. And it does not know any ways: it answers whether two are connected, not how."],
+      c: ["key","Each group has one representative. The same representative means the same group."], on: ["uf"], o: {"mem":{"l":"Who belongs together?","c":["a → b ← c, d","find(a) = b, find(c) = b","a and c together, d not"],"hl":[2]}},
+      f: [["uf","mem","good","find(a) = b, find(c) = b"]], note: "def find(x): while parent[x] != x: x = parent[x]; return x", m: ["a → b ← c, d","find(a) = b, find(c) = b","a and c together, d not"] },
+    { tag: "SOLUTION", n: "Two tricks", h: "Why is union-find nearly constant?", 
+      p: ["Done naively, the trees become chains, and `find` costs O(n). Two small additions prevent this. Path compression: while climbing, hang everything you pass directly higher, so that the next question is short. In one line inside the loop: `parent[x] = parent[parent[x]]`, each one jumps to its grandparent. Union by size: always hang the smaller group below the larger one, so that few elements get one level deeper.",
+          "With both, m operations on n elements cost O(m · α(n)). α is the inverse Ackermann function, which grows so slowly that it is at most 4 for every number you will ever meet. So say “practically constant”. With only one of the two tricks it is O(log n) on average per operation, which is also enough in an interview. The most common mistake: `parent[a] = b` instead of `parent[find(a)] = find(b)`. Then you do not join two groups, but tear a out of its own."],
+      c: ["key","Compress while climbing, and small below large. Always join the representatives, never the elements."], on: ["uf"], o: {"mem":{"l":"Two tricks","c":["chain a → b → c → d","find(a)","a → c, then shorter and shorter"],"hl":[2]}},
+      f: [["uf","mem","good","find(a)"]], note: "ra, rb = find(a), find(b); if ra == rb: return False; parent[small] = large", m: ["chain a → b → c → d","find(a)","a → c, then shorter and shorter"],
+      table: [["Version","Per operation"],["naive","O(n)"],["one trick","O(log n)"],["both","practically constant"]] },
+    { tag: "CASE", n: "The edge too many", h: "How do you find the connection that closes a circle?", 
+      p: ["A network should be a tree, but somebody has laid one cable too many. Which one? Go through the cables and join both ends. If `union` says that both already belong to the same group, there was a way between them before, so this cable closes a circle. That is a use of the return value: let `union` return `True` if it has really joined something. With it many solutions shrink to one line.",
+          "The same pattern: is a network with n nodes a tree? Exactly n − 1 edges, and each union succeeds. How many cables have to be moved so that all are connected? If there are fewer than n − 1 cables, it is impossible, otherwise groups minus one. When were all connected for the first time? Sort by time, and join until one group is left. Merging accounts by shared addresses works as well. Whenever connections arrive one by one and only “together or not” matters, think of union-find."],
+      c: ["key","`union` returns False: both were connected already, so this edge closes a circle."], on: ["uf"], o: {"mem":{"l":"The edge too many","c":["1–2, 2–3, 1–3","1 and 3 already in the same group","1–3 is one too many"],"hl":[2]}},
+      f: [["uf","mem","good","1 and 3 already in the same group"]], note: "extra = [e for e in edges if not uf.union(*e)]", m: ["1–2, 2–3, 1–3","1 and 3 already in the same group","1–3 is one too many"] },
+    { tag: "CONCEPT", n: "The cheapest network", h: "What is a minimum spanning tree?", 
+      p: ["Five villages shall get electricity. Each possible cable has a price. You are looking for a selection of cables that joins all, as cheaply as possible. A circle in it would be wasted money, for one cable in it could be left out. So the solution is a tree over all nodes, with n − 1 edges: the minimum spanning tree. It is not the same as shortest ways: between two villages the way in this tree may be long; only the sum is as small as possible.",
+          "Kruskal’s algorithm is delightfully simple: sort all edges by price, take the cheapest one, unless it closes a circle; go on until n − 1 edges are chosen. Whether it closes a circle is said by union-find. The cost is that of sorting, O(E log E). Why may you be so greedy? Look at any division of the villages into two parts: some cable has to cross the border, and the cheapest one across it is never a mistake. If a solution used another one, you could exchange them and it would not become dearer."],
+      c: ["key","Sort by price, take each edge that does not close a circle. n − 1 edges and done."], on: ["mst"], o: {"mem":{"l":"The cheapest network","c":["prices 1, 2, 3, 4, 5","3 closes a circle: leave it out","1 + 2 + 4 …"],"hl":[2]}},
+      f: [["mst","mem","good","3 closes a circle: leave it out"]], note: "total = sum(w for w, a, b in sorted(edges) if uf.union(a, b))", m: ["prices 1, 2, 3, 4, 5","3 closes a circle: leave it out","1 + 2 + 4 …"] },
+    { tag: "CASE", n: "Prim, and grouping", h: "What is the other way, and what else can you do with it?", 
+      p: ["Prim’s algorithm grows from one place: always take the cheapest edge that leads from the tree so far to a new node. With a heap it looks like Dijkstra, with one difference: the weight of the single edge counts, not the distance from the start. It suits dense graphs, or points in the plane, where the edges are not stored but calculated. With points in the plane every pair is an edge, so n² of them; then a simple list with the smallest distance to the tree, without a heap, is best: O(n²).",
+          "Kruskal can do more than cables. Stop it early, as soon as k groups are left: then the points are divided into k groups with the largest possible distance between them. This is a simple form of clustering. And if a new edge arrives later, you need not begin from the start: add it, find the circle, and remove its dearest edge. The tree remains minimal."],
+      c: ["key","Prim: grows from one place, a heap by edge weight. Kruskal: sorts everything, joins groups."], on: ["mst"], o: {"mem":{"l":"Prim, and grouping","c":["Dijkstra: heap by d + w","Prim: heap by w alone","one small difference"],"hl":[2]}},
+      f: [["mst","mem","good","Prim: heap by w alone"]], note: "heappush(heap, (w, other)) # Prim, not d + w", m: ["Dijkstra: heap by d + w","Prim: heap by w alone","one small difference"],
+      table: [["Situation","Choice"],["list of edges, sparse","Kruskal"],["dense, points in the plane","Prim"],["only k groups wanted","Kruskal, stop early"]] },
+    { tag: "THEORY", n: "Which one when?", h: "How do you recognise the three?", 
+      p: ["“Order”, “before”, “requires”, “can all be finished?”: topological order. Edges have a direction here. If the question is about the shortest total time, calculate along this order. “Connected”, “same group”, “after which connection”, “one too many”: union-find, without direction. “Join all as cheaply as possible”: spanning tree. For one single question about groups in a finished graph, BFS is just as good and simpler; union-find wins if questions and new edges alternate.",
+          "Two borders. Union-find on directed graphs is mostly wrong: a circle without regard to direction need not be a real circle, as with two ways that meet again. And a spanning tree with directed edges is another problem with another algorithm. In both cases it helps to draw three nodes and to test the idea on them. That takes one minute, and saves you a wrong solution in an interview."],
+      c: ["key","Direction and order: topological. Groups without direction: union-find. Cheap network: Kruskal."], on: ["topo"], o: {"mem":{"l":"Which one when?","c":["a → b, a → c, b → d, c → d","union-find says circle","directed there is none"],"hl":[2]}},
+      f: [["topo","mem","good","union-find says circle"]], note: "directed circle → colours or Kahn, never union-find", m: ["a → b, a → c, b → d, c → d","union-find says circle","directed there is none"] },
+    { tag: "INTERVIEW", n: "A task aloud", h: "“In which order should we run the migrations?”", 
+      p: ["“Each migration names the ones it needs. That is a directed graph, and I am looking for a topological order. Is there always one? Only without a circle, so I must report it, best with the names. If several are possible, should the order be stable? I would take the alphabetical one, so that every run is the same.” With this last question you show practice: an order that changes from run to run makes errors hard to repeat.",
+          "Then you write Kahn with a heap: count, take ready ones, cross out, compare lengths. O((V + E) log V) because of the heap. Afterwards: “At work I would use `graphlib`, with `CycleError` for the message.” And the follow-up: “Two can run in parallel. How much faster will it get?” The critical path is the limit. Who also asks what happens if a migration fails in the middle has thought beyond the algorithm: what depends on it must not run, the rest may."],
+      c: ["key","Ask about circles, about a stable order, and about failure in the middle."], on: ["lib"], o: {"mem":{"l":"A task aloud","c":["several ready ones","heap instead of deque","the same order each time"],"hl":[2]}},
+      f: [["lib","mem","good","heap instead of deque"]], note: "heapify(ready); task = heappop(ready)", m: ["several ready ones","heap instead of deque","the same order each time"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Topological order: count what each one waits for, take whoever is at 0, cross out, repeat. If the result is too short, there is a circle. `graphlib.TopologicalSorter` does all of this for you, wants “task: what it needs”, and can also hand out work in parallel. Along this order you calculate longest ways in one pass.",
+          "Union-find: a parent for each, `find` with compression, `union` on the representatives, and a return value that says whether something was joined. Kruskal: sort the edges, take each one that joins something new, until n − 1 are chosen. All three are less than fifteen lines. And test on the special cases: no edges at all, an edge from a node to itself, the same edge twice, a circle, and nodes that appear in no edge."],
+      c: ["key","Count to zero, join representatives, sort and join. Three times under fifteen lines."], on: ["topo"], o: {"mem":{"l":"The rules","c":["“before”, “together”, “cheapest network”","Kahn, union-find, Kruskal","O(V + E), ≈ O(1), O(E log E)"],"hl":[2]}},
+      f: [["topo","mem","good","Kahn, union-find, Kruskal"]], note: "test: no edges, self-loop, double edge, circle, lonely node", m: ["“before”, “together”, “cheapest network”","Kahn, union-find, Kruskal","O(V + E), ≈ O(1), O(E log E)"],
+      table: [["Task","Tool"],["order, can all be done?","Kahn, `graphlib`"],["shortest total time","longest way along the order"],["same group? edge too many?","union-find"],["join all cheaply","Kruskal, Prim"]] },
+  ],
+  code: { title: 'PYTHON', name: "order.py", src: `from collections import deque
+from heapq import heapify, heappop, heappush
+
+def order(needs, stable=False):
+    """needs: task → what it needs. A valid order, or ValueError with the circle."""
+    tasks = dict.fromkeys(needs) | {n: None for ns in needs.values() for n in ns}
+    waits = {t: len(set(needs.get(t, ()))) for t in tasks}
+    helps = {t: [] for t in tasks}                       # the arrows turned round
+    for t, ns in needs.items():
+        for n in set(ns):
+            helps[n].append(t)
+    ready = [t for t in tasks if waits[t] == 0]
+    if stable:
+        heapify(ready)
+    else:
+        ready = deque(ready)
+    out = []
+    while ready:
+        t = heappop(ready) if stable else ready.popleft()
+        out.append(t)
+        for h in helps[t]:
+            waits[h] -= 1
+            if waits[h] == 0:
+                heappush(ready, h) if stable else ready.append(h)
+    if len(out) < len(tasks):
+        done = set(out)
+        t, way = next(t for t in tasks if t not in done), []
+        while t not in way:                              # always on to something still missing
+            way.append(t)
+            t = next(n for n in needs[t] if n not in done)
+        raise ValueError("circle: " + " needs ".join(way[way.index(t):] + [t]))
+    return out
+
+clothes = {"shoes": ["socks", "trousers"], "jacket": ["shirt"], "belt": ["trousers"]}
+print("one order:   ", order(clothes))
+print("alphabetical:", order(clothes, stable=True))
+try:
+    order({"a": ["b"], "b": ["c"], "c": ["a"], "d": ["a"], "e": []})
+except ValueError as e:
+    print("ValueError:", e)
+
+cost = {"design": 3, "api": 5, "page": 4, "test": 2, "docs": 1}
+needs = {"api": ["design"], "page": ["design"], "test": ["api", "page"], "docs": ["api"]}
+end, last = {}, {}
+for t in order(needs):
+    last[t] = max(needs.get(t, ()), key=end.get, default=None)
+    end[t] = cost[t] + end.get(last[t], 0)
+t, path = max(end, key=end.get), []
+while t:
+    path.append(t)
+    t = last[t]
+print("one after the other:", sum(cost.values()), "| in parallel at least:", max(end.values()), "| critical:", " → ".join(path[::-1]))`, out: `one order:    ['socks', 'trousers', 'shirt', 'shoes', 'belt', 'jacket']
+alphabetical: ['shirt', 'jacket', 'socks', 'trousers', 'belt', 'shoes']
+ValueError: circle: a needs b needs c needs a
+one after the other: 15 | in parallel at least: 10 | critical: design → api → test
+` },
+  codes: [{ title: 'PYTHON', name: "with_graphlib.py", src: `from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from graphlib import CycleError, TopologicalSorter
+
+needs = {"api": {"design"}, "page": {"design"}, "test": {"api", "page"}, "docs": {"api"}}
+found = list(TopologicalSorter(needs).static_order())
+print("valid:", all(found.index(n) < found.index(t) for t in needs for n in needs[t]), "| tasks:", len(found))
+
+try:
+    list(TopologicalSorter({"a": {"b"}, "b": {"c"}, "c": {"a"}}).static_order())
+except CycleError as e:
+    print("CycleError:", e.args[0], "| first and last the same:", e.args[1][0] == e.args[1][-1], len(e.args[1]))
+
+ts, level = TopologicalSorter(needs), 0
+ts.prepare()
+while ts.is_active():                                    # whole levels
+    group = ts.get_ready()
+    print("level", level, sorted(group))
+    ts.done(*group)
+    level += 1
+
+# Better: report each one at once. Not called here, because the browser has no threads.
+def run_all(needs, work):
+    ts, running, finished = TopologicalSorter(needs), {}, []
+    ts.prepare()
+    with ThreadPoolExecutor(4) as pool:
+        while ts.is_active():
+            for t in ts.get_ready():
+                running[pool.submit(work, t)] = t
+            for f in wait(running, return_when=FIRST_COMPLETED).done:
+                f.result()                               # an error stops everything here
+                finished.append(running.pop(f))
+                ts.done(finished[-1])
+    return finished`, out: `valid: True | tasks: 5
+CycleError: nodes are in a cycle | first and last the same: True 4
+level 0 ['design']
+level 1 ['api', 'page']
+level 2 ['docs', 'test']
+` }, { title: 'PYTHON', name: "union_find.py", src: `class UnionFind:
+    def __init__(self, items=()):
+        self.parent, self.size, self.groups = {}, {}, 0
+        for x in items:
+            self.add(x)
+
+    def add(self, x):
+        if x not in self.parent:
+            self.parent[x], self.size[x] = x, 1
+            self.groups += 1
+
+    def find(self, x):
+        p = self.parent
+        while p[x] != x:
+            p[x] = p[p[x]]                               # compress: up to the grandparent
+            x = p[x]
+        return x
+
+    def union(self, a, b):
+        self.add(a)
+        self.add(b)
+        a, b = self.find(a), self.find(b)
+        if a == b:
+            return False                                 # were together already
+        if self.size[a] < self.size[b]:
+            a, b = b, a
+        self.parent[b] = a                               # small below large
+        self.size[a] += self.size[b]
+        self.groups -= 1
+        return True
+
+uf = UnionFind("abcde")
+print(uf.union("a", "b"), uf.union("c", "d"), uf.union("b", "a"), "| groups:", uf.groups)
+uf.union("a", "d")
+print("b with c:", uf.find("b") == uf.find("c"), "| b with e:", uf.find("b") == uf.find("e"))
+
+uf = UnionFind()
+print("cable too many:", [e for e in [(1, 2), (2, 3), (3, 4), (1, 4), (1, 5)] if not uf.union(*e)])
+
+def kruskal(nodes, edges, groups=1):
+    uf, chosen = UnionFind(nodes), []
+    for w, a, b in sorted(edges):
+        if uf.groups == groups:
+            break
+        if uf.union(a, b):
+            chosen.append((w, a, b))
+    if uf.groups > groups:
+        raise ValueError("not connected")
+    return sum(w for w, *_ in chosen), chosen, uf
+
+cables = [(4, "A", "B"), (1, "B", "C"), (3, "A", "C"), (5, "C", "D"), (2, "D", "E"), (9, "A", "E")]
+total, chosen, _ = kruskal("ABCDE", cables)
+print("cheapest network:", total, [a + b for _, a, b in chosen])
+
+points = [(0, 0), (1, 0), (0, 1), (9, 9), (9, 8), (20, 0)]
+pairs = [((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2, a, b) for i, a in enumerate(points) for b in points[:i]]
+uf = kruskal(points, pairs, groups=3)[2]
+print("three clusters:", sorted(sorted(p for p in points if uf.find(p) == r) for r in {uf.find(p) for p in points}))
+
+def longest_climb(n, tricks):
+    parent, size, worst = list(range(n)), [1] * n, 0
+    for i in range(1, n):                                # always join 0 with the next one
+        steps, x = 0, 0
+        while parent[x] != x:
+            x, steps = parent[x], steps + 1
+        worst = max(worst, steps)
+        a, b = (i, x) if not tricks or size[x] < size[i] else (x, i)
+        parent[b] = a
+        size[a] += size[b]
+    return worst
+print("longest climb with 2000 elements: naive", longest_climb(2000, False), "| by size", longest_climb(2000, True), "(0 stays at the top)")`, out: `True True False | groups: 3
+b with c: True | b with e: False
+cable too many: [(1, 4)]
+cheapest network: 11 ['BC', 'DE', 'AC', 'CD']
+three clusters: [[(0, 0), (0, 1), (1, 0)], [(9, 8), (9, 9)], [(20, 0)]]
+longest climb with 2000 elements: naive 1998 | by size 0 (0 stays at the top)
+` }],
+  quiz: [["Kahn’s algorithm ends, and the result has fewer tasks than there are. What does this mean?",["Some tasks are superfluous","There is a circle, so no valid order exists","The queue was too short"],1,"The tasks in the circle wait for each other and never come down to 0."],["What does `TopologicalSorter` want as a dictionary?",["Each task with those that come after it","A list of pairs","Each task with what it needs"],2,"`{\"shoes\": {\"socks\"}}`: the direction is the opposite of an adjacency list with arrows forwards."],["`union(a, b)` finds the same representative for both. What do you know?",["They were connected already, so this edge closes a circle","Something went wrong","a and b are equal"],0,"That is why it is useful to let `union` return False in this case."]],
+  cheat: ["Kahn: count `waits`, take those with 0, cross out, `waits[h] -= 1`; result too short → circle.","“a needs b” is the edge b → a. Stable order: heap instead of deque.","`TopologicalSorter({task: needs}).static_order()`; `CycleError.args[1]` is the circle.","In parallel: `prepare()`, `get_ready()`, `done(x)`, `is_active()`. Limit: the critical path.","Union-find: `while p[x] != x: p[x] = p[p[x]]; x = p[x]`; always join the representatives, small below large.","`union` returns False → the edge closes a circle. Only for undirected graphs, only joining.","Kruskal: `sorted(edges)`, take if `union(a, b)`, n − 1 edges. O(E log E).","Prim: like Dijkstra, but the heap is sorted by the single edge weight."],
+}),
+/* == end topological-union-find == */
 };

@@ -1210,4 +1210,275 @@ def turns(grid):
     return dist[rows - 1, cols - 1]`],
 ],
 /* == end shortest-paths == */
+/* == topological-union-find == */
+'topological-union-find': [
+  ["m", "What is a topological order?", ["The nodes sorted by the number of their neighbours","An order in which each task comes after everything it needs","The shortest way through all nodes","The order of BFS from the first node"], 1, "There are mostly several correct ones."],
+  ["m", "When does a topological order exist?", ["Always","Only for trees","Exactly if the directed graph has no circle","Only if there is one start node"], 2, "In a circle each one waits for another, so nobody can begin."],
+  ["m", "Which node does Kahn’s algorithm take next?", ["Any one that no longer waits for anything","The one with most edges","The one seen first","The last one"], 0, "Its in-degree is 0. If there are several, the choice is free."],
+  ["m", "How do you recognise a circle with Kahn’s algorithm?", ["The queue overflows","A node gets a negative number","It never ends","The result contains fewer nodes than the graph"], 3, "The nodes of the circle, and all that wait for them, never reach 0."],
+  ["m", "“a needs b.” In which direction does the edge go for Kahn’s algorithm, if edges mean “comes before”?", ["From a to b","From b to a","In both","It does not matter"], 1, "b comes first. Turning this round gives the order backwards."],
+  ["m", "You want the same order on every run, the alphabetically smallest one. What do you change?", ["Sort the result at the end","Use DFS","A heap instead of a queue for the ready ones","Shuffle the input"], 2, "Sorting the finished result would destroy the dependencies."],
+  ["m", "What does `graphlib.TopologicalSorter` expect?", ["A dictionary from each node to its predecessors, that is, what it needs","A dictionary from each node to its successors","A list of weights","A matrix"], 0, "The direction is the opposite of what many expect."],
+  ["m", "What does `static_order()` do if there is a circle?", ["It returns an empty list","It leaves the circle out","It runs for ever","It raises `CycleError`, with the circle in `args[1]`"], 3, "`CycleError` is a subclass of ValueError."],
+  ["m", "For what are `get_ready()` and `done()`?", ["For debugging","To run independent tasks in parallel, as soon as they are ready","To sort alphabetically","To remove circles"], 1, "You report each finished task, and others become ready."],
+  ["m", "What limits the total time, even with unlimited workers?", ["The number of tasks","The average time","The longest way through the graph, the critical path","The number of edges"], 2, "Its tasks have to run one after the other."],
+  ["m", "What does `find(x)` give in union-find?", ["The representative of the group of x","All members of the group","The way to x","The size of the group"], 0, "Two elements belong together if they have the same one."],
+  ["m", "What is path compression?", ["Edges are deleted","The list is made shorter","Only every second element is stored","While climbing, the elements are hung directly higher up"], 3, "So the next question about them takes fewer steps."],
+  ["m", "Why is `parent[a] = b` wrong as a union?", ["It is too slow","It moves only a (and those below it) and not the whole group of a","It creates new elements","It is right"], 1, "Join the representatives: `parent[find(a)] = find(b)`."],
+  ["m", "What does an operation cost in union-find with both tricks?", ["O(n)","O(log n) at best","Practically constant","O(n log n)"], 2, "O(α(n)) amortised, and α is at most 4 for all sizes one meets."],
+  ["m", "What can union-find not do?", ["Separate a group again","Join two groups","Count the groups","Find out whether two belong together"], 0, "It only joins. Sometimes it helps to go through the events backwards."],
+  ["m", "`union(a, b)` returns False. What does this mean for the edge a–b?", ["It is invalid","It has the largest weight","a or b does not exist","It closes a circle, since both were connected before"], 3, "This finds the superfluous cable."],
+  ["m", "How many edges does a spanning tree of n nodes have?", ["n","n − 1","n + 1","It depends on the weights"], 1, "One edge fewer than nodes; each further one would close a circle."],
+  ["m", "How does Kruskal choose the edges?", ["By their distance from the start","At random","From cheap to dear, leaving out those that close a circle","From dear to cheap"], 2, "Sorting decides the costs: O(E log E)."],
+  ["m", "How does Prim differ from Dijkstra in the code?", ["The heap is sorted by the weight of the single edge, not by the distance from the start","It needs no heap","It works with negative edges only","It begins at all nodes"], 0, "Everything else looks nearly the same."],
+  ["m", "Why is union-find unsuitable for finding circles in directed graphs?", ["It is too slow","It needs weights","Directed graphs have no circles","It ignores the direction and also reports two ways that meet again"], 3, "a→b, a→c, b→d, c→d has no directed circle. Take colours or Kahn."],
+  ["o", `needs = {"c": {"a", "b"}, "b": {"a"}, "a": set()}
+out = []
+while len(out) < len(needs):
+    out += sorted(t for t in needs if t not in out and needs[t] <= set(out))
+print("".join(out))`, ["cba","abc","acb","bac"], 1, "`needs[t] <= set(out)`: everything it needs is already there."],
+  ["o", `from collections import deque
+edges = [("a", "b"), ("b", "c"), ("c", "b"), ("a", "d")]
+waits = dict.fromkeys("abcd", 0)
+for x, y in edges: waits[y] += 1
+q, out = deque(n for n in waits if not waits[n]), []
+while q:
+    n = q.popleft(); out.append(n)
+    for x, y in edges:
+        if x == n:
+            waits[y] -= 1
+            if not waits[y]: q.append(y)
+print(out, waits["b"])`, ["['a', 'd'] 1","['a', 'b', 'c', 'd'] 0","['a', 'd'] 2","['a', 'b', 'd'] 0"], 0, "b waits for a and c, c waits for b. Only a and d can be done."],
+  ["o", `from graphlib import TopologicalSorter
+ts = TopologicalSorter({"d": {"b", "c"}, "b": {"a"}, "c": {"a"}})
+ts.prepare()
+out = []
+while ts.is_active():
+    r = sorted(ts.get_ready()); out.append("".join(r)); ts.done(*r)
+print(out)`, ["['a', 'b', 'c', 'd']","['d', 'bc', 'a']","['abc', 'd']","['a', 'bc', 'd']"], 3, "Whatever is ready at the same time makes a level."],
+  ["o", `from graphlib import CycleError, TopologicalSorter
+try:
+    tuple(TopologicalSorter({"a": ["b"], "b": ["a"]}).static_order())
+except CycleError as e:
+    print(isinstance(e, ValueError), len(e.args[1]))`, ["False 2","True 2","True 3","False 3"], 2, "The first element of the circle stands at the end once more."],
+  ["o", `p = list(range(5))
+def find(x):
+    while p[x] != x: x = p[x]
+    return x
+for a, b in ((0, 1), (2, 3), (1, 2)): p[find(a)] = find(b)
+print(p, find(0))`, ["[1, 3, 3, 3, 4] 1","[1, 3, 3, 3, 4] 3","[3, 3, 3, 3, 4] 3","[1, 2, 3, 3, 4] 3"], 1, "The last union hangs 1 (the representative of 0) below 3 (that of 2)."],
+  ["o", `p = {x: x for x in "abcd"}
+def find(x):
+    while p[x] != x:
+        p[x] = p[p[x]]; x = p[x]
+    return x
+p.update(a="b", b="c", c="d")
+print(find("a"), p["a"], p["b"])`, ["d c c","d d d","d b c","d c d"], 0, "a jumps to its grandparent c. From there it goes on to d. b was not passed."],
+  ["o", `edges = [(1, 2), (2, 3), (1, 3), (4, 5), (5, 4)]
+p = {i: i for i in range(1, 6)}
+def find(x):
+    return x if p[x] == x else find(p[x])
+extra = 0
+for a, b in edges:
+    a, b = find(a), find(b)
+    if a == b: extra += 1
+    p[a] = b
+print(extra, len({find(i) for i in p}))`, ["1 2","2 3","0 1","2 2"], 3, "1–3 and 5–4 join nothing new. {1, 2, 3} and {4, 5} remain."],
+  ["o", `edges = [(4, "a", "b"), (1, "b", "c"), (3, "a", "c"), (2, "c", "d")]
+g, total = {x: {x} for x in "abcd"}, 0
+for w, a, b in sorted(edges):
+    if g[a] is not g[b]:
+        g[a] |= g[b]; total += w
+        for x in g[b]: g[x] = g[a]
+print(total)`, ["10","7","6","3"], 2, "1 + 2 + 3. The edge with 4 would close a circle."],
+  ["o", `cost = {"a": 3, "b": 5, "c": 4, "d": 2}
+needs = {"a": "", "b": "a", "c": "a", "d": "bc"}
+end = {}
+for t in "abcd": end[t] = cost[t] + max((end[n] for n in needs[t]), default=0)
+print(end["d"], sum(cost.values()))`, ["10 14","9 14","14 14","10 10"], 0, "3 + 5 + 2 is the critical path. One after the other it would be 14."],
+  ["o", `def order(needs):
+    out = []
+    def go(t):
+        if t not in out:
+            for n in needs.get(t, ""): go(n)
+            out.append(t)
+    for t in needs: go(t)
+    return out
+print(order({"d": "bc", "b": "a", "c": "a"}))`, ["['d', 'b', 'c', 'a']","['a', 'b', 'c', 'd']","['d', 'b', 'a', 'c']","['a', 'c', 'b', 'd']"], 1, "DFS along “needs” notes the conditions first, so nothing has to be turned round."],
+  ["o", `import heapq
+g = {"A": {"B": 4, "C": 3}, "B": {"A": 4, "C": 1}, "C": {"A": 3, "B": 1, "D": 5}, "D": {"C": 5}}
+seen, h, out = set(), [(0, "A")], []
+while h:
+    w, n = heapq.heappop(h)
+    if n in seen: continue
+    seen.add(n); out.append(w)
+    for m, x in g[n].items(): heapq.heappush(h, (x, m))
+print(out)`, ["[0, 3, 4, 8]","[0, 1, 3, 5]","[0, 3, 1, 5]","[0, 4, 1, 5]"], 2, "Prim: from A the cheapest is 3 to C, then 1 to B, then 5 to D. Sum 9."],
+  ["o", `size, p = {x: 1 for x in "abc"}, {x: x for x in "abc"}
+def union(a, b):
+    if size[a] < size[b]: a, b = b, a
+    p[b] = a; size[a] += size[b]
+union("a", "b"); union("c", "a")
+print(p, size["a"])`, ["{'a': 'c', 'b': 'a', 'c': 'c'} 2","{'a': 'a', 'b': 'b', 'c': 'a'} 3","{'a': 'a', 'b': 'a', 'c': 'c'} 2","{'a': 'a', 'b': 'a', 'c': 'a'} 3"], 3, "The group of a has size 2, c has 1. So c is hung below a, although c was named first."],
+  ["t", "Explain Kahn’s algorithm, its cost, and how it reports a circle.", "For each task I count how many conditions are still open. All with 0 go into a queue. I take one, add it to the result, and reduce the counter of all tasks that wait for it; whoever reaches 0 goes into the queue. Every task and every dependency is handled once, so O(V + E). If the result is shorter than the number of tasks at the end, the rest contains a circle, and no order exists. To name it, I go from any remaining task always on to an open condition, until one appears twice."],
+  ["t", "What must you know about `graphlib.TopologicalSorter`?", "It takes a dictionary from each node to its predecessors, that is, to what it needs; this is the opposite of an adjacency list with arrows forwards. Nodes that appear only as a condition are included. `static_order()` gives a valid order, but which one is not promised. A circle raises CycleError, a subclass of ValueError, with the circle as a list in args[1]. For parallel work there are `prepare`, `get_ready`, `done` and `is_active`. The nodes have to be hashable."],
+  ["t", "How do you run dependent tasks in parallel, and what limits the gain?", "I give everything that is ready to a pool, and as soon as one task finishes, I report it as done, and start those that have become ready. Waiting for whole levels would be simpler, but one slow task would hold up all. The lower limit is the critical path: the longest chain of tasks by duration. To become faster, I have to shorten something on it or remove a dependency; afterwards another path may be critical. If a task fails, everything that depends on it must not start, while independent ones may go on."],
+  ["t", "Explain union-find with its two improvements.", "Each element has a parent, the representative of a group is its own parent. `find` climbs to the representative, `union` hangs one representative below the other. Without care long chains appear. Path compression hangs the elements passed on the way higher, so that later questions are shorter. Union by size hangs the smaller tree below the larger one, so that the height stays at most log n. With both together an operation costs O(α(n)) amortised, practically constant. If `union` also says whether it joined something, the number of groups and circles are found along the way."],
+  ["t", "When do you take union-find, when BFS?", "If the graph is complete and I want its groups once, BFS or DFS is just as fast and needs no additional structure. If edges arrive one by one and questions about “connected?” come in between, BFS would have to start anew each time, O(V + E) per question, while union-find answers almost in constant time. If I need the way or the distance, only BFS helps, since union-find knows only the groups. If edges disappear, union-find does not fit either, unless I know all events and can go through them backwards."],
+  ["t", "Why may Kruskal be greedy?", "Take any division of the nodes into two sides. Every spanning tree must contain at least one edge across the border. Let e be the cheapest of these. If a tree does not contain e, I add it; a circle appears, and it crosses the border a second time through another edge f, which is at least as expensive. I remove f, and the tree is still connected and not dearer. So taking e is never a mistake. Kruskal takes in each step the cheapest edge between two groups, that is, across the border around one of them."],
+  ["t", "Compare a minimum spanning tree with a tree of shortest ways.", "The spanning tree makes the sum of all chosen edges as small as possible, so that everything is connected; it has no start. The way between two nodes in it may be much longer than the shortest one. The tree of shortest ways, from Dijkstra, belongs to one start and makes each single distance from there minimal; its total sum can be larger. For laying cables I take the first, for delivery times from a warehouse the second. In the code the difference is only what the heap is sorted by: single weight or sum."],
+  ["t", "How do you find the circle in imports or database migrations and report it usefully?", "With three colours: during DFS the nodes of the current way are “in progress”; an edge to one of them closes the circle, and the way from there to here is the message. Or with Kahn: what is left at the end contains the circle, and I follow open conditions until something repeats. `graphlib` gives it in the exception. The message should show the complete chain, such as a needs b needs c needs a, and not merely “circle found”. I let this check run in CI, so that it is noticed at the pull request and not at the start."],
+  ["t", "How do you design a stable order for tasks, and why is stability valuable?", "Mostly many orders are valid, and which one comes out depends on the order of the input, or on the iteration of sets, which changes for strings between runs. Then an error may occur only sometimes. So I choose the smallest by name among those ready, with a heap instead of a queue, or I sort the input beforehand and use dictionaries and lists. It costs a logarithm. The advantage: each run is the same, logs can be compared, and differences in generated files show only real changes. In tests I check the property, not the list."],
+  ["t", "Which special cases do you test for these three algorithms?", "For the order: no tasks, tasks without any dependency, a task that needs itself, the same dependency twice (a counter that counts twice but is reduced once never reaches 0), a name that appears only as a condition, and a circle with something waiting for it. For union-find: an element with itself, the same union twice, an unknown element, and long chains because of recursion. For Kruskal: a graph that is not connected, a single node, equal weights, and parallel edges. In all of them I check input without any edges."],
+  ["c", "Build order with levels", "Write `levels(needs)`: `needs` maps a task to an iterable of the tasks it needs (names that appear only as a condition are tasks too; the same condition may be named twice). Return a list of sorted lists: level 0 needs nothing, each other task stands in the level directly after its latest condition. A circle raises `ValueError`, and its text contains all members of exactly one circle, but no task that only waits for it. Without `graphlib`.", `def levels(needs):
+    out, done = [], set()
+    while len(done) < len(needs):
+        ready = [t for t in needs if t not in done and all(n in done for n in needs[t])]
+        out.append(sorted(ready))
+        done |= set(ready)
+    return out`, `assert levels({}) == []
+assert levels({"b": ["a"], "c": ["a"], "d": ["b", "c", "a"]}) == [["a"], ["b", "c"], ["d"]]
+assert levels({"x": [], "y": ["x", "x"]}) == [["x"], ["y"]], "the same condition twice"
+assert levels({"x": iter(["w"])}) == [["w"], ["x"]], "any iterable"
+assert levels({"e": ["d"], "d": ["a"], "f": ["a"], "a": []}) == [["a"], ["d", "f"], ["e"]]
+for bad, members, others in [({"one": ["two"], "two": ["one"], "free": [], "late": ["one"]}, ["one", "two"], ["free", "late"]), ({"me": ["me"]}, ["me"], [])]:
+    try:
+        levels(bad)
+    except ValueError as e:
+        assert all(m in str(e) for m in members), e
+        assert not any(o in str(e) for o in others), e
+    else:
+        raise AssertionError("circle not found")
+long = {i: [i + 1] for i in range(3000)}
+got = levels(long)
+assert len(got) == 3001 and got[0] == [3000] and got[-1] == [0]
+import random
+rng = random.Random(1)
+big = {i: [rng.randrange(i) for _ in range(5)] for i in range(1, 20_000)}
+assert sum(map(len, levels(big))) == 20_000`, `def levels(needs):
+    wants = {t: set(ns) for t, ns in needs.items()}
+    for ns in list(wants.values()):
+        for n in ns:
+            wants.setdefault(n, set())
+    helps = {t: [] for t in wants}
+    for t, ns in wants.items():
+        for n in ns:
+            helps[n].append(t)
+    waits = {t: len(ns) for t, ns in wants.items()}
+    out, done = [], set()
+    ready = [t for t in wants if not waits[t]]
+    while ready:
+        out.append(sorted(ready))
+        done.update(ready)
+        following = []
+        for t in ready:
+            for h in helps[t]:
+                waits[h] -= 1
+                if not waits[h]:
+                    following.append(h)
+        ready = following
+    if len(done) < len(wants):
+        t, way = next(t for t in wants if t not in done), []
+        while t not in way:
+            way.append(t)
+            t = next(n for n in wants[t] if n not in done)
+        raise ValueError("circle: " + " needs ".join(map(str, way[way.index(t):] + [t])))
+    return out`],
+  ["c", "Friends, step by step", "Write a class `Circles` with union-find: `befriend(a, b)` → `True` if two groups were joined, otherwise `False`; `together(a, b)` → bool (unknown names are alone; a name is always together with itself); `size(a)` = size of the group; `count()` = number of groups among all names that appeared in `befriend`. 200,000 operations must be quick, also with long chains.", `class Circles:
+    def __init__(self):
+        self.groups = []
+
+    def befriend(self, a, b):
+        self.groups.append({a, b})
+        return True
+
+    def together(self, a, b):
+        return any({a, b} <= g for g in self.groups)`, `c = Circles()
+assert c.count() == 0
+assert c.befriend("a", "b") is True and c.befriend("c", "d") is True
+assert c.befriend("b", "a") is False
+assert c.together("a", "b") and not c.together("a", "c")
+assert c.count() == 2 and c.size("a") == 2
+assert c.befriend("a", "d") is True
+assert c.together("b", "c") and c.size("c") == 4 and c.count() == 1
+assert c.together("z", "z") and not c.together("z", "a") and c.size("z") == 1
+assert c.count() == 1, "a question does not create a group"
+assert c.befriend("s", "s") is False and c.count() == 2, "a friend of oneself is alone"
+b = Circles()
+n = 100_000
+for i in range(n):
+    b.befriend(i + 1, i)
+assert b.together(0, n) and b.size(5) == n + 1 and b.count() == 1
+for i in range(0, n, 2):
+    assert b.together(i, n - i)`, `class Circles:
+    def __init__(self):
+        self.parent, self.sizes, self.n = {}, {}, 0
+
+    def _find(self, x):
+        p = self.parent
+        if x not in p:
+            return x
+        while p[x] != x:
+            p[x] = p[p[x]]
+            x = p[x]
+        return x
+
+    def befriend(self, a, b):
+        for x in (a, b):
+            if x not in self.parent:
+                self.parent[x], self.sizes[x] = x, 1
+                self.n += 1
+        a, b = self._find(a), self._find(b)
+        if a == b:
+            return False
+        if self.sizes[a] < self.sizes[b]:
+            a, b = b, a
+        self.parent[b] = a
+        self.sizes[a] += self.sizes[b]
+        self.n -= 1
+        return True
+
+    def together(self, a, b):
+        return self._find(a) == self._find(b)
+
+    def size(self, a):
+        return self.sizes.get(self._find(a), 1)
+
+    def count(self):
+        return self.n`],
+  ["c", "Cheapest network with existing cables", "Write `network(n, edges, existing=())`: villages 0 to n−1, `edges` as `(price, a, b)`, `existing` as pairs `(a, b)` that already lie and cost nothing. Return `(sum, chosen)`: the smallest additional sum that joins all villages, and the chosen new edges in the order of price (with equal price in the order of the input). If it is impossible: `None`.", `def network(n, edges, existing=()):
+    chosen = sorted(edges)[:n - 1]
+    return sum(p for p, a, b in chosen), chosen`, `E = [(4, 0, 1), (1, 1, 2), (3, 0, 2), (5, 2, 3), (2, 3, 4), (9, 0, 4)]
+assert network(5, E) == (11, [(1, 1, 2), (2, 3, 4), (3, 0, 2), (5, 2, 3)])
+assert network(5, E, [(2, 3)]) == (6, [(1, 1, 2), (2, 3, 4), (3, 0, 2)])
+assert network(5, E, [(0, 1), (1, 2), (2, 3), (3, 4)]) == (0, [])
+assert network(1, []) == (0, [])
+assert network(3, [(1, 0, 1)]) is None and network(2, []) is None
+assert network(3, [(1, 0, 1), (1, 1, 0), (7, 2, 2), (2, 1, 2)]) == (3, [(1, 0, 1), (2, 1, 2)])
+assert network(3, [(1, 2, 0), (1, 1, 2), (1, 0, 1)]) == (2, [(1, 2, 0), (1, 1, 2)]), "equal price: order of the input"
+assert network(2, [(-5, 0, 1), (-3, 0, 1)]) == (-5, [(-5, 0, 1)])
+import random
+rng = random.Random(8)
+big = [(rng.randint(1, 1000), rng.randrange(5000), rng.randrange(5000)) for _ in range(60_000)]
+total, chosen = network(5000, big)
+assert len(chosen) == 4999 and total == sum(p for p, _, _ in chosen)`, `def network(n, edges, existing=()):
+    parent = list(range(n))
+
+    def union(a, b):
+        ends = []
+        for x in (a, b):
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            ends.append(x)
+        parent[ends[0]] = ends[1]
+        return ends[0] != ends[1]
+
+    groups = n - sum(union(a, b) for a, b in existing)
+    chosen = [e for e in sorted(edges, key=lambda e: e[0]) if union(e[1], e[2])]
+    if len(chosen) != groups - 1:
+        return None
+    return sum(e[0] for e in chosen), chosen`],
+],
+/* == end topological-union-find == */
 };
