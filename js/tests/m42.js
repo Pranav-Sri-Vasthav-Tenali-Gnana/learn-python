@@ -940,4 +940,264 @@ class Csrf:
         return None`],
 ],
 /* == end flask-templates-forms == */
+/* == flask-rest-apis == */
+'flask-rest-apis': [
+  ["m", "What does Flask do if a view returns a dict?", ["It sends JSON with `Content-Type: application/json`","It raises a TypeError","It fills a template","It sends `str(dict)` as HTML"], 0, "The same holds for lists. `jsonify` is needed only for single values."],
+  ["m", "A client sends valid JSON without the JSON header. What does `request.get_json()` cause?", ["The data are read all the same","415 Unsupported Media Type","404","500"], 1, "The header decides. This is the most frequent beginner’s question."],
+  ["m", "Which status fits broken JSON?", ["404","500","400","204"], 2, "The server cannot understand the request."],
+  ["m", "What is the advantage of a model over single `if` checks?", ["It runs without Python","It needs no types","It replaces the database","All mistakes come at once, with types converted and unknown fields kept out"], 3, "And the same class can produce the documentation."],
+  ["m", "What is mass assignment?", ["Input is written into an object as a whole, including fields the client must not set","Many requests at the same time","An INSERT with many rows","Assigning several variables in one line"], 0, "For example `setattr` for each key or `Member(**data)`."],
+  ["m", "Mia asks for loan 42, which belongs to Ben. What is the best answer?", ["200, since she is logged in","404, because the query contains the owner","500","301"], 1, "403 would be possible too, but it reveals that loan 42 exists."],
+  ["m", "By what should a client decide how to react to an error?", ["By the text in `detail`","By the length of the answer","By `status` and `type`","By the title of the HTML page"], 2, "Texts are corrected and translated."],
+  ["m", "What does not belong into the answer of a 500?", ["A request id","The status","A general sentence","The traceback"], 3, "It shows an attacker your inside. It belongs into the log."],
+  ["m", "Which handler catches a 404 from Flask?", ["`@app.errorhandler(HTTPException)`","`@app.after_request` only","`@app.errorhandler(KeyError)`","`@app.before_request`"], 0, "All the HTTP errors inherit from HTTPException."],
+  ["m", "There are handlers for `HTTPException` and `Exception`. Who gets a 404?", ["Both","`HTTPException`, the more special one","`Exception`, because it is more general","The one registered last"], 1, "Flask goes along the inheritance, from the special to the general."],
+  ["m", "How does Flask write a `datetime` in JSON?", ["As ISO 8601","As seconds since 1970","In the format of HTTP headers, “Sat, 26 Dec 2026 01:00:00 GMT”","It raises a TypeError"], 2, "So convert it yourself, or let the output model do it."],
+  ["m", "How do you send money in an API?", ["As a float","As a text with the euro sign","In words","As whole cents or as a string"], 3, "Floats cannot represent most cent amounts exactly."],
+  ["m", "Which change breaks old clients?", ["Renaming a field in the answer","A new optional input field","A new address","A new field in the answer"], 0, "Removing, renaming and changing types need a new version or a time with both."],
+  ["m", "How do `/api/v1` and `/api/v2` live side by side in Flask?", ["Two copies of the project","Two blueprints with their own models over the same core","One view with 40 `if version == 2`","Two databases"], 1, "Versions differ in what goes in and out, not in the rules."],
+  ["m", "The drill is already lent. Which status?", ["400","401","409","503"], 2, "The request is right, but it does not fit the present state."],
+  ["m", "What does `extra=\"forbid\"` do in a Pydantic model?", ["It forbids inheritance","It forbids empty fields","It makes the object unchangeable","It refuses fields that the model does not know"], 3, "So typing errors of the client are noticed."],
+  ["m", "PATCH: how do you tell “not mentioned” from “set to null”?", ["`model_dump(exclude_unset=True)`","`if value is None`","`data == {}`","By the length of the body"], 0, "Only the fields that were really sent are left."],
+  ["m", "What is the benefit of generating OpenAPI from the models?", ["The API becomes faster","Check and documentation cannot drift apart","No tests are needed","The clients need no internet"], 1, "There is one truth instead of two."],
+  ["m", "Which status belongs to a newly created object?", ["200 with `{\"created\": true}`","204 with a body","201 with the header `Location`","302"], 2, "Location tells where the new thing can be found."],
+  ["m", "Why should the core not import Flask?", ["Flask is slow","Imports are expensive","It is forbidden","It can be tested without HTTP and used by commands, workers and other frameworks"], 3, "It raises its own errors, and a handler maps them to a status."],
+  ["o", `from flask import Flask
+app = Flask("a")
+@app.get("/d")
+def d(): return {"b": 1, "a": 2}
+@app.get("/l")
+def l(): return [1, 2], 201
+@app.get("/s")
+def s(): return "x"
+c = app.test_client()
+print([(r.status_code, r.mimetype) for r in map(c.get, ("/d", "/l", "/s"))])`, ["[(200, 'application/json'), (201, 'application/json'), (200, 'text/html')]","[(200, 'application/json'), (500, 'text/html'), (200, 'text/html')]","[(200, 'text/html'), (201, 'text/html'), (200, 'text/html')]","[(200, 'application/json'), (201, 'application/json'), (200, 'application/json')]"], 0, "dict and list become JSON, a string becomes HTML.", {"lib":"Flask 3.1"}],
+  ["o", `from flask import Flask, request
+app = Flask("a")
+@app.post("/")
+def f(): return {"got": request.get_json()}
+c, J = app.test_client(), "application/json"
+print([c.post("/", data=d, content_type=t).status_code for d, t in (("{}", J), ("{", J), ("{}", "text/plain"), ("null", J))])`, ["[200, 400, 200, 400]","[200, 500, 415, 500]","[200, 400, 415, 200]","[200, 400, 400, 200]"], 2, "Broken: 400. Wrong header: 415. And null is valid JSON.", {"lib":"Flask 3.1"}],
+  ["o", `from datetime import datetime, UTC
+from flask import Flask
+app = Flask("a")
+@app.get("/")
+def f(): return {"d": datetime(2026, 12, 26, tzinfo=UTC)}
+print(app.test_client().get("/").json["d"])`, ["2026-12-26T00:00:00+00:00","Sat, 26 Dec 2026 00:00:00 GMT","2026-12-26 00:00:00+00:00","1798243200"], 1, "The default encoder uses the format of HTTP dates.", {"lib":"Flask 3.1"}],
+  ["o", `from flask import Flask, abort
+from werkzeug.exceptions import HTTPException
+app = Flask("a")
+@app.errorhandler(Exception)
+def a(e): return "general", 500
+@app.errorhandler(HTTPException)
+def b(e): return f"http {e.code}", e.code
+@app.errorhandler(409)
+def c(e): return "conflict", 409
+@app.get("/<int:n>")
+def f(n): abort(n)
+@app.get("/x")
+def x(): return 1 / 0
+t = app.test_client()
+print([t.get(p).text for p in ("/409", "/403", "/nothing", "/x")])`, ["['general', 'general', 'general', 'general']","['http 409', 'http 403', 'http 404', 'http 500']","['conflict', 'http 403', 'general', 'general']","['conflict', 'http 403', 'http 404', 'general']"], 3, "First the code, then the more special class.", {"lib":"Flask 3.1"}],
+  ["o", `from pydantic import BaseModel, Field, ValidationError
+class ToolIn(BaseModel):
+    name: str = Field(min_length=1)
+    deposit: int = Field(ge=0, le=200)
+try: ToolIn.model_validate({"name": "", "deposit": "300", "x": 1})
+except ValidationError as e: print([x["loc"][0] for x in e.errors()])`, ["['name', 'deposit']","['name']","['name', 'deposit', 'x']","['x']"], 0, "All mistakes are collected. Unknown fields are ignored unless you forbid them.", {"lib":"Pydantic 2"}],
+  ["o", `from pydantic import BaseModel
+class Patch(BaseModel):
+    name: str | None = None
+    note: str | None = None
+p = Patch.model_validate({"note": None})
+print(p.model_dump(), p.model_dump(exclude_unset=True))`, ["{'name': None, 'note': None} {}","{'note': None} {'note': None}","{'name': None, 'note': None} {'note': None}","{} {'note': None}"], 2, "note was sent as null, name was not mentioned at all.", {"lib":"Pydantic 2"}],
+  ["o", `class Member:
+    def __init__(self): self.phone, self.role = "1", "guest"
+m, n = Member(), Member()
+data = {"phone": "2", "role": "staff"}
+for k, v in data.items(): setattr(m, k, v)
+for k in {"phone", "name"} & data.keys(): setattr(n, k, data[k])
+print(m.role, n.role, n.phone)`, ["guest guest 2","staff guest 2","staff staff 2","staff guest 1"], 1, "The list of allowed fields keeps the role out."],
+  ["o", `import json
+print(json.loads("null"), json.loads("7"), type(json.loads('[{"a": 1}]')).__name__, json.dumps({"p": 0.1 + 0.2}))`, ["{} 7 dict {\"p\": 0.3}","None '7' list {\"p\": 0.3}","null 7 list {\"p\": 0.30000000000000004}","None 7 list {\"p\": 0.30000000000000004}"], 3, "Valid JSON need not be an object. And floats are a bad idea for money."],
+  ["o", `class AlreadyLent(Exception): pass
+class Gone(AlreadyLent): pass
+HANDLERS = {Exception: 500, AlreadyLent: 409}
+def status(error):
+    return next(HANDLERS[c] for c in type(error).__mro__ if c in HANDLERS)
+print(status(Gone()), status(KeyError("x")), status(AlreadyLent()))`, ["409 500 409","500 500 409","409 409 409","500 500 500"], 0, "The search goes along the inheritance, from the special class to the general one."],
+  ["o", `V1 = {"id": "id", "name": "name"}
+V2 = {"id": "id", "title": "name"}
+def out(tool, fields): return {k: tool[v] for k, v in fields.items()}
+tool = {"id": 7, "name": "Drill", "bought_for": 129}
+print(out(tool, V1), out(tool, V2))`, ["{'id': 7, 'name': 'Drill', 'bought_for': 129} {'id': 7, 'title': 'Drill'}","{'id': 7, 'name': 'Drill'} {'id': 7, 'name': 'Drill'}","{'id': 7, 'name': 'Drill'} {'id': 7, 'title': 'Drill'}","{'id': 7, 'name': 'Drill'} {'id': 7, 'title': 'name'}"], 2, "Two views of the same object. What is not mentioned stays inside."],
+  ["o", `from flask import Flask
+app = Flask("a")
+app.logger.disabled = True
+@app.get("/n")
+def n(): return None
+@app.get("/e")
+def e(): return "", 204
+@app.get("/z")
+def z(): return {}
+c = app.test_client()
+print([c.get(p).status_code for p in ("/n", "/e", "/z")])`, ["[204, 204, 200]","[500, 204, 200]","[200, 204, 200]","[500, 204, 404]"], 1, "None is no valid answer. An empty dict is.", {"lib":"Flask 3.1"}],
+  ["o", `answers = {}
+def create(key, name, stock):
+    if key in answers: return answers[key]
+    stock.append(name)
+    answers[key] = (201, len(stock))
+    return answers[key]
+stock = []
+print(create("k1", "Saw", stock), create("k1", "Saw", stock), create("k2", "Saw", stock), len(stock))`, ["(201, 1) (201, 2) (201, 3) 3","(201, 1) (409, 1) (201, 2) 2","(201, 1) (201, 1) (201, 1) 1","(201, 1) (201, 1) (201, 2) 2"], 3, "With the same Idempotency-Key the stored answer comes back, and nothing is created twice."],
+  ["t", "How do you validate input in a Flask API?", "At the edge, before any logic. `request.get_json()` already checks header and syntax, giving 415 or 400. Then I pass the value to a Pydantic model with types and limits, `extra=\"forbid\"` so that unknown fields are noticed, and I get either an object with right types or a ValidationError with all mistakes. A central error handler turns it into a 422 with a list of fields and messages. There are different models for creating, changing and the answer. Rules that need the database, such as “the name is already taken”, belong to the core, and a unique constraint in the database secures them."],
+  ["t", "How do you give all errors of an API the same form?", "With handlers on the app and not with try blocks in views. One handler for `HTTPException` covers 404, 405, 415 and everything from `abort`. One for ValidationError makes a 422 with a list of the fields. The core raises exceptions of its own such as AlreadyLent, which handlers map to 409. One for `Exception` logs the traceback and answers with a general 500. The format is problem details from RFC 9457 with type, title, status and detail, plus a request id that also stands in the log. If the same app serves HTML pages, the handler looks at the path."],
+  ["t", "What is mass assignment, and which other mistake is often found next to it?", "With mass assignment the server takes over all the fields that the client sends, for example with `setattr` in a loop or `Model(**data)`. An attacker then adds `role` or `price`. The remedy is an input model that names the allowed fields. Next to it one often finds missing checks of ownership: the user is logged in, but `/loans/42` belongs to somebody else. OWASP calls this broken object level authorization, number one in its list for APIs. I put the owner into the query, so foreign objects are simply not found, and I write a test with two users for every address."],
+  ["t", "How do you change an API that is used by old phone apps?", "Adding is allowed: new addresses, optional input fields, new fields in the answer, as long as clients ignore what they do not know. Removing, renaming, other types and stricter input break old apps. For a rename I send both fields for a while and count who still uses the old version. If that is not enough, there is `/api/v2` as a second blueprint with its own models, while the core stays common. I announce the end of version 1 with the headers Deprecation and Sunset. A comparison of the OpenAPI file in the pipeline reports breaking changes before they are merged."],
+  ["t", "When 400, when 422, when 409?", "400 if the request cannot be understood at all, for example broken JSON. 422 if the form is right but the content breaks a rule, such as a deposit of minus 5. Many APIs use 400 for both, which is acceptable if it is the same everywhere and documented. 409 if the request itself is right but does not fit the present state, such as a drill that is already lent or a version that is out of date. The difference helps the client: with 400 there is a programming error, with 422 the user corrects a field, with 409 the app loads the current state and asks again."],
+  ["t", "Why do you not return the database object directly as JSON?", "Because then the table is the contract. Every new column, such as the purchase price or a password hash, goes out by itself, and renaming a column breaks the clients. Lazy relations would also start queries during serialization or run in circles. I use an output model that names the fields, writes dates in ISO 8601 and money in cents, and hides what is internal. The same model produces the OpenAPI description. It costs a few lines, but the inside can change without the outside noticing, and several versions of the API can be filled from one object."],
+  ["t", "Which options are there for OpenAPI in Flask?", "Flask itself has none. APIFlask is a layer over Flask with decorators for input and output. flask-smorest adds blueprints with marshmallow schemas and pagination. SpecTree adds validation with Pydantic to an existing app and generates the document. Which one I take depends on the models that are already there. It is important that the description comes from the same classes that check the input, or else it is soon wrong. I store the generated file in the repository, so that each change is visible in the review, and generate clients and contract tests from it."],
+  ["t", "Would you start a new JSON API with Flask or with FastAPI?", "If it is new and only JSON, mostly FastAPI, since validation, OpenAPI, dependency injection and async are included and need no extensions. If there is a Flask application with login, models and pages, I add the API as a blueprint with Pydantic models; that is much cheaper than a second service. The speed of the framework is rarely decisive, because databases and networks take most of the time. In both cases I keep the core free of the framework, so a later move is possible step by step. And what the team knows counts for more than small differences."],
+  ["t", "How do you make a POST safe to repeat?", "The client creates a random key per intended action and sends it in the header Idempotency-Key. The server stores the key together with the answer in the same transaction as the change. If the same key comes again, for example after a timeout, it returns the stored answer and does nothing. If the content differs, it refuses with 422. Two requests at the same time are separated by a unique constraint on the key; the second one gets a 409 or waits. The keys are deleted after a day or so. For PUT and DELETE it is not necessary, as they are idempotent by definition."],
+  ["t", "What do you pay attention to with dates, numbers and names in JSON?", "JSON has no type for dates, and Flask writes datetimes as HTTP dates, so I send ISO 8601 in UTC and let the client convert to local time. Money goes out as whole cents or as a string, because floats are inexact. Large ids above 2 to the power of 53 lose digits in JavaScript, so they should be strings. A field keeps its type for ever, and an empty list stays a list and does not become null. Names follow one style, snake_case or camelCase, everywhere. All of this is easiest if one output model per resource does it and a test compares the JSON."],
+  ["c", "Check the input", "Write `validate(rules, data)`. `rules` is a dict such as `{\"name\": (str, True, {\"min\": 1, \"max\": 80}), \"deposit\": (int, True, {\"min\": 0, \"max\": 200}), \"note\": (str, False, {})}`: type, required, limits. For texts min and max mean the length, for numbers the value. The result is `(values, errors)`. `errors` is a list of dicts `{\"field\", \"message\"}`, first in the order of the rules, then the unknown fields in the order of the data. Messages: \"missing\", \"wrong type\", \"too small\", \"too large\", \"unknown\". A bool is no int. Null counts as the wrong type for a required field and is allowed (value None) for the others. Fields that were not sent do not appear in `values`. If data is no dict: `(None, [{\"field\": \"\", \"message\": \"wrong type\"}])`; `values` is None if there are errors.", `def validate(rules, data):
+    return data, []`, `R = {"name": (str, True, {"min": 1, "max": 5}), "deposit": (int, True, {"min": 0, "max": 200}), "note": (str, False, {})}
+def e(data): v, errors = validate(R, data); assert (v is None) == bool(errors); return [(x["field"], x["message"]) for x in errors]
+assert validate(R, {"name": "Drill", "deposit": 0}) == ({"name": "Drill", "deposit": 0}, [])
+assert validate(R, {"name": "Saw", "deposit": 5, "note": None})[0] == {"name": "Saw", "deposit": 5, "note": None}
+assert e({"name": "", "deposit": 201}) == [("name", "too small"), ("deposit", "too large")], "all at once"
+assert e({"deposit": "5"}) == [("name", "missing"), ("deposit", "wrong type")]
+assert e({"name": "Hammer", "deposit": True}) == [("name", "too large"), ("deposit", "wrong type")]
+assert e({"role": "staff", "name": "a", "deposit": 1, "x": 1}) == [("role", "unknown"), ("x", "unknown")]
+assert e({"name": None, "deposit": 1}) == [("name", "wrong type")]
+assert e([]) == e(None) == e("x") == [("", "wrong type")]`, `def validate(rules, data):
+    if not isinstance(data, dict):
+        return None, [{"field": "", "message": "wrong type"}]
+    values, errors = {}, []
+
+    def problem(kind, value, limits):
+        if type(value) is not kind:
+            return "wrong type"
+        size = len(value) if kind is str else value
+        if "min" in limits and size < limits["min"]:
+            return "too small"
+        if "max" in limits and size > limits["max"]:
+            return "too large"
+
+    for name, (kind, required, limits) in rules.items():
+        if name not in data:
+            if required:
+                errors.append({"field": name, "message": "missing"})
+            continue
+        value = data[name]
+        if value is None and not required:
+            values[name] = None
+        elif message := problem(kind, value, limits):
+            errors.append({"field": name, "message": message})
+        else:
+            values[name] = value
+    errors += [{"field": name, "message": "unknown"} for name in data if name not in rules]
+    return (None, errors) if errors else (values, [])`],
+  ["c", "Error handlers", "Write the class `Errors`. `handler(key)` is a decorator that registers a function for a class of exception or for a status code (int). `run(view)` calls the view and returns `(body, status)`. If it raises, the most special handler is called with the exception: for an `HTTPError` first the one for its `code`, then along the inheritance of its class. A handler returns `(body, status)`. If a handler raises an exception itself, or if there is none, the answer is `({\"title\": \"Internal error\", \"status\": 500}, 500)`. Views may return a body only (then status 200) or a tuple. `KeyboardInterrupt` is never caught.", `class HTTPError(Exception):
+    def __init__(self, code): super().__init__(code); self.code = code
+
+class Errors:
+    def __init__(self):
+        self.handlers = {}
+    def handler(self, key):
+        def deco(f): self.handlers[key] = f; return f
+        return deco
+    def run(self, view):
+        return view(), 200`, `app = Errors()
+class Lent(Exception): pass
+class LentToday(Lent): pass
+@app.handler(HTTPError)
+def http(e): return {"status": e.code}, e.code
+@app.handler(409)
+def conflict(e): return {"special": True}, 409
+@app.handler(Lent)
+def lent(e): return {"detail": str(e)}, 409
+def fail(e):
+    def view(): raise e
+    return view
+OUR = ({"title": "Internal error", "status": 500}, 500)
+assert app.run(lambda: {"a": 1}) == ({"a": 1}, 200) and app.run(lambda: ({"a": 1}, 201)) == ({"a": 1}, 201)
+assert app.run(fail(HTTPError(404))) == ({"status": 404}, 404)
+assert app.run(fail(HTTPError(409))) == ({"special": True}, 409), "the code comes first"
+assert app.run(fail(LentToday("Sunday"))) == ({"detail": "Sunday"}, 409), "handlers hold for subclasses"
+assert app.run(fail(KeyError("x"))) == OUR
+@app.handler(KeyError)
+def bad(e): return 1 / 0
+assert app.run(fail(KeyError("x"))) == OUR, "a broken handler"
+@app.handler(Exception)
+def net(e): return {"net": True}, 500
+assert app.run(fail(ValueError())) == ({"net": True}, 500) and app.run(fail(HTTPError(400)))[1] == 400
+try: app.run(fail(KeyboardInterrupt())); raise SystemExit("caught")
+except KeyboardInterrupt: pass
+assert lent("x") == ({"detail": "x"}, 409), "the decorator returns the function"`, `class HTTPError(Exception):
+    def __init__(self, code): super().__init__(code); self.code = code
+
+class Errors:
+    def __init__(self):
+        self.handlers = {}
+
+    def handler(self, key):
+        def deco(f):
+            self.handlers[key] = f
+            return f
+        return deco
+
+    def _find(self, error):
+        if isinstance(error, HTTPError) and error.code in self.handlers:
+            return self.handlers[error.code]
+        for cls in type(error).__mro__:
+            if cls in self.handlers:
+                return self.handlers[cls]
+
+    def run(self, view):
+        try:
+            result = view()
+        except Exception as error:
+            handler = self._find(error)
+            try:
+                if handler:
+                    return handler(error)
+            except Exception:
+                pass
+            return {"title": "Internal error", "status": 500}, 500
+        return result if isinstance(result, tuple) else (result, 200)`],
+  ["c", "Which change breaks clients?", "Write `breaking(old, new)`. Both describe an API: `{\"GET /tools/7\": {\"in\": {field: [type, required]}, \"out\": {field: type}}}`. Return the sorted list of texts for changes that break old clients: `\"GET /x: removed\"`, `\"GET /x in f: now required\"` (a new required field, or an optional one that became required), `\"GET /x in f: type\"` (another type), `\"GET /x in f: removed\"` (old clients still send it), `\"GET /x out f: removed\"`, `\"GET /x out f: type\"`. New addresses, new optional input fields, new output fields and required fields that become optional are fine. An input field with another type is reported only once, as `type`.", `def breaking(old, new):
+    return []`, `old = {"GET /t": {"in": {}, "out": {"id": "int", "name": "str"}},
+       "POST /t": {"in": {"name": ["str", True], "note": ["str", False]}, "out": {"id": "int"}}}
+def with_(**k): return {"GET /t": k.get("g", old["GET /t"]), "POST /t": k.get("p", old["POST /t"])}
+assert breaking(old, old) == []
+assert breaking(old, with_(g={"in": {}, "out": {"id": "int", "name": "str", "title": "str"}}) | {"GET /n": {"in": {}, "out": {}}}) == []
+assert breaking(old, with_(g={"in": {}, "out": {"id": "str", "title": "str"}})) == ["GET /t out id: type", "GET /t out name: removed"]
+assert breaking(old, {"GET /t": old["GET /t"]}) == ["POST /t: removed"]
+P = lambda **f: with_(p={"in": f, "out": {"id": "int"}})
+assert breaking(old, P(name=["str", False], note=["str", False], x=["int", False])) == []
+assert breaking(old, P(name=["str", True], note=["str", True], x=["int", True])) == ["POST /t in note: now required", "POST /t in x: now required"]
+assert breaking(old, P(name=["int", True], note=["int", True])) == ["POST /t in name: type", "POST /t in note: type"]
+assert breaking(old, P(name=["str", True])) == ["POST /t in note: removed"]`, `def breaking(old, new):
+    found = []
+    for address, before in old.items():
+        if address not in new:
+            found.append(f"{address}: removed")
+            continue
+        after = new[address]
+        for field, (kind, required) in after["in"].items():
+            was = before["in"].get(field)
+            if was and was[0] != kind:
+                found.append(f"{address} in {field}: type")
+            elif required and not (was and was[1]):
+                found.append(f"{address} in {field}: now required")
+        found += [f"{address} in {f}: removed" for f in before["in"] if f not in after["in"]]
+        for field, kind in before["out"].items():
+            if field not in after["out"]:
+                found.append(f"{address} out {field}: removed")
+            elif after["out"][field] != kind:
+                found.append(f"{address} out {field}: type")
+    return sorted(found)`],
+],
+/* == end flask-rest-apis == */
 };

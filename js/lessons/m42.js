@@ -739,4 +739,241 @@ def new():
   cheat: ["`{{ value }}` is escaped in `.html`, `.htm`, `.xml`, `.xhtml`, `.svg`; not in `.txt` and `.j2`. `|safe` only for your own text.","Attributes in quotes; data in scripts with `|tojson`; check links; never build a template from input.","`{% extends %}` + `{% block %}` + `{{ super() }}`; `{% include %}` sees everything; a macro only its arguments.","`request.form.get(\"days\", type=int)`: None if it does not fit. Unticked checkbox: key is missing.","Mistake: same form with input and messages, 422. Success: `flash`, `redirect(url_for(…), 303)`.","WTForms: `validate_on_submit()`, `form.x.data`, `form.errors`; numbers with `InputRequired`.","CSRF: `CSRFProtect(app)`, `{{ csrf_token() }}`, header `X-CSRFToken`, cookie `SameSite=Lax`.","GET never changes anything. APIs with a header token need no CSRF check."],
 }),
 /* == end flask-templates-forms == */
+/* == flask-rest-apis == */
+'flask-rest-apis': lesson({
+  min: 34,
+  learn: ["Turn return values into JSON answers with the right status","Read JSON safely and know the difference between 400, 415 and 422","Validate with Pydantic at the edge of the app","Give every error the same form, also those you did not foresee","Describe the API with OpenAPI, generated from the code","Change an API without breaking the phone app"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["cli","The client","user","phone app, scripts"],["edge","The edge","filter","read, validate, convert"],["core","The core","gear","rules without HTTP"],["err","Errors","bell","one form for all"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The phone app", h: "What does a program need instead of pages?", 
+      p: ["A volunteer writes a phone app for the tool library. It does not want HTML but data: `GET /api/v1/tools/7` and back comes JSON. The first version takes ten minutes: `return tool.__dict__`. Then the questions arrive. The app shows a deposit of `\"5\"` and calculates `\"5\" + 5`. After a typing error it receives an HTML page with the title “400 Bad Request” and crashes, because it wanted to read JSON. And one day the field `name` is called `title`, and all the phones in the neighbourhood show empty lists.",
+          "An API is a **contract**. A person who sees a strange page thinks about it, a program does not. So this lesson has three parts: what goes in is checked with a model, what comes out has a fixed form, errors included, and changes follow rules. Flask brings little for this: it can read and write JSON and knows HTTP errors. The rest is a small layer that you write once, or an extension that does it for you."],
+      c: ["key","An API is a contract: input checked, output fixed, errors in one form, changes by rules."], on: ["cli"], o: {"mem":{"l":"The phone app","c":["POST /tools with broken JSON","Flask answers with an HTML page","the app cannot read it"],"hl":[2]}},
+      f: [["cli","mem","good","Flask answers with an HTML page"]], note: "GET /api/v1/tools/7   →   {\"id\": 7, \"name\": \"Drill\", \"deposit\": 5}", m: ["POST /tools with broken JSON","Flask answers with an HTML page","the app cannot read it"] },
+    { tag: "CONCEPT", n: "The answer", h: "What may a view return?", 
+      p: ["A view may return several kinds of things, and Flask makes a response of them. A `dict` or a `list` becomes JSON with the right header. A `str` becomes HTML. With a tuple you add status and headers: `return {\"id\": 8}, 201, {\"Location\": url}`. `jsonify(...)` does the same and is needed only for a single number or text. None is an error 500: *did not return a valid response*. For “done, nothing to say” there is `return \"\", 204`.",
+          "The status says how it ended, before anybody reads the body: 200 for a result, 201 with `Location` for something new, 204 without a body, 404 not there, 409 does not fit the present state, 422 content is wrong. Never answer 200 with `{\"error\": …}` in it: caches, monitoring and libraries look only at the status. And do not return `tool.__dict__`. Then every new column in the database appears in the API by itself, the purchase price included. Write down which fields go out."],
+      c: ["key","dict or list → JSON; tuple → status and headers. The status tells the truth."], on: ["core"], o: {"mem":{"l":"The answer","c":["return {\"id\": 8}, 201, {\"Location\": \"/api/v1/tools/8\"}","Flask builds the response","201, JSON, Location"],"hl":[2]}},
+      f: [["core","mem","good","Flask builds the response"]], note: "return tool_out(tool), 201, {\"Location\": url_for(\".show\", id=tool.id)}", m: ["return {\"id\": 8}, 201, {\"Location\": \"/api/v1/tools/8\"}","Flask builds the response","201, JSON, Location"] },
+    { tag: "CONCEPT", n: "JSON comes in", h: "What does `request.get_json()` check?", 
+      p: ["Two things, before you see any data. Does the header say `application/json`? If not: 415 *Unsupported Media Type*. Is the text valid JSON? If not: 400. So a client that forgets the header gets an error, although its body looks right; that is the most frequent question of all. With `silent=True` you get None in both cases, which only hides the reason. `force=True` ignores the header; avoid it, since the header also keeps foreign forms out: a browser sends JSON to another site only after a preflight request.",
+          "What you get is a Python value, and it need not be a dict! `[]`, `7` and `null` are valid JSON, and `data[\"name\"]` then fails with a TypeError and a 500. So a wrong input by the client looks like a mistake of yours. For the same reason, `data[\"name\"]` with a missing key gives a KeyError and a 500, other than with `request.form`. Both show that reading is not enough. The content has to be checked as a whole, before the first line of your logic."],
+      c: ["key","415: wrong header. 400: no valid JSON. And valid JSON can still be a list, a number or null."], on: ["edge"], o: {"mem":{"l":"JSON comes in","c":["body null, header right","request.get_json()","None, and data[\"name\"] is a TypeError: 500"],"hl":[2]}},
+      f: [["edge","mem","good","request.get_json()"]], note: "data = request.get_json()   # 415 or 400 by itself", m: ["body null, header right","request.get_json()","None, and data[\"name\"] is a TypeError: 500"] },
+    { tag: "SOLUTION", n: "A model at the edge", h: "How do you check everything at once?", 
+      p: ["With ten fields, `if` chains get long and forget something. **Pydantic** describes the input as a class: `name: str = Field(min_length=1, max_length=80)`, `deposit: int = Field(ge=0, le=200)`. `ToolIn.model_validate(data)` checks all the fields, converts, and either returns an object with right types or raises a `ValidationError` with the list of **all** mistakes. The client sees them in one answer and not one after another. Whatever the class does not mention does not get through.",
+          "Two settings matter. `extra=\"forbid\"` refuses unknown fields, so a typing error such as `depositt` is noticed; the default ignores them silently. `strict=True` refuses `\"5\"` for a number, while the default converts it. Use separate models: `ToolIn` for creating, `ToolPatch` where everything may be missing, `ToolOut` for the answer. For PATCH take `model_dump(exclude_unset=True)`: it tells “not mentioned” from “set to null”. The library `marshmallow` does the same job in older projects."],
+      c: ["key","One model per direction. All mistakes at once, right types, nothing unknown."], on: ["edge"], o: {"mem":{"l":"A model at the edge","c":["{\"name\": \"\", \"deposit\": \"300\"}","ToolIn.model_validate(data)","two mistakes in one answer"],"hl":[2]}},
+      f: [["edge","mem","good","ToolIn.model_validate(data)"]], note: "tool = ToolIn.model_validate(request.get_json())", m: ["{\"name\": \"\", \"deposit\": \"300\"}","ToolIn.model_validate(data)","two mistakes in one answer"] },
+    { tag: "PROBLEM", n: "Too much trust", h: "Why did Ben get a free membership?", 
+      p: ["The view for “change my data” was short: `for key, value in data.items(): setattr(member, key, value)`. The app sends name and phone number. Ben sends `{\"phone\": \"…\", \"role\": \"staff\", \"deposit_paid\": true}` with curl. The loop writes everything. This is **mass assignment**, and it happens wherever input is passed on as a whole: `Member(**data)`, `UPDATE` with all the keys, or `populate_obj`. The API never showed the field `role`, but the attacker guesses it from the answer, which contains it.",
+          "The input model solves it, since `role` is not in it. A second check is often missing: does this loan **belong** to this person? `GET /loans/41` works, so Ben tries 42 and sees Mia’s loan. The login was checked, the ownership was not; this is number one of the OWASP list for APIs. Put the owner into the query itself, `WHERE id = 42 AND member_id = 5`, and answer 404 if nothing is found. Then the answer does not even reveal that loan 42 exists."],
+      c: ["warn","Never pass input on as a whole. And check for each object whether it belongs to this person."], bad: ["edge"], o: {"mem":{"l":"Too much trust","c":["PATCH /me with \"role\": \"staff\"","setattr for every key","Ben is an administrator"],"hl":[2]}},
+      f: [["edge","mem","bad","setattr for every key"]], note: "member.phone = patch.phone   # each field by name", m: ["PATCH /me with \"role\": \"staff\"","setattr for every key","Ben is an administrator"] },
+    { tag: "CONCEPT", n: "One form for errors", h: "What does an error look like to a program?", 
+      p: ["The app has to decide: show the field in red, log in again, or try later? For that it needs a fixed form. **Problem Details**, RFC 9457, describes one: `type`, a stable name for the kind of error; `title`, short and always the same; `status`; `detail`, for this case; and fields of your own, such as `errors` with a list of places and messages. The header is `application/problem+json`. A program decides by `type` and `status`, never by the text, because texts are corrected and translated.",
+          "Two rules about the content. Say what the client can do about it: “between 0 and 200” helps, “invalid input” does not. And say nothing about your inside: no traceback, no SQL, no path. Instead, give each answer a **request id** which also stands in the log. The user reads out the id on the phone, and you find the line. For 500 the text is always the same; what really happened stays with you."],
+      c: ["key","`type`, `title`, `status`, `detail`, plus `errors`. Programs decide by `type`, never by the text."], on: ["err"], o: {"mem":{"l":"One form for errors","c":["deposit = 300","422, errors: [{\"field\": \"deposit\", \"message\": …}]","the app paints the field red"],"hl":[2]}},
+      f: [["err","mem","good","422, errors: [{\"field\": \"deposit\", \"message\": …}]"]], note: "Content-Type: application/problem+json", m: ["deposit = 300","422, errors: [{\"field\": \"deposit\", \"message\": …}]","the app paints the field red"], hub: [["rest","error-format"]] },
+    { tag: "SOLUTION", n: "The handlers", h: "How do you catch all errors in one place?", 
+      p: ["Three handlers on the app are enough. The first, for `HTTPException`, catches everything that Flask and you raise with `abort`: 404, 405, 415. It has `e.code`, `e.name` and `e.description`. The second, for Pydantic’s `ValidationError`, makes a 422 with the list. The third, for `Exception`, is the net: it logs the traceback and answers with a dull 500. Then no view needs a `try`. Views and rules simply raise, and the form of the answer is decided in one place.",
+          "Flask looks for the handler of the **most special** class: first by code, then along the inheritance. So `Exception` does not swallow the 404. For errors of your core, define classes of your own: `class AlreadyLent(Exception)`, with no knowledge of HTTP. A handler maps them to 409. Take care of two things: with HTML pages in the same app, look at the path, `/api/`, before you answer JSON. And the handler for `Exception` also catches your typing errors in tests, so there you want to see the log."],
+      c: ["key","Handlers for `HTTPException`, `ValidationError`, your own errors, and `Exception`. Views only raise."], on: ["err"], o: {"mem":{"l":"The handlers","c":["service raises AlreadyLent, five calls deep","errorhandler(AlreadyLent)","409 with problem details"],"hl":[2]}},
+      f: [["err","mem","good","errorhandler(AlreadyLent)"]], note: "@app.errorhandler(HTTPException)", m: ["service raises AlreadyLent, five calls deep","errorhandler(AlreadyLent)","409 with problem details"] },
+    { tag: "PROBLEM", n: "Dates and money", h: "Why does the app show a date from 1970?", 
+      p: ["JSON knows no date, no money and no bytes. Flask’s encoder helps in its own way: a `datetime` becomes `\"Sat, 26 Dec 2026 01:00:00 GMT\"`, the format of HTTP headers, and not ISO 8601 as everybody expects. A naive `datetime` is written as GMT, although it perhaps meant local time. A `Decimal` becomes a string, a `UUID` too, and the keys are sorted by default. All this is decided by `app.json`, a provider that you can replace: a subclass of `DefaultJSONProvider` with its own `default`.",
+          "Simpler: let the output model do it. `ToolOut.model_dump(mode=\"json\")` gives ISO dates and leaves only plain values. Then a second reader of the code sees in one class what goes out. For money send whole cents, `\"deposit_cents\": 500`, or a string, never a float. For times always send UTC with a `Z` and let the phone convert. Name the fields in one style, and never change the type of a field, `5` today and `\"5\"` tomorrow."],
+      c: ["warn","Flask writes dates as HTTP dates. Use ISO 8601 in UTC, and cents instead of floats."], bad: ["core"], o: {"mem":{"l":"Dates and money","c":["{\"due\": datetime(2026, 12, 26, tzinfo=UTC)}","app.json","\"Sat, 26 Dec 2026 00:00:00 GMT\""],"hl":[2]}},
+      f: [["core","mem","bad","app.json"]], note: "due.isoformat()   # 2026-12-26T00:00:00+00:00", m: ["{\"due\": datetime(2026, 12, 26, tzinfo=UTC)}","app.json","\"Sat, 26 Dec 2026 00:00:00 GMT\""] },
+    { tag: "CONCEPT", n: "OpenAPI", h: "Who writes the documentation?", 
+      p: ["The volunteer keeps asking: which fields, which errors? A page in the wiki is wrong after two weeks. **OpenAPI** is a JSON file that describes every address: parameters, models for input and output, errors, login. From it come a page to try things out (Swagger UI, Redoc), clients for Kotlin or TypeScript, and tests that compare the API with its description. FastAPI makes this file by itself. In Flask you choose an extension that reads your models and routes.",
+          "**APIFlask** is Flask with decorators, `@app.input(ToolIn)` and `@app.output(ToolOut)`. **flask-smorest** works with blueprints and marshmallow. **SpecTree** adds to an existing app: `@spec.validate(json=ToolIn, resp=…)` with Pydantic. All three check the input with the same class that stands in the description, so the two cannot drift apart. That is the point: whoever writes the file by hand has two truths. Commit the finished file too, then a review shows each change of the contract as a difference."],
+      c: ["key","One model checks and documents. The OpenAPI file belongs into the repository, so that changes are seen."], on: ["cli"], o: {"mem":{"l":"OpenAPI","c":["deposit: le=200 → le=300","the model changes the check and openapi.json","one line in the review"],"hl":[2]}},
+      f: [["cli","mem","good","the model changes the check and openapi.json"]], note: "@bp.post(\"/tools\")  @spec.validate(json=ToolIn, resp=Response(HTTP_201=ToolOut))", m: ["deposit: le=200 → le=300","the model changes the check and openapi.json","one line in the review"], hub: [["rest","openapi"]] },
+    { tag: "CONCEPT", n: "Changes", h: "What may you change without asking?", 
+      p: ["The old phone app will be used for two more years. **Allowed** at any time: a new address, a new optional input field, a new field in the answer. For this clients must ignore unknown fields, so write it into the documentation. **Forbidden**: remove or rename a field, change its type, make an optional input compulsory, use a status for something else. If it must be, a new version comes alongside: `/api/v2`. With blueprints that is easy: `api_v1` and `api_v2`, both calling the same core.",
+          "Version 2 contains only what differs. The two models `ToolOutV1` and `ToolOutV2` are filled from the same object, and the rules of lending exist once. Announce the end of version 1: the headers `Deprecation` and `Sunset` tell the date, and a counter per version tells who still uses it. A trick for renaming without a new version: send **both** fields for a while, `name` and `title`, and remove the old one when nobody asks for it any more."],
+      c: ["key","Adding is free, removing and renaming needs a new version. Versions differ in models, not in rules."], on: ["cli"], o: {"mem":{"l":"Changes","c":["name is to be called title","send both, count old apps, then remove","no phone breaks"],"hl":[2]}},
+      f: [["cli","mem","good","send both, count old apps, then remove"]], note: "app.register_blueprint(api_v1, url_prefix=\"/api/v1\")", m: ["name is to be called title","send both, count old apps, then remove","no phone breaks"], hub: [["rest","versioning"]] },
+    { tag: "TRADE-OFF", n: "Flask or FastAPI", h: "Would you build this API with Flask today?", 
+      p: ["Be honest: for a new API that only speaks JSON, FastAPI gives you validation, OpenAPI and async without extensions. In Flask you put the same together yourself. But that is no reason to rewrite. A Flask app with 80 pages gets its API most cheaply as one more blueprint, with the same models, the same login and the same tests. Django with its REST framework or Ninja fits when the admin is there already. The speed of the framework hardly matters: most of the time goes into queries.",
+          "What moves over easily is what does not know the framework: Pydantic models and the core. What is stuck are the views with `request`, `g` and the extensions. So keep them thin, and a change stays possible, even step by step: the proxy sends `/api/v2` to a new service, and the rest stays. In an interview, do not say which framework is “better”. Say what the team has, what the clients need, and what it would cost to maintain two."],
+      c: ["key","New and only JSON: FastAPI. An existing Flask app: a blueprint with Pydantic. Keep the core free of both."], on: ["core"], o: {"mem":{"l":"Flask or FastAPI","c":["Flask site with 80 pages needs 12 JSON addresses","one more blueprint","a week, not a rewrite"],"hl":[2]}},
+      f: [["core","mem","good","one more blueprint"]], note: "core/lending.py   # imports neither flask nor fastapi", m: ["Flask site with 80 pages needs 12 JSON addresses","one more blueprint","a week, not a rewrite"] },
+    { tag: "INTERVIEW", n: "Which status?", h: "How do you answer the status questions?", 
+      p: ["They come in quick succession. *Broken JSON?* 400. *Valid JSON, deposit is minus 5?* 422; many APIs use 400 for both, which is fine as long as it is the same everywhere. *Not logged in?* 401, with the oddly named title Unauthorized. *Logged in, but not allowed?* 403, or 404 if the existence itself is secret. *The drill is already lent?* 409, for the request is right and the state is not. *Too many requests?* 429 with `Retry-After`. *Database down?* 503.",
+          "The follow-up: *what does the client do with it?* 4xx means: do not repeat it unchanged, except 408, 429 and sometimes 409. 5xx means: perhaps later, but carefully with POST. *How do you make a POST repeatable?* With an `Idempotency-Key` that the client creates and the server remembers together with its answer. *PUT or PATCH?* PUT replaces the whole object, PATCH changes the fields mentioned. Whoever connects each number with a reaction of the client leaves a better impression than somebody who knows the list by heart."],
+      c: ["key","400 form, 422 content, 401 who, 403 may not, 404 not there, 409 state, 429 slower, 5xx our fault."], on: ["err"], o: {"mem":{"l":"Which status?","c":["lend a drill that is already lent","the request is valid, the state is not","409"],"hl":[2]}},
+      f: [["err","mem","good","the request is valid, the state is not"]], note: "raise AlreadyLent(tool_id)   →   409 Conflict", m: ["lend a drill that is already lent","the request is valid, the state is not","409"] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Read with `get_json`, check with a model, call the core, answer with a model. The status tells the truth, and errors have one form, made by handlers on the app. Input is never passed on as a whole, and each object is checked for its owner. Dates go out in ISO 8601 and money in cents. The same models feed the OpenAPI file. Adding is allowed, everything else needs a new version. And the core knows nothing about HTTP.",
+          "The phone app now paints the wrong field red, says “already lent until Sunday” after a 409, and shows a request id after a 500. The volunteer has generated the client from `openapi.json`. But the list of all tools takes four seconds, because it returns 3,000 rows and asks for the owner of each one. Behind the thin views the database is waiting: who opens the session, who closes it, and how do you deliver page 2? That is the next lesson."],
+      c: ["key","Model in, core, model out. One form for errors. Add, do not rename."], on: ["cli"], o: {"mem":{"l":"The rules","c":["POST {\"deposit\": 300}","model → 422 → problem details","the field turns red"],"hl":[2]}},
+      f: [["cli","mem","good","model → 422 → problem details"]], note: "get_json → ToolIn → core → ToolOut → 201", m: ["POST {\"deposit\": 300}","model → 422 → problem details","the field turns red"] },
+  ],
+  code: { title: 'PYTHON', name: "api.py", lib: "Flask 3.1 + Pydantic 2", src: `from datetime import UTC, datetime
+from flask import Blueprint, Flask, abort, request, url_for
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from werkzeug.exceptions import HTTPException
+
+# ---- core: knows nothing about HTTP ----
+class AlreadyLent(Exception): pass
+TOOLS = {7: {"id": 7, "name": "Drill", "deposit": 5, "bought_for": 129, "lent_until": datetime(2026, 12, 27, tzinfo=UTC)}}
+
+def add(name, deposit):
+    id = max(TOOLS) + 1
+    TOOLS[id] = {"id": id, "name": name, "deposit": deposit, "bought_for": None, "lent_until": None}
+    return TOOLS[id]
+def lend(id):
+    if TOOLS[id]["lent_until"]: raise AlreadyLent(f"already lent until {TOOLS[id]['lent_until']:%A}")
+
+# ---- the contract ----
+class ToolIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=80)
+    deposit: int = Field(ge=0, le=200)
+
+class ToolOut(BaseModel):                                      # bought_for is not mentioned, so it stays inside
+    id: int
+    name: str
+    deposit: int
+    lent_until: datetime | None
+
+def out(tool): return ToolOut(**tool).model_dump(mode="json")
+
+# ---- the edge ----
+api = Blueprint("api", __name__, url_prefix="/api/v1")
+
+@api.get("/tools/<int:id>")
+def show(id): return out(TOOLS.get(id) or abort(404, "There is no such tool."))
+
+@api.post("/tools")
+def create():
+    tool = add(**ToolIn.model_validate(request.get_json()).model_dump())
+    return out(tool), 201, {"Location": url_for(".show", id=tool["id"])}
+
+@api.post("/tools/<int:id>/loans")
+def borrow(id): lend(id); return "", 204
+
+@api.get("/broken")
+def broken(): return {}["secret detail"]
+
+# ---- one form for all errors ----
+def problem(status, title, detail, **more):
+    return {"title": title, "status": status, "detail": detail, **more}, status, {"Content-Type": "application/problem+json"}
+
+def create_app():
+    app = Flask("tools")
+    app.logger.disabled = True
+    app.register_blueprint(api)
+    @app.errorhandler(HTTPException)
+    def http(e): return problem(e.code, e.name, e.description)
+    @app.errorhandler(ValidationError)
+    def invalid(e):
+        errors = [{"field": ".".join(map(str, x["loc"])), "message": x["msg"]} for x in e.errors()]
+        return problem(422, "Invalid input", f"{len(errors)} mistakes", errors=errors)
+    @app.errorhandler(AlreadyLent)
+    def lent(e): return problem(409, "Already lent", str(e))
+    @app.errorhandler(Exception)
+    def unexpected(e): return problem(500, "Internal error", "We are looking into it.")      # details only in the log
+    return app
+
+client = create_app().test_client()
+def show_answer(name, answer):
+    data = answer.get_json(silent=True)
+    print(f"{name:17} {answer.status_code}", data.get("errors") or data.get("detail") or data if data else answer.location or "")
+
+show_answer("read", client.get("/api/v1/tools/7"))
+created = client.post("/api/v1/tools", json={"name": "Saw", "deposit": 3})
+show_answer("create", created); print(" " * 21, created.location)
+show_answer("two mistakes", client.post("/api/v1/tools", json={"name": "", "deposit": 300}))
+show_answer("typing error", client.post("/api/v1/tools", json={"name": "Axe", "deposit": 1, "role": "staff"}))
+show_answer("only null", client.post("/api/v1/tools", data="null", content_type="application/json"))
+show_answer("no JSON header", client.post("/api/v1/tools", data='{"name": "Axe"}'))
+show_answer("state", client.post("/api/v1/tools/7/loans"))
+show_answer("not there", client.get("/api/v1/tools/99"))
+show_answer("no such address", client.get("/api/v1/tolls"))
+show_answer("our mistake", client.get("/api/v1/broken"))`, out: `read              200 {'deposit': 5, 'id': 7, 'lent_until': '2026-12-27T00:00:00Z', 'name': 'Drill'}
+create            201 {'deposit': 3, 'id': 8, 'lent_until': None, 'name': 'Saw'}
+                      /api/v1/tools/8
+two mistakes      422 [{'field': 'name', 'message': 'String should have at least 1 character'}, {'field': 'deposit', 'message': 'Input should be less than or equal to 200'}]
+typing error      422 [{'field': 'role', 'message': 'Extra inputs are not permitted'}]
+only null         422 [{'field': '', 'message': 'Input should be a valid dictionary or instance of ToolIn'}]
+no JSON header    415 Did not attempt to load JSON data because the request Content-Type was not 'application/json'.
+state             409 already lent until Sunday
+not there         404 There is no such tool.
+no such address   404 The requested URL was not found on the server. If you entered the URL manually please check your spelling and try again.
+our mistake       500 We are looking into it.
+` },
+  codes: [{ title: 'PYTHON', name: "spec.py", src: `"""How one description can check AND document: a tiny version of what APIFlask or SpecTree do."""
+import json
+from typing import get_type_hints
+
+class Rule:
+    def __init__(self, **limits): self.limits = limits
+
+class ToolIn:
+    name: str = Rule(minLength=1, maxLength=80)
+    deposit: int = Rule(minimum=0, maximum=200)
+
+NAMES = {str: "string", int: "integer", bool: "boolean"}
+TESTS = {"minLength": lambda v, n: len(v) >= n, "maxLength": lambda v, n: len(v) <= n,
+         "minimum": lambda v, n: v >= n, "maximum": lambda v, n: v <= n}
+
+def schema(model):                                             # for the document
+    hints = get_type_hints(model)
+    return {"type": "object", "required": list(hints), "additionalProperties": False,
+            "properties": {k: {"type": NAMES[t]} | getattr(model, k).limits for k, t in hints.items()}}
+
+def errors(model, data):                                       # for the check, from the same class
+    s = schema(model)
+    if not isinstance(data, dict): return ["an object is expected"]
+    found = [f"{k}: missing" for k in s["required"] if k not in data] + [f"{k}: unknown" for k in data if k not in s["properties"]]
+    for k, rule in s["properties"].items():
+        if k not in data: continue
+        if NAMES.get(type(data[k])) != rule["type"]: found.append(f"{k}: must be {rule['type']}")
+        else: found += [f"{k}: {test} is {rule[test]}" for test in rule.keys() & TESTS.keys() if not TESTS[test](data[k], rule[test])]
+    return found
+
+for data in ({"name": "Drill", "deposit": 5}, {"name": "", "deposit": 300}, {"name": "Drill", "deposit": True, "x": 1}, None):
+    print(json.dumps(data), "→", sorted(errors(ToolIn, data)) or "fine")
+document = {"openapi": "3.1.0", "paths": {"/tools": {"post": {
+    "requestBody": {"content": {"application/json": {"schema": schema(ToolIn)}}}, "responses": {"201": {}, "422": {}}}}}}
+print(json.dumps(document["paths"]["/tools"]["post"]["requestBody"], indent=1))`, out: `{"name": "Drill", "deposit": 5} → fine
+{"name": "", "deposit": 300} → ['deposit: maximum is 200', 'name: minLength is 1']
+{"name": "Drill", "deposit": true, "x": 1} → ['deposit: must be integer', 'x: unknown']
+null → ['an object is expected']
+{
+ "content": {
+  "application/json": {
+   "schema": {
+    "type": "object",
+    "required": [
+     "name",
+     "deposit"
+    ],
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+     },
+     "deposit": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 200
+     }
+    }
+   }
+  }
+ }
+}
+` }],
+  quiz: [["The body is valid JSON, but deposit is minus 5. Which status?",["400 or, more exactly, 422","500","409"],0,"The form is right, the content is not. Choose one of the two and use it everywhere."],["What does Flask answer if the header Content-Type is missing at get_json()?",["It guesses JSON","415","404"],1,"Unsupported Media Type, even if the body looks like JSON."],["Which change needs a new version?",["A new field in the answer","A new address","A renamed field"],2,"Old clients look for the old name."]],
+  cheat: ["`return {...}` or `[...]` → JSON; `return data, 201, {\"Location\": …}`; nothing to say: `return \"\", 204`.","`request.get_json()`: wrong header 415, broken text 400; the result may be a list or None.","`ToolIn.model_validate(data)`: all mistakes at once. `extra=\"forbid\"`. PATCH: `model_dump(exclude_unset=True)`.","Never `setattr` for all keys or `Member(**data)`. Put the owner into the query.","`@app.errorhandler(HTTPException)`, `(ValidationError)`, own errors, `(Exception)` → problem details.","Flask writes dates as HTTP dates: send `isoformat()` in UTC. Money: whole cents.","OpenAPI from the same models: APIFlask, flask-smorest, SpecTree. Commit the file.","Adding is free. Removing, renaming, other types: `/api/v2` as a second blueprint over the same core."],
+}),
+/* == end flask-rest-apis == */
 };
