@@ -280,3 +280,12 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - Hub links that exist for this area: java:deployment-strategies, java:terraform, java:ci-pipelines, java:probes-scaling, docker:multi-stage, docker:ci-cd-docker, docker:zero-downtime-docker, rest:deployments, sys:observability.
 - Facts of December 2026: CDK for Terraform was archived in December 2025; setup-uv has no moving major tag (pin `v8.0.0` or a SHA); Ingress NGINX was retired in March 2026.
 - Only shown, never run (`norun`): Dockerfiles, Kubernetes manifests, workflows, Argo Rollouts, Alembic, Pulumi, CDK, HCL, structlog, OpenTelemetry SDK.
+
+## Gotchas from S11 (m43b, m44)
+- Browser Python (Pyodide 3.14.2) has no `hashlib.pbkdf2_hmac` and cannot start threads: programs without `lib:` use `hmac`/`sha256` by hand and generators or asyncio. For text annotations, tests must put the class into `sys.modules[C.__module__]`, not into `globals()`. Run verify-tests start/codes after the first lessons of a module (30 s), not only at the end.
+- Scenes: colours are GREEN VIO RED AMB GREY; never give a `box()` a state with `r.set` (solid area), change its title `X_t` or put a cell in it; `r.cut(a, b)` removes an edge; `stairs(r, [texts], [captions], [states], {w})`; `bars` returns `{put, set}`.
+- Bank code must not contain `${`. Programs that measure time print comparisons with wide margins, never the number.
+- venv-web: Django 6.1.4, DRF 3.18, FastAPI 0.168, Pydantic 2.14. Not installed: Celery, channels, psycopg, python-multipart, pydantic-settings, Litestar, Robyn (`norun` + a small version of our own).
+- DRF 3.18: errors of `many=True` are a dict by position. Django: a user model in a one-file program needs `AppConfig.import_models`.
+- FastAPI 0.168: `Depends` has `scope="function" | "request" | "lifespan"` and `max_concurrency`; `app.openapi()` is built again when routes were added; a handler added after the first request has no effect; JSON sent as `text/plain` gives 422; the starlette TestClient warns about httpx.
+- Pydantic 2.14: `model_construct` is slower than `validate_json`; computed fields come along with `exclude_unset`; instances of the response model are not checked again.

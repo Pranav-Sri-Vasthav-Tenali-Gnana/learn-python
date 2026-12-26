@@ -27,7 +27,7 @@ Model hint: **O** = use Opus, **S** = Sonnet is fine. The number in brackets is 
 - [x] **S08** · S · m35 Data Structures & Algorithms: Foundations + m37 Classic Python Coding Questions (17): 17 lessons, 221 hand-made scenes · done 2026-12-26
 - [x] **S09** · S · m38 Databases from Python + m39 SQLAlchemy 2 & Alembic (17): 17 lessons, 243 hand-made scenes · done 2026-12-26
 - [x] **S10** · S · m43a Django: Core (9) · 9 lessons, 117 hand-made scenes · done 2026-12-26
-- [ ] **S11** · S · m43b Django: APIs, Security & Operation + m44 FastAPI from the Inside (15)
+- [x] **S11** · S · m43b Django: APIs, Security & Operation (9) + m44 FastAPI from the Inside (6) · 15 lessons, 195 hand-made scenes · done 2026-12-26
 - [x] **S12** · S · m41 WSGI, ASGI & Servers + m45 Authentication & Web Security in Python (12): 12 lessons, 161 hand-made scenes · done 2026-12-26
 - [x] **S13** · S · m47 Background Jobs & Messaging + m46 Architecture & Microservices in Python (13): 13 lessons, 170 hand-made scenes · done 2026-12-26
 - [x] **S14** · S · m61 Low-Level Design in Python: Foundations + m65 Python Interview Mastery (13): 13 lessons, 185 hand-made scenes · done 2026-12-26
