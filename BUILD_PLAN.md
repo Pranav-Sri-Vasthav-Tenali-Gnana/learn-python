@@ -309,3 +309,12 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - Never print the size of compressed data: zlib differs between the computer and Pyodide. Never time anything in a bank; under load count (how many are waiting) instead of measuring.
 - Programs that start processes: short limit only for the endless one, a generous one for the rest, and side by side in a small thread pool. On Windows `TemporaryDirectory(ignore_cleanup_errors=True)`, for a killed child may still hold its folder.
 - `again.sh` with 5 lessons starts 10 verifiers at once and reports `timeout` for harmless programs: at most 3 lessons at a time, and not beside the browser check.
+
+## Gotchas from S25 (m59, m60)
+- scikit-learn programs hit the verifier's time limit when several run at once (each starts one thread per core): set `OMP_NUM_THREADS`, and repeat a `lib` timeout alone before looking for a mistake.
+- `bars(r, prefix, rows)`: a row is `[label, height in px, value text, state]`, and `put(i)` shows ONE bar. No checker notices missing bars, only the contact sheet does.
+- `r.code` line markers are 0-based; `r.grid` takes a list of rows; count the 13 `#STEP`s before building.
+- The browser's Python cannot start processes: mark the program `local`, and in a bank use `contextlib.redirect_stdout` / `redirect_stderr` with `io.StringIO`. one.sh does not see this, only `verify-tests.js` does.
+- No `=o` question may count how many short sleeps fit into a time limit: under load it is often fewer. Print only whether at least one happened.
+- No LLM, key or network was used in m60: the real SDK code (`*_real.py`) is `norun` and was never run; beside each one is a small version with a fake client that runs.
+- Dated facts to look at again in m60: model names and prices (the factor for cache reads differs per model), MCP specification 2026-07-28 and Python SDK 2 (`MCPServer`, formerly `FastMCP`), LangGraph and Pydantic AI versions, pgvector's iterative scan.
