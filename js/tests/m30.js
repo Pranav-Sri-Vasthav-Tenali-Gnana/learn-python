@@ -886,4 +886,213 @@ assert bytes(next(g)[0]) == b"7", "lazy: the first one comes before the error"`,
         start = end + 1`],
 ],
 /* == end rust-pyo3 == */
+/* == numba-mypyc == */
+'numba-mypyc': [
+  ["m", "When does Numba compile a function with `@njit`?", ["At the first call, for the types of the arguments","When Python is installed","When the file is saved","At each call"], 0, "With a signature in the decorator it happens at import."],
+  ["m", "What does the “n” in `njit` stand for?", ["new","nopython: inside there are no Python objects","nogil","numeric"], 1, "If that is impossible, there is an error instead of a slow fallback."],
+  ["m", "You call the function with float64 and later with float32. What happens?", ["The second call fails","The array is converted to float64","A second version is compiled","The first version is replaced"], 2, "`f.signatures` shows all versions."],
+  ["m", "What must be known of every variable so that Numba can create machine code?", ["Its value","Its name","Its docstring","Its type"], 3, "That is the task of type inference."],
+  ["m", "How do you avoid that the first request of a service is slow?", ["Call the function once at the start with a small array of the same types","Use float32","Set `boundscheck=True`","Use more threads"], 0, "`cache=True` also helps the next process."],
+  ["m", "What does `@njit(cache=True)` store?", ["The results of earlier calls","The compiled machine code on disk","The arrays","The type hints"], 1, "It is not a memory for results, unlike functools.cache."],
+  ["m", "Why is a Numba loop often quicker than `np.sum((a - b) ** 2)`?", ["NumPy is written in Python","NumPy checks each element for NaN","The loop needs no temporary arrays","The loop uses float32"], 2, "One pass over the data instead of three."],
+  ["m", "Which argument does Numba refuse?", ["A NumPy array","A tuple of floats","An int","A pandas DataFrame"], 3, "Pass the array of a column by to_numpy()."],
+  ["m", "The error says “Can’t unify int64 and unicode_type”. What is the reason?", ["A variable would have two types","A file is missing","The array is too large","The GIL is held"], 0, "In machine code each variable has exactly one type."],
+  ["m", "What does `v[10]` do in an `@njit` function if v has three elements?", ["IndexError as in Python","It reads foreign memory without an error","It returns 0.0","It returns the last element"], 1, "In tests use `boundscheck=True`."],
+  ["m", "A global `LIMIT` changes after the first call. What does the compiled version use?", ["The new value","None","The old value, which was built in when compiling","Both, by chance"], 2, "Pass such values as arguments."],
+  ["m", "What is `f.py_func`?", ["The generated C code","A profile","The name of the function","The original Python function"], 3, "Ideal for comparing results in a test."],
+  ["m", "Which loop may you change to `prange`?", ["One whose steps do not depend on each other, apart from sums","Every loop","Only loops with fewer than 100 steps","A loop that uses the result of the step before"], 0, "A running total of a window depends on the step before."],
+  ["m", "What does `fastmath=True` assume?", ["That all numbers are positive","That there is no NaN and no infinity, and that additions may be rearranged","That the array is sorted","That the GIL is free"], 1, "With gaps marked by NaN the results can be wrong."],
+  ["m", "Where does mypyc take the types from?", ["From the first call","From a `.pyx` file","From the ordinary type hints in the source","From tests"], 2, "mypy checks them before compiling."],
+  ["m", "What does mypyc need in contrast to Numba?", ["NumPy","A graphics card","The arguments of the first call","A C compiler when building"], 3, "It writes C code. The users of the wheel need none."],
+  ["m", "What happens if you call a mypyc function with the wrong type?", ["TypeError at run time","Nothing, hints are ignored","The process crashes","It is compiled again"], 0, "The hints have become promises that are checked."],
+  ["m", "Why do tests with monkeypatching fail with a module compiled by mypyc?", ["pytest cannot import it","Compiled classes are fixed, and functions of the module call each other directly","There are no names in it","mypyc removes tests"], 1, "Run such tests on the uncompiled source."],
+  ["m", "What do you gain by mypyc if all is annotated with `Any`?", ["A factor of 5","A factor of 100","Hardly anything","It does not compile"], 2, "Without types everything still goes through Python objects."],
+  ["m", "You publish a package with one hot loop for thousands of users. Why rather Cython or Rust than Numba?", ["Numba costs money","Numba is slower in loops","Numba works only on Linux","Numba brings a dependency of more than 100 MB and compiles on the user’s computer at the first call"], 3, "A wheel contains the finished machine code."],
+  ["o", `from ctypes import c_int64
+def add(a, b): return c_int64(a + b).value
+print(add(2**63 - 1, 1) == -2**63, add(1, 2))`, ["True 3","False 3","True 4","OverflowError"], 0, "So calculate int64 values in Numba and NumPy: they jump to the other end."],
+  ["o", `versions = {}
+def call(*args):
+    key = tuple(type(a).__name__ for a in args)
+    versions[key] = versions.get(key, 0) + 1
+for a in (1, 2, 1.5, True, 3): call(a)
+print(len(versions), versions[("int",)])`, ["2 4","3 3","5 1","1 5"], 1, "One version per combination of types: int, float and bool."],
+  ["o", `LIMIT = 2
+def make():
+    frozen = LIMIT
+    return lambda x: x * frozen
+f = make()
+LIMIT = 5
+g = make()
+print(f(10), g(10), LIMIT)`, ["50 50 5","20 20 5","20 50 5","20 50 2"], 2, "Numba builds in globals in the same way. A version compiled later sees another value."],
+  ["o", `nan = float("nan")
+levels = [4.0, nan, 5.0]
+print(sum(x for x in levels if x == x), len([x for x in levels if x != x]))`, ["nan 1","9.0 0","nan 0","9.0 1"], 3, "NaN is not equal to itself. fastmath allows the compiler to remove exactly this test."],
+  ["o", `a = [1e16, 1.0, -1e16, 1.0]
+left = 0.0
+for x in a: left += x
+other = (a[0] + a[2]) + (a[1] + a[3])
+print(left, other)`, ["1.0 2.0","2.0 2.0","0.0 2.0","1.0 1.0"], 0, "Another order gives another sum. That is why rearranging needs a permission, fastmath."],
+  ["o", `v = [2.0, 4.0, 6.0, 8.0]
+parts = [v[0:2], v[2:4]]
+squares = [sum(x * x for x in p) for p in parts]
+print(squares, sum(squares))`, ["[6.0, 14.0] 20.0","[20.0, 100.0] 120.0","[20.0, 100.0] 400.0","[4.0, 16.0] 20.0"], 1, "A reduction: each core adds up its part, and at the end the parts are added."],
+  ["o", `v = [1, 2, 3, 4]
+whole = []
+total = 0
+for x in v: total += x; whole.append(total)
+cut = []
+for part in (v[:2], v[2:]):
+    total = 0
+    for x in part: total += x; cut.append(total)
+print(whole, cut)`, ["[1, 3, 6, 10] [1, 3, 6, 10]","[1, 2, 3, 4] [1, 3, 3, 7]","[1, 3, 6, 10] [1, 3, 3, 7]","[1, 3, 6, 10] [3, 7]"], 2, "A running total needs the step before. Cut with prange, it is wrong."],
+  ["o", `from typing import Final
+LIMIT: Final = 12.0
+LIMIT = 5.0
+def total(v: list[float]) -> float:
+    return sum(x for x in v if x < LIMIT)
+print(total((4.0, 7.0, 13.0)))`, ["11.0","TypeError","24.0","4.0"], 3, "Plain Python ignores Final and hints. mypyc would refuse the second line and the tuple."],
+  ["o", `import functools
+calls = []
+@functools.cache
+def slow(x):
+    calls.append(x)
+    return x * 2
+slow(1); slow(1); slow(2); slow(1)
+print(len(calls))`, ["2","3","4","1"], 0, "This cache stores results, so only 1 and 2 are calculated. Numba’s cache=True stores machine code instead."],
+  ["o", `def unify(types):
+    if types == {"int64"}: return "int64"
+    if types <= {"int64", "float64"}: return "float64"
+    return "TypingError"
+print(unify({"int64"}), unify({"int64", "float64"}), unify({"none", "float64"}))`, ["int64 int64 TypingError","int64 float64 TypingError","int64 float64 float64","int64 TypingError TypingError"], 1, "int and float have a common type. None and float have none, so take NaN."],
+  ["o", `import numba, numpy as np
+@numba.njit
+def f(a):
+    total = 0
+    for x in a: total += x
+    return total
+print(f(np.array([1, 2])), f(np.array([1.5, 2.0])), len(f.signatures))`, ["3 3 1","3.0 3.5 1","3 3.5 2","3 3.5 1"], 2, "Each type of array gets its own version, with its own type for total.", {"lib":"numba 0.61"}],
+  ["o", `import numba
+@numba.njit
+def factorial(n):
+    r = 1
+    for i in range(2, n + 1): r *= i
+    return r
+print(factorial(20) == factorial.py_func(20), factorial(25) == factorial.py_func(25))`, ["True True","False False","OverflowError","True False"], 3, "20! just fits into 64 bits, 25! does not. There is no error, only a wrong number.", {"lib":"numba 0.61"}],
+  ["t", "How does Numba work, from the decorator to machine code?", "The decorator wraps the function. At the first call Numba looks at the types of the arguments, reads the bytecode and infers the type of each variable from them. If all types are clear and no Python object is needed, it translates the operations to LLVM, which optimises them and creates machine code in memory. This version is stored under the combination of types; later calls with the same types run it directly, other types lead to another version."],
+  ["t", "The first call of a Numba function is slow. What do you do in production?", "I separate compiling from the first request. When the service starts, I call each function once with a small array of exactly the types that will be used later, including the memory layout. With cache=True the machine code is stored on disk and loaded by the next process, provided the cache directory survives, which I check in containers. An explicit signature moves compiling to the import. For short command-line programs I would rather choose Cython or Rust."],
+  ["t", "Which silent differences between Numba and Python must you know?", "Integers have 64 bits and overflow without an error. Indexes are not checked by default, so a wrong one reads foreign memory. Global variables are constants from the moment of compiling. With fastmath the compiler may rearrange sums and assume that there is no NaN. I protect myself with tests that compare the function with its py_func on random and extreme data, with boundscheck switched on, and by passing all parameters as arguments."],
+  ["t", "Why may a loop in Numba be faster than vectorised NumPy?", "A NumPy expression runs operation by operation: each creates a complete temporary array that must be allocated, written and read again, and for large data these do not fit into the processor cache. The compiled loop handles one element completely before it goes to the next, so it needs no additional memory and one pass. It can also stop early or treat exceptions with an if. For a single operation, such as one sum, NumPy is just as fast."],
+  ["t", "What does TypingError tell you, and how do you solve it?", "It says that Numba could not find a type for a variable. “non-precise type pyobject” means that an ordinary Python object came in, such as a dict, a DataFrame or an object of my class; I then pass arrays and numbers instead. “Can't unify” means that a variable or the return value has different types in different branches; I use NaN instead of None and start sums with 0.0. For long messages I cut the function down until the responsible line is clear."],
+  ["t", "What is mypyc, and which programs profit from it?", "mypyc compiles Python modules with type hints to C extension modules. It uses mypy to check the types and then relies on them: attributes become struct fields, method calls go through a table, floats and small ints need no objects. Programs with many classes, method calls and simple operations profit, such as linters, parsers or type checkers, typically by a factor between 1.5 and 5. Numeric loops over arrays are better in Numba, and code with a lot of Any gains hardly anything."],
+  ["t", "What restrictions does code compiled by mypyc have?", "The type hints are enforced at run time, so wrong hints that did no harm before become TypeErrors. Compiled classes are fixed: no new attributes, no replaced methods, and ordinary classes cannot inherit from them without a special decorator. Functions within the module are called directly, so monkeypatching has no effect. Tracebacks and debugging are poorer. Therefore I test both the source and the wheel and compile only modules where the time is really spent."],
+  ["t", "Compare Numba, Cython, Rust and mypyc.", "Numba needs a decorator and is for numeric functions on arrays, but costs start time and a large dependency. Cython is a Python-like language with C types; it copes with objects, wraps C libraries and gives wheels, yet memory mistakes are possible. Rust with PyO3 is a language of its own with memory and thread safety, right for larger new cores. mypyc compiles ordinary typed Python with a moderate gain. In a tight loop the first three reach about the same speed."],
+  ["t", "When do you use parallel=True with prange, and what can go wrong?", "For large loops whose steps are independent of each other, such as a calculation per row or a sum, which Numba recognises as a reduction. It goes wrong if steps depend on earlier ones or write to the same element: then the result is random without any warning. For small arrays starting the threads costs more than it brings. In a server with several worker processes the threads multiply, so I limit them by NUMBA_NUM_THREADS."],
+  ["t", "How do you decide which way to take when a function is too slow?", "First I measure and make sure that this function really takes the time. Then I look for a better algorithm and for a ready function in NumPy, Polars or a database. If a loop over numbers remains, I try Numba, because it costs only a line. If the code is to be published, or works with Python objects, I take Cython; for larger cores with threads or foreign data Rust. An existing C library I call with cffi. After each step I measure again and stop when it is fast enough."],
+  ["c", "A small just-in-time compiler", "Write the decorator `specialise(compile)`. `compile(f, types)` returns a function for the tuple `types` of argument types. The decorated function calls `compile` only once for each combination of types and then uses the stored version. It has the attributes `py_func` (the original) and `signatures` (list of the type tuples in the order in which they were compiled). If `compile` raises an exception, nothing is stored, and the exception goes to the caller.", `def specialise(compile):
+    def decorator(f):
+        return f
+    return decorator`, `log = []
+def compile(f, types):
+    log.append(types)
+    if str in types: raise TypeError("non-precise type")
+    return lambda *a: ("fast", f(*a))
+@specialise(compile)
+def add(a, b): return a + b
+assert add.signatures == [] and log == [], "nothing happens before the first call"
+assert add(1, 2) == ("fast", 3) and add(3, 4) == ("fast", 7)
+assert log == [(int, int)]
+assert add(1, 2.0) == ("fast", 3.0) and add.signatures == [(int, int), (int, float)]
+assert add.py_func(1, 2) == 3
+for _ in range(2):
+    try: add("a", "b")
+    except TypeError: pass
+    else: raise AssertionError("TypeError expected")
+assert log.count((str, str)) == 2 and add.signatures == [(int, int), (int, float)]
+@specialise(compile)
+def one(a): return a
+one(1)
+assert one.signatures == [(int,)] and add.signatures == [(int, int), (int, float)], "each function has its own versions"`, `import functools
+
+def specialise(compile):
+    def decorator(f):
+        versions = {}
+        @functools.wraps(f)
+        def wrapper(*args):
+            types = tuple(map(type, args))
+            if types not in versions:
+                versions[types] = compile(f, types)
+                wrapper.signatures.append(types)
+            return versions[types](*args)
+        wrapper.py_func = f
+        wrapper.signatures = []
+        return wrapper
+    return decorator`],
+  ["c", "Compare compiled with uncompiled", "Write `compare(fast, slow, cases)`: it calls both functions with each case (a tuple of arguments) and returns the list of those cases where they differ. Results are equal if they are equal, or if both are floats that agree by `math.isclose(rel_tol=1e-9, abs_tol=1e-12)`, or if both are NaN; lists and tuples are compared element by element by the same rule and must have the same length. If a function raises an `Exception`, its type counts as the result.", `def compare(fast, slow, cases):
+    return [c for c in cases if fast(*c) != slow(*c)]`, `import math
+nan = float("nan")
+def wrap64(n): return (n + 2**63) % 2**64 - 2**63
+assert compare(lambda n: wrap64(n + 1), lambda n: n + 1, [(1,), (2**63 - 1,), (0,)]) == [(2**63 - 1,)]
+assert compare(lambda a: 0.1 + 0.2, lambda a: 0.3, [(1,)]) == [], "the last digit does not count"
+assert compare(lambda a: 0.31, lambda a: 0.3, [(1,)]) == [(1,)]
+assert compare(lambda a: nan, lambda a: nan, [(1,)]) == [] and compare(lambda a: nan, lambda a: 1.0, [(1,)]) == [(1,)]
+assert compare(lambda a: [1.0, nan], lambda a: [1.0 + 1e-15, nan], [(1,)]) == []
+assert compare(lambda a: [1.0], lambda a: [1.0, 2.0], [(1,)]) == [(1,)], "length"
+assert compare(lambda v, i: 0.0, lambda v, i: v[i], [([0.0], 0), ([0.0], 5)]) == [([0.0], 5)], "one raises"
+assert compare(lambda a, b: a // b, lambda a, b: a // b, [(1, 0), (4, 2)]) == [], "both raise the same"
+assert compare(lambda x: int(x), lambda x: 1 / 0, [("x",)]) == [("x",)], "different exceptions"`, `import math
+
+def compare(fast, slow, cases):
+    def result(f, case):
+        try:
+            return f(*case)
+        except Exception as e:
+            return type(e)
+
+    def same(a, b):
+        if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+            return len(a) == len(b) and all(map(same, a, b))
+        if isinstance(a, float) and isinstance(b, float):
+            return math.isnan(a) and math.isnan(b) or math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-12)
+        return a == b
+
+    return [c for c in cases if not same(result(fast, c), result(slow, c))]`],
+  ["c", "Type inference", "Write `infer(program, arguments)`. `arguments` is a dict of name to type (`\"int\"` or `\"float\"`). `program` is a list of assignments `(target, left, op, right)`; `left` and `right` are names, or whole numbers or floats as constants, `op` is `\"+\"`, `\"*\"` or `\"/\"`. The result type is `\"float\"` for `/` or if one side is float, otherwise `\"int\"`. Return the dict of all names to types. If a name that already has a type gets another one, it becomes `\"float\"` for int and float. Repeat until nothing changes, since a loop runs through the program several times. An unknown name raises `TypeError`.", `def infer(program, arguments):
+    types = dict(arguments)
+    for target, left, op, right in program:
+        types[target] = "float"
+    return types`, `assert infer([("y", "x", "+", 1)], {"x": "int"}) == {"x": "int", "y": "int"}
+assert infer([("y", "x", "+", 1.5)], {"x": "int"}) == {"x": "int", "y": "float"}
+assert infer([("y", "x", "/", 2)], {"x": "int"})["y"] == "float"
+assert infer([("y", "x", "*", "x"), ("z", "y", "+", 1)], {"x": "float"}) == {"x": "float", "y": "float", "z": "float"}
+loop = [("total", 0, "+", 0), ("k", "total", "*", 1), ("total", "total", "+", "v")]
+assert infer(loop, {"v": "float"}) == {"v": "float", "total": "float", "k": "float"}, "k is seen as float only in the second round"
+assert infer(loop, {"v": "int"}) == {"v": "int", "total": "int", "k": "int"}
+args = {"x": "int"}
+infer([("x", "x", "/", 2)], args)
+assert args == {"x": "int"}, "the argument is not changed"
+try: infer([("y", "q", "+", 1)], {})
+except TypeError: pass
+else: raise AssertionError("TypeError expected")`, `def infer(program, arguments):
+    types = dict(arguments)
+
+    def of(x):
+        if isinstance(x, str):
+            if x not in types:
+                raise TypeError(f"unknown name {x}")
+            return types[x]
+        return "float" if isinstance(x, float) else "int"
+
+    while True:
+        before = dict(types)
+        for target, left, op, right in program:
+            kinds = {of(left), of(right)}
+            new = "float" if op == "/" or "float" in kinds else "int"
+            if types.get(target, new) != new:
+                new = "float"
+            types[target] = new
+        if types == before:
+            return types`],
+],
+/* == end numba-mypyc == */
 };

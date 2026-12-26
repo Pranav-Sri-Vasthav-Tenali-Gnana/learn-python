@@ -1118,4 +1118,227 @@ pyo3 = { version = "0.29", features = ["abi3-py312"] }
   cheat: ["Function: `#[pyfunction] fn f(x: f64) -> PyResult<f64>`, module: `#[pymodule] mod tide { … }`.","Error: `Err(PyValueError::new_err(\"…\"))`, pass it on with `?`, own type by `create_exception!`.","Class: `#[pyclass(frozen)]`, `#[pymethods]`, `#[new]`, `#[getter]`, state in a `Mutex`.","Copy at the border: `Vec<T>` yes; `&str`, `&[u8]`, `PyReadonlyArray1<f64>` no.","Python objects need the token `py: Python<'py>`; keep them as `Py<T>`, use them as `Bound<'py, T>`.","Long work: `py.detach(|| …)` (before 0.26: `allow_threads`); all cores: `rayon`, `par_iter()`.","Build: `maturin develop --release`, `maturin build --release`, feature `abi3-py312`.","Numbers: `checked_add`, `wrapping_add`, `saturating_add`; overflow panics in debug builds only."],
 }),
 /* == end rust-pyo3 == */
+/* == numba-mypyc == */
+'numba-mypyc': lesson({
+  min: 34,
+  learn: ["Compile a numeric function with one decorator","Explain why the first call is slow and each argument type gets its own version","Name what Numba cannot do and what it does differently from Python","Use several cores and avoid the traps of fastmath","Compile a typed module with mypyc","Choose among all the ways of this module"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["fn","The function","code","loops over numbers"],["nb","Numba","bolt","compiles while running"],["my","mypyc","doc","compiles before, from type hints"],["mc","Machine code","chip","one version per type"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Ten small functions", h: "What if a project in Rust is too much?", 
+      p: ["Beside the smoothing the harbour office has ten small calculations: the energy of the waves, the time above a mark, the largest rise within an hour. Each is a loop of eight lines over a million levels, and every week a scientist changes one of them. A build with a compiler, wheels and CI for each change is out of the question, and in plain Python every run takes seconds to minutes.",
+          "For this there are two compilers that need nothing but your Python file. **Numba** compiles a single function while the program runs: you write `@njit` above it. **mypyc** compiles a whole module before it is delivered, and takes the types from the ordinary type hints. Numba is made for numbers and arrays, mypyc for ordinary programs with classes, texts and dicts. At the end of this lesson stands the comparison of all the ways that you have seen in this module."],
+      c: ["key","Numba: one decorator, compiled at the first call, for numbers. mypyc: type hints, compiled before, for ordinary code."], on: ["fn"], o: {"mem":{"l":"Ten small functions","c":["a loop of eight lines, changed every week","@njit above it","machine code, without a build"],"hl":[2]}},
+      f: [["fn","mem","good","@njit above it"]], note: "from numba import njit", m: ["a loop of eight lines, changed every week","@njit above it","machine code, without a build"] },
+    { tag: "CONCEPT", n: "One decorator", h: "What does @njit change?", 
+      p: ["`@njit` replaces your function by an object that looks the same from outside. At the first call it looks at the arguments: an array of `float64` with one dimension, and an `int64`. For exactly these types it creates machine code and runs it. From the second call on the machine code runs directly. A loop over a million levels, which takes a second or more in Python, now takes a few milliseconds, as quick as C.",
+          "The name stands for “no Python”: no Python object occurs inside, so there is no reference count, no type check, and the GIL could be released. If Numba cannot manage without objects, it reports an error. In old versions `@jit` alone fell back to a slow “object mode” silently; since 0.59 `@jit` means the same as `@njit`. The original function is still there as `smooth.py_func`, and with it you can test and debug as usual."],
+      c: ["key","`@njit` compiles for the types of the first call. `f.py_func` is the original for tests."], on: ["nb"], o: {"mem":{"l":"One decorator","c":["smooth(array of float64, 60)","compiled for (float64[:], int64)","the same numbers, about 100 times faster"],"hl":[2]}},
+      f: [["nb","mem","good","compiled for (float64[:], int64)"]], note: "smooth.signatures   # the versions that exist", m: ["smooth(array of float64, 60)","compiled for (float64[:], int64)","the same numbers, about 100 times faster"] },
+    { tag: "THEORY", n: "What happens inside", h: "How does Python become machine code at run time?", 
+      p: ["Numba reads the **bytecode** of the function, not the text. From it, it builds a diagram of the operations. Then comes the step on which everything depends, **type inference**: from the types of the arguments it follows that `v[i]` is a float64, so `total` is one too, and so on to the return value. If the type of each variable is known, the operations are translated to the intermediate language of **LLVM**, the same tool that clang and Rust use for optimising.",
+          "LLVM unrolls loops, uses SIMD instructions and writes machine code into memory. That takes some tenths of a second to several seconds, for every combination of types anew: if you call `smooth` later with `float32`, a second version is created. This is why the decorator is called a *just-in-time* compiler. The JIT of CPython itself is something else: it takes any code, but translates small pieces and gains per cents, not a factor of 100."],
+      c: ["key","Bytecode → types of all variables → LLVM → machine code. One version for each combination of argument types."], on: ["nb"], o: {"mem":{"l":"What happens inside","c":["smooth(float64[:], int64), then with float32[:]","types inferred anew","two versions, compiled twice"],"hl":[2]}},
+      f: [["nb","mem","good","types inferred anew"]], note: "bytecode → type inference → LLVM IR → machine code", m: ["smooth(float64[:], int64), then with float32[:]","types inferred anew","two versions, compiled twice"] },
+    { tag: "PROBLEM", n: "The first call", h: "Why does the request take four seconds?", 
+      p: ["A web service starts, the first request calls `smooth`, and the user waits four seconds: Numba is compiling. The import of Numba itself takes about a second, too. In a notebook nobody minds; in a command-line tool that runs for half a second it makes everything slower. And whoever measures “Numba against Python” with one call measures the compiler. So call it once before measuring.",
+          "There are three remedies. `@njit(cache=True)` stores the machine code in `__pycache__`, and the next process loads it, as long as file, types and processor are the same. With a signature, `@njit(\"float64[:](float64[::1], int64)\")`, it is compiled at import and not at the first request. Or you warm it up: at the start of the server you call each function once with a tiny array **of the same types**. A cache does not notice when another function changes that your function calls from a different file."],
+      c: ["warn","The first call contains the compiler. Warm up at the start, use `cache=True`, and never measure the first call."], bad: ["nb"], o: {"mem":{"l":"The first call","c":["first call 4 s, second 8 ms","cache=True, warm-up at start","the first request is quick as well"],"hl":[2]}},
+      f: [["nb","mem","bad","cache=True, warm-up at start"]], note: "@njit(cache=True)", m: ["first call 4 s, second 8 ms","cache=True, warm-up at start","the first request is quick as well"] },
+    { tag: "CONCEPT", n: "Write loops", h: "How should code for Numba look?", 
+      p: ["With NumPy you have learned to avoid loops. With Numba you may write them again: a loop with `if` is translated like in C. Often it is even **quicker than NumPy**, because `np.sum((a - b) ** 2)` creates two temporary arrays with a million values each, while the loop adds up in one pass without any memory. NumPy functions work in it as well, several hundred of them, but the plain loop is the home ground.",
+          "Create the result array outside the loop with `np.empty(n)`, and let the types stay stable: `total = 0.0` and not `0`, if you add floats. Split large functions into several small ones with `@njit`; they call each other directly, without going through Python. Whatever deals with files, dates, texts and dicts stays outside. The pattern is like in C: a Python function prepares the arrays, a compiled one calculates, and Python takes over the result."],
+      c: ["key","Plain loops over arrays, stable types, result array created before. Preparation stays in Python."], on: ["fn"], o: {"mem":{"l":"Write loops","c":["np.sum((a - b) ** 2)","one loop: d = a[i] - b[i]; total += d * d","no temporary arrays"],"hl":[2]}},
+      f: [["fn","mem","good","one loop: d = a[i] - b[i]; total += d * d"]], note: "total = 0.0; for i in range(len(a)): total += (a[i] - b[i]) ** 2", m: ["np.sum((a - b) ** 2)","one loop: d = a[i] - b[i]; total += d * d","no temporary arrays"] },
+    { tag: "PROBLEM", n: "It refuses", h: "What does Numba not understand?", 
+      p: ["Numba knows numbers, tuples, NumPy arrays and a part of the standard library. A normal dict, a list with mixed content, your own classes, pandas tables, `open`, `datetime` and most packages it does not know. Then comes a `TypingError` with 30 lines, of which the important one says for example `non-precise type pyobject`: here an ordinary Python object came in. For a pandas column pass `df[\"level\"].to_numpy()`.",
+          "The second frequent cause: a variable has two types. `x = None` first and a float later, or in one branch a number and in another a text: `Can’t unify`. In Python this is allowed, in machine code each variable needs one type. So use `np.nan` instead of None. Exceptions work: `raise ValueError(\"width\")` with a fixed text is possible, and a simple `try` as well. If you are stuck, make the function smaller, until you see the line that it does not like."],
+      c: ["warn","Only numbers and arrays, and one type per variable. Read the line with “non-precise” or “unify” in the error."], bad: ["nb"], o: {"mem":{"l":"It refuses","c":["x = None, later x = 4.5","none and float64 have no common type","TypingError; with np.nan it works"],"hl":[2]}},
+      f: [["nb","mem","bad","none and float64 have no common type"]], note: "smooth(df[\"level\"].to_numpy(), 60)", m: ["x = None, later x = 4.5","none and float64 have no common type","TypingError; with np.nan it works"] },
+    { tag: "PROBLEM", n: "Quietly different", h: "Where does it calculate differently from Python?", 
+      p: ["Three differences give no error. First, whole numbers have **64 bits** and overflow: `2**63 - 1 + 1` becomes −9223372036854775808. A factorial of 25 is simply wrong. Second, an index is **not checked**: `v[10]` for three elements reads foreign memory and returns some number. For tests use `@njit(boundscheck=True)`, or set the environment variable `NUMBA_BOUNDSCHECK=1`, and then there is an IndexError.",
+          "Third, **global variables are frozen**: Numba enters their value when compiling. If you later change `LIMIT = 5.0`, the finished version still calculates with the old one. Only a version for new types sees the new value, and then two versions of the same function disagree. So hand such values over as arguments. The best protection against all three is a test that compares the compiled function with `f.py_func` on random data, small and large."],
+      c: ["warn","64-bit overflow, no bounds check, frozen globals. Compare with `py_func` in a test."], bad: ["mc"], o: {"mem":{"l":"Quietly different","c":["LIMIT = 2.0, compiled, then LIMIT = 5.0","the value was built in","still 2.0"],"hl":[2]}},
+      f: [["mc","mem","bad","the value was built in"]], note: "assert np.allclose(smooth(v, 60), smooth.py_func(v, 60))", m: ["LIMIT = 2.0, compiled, then LIMIT = 5.0","the value was built in","still 2.0"] },
+    { tag: "CONCEPT", n: "All the cores", h: "What do parallel, nogil and fastmath do?", 
+      p: ["`@njit(parallel=True)` with `prange` instead of `range` spreads the loop over all cores. Sums are recognised as a reduction. The steps must be independent: in our smoothing each step uses the total of the one before, so it cannot be cut, but the energy of the waves can. If two steps write to the same element, the result is random, and nobody warns you. `@njit(nogil=True)` releases the GIL, so that several Python threads can calculate at once.",
+          "`fastmath=True` allows LLVM to rearrange additions and to assume that there is **no NaN and no infinity**. A sum becomes quicker by SIMD, but the last digits change, and a test such as `x != x`, which looks for NaN, may simply be removed. For levels with gaps, where NaN means “no value”, that is a serious mistake. So use it only for clean data and compare the results, or allow single things: `fastmath={\"reassoc\"}`."],
+      c: ["key","`prange` only for independent steps. `fastmath` changes digits and breaks tests for NaN."], on: ["mc"], o: {"mem":{"l":"All the cores","c":["total += v[i] ** 2","parallel=True, prange, 8 cores","each core adds up its part"],"hl":[2]}},
+      f: [["mc","mem","good","parallel=True, prange, 8 cores"]], note: "@njit(parallel=True, fastmath={\"reassoc\"})", m: ["total += v[i] ** 2","parallel=True, prange, 8 cores","each core adds up its part"] },
+    { tag: "CONCEPT", n: "More than arrays", h: "Which other tools does Numba bring?", 
+      p: ["`@vectorize` makes a function for one number into a real NumPy function: `f(a, b)` then works on whole arrays with broadcasting, and has `reduce` and `accumulate`. For typed containers there are `numba.typed.List` and `numba.typed.Dict`, which hold only one type each. `@jitclass` compiles a small class whose fields you describe by types. This is useful, but compiling takes long, and arrays of numbers are usually simpler and quicker.",
+          "With `numba.cuda` the same style runs on a graphics card from Nvidia. Numba is large, because it brings along LLVM, more than 100 MB, and it follows new Python versions with some delay: Python 3.14 came with version 0.63, two months after its release. Check this before you upgrade. As an alternative in the world of tensors, JAX compiles whole array expressions, and a `polars` or DuckDB query often replaces the loop altogether."],
+      c: ["key","`@vectorize` for new NumPy functions, typed containers if necessary. Look at the supported Python versions before upgrading."], on: ["nb"], o: {"mem":{"l":"More than arrays","c":["@vectorize on a function for one level","works on arrays with broadcasting","like np.sin"],"hl":[2]}},
+      f: [["nb","mem","good","works on arrays with broadcasting"]], note: "from numba.typed import Dict, List", m: ["@vectorize on a function for one level","works on arrays with broadcasting","like np.sin"] },
+    { tag: "CONCEPT", n: "mypyc", h: "How do type hints become machine code?", 
+      p: ["Not every slow program calculates with arrays. A parser, a linter or a rule engine works with objects, texts and dicts. For these there is **mypyc**. It takes a normal module with type hints, lets mypy check them, and writes C code from it, which a C compiler turns into an extension. `setup.py` contains a single line: `ext_modules=mypycify([\"tide/rules.py\"])`. The source remains ordinary Python and also runs without compiling.",
+          "The hints become **promises**. If a function says `v: list[float]`, a call with a tuple is a `TypeError` at run time. `self.station` of a compiled class is a field in a struct and no search in a dict, method calls go through a table, and a `float` stays a C double inside a function. This typically makes a program 1.5 to 5 times faster. mypy compiles itself like this and became four times faster, and Black is delivered compiled as well."],
+      c: ["key","mypyc compiles typed modules before delivery. Hints are checked at run time, classes become structs."], on: ["my"], o: {"mem":{"l":"mypyc","c":["def total(v: list[float]) -> float","mypycify([\"rules.py\"])","a C function that returns a double"],"hl":[2]}},
+      f: [["my","mem","good","mypycify([\"rules.py\"])"]], note: "python -m mypyc rules.py   →   rules.cp314-win_amd64.pyd", m: ["def total(v: list[float]) -> float","mypycify([\"rules.py\"])","a C function that returns a double"] },
+    { tag: "PROBLEM", n: "The price of promises", h: "What does compiled code no longer allow?", 
+      p: ["A compiled class is fixed. You cannot attach a new attribute, `setattr(Gauge, \"add\", fake)` fails, so **monkeypatching in tests** does not work, and an ordinary class cannot simply inherit from it. Module functions call each other directly: replacing `rules.total` from outside changes nothing for the callers inside the module. Constants with `Final` are built in. Tracebacks have fewer details, and a debugger does not stop there.",
+          "And little is gained where the types are missing: with `Any` everything goes the long way through Python objects, as before. Heavy use of `**kwargs`, of nested functions or of libraries gains little. So run the tests on the uncompiled source **and** on the wheel, and compile only the few modules that take the time. Dataclasses and Protocols work, with some limits. Until now mypyc is officially called beta, although large projects have been using it for years."],
+      c: ["warn","No monkeypatching, no new attributes, hardly any gain with `Any`. Test both, compiled and uncompiled."], bad: ["my"], o: {"mem":{"l":"The price of promises","c":["setattr(Gauge, \"add\", fake) in a test","the compiled class is fixed","TypeError; test the plain source instead"],"hl":[2]}},
+      f: [["my","mem","bad","the compiled class is fixed"]], note: "LIMIT: Final = 12.0   # built into the machine code", m: ["setattr(Gauge, \"add\", fake) in a test","the compiled class is fixed","TypeError; test the plain source instead"] },
+    { tag: "TRADE-OFF", n: "All the ways", h: "Which one do you take?", 
+      p: ["The table puts together what this module has shown. The order in which you try them is more important than the speed, for the compiled ones are all about equally quick in a loop: they produce similar machine code. They differ in what they cost: a decorator, a build, a new language. And in what they can do: numbers only, Python objects too, existing libraries, threads without fear.",
+          "First of all look for a better algorithm and for a function that NumPy, Polars or a database already has. Then ask who will use it. For your own evaluation and for services Numba is unbeatable. For a published package its size and start time are a burden, and Cython or Rust with a wheel is better. For an existing C library cffi or Cython, for C++ nanobind. And for a typed program without number loops first try a newer Python, then mypyc, or PyPy."],
+      c: ["key","Algorithm → NumPy → Numba → Cython or Rust. mypyc for typed programs, ctypes and cffi for finished libraries."], on: ["mc"], o: {"mem":{"l":"All the ways","c":["a slow function","what is it, and who gets it?","one row of the table"],"hl":[2]}},
+      f: [["mc","mem","good","what is it, and who gets it?"]], note: "measure first: 90 % of the time is in 3 % of the code", m: ["a slow function","what is it, and who gets it?","one row of the table"],
+      table: [["Way","Strong at","Costs"],["ctypes, cffi","finished C libraries","declarations, slow calls"],["C by hand","full control, no tools","counts and crashes"],["Cython","loops with objects, wrapping C","a build, yellow lines"],["Rust, PyO3","new cores, threads, foreign data","a new language"],["Numba","loops over arrays","start time, 100 MB, only numbers"],["mypyc","typed modules with classes","a build, no monkeypatching"]] },
+    { tag: "RECAP", n: "The rules", h: "What do you take along?", 
+      p: ["Numba compiles a function at its first call, once for each combination of types. Write simple loops over arrays, keep types stable, hand over globals as arguments, and warm up at the start. Remember the quiet differences: 64-bit integers, no bounds check, frozen globals, and fastmath without NaN. mypyc compiles typed modules before delivery, keeps ordinary Python as the source, and takes the hints at their word. For both: a test that compares compiled and uncompiled results.",
+          "The harbour now uses four of the ways: cffi for the box with the cable, Rust for parser and smoothing, Numba for the ten calculations of the scientists, and Python for everything else. No page of the program had to be rewritten for it, since each core hides behind a normal module. One question was left out on purpose: how did they know **which** functions were slow? They measured. How this is done properly is the subject of the next module, “Profiling & Troubleshooting”."],
+      c: ["key","Numba for loops over numbers, mypyc for typed modules. Test against the uncompiled original."], on: ["nb"], o: {"mem":{"l":"The rules","c":["ten calculations that change every week","@njit(cache=True) and a warm-up","milliseconds, and nobody builds anything"],"hl":[2]}},
+      f: [["nb","mem","good","@njit(cache=True) and a warm-up"]], note: "algorithm → library → Numba → Cython, Rust", m: ["ten calculations that change every week","@njit(cache=True) and a warm-up","milliseconds, and nobody builds anything"] },
+  ],
+  code: { title: 'PYTHON', name: "numba_smooth.py", lib: "numba 0.61", src: `import time
+import numpy as np
+from numba import njit
+
+@njit
+def smooth(v, width):
+    n = len(v)
+    out = np.empty(n)
+    total, count = 0.0, 0
+    for i in range(n):                                             # plain loops are welcome here
+        if -2.0 < v[i] < 12.0: total += v[i]; count += 1
+        if i >= width and -2.0 < v[i - width] < 12.0: total -= v[i - width]; count -= 1
+        out[i] = total / count if count else 0.0
+    return out
+
+def seconds(f, *args):
+    start = time.perf_counter()
+    f(*args)
+    return time.perf_counter() - start
+
+levels = np.tile([4.0, 4.5, 99.0, 5.0], 250_000)                   # a million levels
+first, second = seconds(smooth, levels, 60), seconds(smooth, levels, 60)
+python = seconds(smooth.py_func, levels[:20_000], 60) * 50         # a 50th of the work, scaled up
+print("first call contains the compiler:", first > 10 * second)
+print("more than 10 times faster than Python:", python > 10 * second)
+print("same result:", np.allclose(smooth(levels, 60)[:20_000], smooth.py_func(levels[:20_000], 60)))
+print("versions:", len(smooth.signatures), end="")
+smooth(levels.astype(np.float32), 60)
+print(", after a float32 array:", len(smooth.signatures))`, out: `first call contains the compiler: True
+more than 10 times faster than Python: True
+same result: True
+versions: 1, after a float32 array: 2
+` },
+  codes: [{ title: 'PYTHON', name: "numba_traps.py", lib: "numba 0.61", src: `import numpy as np
+from numba import njit
+from numba.core.errors import TypingError
+
+@njit
+def add_one(n): return n + 1
+print("overflow:", add_one(2**63 - 1), " Python:", add_one.py_func(2**63 - 1))
+
+LIMIT = 2.0
+@njit
+def scaled(x): return x * LIMIT
+before = scaled(1.0)
+LIMIT = 5.0
+print("global changed:", before, scaled(1.0), " version for int:", scaled(1))
+
+@njit(boundscheck=True)
+def at(v, i): return v[i]
+try: at(np.zeros(3), 10)
+except IndexError as e: print("with boundscheck:", e)              # without it: some number out of foreign memory
+
+@njit
+def mixed(flag):
+    if flag: x = 1
+    else: x = "none"
+    return x
+def reason(f, *args):
+    try: f(*args)
+    except TypingError as e:
+        return next(w for w in ("unify", "non-precise type pyobject") if w in str(e))
+print("two types:  ", reason(mixed, True))
+print("a dict:     ", reason(njit(lambda d: len(d)), {"level": 4.0}))`, out: `overflow: -9223372036854775808  Python: 9223372036854775808
+global changed: 2.0 2.0  version for int: 5.0
+with boundscheck: index is out of bounds
+two types:   unify
+a dict:      non-precise type pyobject
+` }, { title: 'PYTHON', name: "mypyc_c.py", lib: "mypy 1.14 (mypyc writes the C code, no compiler needed for that)", src: `import contextlib, io, os, pathlib, re, sys, tempfile
+from mypyc.build import mypycify
+
+SOURCE = '''
+from typing import Any, Final
+LIMIT: Final = 12.0
+
+def total(v: list[float]) -> float:
+    t = 0.0
+    for x in v:
+        if x < LIMIT: t += x
+    return t
+
+def total_any(v: Any) -> Any:
+    t = 0.0
+    for x in v:
+        if x < LIMIT: t += x
+    return t
+'''
+here, old_path = os.getcwd(), list(sys.path)
+with tempfile.TemporaryDirectory() as folder:
+    os.chdir(folder)
+    try:
+        pathlib.Path("rules.py").write_text(SOURCE)
+        with contextlib.redirect_stdout(io.StringIO()): mypycify(["rules.py"])     # setup.py would compile this now
+        c = next(pathlib.Path("build").rglob("__native*.c")).read_text()
+    finally: os.chdir(here); sys.path[:] = old_path
+
+def body(name):
+    return re.search(rf"^\\S+ \\*?CPyDef_{name}\\(.*?^}}", c, re.M | re.S).group(0)
+typed, untyped = body("total"), body("total_any")
+print(typed.splitlines()[0])
+print(untyped.splitlines()[0])
+print("adds with a C plus:     ", bool(re.search(r"cpy_r_t \\+ cpy_r_r\\d+", typed)))
+print("calls PyNumber_ functions: typed", "PyNumber_" in typed, "  Any", "PyNumber_" in untyped)
+print("LIMIT is built in:      ", "12.0" in typed)`, out: `double CPyDef_total(PyObject *cpy_r_v) {
+PyObject *CPyDef_total_any(PyObject *cpy_r_v) {
+adds with a C plus:      True
+calls PyNumber_ functions: typed False   Any True
+LIMIT is built in:       True
+` }, { title: 'PYTHON', name: "small_jit.py", src: `class Specialised:
+    """The idea of Numba in 25 lines: one version per combination of types, compiled at the first call."""
+    def __init__(self, f): self.py_func, self.versions, self.log = f, {}, []
+
+    def compile(self, types):
+        self.log.append("compile for (" + ", ".join(t.__name__ for t in types) + ")")
+        allowed = {int, float}
+        if not set(types) <= allowed: raise TypeError("non-precise type pyobject")
+        scope = dict(self.py_func.__globals__)                     # a copy: globals are frozen from now on
+        code = self.py_func.__code__
+        inner = type(self.py_func)(code, scope)
+        if types == (int,) * len(types):                           # whole numbers have 64 bits
+            return lambda *a: (inner(*a) + 2**63) % 2**64 - 2**63
+        return inner
+
+    def __call__(self, *args):
+        types = tuple(map(type, args))
+        if types not in self.versions: self.versions[types] = self.compile(types)
+        return self.versions[types](*args)
+
+FACTOR = 2
+@Specialised
+def scale(x): return x * FACTOR
+
+print(scale(21), scale(4), scale(1.5))
+print(scale.log)
+FACTOR = 10
+print("after FACTOR = 10:", scale(21), " original:", scale.py_func(21))
+print("overflow:", scale(2**62), " original:", scale.py_func(2**62))
+try: scale("ab")
+except TypeError as e: print("TypeError:", e)`, out: `42 8 3.0
+['compile for (int)', 'compile for (float)']
+after FACTOR = 10: 42  original: 210
+overflow: -9223372036854775808  original: 46116860184273879040
+TypeError: non-precise type pyobject
+` }],
+  quiz: [["The first call of an `@njit` function takes 3 seconds, the second 5 ms. Why?",["The data were in the cache","At the first call it is compiled","The GIL was busy"],1,"Per combination of types. `cache=True` stores the result for the next process."],["You change a global that an `@njit` function uses. What happens?",["The function uses the new value","A NameError","The compiled version keeps the old value"],2,"Hand such values over as arguments."],["Your slow program is a parser with many small classes and type hints. What fits?",["mypyc","Numba","ctypes"],0,"Numba is for numbers and arrays."]],
+  cheat: ["`from numba import njit, prange`; `@njit(cache=True)`; original: `f.py_func`; versions: `f.signatures`.","First call = compiling. Warm up at the start with a tiny array of the same types.","Write loops, `np.empty(n)` before them, `total = 0.0`, `np.nan` instead of None.","Quiet differences: 64-bit overflow, no bounds check (`boundscheck=True` in tests), frozen globals.","`@njit(parallel=True)` + `prange` for independent steps. `fastmath=True` assumes: no NaN.","pandas: pass `df[\"x\"].to_numpy()`. A TypingError: look for “non-precise” or “unify”.","mypyc: `ext_modules=mypycify([\"rules.py\"])`; hints are checked, classes are fixed, `Any` gains nothing.","Order: algorithm → NumPy → Numba → Cython or Rust; test compiled against uncompiled."],
+}),
+/* == end numba-mypyc == */
 };
