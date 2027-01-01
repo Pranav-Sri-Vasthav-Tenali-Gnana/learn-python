@@ -1,234 +1,4 @@
 export default {
-/* == composition-solid == */
-'composition-solid': [
-  ['m', 'What does “favour composition over inheritance” mean?', ['Never inherit', 'Use mixins', 'Build behaviour by holding and delegating to collaborator objects rather than subclassing for reuse', 'Use globals'], 2, 'has-a over is-a.'],
-  ['m', 'Single Responsibility Principle says a class should…', ['have one method', 'be small', 'be static', 'have one reason to change'], 3, 'One axis of change.'],
-  ['m', 'Open/Closed Principle means…', ['Classes cannot change', 'Public attributes', 'Open for extension, closed for modification (add behaviour without editing existing code)', 'Final classes'], 2, 'Plugins, strategies, registries.'],
-  ['m', 'Liskov Substitution Principle concerns…', ['Imports', 'Speed', 'Naming', 'Subtypes being usable wherever their base type is expected'], 3, 'Behavioural compatibility.'],
-  ['m', 'Interface Segregation Principle in Python suggests…', ['One huge interface', 'No interfaces', 'Small focused protocols so clients depend only on methods they use', 'Abstract classes only'], 2, 'Protocol per capability.'],
-  ['m', 'Dependency Inversion Principle means…', ['Import everything', 'Low-level calls high-level', 'Use globals', 'High-level code depends on abstractions; concrete details are injected'], 3, 'Enables testing with fakes.'],
-  ['m', 'Which is composition?', ['class Car(Engine)', 'class Car(Vehicle)', 'class Car: def __init__(self, engine): self.engine = engine', 'class Car(metaclass=Engine)'], 2, 'Car has an Engine.'],
-  ['m', 'Delegation means…', ['Inheriting methods', 'Using super()', 'Copying code', 'Forwarding calls to a contained object'], 3, 'Explicit methods or __getattr__.'],
-  ['m', 'Why is dependency injection good for tests?', ['It is faster', 'It removes code', 'Tests can pass fakes instead of real databases or services', 'It hides bugs'], 2, 'No monkeypatching needed.'],
-  ['m', 'A “God class” violates mostly…', ['LSP', 'ISP', 'DIP', 'SRP'], 3, 'Too many responsibilities.'],
-  ['m', 'Adding a new payment method requires editing an if/elif chain in PaymentService. Which principle is violated?', ['SRP', 'LSP', 'OCP', 'ISP'], 2, 'Use a strategy/registry.'],
-  ['m', 'In Python, abstractions for DIP are commonly expressed with…', ['Global functions', 'Protocols or ABCs (or plain callables)', 'Metaclasses', 'Enums'], 1, 'Structural typing fits well.'],
-  ['m', 'Which composition benefit is hardest to get with inheritance?', ['Code reuse', 'Swapping behaviour at runtime (replace the collaborator)', 'Polymorphism', 'Readability'], 1, 'Behaviour is chosen per instance.'],
-  ['m', 'What is a downside of composition?', ['None', 'More explicit forwarding code and objects to wire', 'Slower always', 'No polymorphism'], 1, 'Wiring is explicit.'],
-  ['m', 'SOLID principles in Python should be applied…', ['Rigidly everywhere', 'Pragmatically; functions and duck typing often satisfy them with less code', 'Never', 'Only in Java'], 1, 'Avoid ceremony.'],
-  ['m', 'Which is an example of ISP violation?', ['A small Reader protocol', 'A dataclass', 'A pure function', 'A Repository Protocol with 25 methods that every fake must implement'], 3, 'Split into focused protocols.'],
-  ['m', 'What is the “has-a” relationship between Order and LineItem?', ['Inheritance', 'Composition/aggregation: an Order contains LineItems', 'Mixin', 'Metaclass'], 1, 'Aggregation vs composition differs in ownership.'],
-  ['m', 'A function parameter typed as `Callable[[Order], float]` is an example of…', ['Inheritance', 'Strategy via dependency injection', 'Singleton', 'Visitor'], 1, 'Functions are lightweight strategies.'],
-  ['m', 'Where should objects be wired together in a DI-style app?', ['Everywhere', 'In a composition root (main/app factory) that builds and connects dependencies', 'In each class constructor with imports', 'In globals'], 1, 'Keeps classes unaware of construction.'],
-  ['m', 'Coupling and cohesion: good design aims for…', ['High coupling, low cohesion', 'Low coupling, high cohesion', 'High both', 'Low both'], 1, 'Related things together, few dependencies between modules.'],
-  ['o', `class Engine:
-    def start(self): return "vroom"
-class Car:
-    def __init__(self, engine): self.engine = engine
-    def start(self): return "car: " + self.engine.start()
-class Electric:
-    def start(self): return "hum"
-print(Car(Engine()).start(), Car(Electric()).start())`, ["car: vroom car: hum", "car: vroom car: vroom", "vroom hum", "TypeError"], 0, 'Swap the collaborator.'],
-  ['o', `class Logger:
-    def __init__(self): self.lines = []
-    def log(self, m): self.lines.append(m)
-class Service:
-    def __init__(self, logger): self.logger = logger
-    def run(self): self.logger.log("ran"); return "ok"
-lg = Logger()
-print(Service(lg).run(), lg.lines)`, ["ok ['ran']", "ok []", "ran ['ok']", "TypeError"], 0, 'Injected dependency is observable.'],
-  ['o', `def total(items, discount=lambda t: t):
-    return discount(sum(items))
-festive = lambda t: t * 0.9
-print(total([100, 100]), total([100, 100], festive))`, ["200 180.0", "200 200", "180.0 180.0", "TypeError"], 0, 'Strategy as a function.'],
-  ['o', `class Wrapper:
-    def __init__(self, inner): self._inner = inner
-    def __getattr__(self, name): return getattr(self._inner, name)
-    def append(self, x): self._inner.append(x * 2)
-w = Wrapper([])
-w.append(1); w.append(2)
-print(w._inner, w.count(4), len(w._inner))`, ["[2, 4] 1 2", "[1, 2] 0 2", "[2, 4] 0 2", "TypeError"], 0, 'Override one method, delegate the rest.'],
-  ['o', `PAY = {}
-def method(name):
-    def deco(fn): PAY[name] = fn; return fn
-    return deco
-@method("card")
-def card(a): return f"card {a}"
-@method("upi")
-def upi(a): return f"upi {a}"
-def pay(kind, amount): return PAY[kind](amount)
-print(pay("upi", 5), sorted(PAY))`, ["upi 5 ['card', 'upi']", "card 5 ['card', 'upi']", "upi 5 ['upi']", "KeyError"], 0, 'Open/closed via a registry.'],
-  ['o', `from typing import Protocol
-class Sender(Protocol):
-    def send(self, to: str, body: str) -> None: ...
-class FakeSender:
-    def __init__(self): self.sent = []
-    def send(self, to, body): self.sent.append((to, body))
-def notify(sender: Sender, user): sender.send(user, "hello")
-f = FakeSender()
-notify(f, "ada")
-print(f.sent, isinstance(f, object))`, ["[('ada', 'hello')] True", "[] True", "TypeError", "[('hello', 'ada')] True"], 0, 'Structural typing; no inheritance needed.'],
-  ['o', `class Stack:
-    def __init__(self): self._items = []
-    def push(self, x): self._items.append(x); return self
-    def pop(self): return self._items.pop()
-    def __len__(self): return len(self._items)
-s = Stack().push(1).push(2)
-print(s.pop(), len(s), hasattr(s, "insert"))`, ["2 1 False", "2 1 True", "1 1 False", "TypeError"], 0, 'Composition exposes only the intended API (unlike subclassing list).'],
-  ['o', `class Stack(list):
-    def push(self, x): self.append(x)
-s = Stack()
-s.push(1); s.insert(0, 99)
-print(s)`, ["[99, 1]", "[1]", "[1, 99]", "AttributeError"], 0, 'Inheritance leaks the whole list API.'],
-  ['o', `class Report:
-    def __init__(self, data, formatter, writer):
-        self.data, self.formatter, self.writer = data, formatter, writer
-    def run(self): return self.writer(self.formatter(self.data))
-out = []
-Report([1, 2], lambda d: ",".join(map(str, d)), out.append).run()
-print(out)`, ["['1,2']", "[[1, 2]]", "['1', '2']", "None"], 0, 'Separate responsibilities injected as callables.'],
-  ['o', `class Cache:
-    def __init__(self, backend): self.backend = backend
-    def get(self, k, compute):
-        if k not in self.backend:
-            self.backend[k] = compute()
-        return self.backend[k]
-calls = []
-c = Cache({})
-print(c.get("a", lambda: calls.append(1) or "A"), c.get("a", lambda: "B"), len(calls))`, ["A A 1", "A B 1", "A A 2", "None A 1"], 0, 'Backend injected (a dict here).'],
-  ['o', `class Bird:
-    def fly(self): return "flying"
-class Penguin(Bird):
-    def fly(self): raise NotImplementedError("can't fly")
-def migrate(birds):
-    try:
-        return [b.fly() for b in birds]
-    except NotImplementedError:
-        return "LSP broken"
-print(migrate([Bird(), Penguin()]))`, ["LSP broken", "['flying', 'flying']", "['flying']", "TypeError"], 0, 'A subtype that cannot do what the base promises.'],
-  ['o', `class Order:
-    def __init__(self): self.items = []
-    def add(self, name, price, qty=1): self.items.append((name, price, qty))
-    def total(self): return sum(p * q for _, p, q in self.items)
-o = Order()
-o.add("pen", 10, 3); o.add("book", 100)
-print(o.total(), len(o.items))`, ["130 2", "110 2", "130 4", "TypeError"], 0, 'Order composed of line items.'],
-  ['t', 'Explain “composition over inheritance” with a concrete Python example.', 'Inheritance reuses code by making a subclass a kind of its base; composition reuses code by giving an object collaborators it delegates to. Example: instead of `class CachedUserRepo(UserRepo)` overriding methods to add caching, write `class CachedRepo: def __init__(self, inner, cache)` that implements the same interface and delegates to `inner` on cache misses. It works for any repo implementation, can be stacked with other wrappers (logging, metrics) and configured at runtime.\nComposition avoids fragile base classes, keeps classes small and lets behaviour vary independently. Inheritance remains right for genuine is-a relationships and frameworks designed for subclassing.'],
-  ['t', 'State the five SOLID principles with a one-line Pythonic example each.', 'SRP: split a `ReportManager` that queries, formats and emails into a query function, a formatter and a sender. OCP: add new export formats by registering a function in a dict instead of editing an if/elif chain. LSP: a `ReadOnlyStore` should not subclass `Store` and raise on `save`; give both a common read protocol instead. ISP: depend on a small `Readable` Protocol (just `read()`), not a 20-method FileSystem class. DIP: `OrderService(repo: OrderRepo, mailer: Mailer)` receives abstractions via its constructor; main wires concrete implementations.\nIn Python, functions, Protocols and duck typing often satisfy these with far less ceremony than in Java.'],
-  ['t', 'How does dependency injection work in Python without a framework?', 'Pass dependencies in explicitly: constructor parameters (`Service(repo, clock, mailer)`), function parameters with production defaults (`def send(msg, *, transport=default_transport)`), or factory functions. A composition root (the `main()` or app factory) creates concrete objects and wires them; tests construct the same classes with fakes.\nFrameworks (FastAPI Depends, dependency-injector) add automatic resolution, scoping and overrides, but plain constructor injection covers most needs and keeps code explicit and type-checkable.'],
-  ['t', 'What is the difference between aggregation and composition, and does it matter in Python?', 'Both are has-a relationships. In composition the whole owns the parts and controls their lifetime (an Order creates and owns its LineItems; deleting the order deletes them). In aggregation the parts exist independently and may be shared (a Team references Players who also belong to other teams).\nIn Python, garbage collection blurs lifetime management, but the distinction still matters for design: who creates and destroys the parts, whether copying the whole should copy the parts (deep vs shallow copy), whether parts may be shared, and transaction boundaries when persisting.'],
-  ['t', 'When is inheritance still the right choice?', 'When there is a genuine is-a relationship with substitutability (an `HTTPError` is an `IOError`), when a framework is designed for extension by subclassing (Django class-based views, unittest.TestCase, Exception hierarchies), for abstract base classes defining interfaces with some shared implementation, and for small hierarchies of value types.\nKeep hierarchies shallow, document overridable hooks, and avoid inheriting just to reuse a couple of helper methods.'],
-  ['t', 'How do Protocols support the Interface Segregation and Dependency Inversion principles?', 'A `typing.Protocol` declares the methods a consumer needs, structurally: any object with matching methods satisfies it without inheriting. Consumers can declare tiny, focused protocols (`class Clock(Protocol): def now(self) -> datetime`) instead of depending on large concrete classes (ISP), and high-level code depends on these abstractions while concrete implementations are injected (DIP).\nFakes in tests satisfy the protocol automatically, and type checkers verify compatibility statically.'],
-  ['t', 'How would you refactor a 2000-line “manager” class?', 'Map its responsibilities (parsing, validation, persistence, notification, reporting) and their data. Write characterisation tests around current behaviour. Extract cohesive groups into separate classes or modules with clear interfaces, one at a time, delegating from the old class so callers keep working (strangler approach). Inject the new collaborators via the constructor.\nFinally move callers to the new components and delete the shell. Each step is small, reviewed and tested; metrics like file size and dependencies show progress.'],
-  ['t', 'What are the costs of over-applying SOLID in Python?', 'Excessive abstraction: interfaces with a single implementation, factories for trivial objects, deep indirection that makes code hard to navigate, and boilerplate that Python’s dynamic features make unnecessary. It can slow development and obscure simple logic.\nApply principles where change is likely or testing needs seams. Prefer functions and modules over classes when there is no state, add abstractions when the second implementation appears (rule of three), and keep the code readable for the next developer.'],
-  ['t', 'Explain delegation via __getattr__ and its trade-offs compared with explicit forwarding methods.', '`__getattr__` forwarding (`return getattr(self._inner, name)`) delegates every unknown attribute automatically: little code, the wrapper adapts to the inner API. Downsides: special methods are not forwarded (len, iteration, operators), IDEs and type checkers cannot see the forwarded API, errors mention the wrapper, and accidental exposure of the whole inner interface defeats encapsulation.\nExplicit forwarding methods are verbose but precise and type-checkable. Use __getattr__ for transparent proxies and adapters of large APIs; use explicit methods for a deliberately narrow interface.'],
-  ['t', 'How do SOLID principles improve testability?', 'SRP produces small units with one behaviour to test; OCP lets you add behaviour without changing tested code; LSP guarantees that tests written against a base contract apply to all implementations (contract tests); ISP keeps fakes small (implement only the protocol a consumer uses); DIP makes dependencies injectable so tests replace databases, clocks and networks with fakes instead of patching imports.\nTogether they turn testing from integration-heavy and slow into fast, focused unit tests plus a few integration tests at the edges.'],
-  ['c', 'Composition instead of subclassing list', 'Write `BoundedStack(limit)` using composition (hold a list internally, do NOT subclass list) with `push` (raise `OverflowError` when full), `pop` (raise `IndexError("empty")` when empty), `peek`, `__len__`, `__iter__` (top to bottom). It must not expose list methods like insert.', `class BoundedStack(list):
-    def __init__(self, limit):
-        super().__init__()
-        self.limit = limit
-    def push(self, x):
-        self.append(x)`, `s = BoundedStack(2)
-s.push(1); s.push(2)
-assert len(s) == 2 and s.peek() == 2 and list(s) == [2, 1]
-try:
-    s.push(3); raise AssertionError
-except OverflowError:
-    pass
-assert s.pop() == 2 and s.pop() == 1
-try:
-    s.pop(); raise AssertionError
-except IndexError as e:
-    assert "empty" in str(e)
-assert not hasattr(s, "insert") and not isinstance(s, list)`, `class BoundedStack:
-    def __init__(self, limit):
-        self.limit = limit
-        self._items = []
-    def push(self, x):
-        if len(self._items) >= self.limit:
-            raise OverflowError("stack is full")
-        self._items.append(x)
-    def pop(self):
-        if not self._items:
-            raise IndexError("pop from empty stack")
-        return self._items.pop()
-    def peek(self):
-        if not self._items:
-            raise IndexError("peek at empty stack")
-        return self._items[-1]
-    def __len__(self):
-        return len(self._items)
-    def __iter__(self):
-        return reversed(self._items)`],
-  ['c', 'Open/closed pricing', 'Replace the if/elif in `price(order)` with a registry so new customer tiers can be added without editing `price`. Implement `register_tier(name)` (decorator) and tiers "regular" (no discount), "gold" (10% off), "staff" (30% off). Unknown tiers raise `KeyError`.', `def price(order):
-    t = order["tier"]
-    if t == "regular":
-        return order["total"]
-    elif t == "gold":
-        return order["total"] * 0.9
-    return order["total"]`, `assert price({"tier": "gold", "total": 100}) == 90
-assert price({"tier": "staff", "total": 100}) == 70
-@register_tier("vip")
-def vip(total): return total - 50
-assert price({"tier": "vip", "total": 100}) == 50
-try:
-    price({"tier": "nope", "total": 1}); raise AssertionError
-except KeyError:
-    pass`, `TIERS = {}
-
-def register_tier(name):
-    def deco(fn):
-        TIERS[name] = fn
-        return fn
-    return deco
-
-@register_tier("regular")
-def regular(total): return total
-
-@register_tier("gold")
-def gold(total): return total * 0.9
-
-@register_tier("staff")
-def staff(total): return total * 0.7
-
-def price(order):
-    return TIERS[order["tier"]](order["total"])`],
-  ['c', 'Inject dependencies', 'Refactor `signup(email)` (which hard-codes a global DB dict, the real time and print-based email) into `class SignupService(repo, mailer, clock)` with `signup(email)` that rejects duplicates (ValueError), stores `{"email", "at"}` via `repo.add`, sends a welcome via `mailer.send(email, "welcome")`, and returns the record.', `import time
-DB = {}
-def signup(email):
-    DB[email] = {"email": email, "at": time.time()}
-    print("send welcome to", email)
-    return DB[email]
-
-class SignupService:
-    pass`, `class Repo:
-    def __init__(self): self.rows = {}
-    def add(self, row): self.rows[row["email"]] = row
-    def exists(self, email): return email in self.rows
-class Mailer:
-    def __init__(self): self.sent = []
-    def send(self, to, body): self.sent.append((to, body))
-repo, mailer = Repo(), Mailer()
-svc = SignupService(repo, mailer, clock=lambda: 123.0)
-rec = svc.signup("a@x.io")
-assert rec == {"email": "a@x.io", "at": 123.0} and repo.rows["a@x.io"] == rec
-assert mailer.sent == [("a@x.io", "welcome")]
-try:
-    svc.signup("a@x.io"); raise AssertionError
-except ValueError:
-    pass
-assert len(mailer.sent) == 1`, `class SignupService:
-    def __init__(self, repo, mailer, clock):
-        self.repo, self.mailer, self.clock = repo, mailer, clock
-    def signup(self, email):
-        if self.repo.exists(email):
-            raise ValueError("already registered: " + email)
-        record = {"email": email, "at": self.clock()}
-        self.repo.add(record)
-        self.mailer.send(email, "welcome")
-        return record`],
-],
-/* == end composition-solid == */
 /* == encapsulation-properties == */
 'encapsulation-properties': [
   ["m", "`ida._seats = -2` from another module. What happens?", ["AttributeError: protected","The interpreter warns","It creates a second attribute","It works; the underscore is a convention that only linters and readers enforce"], 3, "`_x` means internal: no promise, no lock."],
@@ -875,4 +645,234 @@ class HtmlExporter(Exporter):
     def format_row(self, row): return f"<li>{row['name']}</li>"`],
 ],
 /* == end inheritance-mro == */
+/* == composition-solid == */
+'composition-solid': [
+  ["m", "What does “favour composition over inheritance” mean?", ["Never inherit","Use mixins","Use globals","Build behaviour by holding and delegating to collaborator objects rather than subclassing for reuse"], 3, "Hold a part and let it work instead of becoming a kind of it."],
+  ["m", "Which cut follows the single responsibility principle?", ["One class per method","Classes of at most 100 lines","One part per group of people that wants changes: price, storage, receipt, messages","One class per database table"], 2, "It is about reasons to change, not about length or the number of methods."],
+  ["m", "Open/Closed Principle means…", ["Classes cannot change","Public attributes","Final classes","Open for extension, closed for modification (add behaviour without editing existing code)"], 3, "A new case is written next to the old code, as a new part."],
+  ["m", "Liskov Substitution Principle concerns…", ["Imports","Speed","Subtypes being usable wherever their base type is expected","Naming"], 2, "Behavioural compatibility."],
+  ["m", "Interface Segregation Principle in Python suggests…", ["One huge interface","No interfaces","Abstract classes only","Small focused protocols so clients depend only on methods they use"], 3, "Protocol per capability."],
+  ["m", "Dependency Inversion Principle means…", ["Import everything","Low-level calls high-level","High-level code depends on abstractions; concrete details are injected","Use globals"], 2, "Enables testing with fakes."],
+  ["m", "Three independent questions (billing, price list, message) have two answers each. A third kind of message is added. How do the numbers of classes change?", ["Subclasses 6 → 7, parts 8 → 12","Both 8 → 9","Both 6 → 7","Subclasses 8 → 12, parts 6 → 7"], 3, "2·2·2 becomes 2·2·3 for subclasses; parts are only added up."],
+  ["m", "`class Cover` has `__getattr__` returning `getattr(self._inner, name)`. What does `len(Cover([1, 2]))` do?", ["Returns 2","RecursionError","Raises TypeError: special methods are looked up on the class","Returns 0"], 2, "Implicit calls of special methods go past `__getattr__`. Write `__len__` yourself."],
+  ["m", "Why is dependency injection good for tests?", ["It is faster","It removes code","It hides bugs","Tests can pass fakes instead of real databases or services"], 3, "No monkeypatching needed."],
+  ["m", "A “God class” violates mostly…", ["LSP","ISP","SRP","DIP"], 2, "Too many responsibilities."],
+  ["m", "Adding a new payment method requires editing an if/elif chain in PaymentService. Which principle is violated?", ["SRP","OCP","LSP","ISP"], 1, "Use a strategy/registry."],
+  ["m", "In Python, abstractions for DIP are commonly expressed with…", ["Global functions","Protocols or ABCs (or plain callables)","Metaclasses","Enums"], 1, "Structural typing fits well."],
+  ["m", "Which composition benefit is hardest to get with inheritance?", ["Code reuse","Swapping behaviour at runtime (replace the collaborator)","Polymorphism","Readability"], 1, "Behaviour is chosen per instance."],
+  ["m", "What is a downside of composition?", ["None","More explicit forwarding code and objects to wire","Slower always","No polymorphism"], 1, "The lines that pass calls on and the wiring have to be written."],
+  ["m", "SOLID principles in Python should be applied…", ["Rigidly everywhere","Pragmatically; functions and duck typing often satisfy them with less code","Never","Only in Java"], 1, "Functions and duck typing give much of it without any ceremony."],
+  ["m", "Which is an example of ISP violation?", ["A small Reader protocol","A dataclass","A pure function","A Repository Protocol with 25 methods that every fake must implement"], 3, "Split into focused protocols."],
+  ["m", "Why is `self.logbook = logbook or Logbook()` risky when `Logbook` has `__len__`?", ["`or` always creates both","An empty logbook that was handed in is false and gets replaced","It raises a TypeError","It is slower than `is None`"], 1, "Test with `is None`; an empty container is false."],
+  ["m", "A function parameter typed as `Callable[[Order], float]` is an example of…", ["Inheritance","Strategy via dependency injection","Singleton","Visitor"], 1, "Functions are lightweight strategies."],
+  ["m", "Where should objects be wired together in a DI-style app?", ["Everywhere","In a composition root (main/app factory) that builds and connects dependencies","In each class constructor with imports","In globals"], 1, "Keeps classes unaware of construction."],
+  ["m", "`def __init__(self, logbook=Logbook())`. What goes wrong?", ["SyntaxError","A new logbook is created at each access","All objects without an argument of their own share one logbook","Nothing"], 2, "Default values are computed once, when `def` is executed."],
+  ["o", `class Engine:
+    def start(self): return "vroom"
+class Car:
+    def __init__(self, engine): self.engine = engine
+    def start(self): return "car: " + self.engine.start()
+class Electric:
+    def start(self): return "hum"
+print(Car(Engine()).start(), Car(Electric()).start())`, ["car: vroom car: vroom","vroom hum","car: vroom car: hum","TypeError"], 2, "The car asks the motor it has. Another motor, another sound, the same class."],
+  ["o", `class Logger:
+    def __init__(self): self.lines = []
+    def log(self, m): self.lines.append(m)
+class Service:
+    def __init__(self, logger): self.logger = logger
+    def run(self): self.logger.log("ran"); return "ok"
+lg = Logger()
+print(Service(lg).run(), lg.lines)`, ["ok []","ran ['ok']","TypeError","ok ['ran']"], 3, "Injected dependency is observable."],
+  ["o", `def total(items, discount=lambda t: t):
+    return discount(sum(items))
+festive = lambda t: t * 0.9
+print(total([100, 100]), total([100, 100], festive))`, ["200 200","180.0 180.0","200 180.0","TypeError"], 2, "Strategy as a function."],
+  ["o", `class Wrapper:
+    def __init__(self, inner): self._inner = inner
+    def __getattr__(self, name): return getattr(self._inner, name)
+    def append(self, x): self._inner.append(x * 2)
+w = Wrapper([])
+w.append(1); w.append(2)
+print(w._inner, w.count(4), len(w._inner))`, ["[1, 2] 0 2","[2, 4] 0 2","TypeError","[2, 4] 1 2"], 3, "Override one method, delegate the rest."],
+  ["o", `PAY = {}
+def method(name):
+    def deco(fn): PAY[name] = fn; return fn
+    return deco
+@method("card")
+def card(a): return f"card {a}"
+@method("upi")
+def upi(a): return f"upi {a}"
+def pay(kind, amount): return PAY[kind](amount)
+print(pay("upi", 5), sorted(PAY))`, ["upi 5 ['card', 'upi']","card 5 ['card', 'upi']","upi 5 ['upi']","KeyError"], 0, "Open/closed via a registry."],
+  ["o", `from typing import Protocol
+class Sender(Protocol):
+    def send(self, to: str, body: str) -> None: ...
+class FakeSender:
+    def __init__(self): self.sent = []
+    def send(self, to, body): self.sent.append((to, body))
+def notify(sender: Sender, user): sender.send(user, "hello")
+f = FakeSender()
+notify(f, "ada")
+print(f.sent, isinstance(f, object))`, ["[('ada', 'hello')] True","[] True","TypeError","[('hello', 'ada')] True"], 0, "Structural typing; no inheritance needed."],
+  ["o", `class Stack:
+    def __init__(self): self._items = []
+    def push(self, x): self._items.append(x); return self
+    def pop(self): return self._items.pop()
+    def __len__(self): return len(self._items)
+s = Stack().push(1).push(2)
+print(s.pop(), len(s), hasattr(s, "insert"))`, ["2 1 False","2 1 True","1 1 False","TypeError"], 0, "Composition exposes only the intended API (unlike subclassing list)."],
+  ["o", `class Stack(list):
+    def push(self, x): self.append(x)
+s = Stack()
+s.push(1); s.insert(0, 99)
+print(s)`, ["[99, 1]","[1]","[1, 99]","AttributeError"], 0, "Inheritance leaks the whole list API."],
+  ["o", `class Report:
+    def __init__(self, data, formatter, writer):
+        self.data, self.formatter, self.writer = data, formatter, writer
+    def run(self): return self.writer(self.formatter(self.data))
+out = []
+Report([1, 2], lambda d: ",".join(map(str, d)), out.append).run()
+print(out)`, ["['1,2']","[[1, 2]]","['1', '2']","None"], 0, "Separate responsibilities injected as callables."],
+  ["o", `class Cache:
+    def __init__(self, backend): self.backend = backend
+    def get(self, k, compute):
+        if k not in self.backend:
+            self.backend[k] = compute()
+        return self.backend[k]
+calls = []
+c = Cache({})
+print(c.get("a", lambda: calls.append(1) or "A"), c.get("a", lambda: "B"), len(calls))`, ["A A 1","A B 1","A A 2","None A 1"], 0, "Backend injected (a dict here)."],
+  ["o", `class Bird:
+    def fly(self): return "flying"
+class Penguin(Bird):
+    def fly(self): raise NotImplementedError("can't fly")
+def migrate(birds):
+    try:
+        return [b.fly() for b in birds]
+    except NotImplementedError:
+        return "LSP broken"
+print(migrate([Bird(), Penguin()]))`, ["LSP broken","['flying', 'flying']","['flying']","TypeError"], 0, "A subtype that cannot do what the base promises."],
+  ["o", `class Order:
+    def __init__(self): self.items = []
+    def add(self, name, price, qty=1): self.items.append((name, price, qty))
+    def total(self): return sum(p * q for _, p, q in self.items)
+o = Order()
+o.add("pen", 10, 3); o.add("book", 100)
+print(o.total(), len(o.items))`, ["130 2","110 2","130 4","TypeError"], 0, "Order composed of line items."],
+  ["t", "Explain “composition over inheritance” with a concrete Python example.", "Inheritance reuses code by making a subclass a kind of its base; composition reuses code by giving an object collaborators it delegates to. Example: instead of `class CachedUserRepo(UserRepo)` overriding methods to add caching, write `class CachedRepo: def __init__(self, inner, cache)` that implements the same interface and delegates to `inner` on cache misses. It works for any repo implementation, can be stacked with other wrappers (logging, metrics) and configured at runtime. Composition avoids fragile base classes, keeps classes small and lets behaviour vary independently. Inheritance remains right for genuine is-a relationships and frameworks designed for subclassing."],
+  ["t", "State the five SOLID principles with a one-line Pythonic example each.", "SRP: split a `ReportManager` that queries, formats and emails into a query function, a formatter and a sender. OCP: add new export formats by registering a function in a dict instead of editing an if/elif chain. LSP: a `ReadOnlyStore` should not subclass `Store` and raise on `save`; give both a common read protocol instead. ISP: depend on a small `Readable` Protocol (just `read()`), not a 20-method FileSystem class. DIP: `OrderService(repo: OrderRepo, mailer: Mailer)` receives abstractions via its constructor; main wires concrete implementations. In Python, functions, Protocols and duck typing often satisfy these with far less ceremony than in Java."],
+  ["t", "How does dependency injection work in Python without a framework?", "Pass dependencies in explicitly: constructor parameters (`Service(repo, clock, mailer)`), function parameters with production defaults (`def send(msg, *, transport=default_transport)`), or factory functions. A composition root (the `main()` or app factory) creates concrete objects and wires them; tests construct the same classes with fakes. Frameworks (FastAPI Depends, dependency-injector) add automatic resolution, scoping and overrides, but plain constructor injection covers most needs and keeps code explicit and type-checkable."],
+  ["t", "What is the difference between aggregation and composition, and does it matter in Python?", "Both are has-a relationships. In composition the whole owns the parts and controls their lifetime (an Order creates and owns its LineItems; deleting the order deletes them). In aggregation the parts exist independently and may be shared (a Team references Players who also belong to other teams). In Python, garbage collection blurs lifetime management, but the distinction still matters for design: who creates and destroys the parts, whether copying the whole should copy the parts (deep vs shallow copy), whether parts may be shared, and transaction boundaries when persisting."],
+  ["t", "When is inheritance still the right choice?", "When there is a genuine is-a relationship with substitutability (an `HTTPError` is an `IOError`), when a framework is designed for extension by subclassing (Django class-based views, unittest.TestCase, Exception hierarchies), for abstract base classes defining interfaces with some shared implementation, and for small hierarchies of value types. Keep hierarchies shallow, document overridable hooks, and avoid inheriting just to reuse a couple of helper methods."],
+  ["t", "How do Protocols support the Interface Segregation and Dependency Inversion principles?", "A `typing.Protocol` declares the methods a consumer needs, structurally: any object with matching methods satisfies it without inheriting. Consumers can declare tiny, focused protocols (`class Clock(Protocol): def now(self) -> datetime`) instead of depending on large concrete classes (ISP), and high-level code depends on these abstractions while concrete implementations are injected (DIP). Fakes in tests satisfy the protocol automatically, and type checkers verify compatibility statically."],
+  ["t", "How would you refactor a 2000-line “manager” class?", "Map its responsibilities (parsing, validation, persistence, notification, reporting) and their data. Write characterisation tests around current behaviour. Extract cohesive groups into separate classes or modules with clear interfaces, one at a time, delegating from the old class so callers keep working (strangler approach). Inject the new collaborators via the constructor. Finally move callers to the new components and delete the shell. Each step is small, reviewed and tested; metrics like file size and dependencies show progress."],
+  ["t", "What are the costs of over-applying SOLID in Python?", "Excessive abstraction: interfaces with a single implementation, factories for trivial objects, deep indirection that makes code hard to navigate, and boilerplate that Python’s dynamic features make unnecessary. It can slow development and obscure simple logic. Apply principles where change is likely or testing needs seams. Prefer functions and modules over classes when there is no state, add abstractions when the second implementation appears (rule of three), and keep the code readable for the next developer."],
+  ["t", "Explain delegation via __getattr__ and its trade-offs compared with explicit forwarding methods.", "`__getattr__` forwarding (`return getattr(self._inner, name)`) delegates every unknown attribute automatically: little code, the wrapper adapts to the inner API. Downsides: special methods are not forwarded (len, iteration, operators), IDEs and type checkers cannot see the forwarded API, errors mention the wrapper, and accidental exposure of the whole inner interface defeats encapsulation. Explicit forwarding methods are verbose but precise and type-checkable. Use __getattr__ for transparent proxies and adapters of large APIs; use explicit methods for a deliberately narrow interface."],
+  ["t", "How do SOLID principles improve testability?", "SRP produces small units with one behaviour to test; OCP lets you add behaviour without changing tested code; LSP guarantees that tests written against a base contract apply to all implementations (contract tests); ISP keeps fakes small (implement only the protocol a consumer uses); DIP makes dependencies injectable so tests replace databases, clocks and networks with fakes instead of patching imports. Together they turn testing from integration-heavy and slow into fast, focused unit tests plus a few integration tests at the edges."],
+  ["c", "Composition instead of subclassing list", "Write `BoundedStack(limit)` using composition (hold a list internally, do NOT subclass list) with `push` (raise `OverflowError` when full), `pop` (raise `IndexError(\"empty\")` when empty), `peek`, `__len__`, `__iter__` (top to bottom). It must not expose list methods like insert.", `class BoundedStack(list):
+    def __init__(self, limit):
+        super().__init__()
+        self.limit = limit
+    def push(self, x):
+        self.append(x)`, `s = BoundedStack(2)
+s.push(1); s.push(2)
+assert len(s) == 2 and s.peek() == 2 and list(s) == [2, 1]
+try:
+    s.push(3); raise AssertionError
+except OverflowError:
+    pass
+assert s.pop() == 2 and s.pop() == 1
+try:
+    s.pop(); raise AssertionError
+except IndexError as e:
+    assert "empty" in str(e)
+assert not hasattr(s, "insert") and not isinstance(s, list)`, `class BoundedStack:
+    def __init__(self, limit):
+        self.limit = limit
+        self._items = []
+    def push(self, x):
+        if len(self._items) >= self.limit:
+            raise OverflowError("stack is full")
+        self._items.append(x)
+    def pop(self):
+        if not self._items:
+            raise IndexError("pop from empty stack")
+        return self._items.pop()
+    def peek(self):
+        if not self._items:
+            raise IndexError("peek at empty stack")
+        return self._items[-1]
+    def __len__(self):
+        return len(self._items)
+    def __iter__(self):
+        return reversed(self._items)`],
+  ["c", "Open/closed pricing", "Replace the if/elif in `price(order)` with a registry so new customer tiers can be added without editing `price`. Implement `register_tier(name)` (decorator) and tiers \"regular\" (no discount), \"gold\" (10% off), \"staff\" (30% off). Unknown tiers raise `KeyError`.", `def price(order):
+    t = order["tier"]
+    if t == "regular":
+        return order["total"]
+    elif t == "gold":
+        return order["total"] * 0.9
+    return order["total"]`, `assert price({"tier": "gold", "total": 100}) == 90
+assert price({"tier": "staff", "total": 100}) == 70
+@register_tier("vip")
+def vip(total): return total - 50
+assert price({"tier": "vip", "total": 100}) == 50
+try:
+    price({"tier": "nope", "total": 1}); raise AssertionError
+except KeyError:
+    pass`, `TIERS = {}
+
+def register_tier(name):
+    def deco(fn):
+        TIERS[name] = fn
+        return fn
+    return deco
+
+@register_tier("regular")
+def regular(total): return total
+
+@register_tier("gold")
+def gold(total): return total * 0.9
+
+@register_tier("staff")
+def staff(total): return total * 0.7
+
+def price(order):
+    return TIERS[order["tier"]](order["total"])`],
+  ["c", "Inject dependencies", "Refactor `signup(email)` (which hard-codes a global DB dict, the real time and print-based email) into `class SignupService(repo, mailer, clock)` with `signup(email)` that rejects duplicates (ValueError), stores `{\"email\", \"at\"}` via `repo.add`, sends a welcome via `mailer.send(email, \"welcome\")`, and returns the record.", `import time
+DB = {}
+def signup(email):
+    DB[email] = {"email": email, "at": time.time()}
+    print("send welcome to", email)
+    return DB[email]
+
+class SignupService:
+    pass`, `class Repo:
+    def __init__(self): self.rows = {}
+    def add(self, row): self.rows[row["email"]] = row
+    def exists(self, email): return email in self.rows
+class Mailer:
+    def __init__(self): self.sent = []
+    def send(self, to, body): self.sent.append((to, body))
+repo, mailer = Repo(), Mailer()
+svc = SignupService(repo, mailer, clock=lambda: 123.0)
+rec = svc.signup("a@x.io")
+assert rec == {"email": "a@x.io", "at": 123.0} and repo.rows["a@x.io"] == rec
+assert mailer.sent == [("a@x.io", "welcome")]
+try:
+    svc.signup("a@x.io"); raise AssertionError
+except ValueError:
+    pass
+assert len(mailer.sent) == 1`, `class SignupService:
+    def __init__(self, repo, mailer, clock):
+        self.repo, self.mailer, self.clock = repo, mailer, clock
+    def signup(self, email):
+        if self.repo.exists(email):
+            raise ValueError("already registered: " + email)
+        record = {"email": email, "at": self.clock()}
+        self.repo.add(record)
+        self.mailer.send(email, "welcome")
+        return record`],
+],
+/* == end composition-solid == */
 };

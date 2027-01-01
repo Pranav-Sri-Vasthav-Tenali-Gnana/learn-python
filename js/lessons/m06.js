@@ -1,101 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == composition-solid == */
-'composition-solid': lesson({
-  learn: ['Prefer composition over inheritance and explain why', 'Apply each SOLID principle in Python', 'Use dependency injection without frameworks', 'Recognise violations in code reviews', 'Refactor an inheritance hierarchy into composition', 'Know when SOLID is overkill'],
-  met: ['Coupling', 'Principles', 'Testability'],
-  boxes: [['s', 'S: Single responsibility', 'flag', 'one reason to change'], ['o', 'O: Open/closed', 'layers', 'extend, don’t edit'], ['l', 'L: Liskov', 'scale', 'subtypes substitute'], ['i', 'I: Interface segregation', 'filter', 'small interfaces'], ['d', 'D: Dependency inversion', 'route', 'depend on abstractions'], ['comp', 'Composition', 'graph', 'has-a']],
-  steps: [
-    { tag: 'SETUP', n: 'Has-a', h: 'Composition: build objects from objects',
-      p: ['**Composition** means an object **has** collaborators and delegates to them: an `OrderService` has a `repository`, a `payment_gateway` and a `notifier`, instead of inheriting from them. Each collaborator can be replaced (a fake in tests, a different provider in production) without touching the others.',
-        '“Favour object composition over class inheritance” is one of the central principles of the Gang of Four’s *Design Patterns* (1994). Inheritance couples a subclass to its parent’s **implementation**; composition couples an object only to its collaborators’ **interfaces**.'],
-      c: ['key', 'Composition: has-a + delegation. Couples to interfaces, not implementations. Prefer it to inheritance.'], on: ['comp'], note: 'class OrderService:\n    def __init__(self, repo, payments, notifier): ...', m: ['low', '—', 'high'] },
-    { tag: 'CONCEPT', n: 'Refactor', h: 'From inheritance to composition',
-      p: ['Smell: `class EmailNotifier(Logger)`, `class CachedRepo(PostgresRepo)`, `class Stack(list)`. Each inherits to **reuse code**, not because the is-a relationship holds. Refactor: `class EmailNotifier: def __init__(self, logger): self.logger = logger`. Combinations then multiply freely: a caching wrapper around **any** repository (`CachingRepo(inner=PostgresRepo())`), instead of a subclass per combination (`CachedPostgresRepo`, `CachedMySQLRepo`…).',
-        'The test: would every caller be happy to receive the subclass wherever the parent is expected, using all the parent’s methods? If not, it is not really is-a, and composition fits better.'],
-      c: ['tip', 'Inheriting only to reuse code is a smell; wrap or hold the collaborator instead.'], on: ['comp'], note: 'class CachingRepo:\n    def __init__(self, inner): self.inner = inner\n    def get(self, id): return self.cache.get(id) or self.inner.get(id)', m: ['low', '—', 'high'] },
-    { tag: 'THEORY', n: 'S', h: 'S: Single Responsibility Principle',
-      p: ['Robert C. Martin’s SOLID principles (early 2000s) start with **SRP**: a module or class should have **one reason to change**, meaning it serves one actor or concern. A `Report` class that queries the database, computes totals, formats HTML and sends email changes whenever the schema, the business rule, the design or the mail provider changes.',
-        'Split by reason to change: `ReportQuery` (data access), `ReportCalculator` (rules), `HtmlRenderer` (presentation), `Mailer` (delivery), composed by a small `ReportService`. In Python, responsibilities are often just separate **functions** in separate modules; SRP does not require classes.'],
-      c: ['key', 'SRP: one reason to change. Split data access, rules, presentation and delivery.'], on: ['s'], note: 'ReportService(query=ReportQuery(db), calc=Calculator(), render=HtmlRenderer(), send=Mailer())', m: ['lower', 'S', 'high'] },
-    { tag: 'THEORY', n: 'O', h: 'O: Open/Closed Principle',
-      p: ['Software should be **open for extension, closed for modification**: adding a new case should mean adding code, not editing working code. An `if fmt == "csv": … elif fmt == "json": …` chain must be edited for every new format; a **registry** of exporters (module “Design Patterns in Python”, the `__init_subclass__` factory exercise) or `functools.singledispatch` (module “Functions & Closures”) lets new formats register themselves.',
-        'Pythonic tools for OCP: registries, `singledispatch`, strategies passed as functions, plugin entry points. Apply it to axes that actually change (formats, payment providers, notification channels), not everywhere.'],
-      c: ['key', 'OCP: new behaviour by adding code (registry, dispatch, strategy), not editing if/elif chains.'], on: ['o'], note: 'EXPORTERS[fmt](rows)   # adding XML = registering a new class, no edits', m: ['lower', 'O', 'high'] },
-    { tag: 'THEORY', n: 'L', h: 'L: Liskov Substitution Principle',
-      p: ['Barbara Liskov (1987): objects of a subtype must be usable **anywhere** the base type is expected **without breaking correctness**. Concretely, a subclass must not strengthen preconditions (accept less), weaken postconditions (promise less), raise new unexpected exceptions, or remove behaviour. The textbook violation: `Square(Rectangle)` where setting width also changes height breaks code that sets width and height independently.',
-        'Python examples: a `ReadOnlyRepo(Repo)` whose `save()` raises NotImplementedError violates LSP; split the interface instead (next principle). A subclass method with an incompatible signature (extra required parameter) breaks callers too; type checkers flag such overrides.'],
-      c: ['key', 'LSP: subclasses must honour the parent’s contract; raising NotImplementedError in an override is a red flag.'], on: ['l'], note: 'class ReadOnlyRepo(Repo):\n    def save(self, x): raise NotImplementedError   # violates LSP', m: ['lower', 'L', 'high'] },
-    { tag: 'THEORY', n: 'I', h: 'I: Interface Segregation Principle',
-      p: ['Clients should not depend on methods they do not use. A fat `Storage` interface with `read`, `write`, `delete`, `list`, `watch` forces a read-only cache adapter to implement or fake five methods. Split into small role interfaces: `Reader`, `Writer`, `Watcher`; a component depends only on what it needs.',
-        'In Python, `typing.Protocol` (module “Advanced OOP”) makes small interfaces cheap: `class Reader(Protocol): def read(self, key: str) -> bytes: ...`. Any object with a matching `read` method satisfies it, with no inheritance, which is ISP and duck typing working together.'],
-      c: ['key', 'ISP: small role interfaces (Protocols); depend only on the methods you use.'], on: ['i'], note: 'class Reader(Protocol):\n    def read(self, key: str) -> bytes: ...\ndef build_index(src: Reader): ...', m: ['lower', 'I', 'high'] },
-    { tag: 'THEORY', n: 'D', h: 'D: Dependency Inversion Principle',
-      p: ['High-level policy should not depend on low-level details; **both should depend on abstractions**. `OrderService` should depend on a `PaymentGateway` protocol, not import `StripeClient` directly; the concrete client is passed in (**dependency injection**). Then the business logic can be tested with a fake gateway and switched to another provider without edits.',
-        'In Python, dependency injection needs no framework: pass collaborators to `__init__` (constructor injection) with sensible defaults wired in one place (a `create_app()` or `main()` “composition root”). FastAPI’s `Depends()` is DI at the request level.'],
-      c: ['key', 'DIP: depend on protocols; inject concrete implementations from one composition root.'], on: ['d', 'comp'], note: 'def create_service(): return OrderService(repo=SqlRepo(engine), payments=StripeGateway(key))', m: ['lower', 'D', 'high'] },
-    { tag: 'SOLUTION', n: 'Testability', h: 'Why it matters: tests become trivial',
-      p: ['With injected dependencies, a unit test builds the service with **fakes**: `svc = OrderService(repo=InMemoryRepo(), payments=FakeGateway(succeed=True), notifier=RecordingNotifier())`, calls `svc.place_order(...)`, then asserts on the fakes (`notifier.sent == [...]`). No database, no network, no `mock.patch` on import paths, and the tests run in milliseconds.',
-        'If a class is hard to test, it usually violates SRP (does too much) or DIP (creates its own dependencies). Testability is the practical measure of good design.'],
-      c: ['tip', 'Hard to test = too many responsibilities or hard-wired dependencies. Inject fakes.'], on: ['d', 'comp'], note: 'svc = OrderService(repo=InMemoryRepo(), payments=FakeGateway(), notifier=RecordingNotifier())', m: ['lower', 'SOLID', 'very high'] },
-    { tag: 'TRADE-OFF', n: 'Overkill', h: 'Trade-off: when SOLID becomes over-engineering',
-      p: ['Principles are means, not goals. A 50-line script does not need protocols, injection and five classes. Python’s functions, modules and duck typing already give much of SOLID for free: a function parameter **is** dependency injection; a dict of functions **is** an open/closed registry.',
-        'Apply SOLID at the boundaries that change or need testing (payments, storage, external APIs, notification channels), keep the rest simple, and refactor towards these principles when change actually arrives (“rule of three”). Interviewers like hearing both the principle and this judgement.'],
-      c: ['tip', 'Use SOLID where change and testing pressure exist; keep simple code simple.'], on: ['s', 'o', 'l', 'i', 'd'], note: 'function parameter = DI · dict of functions = OCP registry · Protocol = ISP', m: ['lower', 'SOLID', 'judged'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: composition and SOLID',
-      table: [['Principle', 'Python tool'], ['Composition', 'hold collaborators, delegate'], ['S', 'split by reason to change (modules, functions, classes)'], ['O', 'registries, singledispatch, strategies'], ['L', 'honour contracts; no NotImplementedError overrides'], ['I', 'small Protocols'], ['D', 'constructor injection + composition root']],
-      c: ['tip', 'Next module: advanced OOP (descriptors, slots, dataclasses, ABCs, operators).'], on: ['s', 'o', 'l', 'i', 'd', 'comp'], note: 'Small pieces, clear contracts, injected dependencies.', m: ['lower', 'SOLID', 'judged'] },
-  ],
-  code: { title: 'PYTHON', src: `from typing import Protocol
-from dataclasses import dataclass, field
-
-class PaymentGateway(Protocol):
-    def charge(self, customer_id: int, amount: float) -> str: ...
-
-class Notifier(Protocol):
-    def send(self, to: int, message: str) -> None: ...
-
-class Repo(Protocol):
-    def add(self, order: dict) -> int: ...
-
-class OrderService:                                    # depends on abstractions only
-    def __init__(self, repo: Repo, payments: PaymentGateway, notifier: Notifier):
-        self.repo, self.payments, self.notifier = repo, payments, notifier
-    def place_order(self, customer_id: int, amount: float) -> int:
-        receipt = self.payments.charge(customer_id, amount)
-        order_id = self.repo.add({"customer": customer_id, "amount": amount, "receipt": receipt})
-        self.notifier.send(customer_id, f"Order {order_id} confirmed")
-        return order_id
-
-@dataclass
-class InMemoryRepo:
-    rows: list = field(default_factory=list)
-    def add(self, order):
-        self.rows.append(order); return len(self.rows)
-
-class FakeGateway:
-    def charge(self, customer_id, amount): return f"fake-receipt-{customer_id}-{amount}"
-
-@dataclass
-class RecordingNotifier:
-    sent: list = field(default_factory=list)
-    def send(self, to, message): self.sent.append((to, message))
-
-notifier = RecordingNotifier()
-svc = OrderService(InMemoryRepo(), FakeGateway(), notifier)
-print(svc.place_order(7, 499.0), notifier.sent)
-
-class CachingRepo:                                     # composition, not CachedXRepo subclasses
-    def __init__(self, inner): self.inner, self.cache = inner, {}
-    def add(self, order):
-        oid = self.inner.add(order); self.cache[oid] = order; return oid
-print(OrderService(CachingRepo(InMemoryRepo()), FakeGateway(), notifier).place_order(8, 99.0))` },
-  quiz: [
-    ['ReadOnlyRepo(Repo) with save() raising NotImplementedError violates…', ['SRP', 'LSP', 'OCP'], 1, 'Subtype breaks the contract.'],
-    ['Simplest dependency injection in Python?', ['A DI framework', 'Pass collaborators into __init__', 'Global variables'], 1, 'Constructor injection.'],
-    ['Adding a format requires editing an if/elif chain. Which principle is strained?', ['Open/closed', 'Liskov', 'Interface segregation'], 0, 'Use a registry or dispatch.'],
-  ] }),
-/* == end composition-solid == */
 /* == encapsulation-properties == */
 'encapsulation-properties': lesson({
   min: 34,
@@ -735,4 +639,210 @@ super(): __class__ cell not found
   cheat: ["`class Sailing(Boat)`: only the difference. The class of the object decides which method runs.","`super()`: the next one in the MRO of `self`, not the parent. Always without arguments.","No `__init__` of the parent runs by itself: `super().__init__(…)` first.","MRO (C3): child before parent, left before right, common base last. `Cls.__mro__`.","Several parents: everybody calls `super()`, keywords only, pass on `**rest`.","Mixin: an ability without fields, on the left: `class LoggedBoat(LogMixin, Boat)`.","To change `dict`/`list`: `UserDict`, `UserList`, `MutableMapping`.","`@override` (3.12), `@final`. Is it one for ever, and is the parent made for it? Otherwise compose."],
 }),
 /* == end inheritance-mro == */
+/* == composition-solid == */
+'composition-solid': lesson({
+  min: 36,
+  learn: ["Build objects from objects and pass calls on","See why subclasses multiply and parts do not","Know what a wrapper with __getattr__ does not forward","Explain each SOLID principle by what goes wrong without it","Inject dependencies and wire them in one place","Say when all this is too much"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["comp","Rental","graph","has a tariff, a messenger, a clock"],["tariff","Tariff","scale","computes the price"],["send","Messenger","bell","tells the customer"],["repo","Logbook","book","stores the rentals"],["root","main()","plug","puts all together"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Has a", h: "What if the boat simply has a motor?", 
+      p: ["In the last lesson the motor sailer got two parents. There is a simpler way: a boat **has** a motor. `Boat(\"Ida\", motor=Motor(40))` keeps the motor in an attribute, and when the boat has to start, it asks the motor. This is called **composition**: objects are put together from objects. A motor can be added in spring, exchanged, or be missing, and the class `Boat` stays the same. With a parent none of that would be possible.",
+          "The rental as a whole is built in the same way. `Rental` has a *tariff* that computes the price, a *messenger* that tells the customer, a *logbook* that stores, and a clock. It does none of it itself, it only says who does what and when. The five letters **SOLID** describe what good parts look like. They come from Robert C. Martin, and in this lesson each of them answers a question that the rental really has."],
+      c: ["key","Composition: an object holds others and lets them work. Parts can be exchanged, parents cannot."], on: ["comp"], o: {"mem":{"l":"Has a","c":["ida.start()","ida has a motor and asks it","self.motor.start()"],"hl":[2]}},
+      f: [["comp","mem","good","ida has a motor and asks it"]], note: "ida.motor = Motor(40)        # a new motor, the same boat, the same class", m: ["ida.start()","ida has a motor and asks it","self.motor.start()"], hub: [["java","composition-relationships"]] },
+    { tag: "CONCEPT", n: "Passing on", h: "What does delegation cost?", 
+      p: ["A line per method: `def start(self): return self.motor.start()`. Passing a call on to a part is called *delegation*. It looks like idle work, but it is a decision: what is written there belongs to your interface, and everything else of the motor stays hidden. If the motor is replaced by one whose method is called `ignite`, you change this one line, and no caller notices it.",
+          "There is one important difference to inheritance. If the motor calls one of **its own** methods, it stays within the motor. It does not know that it has been installed in a boat, and the boat cannot override anything in it. With a parent, `self` would be the subclass and the call would come back to it. So a wrapper around a crate that counts in `add` does not notice when `add_all` of the inner crate calls its own `add`. The fragile base class is gone by this, and with it also the trick of hooking in between."],
+      c: ["key","One line per method, and only what you want to show. The part does not know its owner."], on: ["comp"], o: {"mem":{"l":"Passing on","c":["wrapper.add_all(xs)","the inner crate calls its own self.add","the wrapper's add is not asked"],"hl":[2]}},
+      f: [["comp","mem","good","the inner crate calls its own self.add"]], note: "def start(self): return self.motor.start()", m: ["wrapper.add_all(xs)","the inner crate calls its own self.add","the wrapper's add is not asked"] },
+    { tag: "PROBLEM", n: "Passing all on", h: "Why does len() fail on my wrapper?", 
+      p: ["If you want to pass on everything, `__getattr__` saves the lines: it is asked only when an attribute has **not** been found, and `return getattr(self._inner, name)` fetches it from the part. Good for a transparent cover, such as one that logs every call. But `len(wrapper)` raises `TypeError: object of type 'Cover' has no len()`, although `wrapper.__len__()` works. Python looks for special methods on the **class**, past `__getattr__`. Each of them has to be written out: `__len__`, `__iter__`, `__getitem__`, `__enter__`.",
+          "The second trap comes with `copy.copy` and `pickle`. They build the object without `__init__` and then ask for `__setstate__`. `__getattr__` looks for `self._inner`, which does not exist yet, so `__getattr__` is called for it, and so on: `RecursionError`. Hence let names that begin with an underscore fail at once. And the editor knows nothing of methods that are passed on like this. So for a small, clear interface write the methods out."],
+      c: ["warn","`__getattr__` does not pass on special methods, and without `_inner` it runs in a circle."], bad: ["comp"], o: {"mem":{"l":"Passing all on","c":["len(Cover([1, 2]))","looked for on type(cover), not on the object","TypeError: no len()"],"hl":[2]}},
+      f: [["comp","mem","bad","looked for on type(cover), not on the object"]], note: "def __getattr__(self, name): · if name.startswith(\"_\"): raise AttributeError(name)", m: ["len(Cover([1, 2]))","looked for on type(cover), not on the object","TypeError: no len()"] },
+    { tag: "PROBLEM", n: "Too many children", h: "Why not a subclass per variant?", 
+      p: ["The rental has boats by the hour and by the day, prices for members and for guests, messages by SMS and by mail. With subclasses there is soon `HourlyMemberSmsRental` and its sisters: 2 × 2 × 2 = 8 classes. A third way of sending a message makes 12 of them. Each new kind **multiplies**, and the same code stands in several places, because it has to be inherited along one line only.",
+          "With parts you **add**: two billing rules, two price lists, two messengers are 6 small classes, and a third messenger is the seventh. You combine them when creating: `Rental(tariff=Hourly(12), messenger=Sms())`. Whenever a class name consists of adjectives, look for the questions behind them: billed how? paid by whom? told by what? Each question becomes a part. Exactly this step stands behind the patterns Strategy, Bridge and Decorator, which are the subject of the next modules."],
+      c: ["warn","With subclasses variants multiply, with parts they add up."], bad: ["tariff"], o: {"mem":{"l":"Too many children","c":["3 questions with 2 answers each, plus one messenger","subclasses 8 → 12","parts 6 → 7"],"hl":[2]}},
+      f: [["tariff","mem","bad","subclasses 8 → 12"]], note: "Rental(tariff=Hourly(12), messenger=Sms(), logbook=Logbook())", m: ["3 questions with 2 answers each, plus one messenger","subclasses 8 → 12","parts 6 → 7"] },
+    { tag: "PROBLEM", n: "Too much inherited", h: "What is wrong with Stack(list)?", 
+      p: ["The waiting boats are to be a stack: the last one in goes out first. `class Stack(list)` with a method `push` is finished in two lines, and `pop` is there already. But so are `insert`, `sort`, `reverse`, `__setitem__` and `+`, over 40 methods in all. Somebody will use them, and then the boat at the bottom is suddenly on top. The class promises something, and its parent gives everybody the tool to break it.",
+          "With a list **inside** the class shows exactly `push`, `pop`, `peek` and `len`. Its rule can no longer be bypassed by mistake, and you can change to `collections.deque` tomorrow without anybody noticing. The question is always the same: should a caller be able to do **everything** with my object that he can do with the parent? If not, it is no “is a”. Inheriting to save typing is the most frequent misuse of inheritance, and the standard library has such cases too: in Java, `Stack` extends `Vector` to this day."],
+      c: ["warn","A parent gives **all** its methods to the outside. If that is too much, put it inside."], bad: ["repo"], o: {"mem":{"l":"Too much inherited","c":["class Stack(list)","insert(0, x) is allowed","the order, the only promise of a stack, is gone"],"hl":[2]}},
+      f: [["repo","mem","bad","insert(0, x) is allowed"]], note: "class Stack: def __init__(self): self._items = []", m: ["class Stack(list)","insert(0, x) is allowed","the order, the only promise of a stack, is gone"] },
+    { tag: "THEORY", n: "S", h: "One reason to change?", 
+      p: ["The first version of `Rental` computed prices, wrote SQL, formatted a receipt and sent an SMS. In one month four people wanted to change it: accounting a new tariff, the administrator a new table, marketing a nicer receipt, and purchasing another SMS provider. Each of them had to open the same file and could break the work of the others. The **single responsibility principle** says: a class should have *one reason to change*, and better still: it answers to **one group of people**.",
+          "So it is not about “does only one thing” or about few lines. A tariff may have ten methods if all of them are about the price. Cut where the **reasons** differ. You recognise a violation by an “and” in the description, by imports that have nothing to do with each other, such as `sqlite3` and `smtplib`, and by tests that need a database in order to check a multiplication. In Python the part is often simply a function or a module."],
+      c: ["key","Cut by who wants the change, not by length. An “and” in the description is the hint."], on: ["comp"], o: {"mem":{"l":"S","c":["accounting, administrator, marketing, purchasing","four reasons in one class","four parts: tariff, logbook, receipt, messenger"],"hl":[2]}},
+      f: [["comp","mem","good","four reasons in one class"]], note: "def receipt(rental) -> str: …        # a part may be a function", m: ["accounting, administrator, marketing, purchasing","four reasons in one class","four parts: tariff, logbook, receipt, messenger"], hub: [["sys","solid-principles"]] },
+    { tag: "THEORY", n: "O", h: "How does a new tariff come in without an edit?", 
+      p: ["In `price` stands `if kind == \"hour\": … elif kind == \"day\": …`. For a weekly tariff you open code that works and may damage it. The same chain stands in the receipt and in the statistics, and one of them gets forgotten. The **open/closed principle**: open for extension, closed for modification. What is new is written *next to* the old. With a tariff object the rental says `self.tariff.price(minutes)`, and `Weekly` is a new class that nobody has to touch the rental for.",
+          "There are several tools in Python. A dict from a name to a function, filled by a decorator. `functools.singledispatch`, when the type decides. Or simply a function as an argument, as `sorted` does with `key`. But one place has to know all kinds, the table, and that is fine. And do not open everything in advance: a chain with two branches that has not changed for three years is good code. Open at the point where the **second** change of the same sort arrives."],
+      c: ["key","A new case is a new piece of code, not one more `elif`. But only where new cases really come."], on: ["tariff"], o: {"mem":{"l":"O","c":["weekly tariff wanted","an elif in three files, or one new class","Rental is not touched"],"hl":[2]}},
+      f: [["tariff","mem","good","an elif in three files, or one new class"]], note: "TARIFFS = {\"hour\": Hourly(12), \"day\": Daily(60)}", m: ["weekly tariff wanted","an elif in three files, or one new class","Rental is not touched"] },
+    { tag: "THEORY", n: "L", h: "Can every tariff step in?", 
+      p: ["Only if each of them keeps the same **contract**. A tariff promises: `price(minutes)` takes a whole number from 0 up and returns cents, never negative. If a new one returns euros as a `float`, or `None` for “on request”, then it has the right method and nevertheless breaks the cash desk. The **Liskov principle** from the last lesson applies to every exchangeable part, whether there is a common parent or not. Python and the type checker look at names and types, not at the meaning.",
+          "What helps is a **contract test**: one test function that checks the promises, run with *every* implementation, in pytest by `parametrize`. Whoever writes a new tariff adds it to the list and sees at once whether it fits. The fake that you use in tests belongs in this list as well. Otherwise your tests run against something that behaves differently from the real thing, and they are green for nothing."],
+      c: ["key","Same method is not enough, the promise has to be the same. One contract test for all implementations."], on: ["tariff"], o: {"mem":{"l":"L","c":["OnRequest.price(60) → None","has the method, breaks the promise","the contract test finds it, not the customer"],"hl":[2]}},
+      f: [["tariff","mem","good","has the method, breaks the promise"]], note: "@pytest.mark.parametrize(\"tariff\", [Hourly(12), Daily(60), FakeTariff()])", m: ["OnRequest.price(60) → None","has the method, breaks the promise","the contract test finds it, not the customer"] },
+    { tag: "THEORY", n: "I", h: "How much may a part demand?", 
+      p: ["The logbook can store, find, delete, export and count. The receipt needs just one thing of it: `find`. If it is declared with `logbook: Logbook`, every test of the receipt has to build a whole logbook, and every change to it concerns the receipt as well. The **interface segregation principle**: nobody should depend on methods he does not use. Ask for as little as possible.",
+          "In Python the **user** writes down what he needs: `class Finds(Protocol): def find(self, number: int) -> dict: ...`. The `Logbook` fits without knowing anything about it, without inheriting and without an import. Many small interfaces cost nothing, since no class has to list them. Often the built-in ones are enough: take `Iterable` and not `list`, `Mapping` and not `dict`, `Callable[[int], int]` and not `Tariff`. An object that raises `NotImplementedError` in half of its methods is the sure sign of an interface that is too wide."],
+      c: ["key","The user describes what he needs, as small as possible. Every object that has it fits."], on: ["send"], o: {"mem":{"l":"I","c":["receipt needs find() only","Protocol with one method","a test object with three lines is enough"],"hl":[2]}},
+      f: [["send","mem","good","Protocol with one method"]], note: "class Finds(Protocol): · def find(self, number: int) -> dict: ...", m: ["receipt needs find() only","Protocol with one method","a test object with three lines is enough"] },
+    { tag: "THEORY", n: "D", h: "Who depends on whom?", 
+      p: ["In the first version there was `from smsprovider import Client` at the top of `rental.py`, and `self.sms = Client(KEY)` in `__init__`. So the important part, the rules of the rental, depended on a detail, the provider. Without a key there was no import, without a network no test. The **dependency inversion principle** turns the arrow round: the rental says what it needs, “somebody with `send(to, text)`”, and the provider’s part is made to fit **that**.",
+          "So the interface belongs to the one who **uses** it, not to the one who fulfils it. Concretely: in `rental.py` stands a `Protocol`, in `sms.py` a small class that translates for the provider. `sms.py` knows the rental’s interface, the rental does not know `sms.py`. If the provider changes, one file changes. Do not turn everything round, though: `json`, `datetime` or `math` do not change, and nobody needs an interface for them. It is worth it for what is slow, costs money, or belongs to others."],
+      c: ["key","The rules define the interface, the details fit themselves to it. Not the other way round."], on: ["send"], o: {"mem":{"l":"D","c":["rental.py imports the SMS provider","arrow from the rules to the detail","turned: sms.py fits Messenger in rental.py"],"hl":[2]}},
+      f: [["send","mem","good","arrow from the rules to the detail"]], note: "rental.py: Messenger(Protocol)   ←   sms.py: class Sms", m: ["rental.py imports the SMS provider","arrow from the rules to the detail","turned: sms.py fits Messenger in rental.py"] },
+    { tag: "SOLUTION", n: "Hand it in", h: "Where does the messenger come from?", 
+      p: ["From outside, as an argument: `Rental(tariff, messenger, logbook)`. That is all there is behind the name **dependency injection**. Who creates an object in `__init__` has decided; who is given one leaves the decision to others. But somebody has to create them. This is done in **one** place at the very start, `main()` or `create_app()`, called the *composition root*. Only there do you find the names of the real classes, keys and addresses.",
+          "A framework is not needed for this. It begins to pay when there are many parts with different lifetimes, a connection per request, a pool per program. FastAPI brings `Depends` for it. What you should not do: fetch parts from a global container in the middle of the code, `container.get(\"sms\")`. Then the signature no longer says what is needed, and a missing part shows up only at the call, perhaps in the night. With arguments it is missing at the start, and with a clear error."],
+      c: ["key","Parts come in as arguments. One place at the start creates and connects them."], on: ["root"], o: {"mem":{"l":"Hand it in","c":["main()","creates Sms, Hourly, Logbook","Rental(…) gets them finished"],"hl":[2]}},
+      f: [["root","mem","good","creates Sms, Hourly, Logbook"]], note: "def main(): rental = Rental(Hourly(12), Sms(key), Logbook(path))", m: ["main()","creates Sms, Hourly, Logbook","Rental(…) gets them finished"], hub: [["fast","class-dependencies"]] },
+    { tag: "PROBLEM", n: "False defaults", h: "What is wrong with logbook=Logbook()?", 
+      p: ["A default value makes creation convenient: `def __init__(self, tariff, logbook=Logbook())`. But default values are computed **once**, when the `def` line is executed. All rentals without an argument of their own share one logbook, and the rentals of the harbour turn up in the book of the lake. In tests it is worse: one test sees the entries of another, and only when run in a certain order. In addition the file is opened as soon as somebody imports the module.",
+          "The cure is the one you know from lists: `logbook=None` and then `self.logbook = Logbook() if logbook is None else logbook`. Do not write `logbook or Logbook()`: a logbook with `__len__` is *false* when it is empty, and would be replaced without a word. A default that holds no state is harmless: `clock=time.time` hands over the function itself. That is also the smallest form of injection, and the most useful one: a test passes `clock=lambda: 1000` and the time stands still."],
+      c: ["warn","`part=Part()` in the signature is **one** object for all. `None` and create inside, tested with `is None`."], bad: ["root"], o: {"mem":{"l":"False defaults","c":["Rental(t), Rental(t)","the default was created once at def","both write into the same logbook"],"hl":[2]}},
+      f: [["root","mem","bad","the default was created once at def"]], note: "def __init__(self, tariff, logbook=None, clock=time.time): …", m: ["Rental(t), Rental(t)","the default was created once at def","both write into the same logbook"] },
+    { tag: "TRADE-OFF", n: "Too much", h: "When is a function enough?", 
+      p: ["SOLID comes from a world of large programs in languages in which everything has to be a class. In Python a good part of it is there for nothing. A function that takes another one **is** dependency injection. A dict of functions **is** open for extension. Every object with the right method fits, without having to say so. A script of 80 lines with five protocols is worse than the same script without them: the reader jumps through six files to find one multiplication.",
+          "A rule that works: build the simple version, and cut when one of these three things happens. A **test** is hard to write, because something slow is attached. The **second** variant arrives, really and not “perhaps one day”. Or **two people** constantly change the same file for different reasons. In interviews name the principle, then the price, then say what would make you do it. The module “Low-Level Design Case Studies” practises this on whole tasks."],
+      c: ["key","Cut at a hard test, at the second variant, or where two people collide. Not in advance."], on: ["tariff"], o: {"mem":{"l":"Too much","c":["80-line script, one tariff","a function price(minutes)","a class only when there is a second tariff"],"hl":[2]}},
+      f: [["tariff","mem","good","a function price(minutes)"]], note: "rental = partial(rent, price=hourly, send=sms)        # functions do as well", m: ["80-line script, one tariff","a function price(minutes)","a class only when there is a second tariff"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["Instead of inheriting, an object holds others and passes calls on. Variants then add up instead of multiplying, and only what you write is visible from outside. Each part has one reason to change (S), new cases come as new code (O), every implementation keeps the same promise (L), nobody demands more than he needs (I), and the rules do not depend on the details (D). The parts are created in one place and handed in.",
+          "The rental now consists of a tariff, a messenger, a logbook and a clock. In a test all four are small objects without a network, and it takes milliseconds. Do not recite the five letters in an interview, tell what went wrong before: “accounting and purchasing changed the same class”. And remember the limit: where nothing changes, nothing has to be exchangeable. The next module shows the tools behind all this: descriptors, slots, dataclasses, protocols and operators."],
+      c: ["key","Small parts with clear promises, handed in from outside, as soon as there is a reason for it."], on: ["comp"], o: {"mem":{"l":"Recap","c":["Rental(tariff, messenger, logbook, clock)","four parts, each exchangeable","test without a network, in milliseconds"],"hl":[2]}},
+      f: [["comp","mem","good","four parts, each exchangeable"]], note: "has a > is a        ·        add, do not multiply", m: ["Rental(tariff, messenger, logbook, clock)","four parts, each exchangeable","test without a network, in milliseconds"],
+      table: [["Letter","The question","In Python"],["S","who wants the change?","functions, modules, small classes"],["O","does a new case need an edit?","dict of functions, singledispatch, objects"],["L","does each one keep the promise?","one contract test for all"],["I","who needs how much?","small Protocol, Iterable instead of list"],["D","who knows whom?","the interface belongs to the user"],["Injection","where does the part come from?","argument; created in main()"]] },
+  ],
+  code: { title: 'PYTHON', name: "rental.py", src: `import time
+from typing import Protocol
+
+class Tariff(Protocol):
+    def price(self, minutes: int) -> int: ...
+class Messenger(Protocol):
+    def send(self, to: str, text: str) -> None: ...
+
+class Hourly:
+    def __init__(self, euros): self.cents = euros * 100
+    def price(self, minutes): return -(-minutes // 60) * self.cents          # each hour begun
+class Daily:
+    def __init__(self, euros): self.cents = euros * 100
+    def price(self, minutes): return max(1, -(-minutes // 1440)) * self.cents
+
+class Rental:
+    def __init__(self, tariff: Tariff, messenger: Messenger, logbook=None, clock=time.time):
+        self.tariff, self.messenger, self.clock = tariff, messenger, clock
+        self.logbook = [] if logbook is None else logbook
+    def rent(self, boat, customer):
+        self.logbook.append({"boat": boat, "who": customer, "from": self.clock()})
+    def give_back(self, boat):
+        entry = next(e for e in self.logbook if e["boat"] == boat and "cents" not in e)
+        entry["cents"] = self.tariff.price(int(self.clock() - entry["from"]) // 60)
+        self.messenger.send(entry["who"], f"{boat}: {entry['cents'] / 100:.2f} euros")
+
+class Recorder:                                         # a messenger for the test
+    def __init__(self): self.sent = []
+    def send(self, to, text): self.sent.append((to, text))
+
+now = 1000
+for tariff in Hourly(12), Daily(60):
+    now, phone = 1000, Recorder()
+    rental = Rental(tariff, phone, clock=lambda: now)   # the time stands still
+    rental.rent("Ida", "Eva")
+    now += 90 * 60                                      # 90 minutes, without waiting
+    rental.give_back("Ida")
+    print(type(tariff).__name__, phone.sent)`, out: `Hourly [('Eva', 'Ida: 24.00 euros')]
+Daily [('Eva', 'Ida: 60.00 euros')]
+` },
+  codes: [{ title: 'PYTHON', name: "covers.py", src: `import copy
+
+class Cover:
+    def __init__(self, inner): self._inner = inner
+    def __getattr__(self, name): return getattr(self._inner, name)
+c = Cover([3, 1, 2])
+print(c.count(3), c.__len__())
+try: len(c)
+except TypeError as e: print("TypeError:", e)
+try: copy.copy(c)
+except RecursionError: print("copy: RecursionError, _inner does not exist yet")
+
+class Safe(Cover):
+    def __getattr__(self, name):
+        if name.startswith("_"): raise AttributeError(name)
+        return getattr(self._inner, name)
+    def __len__(self): return len(self._inner)          # special methods: one by one
+print(len(Safe([3, 1, 2])), copy.copy(Safe([3, 1, 2]))._inner)
+
+class Crate:
+    def __init__(self): self.items = []
+    def add(self, x): self.items.append(x)
+    def add_all(self, xs):
+        for x in xs: self.add(x)
+class Child(Crate):
+    n = 0
+    def add(self, x): self.n += 1; super().add(x)
+class Holder:
+    def __init__(self, crate): self.crate, self.n = crate, 0
+    def add(self, x): self.n += 1; self.crate.add(x)
+    def add_all(self, xs): self.crate.add_all(xs)
+for box in Child(), Holder(Crate()):
+    box.add("a"); box.add_all("bc")
+    print(f"{type(box).__name__:7} counted {box.n}")
+
+class ListStack(list):
+    def push(self, x): self.append(x)
+s = ListStack(); s.push("Ida"); s.push("Max"); s.insert(0, "sneaked in"); s.reverse()
+print(s.pop(), "| public methods:", len([m for m in dir(s) if not m.startswith("_")]))`, out: `1 3
+TypeError: object of type 'Cover' has no len()
+copy: RecursionError, _inner does not exist yet
+3 [3, 1, 2]
+Child   counted 3
+Holder  counted 1
+sneaked in | public methods: 12
+` }, { title: 'PYTHON', name: "contract.py", src: `class Hourly:
+    def price(self, minutes): return -(-minutes // 60) * 1200
+class OnRequest:
+    def price(self, minutes): return None if minutes > 600 else 5000
+class Euros:
+    def price(self, minutes): return minutes * 0.2
+class Fake:
+    def price(self, minutes): return 100
+
+def contract(tariff):
+    """What every tariff promises, no matter how it computes."""
+    for minutes in 0, 1, 60, 61, 1500:
+        p = tariff.price(minutes)
+        if type(p) is not int: return f"price({minutes}) is {p!r}, whole cents expected"
+        if p < 0: return f"price({minutes}) is negative"
+    return "ok"
+for tariff in Hourly(), OnRequest(), Euros(), Fake():
+    print(f"{type(tariff).__name__:10} {contract(tariff)}")
+
+class Logbook(list): pass
+class Shared:
+    def __init__(self, logbook=Logbook()): self.logbook = logbook       # one for all
+class Or:
+    def __init__(self, logbook=None): self.logbook = logbook or Logbook()
+class Right:
+    def __init__(self, logbook=None): self.logbook = Logbook() if logbook is None else logbook
+lake, harbour = Shared(), Shared()
+lake.logbook.append("Ida")
+print("harbour:", harbour.logbook)
+mine = Logbook()
+print("or keeps my empty book:", Or(mine).logbook is mine, "| is None:", Right(mine).logbook is mine)`, out: `Hourly     ok
+OnRequest  price(1500) is None, whole cents expected
+Euros      price(0) is 0.0, whole cents expected
+Fake       ok
+harbour: ['Ida']
+or keeps my empty book: False | is None: True
+` }],
+  quiz: [["class Cover passes everything on with __getattr__. What does len(cover) do?",["Returns the length of the inner object","Raises a TypeError","Calls __getattr__('__len__')"],1,"Special methods are looked up on the class, past __getattr__."],["Three questions with two answers each. How many classes with inheritance, how many with parts?",["6 and 8","8 and 8","8 and 6"],2,"Subclasses multiply, parts add up."],["Who owns the interface in dependency inversion?",["The one who uses it","The one who implements it","The framework"],0,"The rules say what they need, the details fit themselves to it."]],
+  cheat: ["Composition: hold the part, pass on calls. Exchangeable per object, even at run time.","Variants: subclasses multiply, parts add up.","`__getattr__` passes on ordinary methods only: `len`, `iter`, `with` need their own. Let `_names` fail.","S: cut by who wants the change. O: a new case is new code (dict, `singledispatch`, object).","L: same promise, not just the same method: one contract test for all, fakes included.","I: the user writes a small `Protocol`. D: the interface belongs to the one who uses it.","Injection = argument. Create and connect in one place, `main()`. No global container.","`part=Part()` is shared by all: `None`, then `is None`, not `or`. `clock=time.time` is fine."],
+}),
+/* == end composition-solid == */
 };
