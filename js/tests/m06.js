@@ -1,200 +1,4 @@
 export default {
-/* == inheritance-mro == */
-'inheritance-mro': [
-  ['m', 'What does inheritance model?', ['has-a', 'uses-a', 'creates-a', 'is-a (a subtype usable wherever the base is expected)'], 3, 'Liskov substitution.'],
-  ['m', 'What does `super()` return?', ['The parent class', 'The instance', 'A proxy that resolves attributes starting after the current class in the instance’s MRO', 'The metaclass'], 2, 'Not simply the parent.'],
-  ['m', 'Which algorithm computes the MRO?', ['DFS', 'BFS', 'C3 linearisation', 'Alphabetical'], 2, 'Preserves local precedence and monotonicity.'],
-  ['m', 'For `class D(B, C)` with B and C both inheriting A, the MRO is…', ['D, B, A, C, object', 'D, C, B, A, object', 'D, A, B, C, object', 'D, B, C, A, object'], 3, 'A comes after both B and C.'],
-  ['m', 'What is cooperative multiple inheritance?', ['Each class calls the parent by name', 'Using composition', 'Each method calls super() so every class in the MRO runs once', 'Avoiding __init__'], 2, 'Requires consistent signatures (**kwargs).'],
-  ['m', 'Why call `super().__init__(**kwargs)` in mixins?', ['Style', 'Speed', 'Required by Python', 'So remaining keyword arguments reach the next class in the MRO'], 3, 'Each class consumes its own kwargs.'],
-  ['m', 'What happens if a class in a cooperative chain does not call super()?', ['Nothing', 'Error', 'Classes after it in the MRO are skipped', 'Infinite loop'], 2, 'Breaks the chain.'],
-  ['m', 'What is a mixin?', ['A base class representing an entity', 'A metaclass', 'A decorator', 'A small class providing one reusable capability, combined via multiple inheritance'], 3, 'E.g. JSONMixin, ReprMixin.'],
-  ['m', 'Where do mixins usually appear in the base list?', ['Last', 'Anywhere', 'Before the main base class (left), so their methods take precedence', 'Only once'], 2, 'class View(LoginRequiredMixin, TemplateView).'],
-  ['m', 'What does `issubclass(D, A)` check?', ['Instance relation', 'MRO equality', 'Metaclass', 'Whether D inherits from A (or is A, or is registered as a virtual subclass)'], 3, 'Respects ABC registration.'],
-  ['m', 'What error appears when C3 cannot linearise the bases?', ['RecursionError', 'ValueError', 'TypeError: Cannot create a consistent method resolution order', 'AttributeError'], 2, 'Conflicting base orders.'],
-  ['m', 'Zero-argument `super()` works because…', ['Magic globals', 'The compiler provides __class__ (a cell) and the first argument', 'It inspects the stack', 'It reads self.__class__'], 1, 'Using self.__class__ would break with subclasses.'],
-  ['m', 'Why is `super(self.__class__, self)` a bug?', ['Slower', 'In a subclass it points back to the same class, causing infinite recursion', 'Deprecated syntax', 'Not a bug'], 1, 'Use super() or super(ThisClass, self).'],
-  ['m', 'Overriding a method means…', ['Changing the base class', 'A subclass defines a method with the same name, which wins in lookup', 'Deleting the base method', 'Calling super'], 1, 'Polymorphism.'],
-  ['m', 'Liskov substitution principle says…', ['Subclasses must add methods', 'Code using a base type must work with any subtype without surprises', 'Subclasses must be smaller', 'No inheritance'], 1, 'Do not strengthen preconditions or weaken postconditions.'],
-  ['m', 'A classic LSP violation:', ['A Dog subclass of Animal', 'A mixin', 'An ABC', 'Square subclass of Rectangle whose set_width also changes height'], 3, 'Breaks expectations of Rectangle users.'],
-  ['m', 'What does `Cls.__bases__` contain?', ['The MRO', 'The direct base classes', 'Subclasses', 'Metaclasses'], 1, '__mro__ is the full linearisation.'],
-  ['m', '`Cls.__subclasses__()` returns…', ['All descendants', 'Direct subclasses currently alive', 'Bases', 'Mixins'], 1, 'Weak references; only direct ones.'],
-  ['m', 'Deep inheritance hierarchies tend to cause…', ['Speed', 'Fragile base class problems and hard-to-follow behaviour', 'Better reuse always', 'Less code'], 1, 'Prefer composition for reuse.'],
-  ['m', 'Can you inherit from built-ins like dict?', ['No', 'Yes, but overridden methods are not used by other built-in methods (use collections.UserDict for consistent overriding)', 'Only list', 'Only with __slots__'], 1, 'dict.update does not call your __setitem__.'],
-  ['o', `class A:
-    def hi(self): return "A"
-class B(A):
-    def hi(self): return "B>" + super().hi()
-class C(A):
-    def hi(self): return "C>" + super().hi()
-class D(B, C):
-    def hi(self): return "D>" + super().hi()
-print(D().hi())`, ["D>B>C>A", "D>B>A", "D>C>B>A", "D>B>A>C>A"], 0, 'super follows the MRO.'],
-  ['o', `class A: pass
-class B(A): pass
-class C(A): pass
-class D(B, C): pass
-print([k.__name__ for k in D.__mro__])`, ["['D', 'B', 'C', 'A', 'object']", "['D', 'B', 'A', 'C', 'object']", "['D', 'C', 'B', 'A', 'object']", "['D', 'A', 'B', 'C', 'object']"], 0, 'C3.'],
-  ['o', `class Base:
-    def __init__(self, **kw):
-        print("Base", kw)
-class Named(Base):
-    def __init__(self, name, **kw):
-        print("Named", name)
-        super().__init__(**kw)
-class Aged(Base):
-    def __init__(self, age, **kw):
-        print("Aged", age)
-        super().__init__(**kw)
-class Person(Named, Aged): pass
-Person(name="ada", age=36)`, ["Named ada\nAged 36\nBase {}", "Named ada\nBase {}", "Aged 36\nNamed ada\nBase {}", "TypeError"], 0, 'Each consumes its keyword.'],
-  ['o', `class A:
-    def __init__(self): print("A")
-class B(A):
-    def __init__(self): print("B")
-B()`, ["B", "A\nB", "B\nA", "A"], 0, 'No super call: A.__init__ does not run.'],
-  ['o', `class X: pass
-class Y: pass
-class A(X, Y): pass
-class B(Y, X): pass
-try:
-    class C(A, B): pass
-except TypeError:
-    print("inconsistent MRO")`, ["inconsistent MRO", "", "C", "AttributeError"], 0, 'Conflicting local orders.'],
-  ['o', `class Animal:
-    def speak(self): return "..."
-    def intro(self): return "I say " + self.speak()
-class Dog(Animal):
-    def speak(self): return "woof"
-print(Dog().intro(), Animal().intro())`, ["I say woof I say ...", "I say ... I say ...", "I say woof I say woof", "TypeError"], 0, 'Dynamic dispatch through self.'],
-  ['o', `class Mine(dict):
-    def __setitem__(self, k, v):
-        super().__setitem__(k, v * 10)
-d = Mine()
-d["a"] = 1
-d.update(b=2)
-print(d)`, ["{'a': 10, 'b': 2}", "{'a': 10, 'b': 20}", "{'a': 1, 'b': 2}", "TypeError"], 0, 'dict.update bypasses the override.'],
-  ['o', `from collections import UserDict
-class Mine(UserDict):
-    def __setitem__(self, k, v):
-        super().__setitem__(k, v * 10)
-d = Mine()
-d["a"] = 1
-d.update(b=2)
-print(d.data)`, ["{'a': 10, 'b': 20}", "{'a': 10, 'b': 2}", "{'a': 1, 'b': 2}", "TypeError"], 0, 'UserDict routes through __setitem__.'],
-  ['o', `class JsonMixin:
-    def to_json(self):
-        import json
-        return json.dumps(vars(self), sort_keys=True)
-class Point(JsonMixin):
-    def __init__(self, x, y): self.x, self.y = x, y
-print(Point(1, 2).to_json())`, ['{"x": 1, "y": 2}', "{'x': 1, 'y': 2}", "Point(1, 2)", "TypeError"], 0, 'Mixin adds a capability.'],
-  ['o', `class A:
-    def who(self): return "A"
-class B(A):
-    def who(self): return "B"
-b = B()
-print(b.who(), A.who(b), super(B, b).who())`, ["B A A", "B B B", "A A A", "B A B"], 0, 'Explicitly calling the base implementation.'],
-  ['o', `class A: pass
-class B(A): pass
-class C(B): pass
-print(issubclass(C, A), isinstance(C(), A), A.__subclasses__())`, ["True True [<class '__main__.B'>]", "True True [<class '__main__.B'>, <class '__main__.C'>]", "False True []", "True False [<class '__main__.B'>]"], 0, 'Only direct subclasses listed.'],
-  ['o', `class Shape:
-    def area(self): raise NotImplementedError
-class Sq(Shape):
-    def __init__(self, s): self.s = s
-    def area(self): return self.s ** 2
-shapes = [Sq(2), Sq(3)]
-print(sum(s.area() for s in shapes))
-try:
-    Shape().area()
-except NotImplementedError:
-    print("abstract")`, ["13\nabstract", "13", "abstract", "5\nabstract"], 0, 'Polymorphism.'],
-  ['t', 'Explain how super() works in multiple inheritance and why it is not “call my parent”.', '`super()` returns a proxy that looks up attributes in `type(self).__mro__`, starting after the class in which the method was defined. Which class comes next depends on the concrete class of the instance, not on the class where super() is written. In a diamond `D(B, C)`, `B.method` calling `super().method()` reaches `C.method` (not A) when self is a D.\nThis enables cooperative multiple inheritance: if every class calls super(), each implementation in the MRO runs exactly once, in MRO order. Zero-argument super uses the compiler-provided `__class__` cell and the first argument.'],
-  ['t', 'What is C3 linearisation and what guarantees does it provide?', 'C3 computes a class’s MRO by merging the MROs of its bases and the list of bases, choosing at each step the first head that does not appear in the tail of any other list. The result guarantees: a class precedes its bases; the order of bases in each class statement is preserved (local precedence); and the order is monotonic (a class’s MRO is consistent with its bases’ MROs).\nIf these constraints conflict (two classes listing the same bases in opposite orders), no linearisation exists and class creation fails with TypeError.'],
-  ['t', 'How do you write cooperative __init__ methods for mixins?', 'Each class’s `__init__` accepts its own parameters as keyword arguments plus `**kwargs`, uses its parameters, and calls `super().__init__(**kwargs)` to pass the rest along; the final class before object receives an empty kwargs. Callers construct with keywords only.\nThis lets classes be combined in any order the MRO allows. Pitfalls: positional arguments break the scheme, forgetting to call super stops the chain, and object.__init__ rejects leftover keywords (which helps catch typos).'],
-  ['t', 'What is the Liskov substitution principle, and give a Python example of violating it.', 'LSP: objects of a subtype must be usable wherever the base type is expected without breaking correctness: subtypes may not require more (strengthen preconditions), promise less (weaken postconditions), or violate base invariants.\nViolation: `class ReadOnlyList(list)` that raises on append breaks code expecting a list; `Square(Rectangle)` where setting width changes height breaks code that sets width then height; a subclass method that raises NotImplementedError for an inherited operation. Fix by redesigning the hierarchy (separate abstractions) or using composition.'],
-  ['t', 'Why is subclassing built-ins like dict or list tricky?', 'Built-in types are implemented in C and their methods often call each other internally without going through the Python-level overrides: overriding `__setitem__` on a dict subclass does not affect `update`, `setdefault` or the constructor; overriding `__getitem__` does not affect `get`. The result is inconsistent behaviour.\n`collections.UserDict`, `UserList` and `UserString` are pure-Python wrappers whose methods route through the overridable dunders, and `collections.abc.MutableMapping` lets you implement a small set of methods and get the rest consistently.'],
-  ['t', 'When are mixins a good idea and what are their risks?', 'Mixins package one orthogonal capability (serialisation, comparison, logging, permission checks) for reuse across unrelated classes, without a common “is-a” base: Django’s LoginRequiredMixin, socketserver’s ThreadingMixIn.\nRisks: hidden dependencies on attributes of the host class, name collisions between mixins, MRO surprises when combining many, and readers having to reconstruct behaviour from several files. Keep mixins small, stateless or cooperative (super calls), document requirements, and prefer composition when the capability needs its own state.'],
-  ['t', 'What is the fragile base class problem?', 'Subclasses depend on implementation details of their base class (which methods call which, internal state), so seemingly safe changes to the base break subclasses: a base method that starts calling an overridable method, a renamed internal attribute, a changed call order. Deep hierarchies amplify this coupling.\nMitigations: favour composition, keep inheritance shallow, document which methods are designed for overriding (template method hooks), mark internals with underscores, and test subclasses against base changes.'],
-  ['t', 'How do you call a specific ancestor’s implementation, and when is that appropriate?', 'Call it explicitly: `Base.method(self, args)`. This bypasses the MRO and runs exactly that class’s version. It is appropriate in single inheritance when you deliberately want a particular implementation, or in non-cooperative hierarchies you do not control.\nIn cooperative multiple inheritance it is usually wrong: explicitly calling a parent skips other classes in the MRO or calls a class twice (diamond problem). Prefer super() and design all classes to cooperate.'],
-  ['t', 'Explain polymorphism in Python and how duck typing relates to inheritance.', 'Polymorphism means code calls the same operation on different types and each type supplies its own behaviour (`shape.area()` for circles and squares). In Python it does not require a common base class: duck typing means any object with the right methods works (“if it walks like a duck…”), and Protocols formalise that for type checkers.\nInheritance adds shared implementation and explicit is-a relationships (useful for ABCs enforcing interfaces), but polymorphism alone only needs a consistent interface.'],
-  ['t', 'How would you refactor a deep inheritance hierarchy?', 'Identify behaviour that varies independently (storage, formatting, notification) and extract it into separate collaborator objects injected into a slimmer class (composition, strategy pattern). Replace inheritance used only for code reuse with helper functions or mixins with clear contracts. Keep inheritance where there is a true is-a relationship with substitutability, typically one or two levels deep with abstract bases defining interfaces.\nDo it incrementally behind tests, and use Protocols to keep type checking during the transition.'],
-  ['c', 'Cooperative mixins', 'Make `Timestamped` and `Tagged` cooperative mixins for `Model(**kw)`: `Timestamped` takes `created` (default 0), `Tagged` takes `tags` (default empty tuple), `Model` takes `id`. `class Doc(Timestamped, Tagged, Model)` must accept all keywords; each class must call super. Unknown keywords must raise TypeError.', `class Model:
-    def __init__(self, id):
-        self.id = id
-class Timestamped:
-    def __init__(self, created=0):
-        self.created = created
-class Tagged:
-    def __init__(self, tags=()):
-        self.tags = tags
-class Doc(Timestamped, Tagged, Model):
-    pass`, `d = Doc(id=1, created=5, tags=("a",))
-assert (d.id, d.created, d.tags) == (1, 5, ("a",))
-e = Doc(id=2)
-assert (e.created, e.tags) == (0, ())
-try:
-    Doc(id=3, colour="red"); raise AssertionError("unknown keyword must raise")
-except TypeError:
-    pass`, `class Model:
-    def __init__(self, *, id, **kw):
-        super().__init__(**kw)
-        self.id = id
-class Timestamped:
-    def __init__(self, *, created=0, **kw):
-        super().__init__(**kw)
-        self.created = created
-class Tagged:
-    def __init__(self, *, tags=(), **kw):
-        super().__init__(**kw)
-        self.tags = tuple(tags)
-class Doc(Timestamped, Tagged, Model):
-    pass`],
-  ['c', 'A dict subclass that really lowercases keys', 'Write `LowerDict` that stores all string keys lower-cased for every way of setting and getting (`d[k]`, `get`, `in`, `update`, constructor kwargs and mappings). Hint: subclass `collections.UserDict` or `MutableMapping`.', `class LowerDict(dict):
-    def __setitem__(self, k, v):
-        super().__setitem__(k.lower(), v)`, `d = LowerDict({"A": 1}, B=2)
-d["C"] = 3
-d.update({"D": 4})
-assert dict(d) == {"a": 1, "b": 2, "c": 3, "d": 4}, dict(d)
-assert d["A"] == 1 and d.get("B") == 2 and "C" in d and "x" not in d`, `from collections import UserDict
-
-class LowerDict(UserDict):
-    def __setitem__(self, k, v):
-        super().__setitem__(k.lower() if isinstance(k, str) else k, v)
-    def __getitem__(self, k):
-        return super().__getitem__(k.lower() if isinstance(k, str) else k)
-    def __contains__(self, k):
-        return super().__contains__(k.lower() if isinstance(k, str) else k)
-    def __delitem__(self, k):
-        super().__delitem__(k.lower() if isinstance(k, str) else k)`],
-  ['c', 'Template method with hooks', 'Write base `Exporter.export(rows)` that returns `header() + "\\n".join(format_row(r) for r in rows) + footer()` where `header`/`footer` default to empty strings and `format_row` must be implemented by subclasses (raise NotImplementedError in the base). Implement `CsvExporter` (header "id,name\\n", rows "1,ada") and `HtmlExporter` (header "<ul>\\n", rows "<li>ada</li>", footer "\\n</ul>").', `class Exporter:
-    def export(self, rows):
-        return ""
-class CsvExporter(Exporter): pass
-class HtmlExporter(Exporter): pass`, `rows = [{"id": 1, "name": "ada"}, {"id": 2, "name": "bo"}]
-assert CsvExporter().export(rows) == "id,name\\n1,ada\\n2,bo"
-assert HtmlExporter().export(rows) == "<ul>\\n<li>ada</li>\\n<li>bo</li>\\n</ul>"
-try:
-    Exporter().export(rows); raise AssertionError
-except NotImplementedError:
-    pass`, `class Exporter:
-    def header(self): return ""
-    def footer(self): return ""
-    def format_row(self, row): raise NotImplementedError
-    def export(self, rows):
-        return self.header() + "\\n".join(self.format_row(r) for r in rows) + self.footer()
-
-class CsvExporter(Exporter):
-    def header(self): return "id,name\\n"
-    def format_row(self, row): return f"{row['id']},{row['name']}"
-
-class HtmlExporter(Exporter):
-    def header(self): return "<ul>\\n"
-    def footer(self): return "\\n</ul>"
-    def format_row(self, row): return f"<li>{row['name']}</li>"`],
-],
-/* == end inheritance-mro == */
 /* == composition-solid == */
 'composition-solid': [
   ['m', 'What does “favour composition over inheritance” mean?', ['Never inherit', 'Use mixins', 'Build behaviour by holding and delegating to collaborator objects rather than subclassing for reuse', 'Use globals'], 2, 'has-a over is-a.'],
@@ -869,4 +673,206 @@ assert Color("RED").extra == 1`, `class Color:
         return obj`],
 ],
 /* == end classes-instances == */
+/* == inheritance-mro == */
+'inheritance-mro': [
+  ["m", "`Boat.rent` contains `self.check()`. A `Sailing` object with its own `check` is rented. Which one runs?", ["`Boat.check`, because the call stands in Boat","Both, one after the other","None: the call is ambiguous","`Sailing.check`, because the class of the object decides"], 3, "The search always begins at `type(self)`, also for calls in the base class."],
+  ["m", "What does `super()` return?", ["The parent class","The instance","The metaclass","A proxy that resolves attributes starting after the current class in the instance’s MRO"], 3, "Not simply the parent."],
+  ["m", "Which algorithm computes the MRO?", ["DFS","BFS","C3 linearisation","Alphabetical"], 2, "Preserves local precedence and monotonicity."],
+  ["m", "For `class D(B, C)` with B and C both inheriting A, the MRO is…", ["D, B, A, C, object","D, C, B, A, object","D, A, B, C, object","D, B, C, A, object"], 3, "A comes after both B and C."],
+  ["m", "What is cooperative multiple inheritance?", ["Each class calls the parent by name","Using composition","Each method calls super() so every class in the MRO runs once","Avoiding __init__"], 2, "Requires consistent signatures (**kwargs)."],
+  ["m", "Why call `super().__init__(**kwargs)` in mixins?", ["Style","Speed","Required by Python","So remaining keyword arguments reach the next class in the MRO"], 3, "Each class consumes its own kwargs."],
+  ["m", "What happens if a class in a cooperative chain does not call super()?", ["Nothing","Error","Classes after it in the MRO are skipped","Infinite loop"], 2, "The chain breaks there: everything behind it in the MRO is skipped, without a message."],
+  ["m", "What is a mixin?", ["A base class representing an entity","A metaclass","A decorator","A small class providing one reusable capability, combined via multiple inheritance"], 3, "E.g. JSONMixin, ReprMixin."],
+  ["m", "Where do mixins usually appear in the base list?", ["Last","Anywhere","Before the main base class (left), so their methods take precedence","Only once"], 2, "class View(LoginRequiredMixin, TemplateView)."],
+  ["m", "`Sailing` defines its own `__init__` without `super()`. What is true?", ["`Boat.__init__` runs automatically before it","`Boat.__init__` runs automatically after it","`Boat.__init__` does not run, and `name` is missing later","Python refuses the class"], 2, "`__init__` is an ordinary method. Call `super().__init__(…)` yourself."],
+  ["m", "What error appears when C3 cannot linearise the bases?", ["RecursionError","TypeError: Cannot create a consistent method resolution order","ValueError","AttributeError"], 1, "Conflicting base orders."],
+  ["m", "Zero-argument `super()` works because…", ["Magic globals","The compiler provides __class__ (a cell) and the first argument","It inspects the stack","It reads self.__class__"], 1, "Using self.__class__ would break with subclasses."],
+  ["m", "Why is `super(self.__class__, self)` a bug?", ["Slower","In a subclass it points back to the same class, causing infinite recursion","Deprecated syntax","Not a bug"], 1, "Use super() or super(ThisClass, self)."],
+  ["m", "What does `@typing.override` (3.12) do?", ["It makes the method faster","It raises at run time if nothing is overridden","Nothing at run time; the type checker reports a method that overrides nothing","It calls `super()` automatically"], 2, "It finds the case in which somebody renamed the method in the base class."],
+  ["m", "Liskov substitution principle says…", ["Subclasses must add methods","Code using a base type must work with any subtype without surprises","Subclasses must be smaller","No inheritance"], 1, "Do not strengthen preconditions or weaken postconditions."],
+  ["m", "A classic LSP violation:", ["A Dog subclass of Animal","A mixin","An ABC","Square subclass of Rectangle whose set_width also changes height"], 3, "Breaks expectations of Rectangle users."],
+  ["m", "`class LoggedBoat(Boat, LogMixin)`. `LogMixin.rent` wraps with `super().rent()`, `Boat.rent` does not call `super()`. What happens at `rent()`?", ["It is logged and rented","Only `Boat.rent` runs, the mixin is never asked","TypeError","RecursionError"], 1, "The mixin has to stand on the left, so that it comes first in the MRO."],
+  ["m", "`Cls.__subclasses__()` returns…", ["All descendants","Direct subclasses currently alive","Bases","Mixins"], 1, "Weak references; only direct ones."],
+  ["m", "A base class method `add_all` calls `self.add`. A subclass counts in both. What is this called, and what is the result?", ["Polymorphism; correct","The fragile base class problem; everything is counted twice","Liskov violation; TypeError","Name mangling; the counter is hidden"], 1, "The subclass depends on which method calls which, an inner detail of its parent."],
+  ["m", "Can you inherit from built-ins like dict?", ["No","Yes, but overridden methods are not used by other built-in methods (use collections.UserDict for consistent overriding)","Only list","Only with __slots__"], 1, "dict.update does not call your __setitem__."],
+  ["o", `class A:
+    def hi(self): return "A"
+class B(A):
+    def hi(self): return "B>" + super().hi()
+class C(A):
+    def hi(self): return "C>" + super().hi()
+class D(B, C):
+    def hi(self): return "D>" + super().hi()
+print(D().hi())`, ["D>B>A","D>C>B>A","D>B>C>A","D>B>A>C>A"], 2, "super follows the MRO."],
+  ["o", `class A: pass
+class B(A): pass
+class C(A): pass
+class D(B, C): pass
+print([k.__name__ for k in D.__mro__])`, ["['D', 'B', 'A', 'C', 'object']","['D', 'C', 'B', 'A', 'object']","['D', 'A', 'B', 'C', 'object']","['D', 'B', 'C', 'A', 'object']"], 3, "C3 puts the common base A after both B and C."],
+  ["o", `class Base:
+    def __init__(self, **kw):
+        print("Base", kw, end=" ")
+class Named(Base):
+    def __init__(self, name, **kw):
+        print("Named", name, end=" ")
+        super().__init__(**kw)
+class Aged(Base):
+    def __init__(self, age, **kw):
+        print("Aged", age, end=" ")
+        super().__init__(**kw)
+class Person(Named, Aged): pass
+Person(name="ada", age=36)`, ["Named ada Base {}","Aged 36 Named ada Base {}","Named ada Aged 36 Base {}","TypeError"], 2, "Each class takes its own keyword and passes the rest on along the MRO."],
+  ["o", `class A:
+    def __init__(self): print("A")
+class B(A):
+    def __init__(self): print("B")
+B()`, ["A B","B A","A","B"], 3, "No super call: A.__init__ does not run."],
+  ["o", `class X: pass
+class Y: pass
+class A(X, Y): pass
+class B(Y, X): pass
+try:
+    class C(A, B): pass
+except TypeError:
+    print("inconsistent MRO")`, ["inconsistent MRO","","C","AttributeError"], 0, "Conflicting local orders."],
+  ["o", `class Animal:
+    def speak(self): return "..."
+    def intro(self): return "I say " + self.speak()
+class Dog(Animal):
+    def speak(self): return "woof"
+print(Dog().intro(), Animal().intro())`, ["I say woof I say ...","I say ... I say ...","I say woof I say woof","TypeError"], 0, "`self.speak()` in the base class finds the method of the real class."],
+  ["o", `class Mine(dict):
+    def __setitem__(self, k, v):
+        super().__setitem__(k, v * 10)
+d = Mine()
+d["a"] = 1
+d.update(b=2)
+print(d)`, ["{'a': 10, 'b': 2}","{'a': 10, 'b': 20}","{'a': 1, 'b': 2}","TypeError"], 0, "dict.update bypasses the override."],
+  ["o", `from collections import UserDict
+class Mine(UserDict):
+    def __setitem__(self, k, v):
+        super().__setitem__(k, v * 10)
+d = Mine()
+d["a"] = 1
+d.update(b=2)
+print(d.data)`, ["{'a': 10, 'b': 20}","{'a': 10, 'b': 2}","{'a': 1, 'b': 2}","TypeError"], 0, "UserDict routes every way of writing through `__setitem__`."],
+  ["o", `class Boat:
+    def check(self): return ["hull"]
+class Sailing(Boat):
+    def check(self): return super().check() + ["mast"]
+class Motor(Boat):
+    def check(self): return super().check() + ["motor"]
+class MotorSailer(Sailing, Motor): pass
+print(MotorSailer().check())`, ["['hull', 'motor', 'mast']","['hull', 'mast', 'motor']","['hull', 'mast']","['hull', 'motor', 'hull', 'mast']"], 0, "Sailing calls the next one, Motor, and adds after it. So the mast comes last."],
+  ["o", `class A:
+    def who(self): return "A"
+class B(A):
+    def who(self): return "B"
+b = B()
+print(b.who(), A.who(b), super(B, b).who())`, ["B A A","B B B","A A A","B A B"], 0, "Explicitly calling the base implementation."],
+  ["o", `class A:
+    def go(self): return ["A"]
+class B(A):
+    def go(self): return ["B"]
+class C(A):
+    def go(self): return ["C"] + super().go()
+class D(B, C):
+    def go(self): return ["D"] + super().go()
+print(D().go())`, ["['D', 'B']","['D', 'B', 'C', 'A']","['D', 'B', 'A']","['D', 'C', 'A']"], 0, "B does not call super(), so the chain breaks there. C and A are skipped."],
+  ["o", `class Shape:
+    def area(self): raise NotImplementedError
+class Sq(Shape):
+    def __init__(self, s): self.s = s
+    def area(self): return self.s ** 2
+shapes = [Sq(2), Sq(3)]
+print(sum(s.area() for s in shapes), end=" ")
+try:
+    Shape().area()
+except NotImplementedError:
+    print("abstract", end=" ")`, ["13 abstract","13","abstract","5 abstract"], 0, "Each shape brings its own `area`; the base class only raises."],
+  ["t", "Explain how super() works in multiple inheritance and why it is not “call my parent”.", "`super()` returns a proxy that looks up attributes in `type(self).__mro__`, starting after the class in which the method was defined. Which class comes next depends on the concrete class of the instance, not on the class where super() is written. In a diamond `D(B, C)`, `B.method` calling `super().method()` reaches `C.method` (not A) when self is a D. This enables cooperative multiple inheritance: if every class calls super(), each implementation in the MRO runs exactly once, in MRO order. Zero-argument super uses the compiler-provided `__class__` cell and the first argument."],
+  ["t", "What is C3 linearisation and what guarantees does it provide?", "C3 computes a class’s MRO by merging the MROs of its bases and the list of bases, choosing at each step the first head that does not appear in the tail of any other list. The result guarantees: a class precedes its bases; the order of bases in each class statement is preserved (local precedence); and the order is monotonic (a class’s MRO is consistent with its bases’ MROs). If these constraints conflict (two classes listing the same bases in opposite orders), no linearisation exists and class creation fails with TypeError."],
+  ["t", "How do you write cooperative __init__ methods for mixins?", "Each class’s `__init__` accepts its own parameters as keyword arguments plus `**kwargs`, uses its parameters, and calls `super().__init__(**kwargs)` to pass the rest along; the final class before object receives an empty kwargs. Callers construct with keywords only. This lets classes be combined in any order the MRO allows. Pitfalls: positional arguments break the scheme, forgetting to call super stops the chain, and object.__init__ rejects leftover keywords (which helps catch typos)."],
+  ["t", "What is the Liskov substitution principle, and give a Python example of violating it.", "LSP: objects of a subtype must be usable wherever the base type is expected without breaking correctness: subtypes may not require more (strengthen preconditions), promise less (weaken postconditions), or violate base invariants. Violation: `class ReadOnlyList(list)` that raises on append breaks code expecting a list; `Square(Rectangle)` where setting width changes height breaks code that sets width then height; a subclass method that raises NotImplementedError for an inherited operation. Fix by redesigning the hierarchy (separate abstractions) or using composition."],
+  ["t", "Why is subclassing built-ins like dict or list tricky?", "Built-in types are implemented in C and their methods often call each other internally without going through the Python-level overrides: overriding `__setitem__` on a dict subclass does not affect `update`, `setdefault` or the constructor; overriding `__getitem__` does not affect `get`. The result is inconsistent behaviour. `collections.UserDict`, `UserList` and `UserString` are pure-Python wrappers whose methods route through the overridable dunders, and `collections.abc.MutableMapping` lets you implement a small set of methods and get the rest consistently."],
+  ["t", "When are mixins a good idea and what are their risks?", "Mixins package one orthogonal capability (serialisation, comparison, logging, permission checks) for reuse across unrelated classes, without a common “is-a” base: Django’s LoginRequiredMixin, socketserver’s ThreadingMixIn. Risks: hidden dependencies on attributes of the host class, name collisions between mixins, MRO surprises when combining many, and readers having to reconstruct behaviour from several files. Keep mixins small, stateless or cooperative (super calls), document requirements, and prefer composition when the capability needs its own state."],
+  ["t", "What is the fragile base class problem?", "Subclasses depend on implementation details of their base class (which methods call which, internal state), so seemingly safe changes to the base break subclasses: a base method that starts calling an overridable method, a renamed internal attribute, a changed call order. Deep hierarchies amplify this coupling. Mitigations: favour composition, keep inheritance shallow, document which methods are designed for overriding (template method hooks), mark internals with underscores, and test subclasses against base changes."],
+  ["t", "How do you call a specific ancestor’s implementation, and when is that appropriate?", "Call it explicitly: `Base.method(self, args)`. This bypasses the MRO and runs exactly that class’s version. It is appropriate in single inheritance when you deliberately want a particular implementation, or in non-cooperative hierarchies you do not control. In cooperative multiple inheritance it is usually wrong: explicitly calling a parent skips other classes in the MRO or calls a class twice (diamond problem). Prefer super() and design all classes to cooperate."],
+  ["t", "Explain polymorphism in Python and how duck typing relates to inheritance.", "Polymorphism means code calls the same operation on different types and each type supplies its own behaviour (`shape.area()` for circles and squares). In Python it does not require a common base class: duck typing means any object with the right methods works (“if it walks like a duck…”), and Protocols formalise that for type checkers. Inheritance adds shared implementation and explicit is-a relationships (useful for ABCs enforcing interfaces), but polymorphism alone only needs a consistent interface."],
+  ["t", "How would you refactor a deep inheritance hierarchy?", "Identify behaviour that varies independently (storage, formatting, notification) and extract it into separate collaborator objects injected into a slimmer class (composition, strategy pattern). Replace inheritance used only for code reuse with helper functions or mixins with clear contracts. Keep inheritance where there is a true is-a relationship with substitutability, typically one or two levels deep with abstract bases defining interfaces. Do it incrementally behind tests, and use Protocols to keep type checking during the transition."],
+  ["c", "Cooperative mixins", "Make `Timestamped` and `Tagged` cooperative mixins for `Model(**kw)`: `Timestamped` takes `created` (default 0), `Tagged` takes `tags` (default empty tuple), `Model` takes `id`. `class Doc(Timestamped, Tagged, Model)` must accept all keywords; each class must call super. Unknown keywords must raise TypeError.", `class Model:
+    def __init__(self, id):
+        self.id = id
+class Timestamped:
+    def __init__(self, created=0):
+        self.created = created
+class Tagged:
+    def __init__(self, tags=()):
+        self.tags = tags
+class Doc(Timestamped, Tagged, Model):
+    pass`, `d = Doc(id=1, created=5, tags=("a",))
+assert (d.id, d.created, d.tags) == (1, 5, ("a",))
+e = Doc(id=2)
+assert (e.created, e.tags) == (0, ())
+try:
+    Doc(id=3, colour="red"); raise AssertionError("unknown keyword must raise")
+except TypeError:
+    pass`, `class Model:
+    def __init__(self, *, id, **kw):
+        super().__init__(**kw)
+        self.id = id
+class Timestamped:
+    def __init__(self, *, created=0, **kw):
+        super().__init__(**kw)
+        self.created = created
+class Tagged:
+    def __init__(self, *, tags=(), **kw):
+        super().__init__(**kw)
+        self.tags = tuple(tags)
+class Doc(Timestamped, Tagged, Model):
+    pass`],
+  ["c", "A dict subclass that really lowercases keys", "Write `LowerDict` that stores all string keys lower-cased for every way of setting and getting (`d[k]`, `get`, `in`, `update`, constructor kwargs and mappings). Hint: subclass `collections.UserDict` or `MutableMapping`.", `class LowerDict(dict):
+    def __setitem__(self, k, v):
+        super().__setitem__(k.lower(), v)`, `d = LowerDict({"A": 1}, B=2)
+d["C"] = 3
+d.update({"D": 4})
+assert dict(d) == {"a": 1, "b": 2, "c": 3, "d": 4}, dict(d)
+assert d["A"] == 1 and d.get("B") == 2 and "C" in d and "x" not in d`, `from collections import UserDict
+
+class LowerDict(UserDict):
+    def __setitem__(self, k, v):
+        super().__setitem__(k.lower() if isinstance(k, str) else k, v)
+    def __getitem__(self, k):
+        return super().__getitem__(k.lower() if isinstance(k, str) else k)
+    def __contains__(self, k):
+        return super().__contains__(k.lower() if isinstance(k, str) else k)
+    def __delitem__(self, k):
+        super().__delitem__(k.lower() if isinstance(k, str) else k)`],
+  ["c", "Template method with hooks", "Write base `Exporter.export(rows)` that returns `header() + \"\\n\".join(format_row(r) for r in rows) + footer()` where `header`/`footer` default to empty strings and `format_row` must be implemented by subclasses (raise NotImplementedError in the base). Implement `CsvExporter` (header \"id,name\\n\", rows \"1,ada\") and `HtmlExporter` (header \"<ul>\\n\", rows \"<li>ada</li>\", footer \"\\n</ul>\").", `class Exporter:
+    def export(self, rows):
+        return ""
+class CsvExporter(Exporter): pass
+class HtmlExporter(Exporter): pass`, `rows = [{"id": 1, "name": "ada"}, {"id": 2, "name": "bo"}]
+assert CsvExporter().export(rows) == "id,name\\n1,ada\\n2,bo"
+assert HtmlExporter().export(rows) == "<ul>\\n<li>ada</li>\\n<li>bo</li>\\n</ul>"
+try:
+    Exporter().export(rows); raise AssertionError
+except NotImplementedError:
+    pass`, `class Exporter:
+    def header(self): return ""
+    def footer(self): return ""
+    def format_row(self, row): raise NotImplementedError
+    def export(self, rows):
+        return self.header() + "\\n".join(self.format_row(r) for r in rows) + self.footer()
+
+class CsvExporter(Exporter):
+    def header(self): return "id,name\\n"
+    def format_row(self, row): return f"{row['id']},{row['name']}"
+
+class HtmlExporter(Exporter):
+    def header(self): return "<ul>\\n"
+    def footer(self): return "\\n</ul>"
+    def format_row(self, row): return f"<li>{row['name']}</li>"`],
+],
+/* == end inheritance-mro == */
 };

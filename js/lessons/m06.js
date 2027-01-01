@@ -1,100 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == inheritance-mro == */
-'inheritance-mro': lesson({
-  learn: ['Use inheritance and method overriding correctly', 'Explain the MRO and C3 linearisation', 'Use super() cooperatively (and know what it really calls)', 'Design and use mixins', 'Avoid the diamond problem pitfalls', 'Know when inheritance is the wrong tool'],
-  met: ['Hierarchy', 'MRO', 'super()'],
-  boxes: [['base', 'Base', 'layers', 'save()'], ['audit', 'AuditMixin', 'eye', 'super().save()'], ['ts', 'TimestampMixin', 'clock', 'super().save()'], ['doc', 'Document', 'doc', '(Timestamp, Audit)']],
-  extra: { mro: { k: 'chips', x: 500, y: 330, w: 860, l: 'Document.__mro__', c: ['Document', 'TimestampMixin', 'AuditMixin', 'Base', 'object'] } },
-  steps: [
-    { tag: 'SETUP', n: 'Is-a', h: 'Inheritance: reuse and specialise',
-      p: ['`class Manager(Employee)` makes Manager **inherit** every attribute and method of Employee; Manager can **override** methods (define its own `pay()`) and **extend** them (call the parent’s version via `super()` and add to it). Attribute lookup (module “Objects & the Data Model”) walks the class, then its bases, so overriding is just “found earlier in the search”.',
-        'Inheritance models **is-a** relationships and enables polymorphism: code written for `Employee` works with any subclass. It is also the most over-used tool in OOP, which the next lesson addresses.'],
-      c: ['key', 'Subclasses inherit, override and extend; lookup searches the class before its bases.'], on: ['base', 'doc'], note: 'class Manager(Employee):\n    def pay(self): return super().pay() + self.bonus', m: ['tree', '—', '—'] },
-    { tag: 'THEORY', n: 'MRO', h: 'Theory: the Method Resolution Order',
-      p: ['Every class has an **MRO**: the ordered list of classes searched for attributes, `Cls.__mro__` (or `Cls.mro()`). For single inheritance it is just the chain to `object`. With **multiple inheritance**, Python computes it with the **C3 linearisation** algorithm (from Dylan, adopted in Python 2.3), which guarantees: a class comes before its bases, the order of bases in each class statement is preserved, and each class appears exactly once.',
-        'For `class Document(TimestampMixin, AuditMixin)` where both mixins inherit `Base`: MRO = Document, TimestampMixin, AuditMixin, Base, object. Base appears **once**, after both mixins. If no ordering satisfies the rules (contradictory base orders), Python refuses to create the class: “Cannot create a consistent method resolution order”.'],
-      c: ['key', 'MRO via C3: children before parents, base order preserved, each class once. Inspect with Cls.__mro__.'], on: ['base', 'audit', 'ts', 'doc'], o: { mro: { hl: [0, 1, 2, 3, 4] } }, note: 'Document.__mro__ → (Document, TimestampMixin, AuditMixin, Base, object)', m: ['tree', 'C3', '—'] },
-    { tag: 'THEORY', n: 'super()', h: 'Theory: super() means “next in the MRO”, not “my parent”',
-      p: ['`super().save()` inside class C does **not** call C’s parent; it calls the **next class after C in the MRO of the actual object’s type**. In `Document`’s MRO, `super()` inside `TimestampMixin.save` calls `AuditMixin.save`, a class that TimestampMixin does not even know about. That is what makes **cooperative** multiple inheritance work: each class does its part and passes along.',
-        'Zero-argument `super()` works because the compiler stores the defining class in a hidden `__class__` cell; it is equivalent to `super(TimestampMixin, self)`. Run the “MRO” example in the Playground: `D().hi()` prints `D>B>C>A`, visiting every class once.'],
-      c: ['key', 'super() calls the NEXT class in type(self).__mro__, which may be a sibling, not your parent.'], on: ['ts', 'audit'], f: [['doc', 'ts', 'good', 'super'], ['ts', 'audit', 'good', 'super'], ['audit', 'base', 'good', 'super']], note: 'in TimestampMixin.save: super().save()  →  AuditMixin.save (next in Document’s MRO)', m: ['tree', 'C3', 'next'] },
-    { tag: 'PROBLEM', n: 'Diamond', h: 'The diamond: calling parents by name breaks it',
-      p: ['If mixins call `Base.save(self)` explicitly instead of `super().save()`, then `Document.save` calling both parents runs `Base.save` **twice** (once through each path), and a later added class in between is silently skipped. Explicit parent calls hard-code one path through a graph that may grow.',
-        'The playground exercise “Cooperative multiple inheritance” starts from exactly this bug and asks you to make every `save()` run once in MRO order with `super()`.'],
-      c: ['warn', 'Calling Parent.method(self) in a diamond runs shared bases twice and skips others. Use super() everywhere.'], bad: ['base'], note: 'Audit.save: Base.save(self) ✗   →   super().save() ✓', m: ['tree', 'C3', 'broken'] },
-    { tag: 'SOLUTION', n: 'Cooperative rules', h: 'Rules for cooperative classes',
-      p: ['(1) **Every** class in the hierarchy calls `super().method(...)` (except the root, which ends the chain; the root must exist so the last `super()` call does not hit `object`, which lacks your method). (2) Use **keyword arguments** and pass `**kwargs` along, because you do not know which class is next: `def __init__(self, *, created_by=None, **kwargs): super().__init__(**kwargs); self.created_by = created_by`. (3) Each class consumes only the arguments it understands.',
-        'These rules let mixins compose in any order the MRO produces, which is how Django’s class-based views and many frameworks build behaviour from small pieces.'],
-      c: ['key', 'Cooperative: everyone calls super(), keyword args only, pass **kwargs along, a root class ends the chain.'], on: ['audit', 'ts', 'base'], note: 'def __init__(self, *, audit_log=None, **kwargs):\n    super().__init__(**kwargs)\n    self.audit_log = audit_log', m: ['tree', 'C3', 'cooperative'] },
-    { tag: 'CONCEPT', n: 'Mixins', h: 'Mixins: small, focused, stateless behaviour',
-      p: ['A **mixin** is a class that adds one capability and is meant to be combined, not instantiated alone: `JsonMixin` (adds `to_json()` using `vars(self)`), `ReprMixin`, `TimestampMixin`, `LoginRequiredMixin`. Good mixins have no `__init__` (or a cooperative one), little or no state, a name ending in `Mixin`, and depend only on a small documented interface of the class they are mixed into.',
-        'Order matters: list mixins **before** the main base class (`class ArticleView(LoginRequiredMixin, CacheMixin, View)`), so their methods come first in the MRO and can wrap the base behaviour via `super()`.'],
-      c: ['tip', 'Mixins: one capability, little state, cooperative super(), listed before the main base class.'], on: ['audit', 'ts'], note: 'class Report(JsonMixin, ReprMixin, Base): ...    # mixins first, base last', m: ['tree', 'C3', 'mixins'] },
-    { tag: 'CONCEPT', n: 'Abstract methods', h: 'Template methods and hooks in a hierarchy',
-      p: ['A base class can define the **skeleton** of an algorithm and leave steps to subclasses: `def export(self): rows = self.fetch(); return self.render(self.transform(rows))`, where `fetch`/`render` are abstract (module “Advanced OOP”’s ABCs) and `transform` is a **hook** with a default. Subclasses fill in steps without copying the flow. That is the Template Method pattern (module “Design Patterns in Python”).',
-        'Also know `isinstance(obj, Base)` (respects inheritance) vs `type(obj) is Base` (exact type): prefer `isinstance` so subclasses are accepted, which is the Liskov principle in practice (next lesson).'],
-      c: ['tip', 'Base classes can own the algorithm and delegate steps; check types with isinstance, not type() ==.'], on: ['base', 'doc'], note: 'class Exporter:\n    def export(self): return self.render(self.transform(self.fetch()))', m: ['tree', 'C3', 'template'] },
-    { tag: 'PROBLEM', n: 'Pitfalls', h: 'Inheritance pitfalls',
-      p: ['**Deep hierarchies**: five levels of inheritance mean reading five files to understand one method. **Fragile base class**: changing a base method breaks subclasses that depended on its internals. **Inheriting for code reuse only**: `class Stack(list)` exposes `insert`, `sort` and `__setitem__`, letting callers break stack semantics. **Overriding without calling super()** in `__init__`, leaving base attributes uninitialised.',
-        'Subclassing built-ins (`dict`, `list`) is also tricky: their C implementations do not call your overridden methods consistently (overriding `__setitem__` does not affect `update()`). Subclass `collections.UserDict`/`UserList` or the ABCs in `collections.abc` instead.'],
-      c: ['warn', 'Prefer shallow hierarchies; subclass UserDict/collections.abc rather than dict/list.'], bad: ['doc'], note: 'class Stack(list): ...   # exposes insert(), sort(), [i] = … : breaks the abstraction', m: ['tree', 'C3', 'careful'] },
-    { tag: 'CASE', n: 'Real hierarchy', h: 'Case: reading a real MRO',
-      p: ['In Django, `class ArticleDetail(LoginRequiredMixin, DetailView)` has an MRO of over ten classes (`LoginRequiredMixin`, `AccessMixin`, `DetailView`, `SingleObjectTemplateResponseMixin`, `TemplateResponseMixin`, `BaseDetailView`, `SingleObjectMixin`, `ContextMixin`, `View`, `object`). `dispatch()` is defined in several of them, and `super().dispatch()` threads through each.',
-        'When debugging such code, print `Cls.__mro__` and search each class for the method name; the first one is what runs, and each `super()` call moves one step right. That single habit makes complex frameworks readable.'],
-      c: ['tip', 'Debug inheritance by printing __mro__ and following super() one step at a time.'], on: ['doc'], note: 'for c in ArticleDetail.__mro__: print(c.__name__, "dispatch" in vars(c))', m: ['tree', 'C3', 'debugged'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: inheritance and MRO',
-      table: [['Concept', 'Rule'], ['MRO', 'C3: children first, base order kept, each once'], ['super()', 'next class in type(self).__mro__'], ['Cooperative', 'everyone calls super(), kwargs only, pass **kwargs'], ['Mixins', 'small, focused, before the main base'], ['Built-ins', 'subclass UserDict / collections.abc'], ['Debug', 'print __mro__, follow super()']],
-      c: ['tip', 'Next: composition and SOLID.'], on: ['base', 'audit', 'ts', 'doc'], note: 'super() follows the MRO, not the family tree you drew.', m: ['tree', 'C3', 'debugged'] },
-  ],
-  code: { title: 'PYTHON', src: `class Base:
-    def save(self):
-        return ["Base"]
-
-class AuditMixin(Base):
-    def save(self):
-        return ["Audit"] + super().save()
-
-class TimestampMixin(Base):
-    def save(self):
-        return ["Timestamp"] + super().save()
-
-class Document(TimestampMixin, AuditMixin):
-    def save(self):
-        return ["Document"] + super().save()
-
-print([c.__name__ for c in Document.__mro__])
-print(Document().save())               # each class exactly once, MRO order
-
-class Account:
-    def __init__(self, *, owner, **kwargs):
-        super().__init__(**kwargs)
-        self.owner = owner
-
-class Auditable:
-    def __init__(self, *, audit_log=None, **kwargs):
-        super().__init__(**kwargs)
-        self.audit_log = audit_log if audit_log is not None else []
-
-class SavingsAccount(Auditable, Account):
-    def __init__(self, *, rate, **kwargs):
-        super().__init__(**kwargs)
-        self.rate = rate
-
-s = SavingsAccount(owner="Ada", rate=0.04)
-print(vars(s), [c.__name__ for c in SavingsAccount.__mro__])
-
-try:
-    class X(Base): pass
-    class Y(Base, X): pass             # contradicts X's own order
-except TypeError as e:
-    print("TypeError:", e)` },
-  quiz: [
-    ['super() inside a mixin calls…', ['Its direct parent', 'The next class in type(self).__mro__', 'object'], 1, 'Which may be a sibling.'],
-    ['Why pass **kwargs through cooperative __init__ methods?', ['Speed', 'You do not know which class is next in the MRO', 'Required syntax'], 1, 'Each consumes what it knows.'],
-    ['Better than subclassing dict for custom behaviour?', ['collections.UserDict / collections.abc.MutableMapping', 'list', 'object'], 0, 'Built-ins do not call overrides consistently.'],
-  ] }),
-/* == end inheritance-mro == */
 /* == composition-solid == */
 'composition-solid': lesson({
   learn: ['Prefer composition over inheritance and explain why', 'Apply each SOLID principle in Python', 'Use dependency injection without frameworks', 'Recognise violations in code reviews', 'Refactor an inheritance hierarchy into composition', 'Know when SOLID is overkill'],
@@ -624,4 +529,210 @@ True False True
   cheat: ["Class: methods and common values, once. Instance: own values. `type(ida) is Boat`, `type(Boat) is type`.","`Boat(…)`: `__new__` creates → `__init__` fills in (returns None). Raise there: no invalid object.","`ida.rent(2)` is `Boat.rent(ida, 2)`. Inside always `self.name`.","Read: instance → class → parents. Write: always the instance. Common: `Boat.count += 1`.","Lists and dicts into `__init__`, default `None` or `()`, copy those of the caller.","`self` one object · `cls` constructors · static: mostly better a function.","`__repr__`: `f\"{type(self).__name__}({self.name!r})\"`. Never expensive, never secrets.","`isinstance`, not `type() ==`. Only fields: `@dataclass`. Only calculation: function."],
 }),
 /* == end classes-instances == */
+/* == inheritance-mro == */
+'inheritance-mro': lesson({
+  min: 36,
+  learn: ["Say what a subclass inherits and how overriding works","Use super() and explain why it is not simply “my parent”","Work out the order of a diamond by hand with C3","Write cooperative __init__ methods and mixins","Recognise the traps: fragile base classes, dict subclasses, Square and Rectangle","Decide when inheritance is right, and mark it with @override and @final"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["base","Boat","layers","base class"],["sail","Sailing","flag","mast(), check()"],["motor","Motor","gear","fuel, check()"],["sub","MotorSailer","user","both parents"],["mro","__mro__","list","the order"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Is a", h: "What does a sailing boat get from Boat?", 
+      p: ["The rental has a class `Boat` and now buys sailing boats and motor boats. Both have a name and seats, can be rented and have to be checked before they leave. `class Sailing(Boat):` says: a sailing boat **is a** boat. It has everything a boat has, and the class contains only what is new or different. Nothing is copied. If a name is not found in `Sailing`, Python goes on looking in `Boat`, and then in `object`, where every class ends.",
+          "That gives two things at the same time, and it is good to keep them apart. One is **reuse**: the code for renting exists once. The other is a **promise**: wherever a boat is expected, a sailing boat may come. The second is the more important one. Whoever inherits only because a method would be handy gives a promise that he cannot keep. Then a difficult day comes: a motor sailer, which is both. This lesson builds it, and shows what Python does with two parents."],
+      c: ["key","Inheritance is a promise: wherever a Boat is expected, a Sailing fits. Reuse is the by-product."], on: ["base"], o: {"mem":{"l":"Is a","c":["Sailing(\"Ida\", 4).rent(2)","rent is not in Sailing","found in Boat, called with the sailing boat as self"],"hl":[2]}},
+      f: [["base","mem","good","rent is not in Sailing"]], note: "class Sailing(Boat): …        issubclass(Sailing, Boat) → True", m: ["Sailing(\"Ida\", 4).rent(2)","rent is not in Sailing","found in Boat, called with the sailing boat as self"] },
+    { tag: "CONCEPT", n: "Overriding", h: "Which check() is called?", 
+      p: ["If the subclass defines a method with the same name, this one is found first: it is *overridden*. What matters is always the class of the **object**, not the class in whose code the call stands. In `Boat.rent` there is a line `self.check()`. If a sailing boat is rented, this old line calls the new `Sailing.check`. So `Boat` can call things that were written years later. This is called polymorphism, and a program without long `if` chains rests on it.",
+          "It works in Python without inheritance as well: everything that has a `check()` can be checked. What you must keep is the **signature**. Who overrides `check(self, strict=False)` as `check(self)` breaks every caller that hands over `strict`. Since 3.12 there is a marker, `@typing.override`. It does nothing when the program runs, but the type checker then complains if the method does not exist in the base class, for example after somebody has renamed it there."],
+      c: ["key","The class of the object decides, also for calls inside the base class. Keep the signature."], on: ["sail"], o: {"mem":{"l":"Overriding","c":["Boat.rent calls self.check(), self is a Sailing","search begins at Sailing","Sailing.check runs"],"hl":[2]}},
+      f: [["sail","mem","good","search begins at Sailing"]], note: "@override · def check(self, strict=False): …        # typing, 3.12", m: ["Boat.rent calls self.check(), self is a Sailing","search begins at Sailing","Sailing.check runs"] },
+    { tag: "CONCEPT", n: "super()", h: "How do you extend instead of replace?", 
+      p: ["A sailing boat is to be checked like a boat **and** its mast as well. `super().check()` calls the implementation that comes next, and you add your part: `return super().check() + [\"mast\"]`. You decide whether it runs before, after or not at all. That way the code of the base class is not copied, and if something is added there, the sailing boat gets it for free.",
+          "The most frequent case is `__init__`. It is a method like any other: if `Sailing` defines its own, the one of `Boat` does **not** run by itself, unlike in Java. Who forgets `super().__init__(name, seats)` gets a sailing boat without a name, and the error appears only later: `AttributeError: 'Sailing' object has no attribute 'name'`. Call it first, so that the boat is complete before you add to it. If you have nothing to add, write no `__init__` at all; then the inherited one is taken."],
+      c: ["key","`super().method()` and your own part. No `__init__` of the parent runs by itself."], on: ["sail"], o: {"mem":{"l":"super()","c":["Sailing.__init__ without super()","Boat.__init__ never runs","AttributeError: no attribute 'name', later"],"hl":[2]}},
+      f: [["sail","mem","good","Boat.__init__ never runs"]], note: "def __init__(self, name, seats, mast): super().__init__(name, seats); self.mast = mast", m: ["Sailing.__init__ without super()","Boat.__init__ never runs","AttributeError: no attribute 'name', later"] },
+    { tag: "PROBLEM", n: "The diamond", h: "What if a boat has two parents?", 
+      p: ["The motor sailer inherits from `Sailing` **and** `Motor`, and both inherit from `Boat`. Drawn, that is a diamond. Each class has a `check()` that first calls the one of its parent. If they do that **by name**, `Boat.check(self)`, then the hull is checked twice: once by way of `Sailing`, once by way of `Motor`. For a list of checks it is a blemish. For an `__init__` that opens a connection or counts boats, it is an error.",
+          "And if only the left parent is called, the motor is never checked. So a rule is needed by which every class has its turn **exactly once**, and the base class comes only after everybody who wants to build on it. Other languages forbid several parents for this reason, or allow them only for interfaces. Python allows them and answers with an order that it works out for every class: the *method resolution order*, `MotorSailer.__mro__`."],
+      c: ["warn","Calling parents by name visits the common base class twice. Use `super()` everywhere instead."], bad: ["sub"], o: {"mem":{"l":"The diamond","c":["Sailing.check and Motor.check each call Boat.check(self)","two ways down the diamond","the hull is checked twice"],"hl":[2]}},
+      f: [["sub","mem","bad","two ways down the diamond"]], note: "MotorSailer → (Sailing, Motor) → Boat", m: ["Sailing.check and Motor.check each call Boat.check(self)","two ways down the diamond","the hull is checked twice"] },
+    { tag: "THEORY", n: "The order", h: "How does Python work out the MRO?", 
+      p: ["By a procedure called **C3**, with three rules. A class comes before its parents. The parents keep the order in which they stand in the brackets. And what was true for a parent stays true for its children. It works like this: put the finished orders of all the parents side by side, and last the list of the parents themselves. Now take the **first** element of the first list that does not stand further **back** in any of the lists. Cross it out everywhere, and begin again.",
+          "For the motor sailer: `[Sailing, Boat, object]`, `[Motor, Boat, object]`, `[Sailing, Motor]`. Sailing stands nowhere further back: take it. Next would be Boat, but it still stands behind Motor in the second list, so no. Motor: take it. Now Boat, then object. If no candidate is left, the demands contradict each other, and the class statement fails: `TypeError: Cannot create a consistent method resolution order (MRO)`."],
+      c: ["key","Child before parent, left before right. A common base class comes after everybody who derives from it."], on: ["mro"], o: {"mem":{"l":"The order","c":["class MotorSailer(Sailing, Motor)","merge the orders of the parents","MotorSailer, Sailing, Motor, Boat, object"],"hl":[2]}},
+      f: [["mro","mem","good","merge the orders of the parents"]], note: "[c.__name__ for c in MotorSailer.__mro__]", m: ["class MotorSailer(Sailing, Motor)","merge the orders of the parents","MotorSailer, Sailing, Motor, Boat, object"] },
+    { tag: "THEORY", n: "The next one", h: "Whom does super() really call?", 
+      p: ["Not “my parent” but **the next one in the MRO of the object**. `super()` in `Sailing.check` looks at what `self` is, finds `Sailing` in the order of *that* class, and goes on behind it. For a pure sailing boat the next one is `Boat`. For a motor sailer it is `Motor`, a class that `Sailing` has never heard of. The same line of code, two different targets.",
+          "So the chain runs through the whole diamond like through beads on a string: MotorSailer, Sailing, Motor, Boat, each once. This is called *cooperative* inheritance, and it holds only if everybody joins in. If one class does not call `super()`, the chain breaks there, and all behind it are skipped without a message. The last one, `Boat`, does not call `super().check()`, since `object` has none; it is the **root** that ends the chain."],
+      c: ["key","`super()` goes on in the MRO of the object. In a diamond the next one is a sister, not the parent."], on: ["mro"], o: {"mem":{"l":"The next one","c":["super().check() in Sailing, self is a MotorSailer","the one behind Sailing in this MRO","Motor.check, not Boat.check"],"hl":[2]}},
+      f: [["mro","mem","good","the one behind Sailing in this MRO"]], note: "MotorSailer → Sailing → Motor → Boat        each exactly once", m: ["super().check() in Sailing, self is a MotorSailer","the one behind Sailing in this MRO","Motor.check, not Boat.check"] },
+    { tag: "CONCEPT", n: "__init__ with two", h: "Who gets which argument?", 
+      p: ["`Sailing` wants a `mast`, `Motor` wants `fuel`, `Boat` wants `name` and `seats`. Nobody knows who comes next. The solution is a custom: everybody takes **keyword** arguments, picks out its own, and passes the rest on. `def __init__(self, *, mast, **rest): super().__init__(**rest); self.mast = mast`. So `MotorSailer(name=\"Ida\", seats=6, mast=9, fuel=40)` arrives correctly with everyone, whatever the order.",
+          "Three details make it reliable. The star forbids positional arguments, because their meaning would depend on the order of the classes. What nobody wants reaches `object.__init__`, which complains, and so a typing error such as `feul=40` is found. And the root may check that nothing is left over. If you cannot change a class because it comes from a library and does not pass anything on, then it has to stand last, or you do without a second parent. Dataclasses do **not** work in this way: they set their fields without calling `super().__init__`."],
+      c: ["key","Keywords only, take your own, pass the rest on with `**rest`."], on: ["sub"], o: {"mem":{"l":"__init__ with two","c":["name, seats, mast, fuel","Sailing takes mast, Motor takes fuel, Boat the rest","everybody has its own, feul=40 is a TypeError"],"hl":[2]}},
+      f: [["sub","mem","good","Sailing takes mast, Motor takes fuel, Boat the rest"]], note: "def __init__(self, *, fuel, **rest): super().__init__(**rest); self.fuel = fuel", m: ["name, seats, mast, fuel","Sailing takes mast, Motor takes fuel, Boat the rest","everybody has its own, feul=40 is a TypeError"] },
+    { tag: "CONCEPT", n: "Mixins", h: "What is a parent that is no thing?", 
+      p: ["A *mixin* gives an ability and is nothing by itself. `LogMixin` writes a line at each rental, `JsonMixin` adds `to_json()`. Nobody creates a `LogMixin()`. It has mostly no `__init__` and no fields, only methods that build on others: it relies on there being a `rent` behind it. Typical examples are `LoginRequiredMixin` in Django and `ThreadingMixIn` in `socketserver`.",
+          "Its place is on the **left**: `class LoggedBoat(LogMixin, Boat)`. Only then does it stand before `Boat` in the order and can wrap its `rent` with `super().rent()`. On the right, `class LoggedBoat(Boat, LogMixin)`, `Boat.rent` is found first, calls no `super()`, and the mixin is simply never asked. No error message, no log. Keep mixins small, say in the docstring what they expect from the class, and do not use more than two or three: five of them in one line are a puzzle for everybody who reads it."],
+      c: ["key","An ability, not a thing. On the left of the real class, and with `super()`."], on: ["sub"], o: {"mem":{"l":"Mixins","c":["class LoggedBoat(Boat, LogMixin)","Boat.rent is found first, without super()","the mixin never runs"],"hl":[2]}},
+      f: [["sub","mem","good","Boat.rent is found first, without super()"]], note: "class LoggedBoat(LogMixin, Boat): pass        # left: it wraps Boat", m: ["class LoggedBoat(Boat, LogMixin)","Boat.rent is found first, without super()","the mixin never runs"] },
+    { tag: "PROBLEM", n: "How super() knows", h: "Why must it not be super(type(self), self)?", v: "Python 3.12", 
+      p: ["`super()` needs two things: the class **in which the code stands**, and the object. The compiler puts the class into a hidden variable `__class__` as soon as `super` appears in a method, and the object is the first argument. Somebody who wants to write it out by hand may think of `super(type(self), self)`. That is wrong: `type(self)` is the class of the *object*. With a subclass it gives the subclass again, the search ends in the same method, and the program runs into a `RecursionError`.",
+          "From the mechanism it follows where `super()` fails. In a function that you attach to a class from outside there is no `__class__`: `RuntimeError: super(): __class__ cell not found`. In a generator expression or an inner function the first argument is another one. In list comprehensions it used to fail as well; since Python 3.12 these run in the function itself, and it works. In case of doubt fetch it before: `parent = super()`."],
+      c: ["warn","Always the empty `super()`. `super(type(self), self)` runs in a circle as soon as there is a subclass."], bad: ["mro"], o: {"mem":{"l":"How super() knows","c":["super(type(self), self) in Sailing, self is a Racer","type(self) is Racer, the next one is Sailing","Sailing calls itself: RecursionError"],"hl":[2]}},
+      f: [["mro","mem","bad","type(self) is Racer, the next one is Sailing"]], note: "super()  ≡  super(__class__, self)        # __class__: where the code stands", m: ["super(type(self), self) in Sailing, self is a Racer","type(self) is Racer, the next one is Sailing","Sailing calls itself: RecursionError"] },
+    { tag: "PROBLEM", n: "Fragile base", h: "Why does my class break when Boat changes?", 
+      p: ["`CountingCrate(Crate)` overrides `add` and `add_all` and counts in both. In the base class `add_all` happens to call `self.add` for each element. So everything is counted twice. If you work around it, by counting only in `add`, your class depends on an **inner detail** of the other. One day somebody makes `add_all` faster, without calling `add`, and your counter stands still. Both have done nothing wrong, and yet it is broken. This is the *fragile base class* problem.",
+          "Inheritance sees the inside of its parent, and that is a much closer tie than a call. So rely only on what is documented as a place to hook in: “override `format_row`”. If you write a base class, say so, mark the rest with an underscore, and let methods not call each other unnoticed. In foreign classes that are not made for it, do not inherit: put the object **into** yours and pass on what you need. That is the subject of the next lesson."],
+      c: ["warn","Whoever inherits depends on which method calls which. Override only what is meant for it."], bad: ["base"], o: {"mem":{"l":"Fragile base","c":["add_all calls add in the base class, both count","3 elements","the counter says 6"],"hl":[2]}},
+      f: [["base","mem","bad","3 elements"]], note: "“Subclasses override format_row(); everything else is internal.”", m: ["add_all calls add in the base class, both count","3 elements","the counter says 6"] },
+    { tag: "PROBLEM", n: "dict as a parent", h: "Why does update() ignore my __setitem__?", 
+      p: ["`class LowerDict(dict)` with its own `__setitem__` that writes keys in small letters works for `d[\"A\"] = 1`. But `d.update(A=1)` and `LowerDict(A=1)` write the capital `A`, past your method. The built-in types are written in C, and their methods do not call the methods that you have overridden, except in few cases such as `__missing__`. It is the fragile base class again, only the other way round.",
+          "For that reason the standard library has parents that are made for it. `collections.UserDict`, `UserList` and `UserString` are written in Python, and everything goes through the few basic methods. Or you derive from `collections.abc.MutableMapping`: you write five methods, `__getitem__`, `__setitem__`, `__delitem__`, `__iter__` and `__len__`, and get `update`, `get`, `pop`, `setdefault` and the rest built on top of them. Deriving from `dict` is fine if you only **add** something, for example `__missing__` or a further method."],
+      c: ["warn","`dict.update` does not call your `__setitem__`. To change the behaviour, take `UserDict` or `MutableMapping`."], bad: ["base"], o: {"mem":{"l":"dict as a parent","c":["LowerDict(dict).update(A=1)","C code writes directly","the key \"A\" is there, in capital letters"],"hl":[2]}},
+      f: [["base","mem","bad","C code writes directly"]], note: "from collections import UserDict        # update, setdefault, |= all go through __setitem__", m: ["LowerDict(dict).update(A=1)","C code writes directly","the key \"A\" is there, in capital letters"] },
+    { tag: "THEORY", n: "Substitution", h: "Is a square a rectangle?", 
+      p: ["In mathematics yes, in a program not necessarily. A `Rectangle` promises: I set the width, and the height stays as it is. A `Square(Rectangle)` has to change both, or it is no square any more. A function that stretches a rectangle to the width of the page and expects the height to be unchanged is now wrong, although it has not been touched. That is the **Liskov principle**: a subclass must be usable wherever the base class is expected, *without a surprise*.",
+          "Put as a test: run the tests of the base class with the subclass. It may demand **less** and promise **more**, not the other way round. Signs of a violation are a method that raises `NotImplementedError` because “it does not make sense for me”, an additional compulsory argument, or `if isinstance(x, Square)` in the calling code. Often the quarrel disappears if nothing can be changed: a frozen rectangle has no “width is set”, and there a square is a perfectly good rectangle."],
+      c: ["key","A subclass keeps every promise of the base class. It may demand less and give more."], on: ["base"], o: {"mem":{"l":"Substitution","c":["r.width = 10 with a Square","the height changes too","the caller calculates with the wrong area"],"hl":[2]}},
+      f: [["base","mem","good","the height changes too"]], note: "run the tests of Boat with every subclass: they have to pass", m: ["r.width = 10 with a Square","the height changes too","the caller calculates with the wrong area"], hub: [["sys","solid-principles"]] },
+    { tag: "TRADE-OFF", n: "Or not at all?", h: "When should you inherit?", 
+      p: ["When three things come together: it **is** one, and for ever; the parent is **made** for it; and you need the promise, because somebody works with the base class. Good examples are your exceptions, an `Exporter` with one gap to be filled, classes of a framework. Do not inherit in order to save ten lines, nor for something that can change: a boat that gets a motor later would have to change its class. “Has a motor” is an attribute.",
+          "Keep it flat: one level below the base class, perhaps two. In a tower of six classes you read a method in pieces, in six files. A healthy pattern: an abstract base class that says what is needed, and below it leaves that do not inherit from each other. Mark classes that nobody should derive from with `@typing.final`; the type checker enforces it. And for “everything that can be checked” you need no common parent, a `Protocol` is enough; that comes in the module “Advanced OOP”."],
+      c: ["key","Is it one, for ever, and is the parent made for it? Otherwise put the object inside."], on: ["sub"], o: {"mem":{"l":"Or not at all?","c":["a boat gets a motor in spring","class cannot be changed, an attribute can","boat.motor = Motor(40)"],"hl":[2]}},
+      f: [["sub","mem","good","class cannot be changed, an attribute can"]], note: "@final · class Rowboat(Boat): …        # no further level", m: ["a boat gets a motor in spring","class cannot be changed, an attribute can","boat.motor = Motor(40)"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["A subclass contains only the difference. The class of the object decides which method runs. `super()` goes on in the MRO of this object, and this order is worked out by C3: child before parent, left before right, the common base class last. So in a diamond everybody has a turn exactly once, if everybody calls `super()` and passes on the arguments that are not its own. A mixin stands on the left.",
+          "The motor sailer now has a name, a mast and a tank, and before it leaves, hull, motor and mast are checked, each once. In an interview you will be asked for the MRO of a diamond and for the meaning of `super()`. Draw the order, and say the sentence “the next one in the MRO, not the parent”. Then say why you would perhaps build it without a second parent: a boat **has** a motor. The next lesson does exactly that."],
+      c: ["key","The next one in the MRO, not the parent. And inherit only what really is one."], on: ["mro"], o: {"mem":{"l":"Recap","c":["MotorSailer.check()","Sailing → Motor → Boat, each calls super()","['hull', 'motor', 'mast']"],"hl":[2]}},
+      f: [["mro","mem","good","Sailing → Motor → Boat, each calls super()"]], note: "MotorSailer → Sailing → Motor → Boat → object", m: ["MotorSailer.check()","Sailing → Motor → Boat, each calls super()","['hull', 'motor', 'mast']"],
+      table: [["Topic","Rule"],["Overriding","the class of the object decides; same signature"],["super()","next one in the MRO of the object; always without arguments"],["C3","child before parent, left before right"],["__init__","not automatic; keywords, pass on **rest"],["Mixin","ability without fields, on the left"],["dict, list","take UserDict or MutableMapping as the parent"],["Liskov","passes all the tests of the base class"]] },
+  ],
+  code: { title: 'PYTHON', name: "motorsailer.py", src: `class Boat:
+    def __init__(self, *, name, seats, **rest):
+        super().__init__(**rest)                        # object complains about what nobody wanted
+        self.name, self.seats = name, seats
+    def check(self): return ["hull"]                    # the root: no super().check()
+    def rent(self): return f"{self.name}: {', '.join(self.check())} checked"
+
+class Sailing(Boat):
+    def __init__(self, *, mast, **rest):
+        super().__init__(**rest)
+        self.mast = mast
+    def check(self): return super().check() + ["mast"]
+
+class Motor(Boat):
+    def __init__(self, *, fuel, **rest):
+        super().__init__(**rest)
+        self.fuel = fuel
+    def check(self): return super().check() + ["motor"]
+
+class MotorSailer(Sailing, Motor): pass
+
+for cls in Sailing, MotorSailer: print([c.__name__ for c in cls.__mro__])
+ida = MotorSailer(name="Ida", seats=6, mast=9, fuel=40)
+print(ida.rent(), vars(ida))
+print("behind Sailing comes", super(Sailing, ida).check.__func__.__qualname__,
+      "- for a pure one", super(Sailing, Sailing(name="a", seats=2, mast=5)).check.__func__.__qualname__)
+try: MotorSailer(name="Ida", seats=6, mast=9, fuel=40, colour="red")
+except TypeError as e: print("TypeError:", e)
+
+class ByName(Boat):
+    def check(self): return Boat.check(self) + ["mast"]
+class ByName2(Boat):
+    def check(self): return Boat.check(self) + ["motor"]
+class Twice(ByName, ByName2):
+    def check(self): return ByName.check(self) + ByName2.check(self)
+print("parents by name:", Twice(name="x", seats=1).check())
+try:
+    class Wrong(Boat, Sailing): pass
+except TypeError as e: print(str(e).split("\\n")[0])`, out: `['Sailing', 'Boat', 'object']
+['MotorSailer', 'Sailing', 'Motor', 'Boat', 'object']
+Ida: hull, motor, mast checked {'name': 'Ida', 'seats': 6, 'fuel': 40, 'mast': 9}
+behind Sailing comes Motor.check - for a pure one Boat.check
+TypeError: object.__init__() takes exactly one argument (the instance to initialize)
+parents by name: ['hull', 'mast', 'hull', 'motor']
+Cannot create a consistent method resolution order (MRO) for bases Boat, Sailing
+` },
+  codes: [{ title: 'PYTHON', name: "c3.py", src: `def c3(name, *bases):
+    """The order that Python works out. A class is a tuple: (its name, its finished order)."""
+    lists = [list(order) for _, order in bases] + [[n for n, _ in bases]]
+    result = [name]
+    while any(lists):
+        lists = [l for l in lists if l]
+        for l in lists:
+            head = l[0]
+            if not any(head in other[1:] for other in lists): break       # stands nowhere further back
+        else: raise TypeError(f"no consistent order for {name}: {lists}")
+        print(f"  {head:8} from {lists}")
+        result.append(head)
+        lists = [[x for x in l if x != head] for l in lists]
+    return name, result
+
+boat = ("Boat", ["Boat", "object"])
+sailing = ("Sailing", ["Sailing", "Boat", "object"])
+motor = ("Motor", ["Motor", "Boat", "object"])
+print(c3("MotorSailer", sailing, motor)[1])
+try: c3("Wrong", boat, sailing)
+except TypeError as e: print(e)`, out: `  Sailing  from [['Sailing', 'Boat', 'object'], ['Motor', 'Boat', 'object'], ['Sailing', 'Motor']]
+  Motor    from [['Boat', 'object'], ['Motor', 'Boat', 'object'], ['Motor']]
+  Boat     from [['Boat', 'object'], ['Boat', 'object']]
+  object   from [['object'], ['object']]
+['MotorSailer', 'Sailing', 'Motor', 'Boat', 'object']
+no consistent order for Wrong: [['Boat', 'object'], ['Sailing', 'Boat', 'object'], ['Boat', 'Sailing']]
+` }, { title: 'PYTHON', name: "traps.py", src: `from collections import UserDict
+
+class LogMixin:
+    def rent(self): return "log + " + super().rent()
+class Boat:
+    def rent(self): return "rented"
+class Left(LogMixin, Boat): pass
+class Right(Boat, LogMixin): pass
+print("left:", Left().rent(), "| right:", Right().rent())
+
+class Crate:
+    def __init__(self): self.items = []
+    def add(self, x): self.items.append(x)
+    def add_all(self, xs):
+        for x in xs: self.add(x)                        # an inner detail
+class Counting(Crate):
+    n = 0
+    def add(self, x): self.n += 1; super().add(x)
+    def add_all(self, xs): self.n += len(xs); super().add_all(xs)
+c = Counting(); c.add_all("abc")
+print("3 things, counted:", c.n)
+
+def lower(parent):
+    class Lower(parent):
+        def __setitem__(self, k, v): super().__setitem__(k.lower(), v)
+    return Lower
+for parent in dict, UserDict:
+    d = lower(parent)(A=1); d["B"] = 2; d.update(C=3)
+    print(f"{parent.__name__:8}", dict(d))
+
+class Base:
+    def hi(self): return ["Base"]
+class Child(Base):
+    def hi(self): return super(type(self), self).hi() + ["Child"]           # wrong
+class Grandchild(Child): pass
+print(Child().hi())
+try: Grandchild().hi()
+except RecursionError: print("RecursionError: type(self) is Grandchild, so it finds Child.hi again")
+
+def outside(self): return super().hi()                  # not written in a class
+Base.late = outside
+try: Base().late()
+except RuntimeError as e: print(e)`, out: `left: log + rented | right: rented
+3 things, counted: 6
+dict     {'A': 1, 'b': 2, 'C': 3}
+UserDict {'a': 1, 'b': 2, 'c': 3}
+['Base', 'Child']
+RecursionError: type(self) is Grandchild, so it finds Child.hi again
+super(): __class__ cell not found
+` }],
+  quiz: [["In Sailing.check stands super().check(). self is a MotorSailer(Sailing, Motor). What is called?",["Boat.check","Motor.check","MotorSailer.check"],1,"The next one in the MRO of the object: MotorSailer, Sailing, Motor, Boat."],["Where does a mixin belong?",["On the right of the real class","On the left","The place does not matter"],1,"Only on the left does it come first in the MRO and can wrap the real method."],["class LowerDict(dict) overrides __setitem__. What does update(A=1) do?",["Calls it","Raises","Writes past it"],2,"The C code of dict does not call it. Take UserDict or MutableMapping."]],
+  cheat: ["`class Sailing(Boat)`: only the difference. The class of the object decides which method runs.","`super()`: the next one in the MRO of `self`, not the parent. Always without arguments.","No `__init__` of the parent runs by itself: `super().__init__(…)` first.","MRO (C3): child before parent, left before right, common base last. `Cls.__mro__`.","Several parents: everybody calls `super()`, keywords only, pass on `**rest`.","Mixin: an ability without fields, on the left: `class LoggedBoat(LogMixin, Boat)`.","To change `dict`/`list`: `UserDict`, `UserList`, `MutableMapping`.","`@override` (3.12), `@final`. Is it one for ever, and is the parent made for it? Otherwise compose."],
+}),
+/* == end inheritance-mro == */
 };
