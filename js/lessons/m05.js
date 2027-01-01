@@ -1,105 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == exception-groups == */
-'exception-groups': lesson({
-  learn: ['Explain why ExceptionGroup exists', 'Handle groups with except*', 'Raise and split exception groups', 'Handle errors from concurrent tasks (TaskGroup)', 'Design retry and fallback strategies', 'Validate many inputs and report all errors at once'],
-  met: ['Groups', 'Concurrency', 'Strategy'],
-  boxes: [['group', 'ExceptionGroup', 'layers', 'many errors'], ['star', 'except*', 'filter', 'handle by type'], ['tasks', 'TaskGroup', 'graph', 'concurrent failures'], ['retry', 'Retry / fallback', 'bolt', 'strategies']],
-  steps: [
-    { tag: 'SETUP', n: 'Many errors', h: 'When several things fail at once',
-      p: ['A normal exception represents **one** failure. But concurrent code can have several tasks fail together, a validation pass can find ten invalid fields, and a cleanup routine can hit errors in several resources. Before Python 3.11, you had to pick one error and lose the rest, or invent a custom container.',
-        '**PEP 654** (Python 3.11) added `ExceptionGroup` (a group of exceptions that is itself an exception) and the **`except*`** syntax to handle the members by type, plus `asyncio.TaskGroup`, which raises a group when several tasks fail.'],
-      c: ['key', 'ExceptionGroup carries several exceptions at once; except* handles its members by type (3.11+).'], on: ['group'], note: 'raise ExceptionGroup("validation failed", [ValueError("age"), TypeError("email")])', m: ['many', '—', '—'] },
-    { tag: 'THEORY', n: 'except*', h: 'Theory: how except* matches',
-      p: ['`try: ... except* ValueError as eg: ... except* TypeError as eg: ...` works differently from `except`: **each** `except*` clause takes the **subgroup** of matching exceptions (`eg` is an ExceptionGroup containing only those), and **several clauses can run** for the same group. Anything not matched by any clause is re-raised as a smaller group automatically.',
-        'Plain `except ValueError` does **not** catch an ExceptionGroup containing ValueErrors (the group is not a ValueError). You must use `except*` or catch `ExceptionGroup` and inspect `eg.exceptions`. Groups can nest (a group inside a group), and `except*` matches leaves at any depth.'],
-      c: ['key', 'Each except* receives the matching subgroup; several clauses can run; unmatched members are re-raised.'], on: ['group', 'star'], note: 'except* ValueError as eg: print(eg.exceptions)\nexcept* TypeError as eg: ...', m: ['many', 'except*', '—'] },
-    { tag: 'CONCEPT', n: 'Split', h: 'Building and splitting groups by hand',
-      p: ['Create a group with a message and a list: `ExceptionGroup("3 rows invalid", errors)` (use `BaseExceptionGroup` if members may include non-Exception types). `eg.split(ValueError)` returns `(matching, rest)` subgroups (either may be None); `eg.subgroup(pred)` filters with a predicate. `except*` is built on `split`.',
-        'This is useful outside concurrency: validate a whole form or CSV and raise **all** problems at once, instead of making the user fix one error per submission.'],
-      c: ['tip', 'Collect errors in a list and raise ExceptionGroup to report all problems at once.'], on: ['group'], note: 'errors = [validate(r) for r in rows if ...]\nif errors: raise ExceptionGroup("invalid rows", errors)', m: ['many', 'split', '—'] },
-    { tag: 'CONCEPT', n: 'TaskGroup', h: 'Errors from concurrent tasks',
-      p: ['`async with asyncio.TaskGroup() as tg: tg.create_task(a()); tg.create_task(b())` waits for all tasks. If one fails, the TaskGroup **cancels the others** and, after they finish, raises an `ExceptionGroup` with every non-cancellation failure. That is structured concurrency: no task outlives its group and no error is lost.',
-        'Compare `asyncio.gather(..., return_exceptions=False)`: the first exception propagates to the caller, other tasks keep running unsupervised, and their errors may be lost. With TaskGroup, handle failures with `except* TimeoutError:` / `except* ConnectionError:` around the `async with` block (module “Concurrency & asyncio” goes deeper).'],
-      c: ['key', 'TaskGroup cancels siblings on failure and raises an ExceptionGroup of all failures: no lost errors.'], on: ['tasks', 'group'], note: 'try:\n    async with asyncio.TaskGroup() as tg: ...\nexcept* ConnectionError as eg: retry_later(eg)', m: ['many', 'split', 'structured'] },
-    { tag: 'THEORY', n: 'Error taxonomy', h: 'Theory: transient vs permanent errors',
-      p: ['Robust handling starts by classifying failures. **Transient**: may succeed if retried (timeouts, connection resets, 429 rate limits, 503 overloaded, deadlocks). **Permanent**: will fail again (validation errors, 404, permission denied, bugs). **Unknown outcome**: a timeout on a write may have succeeded on the server.',
-        'Retry only transient errors, with back-off and jitter and a total time budget; never retry permanent errors; for unknown outcomes make the operation **idempotent** (an idempotency key, upsert by ID) before retrying. Encode the classification in your exception hierarchy (`RetryableError`), so the retry decorator (module “Decorators Inside Out”) can simply catch that base class.'],
-      c: ['key', 'Classify: transient (retry with back-off), permanent (fail fast), unknown outcome (make idempotent first).'], on: ['retry'], note: 'class RetryableError(AppError): ...   @retry(exceptions=(RetryableError,), times=4)', m: ['many', 'split', 'classified'] },
-    { tag: 'SOLUTION', n: 'Fallbacks', h: 'Fallbacks, timeouts and circuit breakers',
-      p: ['**Fallback**: when a call fails, use a degraded alternative (cached data, a default, a cheaper model). **Timeout**: bound every external call (`requests.get(url, timeout=5)`, `asyncio.timeout(5)`); an unbounded wait is a hidden outage. **Circuit breaker**: after N consecutive failures, stop calling the dependency for a cool-down period and fail fast (or fall back), then allow a trial call; this stops your service drowning while a dependency is down.',
-        'These are classic patterns from Michael Nygard’s “Release It!” and appear in every system design interview; in Python they are usually small decorators or context managers.'],
-      c: ['tip', 'Every external call: timeout + classified retry + fallback; add a circuit breaker for flaky dependencies.'], on: ['retry'], note: 'with breaker("embeddings"):\n    vecs = embed(texts, timeout=5)\n# on BreakerOpen: use cached vectors', m: ['many', 'split', 'resilient'] },
-    { tag: 'PROBLEM', n: 'Pitfalls', h: 'Pitfalls with groups and handlers',
-      p: ['**Mixing `except` and `except*`** in one try statement is a SyntaxError. **`break`/`continue`/`return` inside `except*`** is not allowed. **Catching too broadly**: `except* Exception` swallows every member, including bugs. **Losing tracebacks**: when converting a group into a response, log `traceback.format_exception(eg)` so each member’s traceback is kept.',
-        'And remember that libraries you call may now raise groups (asyncio TaskGroup, anyio, Trio); a plain `except ConnectionError` around them silently stops matching. Test failure paths, not just success paths.'],
-      c: ['warn', 'Plain except does not match members of a group. Code around TaskGroup needs except* or ExceptionGroup handling.'], bad: ['star'], note: 'except ConnectionError: ...   # does NOT catch ExceptionGroup([ConnectionError()])', m: ['many', 'split', 'careful'] },
-    { tag: 'CASE', n: 'Batch import', h: 'Case: a batch import that reports every bad row',
-      p: ['Import 10,000 rows: validate each, collect `ValueError`s with `add_note(f"row {i}")`, import the valid rows, and at the end raise `ExceptionGroup("142 invalid rows", errors)` if any failed. The caller uses `except* ValueError as eg:` to write an error report (`for e in eg.exceptions: report(e.__notes__, e)`), while a `MemoryError` or a bug still propagates normally.',
-        'Users get one complete report instead of fixing errors one at a time, and the code stays honest about what failed.'],
-      c: ['tip', 'Collect per-row errors with notes, raise one group, handle with except* at the boundary.'], on: ['group', 'star'], note: 'except* ValueError as eg:\n    write_report([(e.__notes__, str(e)) for e in eg.exceptions])', m: ['many', 'split', 'applied'] },
-    { tag: 'CONCEPT', n: 'Warnings', h: 'Warnings: the softer channel',
-      p: ['Not every problem should stop execution. `warnings.warn("x is deprecated, use y", DeprecationWarning, stacklevel=2)` reports without raising; `stacklevel=2` points the message at the **caller’s** line. Warnings are filtered (DeprecationWarning is hidden by default except in `__main__` and test runners), can be turned into errors in tests (`-W error` or pytest’s `filterwarnings`), and are captured with `warnings.catch_warnings()`.',
-        'Use warnings for deprecations and suspicious-but-legal usage in libraries; use logging for operational messages; use exceptions for failures.'],
-      c: ['tip', 'warnings.warn(..., DeprecationWarning, stacklevel=2) for deprecations; turn warnings into errors in tests.'], on: ['retry'], note: 'warnings.warn("load() is deprecated; use read()", DeprecationWarning, stacklevel=2)', m: ['many', 'split', 'applied'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: exception groups and robust handling',
-      table: [['Tool', 'Use'], ['ExceptionGroup', 'report several failures together'], ['except*', 'handle members by type; several clauses run'], ['split / subgroup', 'manual filtering'], ['TaskGroup', 'structured concurrency, no lost errors'], ['Classification', 'transient / permanent / unknown outcome'], ['Resilience', 'timeouts, retries, fallbacks, circuit breakers']],
-      c: ['tip', 'Next module: object-oriented Python.'], on: ['group', 'star', 'tasks', 'retry'], note: 'Many failures, none lost.', m: ['many', 'split', 'applied'] },
-  ],
-  code: { title: 'PYTHON', src: `import asyncio
-
-def validate(rows):
-    errors = []
-    for i, r in enumerate(rows):
-        try:
-            if not isinstance(r.get("age"), int):
-                raise TypeError("age must be an int")
-            if r["age"] < 0:
-                raise ValueError("age must be >= 0")
-        except (TypeError, ValueError) as e:
-            e.add_note(f"row {i}: {r}")
-            errors.append(e)
-    if errors:
-        raise ExceptionGroup(f"{len(errors)} invalid rows", errors)
-
-rows = [{"age": 30}, {"age": -1}, {"age": "x"}, {"age": -5}]
-try:
-    validate(rows)
-except* ValueError as eg:
-    print("ValueErrors:", [(str(e), e.__notes__) for e in eg.exceptions])
-except* TypeError as eg:
-    print("TypeErrors:", [(str(e), e.__notes__) for e in eg.exceptions])
-
-eg = ExceptionGroup("mixed", [ValueError(1), KeyError(2), ValueError(3)])
-match, rest = eg.split(ValueError)
-print(len(match.exceptions), rest.exceptions)
-
-try:
-    raise ExceptionGroup("g", [ConnectionError("down")])
-except ConnectionError:
-    print("not reached")
-except ExceptionGroup as g:
-    print("plain except missed it; caught the group:", g.exceptions)
-
-async def ok():
-    await asyncio.sleep(0.05); return "ok"
-async def fails(msg):
-    await asyncio.sleep(0.01); raise ConnectionError(msg)
-
-async def main():
-    try:
-        async with asyncio.TaskGroup() as tg:
-            tg.create_task(ok()); tg.create_task(fails("db")); tg.create_task(fails("cache"))
-    except* ConnectionError as eg:
-        print("TaskGroup failures:", sorted(str(e) for e in eg.exceptions))
-
-await main()` },
-  quiz: [
-    ['Does except ValueError catch ExceptionGroup([ValueError()])?', ['Yes', 'No: use except* or catch ExceptionGroup', 'Only in 3.12'], 1, 'The group is not a ValueError.'],
-    ['How many except* clauses can run for one group?', ['Only one', 'Several (one per matching type)', 'None'], 1, 'Each takes its subgroup.'],
-    ['What does TaskGroup do when one task fails?', ['Ignores it', 'Cancels siblings and raises an ExceptionGroup', 'Restarts it'], 1, 'Structured concurrency.'],
-  ] }),
-/* == end exception-groups == */
 /* == context-managers == */
 'context-managers': lesson({
   min: 34,
@@ -407,7 +307,7 @@ on firing hotter off | 3.15: open during the whole iteration (3.14: on off firin
       p: ["A library or an application gets **one** base class: `class ParcelError(Exception)`. Below it stand classes sorted not by the place where they arise but by **what the caller can do**: `ParcelNotFound` (say so, 404), `NotAllowed` (403), `BadInput` (correct it, 422), `CarrierDown` (try again later, 503). So a caller can catch one kind, or with the base class everything that comes from you, and a web layer needs one table from class to status.",
           "Data belongs into attributes, not into the text: `e.number` can be used, whereas a number in a sentence would have to be cut out again. Inherit additionally from a built-in class if it really fits: `class ParcelNotFound(ParcelError, LookupError)` is then caught by code that knows nothing of you. Do not overdo it: three to eight classes are enough for most programs. If nobody will ever catch a class separately, a `ValueError` with a good text does the job."],
       c: ["key","One base class, a few kinds according to the reaction, data as attributes."], on: ["custom"], o: {"mem":{"l":"Your own","c":["ParcelNotFound(7)","except LookupError / except ParcelError / table: 404","each caller finds the net that suits it"],"hl":[2]}},
-      f: [["custom","mem","good","except LookupError / except ParcelError / table: 404"]], note: "class ParcelNotFound(ParcelError, LookupError): status = 404", m: ["ParcelNotFound(7)","except LookupError / except ParcelError / table: 404","each caller finds the net that suits it"], hub: [["rest","error-responses"]] },
+      f: [["custom","mem","good","except LookupError / except ParcelError / table: 404"]], note: "class ParcelNotFound(ParcelError, LookupError): status = 404", m: ["ParcelNotFound(7)","except LookupError / except ParcelError / table: 404","each caller finds the net that suits it"], hub: [["rest","error-format"]] },
     { tag: "PROBLEM", n: "args and pickle", h: "Why does it break only in the process pool?", 
       p: ["Your exception works everywhere, until it crosses a process border: in a `ProcessPoolExecutor`, in Celery, in pytest-xdist. There it is pickled, and the other side creates it anew by calling the class with `e.args`. `args` is what reached `BaseException`. If your `__init__(self, number, shelf)` only passes one finished sentence to `super().__init__(text)`, then the other side calls it with one argument instead of two, and instead of your message you get `TypeError: missing 1 required positional argument`.",
           "The simplest way out: pass **all** the arguments on and build the sentence only in `__str__`. `super().__init__(number, shelf)` and `def __str__(self): return f\"parcel {self.number} …\"`. Now `args` is complete, copying and pickling work, and nobody has to remember anything. The alternative is `__reduce__`. And put nothing into an exception that cannot be pickled or should not be seen: no open connection, no password, for the text ends up in logs."],
@@ -559,4 +459,235 @@ ExceptionTable in the code object: True
   cheat: ["Widest net: `except Exception`. Beside it: `SystemExit`, `KeyboardInterrupt`, `GeneratorExit`, `CancelledError`.","First fitting clause wins, subclasses first. Tuple for several; without parentheses and `as` from 3.14.","`else`: only after success, not covered by the clauses above. `finally`: always, never with `return`.","`raise New(…) from e` translates; `from None` hides; without from it is `__context__`.","Pass on: bare `raise`. `e` is deleted after the clause.","Your own: one base class, 3–8 kinds by reaction, attributes; all arguments to `super().__init__`.","`e.add_note(\"line 3\")` (3.11). Read a traceback from the bottom, a chain from its first block.","Normal answer: return. Failure: raise. Catch and log once at the border of the unit of work."],
 }),
 /* == end exceptions-deep == */
+/* == exception-groups == */
+'exception-groups': lesson({
+  min: 34,
+  learn: ["Explain why an exception can contain others","Handle the members by kind with except* and know its rules","Build, split and filter groups yourself","Report all errors of a batch at once instead of the first","Say what a TaskGroup does when several tasks fail","Sort failures into transient, permanent and unknown, and retry only where it makes sense"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["group","ExceptionGroup","layers","several at once"],["star","except*","filter","by kind"],["tasks","TaskGroup","graph","fail together"],["retry","Retry?","refresh","which kind is it"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Several at once", h: "Which of the three errors do you raise?", 
+      p: ["The parcel counter asks five carriers for their price, all at the same time. Two answer. One does not answer at all, one has an expired certificate, one sends nonsense. That is three errors at the same moment, and `raise` can send only **one** on its way. Until Python 3.10 a program had to choose: raise the first, lose the other two. And whoever repaired the certificate learned only the next day that carrier five was broken as well.",
+          "It is the same wherever several things are done independently: a CSV file with 40 wrong rows, a form with three wrong fields, a shutdown that closes five connections. Python 3.11 brought the answer in PEP 654: the `ExceptionGroup`, an exception that **contains** other exceptions, and the statement `except*`, which handles them by kind. `asyncio.TaskGroup` is built on it. This lesson shows both, and then the question that follows: which of these errors deserve a second attempt?"],
+      c: ["key","One `raise` carries one object. So since 3.11 this object can be a container."], on: ["group"], o: {"mem":{"l":"Several at once","c":["5 carriers asked, 3 fail","raise ExceptionGroup(\"3 carriers failed\", errors)","all three arrive"],"hl":[2]}},
+      f: [["group","mem","good","raise ExceptionGroup(\"3 carriers failed\", errors)"]], note: "ExceptionGroup(\"3 carriers failed\", [TimeoutError(), SSLError(), ValueError()])", m: ["5 carriers asked, 3 fail","raise ExceptionGroup(\"3 carriers failed\", errors)","all three arrive"] },
+    { tag: "THEORY", n: "The container", h: "What is an ExceptionGroup made of?", v: "Python 3.11", 
+      p: ["Of a text and a sequence: `eg.message` and `eg.exceptions`, a tuple. The group itself is a completely normal exception: it has a class, a traceback, a cause, notes, and it unwinds the stack like any other. A member may again be a group, so that a tree arises. Each member keeps its **own** traceback, and when nobody catches the group, the interpreter prints the whole tree with little lines beside it. So you see for every error where it was raised.",
+          "There are two classes. `ExceptionGroup` is an `Exception` and may contain only such. `BaseExceptionGroup` may also contain `KeyboardInterrupt` or `SystemExit`, and then it is not an `Exception`, so that `except Exception` lets it pass, as it should be. You may always write the second: if all members are ordinary, Python gives you an `ExceptionGroup` by itself. An empty list is refused with a `ValueError`, because a group without errors would be an error without a reason."],
+      c: ["key","A group is an exception with a text and a tuple of members, each with its own traceback."], on: ["group"], o: {"mem":{"l":"The container","c":["BaseExceptionGroup(\"x\", [ValueError()])","all members are Exceptions","the result is an ExceptionGroup"],"hl":[2]}},
+      f: [["group","mem","good","all members are Exceptions"]], note: "eg.message · eg.exceptions   # a tuple, members may be groups again", m: ["BaseExceptionGroup(\"x\", [ValueError()])","all members are Exceptions","the result is an ExceptionGroup"] },
+    { tag: "THEORY", n: "except*", h: "How are the members handled?", v: "Python 3.11", 
+      p: ["`except* TimeoutError as eg:` reads: “take all the members of this kind out”. Three things differ from `except`. First, **several** clauses can run, one after the other, since there are several errors. Second, `eg` is **always a group**, with only the fitting members in it, even if it is just one; you go through it with `for e in eg.exceptions`. Third, what no clause takes is raised again at the end, as a smaller group.",
+          "An exception that fits two clauses goes to the first one only. Members deeper in the tree are found as well, and the tree shape is kept in the extract. So `eg.exceptions` may contain groups again: to go through all the leaves, you need a small recursive function. `else` and `finally` work as usual: `else` runs if nothing was raised."],
+      c: ["key","Every clause takes its kind, several may run, the rest flies on. The name after `as` is always a group."], on: ["star"], o: {"mem":{"l":"except*","c":["Timeout, SSLError, ValueError","except* OSError, except* ValueError","both clauses run, nothing is left"],"hl":[2]}},
+      f: [["star","mem","good","except* OSError, except* ValueError"]], note: "except* OSError as eg: retry(eg) · except* ValueError as eg: report(eg)", m: ["Timeout, SSLError, ValueError","except* OSError, except* ValueError","both clauses run, nothing is left"] },
+    { tag: "CONCEPT", n: "The rules", h: "What is forbidden with except*?", 
+      p: ["`except` and `except*` cannot be mixed in one `try`: either one exception is being handled or several. An `except*` without a class does not exist. `return`, `break` and `continue` are a SyntaxError inside the block, because after it further clauses may be waiting for their turn; set a variable and return after the whole statement. And `except* ExceptionGroup` is a `TypeError` as soon as something arrives there: the question “which members are groups” makes no sense, and plain `except ExceptionGroup` does what you want.",
+          "In the other direction Python is friendly: if a **naked** exception arrives, that is one without a group, `except*` wraps it into a group of one. So you can put `except*` around code that sometimes raises the one and sometimes the other, and always write the same handler. That does not hold for the way back: if nobody takes the naked exception, it flies on naked, unchanged."],
+      c: ["key","Not mixed, never bare, no `return` inside. A single exception is wrapped for the handler."], on: ["star"], o: {"mem":{"l":"The rules","c":["raise ValueError(\"x\") without a group","except* ValueError as eg","eg is ExceptionGroup with one member"],"hl":[2]}},
+      f: [["star","mem","good","except* ValueError as eg"]], note: "SyntaxError: 'break', 'continue' and 'return' cannot appear in an except* block", m: ["raise ValueError(\"x\") without a group","except* ValueError as eg","eg is ExceptionGroup with one member"] },
+    { tag: "PROBLEM", n: "The hole", h: "Why does the old handler miss it?", 
+      p: ["A library changes from `gather` to a `TaskGroup`. Your code says `except TimeoutError:`, and it is tested. From now on a `TimeoutError` arrives **inside** a group, and a group is not a `TimeoutError`. The clause does not fit, the group flies past it up to the top, and the user gets a 500 instead of “please try again”. Nothing warns you. The message in the log begins with `ExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception)`, and now you know what to think of.",
+          "So look at all the `except` around code that may contain a `TaskGroup`, an AnyIO task group or a Trio nursery, and write a test in which something **fails**. If you write a library, do not simply pass your change on to others. Either groups are documented as part of your interface, or you unpack them: one member, or one error of your own with the group as its cause. `except Exception` does catch an `ExceptionGroup`, by the way, for it is one."],
+      c: ["warn","`except TimeoutError` does not see a TimeoutError inside a group."], bad: ["star"], o: {"mem":{"l":"The hole","c":["ExceptionGroup(\"…\", [TimeoutError()])","except TimeoutError:","does not fit, flies past"],"hl":[2]}},
+      f: [["star","mem","bad","except TimeoutError:"]], note: "except* TimeoutError: …   catches both, naked and in a group", m: ["ExceptionGroup(\"…\", [TimeoutError()])","except TimeoutError:","does not fit, flies past"] },
+    { tag: "CONCEPT", n: "Split", h: "How do you sort a group by hand?", 
+      p: ["`eg.split(OSError)` gives a pair: a group with the fitting members and one with the rest. Either may be `None`, if it would be empty. `eg.subgroup(…)` gives only the first part. Instead of a class you can hand over a tuple of classes or a function that gets each exception and answers yes or no, for example `lambda e: e.errno == 104`, where a clause could only ask for the class. `except*` uses `split` itself, clause by clause.",
+          "The parts keep what belongs to the whole: text, traceback, cause and notes. If you write a subclass with an attribute of your own, such as the file name, then give it a method `derive(self, excs)` that builds a new group of your class; without it `split` returns plain `ExceptionGroup`s, and the attribute is gone. And because `ExceptionGroup` takes its members in `__new__`, a subclass with other arguments needs `__new__` and not `__init__`."],
+      c: ["key","`split` gives (fitting, rest), `subgroup` only the fitting ones. Class, tuple or function."], on: ["group"], o: {"mem":{"l":"Split","c":["[Timeout, Value, Timeout]","eg.split(TimeoutError)","a group of 2 and a group of 1"],"hl":[2]}},
+      f: [["group","mem","good","eg.split(TimeoutError)"]], note: "temporary, rest = eg.split(lambda e: isinstance(e, OSError) and e.errno in RETRY)", m: ["[Timeout, Value, Timeout]","eg.split(TimeoutError)","a group of 2 and a group of 1"] },
+    { tag: "CONCEPT", n: "Raise in except*", h: "What if a handler itself raises?", 
+      p: ["Then that is no reason to stop, for the other clauses still have a right to their members. Python collects. A bare `raise` in an `except*` block puts its members back, and at the end they fly on **together** with those nobody took, in the shape of the original group. So “log and pass on” works as usual: `except* ValueError as eg: log(eg); raise`.",
+          "If you raise something **new**, it does not replace the whole group but only its own part: the result is a new group, with your exception next to the remaining ones. So whoever translates `except* KeyError as eg: raise ConfigError(\"…\") from eg` hands over a group containing a `ConfigError`, not a `ConfigError`. Your callers would need `except*` too. If you want to hand over **one** plain exception, catch the group with an ordinary `except ExceptionGroup as eg:` and raise from there."],
+      c: ["key","Errors from the clauses are collected, too. A new exception arrives inside a group."], on: ["star"], o: {"mem":{"l":"Raise in except*","c":["except* ValueError: raise RuntimeError()","KeyError is left over","group of RuntimeError and group(KeyError)"],"hl":[2]}},
+      f: [["star","mem","good","KeyError is left over"]], note: "except ExceptionGroup as eg: raise QuoteError(\"no price\") from eg      # one plain exception", m: ["except* ValueError: raise RuntimeError()","KeyError is left over","group of RuntimeError and group(KeyError)"] },
+    { tag: "CONCEPT", n: "TaskGroup", h: "What does a TaskGroup do with three failures?", v: "Python 3.11", 
+      p: ["`async with asyncio.TaskGroup() as tg:` starts tasks and waits at the end of the block for all of them. If one fails, the group **cancels the others**, waits until they have really stopped, and raises an `ExceptionGroup` with everything that went wrong, except for the cancellations it caused itself. It raises a group even for a single failure, so that the caller does not need two kinds of handlers. No task outlives the block, and no error gets lost.",
+          "`asyncio.gather` is older and looser. The first exception goes to the caller, the other tasks run on without supervision, and what they raise later may disappear. With `return_exceptions=True` nothing is raised at all: you get a list in which results and exceptions are mixed, and you have to look at every element. So: if the tasks form **one** piece of work, take the `TaskGroup`. If each result is useful by itself, as with the prices of the carriers, catch the error inside each task."],
+      c: ["key","One fails: the others are cancelled, all failures come as one group. Even one alone comes in a group."], on: ["tasks"], o: {"mem":{"l":"TaskGroup","c":["5 tasks, 2 fail, 3 still running","cancel 3, wait, raise","ExceptionGroup with 2 members"],"hl":[2]}},
+      f: [["tasks","mem","good","cancel 3, wait, raise"]], note: "try: async with asyncio.TaskGroup() as tg: … · except* ConnectionError as eg: …", m: ["5 tasks, 2 fail, 3 still running","cancel 3, wait, raise","ExceptionGroup with 2 members"] },
+    { tag: "CASE", n: "All wrong rows", h: "How do you report 40 errors at once?", 
+      p: ["Somebody uploads 10,000 parcels. At the first wrong weight the program stops: “row 17”. The user corrects it, uploads again: “row 52”. After the twentieth time he telephones. Better: go through **all** the rows, catch the expected errors of each row, write the row number on them with `add_note`, and put them into a list. At the end: `if errors: raise ExceptionGroup(f\"{len(errors)} rows are wrong\", errors)`.",
+          "Catch only what you expect, `ValueError` and `KeyError`. A `MemoryError` or an error of your own code must stop the import at once. Set an upper limit, say 100, otherwise a file with the wrong separator produces a million exceptions. And decide beforehand what happens with the good rows: store them and report the rest, or store nothing. Both are right in some places, but it must be written down. The same pattern serves forms, configuration files and closing several resources."],
+      c: ["key","Collect per row with a note, raise a group at the end, with an upper limit."], on: ["group"], o: {"mem":{"l":"All wrong rows","c":["10,000 rows, 3 wrong","try per row, add_note, append","one report with three row numbers"],"hl":[2]}},
+      f: [["group","mem","good","try per row, add_note, append"]], note: "except ValueError as e: e.add_note(f\"row {n}\"); errors.append(e)", m: ["10,000 rows, 3 wrong","try per row, add_note, append","one report with three row numbers"] },
+    { tag: "THEORY", n: "Three kinds", h: "Does it help to try again?", 
+      p: ["For every failure ask this question first. **Transient**: yes, soon. A timeout while connecting, a reset connection, 429 and 503, a deadlock that the database has broken up. **Permanent**: no, never. A wrong password, 404, an invalid weight, a bug; each repetition gives the same answer and only costs time. **Unknown**: the request was sent and no answer came. Perhaps the parcel was ordered, perhaps not.",
+          "The third kind is the dangerous one. Repeating a *reading* is harmless. Repeating an *order* can create a second parcel. So first make the operation **idempotent**: an order number chosen by you, which the other side recognises, or a unique key in the database. Then a repetition is safe. Write this classification into your exceptions, for example a class `Transient(ParcelError)`, so that the code that repeats need not know all the details: it catches this one class."],
+      c: ["key","Transient: repeat. Permanent: report. Unknown: first make it idempotent, then repeat."], on: ["retry"], o: {"mem":{"l":"Three kinds","c":["order sent, timeout while reading the answer","ordered or not?","same order number again: never two parcels"],"hl":[2]}},
+      f: [["retry","mem","good","ordered or not?"]], note: "class Transient(ParcelError): …      # 429, 503, reset, timeout while connecting", m: ["order sent, timeout while reading the answer","ordered or not?","same order number again: never two parcels"], hub: [["rest","idempotency-keys"]] },
+    { tag: "SOLUTION", n: "Trying again", h: "How often, and who?", 
+      p: ["A few times, with growing pauses and some chance in them: 0.5, 1, 2, 4 seconds, each multiplied by a random number (*jitter*). Without chance, all the clients that failed together come back together and knock the server down again. Put a limit on the number **and** on the total time, and obey `Retry-After` if the server sends it. After the last attempt raise the **original** error, not “retry failed”, perhaps with a note that says how often you tried.",
+          "And repeat on **one** level only. If the HTTP client, the service class and the job runner each try three times, one broken carrier gets 27 requests. The right place is close to the call, where one still knows whether it is transient. If a carrier is down for an hour, repeating does not help: then a circuit breaker stops asking for a while, and you take a substitute, such as yesterday’s price. The lesson “Resilience” in the module on architecture builds that."],
+      c: ["key","Few, growing, with jitter and a total limit, on exactly one level."], on: ["retry"], o: {"mem":{"l":"Trying again","c":["3 levels with 3 attempts each","3 · 3 · 3","27 requests to a carrier that is already on its knees"],"hl":[2]}},
+      f: [["retry","mem","good","3 · 3 · 3"]], note: "pause = min(cap, base * 2 ** attempt) * random.uniform(0.5, 1)", m: ["3 levels with 3 attempts each","3 · 3 · 3","27 requests to a carrier that is already on its knees"], hub: [["sys","circuit-breakers"]] },
+    { tag: "TRADE-OFF", n: "Group or not?", h: "When is a group too much?", 
+      p: ["A group costs your callers something: every one of them must know `except*`. So raise one only where several errors **belong** side by side. If the counter needs just one price, three failed carriers are no error at all as long as one answers; collect them for the log. If all fail, one `NoPrice` with the group as its cause is friendlier than a naked group. For a form, a list of errors as a *return value* may be clearer than any exception, since wrong input is a normal result there.",
+          "Closing several things is a case of its own. An `ExitStack` runs all the exits even if one fails, but then it raises the last error with the others chained in `__context__`. If you want them side by side, collect them yourself and raise a group. Groups are right between concurrent tasks and their starter, and for batch work. At the edge of your library they should mostly be translated."],
+      c: ["key","Inside, among tasks and batches, a group. At the edge, one clear exception with the group as its cause."], on: ["group"], o: {"mem":{"l":"Group or not?","c":["three of five carriers fail, two answer","that is no error, log it","the cheapest of the two prices"],"hl":[2]}},
+      f: [["group","mem","good","that is no error, log it"]], note: "if not prices: raise NoPrice(parcel) from ExceptionGroup(\"all carriers failed\", errors)", m: ["three of five carriers fail, two answer","that is no error, log it","the cheapest of the two prices"] },
+    { tag: "CONCEPT", n: "Warnings", h: "And if it is not an error yet?", 
+      p: ["Between “all is well” and an exception there is a softer channel: `warnings.warn(\"weigh() is going away, use weight()\", DeprecationWarning, stacklevel=2)`. The program goes on. `stacklevel=2` makes the message point to the line of the **caller**, who has to change something, and not into your library. Each place is reported once by default, and `DeprecationWarning` is shown only if it is caused in `__main__`; pytest shows all of them. Since 3.13 there is the decorator `@warnings.deprecated`, which type checkers understand too.",
+          "In tests turn warnings into errors: `python -W error` or `filterwarnings = [\"error\"]` for pytest. Then a deprecated call fails months before the function disappears. Draw the line like this: a **warning** is for the programmer who calls you, a **log entry** for those who operate the program, an **exception** for the code that has to react. `warnings.catch_warnings(record=True)` collects them for a test."],
+      c: ["key","Warning for the programmer, log for operation, exception for the code that must react."], on: ["retry"], o: {"mem":{"l":"Warnings","c":["old function is called","warn(…, DeprecationWarning, stacklevel=2)","it still works, and the caller’s line is named"],"hl":[2]}},
+      f: [["retry","mem","good","warn(…, DeprecationWarning, stacklevel=2)"]], note: "@warnings.deprecated(\"use weight()\") · def weigh(p): …      # 3.13", m: ["old function is called","warn(…, DeprecationWarning, stacklevel=2)","it still works, and the caller’s line is named"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["An `ExceptionGroup` is an exception that carries others. `except*` takes them out by kind: several clauses may run, each gets a group, and what remains flies on. An ordinary `except` does not look inside, and that is the trap when a library begins to use task groups. You build groups yourself for everything in which several things can fail independently: rows, fields, tasks, connections to be closed. Each member gets a note saying which one it was.",
+          "The five carriers are now asked in parallel, and each task catches its own error. Two prices arrive, three errors go to the log with the name of the carrier. The reset connection was transient, and the second attempt with a pause would have helped; the certificate is permanent and somebody must act. Only if no price came at all does the counter raise `NoPrice`, with the group as its cause. With that the module is complete: clean up, raise, and lose nothing."],
+      c: ["key","Several errors: one group. By kind: `except*`. Again: only what is transient."], on: ["group"], o: {"mem":{"l":"Recap","c":["5 carriers, 3 errors","2 prices, 3 notes in the log","the parcel leaves today, and somebody renews the certificate"],"hl":[2]}},
+      f: [["group","mem","good","2 prices, 3 notes in the log"]], note: "collect → note → group → except* → transient? again : report", m: ["5 carriers, 3 errors","2 prices, 3 notes in the log","the parcel leaves today, and somebody renews the certificate"],
+      table: [["Topic","Rule"],["Group","ExceptionGroup(text, [errors]); never empty; may be nested"],["except*","several clauses, always a group, rest is raised again"],["Forbidden","mixing with except, return/break/continue, except* ExceptionGroup"],["Naked","is wrapped for except*; plain except does not look into groups"],["TaskGroup","cancels the others, raises all failures together"],["Batch","per row: catch, note, collect; raise at the end"],["Again?","transient yes, permanent no, unknown only if idempotent"]] },
+  ],
+  code: { title: 'PYTHON', name: "parcels_import.py", src: `import traceback
+
+def check(row):
+    if "to" not in row: raise KeyError("to")
+    if row["kg"] <= 0: raise ValueError(f"weight {row['kg']}")
+    return row
+
+def import_all(rows, limit=100):
+    good, errors = [], []
+    for n, row in enumerate(rows, 1):
+        try: good.append(check(row))
+        except (KeyError, ValueError) as e:              # only what we expect from a row
+            e.add_note(f"row {n}")
+            errors.append(e)
+            if len(errors) >= limit: break
+    print(f"{len(good)} good rows")
+    if errors: raise ExceptionGroup(f"{len(errors)} rows are wrong", errors)
+
+rows = [{"to": "Ulm", "kg": 2}, {"to": "Bonn", "kg": -1}, {"kg": 3}, {"to": "Kiel", "kg": 0}]
+try: import_all(rows)
+except* ValueError as eg:
+    for e in eg.exceptions: print("value:", e, e.__notes__)
+except* KeyError as eg:
+    print("key:  ", len(eg.exceptions), type(eg).__name__, eg.exceptions[0].__notes__)
+
+def leaves(e):
+    """All single errors, however deep the groups are nested."""
+    if isinstance(e, BaseExceptionGroup):
+        for x in e.exceptions: yield from leaves(x)
+    else: yield e
+
+tree = ExceptionGroup("day", [ValueError("a"), ExceptionGroup("night", [OSError("b"), ValueError("c")])])
+fits, rest = tree.split(ValueError)
+print("fits:", repr(fits))
+print("rest:", repr(rest))
+print("leaves:", [str(e) for e in leaves(tree)])
+print("".join(traceback.format_exception(tree)))`, out: `1 good rows
+value: weight -1 ['row 2']
+value: weight 0 ['row 4']
+key:   1 ExceptionGroup ['row 3']
+fits: ExceptionGroup('day', [ValueError('a'), ExceptionGroup('night', [ValueError('c')])])
+rest: ExceptionGroup('day', [ExceptionGroup('night', [OSError('b')])])
+leaves: ['a', 'b', 'c']
+  | ExceptionGroup: day (2 sub-exceptions)
+  +-+---------------- 1 ----------------
+    | ValueError: a
+    +---------------- 2 ----------------
+    | ExceptionGroup: night (2 sub-exceptions)
+    +-+---------------- 1 ----------------
+      | OSError: b
+      +---------------- 2 ----------------
+      | ValueError: c
+      +------------------------------------
+
+` },
+  codes: [{ title: 'PYTHON', name: "rules.py", src: `def show(raise_it, title):
+    try:
+        try: raise_it()
+        except* ValueError as eg: print(f"{title}: star got {eg!r}")
+    except Exception as left: print(f"{title}: left over {left!r}")
+
+def naked(): raise ValueError("single")
+def other(): raise KeyError("single")
+def mixed(): raise ExceptionGroup("mixed", [ValueError(1), KeyError(2)])
+show(naked, "naked"); show(other, "other"); show(mixed, "mixed")
+
+try:
+    try: mixed()
+    except ValueError: print("plain except caught it")
+except ExceptionGroup as g: print("plain except ValueError missed", g)
+
+try:
+    try: mixed()
+    except* ValueError as eg: raise RuntimeError("new one") from eg
+except ExceptionGroup as g: print("raised in a clause:", repr(g))
+
+for title, code in {"mixed kinds": "try: pass\\nexcept* ValueError: pass\\nexcept KeyError: pass",
+                    "return": "def f():\\n  try: pass\\n  except* ValueError: return 1"}.items():
+    try: compile(code, "x", "exec")
+    except SyntaxError as e: print(f"{title}: {e.msg}")
+
+class FileErrors(ExceptionGroup):
+    def __new__(cls, text, errors, path):
+        self = super().__new__(cls, text, errors)
+        self.path = path
+        return self
+    def derive(self, errors): return FileErrors(self.message, errors, self.path)   # keeps the attribute in split
+part = FileErrors("bad", [ValueError(1), KeyError(2)], "may.csv").subgroup(KeyError)
+print(type(part).__name__, part.path, len(part.exceptions))`, out: `naked: star got ExceptionGroup('', (ValueError('single'),))
+other: left over KeyError('single')
+mixed: star got ExceptionGroup('mixed', [ValueError(1)])
+mixed: left over ExceptionGroup('mixed', [KeyError(2)])
+plain except ValueError missed mixed (2 sub-exceptions)
+raised in a clause: ExceptionGroup('', [RuntimeError('new one'), ExceptionGroup('mixed', [KeyError(2)])])
+mixed kinds: cannot have both 'except' and 'except*' on the same 'try'
+return: 'break', 'continue' and 'return' cannot appear in an except* block
+FileErrors may.csv 1
+` }, { title: 'PYTHON', name: "carriers.py", src: `import asyncio, random
+
+class Transient(Exception): pass
+class NoPrice(Exception): pass
+
+ANSWERS = {"ant": [7.5], "bee": [Transient("connection reset"), 6.9], "cat": [ValueError("certificate expired")]}
+calls = dict.fromkeys(ANSWERS, 0)
+
+async def ask(name):
+    await asyncio.sleep(0)
+    answer = ANSWERS[name][min(calls[name], len(ANSWERS[name]) - 1)]
+    calls[name] += 1
+    if isinstance(answer, Exception): raise answer
+    return answer
+
+async def with_retry(fn, *args, attempts=3, base=0.01, rng=random.Random(1)):
+    for n in range(attempts):
+        try: return await fn(*args)
+        except Transient as e:                                     # permanent errors go straight through
+            if n == attempts - 1: e.add_note(f"{attempts} attempts"); raise
+            await asyncio.sleep(base * 2 ** n * rng.uniform(0.5, 1))
+
+async def strict(names):
+    """All or nothing: one piece of work."""
+    async with asyncio.TaskGroup() as tg: tasks = {n: tg.create_task(with_retry(ask, n)) for n in names}
+    return {n: t.result() for n, t in tasks.items()}
+
+async def best(names):
+    """Each answer is useful: every task catches its own error."""
+    prices, errors = {}, []
+    async def one(name):
+        try: prices[name] = await with_retry(ask, name)
+        except Exception as e: e.add_note(name); errors.append(e)
+    async with asyncio.TaskGroup() as tg:
+        for n in names: tg.create_task(one(n))
+    if not prices: raise NoPrice("nobody answered") from ExceptionGroup("all carriers failed", errors)
+    return min(prices, key=prices.get), errors
+
+async def main():
+    try: await strict(["ant", "cat"])
+    except* ValueError as eg: print("strict:", repr(eg))
+    winner, errors = await best(["ant", "bee", "cat"])
+    print("best:", winner, "| for the log:", [(str(e), e.__notes__) for e in errors], "| calls:", calls)
+    try: await best(["cat"])
+    except NoPrice as e: print("NoPrice:", e, "| cause:", repr(e.__cause__))
+
+await main()`, out: `strict: ExceptionGroup('unhandled errors in a TaskGroup', [ValueError('certificate expired')])
+best: bee | for the log: [('certificate expired', ['cat'])] | calls: {'ant': 2, 'bee': 2, 'cat': 2}
+NoPrice: nobody answered | cause: ExceptionGroup('all carriers failed', [ValueError('certificate expired')])
+` }],
+  quiz: [["Does `except ValueError` catch `ExceptionGroup(\"g\", [ValueError()])`?",["Yes, it looks inside","No, the group is not a ValueError","Only since 3.13"],1,"Use except* ValueError, which also takes a single one."],["What is `eg` in `except* ValueError as eg` if exactly one fits?",["The ValueError","A list","An ExceptionGroup with one member"],2,"Always a group. The errors are in eg.exceptions."],["An order was sent, the answer timed out. What now?",["Repeat at once","Repeat only if the operation is idempotent","Never repeat a timeout"],1,"Perhaps it was carried out. With the same order number a repetition is safe."]],
+  cheat: ["`ExceptionGroup(text, [e1, e2])`: `.message`, `.exceptions` (tuple). Not empty, may be nested.","`except* A as eg`: a group of all A. Several clauses run, the rest is raised again.","Not allowed: mixing with `except`, bare `except*`, `return`/`break`/`continue` inside, `except* ExceptionGroup`.","Plain `except A` does not find an A inside a group. `except*` also takes a naked A.","`eg.split(A)` → (fitting, rest), `eg.subgroup(A or function)`; own attributes need `derive`.","`TaskGroup`: cancels the others, raises all failures as a group, even a single one.","Batch: try per row, `add_note`, collect, limit, raise one group at the end.","Again: transient only, growing pauses with jitter, on one level; unknown outcome only if idempotent."],
+}),
+/* == end exception-groups == */
 };
