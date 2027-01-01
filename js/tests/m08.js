@@ -1,309 +1,4 @@
 export default {
-/* == behavioural-patterns-2 == */
-'behavioural-patterns-2': [
-  ['m', 'State pattern lets an object…', ['be copied', 'register handlers', 'change its behaviour when its internal state changes, via state objects', 'cache'], 2, 'Replaces state if/elif chains.'],
-  ['m', 'Template Method defines…', ['a template string', 'a decorator', 'a factory', 'the skeleton of an algorithm in a base method, with steps overridden by subclasses'], 3, 'Hooks.'],
-  ['m', 'Chain of Responsibility passes a request…', ['to all handlers at once', 'to the first only', 'along a chain until a handler deals with it', 'randomly'], 2, 'Middleware pipelines.'],
-  ['m', 'Visitor pattern separates…', ['data from storage', 'classes from modules', 'threads', 'operations from the object structure they operate on'], 3, 'Add operations without changing node classes.'],
-  ['m', 'Python’s ast.NodeVisitor dispatches on…', ['string comparison', 'isinstance chains', 'visit_<ClassName> method names', 'metaclasses'], 2, 'getattr-based double dispatch.'],
-  ['m', 'Which tool gives type-based dispatch without Visitor boilerplate?', ['property', 'partial', 'reduce', 'functools.singledispatch'], 3, 'Register per type.'],
-  ['m', 'Main benefit of the State pattern?', ['Speed', 'Less memory', 'Each state’s rules live in one place; illegal transitions are explicit', 'Thread safety'], 2, 'No scattered conditionals.'],
-  ['m', 'Python 3.10 feature that simplifies some state/visitor code?', ['walrus', 'f-strings', 'decorators', 'structural pattern matching (match/case)'], 3, 'Match on types and shapes.'],
-  ['m', 'Web framework middleware is an example of…', ['Visitor', 'Singleton', 'Chain of Responsibility (each layer may handle or pass on)', 'Builder'], 2, 'Also logging filters.'],
-  ['m', 'A Template Method hook is…', ['a required abstract step', 'a decorator', 'a global', 'an optional step with a default (often no-op) that subclasses may override'], 3, 'E.g. setUp/tearDown in unittest.'],
-  ['m', 'Hollywood principle (“don’t call us, we’ll call you”) relates to…', ['Singleton', 'Adapter', 'Template Method / frameworks calling your hooks', 'Prototype'], 2, 'Inversion of control.'],
-  ['m', 'Visitor’s weakness?', ['Cannot add operations', 'Adding a new node type requires updating every visitor', 'Slow', 'No recursion'], 1, 'Trade-off vs adding operations.'],
-  ['m', 'In a chain of responsibility, what should happen if no handler handles the request?', ['Silent ignore always', 'A defined default: fallback handler, error, or None, documented', 'Crash', 'Restart'], 1, 'Make the end explicit.'],
-  ['m', 'A finite state machine’s transitions are best represented as…', ['scattered ifs', 'a table/dict mapping (state, event) → next state, or state classes', 'globals', 'strings in comments'], 1, 'Data-driven transitions.'],
-  ['m', 'Why prefer composition (a list of handler callables) over subclassing for a chain?', ['Speed', 'Handlers can be reordered/added at runtime and tested independently', 'Required', 'Memory'], 1, 'Flexible pipelines.'],
-  ['m', 'unittest.TestCase.setUp/tearDown illustrate…', ['Visitor', 'Template Method hooks', 'Observer', 'Proxy'], 1, 'The runner calls your hooks.'],
-  ['m', 'Double dispatch means…', ['calling twice', 'the operation depends on the runtime types of two objects (visitor and node)', 'two threads', 'recursion'], 1, 'Visitor implements it.'],
-  ['m', 'An Enum is a good fit for…', ['database connections', 'visitors', 'commands', 'state names in a state machine'], 3, 'Closed set of states.'],
-  ['m', 'Which signals a need for the State pattern?', ['One status field', 'Many methods each starting with if self.status == ... elif ...', 'Pure functions', 'Small classes'], 1, 'Scattered state conditionals.'],
-  ['m', 'match/case with class patterns calls which attribute to map positional sub-patterns?', ['__slots__', '__match_args__', '__dict__', '__annotations__'], 1, 'Dataclasses generate it.'],
-  ['o', `class Draft:
-    def next(self, o): o.state = Review(); return "submitted"
-class Review:
-    def next(self, o): o.state = Published(); return "approved"
-class Published:
-    def next(self, o): return "already published"
-class Doc:
-    def __init__(self): self.state = Draft()
-    def advance(self): return self.state.next(self)
-d = Doc()
-print([d.advance() for _ in range(4)])`, ["['submitted', 'approved', 'already published', 'already published']", "['submitted', 'submitted', 'submitted', 'submitted']", "['approved', 'approved']", "TypeError"], 0, 'State objects drive transitions.'],
-  ['o', `T = {("new", "pay"): "paid", ("paid", "ship"): "shipped", ("new", "cancel"): "cancelled"}
-def step(state, event):
-    return T.get((state, event), "invalid")
-s = "new"
-out = []
-for e in ["ship", "pay", "ship", "cancel"]:
-    nxt = step(s, e)
-    out.append(nxt)
-    if nxt != "invalid": s = nxt
-print(out, s)`, ["['invalid', 'paid', 'shipped', 'invalid'] shipped", "['invalid', 'paid', 'shipped', 'cancelled'] cancelled", "['paid', 'shipped'] shipped", "KeyError"], 0, 'Table-driven FSM.'],
-  ['o', `class Report:
-    def render(self): return self.header() + self.body() + self.footer()
-    def header(self): return "["
-    def footer(self): return "]"
-    def body(self): raise NotImplementedError
-class Sales(Report):
-    def body(self): return "sales"
-class Loud(Sales):
-    def header(self): return "<<"
-print(Sales().render(), Loud().render())`, ["[sales] <<sales]", "[sales] [sales]", "<<sales] <<sales]", "NotImplementedError"], 0, 'Template method with hooks.'],
-  ['o', `def auth(req, nxt): return "401" if not req.get("user") else nxt(req)
-def log(req, nxt): return "log>" + nxt(req)
-def handler(req): return "200"
-def build(chain, final):
-    def call(req, i=0):
-        if i == len(chain): return final(req)
-        return chain[i](req, lambda r: call(r, i + 1))
-    return call
-app = build([log, auth], handler)
-print(app({"user": "a"}), app({}))`, ["log>200 log>401", "200 401", "log>200 401", "TypeError"], 0, 'Middleware chain.'],
-  ['o', `import ast
-class Names(ast.NodeVisitor):
-    def __init__(self): self.found = []
-    def visit_Name(self, node): self.found.append(node.id)
-v = Names()
-v.visit(ast.parse("total = price * qty + tax"))
-print(v.found)`, ["['total', 'price', 'qty', 'tax']", "['price', 'qty', 'tax']", "['total']", "[]"], 0, 'Visitor over the AST.'],
-  ['o', `from functools import singledispatch
-from dataclasses import dataclass
-@dataclass
-class Num: v: int
-@dataclass
-class Add: l: object; r: object
-@singledispatch
-def ev(n): raise TypeError(n)
-@ev.register
-def _(n: Num): return n.v
-@ev.register
-def _(n: Add): return ev(n.l) + ev(n.r)
-print(ev(Add(Num(1), Add(Num(2), Num(3)))))`, ["6", "123", "TypeError", "None"], 0, 'Visitor-like dispatch on types.'],
-  ['o', `from dataclasses import dataclass
-@dataclass
-class Circle: r: float
-@dataclass
-class Rect: w: float; h: float
-def area(s):
-    match s:
-        case Circle(r): return round(3.14159 * r * r, 1)
-        case Rect(w, h): return w * h
-        case _: return None
-print(area(Circle(1)), area(Rect(2, 3)), area("x"))`, ["3.1 6 None", "3.14159 6 None", "TypeError", "3.1 5 None"], 0, 'match/case with dataclass patterns.'],
-  ['o', `handlers = [
-    lambda n: "fizzbuzz" if n % 15 == 0 else None,
-    lambda n: "fizz" if n % 3 == 0 else None,
-    lambda n: "buzz" if n % 5 == 0 else None,
-]
-def handle(n):
-    for h in handlers:
-        r = h(n)
-        if r is not None: return r
-    return str(n)
-print([handle(i) for i in (3, 5, 15, 7)])`, ["['fizz', 'buzz', 'fizzbuzz', '7']", "['fizzbuzz', 'buzz', 'fizz', '7']", "['fizz', 'buzz', 'fizz', '7']", "TypeError"], 0, 'First handler that answers wins.'],
-  ['o', `from enum import Enum
-class S(Enum):
-    IDLE = "idle"
-    RUN = "run"
-ALLOWED = {S.IDLE: {S.RUN}, S.RUN: {S.IDLE}}
-def go(cur, new):
-    if new not in ALLOWED[cur]: raise ValueError(f"{cur.value}->{new.value}")
-    return new
-s = go(S.IDLE, S.RUN)
-try:
-    go(s, S.RUN)
-except ValueError as e:
-    print(s.name, e)`, ["RUN run->run", "IDLE idle->run", "RUN", "ValueError"], 0, 'Guarded transitions.'],
-  ['o', `class Shape:
-    def accept(self, v): return getattr(v, "visit_" + type(self).__name__)(self)
-class Sq(Shape):
-    def __init__(self, s): self.s = s
-class Ci(Shape):
-    def __init__(self, r): self.r = r
-class AreaVisitor:
-    def visit_Sq(self, n): return n.s ** 2
-    def visit_Ci(self, n): return 3 * n.r ** 2
-class NameVisitor:
-    def visit_Sq(self, n): return "square"
-    def visit_Ci(self, n): return "circle"
-shapes = [Sq(2), Ci(1)]
-print([s.accept(AreaVisitor()) for s in shapes], [s.accept(NameVisitor()) for s in shapes])`, ["[4, 3] ['square', 'circle']", "[4, 3]", "AttributeError", "[2, 1] ['square', 'circle']"], 0, 'Classic visitor with double dispatch.'],
-  ['o', `class Pipeline:
-    steps = []
-    def run(self, data):
-        for s in self.steps:
-            data = s(data)
-        return data
-class Clean(Pipeline):
-    steps = [str.strip, str.lower]
-class CleanSplit(Clean):
-    steps = Clean.steps + [str.split]
-print(Clean().run("  Hello World "), CleanSplit().run(" A B "))`, ["hello world ['a', 'b']", "Hello World ['A', 'B']", "hello world a b", "TypeError"], 0, 'Steps declared per subclass.'],
-  ['o', `def retry_handler(req, nxt):
-    for i in range(3):
-        try:
-            return nxt(req)
-        except ConnectionError:
-            req["attempts"] = i + 1
-    return "gave up"
-calls = {"n": 0}
-def flaky(req):
-    calls["n"] += 1
-    if calls["n"] < 3: raise ConnectionError
-    return "ok"
-req = {}
-print(retry_handler(req, flaky), req)`, ["ok {'attempts': 2}", "ok {}", "gave up {'attempts': 3}", "ConnectionError"], 0, 'A chain link that retries.'],
-  ['t', 'Explain the State pattern with an order lifecycle example and compare it with a transition table.', 'An Order can be New, Paid, Shipped, Cancelled. With the State pattern, each state is a class implementing the same methods (`pay`, `ship`, `cancel`), each allowing or rejecting the action and setting the next state; the Order delegates to its current state object. Behaviour per state is localised and illegal transitions raise explicit errors.\nA transition table (`{(state, event): next_state}` with an Enum for states) is more compact and data-driven, ideal when states differ only in allowed transitions. Use state classes when behaviour (not just the next state) varies substantially per state.'],
-  ['t', 'What is the Template Method pattern and how do frameworks use it?', 'A base class defines the algorithm’s skeleton in one method and calls abstract or hook methods for the variable steps; subclasses override only those steps, not the overall flow. This inverts control: the framework calls your code.\nExamples: unittest.TestCase (setUp/test/tearDown called by the runner), Django class-based views (dispatch → get/post → get_context_data), socketserver handlers, threading.Thread.run, logging.Handler.emit. The risk is deep inheritance and fragile coupling; composition with callables (passing step functions) is a lighter alternative.'],
-  ['t', 'How is Chain of Responsibility used in web frameworks and logging?', 'Requests pass through middleware layers; each can handle the request (return early, e.g. auth failure, cached response), modify it, or pass it to the next layer and post-process the response. WSGI/ASGI middleware, Django middleware and FastAPI dependencies follow this. In logging, a record propagates from a logger through its handlers and up to parent loggers, with filters able to stop it.\nBenefits: concerns are separated and reorderable. Risks: order dependencies, hard-to-trace flow, and performance cost of many layers.'],
-  ['t', 'Explain the Visitor pattern, double dispatch, and the Pythonic alternatives.', 'Visitor moves operations out of a class hierarchy into visitor objects: each node has `accept(visitor)` calling `visitor.visit_<NodeType>(self)`, so the executed code depends on both the node type and the visitor type (double dispatch). Adding a new operation means writing a new visitor without touching node classes.\nPythonic alternatives: dispatch by method name with getattr (ast.NodeVisitor), functools.singledispatch functions registered per node type, or structural pattern matching (`match node: case BinOp(...)`). The trade-off is the same: easy to add operations, harder to add node types.'],
-  ['t', 'When does structural pattern matching replace classic patterns?', '`match` with class patterns, mapping patterns and guards expresses type-and-shape-based dispatch directly: interpreting ASTs, handling message variants, parsing JSON-like structures, implementing state machines on (state, event) tuples. It can replace Visitor or isinstance chains in one function, with exhaustiveness checks by type checkers using `assert_never`.\nIt does not replace polymorphism when behaviour belongs with the types or when third parties must add variants without editing the match statement.'],
-  ['t', 'How would you design a robust finite state machine for an order workflow?', 'Represent states with an Enum, define allowed transitions in one table (with optional guards and side-effect hooks), and expose a single `transition(event)` method that validates, applies the change, records history (who/when/why) and emits events. Persist the state with an optimistic lock (version) to avoid concurrent conflicting transitions.\nTest every allowed and forbidden transition, generate a diagram from the table for documentation, and keep side effects (emails, refunds) outside the transition itself, triggered by events or a transactional outbox.'],
-  ['t', 'Compare Template Method with Strategy.', 'Template Method uses inheritance: the base class owns the algorithm and subclasses fill in steps; behaviour is chosen when you pick the subclass. Strategy uses composition: the algorithm (or its variable part) is an object or function passed in; behaviour is chosen at runtime per call or instance.\nStrategy composes better (mix several strategies, swap at runtime, test independently) and avoids hierarchies; Template Method fits frameworks where the flow must be fixed and enforced. In Python, Strategy via callables is usually the lighter default.'],
-  ['t', 'What problems arise in long handler chains and how do you mitigate them?', 'Problems: unclear which handler handled a request, order-dependent bugs (auth after caching leaks data), performance overhead, swallowed errors, and difficulty testing combinations. Requests can fall off the end silently.\nMitigate with an explicit, centrally configured order, logging/tracing per handler, small single-purpose handlers with tests, a clear terminal handler or error when unhandled, and documentation of each handler’s contract (may it short-circuit? may it mutate the request?).'],
-  ['t', 'How do these behavioural patterns appear in the Python standard library?', 'State: socket and protocol state machines, asyncio Future states. Template Method: unittest.TestCase, threading.Thread.run, socketserver.BaseRequestHandler, logging.Handler. Chain of Responsibility: logging handler/filter propagation, WSGI middleware. Visitor: ast.NodeVisitor and NodeTransformer; singledispatch as an alternative. Iteration and context managers are patterns turned into protocols.\nRecognising them helps you extend the library correctly (override the right hook, return the right value).'],
-  ['t', 'When should you not use these patterns?', 'When the problem is small and stable: a two-state flag does not need state classes; a single variation does not need a template hierarchy; a function with three if branches does not need a chain of handlers; a small AST with two operations may be clearer as a match statement. Patterns add indirection, and indirection has a reading cost.\nIntroduce them when variation grows, when the same conditional logic repeats in several places, or when extension by others is required.'],
-  ['c', 'Order state machine', 'Write `Order` with states from Enum `St` (NEW, PAID, SHIPPED, CANCELLED) and methods `pay()`, `ship()`, `cancel()`. Allowed: NEW→PAID, PAID→SHIPPED, NEW→CANCELLED, PAID→CANCELLED. Invalid transitions raise `InvalidTransition` (subclass of Exception) mentioning both states. Record history as a list of `(from, to)` tuples of state names.', `from enum import Enum
-
-class St(Enum):
-    NEW = 1; PAID = 2; SHIPPED = 3; CANCELLED = 4
-
-class Order:
-    def __init__(self):
-        self.state = St.NEW
-    def pay(self): self.state = St.PAID
-    def ship(self): self.state = St.SHIPPED
-    def cancel(self): self.state = St.CANCELLED`, `o = Order(); o.pay(); o.ship()
-assert o.state is St.SHIPPED and o.history == [("NEW", "PAID"), ("PAID", "SHIPPED")]
-try:
-    o.cancel(); raise AssertionError
-except InvalidTransition as e:
-    assert "SHIPPED" in str(e) and "CANCELLED" in str(e)
-p = Order(); p.cancel()
-for bad in (p.pay, p.ship):
-    try:
-        bad(); raise AssertionError
-    except InvalidTransition:
-        pass
-q = Order()
-try:
-    q.ship(); raise AssertionError
-except InvalidTransition:
-    pass`, `from enum import Enum
-
-class St(Enum):
-    NEW = 1; PAID = 2; SHIPPED = 3; CANCELLED = 4
-
-class InvalidTransition(Exception):
-    pass
-
-ALLOWED = {
-    St.NEW: {St.PAID, St.CANCELLED},
-    St.PAID: {St.SHIPPED, St.CANCELLED},
-    St.SHIPPED: set(),
-    St.CANCELLED: set(),
-}
-
-class Order:
-    def __init__(self):
-        self.state = St.NEW
-        self.history = []
-    def _go(self, new):
-        if new not in ALLOWED[self.state]:
-            raise InvalidTransition(f"{self.state.name} -> {new.name}")
-        self.history.append((self.state.name, new.name))
-        self.state = new
-    def pay(self): self._go(St.PAID)
-    def ship(self): self._go(St.SHIPPED)
-    def cancel(self): self._go(St.CANCELLED)`],
-  ['c', 'Expression visitor', 'Given dataclasses `Num(v)`, `Var(name)`, `Add(l, r)`, `Mul(l, r)`, write `evaluate(node, env)` and `to_str(node)` using `match`/`case` (to_str adds parentheses around every Add/Mul: `"(x + (2 * y))"`). Unknown node types raise TypeError; missing variables raise NameError.', `from dataclasses import dataclass
-
-@dataclass
-class Num: v: float
-@dataclass
-class Var: name: str
-@dataclass
-class Add: l: object; r: object
-@dataclass
-class Mul: l: object; r: object
-
-def evaluate(node, env):
-    return 0
-
-def to_str(node):
-    return ""`, `e = Add(Var("x"), Mul(Num(2), Var("y")))
-assert evaluate(e, {"x": 1, "y": 3}) == 7
-assert to_str(e) == "(x + (2 * y))", to_str(e)
-try:
-    evaluate(Var("z"), {}); raise AssertionError
-except NameError:
-    pass
-try:
-    evaluate("bad", {}); raise AssertionError
-except TypeError:
-    pass`, `from dataclasses import dataclass
-
-@dataclass
-class Num: v: float
-@dataclass
-class Var: name: str
-@dataclass
-class Add: l: object; r: object
-@dataclass
-class Mul: l: object; r: object
-
-def evaluate(node, env):
-    match node:
-        case Num(v): return v
-        case Var(name):
-            if name not in env:
-                raise NameError(name)
-            return env[name]
-        case Add(l, r): return evaluate(l, env) + evaluate(r, env)
-        case Mul(l, r): return evaluate(l, env) * evaluate(r, env)
-        case _: raise TypeError(f"unknown node {node!r}")
-
-def to_str(node):
-    match node:
-        case Num(v): return str(v)
-        case Var(name): return name
-        case Add(l, r): return f"({to_str(l)} + {to_str(r)})"
-        case Mul(l, r): return f"({to_str(l)} * {to_str(r)})"
-        case _: raise TypeError(f"unknown node {node!r}")`],
-  ['c', 'Middleware chain', 'Write `build(middlewares, handler)` returning `app(request)` where each middleware is `mw(request, next)` and may short-circuit. Implement `auth_mw` (returns `{"status": 401}` if `request` has no "user"), `timing_mw` (adds `"timed": True` to the response dict), and order matters: `build([timing_mw, auth_mw], handler)` must mark even 401 responses as timed.', `def build(middlewares, handler):
-    return handler
-
-def auth_mw(req, nxt):
-    return nxt(req)
-
-def timing_mw(req, nxt):
-    return nxt(req)`, `def handler(req): return {"status": 200, "user": req["user"]}
-app = build([timing_mw, auth_mw], handler)
-assert app({"user": "ada"}) == {"status": 200, "user": "ada", "timed": True}
-assert app({}) == {"status": 401, "timed": True}
-app2 = build([auth_mw, timing_mw], handler)
-assert app2({}) == {"status": 401}
-assert build([], handler)({"user": "x"}) == {"status": 200, "user": "x"}`, `def build(middlewares, handler):
-    def app(req, i=0):
-        if i == len(middlewares):
-            return handler(req)
-        return middlewares[i](req, lambda r: app(r, i + 1))
-    return app
-
-def auth_mw(req, nxt):
-    if not req.get("user"):
-        return {"status": 401}
-    return nxt(req)
-
-def timing_mw(req, nxt):
-    resp = dict(nxt(req))
-    resp["timed"] = True
-    return resp`],
-],
-/* == end behavioural-patterns-2 == */
 /* == architecture-patterns == */
 'architecture-patterns': [
   ['m', 'What is the Repository pattern?', ['A git repo', 'A cache', 'An abstraction over data access presenting domain objects like an in-memory collection', 'A logger'], 2, 'Hides SQL/ORM details.'],
@@ -1320,4 +1015,302 @@ def price(cart, strategy="standard"):
     return STRATEGIES[strategy](cart)`],
 ],
 /* == end behavioural-patterns == */
+/* == behavioural-patterns-2 == */
+'behavioural-patterns-2': [
+  ["m", "Two requests read the status “estimated” at the same time; one starts the repair, one cancels. Both are allowed by the table. What helps?", ["A bigger table","State classes instead of a table","An Enum for the states","Writing with a condition: `UPDATE … WHERE id = 7 AND status = 'estimated'`, and checking the number of rows"], 3, "Checking and writing have to be one step. Only one of the two changes a row."],
+  ["m", "Template Method defines…", ["a template string","a decorator","the skeleton of an algorithm in a base method, with steps overridden by subclasses","a factory"], 2, "The order is written once; subclasses fill in required steps and hooks."],
+  ["m", "In a chain, `None` means “not my business”. A handler looks up a setting and finds that it is really `None`. What happens?", ["The chain ends with None","A TypeError is raised","The handler is called again","The next one is asked although the answer is already there"], 3, "“Not mine” needs a sign of its own, such as `PASS = object()`."],
+  ["m", "`match state:` with the single case `case READY: return \"ready!\"`. What does it return for the state \"in pieces\"?", ["None","It raises a NameError","\"ready!\": a plain name catches every value","It raises a TypeError"], 2, "To compare, a dotted name such as `State.READY` is needed."],
+  ["m", "Python’s ast.NodeVisitor dispatches on…", ["string comparison","isinstance chains","visit_<ClassName> method names","metaclasses"], 2, "getattr-based double dispatch."],
+  ["m", "Which tool gives type-based dispatch without Visitor boilerplate?", ["property","partial","reduce","functools.singledispatch"], 3, "One function per type is registered; Python chooses by the class of the first argument."],
+  ["m", "Main benefit of the State pattern?", ["Speed","Less memory","Each state’s rules live in one place; illegal transitions are explicit","Thread safety"], 2, "No scattered conditionals."],
+  ["m", "Python 3.10 feature that simplifies some state/visitor code?", ["walrus","f-strings","decorators","structural pattern matching (match/case)"], 3, "Match on types and shapes."],
+  ["m", "Web framework middleware is an example of…", ["Visitor","Singleton","Chain of Responsibility (each layer may handle or pass on)","Builder"], 2, "Also logging filters."],
+  ["m", "A Template Method hook is…", ["a required abstract step","a decorator","a global","an optional step with a default (often no-op) that subclasses may override"], 3, "E.g. setUp/tearDown in unittest."],
+  ["m", "Hollywood principle (“don’t call us, we’ll call you”) relates to…", ["Singleton","Adapter","Template Method / frameworks calling your hooks","Prototype"], 2, "Inversion of control."],
+  ["m", "Visitor’s weakness?", ["Cannot add operations","Slow","No recursion","Adding a new node type requires updating every visitor"], 3, "Trade-off vs adding operations."],
+  ["m", "In a chain of responsibility, what should happen if no handler handles the request?", ["Silent ignore always","A defined default: fallback handler, error, or None, documented","Crash","Restart"], 1, "Make the end explicit."],
+  ["m", "A finite state machine’s transitions are best represented as…", ["scattered ifs","a table/dict mapping (state, event) → next state, or state classes","globals","strings in comments"], 1, "Data-driven transitions."],
+  ["m", "Why prefer composition (a list of handler callables) over subclassing for a chain?", ["Speed","Handlers can be reordered/added at runtime and tested independently","Required","Memory"], 1, "A list can be changed while the program runs; classes are fixed."],
+  ["m", "unittest.TestCase.setUp/tearDown illustrate…", ["Visitor","Template Method hooks","Observer","Proxy"], 1, "The runner calls your hooks."],
+  ["m", "Double dispatch means…", ["calling twice","the operation depends on the runtime types of two objects (visitor and node)","two threads","recursion"], 1, "Visitor implements it."],
+  ["m", "A hook of a template method contains an important action, and a subclass overrides the hook. What can go wrong?", ["Python calls both versions","Without `super()` the action is missing, and nothing reports it","The subclass cannot be created","The order of the steps changes"], 1, "Important actions belong in the template itself; hooks should be empty by default."],
+  ["m", "Which signals a need for the State pattern?", ["One status field","Many methods each starting with if self.status == ... elif ...","Pure functions","Small classes"], 1, "Scattered state conditionals."],
+  ["m", "match/case with class patterns calls which attribute to map positional sub-patterns?", ["__slots__","__match_args__","__dict__","__annotations__"], 1, "Dataclasses generate it."],
+  ["o", `class Draft:
+    def next(self, o): o.state = Review(); return "submitted"
+class Review:
+    def next(self, o): o.state = Published(); return "approved"
+class Published:
+    def next(self, o): return "already published"
+class Doc:
+    def __init__(self): self.state = Draft()
+    def advance(self): return self.state.next(self)
+d = Doc()
+print([d.advance() for _ in range(4)])`, ["['submitted', 'submitted', 'submitted', 'submitted']","['approved', 'approved']","['submitted', 'approved', 'already published', 'already published']","TypeError"], 2, "State objects drive transitions."],
+  ["o", `T = {("new", "pay"): "paid", ("paid", "ship"): "shipped", ("new", "cancel"): "cancelled"}
+def step(state, event):
+    return T.get((state, event), "invalid")
+s = "new"
+out = []
+for e in ["ship", "pay", "ship", "cancel"]:
+    nxt = step(s, e)
+    out.append(nxt)
+    if nxt != "invalid": s = nxt
+print(out, s)`, ["['invalid', 'paid', 'shipped', 'cancelled'] cancelled","['paid', 'shipped'] shipped","KeyError","['invalid', 'paid', 'shipped', 'invalid'] shipped"], 3, "What is not in the table is not allowed."],
+  ["o", `class Report:
+    def render(self): return self.header() + self.body() + self.footer()
+    def header(self): return "["
+    def footer(self): return "]"
+    def body(self): raise NotImplementedError
+class Sales(Report):
+    def body(self): return "sales"
+class Loud(Sales):
+    def header(self): return "<<"
+print(Sales().render(), Loud().render())`, ["[sales] [sales]","<<sales] <<sales]","[sales] <<sales]","NotImplementedError"], 2, "Template method with hooks."],
+  ["o", `def auth(req, nxt): return "401" if not req.get("user") else nxt(req)
+def log(req, nxt): return "log>" + nxt(req)
+def handler(req): return "200"
+def build(chain, final):
+    def call(req, i=0):
+        if i == len(chain): return final(req)
+        return chain[i](req, lambda r: call(r, i + 1))
+    return call
+app = build([log, auth], handler)
+print(app({"user": "a"}), app({}))`, ["200 401","log>200 401","TypeError","log>200 log>401"], 3, "The outer layer sees the answer of the inner one, also a refusal."],
+  ["o", `import ast
+class Names(ast.NodeVisitor):
+    def __init__(self): self.found = []
+    def visit_Name(self, node): self.found.append(node.id)
+v = Names()
+v.visit(ast.parse("total = price * qty + tax"))
+print(v.found)`, ["['total', 'price', 'qty', 'tax']","['price', 'qty', 'tax']","['total']","[]"], 0, "Visitor over the AST."],
+  ["o", `from functools import singledispatch
+from dataclasses import dataclass
+@dataclass
+class Num: v: int
+@dataclass
+class Add: l: object; r: object
+@singledispatch
+def ev(n): raise TypeError(n)
+@ev.register
+def _(n: Num): return n.v
+@ev.register
+def _(n: Add): return ev(n.l) + ev(n.r)
+print(ev(Add(Num(1), Add(Num(2), Num(3)))))`, ["6","123","TypeError","None"], 0, "Visitor-like dispatch on types."],
+  ["o", `from dataclasses import dataclass
+@dataclass
+class Circle: r: float
+@dataclass
+class Rect: w: float; h: float
+def area(s):
+    match s:
+        case Circle(r): return round(3.14159 * r * r, 1)
+        case Rect(w, h): return w * h
+        case _: return None
+print(area(Circle(1)), area(Rect(2, 3)), area("x"))`, ["3.1 6 None","3.14159 6 None","TypeError","3.1 5 None"], 0, "match/case with dataclass patterns."],
+  ["o", `def up_to(limit, name): return lambda n: name if n <= limit else None
+chain = [up_to(50, "mechanic"), up_to(300, "master"), up_to(5000, "owner")]
+def ask(chain, n): return next((a for h in chain if (a := h(n)) is not None), "nobody")
+print(ask(chain, 240), ask(chain, 9000), ask(chain[::-1], 30))`, ["master nobody owner","master owner mechanic","mechanic nobody owner","master nobody mechanic"], 0, "The first who answers wins. In reverse order the owner gets everything."],
+  ["o", `from enum import Enum
+class S(Enum):
+    IDLE = "idle"
+    RUN = "run"
+ALLOWED = {S.IDLE: {S.RUN}, S.RUN: {S.IDLE}}
+def go(cur, new):
+    if new not in ALLOWED[cur]: raise ValueError(f"{cur.value}->{new.value}")
+    return new
+s = go(S.IDLE, S.RUN)
+try:
+    go(s, S.RUN)
+except ValueError as e:
+    print(s.name, e)`, ["RUN run->run","IDLE idle->run","RUN","ValueError"], 0, "Guarded transitions."],
+  ["o", `class Shape:
+    def accept(self, v): return getattr(v, "visit_" + type(self).__name__)(self)
+class Sq(Shape):
+    def __init__(self, s): self.s = s
+class Ci(Shape):
+    def __init__(self, r): self.r = r
+class AreaVisitor:
+    def visit_Sq(self, n): return n.s ** 2
+    def visit_Ci(self, n): return 3 * n.r ** 2
+class NameVisitor:
+    def visit_Sq(self, n): return "square"
+    def visit_Ci(self, n): return "circle"
+shapes = [Sq(2), Ci(1)]
+print([s.accept(AreaVisitor()) for s in shapes], [s.accept(NameVisitor()) for s in shapes])`, ["[4, 3] ['square', 'circle']","[4, 3]","AttributeError","[2, 1] ['square', 'circle']"], 0, "Classic visitor with double dispatch."],
+  ["o", `class Pipeline:
+    steps = []
+    def run(self, data):
+        for s in self.steps:
+            data = s(data)
+        return data
+class Clean(Pipeline):
+    steps = [str.strip, str.lower]
+class CleanSplit(Clean):
+    steps = Clean.steps + [str.split]
+print(Clean().run("  Hello World "), CleanSplit().run(" A B "))`, ["hello world ['a', 'b']","Hello World ['A', 'B']","hello world a b","TypeError"], 0, "Steps declared per subclass."],
+  ["o", `def retry_handler(req, nxt):
+    for i in range(3):
+        try:
+            return nxt(req)
+        except ConnectionError:
+            req["attempts"] = i + 1
+    return "gave up"
+calls = {"n": 0}
+def flaky(req):
+    calls["n"] += 1
+    if calls["n"] < 3: raise ConnectionError
+    return "ok"
+req = {}
+print(retry_handler(req, flaky), req)`, ["ok {'attempts': 2}","ok {}","gave up {'attempts': 3}","ConnectionError"], 0, "A chain link that retries."],
+  ["t", "Explain the State pattern with an order lifecycle example and compare it with a transition table.", "An Order can be New, Paid, Shipped, Cancelled. With the State pattern, each state is a class implementing the same methods (`pay`, `ship`, `cancel`), each allowing or rejecting the action and setting the next state; the Order delegates to its current state object. Behaviour per state is localised and illegal transitions raise explicit errors. A transition table (`{(state, event): next_state}` with an Enum for states) is more compact and data-driven, ideal when states differ only in allowed transitions. Use state classes when behaviour (not just the next state) varies substantially per state."],
+  ["t", "What is the Template Method pattern and how do frameworks use it?", "A base class defines the algorithm’s skeleton in one method and calls abstract or hook methods for the variable steps; subclasses override only those steps, not the overall flow. This inverts control: the framework calls your code. Examples: unittest.TestCase (setUp/test/tearDown called by the runner), Django class-based views (dispatch → get/post → get_context_data), socketserver handlers, threading.Thread.run, logging.Handler.emit. The risk is deep inheritance and fragile coupling; composition with callables (passing step functions) is a lighter alternative."],
+  ["t", "How is Chain of Responsibility used in web frameworks and logging?", "Requests pass through middleware layers; each can handle the request (return early, e.g. auth failure, cached response), modify it, or pass it to the next layer and post-process the response. WSGI/ASGI middleware, Django middleware and FastAPI dependencies follow this. In logging, a record propagates from a logger through its handlers and up to parent loggers, with filters able to stop it. Benefits: concerns are separated and reorderable. Risks: order dependencies, hard-to-trace flow, and performance cost of many layers."],
+  ["t", "Explain the Visitor pattern, double dispatch, and the Pythonic alternatives.", "Visitor moves operations out of a class hierarchy into visitor objects: each node has `accept(visitor)` calling `visitor.visit_<NodeType>(self)`, so the executed code depends on both the node type and the visitor type (double dispatch). Adding a new operation means writing a new visitor without touching node classes. Pythonic alternatives: dispatch by method name with getattr (ast.NodeVisitor), functools.singledispatch functions registered per node type, or structural pattern matching (`match node: case BinOp(...)`). The trade-off is the same: easy to add operations, harder to add node types."],
+  ["t", "When does structural pattern matching replace classic patterns?", "`match` with class patterns, mapping patterns and guards expresses type-and-shape-based dispatch directly: interpreting ASTs, handling message variants, parsing JSON-like structures, implementing state machines on (state, event) tuples. It can replace Visitor or isinstance chains in one function, with exhaustiveness checks by type checkers using `assert_never`. It does not replace polymorphism when behaviour belongs with the types or when third parties must add variants without editing the match statement."],
+  ["t", "How would you design a robust finite state machine for an order workflow?", "Represent states with an Enum, define allowed transitions in one table (with optional guards and side-effect hooks), and expose a single `transition(event)` method that validates, applies the change, records history (who/when/why) and emits events. Persist the state with an optimistic lock (version) to avoid concurrent conflicting transitions. Test every allowed and forbidden transition, generate a diagram from the table for documentation, and keep side effects (emails, refunds) outside the transition itself, triggered by events or a transactional outbox."],
+  ["t", "Compare Template Method with Strategy.", "Template Method uses inheritance: the base class owns the algorithm and subclasses fill in steps; behaviour is chosen when you pick the subclass. Strategy uses composition: the algorithm (or its variable part) is an object or function passed in; behaviour is chosen at runtime per call or instance. Strategy composes better (mix several strategies, swap at runtime, test independently) and avoids hierarchies; Template Method fits frameworks where the flow must be fixed and enforced. In Python, Strategy via callables is usually the lighter default."],
+  ["t", "What problems arise in long handler chains and how do you mitigate them?", "Problems: unclear which handler handled a request, order-dependent bugs (auth after caching leaks data), performance overhead, swallowed errors, and difficulty testing combinations. Requests can fall off the end silently. Mitigate with an explicit, centrally configured order, logging/tracing per handler, small single-purpose handlers with tests, a clear terminal handler or error when unhandled, and documentation of each handler’s contract (may it short-circuit? may it mutate the request?)."],
+  ["t", "How do these behavioural patterns appear in the Python standard library?", "State: socket and protocol state machines, asyncio Future states. Template Method: unittest.TestCase, threading.Thread.run, socketserver.BaseRequestHandler, logging.Handler. Chain of Responsibility: logging handler/filter propagation, WSGI middleware. Visitor: ast.NodeVisitor and NodeTransformer; singledispatch as an alternative. Iteration and context managers are patterns turned into protocols. Recognising them helps you extend the library correctly (override the right hook, return the right value)."],
+  ["t", "When should you not use these patterns?", "When the problem is small and stable: a two-state flag does not need state classes; a single variation does not need a template hierarchy; a function with three if branches does not need a chain of handlers; a small AST with two operations may be clearer as a match statement. Patterns add indirection, and indirection has a reading cost. Introduce them when variation grows, when the same conditional logic repeats in several places, or when extension by others is required."],
+  ["c", "Order state machine", "Write `Order` with states from Enum `St` (NEW, PAID, SHIPPED, CANCELLED) and methods `pay()`, `ship()`, `cancel()`. Allowed: NEW→PAID, PAID→SHIPPED, NEW→CANCELLED, PAID→CANCELLED. Invalid transitions raise `InvalidTransition` (subclass of Exception) mentioning both states. Record history as a list of `(from, to)` tuples of state names.", `from enum import Enum
+
+class St(Enum):
+    NEW = 1; PAID = 2; SHIPPED = 3; CANCELLED = 4
+
+class Order:
+    def __init__(self):
+        self.state = St.NEW
+    def pay(self): self.state = St.PAID
+    def ship(self): self.state = St.SHIPPED
+    def cancel(self): self.state = St.CANCELLED`, `o = Order(); o.pay(); o.ship()
+assert o.state is St.SHIPPED and o.history == [("NEW", "PAID"), ("PAID", "SHIPPED")]
+try:
+    o.cancel(); raise AssertionError
+except InvalidTransition as e:
+    assert "SHIPPED" in str(e) and "CANCELLED" in str(e)
+p = Order(); p.cancel()
+for bad in (p.pay, p.ship):
+    try:
+        bad(); raise AssertionError
+    except InvalidTransition:
+        pass
+q = Order()
+try:
+    q.ship(); raise AssertionError
+except InvalidTransition:
+    pass`, `from enum import Enum
+
+class St(Enum):
+    NEW = 1; PAID = 2; SHIPPED = 3; CANCELLED = 4
+
+class InvalidTransition(Exception):
+    pass
+
+ALLOWED = {
+    St.NEW: {St.PAID, St.CANCELLED},
+    St.PAID: {St.SHIPPED, St.CANCELLED},
+    St.SHIPPED: set(),
+    St.CANCELLED: set(),
+}
+
+class Order:
+    def __init__(self):
+        self.state = St.NEW
+        self.history = []
+    def _go(self, new):
+        if new not in ALLOWED[self.state]:
+            raise InvalidTransition(f"{self.state.name} -> {new.name}")
+        self.history.append((self.state.name, new.name))
+        self.state = new
+    def pay(self): self._go(St.PAID)
+    def ship(self): self._go(St.SHIPPED)
+    def cancel(self): self._go(St.CANCELLED)`],
+  ["c", "Expression visitor", "Given dataclasses `Num(v)`, `Var(name)`, `Add(l, r)`, `Mul(l, r)`, write `evaluate(node, env)` and `to_str(node)` using `match`/`case` (to_str adds parentheses around every Add/Mul: `\"(x + (2 * y))\"`). Unknown node types raise TypeError; missing variables raise NameError.", `from dataclasses import dataclass
+
+@dataclass
+class Num: v: float
+@dataclass
+class Var: name: str
+@dataclass
+class Add: l: object; r: object
+@dataclass
+class Mul: l: object; r: object
+
+def evaluate(node, env):
+    return 0
+
+def to_str(node):
+    return ""`, `e = Add(Var("x"), Mul(Num(2), Var("y")))
+assert evaluate(e, {"x": 1, "y": 3}) == 7
+assert to_str(e) == "(x + (2 * y))", to_str(e)
+try:
+    evaluate(Var("z"), {}); raise AssertionError
+except NameError:
+    pass
+try:
+    evaluate("bad", {}); raise AssertionError
+except TypeError:
+    pass`, `from dataclasses import dataclass
+
+@dataclass
+class Num: v: float
+@dataclass
+class Var: name: str
+@dataclass
+class Add: l: object; r: object
+@dataclass
+class Mul: l: object; r: object
+
+def evaluate(node, env):
+    match node:
+        case Num(v): return v
+        case Var(name):
+            if name not in env:
+                raise NameError(name)
+            return env[name]
+        case Add(l, r): return evaluate(l, env) + evaluate(r, env)
+        case Mul(l, r): return evaluate(l, env) * evaluate(r, env)
+        case _: raise TypeError(f"unknown node {node!r}")
+
+def to_str(node):
+    match node:
+        case Num(v): return str(v)
+        case Var(name): return name
+        case Add(l, r): return f"({to_str(l)} + {to_str(r)})"
+        case Mul(l, r): return f"({to_str(l)} * {to_str(r)})"
+        case _: raise TypeError(f"unknown node {node!r}")`],
+  ["c", "Middleware chain", "Write `build(middlewares, handler)` returning `app(request)` where each middleware is `mw(request, next)` and may short-circuit. Implement `auth_mw` (returns `{\"status\": 401}` if `request` has no \"user\"), `timing_mw` (adds `\"timed\": True` to the response dict), and order matters: `build([timing_mw, auth_mw], handler)` must mark even 401 responses as timed.", `def build(middlewares, handler):
+    return handler
+
+def auth_mw(req, nxt):
+    return nxt(req)
+
+def timing_mw(req, nxt):
+    return nxt(req)`, `def handler(req): return {"status": 200, "user": req["user"]}
+app = build([timing_mw, auth_mw], handler)
+assert app({"user": "ada"}) == {"status": 200, "user": "ada", "timed": True}
+assert app({}) == {"status": 401, "timed": True}
+app2 = build([auth_mw, timing_mw], handler)
+assert app2({}) == {"status": 401}
+assert build([], handler)({"user": "x"}) == {"status": 200, "user": "x"}`, `def build(middlewares, handler):
+    def app(req, i=0):
+        if i == len(middlewares):
+            return handler(req)
+        return middlewares[i](req, lambda r: app(r, i + 1))
+    return app
+
+def auth_mw(req, nxt):
+    if not req.get("user"):
+        return {"status": 401}
+    return nxt(req)
+
+def timing_mw(req, nxt):
+    resp = dict(nxt(req))
+    resp["timed"] = True
+    return resp`],
+],
+/* == end behavioural-patterns-2 == */
 };

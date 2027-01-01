@@ -1,117 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == behavioural-patterns-2 == */
-'behavioural-patterns-2': lesson({
-  learn: ['Implement the State pattern (and the table-driven alternative)', 'Implement Template Method with hooks', 'Implement Chain of Responsibility (middleware)', 'Implement Visitor with singledispatch', 'Choose between state classes and transition tables', 'Recognise these patterns in frameworks'],
-  met: ['States', 'Flow', 'Dispatch'],
-  boxes: [['state', 'State', 'flag', 'behaviour per state'], ['template', 'Template method', 'layers', 'skeleton + hooks'], ['chain', 'Chain of resp.', 'route', 'pass along'], ['visitor', 'Visitor', 'eye', 'ops over a structure']],
-  extra: { fsm: { k: 'chips', x: 500, y: 330, w: 860, l: 'ORDER LIFECYCLE', c: ['pending', '→ pay → paid', '→ ship → shipped', '→ deliver → delivered', 'pending/paid → cancel → cancelled'] } },
-  steps: [
-    { tag: 'SETUP', n: 'More patterns', h: 'Patterns for lifecycles, workflows and pipelines',
-      p: ['This lesson covers four patterns behind lifecycles and processing pipelines. **State**: objects whose behaviour depends on their current state (orders, payments, documents, agents). **Template Method**: an algorithm skeleton with overridable steps. **Chain of Responsibility**: a request passed along handlers (middleware). **Visitor**: new operations over a structure without changing its classes.',
-        'Each removes a different kind of tangled `if/elif` code.'],
-      c: ['key', 'State, Template Method, Chain of Responsibility, Visitor: four ways to untangle conditionals.'], on: ['state', 'template', 'chain', 'visitor'], note: 'order.pay() · Exporter.export() · middleware(request) · render(ast_node)', m: ['—', '—', '—'] },
-    { tag: 'PROBLEM', n: 'If soup', h: 'The problem: status checks everywhere',
-      p: ['An `Order` with `if self.status == "pending": … elif self.status == "paid": …` in every method (`pay`, `ship`, `cancel`, `refund`) scatters the lifecycle rules across the class. Adding a status (“on_hold”) means editing every method; forgetting one creates an illegal transition, like shipping an unpaid order.',
-        'The rules of a lifecycle are a **finite state machine**: states, events, and allowed transitions. Making that machine explicit is the goal.'],
-      c: ['warn', 'Status ifs in every method scatter the lifecycle and allow illegal transitions.'], bad: ['state'], note: 'def ship(self):\n    if self.status == "paid": …\n    elif self.status == "pending": raise …   # repeated in every method', m: ['scattered', '—', '—'] },
-    { tag: 'SOLUTION', n: 'Table', h: 'Solution 1: a transition table',
-      p: ['When states differ only in **which transitions are allowed**, a table is the simplest correct design: `TRANSITIONS = {("pending", "pay"): "paid", ("paid", "ship"): "shipped", ("shipped", "deliver"): "delivered", ("pending", "cancel"): "cancelled", ("paid", "cancel"): "cancelled"}`. One `_transition(event)` method looks up `(self.status, event)` or raises `InvalidTransition`.',
-        'The table is data: easy to read, test exhaustively, render as a diagram, and even store in configuration. The playground exercise “State pattern: an order lifecycle” uses it.'],
-      c: ['key', 'If states only change allowed transitions, use a transition table: rules as data, one lookup.'], on: ['state'], o: { fsm: { hl: [0, 1, 2, 3, 4] } }, note: 'self.status = TRANSITIONS[(self.status, "pay")]   # KeyError → InvalidTransition', m: ['table', '—', '—'] },
-    { tag: 'SOLUTION', n: 'State classes', h: 'Solution 2: the State pattern with classes',
-      p: ['When states have different **behaviour** (not just transitions), give each state a class: `class Pending: def pay(self, order): order.state = Paid(); def ship(self, order): raise InvalidTransition`. The context (`Order`) delegates: `def pay(self): self.state.pay(self)`. Each state class holds the logic for that state; adding a state is adding a class.',
-        'Choose the table for simple lifecycles, state classes when each state has significant logic (different pricing, notifications, validation). Libraries such as `transitions` or `python-statemachine` provide callbacks and diagrams when lifecycles grow.'],
-      c: ['tip', 'State classes when each state has real behaviour; the context delegates to its current state object.'], on: ['state'], note: 'class Order:\n    def pay(self): self.state.pay(self)      # Pending.pay sets order.state = Paid()', m: ['classes', '—', '—'] },
-    { tag: 'CONCEPT', n: 'Template method', h: 'Template Method: skeleton in the base, steps in subclasses',
-      p: ['Intent: define an algorithm’s skeleton in a base class method and let subclasses override specific steps. `class Importer:\n    def run(self, path):\n        rows = self.parse(self.read(path))\n        valid = [r for r in rows if self.validate(r)]\n        self.save(valid); self.after_import(len(valid))` where `read`/`parse`/`save` are abstract and `validate`/`after_import` are **hooks** with defaults.',
-        'It guarantees every importer follows the same flow (validation can’t be skipped) while varying the details. The Pythonic alternative passes the varying steps as **functions** (strategies) to a single `run_import(read, parse, save)` function; choose inheritance when the steps share state and there are many of them.'],
-      c: ['key', 'Template method: base class owns the flow; subclasses fill steps; hooks have defaults.'], on: ['template'], note: 'class CsvImporter(Importer):\n    def read(self, p): …   def parse(self, text): …   def save(self, rows): …', m: ['classes', 'skeleton', '—'] },
-    { tag: 'CONCEPT', n: 'Chain', h: 'Chain of Responsibility: middleware',
-      p: ['Intent: pass a request along a chain of handlers; each handler either handles it, modifies it, or passes it to the next. Web **middleware** is the canonical example: authentication → rate limiting → logging → the view, each wrapping `next(request)`. Also: support-ticket escalation, validation pipelines, LLM guardrails (input filter → PII redactor → prompt-injection detector → model).',
-        'Pythonic implementation: a list of functions each taking `(request, next_handler)`, composed with `functools.reduce` into one callable, the same structure as ASGI/Starlette middleware and Django’s middleware stack.'],
-      c: ['key', 'Chain of responsibility = middleware: each handler acts or calls next.'], on: ['chain'], f: [['chain', 'visitor', 'good', 'next']], note: 'def auth(req, nxt): if not req.user: return 401; return nxt(req)\napp = build_chain([auth, rate_limit, log], view)', m: ['classes', 'skeleton', 'pipeline'] },
-    { tag: 'CONCEPT', n: 'Visitor', h: 'Visitor: new operations over a fixed structure',
-      p: ['Intent: add operations over a structure of different node types (an AST, a document, a product catalogue) without editing the node classes. Classic form: double dispatch with `node.accept(visitor)` calling `visitor.visit_Number(node)`. Python’s `ast.NodeVisitor` uses name-based dispatch (`visit_` + class name).',
-        'The most Pythonic form is **`functools.singledispatch`** (module “Functions & Closures”): `@singledispatch def evaluate(node): …` with `@evaluate.register def _(n: Add): return evaluate(n.left) + evaluate(n.right)`. Each operation (evaluate, pretty-print, type-check) is a separate dispatch function; node classes stay plain data. Python 3.10’s `match` statement with class patterns is another option.'],
-      c: ['tip', 'Visitor in Python: singledispatch functions or match/case over node classes; nodes stay plain data.'], on: ['visitor'], note: '@singledispatch\ndef evaluate(node): raise TypeError(node)\n@evaluate.register\ndef _(n: Add): return evaluate(n.left) + evaluate(n.right)', m: ['classes', 'skeleton', 'dispatch'] },
-    { tag: 'THEORY', n: 'match', h: 'Theory: structural pattern matching as a pattern tool',
-      p: ['Python 3.10 added `match`/`case` (PEP 634) with **structural patterns**: `case Add(left=l, right=r): …`, `case {"type": "order", "id": int(oid)}: …`, `case [first, *rest]: …`. Class patterns check `isinstance` and extract attributes (positional matching uses `__match_args__`, which dataclasses generate). It is ideal for **parsing** messages, JSON events, tool calls and ASTs.',
-        'It complements rather than replaces polymorphism: use methods when behaviour belongs to the type; use `match` when you destructure data from outside (events, JSON) or implement an operation over many types in one place (a visitor).'],
-      c: ['key', 'match/case destructures objects, dicts and sequences: great for events, JSON and ASTs.'], on: ['visitor'], note: 'match event:\n    case {"type": "order_paid", "id": int(oid)}: handle_paid(oid)\n    case {"type": "refund", **rest}: handle_refund(rest)', m: ['classes', 'skeleton', 'match'] },
-    { tag: 'CASE', n: 'Agent loop', h: 'Case: an agent as a state machine with middleware',
-      p: ['A support agent moves through states: `gathering_info → searching → answering → escalated` (State with a transition table), every user message passes a chain of guardrails (Chain of Responsibility), each tool-call result is handled by `match` on its type (Visitor-style dispatch), and every subclass of `Workflow` follows the same `run()` skeleton with hooks for logging (Template Method).',
-        'Frameworks like LangGraph make these patterns explicit (graph = state machine, nodes = handlers), and knowing the patterns makes such frameworks easy to learn.'],
-      c: ['tip', 'Agent frameworks are state machines + middleware chains + dispatch; patterns make them readable.'], on: ['state', 'chain', 'visitor', 'template'], note: 'state = TRANSITIONS[(state, event)] · msg = guardrails(msg) · match result: case ToolError(): …', m: ['classes', 'skeleton', 'applied'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: behavioural patterns II',
-      table: [['Pattern', 'Pythonic form'], ['State', 'transition table, or state classes with delegation'], ['Template method', 'base class run() + abstract steps + hooks'], ['Chain of responsibility', 'list of (request, next) handlers = middleware'], ['Visitor', 'singledispatch / match-case over node types'], ['match/case', 'destructure events, JSON, ASTs']],
-      c: ['tip', 'Next: Pythonic and architecture patterns.'], on: ['state', 'template', 'chain', 'visitor'], note: 'Make lifecycles, flows and dispatch explicit.', m: ['classes', 'skeleton', 'applied'] },
-  ],
-  code: { title: 'PYTHON', src: `from dataclasses import dataclass
-from functools import singledispatch, reduce
-
-class InvalidTransition(Exception): pass
-
-class Order:
-    TRANSITIONS = {("pending", "pay"): "paid", ("paid", "ship"): "shipped",
-                   ("shipped", "deliver"): "delivered",
-                   ("pending", "cancel"): "cancelled", ("paid", "cancel"): "cancelled"}
-    def __init__(self): self.status = "pending"
-    def _go(self, event):
-        try:
-            self.status = self.TRANSITIONS[(self.status, event)]
-        except KeyError:
-            raise InvalidTransition(f"cannot {event} when {self.status}") from None
-        return self
-    def pay(self): return self._go("pay")
-    def ship(self): return self._go("ship")
-    def cancel(self): return self._go("cancel")
-
-o = Order()
-print(o.pay().ship().status)
-try: o.cancel()
-except InvalidTransition as e: print("InvalidTransition:", e)
-
-def auth(req, nxt):
-    return {"status": 401} if not req.get("user") else nxt(req)
-def log(req, nxt):
-    print("  ->", req["path"]); res = nxt(req); print("  <-", res["status"]); return res
-def view(req):
-    return {"status": 200, "body": f"hello {req['user']}"}
-def build_chain(middlewares, endpoint):
-    return reduce(lambda nxt, mw: (lambda req, mw=mw, nxt=nxt: mw(req, nxt)), reversed(middlewares), endpoint)
-app = build_chain([log, auth], view)
-print(app({"path": "/me", "user": "ada"}), app({"path": "/me"}))
-
-@dataclass
-class Num: value: float
-@dataclass
-class Add: left: object; right: object
-@dataclass
-class Mul: left: object; right: object
-
-@singledispatch
-def evaluate(node): raise TypeError(node)
-@evaluate.register
-def _(n: Num): return n.value
-@evaluate.register
-def _(n: Add): return evaluate(n.left) + evaluate(n.right)
-@evaluate.register
-def _(n: Mul): return evaluate(n.left) * evaluate(n.right)
-
-def show(node):
-    match node:
-        case Num(value=v): return str(v)
-        case Add(left=l, right=r): return f"({show(l)} + {show(r)})"
-        case Mul(left=l, right=r): return f"{show(l)} * {show(r)}"
-tree = Add(Num(1), Mul(Num(2), Num(3)))
-print(show(tree), "=", evaluate(tree))` },
-  quiz: [
-    ['Order states differ only in allowed transitions. Best design?', ['State classes', 'A transition table', 'More ifs'], 1, 'Rules as data.'],
-    ['Web middleware is an example of…', ['Visitor', 'Chain of Responsibility', 'Builder'], 1, 'Each handler acts or passes on.'],
-    ['Pythonic Visitor implementation?', ['accept() on every node', 'functools.singledispatch or match/case', 'Global variables'], 1, 'Nodes stay plain data.'],
-  ] }),
-/* == end behavioural-patterns-2 == */
 /* == architecture-patterns == */
 'architecture-patterns': lesson({
   learn: ['Build registries and plugin systems', 'Apply dependency injection and a composition root', 'Implement Repository and Unit of Work', 'Use the Service Layer to orchestrate use cases', 'Recognise common Python anti-patterns', 'Connect patterns to a clean architecture'],
@@ -845,4 +733,226 @@ refused: no bed B9
   cheat: ["Strategy: **how**. Hand in a function; with settings a frozen dataclass with `__call__`.","The choice of the rule: one dict at the edge, no `if` inside.","Observer: **who is told**. Go through a copy, catch per subscriber, do not rely on the order.","A subscription keeps the object alive: `off = subscribe(…)` … `off()`. Methods: `WeakMethod`.","First save, then publish. Slow or important: a queue. What *must* happen: a direct call.","Command: **what and when**. Dataclass with `execute`; undo needs the old value.","Undo/redo: two stacks, a new action empties redo. From outside: dict of allowed names + id.","Iterator: `__iter__` as a generator, new each time. Memento: keep the old, fixed state."],
 }),
 /* == end behavioural-patterns == */
+/* == behavioural-patterns-2 == */
+'behavioural-patterns-2': lesson({
+  min: 36,
+  learn: ["Replace scattered status checks by a transition table","Decide between a table and state classes","Change a status safely when two requests come at once","Write a template method with required steps and hooks","Build a chain of handlers and mind its end and its order","Add new operations to a structure with a visitor, singledispatch or match"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["state","State","route","what is allowed now?"],["template","Template","file","fixed order"],["chain","Chain","link","who is responsible?"],["visitor","Visitor","search","a new operation"],["table","Table","grid","from, event, to"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The second group", h: "What does a repair need besides the right parts?", 
+      p: ["A bicycle workshop takes in a bike. It is looked at, the customer agrees to the price, the repair begins, it is finished, and somebody collects it. At each point other things are allowed: nobody may collect a bike that stands there in pieces. For every kind of bike the estimate is made in the same order. Who agrees to the costs depends on the amount. And out of the list of parts somebody wants the price, somebody else the weight, and next week a printed sheet.",
+          "Four patterns answer these four questions. *State*: what is allowed depends on where the thing stands. *Template method*: the order is fixed, single steps differ. *Chain of responsibility*: one after another looks whether it is responsible. *Visitor*: new operations for a structure that remains. Python has tools of its own for each, a dict, a function, a list, `singledispatch` and `match`, and in this lesson you see both versions side by side."],
+      c: ["key","What is allowed now? In which order? Who is responsible? What else can be done with it?"], on: ["state"], o: {"mem":{"l":"The second group","c":["a bike in the workshop","received → estimated → in repair → ready → collected","other things are allowed at each point"],"hl":[2]}},
+      f: [["state","mem","good","received → estimated → in repair → ready → collected"]], note: "State · Template method · Chain of responsibility · Visitor", m: ["a bike in the workshop","received → estimated → in repair → ready → collected","other things are allowed at each point"] },
+    { tag: "PROBLEM", n: "if, if, if", h: "Why does a bike get collected in pieces?", 
+      p: ["The first version has a field `status` with a text, and each method asks: `if self.status == \"ready\"`. With five states and six actions there are thirty cases, scattered over six methods. Nobody can see whether all have been thought of. In `collect` the check for “in repair” is missing, so the bike goes out without its brakes. In another place it says `\"Ready\"` with a capital letter, and the comparison is simply false.",
+          "The worst about it is that there is no place at which you can **read** what is allowed. If the owner asks whether an estimate can be cancelled, you have to read six methods. When a new state is added, “waiting for a part”, you have to go through all of them again, and no test tells you which one you have forgotten. Such `if` chains over the same field in several methods are the sign for the patterns in the next three steps."],
+      c: ["warn","The rules are scattered over all methods. What nobody thought of is allowed."], bad: ["state"], o: {"mem":{"l":"if, if, if","c":["bike.collect() while it is in repair","the method asks only for “received”","out it goes, without brakes"],"hl":[2]}},
+      f: [["state","mem","bad","the method asks only for “received”"]], note: "if self.status == \"Ready\": …        # the others write \"ready\"", m: ["bike.collect() while it is in repair","the method asks only for “received”","out it goes, without brakes"] },
+    { tag: "SOLUTION", n: "Write it down", h: "How do I see all the rules at once?", 
+      p: ["Put them in a **table**: a dict from `(state, event)` to the next state. `(READY, \"collect\"): COLLECTED`. Everything that is in there is allowed, everything else is an error, and this is the big change: what was forgotten is now **forbidden** instead of allowed. The states are an `Enum`, so a typing mistake raises at once. The code to move on is one single function with three lines, and it never has to be touched again.",
+          "A table can do still more, because it is data. You can draw a picture from it, offer only the permitted buttons in the web site, and let a test check whether each state can be reached and whether there is a way out of each one. If something has to happen at a transition, for example a message, add a function as a second value. Agents that work with a language model are often built in the same way: states such as “plan”, “act”, “check”, and a table for what comes next."],
+      c: ["key","A dict of (state, event) → next state. What is not in there is forbidden."], on: ["table"], o: {"mem":{"l":"Write it down","c":["(IN_REPAIR, \"collect\")","not in the table","an error: not possible in state IN_REPAIR"],"hl":[2]}},
+      f: [["table","mem","good","not in the table"]], note: "TABLE = {(S.READY, \"collect\"): S.COLLECTED, …}", m: ["(IN_REPAIR, \"collect\")","not in the table","an error: not possible in state IN_REPAIR"] },
+    { tag: "SOLUTION", n: "A class per state", h: "When does a state become a class of its own?", 
+      p: ["If the states do not only differ in what comes next but in what they **do**. In the state “in repair” the price is calculated by the hour, in “estimated” it is the sum offered, in “ready” there is a fee for each day of storage. Then each state becomes a small class with the same methods, `price(job)`, `collect(job)`, and the repair holds the current one: `self.state = InRepair()`. Calls are passed on: `def collect(self): self.state.collect(self)`. That is the *state* pattern of the book.",
+          "The base class raises for everything, and each state only writes what it can do. So again the forgotten is forbidden. The next state is set by the state itself, `job.state = Collected()`. It looks like strategy, for an object holds an exchangeable other one. The difference: a strategy is chosen from **outside** and mostly stays, whereas states replace **one another** and know their successors. The price is many small classes, and the whole picture is scattered again, unlike in a table."],
+      c: ["key","States which behave differently: a class each. States which only follow each other: a table."], on: ["state"], o: {"mem":{"l":"A class per state","c":["job.collect() → job.state.collect(job)","Ready: hand over, job.state = Collected()","the next call lands at Collected"],"hl":[2]}},
+      f: [["state","mem","good","Ready: hand over, job.state = Collected()"]], note: "class State: · def collect(self, job): raise NotAllowed(type(self).__name__)", m: ["job.collect() → job.state.collect(job)","Ready: hand over, job.state = Collected()","the next call lands at Collected"] },
+    { tag: "PROBLEM", n: "Two at once", h: "What if two people press the button?", 
+      p: ["The table stands in the program, the state in the **database**. Two requests arrive at the same time: “start repair” and “cancel”. Both read `estimated`, both are allowed, and both write. The last one wins, and the mechanic repairs a cancelled bike. The remedy is to write with a condition: `UPDATE job SET status='in_repair' WHERE id=7 AND status='estimated'`. If no row was changed, somebody was faster, and you report that. The module “Databases, SQL & ORMs” has more on it.",
+          "Further points for practice. Write **every** change into a list with the time and the person; the question “since when?” comes for certain. Actions with an effect outside, such as a payment or a message, belong after the saving. An event that comes twice should do no harm: “finish” for a bike that is ready already can be answered with “yes, it is”. And old rows must be readable when a state is renamed, so store a fixed short name and not the place in the `Enum`."],
+      c: ["warn","Checking and writing have to be one step, or two are allowed at the same time."], bad: ["table"], o: {"mem":{"l":"Two at once","c":["start and cancel both read “estimated”","both write","a cancelled bike is repaired"],"hl":[2]}},
+      f: [["table","mem","bad","both write"]], note: "UPDATE … SET status = 'in_repair' WHERE id = 7 AND status = 'estimated'", m: ["start and cancel both read “estimated”","both write","a cancelled bike is repaired"] },
+    { tag: "CONCEPT", n: "The fixed order", h: "What is the same in each estimate?", 
+      p: ["For a city bike, a racing bike and an electric one, the order is always: look at it, list the parts, add the working time, add the tax, print. The *template method* writes the order down **once** in the base class: `def estimate(self, bike)` calls `self.inspect`, `self.hours`, `self.parts`. Subclasses fill in the steps. Who calls `estimate` always gets the whole process, and no subclass can forget the tax. In the book there is a catchword for this: “don’t call us, we’ll call you”.",
+          "There are two kinds of steps. **Required** ones are an `@abstractmethod`, and without them no object can be created. **Hooks** have a default, mostly nothing: `def extras(self, bike): return []`, and only the electric bike overrides it for the battery. You know this from `unittest.TestCase`, where `run` is the template and `setUp`, the test and `tearDown` are the steps. The factory method of the lesson about creating is such a step which creates an object."],
+      c: ["key","The order stands in the base class once. Required steps are abstract, hooks have a default."], on: ["template"], o: {"mem":{"l":"The fixed order","c":["ElectricEstimate().estimate(bike)","the base class: inspect, parts, extras, tax","only extras was overridden"],"hl":[2]}},
+      f: [["template","mem","good","the base class: inspect, parts, extras, tax"]], note: "def estimate(self, bike): return self.tax(self.parts(bike) + self.extras(bike))", m: ["ElectricEstimate().estimate(bike)","the base class: inspect, parts, extras, tax","only extras was overridden"] },
+    { tag: "PROBLEM", n: "Hidden order", h: "What makes template methods hard to read?", 
+      p: ["You read a subclass with two small methods and do not know when they are called. The sequence lies in another file. Worse is a step that secretly relies on another: `parts` uses `self.size`, which `inspect` has stored before. If somebody changes the order, the error appears far away. So hand over values as arguments and results instead of leaving them in `self`. And write down in the base class what each step gets, returns, and may not do.",
+          "The second trap is the `super()` call. If the base class has an important action in a hook and the subclass overrides it without `super()`, it is missing without any message. So a hook should be **empty** by default, and what is important belongs into the template itself. Third: two kinds of variation lead to many classes again. Then hand the steps over as functions: `estimate(bike, parts=…, extras=…)`. That is a strategy per step, it is easier to test, and needs no inheritance."],
+      c: ["warn","No secret order between steps, no important action in a hook that can be overridden."], bad: ["template"], o: {"mem":{"l":"Hidden order","c":["the subclass overrides inspect() without super()","self.size was set there","AttributeError in parts(), somewhere else"],"hl":[2]}},
+      f: [["template","mem","bad","self.size was set there"]], note: "def estimate(bike, parts, extras=lambda b: []): …        # steps as functions", m: ["the subclass overrides inspect() without super()","self.size was set there","AttributeError in parts(), somewhere else"] },
+    { tag: "CONCEPT", n: "Who is responsible?", h: "Who agrees to 240 euros?", 
+      p: ["Up to 50 euros the mechanic decides, up to 300 the master, above that the owner. As an `if` chain everybody knows all the limits. With the *chain of responsibility* each of them looks at the case, answers it, or passes it on to the next. The sender talks only to the first one and does not know who answers in the end. In Python this is a **list of functions**: each returns an answer or `None`, and a loop takes the first answer.",
+          "This has practical advantages. The list can be changed while the program runs: on Saturday the master is missing, so he is left out. Every function can be tested alone. And the order is visible in one line. You find the pattern when a language model fails and the next one is asked, in searching for a setting (argument, environment, file, default), in the MRO, where Python looks class by class, and in `except` blocks, of which the first suitable one gets the error."],
+      c: ["key","A list of handlers. The first one who feels responsible answers; the rest are not asked."], on: ["chain"], o: {"mem":{"l":"Who is responsible?","c":["240 euros","mechanic: None · master: yes","the owner is not asked"],"hl":[2]}},
+      f: [["chain","mem","good","mechanic: None · master: yes"]], note: "return next((a for h in HANDLERS if (a := h(case)) is not None), None)", m: ["240 euros","mechanic: None · master: yes","the owner is not asked"] },
+    { tag: "CONCEPT", n: "The onion", h: "What is the difference in web middleware?", 
+      p: ["In a web framework each part of the chain can do something **before and after** it. It gets the request and a function for the rest: `def timing(request, nxt)`. It may call `nxt(request)` and then look at the answer, change it, or not call it at all and answer itself: “401, please log in”. So the layers lie around the core like the skins of an onion. The way in goes from outside to inside, the way back from inside to outside.",
+          "Technically it is a chain of functions that are wrapped around one another. `reduce`, or a loop from the back, makes **one** function of the list, with the view in the middle. That is how the middleware of Django, Starlette and many libraries for language models works: there one layer checks for forbidden contents, one counts the tokens, one repeats after an error. The relationship to the decorator pattern is close: the same shape outside, something in addition, and the freedom not to ask inside."],
+      c: ["key","Each layer gets the request and “the rest”. It may act before, after, or instead of it."], on: ["chain"], o: {"mem":{"l":"The onion","c":["log( auth( view ) )","auth does not call nxt","401, and log still sees the answer"],"hl":[2]}},
+      f: [["chain","mem","good","auth does not call nxt"]], note: "def auth(req, nxt): return nxt(req) if req.get(\"user\") else \"401\"", m: ["log( auth( view ) )","auth does not call nxt","401, and log still sees the answer"] },
+    { tag: "PROBLEM", n: "The end of the chain", h: "And if nobody feels responsible?", 
+      p: ["Then a naive chain returns `None`, and it is taken for a “no”, or it fails much later. Every chain needs an **end** that always answers: a default, or an error with a clear text. Also distinguish “I am not responsible” from “I have looked and the answer is nothing”. If both are `None`, the next one is asked although the answer is already there. A special object `PASS = object()` separates the two.",
+          "The order is a rule as well. If the owner stands at the front, everything lands with them. In `except`, `Exception` before `ValueError` catches all. Check the order with a test, or calculate it: sort by the limit. With an onion, a layer that forgets to `return` what `nxt` gives swallows the answer. And with ten layers nobody sees any more where the time goes. So measure per layer, and keep the list in one place."],
+      c: ["warn","An end that always answers, a sign of its own for “not mine”, and an order that is tested."], bad: ["chain"], o: {"mem":{"l":"The end of the chain","c":["9,000 euros, without an owner in the list","all return None","“no answer” is read as “refused”"],"hl":[2]}},
+      f: [["chain","mem","bad","all return None"]], note: "HANDLERS = [mechanic, master, owner, nobody]        # nobody raises", m: ["9,000 euros, without an owner in the list","all return None","“no answer” is read as “refused”"] },
+    { tag: "CONCEPT", n: "New operations", h: "How do I add the weight without changing the classes?", 
+      p: ["A bike consists of parts and assemblies, a wheel for example of a rim, a tyre and spokes. The first wish is the price, then the weight, then a printed list. If each of them becomes a method, the classes grow with every wish, though they actually describe data. The *visitor* turns it round: **one class per operation**, with one method per kind of part: `visit_Part`, `visit_Assembly`. The structure remains untouched.",
+          "In the book each part has a method `accept(visitor)` that calls the right method. In Python the name of the class is enough: `getattr(self, \"visit_\" + type(node).__name__)`. That is how `ast.NodeVisitor` works, and with it linters and formatters go through Python code. The trade is clear: a new operation is easy, as it is a new class. A new **kind** of part is expensive, because every visitor has to be extended. With methods in the classes it is exactly the other way round."],
+      c: ["key","One class per operation. Easy: a new operation. Expensive: a new kind of node."], on: ["visitor"], o: {"mem":{"l":"New operations","c":["Weight().visit(bike)","type is Assembly → visit_Assembly","sum of the visits of its parts"],"hl":[2]}},
+      f: [["visitor","mem","good","type is Assembly → visit_Assembly"]], note: "def visit(self, node): return getattr(self, \"visit_\" + type(node).__name__)(node)", m: ["Weight().visit(bike)","type is Assembly → visit_Assembly","sum of the visits of its parts"] },
+    { tag: "CONCEPT", n: "Shorter in Python", h: "singledispatch or match?", 
+      p: ["Mostly a **function** per operation is enough. With `@singledispatch` you write a basic version and register one for each type; Python chooses by the class of the **first** argument, along the MRO, so that subclasses are covered. Others can register their types later, which makes it suitable for libraries. With `match` all the cases stand below one another in a single function, and you take the fields apart at once: `case Assembly(name, parts)`. It suits a small, closed set of types.",
+          "Mind two traps of `match`. A plain name **catches everything** and does not compare: `case READY:` puts the value into a new variable called `READY`. If you want to compare, use a dotted name, `case State.READY:`. And without `case _:` nothing happens when nothing fits; the function returns `None`. So end with `case _: raise TypeError(node)`, or with `assert_never(node)` from `typing`, so that the type checker tells you which kind you have forgotten."],
+      c: ["key","`singledispatch`: open for new types. `match`: a closed set, all in one place, with an end."], on: ["visitor"], o: {"mem":{"l":"Shorter in Python","c":["case READY:","a plain name catches everything","every state counts as ready"],"hl":[2]}},
+      f: [["visitor","mem","good","a plain name catches everything"]], note: "match node: · case Part(grams=g): return g · case Assembly(parts=ps): … · case _: raise TypeError(node)", m: ["case READY:","a plain name catches everything","every state counts as ready"] },
+    { tag: "TRADE-OFF", n: "Which one?", h: "When is an if enough?", 
+      p: ["Two states, `open` and `closed`, need no table, and three types that never grow need no visitor. Look for the signs. The same `if status` in several methods: a table, or classes if the behaviour differs. The same sequence copied with small differences: a template, or a function with steps as arguments. A list of “if that one does not know, ask the next”: a chain. Ever new operations over the same tree: visitor, `singledispatch` or `match`.",
+          "In interviews they like to ask about pairs. State and strategy: states follow each other by themselves, a strategy is chosen from outside. Template method and strategy: one by inheritance and fixed at the class, the other by handing over and changeable at any time. Chain and decorator: in the chain one of them answers, with the decorator all take part. Say in one sentence what is the same, in one what differs, and then give an example from your own work."],
+      c: ["key","Wait for the sign: the same question in several places. Then take the smallest form."], on: ["template"], o: {"mem":{"l":"Which one?","c":["two states, one place","an if with two branches","no table, no classes"],"hl":[2]}},
+      f: [["template","mem","good","an if with two branches"]], note: "State ↔ Strategy · Template ↔ Strategy · Chain ↔ Decorator", m: ["two states, one place","an if with two branches","no table, no classes"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["What is allowed at the moment belongs in a table; whatever is missing there is forbidden. If states behave differently, they become classes. In the database the change is written with a condition. The fixed order stands once in the base class or in a function with steps as arguments. A chain asks one after another, has an end that always answers, and an order that is tested. The visitor adds operations without touching the structure.",
+          "In the workshop, no bike can now leave in pieces: `(IN_REPAIR, \"collect\")` is not in the table. The estimate always contains the tax, 240 euros go to the master, and the weight was a function with two cases. You have now seen the patterns of the book in their Python form. The last lesson of this module goes up one level: how whole programs are divided so that rules, database and web stay apart."],
+      c: ["key","Table, template, chain, visitor: where are we, in which order, who, and what else?"], on: ["state"], o: {"mem":{"l":"Recap","c":["collect · estimate · 240 euros · weight","four questions","a dict, a method, a list, a function"],"hl":[2]}},
+      f: [["state","mem","good","four questions"]], note: "what is missing is forbidden · steps by argument · an end that answers · case _ raises", m: ["collect · estimate · 240 euros · weight","four questions","a dict, a method, a list, a function"],
+      table: [["Pattern","Smallest form in Python","Trap"],["State","dict (state, event) → state","two at the same time"],["State classes","one class per state","overview is scattered"],["Template method","base class or step functions","secret order, missing super()"],["Chain","list of functions","nobody answers"],["Onion","functions with nxt","forgotten return"],["Visitor","singledispatch, match","a new kind of node"]] },
+  ],
+  code: { title: 'PYTHON', name: "repair.py", src: `from enum import Enum
+
+class S(Enum): RECEIVED = "received"; ESTIMATED = "estimated"; IN_REPAIR = "in_repair"; READY = "ready"; COLLECTED = "collected"; CANCELLED = "cancelled"
+TABLE = {
+    (S.RECEIVED, "estimate"): S.ESTIMATED,
+    (S.ESTIMATED, "agree"): S.IN_REPAIR, (S.ESTIMATED, "cancel"): S.CANCELLED,
+    (S.IN_REPAIR, "finish"): S.READY,
+    (S.READY, "collect"): S.COLLECTED, (S.CANCELLED, "collect"): S.COLLECTED,
+}
+def move(state, event):
+    try: return TABLE[state, event]
+    except KeyError: raise ValueError(f"{event!r} is not possible in state {state.name}") from None
+state = S.RECEIVED
+for event in ("estimate", "agree"): state = move(state, event)
+print(state.name, "| buttons:", [e for s, e in TABLE if s is state])
+try: move(state, "collect")
+except ValueError as e: print("ValueError:", e)
+print("no way out:", [s.name for s in S if not any(a is s for a, _ in TABLE)])
+
+class State:                                              # a class per state
+    def price(self, job): raise NotImplementedError
+    def collect(self, job): raise ValueError(f"cannot be collected: {type(self).__name__}")
+class InRepair(State):
+    def price(self, job): return job.hours * 40
+class Ready(State):
+    def price(self, job): return job.hours * 40 + job.days * 2
+    def collect(self, job): job.state = Collected(); return "handed over"
+class Collected(State):
+    def price(self, job): return 0
+class Job:
+    def __init__(self): self.state, self.hours, self.days = InRepair(), 3, 5
+    def price(self): return self.state.price(self)
+    def collect(self): return self.state.collect(self)
+job = Job(); print(job.price(), end=" | ")
+try: job.collect()
+except ValueError as e: print(e)
+job.state = Ready(); print(job.price(), "|", job.collect(), "|", type(job.state).__name__, job.price())
+
+row = {"status": "estimated"}                             # like UPDATE … WHERE status = ?
+def update(expected, new):
+    if row["status"] != expected: return 0
+    row["status"] = new; return 1
+seen = [row["status"], row["status"]]                     # both have read the same
+print("rows changed:", update(seen[0], "in_repair"), update(seen[1], "cancelled"), row)`, out: `IN_REPAIR | buttons: ['finish']
+ValueError: 'collect' is not possible in state IN_REPAIR
+no way out: ['COLLECTED']
+120 | cannot be collected: InRepair
+130 | handed over | Collected 0
+rows changed: 1 0 {'status': 'in_repair'}
+` },
+  codes: [{ title: 'PYTHON', name: "estimate.py", src: `from abc import ABC, abstractmethod
+from functools import reduce
+
+class Estimate(ABC):
+    def estimate(self, bike):                             # the template
+        total = sum(p for _, p in self.parts(bike) + self.extras(bike))
+        return round(total * 1.2)                         # nobody can forget the tax
+    @abstractmethod
+    def parts(self, bike): ...
+    def extras(self, bike): return []                     # a hook
+class City(Estimate):
+    def parts(self, bike): return [("tyre", 20), ("chain", 30)]
+class Electric(City):
+    def extras(self, bike): return [("battery", 150)]
+class Forgot(Estimate): pass
+print(City().estimate("x"), Electric().estimate("x"))
+try: Forgot()
+except TypeError as e: print("TypeError:", e)
+
+def up_to(limit, name): return lambda amount: name if amount <= limit else None
+def nobody(amount): raise LookupError(f"nobody may agree to {amount}")
+def ask(chain, amount): return next(a for h in chain if (a := h(amount)) is not None)
+mechanic, master, owner = up_to(50, "mechanic"), up_to(300, "master"), up_to(5000, "owner")
+chain = [mechanic, master, owner, nobody]
+print([ask(chain, n) for n in (30, 240, 900)], "| wrong order:", ask([owner, master, mechanic], 30))
+try: ask(chain, 9000)
+except LookupError as e: print("LookupError:", e)
+
+trace = []
+def log(req, nxt): trace.append("log in"); a = nxt(req); trace.append(f"log out {a}"); return a
+def auth(req, nxt): trace.append("auth"); return nxt(req) if req.get("user") else 401
+def view(req): trace.append("view"); return 200
+def build(layers, core): return reduce(lambda nxt, layer: lambda req: layer(req, nxt), reversed(layers), core)
+app = build([log, auth], view)
+for req in ({"user": "Eva"}, {}): trace.clear(); app(req); print(trace)`, out: `60 240
+TypeError: Can't instantiate abstract class Forgot without an implementation for abstract method 'parts'
+['mechanic', 'master', 'owner'] | wrong order: owner
+LookupError: nobody may agree to 9000
+['log in', 'auth', 'view', 'log out 200']
+['log in', 'auth', 'log out 401']
+` }, { title: 'PYTHON', name: "parts.py", src: `from dataclasses import dataclass
+from functools import singledispatch
+
+@dataclass
+class Part: name: str; euros: int; grams: int
+@dataclass
+class Assembly: name: str; parts: list
+wheel = Assembly("wheel", [Part("rim", 40, 500), Part("tyre", 20, 600)])
+bike = Assembly("bike", [Part("frame", 300, 2000), wheel, wheel])
+
+class Visitor:
+    def visit(self, node): return getattr(self, "visit_" + type(node).__name__)(node)
+class Price(Visitor):
+    def visit_Part(self, n): return n.euros
+    def visit_Assembly(self, n): return sum(map(self.visit, n.parts))
+print("price:", Price().visit(bike))
+
+@singledispatch
+def weight(node): raise TypeError(f"unknown: {type(node).__name__}")
+@weight.register
+def _(node: Part): return node.grams
+@weight.register
+def _(node: Assembly): return sum(map(weight, node.parts))
+class Carbon(Part): pass                                  # subclasses are covered
+print("weight:", weight(bike), "| subclass:", weight(Carbon("seat", 90, 120)))
+try: weight("bell")
+except TypeError as e: print("TypeError:", e)
+
+def sheet(node, depth=0):
+    match node:
+        case Part(name, euros): return [f"{'.' * depth}{name} {euros}"]
+        case Assembly(name, parts): return [f"{'.' * depth}{name}"] + [x for p in parts for x in sheet(p, depth + 1)]
+        case _: raise TypeError(node)
+print(sheet(wheel))
+
+READY = "ready"
+def wrong(state):
+    match state:
+        case READY: return "ready!"                       # a new variable, no comparison
+print(wrong("in pieces"))
+try: compile("match s:\\n case READY: pass\\n case DONE: pass", "x", "exec")
+except SyntaxError as e: print("SyntaxError:", e.msg)`, out: `price: 420
+weight: 4200 | subclass: 120
+TypeError: unknown: str
+['wheel', '.rim 40', '.tyre 20']
+ready!
+SyntaxError: name capture 'READY' makes remaining patterns unreachable
+` }],
+  quiz: [["match state: case READY: … What does READY do here?",["It compares with the constant","It catches every value under that name","It raises a NameError"],1,"A plain name is a capture pattern. Compare with a dotted name such as State.READY."],["Two requests read status 'estimated' at the same time. What prevents that both of them succeed?",["The transition table","UPDATE … WHERE status = 'estimated'","An Enum"],1,"Checking and writing have to be one step in the database."],["What gets expensive with the visitor pattern?",["A new operation","A new kind of node","Going through the tree"],1,"Every visitor needs a further method. A new operation is just a new class."]],
+  cheat: ["Same `if status` in several methods → table `(state, event): next`. What is missing is forbidden.","States which **behave** differently → a class each; the base class raises.","In the database: `UPDATE … WHERE id = ? AND status = ?`, and check the number of rows.","Template method: order in the base, required steps abstract, hooks empty by default.","Steps as arguments (`parts=…`) instead of inheritance: easier to test.","Chain: list of functions, the first answer counts, the end always answers, test the order.","Onion: `def layer(req, nxt)`; do not forget `return nxt(req)`.","Visitor: new operations easy, new kinds expensive. `singledispatch` open, `match` closed + `case _`."],
+}),
+/* == end behavioural-patterns-2 == */
 };
