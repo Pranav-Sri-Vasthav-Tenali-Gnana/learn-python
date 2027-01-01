@@ -1,96 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == attribute-lookup == */
-'attribute-lookup': lesson({
-  learn: ['Trace obj.attr through instance dict, class and MRO', 'Explain why methods become bound methods', 'Tell __getattr__ from __getattribute__', 'Use __setattr__ and __delattr__ safely', 'Understand where data descriptors take priority', 'Use getattr/hasattr/vars correctly'],
-  met: ['Lookup', 'Hooks', 'Safety'],
-  boxes: [['inst', 'Instance __dict__', 'user', 'obj.__dict__'], ['cls', 'Class __dict__', 'layers', 'type(obj).__dict__'], ['mro', 'MRO', 'route', 'base classes in order'], ['ga', '__getattr__', 'search', 'only if not found'], ['gab', '__getattribute__', 'filter', 'every access']],
-  extra: { order: { k: 'chips', x: 500, y: 330, w: 860, l: 'LOOKUP ORDER FOR obj.x', c: ['1 data descriptor on class/MRO', '2 obj.__dict__', '3 non-data descriptor / class attr', '4 __getattr__', '5 AttributeError'] } },
-  steps: [
-    { tag: 'SETUP', n: 'One dot', h: 'What happens when you write obj.x',
-      p: ['`obj.x` looks simple, but it runs a precise algorithm implemented in `object.__getattribute__`. Knowing it explains properties, methods, class attributes, `__slots__`, descriptors and most “why is this attribute shared?” bugs. It is also a favourite deep interview question.',
-        'The short version: Python looks in the **instance’s `__dict__`**, then the **class** and its **bases** in **MRO** order, with special priority rules for **descriptors** (objects that define `__get__`, like `property` and functions). If nothing is found, it calls `__getattr__` if defined, else raises `AttributeError`.'],
-      c: ['key', 'obj.x searches instance dict, then class and bases (MRO), with descriptors taking priority as described next.'], on: ['inst', 'cls', 'mro'], note: 'obj.x  →  type(obj).__getattribute__(obj, "x")', m: ['?', '—', '—'] },
-    { tag: 'THEORY', n: 'The algorithm', h: 'Theory: the full lookup order',
-      p: ['`object.__getattribute__(obj, name)` does this: (1) look up `name` on the **type** and its MRO; if found and it is a **data descriptor** (defines `__set__` or `__delete__`, like `property`), call its `__get__` and return. (2) Otherwise, if `name` is in **`obj.__dict__`**, return that. (3) Otherwise, if the type lookup found a **non-data descriptor** (defines only `__get__`, like a plain function), call its `__get__`; if it found a plain class attribute, return it. (4) Otherwise raise AttributeError, which makes Python call **`__getattr__`** if the class defines it.',
-        'This ordering is why a `property` cannot be overridden by an instance attribute (data descriptors win over the instance dict), while a **method** can be shadowed by assigning `obj.method = something` (functions are non-data descriptors, so the instance dict wins).'],
-      c: ['key', 'Data descriptor (property) > instance __dict__ > non-data descriptor (method) / class attribute > __getattr__.'], on: ['inst', 'cls', 'mro'], o: { order: { hl: [0, 1, 2, 3] } }, note: 'property beats obj.__dict__;  obj.__dict__ beats methods and class attributes', m: ['4 steps', '—', '—'] },
-    { tag: 'CONCEPT', n: 'Class attributes', h: 'Class attributes and the shadowing trap',
-      p: ['A class attribute lives once in the class `__dict__` and is visible from every instance (step 3). **Reading** `obj.count` finds it on the class. **Assigning** `obj.count = 5` does not change the class attribute: it creates a new entry in `obj.__dict__` that **shadows** it for that instance only. That is the `fido.species = "wolf"` example in the Visualizer.',
-        'The dangerous version is a **mutable** class attribute: `class Dog: tricks = []` then `rex.tricks.append("sit")` reads the class list (no assignment!) and mutates it, so every dog learns “sit”. Mutable per-instance state belongs in `__init__` (`self.tricks = []`).'],
-      c: ['warn', 'A mutable class attribute is shared by every instance. Create per-instance lists and dicts in __init__.'], on: ['cls'], bad: ['inst'], note: 'class Dog: tricks = []   →  rex.tricks.append("sit") gives EVERY dog the trick', m: ['4 steps', '—', 'shared!'] },
-    { tag: 'THEORY', n: 'Bound methods', h: 'Theory: why obj.method has self built in',
-      p: ['Functions are **non-data descriptors**: they define `__get__`. When you access `rex.learn`, lookup finds the function `Dog.__dict__["learn"]` and calls `function.__get__(rex, Dog)`, which returns a **bound method**: an object holding the function (`__func__`) and the instance (`__self__`). Calling it calls `learn(rex, ...)`. That is the whole mechanism behind `self`; there is no magic keyword.',
-        'Accessed on the class, `Dog.learn` returns the plain function (in Python 3), so `Dog.learn(rex, "sit")` works too. Each access creates a **new** bound method object: `rex.learn is rex.learn` is False, but `rex.learn == rex.learn` is True. `classmethod` and `staticmethod` are descriptors that bind differently (to the class, or not at all). Module “Advanced OOP” builds these yourself.'],
-      c: ['key', 'obj.method = function.__get__(obj, type) → bound method holding __func__ and __self__.'], on: ['cls', 'mro'], note: 'rex.learn.__func__ is Dog.learn  ·  rex.learn.__self__ is rex  ·  rex.learn("sit") == Dog.learn(rex, "sit")', m: ['4 steps', 'bound', '—'] },
-    { tag: 'CONCEPT', n: '__getattr__', h: '__getattr__: the fallback for missing attributes',
-      p: ['`__getattr__(self, name)` is called **only when normal lookup fails**. That makes it safe and cheap for proxies, lazy loading and delegation: `def __getattr__(self, name): return getattr(self._wrapped, name)` forwards every unknown attribute to a wrapped object (the Proxy pattern in module “Design Patterns in Python”).',
-        'Rules: raise `AttributeError` for names you do not handle (otherwise `hasattr` and `getattr(obj, name, default)` break, because they rely on AttributeError), and beware of infinite recursion when `__getattr__` accesses an attribute that does not exist yet (common in `__init__`-less unpickling or copying): use `self.__dict__` or `object.__getattribute__` inside it.'],
-      c: ['tip', '__getattr__ runs only on misses: ideal for proxies and lazy attributes. Raise AttributeError for unknown names.'], on: ['ga'], o: { order: { hl: [3] } }, note: 'def __getattr__(self, name): return getattr(self._wrapped, name)   # delegate misses', m: ['4 steps', 'bound', 'fallback'] },
-    { tag: 'PROBLEM', n: '__getattribute__', h: '__getattribute__: powerful, dangerous',
-      p: ['`__getattribute__(self, name)` is called for **every** attribute access, hits and misses, including `self.anything` inside your own methods. Overriding it is rarely needed (tracing, strict access control) and easy to get wrong: any `self.x` inside it calls it again, recursing forever. Always delegate with `super().__getattribute__(name)` or `object.__getattribute__(self, name)`.',
-        'It also slows every attribute access. Interview answer: “Use `__getattr__` for missing attributes; override `__getattribute__` only when you must intercept all access, and always call `super().__getattribute__` inside.”'],
-      c: ['warn', 'Inside __getattribute__, never write self.x; call super().__getattribute__(name) or you recurse forever.'], bad: ['gab'], note: 'def __getattribute__(self, name): log(name); return super().__getattribute__(name)', m: ['4 steps', 'bound', 'careful'] },
-    { tag: 'CONCEPT', n: 'Setting', h: '__setattr__ and __delattr__',
-      p: ['Assignment `obj.x = v` calls `type(obj).__setattr__(obj, "x", v)`. The default stores into `obj.__dict__`, unless a **data descriptor** named `x` exists on the class, in which case its `__set__` runs (that is how `property` setters and validation descriptors work). Overriding `__setattr__` lets you validate or freeze objects: `def __setattr__(self, name, value): if self._frozen: raise AttributeError(...); super().__setattr__(name, value)`.',
-        'As with `__getattribute__`, avoid `self.name = value` inside `__setattr__` (infinite recursion); call `super().__setattr__` or write to `self.__dict__`. Frozen dataclasses implement immutability exactly this way.'],
-      c: ['tip', 'Validate or freeze in __setattr__ by calling super().__setattr__ for the actual store.'], on: ['inst'], note: 'def __setattr__(self, name, value): validate(name, value); super().__setattr__(name, value)', m: ['4 steps', 'bound', 'controlled'] },
-    { tag: 'SOLUTION', n: 'Introspection', h: 'getattr, hasattr, setattr, vars and dir',
-      p: ['`getattr(obj, "name", default)` is attribute access with a computed name and an optional default (it catches AttributeError only). `hasattr(obj, name)` is literally “did getattr raise AttributeError?”, which is why a property that raises AttributeError internally makes `hasattr` lie. `setattr`/`delattr` are the computed-name versions of assignment and `del`.',
-        '`vars(obj)` returns `obj.__dict__` (no class attributes); `dir(obj)` lists names from the instance, class and bases (filtered, for humans). Use these for plugin systems, serialisers and debugging; avoid them where a plain attribute access or a dict would be clearer.'],
-      c: ['tip', 'hasattr(obj, x) just checks whether getattr raised AttributeError.'], on: ['inst', 'cls'], note: 'getattr(cfg, "timeout", 30)  ·  vars(obj) == obj.__dict__  ·  dir(obj) includes class attributes', m: ['4 steps', 'bound', 'controlled'] },
-    { tag: 'CASE', n: 'Lazy attribute', h: 'Case: a lazily computed attribute',
-      p: ['Combine the rules: a **non-data descriptor** that computes a value on first access and stores it in the instance dict. Next time, step 2 (instance dict) finds the stored value before the descriptor is even consulted, so the cost is paid once. That is exactly how `functools.cached_property` works.',
-        '`@cached_property def embeddings(self): return model.encode(self.text)` computes embeddings the first time they are needed and reuses them afterwards; `del obj.embeddings` clears the cache. It requires instances to have a `__dict__` (not `__slots__`-only classes).'],
-      c: ['key', 'cached_property = non-data descriptor that writes into the instance dict, which then wins on later lookups.'], on: ['inst', 'cls'], o: { order: { hl: [1, 2] } }, note: '@cached_property\ndef embeddings(self): return model.encode(self.text)   # computed once per instance', m: ['4 steps', 'bound', 'cached'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: attribute lookup',
-      table: [['Mechanism', 'Rule'], ['Order', 'data descriptor > instance dict > non-data descriptor/class attr > __getattr__'], ['Class attrs', 'shared; assignment on instance shadows'], ['Methods', 'functions are descriptors → bound methods'], ['__getattr__', 'misses only; raise AttributeError for unknowns'], ['__getattribute__', 'every access; delegate to super()'], ['cached_property', 'compute once, store in instance dict']],
-      c: ['tip', 'Next module: functions and closures in depth.'], on: ['inst', 'cls', 'mro', 'ga', 'gab'], note: 'One dot, one algorithm.', m: ['4 steps', 'bound', 'cached'] },
-  ],
-  code: { title: 'PYTHON', src: `from functools import cached_property
-
-class Dog:
-    species = "canis"
-    tricks = []                      # shared! (demonstration of the trap)
-    def __init__(self, name):
-        self.name = name
-    def learn(self, trick):
-        self.tricks.append(trick)
-
-rex, fido = Dog("Rex"), Dog("Fido")
-rex.learn("sit")
-print(fido.tricks)                   # ['sit']: the class list is shared
-fido.species = "wolf"                # instance attribute shadows the class one
-print(rex.species, fido.species, vars(fido))
-
-m = rex.learn
-print(m.__func__ is Dog.learn, m.__self__ is rex, rex.learn is rex.learn, rex.learn == rex.learn)
-
-class Proxy:
-    def __init__(self, wrapped):
-        self._wrapped = wrapped
-    def __getattr__(self, name):     # only called when normal lookup fails
-        print("delegating", name)
-        return getattr(self._wrapped, name)
-
-p = Proxy([3, 1, 2])
-p.sort(); print(p._wrapped)
-
-class Doc:
-    def __init__(self, text): self.text = text
-    @cached_property
-    def words(self):
-        print("computing...")
-        return self.text.split()
-
-d = Doc("a b c")
-print(d.words, d.words, "words" in vars(d))` },
-  quiz: [
-    ['Which wins: a property named x, or obj.__dict__["x"]?', ['obj.__dict__', 'The property (data descriptor)', 'Whichever was set last'], 1, 'Data descriptors take priority.'],
-    ['When is __getattr__ called?', ['On every access', 'Only when normal lookup fails', 'Only on assignment'], 1, '__getattribute__ is the every-access hook.'],
-    ['class A: items = []. a1.items.append(1). What is a2.items?', ['[]', '[1]', 'AttributeError'], 1, 'Mutable class attributes are shared.'],
-  ] }),
-/* == end attribute-lookup == */
 /* == names-objects == */
 'names-objects': lesson({
   min: 32,
@@ -445,4 +354,185 @@ nan: False True False
   cheat: ["Nothing new: `b = a`. One level: `copy.copy(a)`, `a.copy()`, `a[:]`, `dict(a)`. Everything: `copy.deepcopy(a)`.","`deepcopy` has a memo: shared objects stay shared, cycles are safe. Own rules: `__deepcopy__(self, memo)`.","`copy.replace(obj, x=1)` (3.13): a shallow copy with one field changed, through `__replace__`.","`__eq__`: `if not isinstance(other, Money): return NotImplemented`.","`a == b` ⇒ `hash(a) == hash(b)`, and the hash never changes while the object is a key.","Only `__eq__` defined: `__hash__` is None. Both over the same immutable fields, or `@dataclass(frozen=True)`.","`x in items` means: same object or equal. `1 == 1.0 == True` is one dict key.","Copy at borders: `self._items = list(items)`, `return tuple(self._items)`."],
 }),
 /* == end copying-equality == */
+/* == attribute-lookup == */
+'attribute-lookup': lesson({
+  min: 36,
+  learn: ["Trace `obj.attr` through class, instance dict and MRO","Explain why functions become bound methods","Say why `len(obj)` ignores an instance attribute","Tell `__getattr__` from `__getattribute__`, and write a proxy","Use `__setattr__`, `getattr`, `hasattr` and `vars` safely","Explain how `cached_property` and lazy module attributes work"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["inst","The instance","user","obj.__dict__"],["cls","The class","layers","type(obj).__dict__"],["mro","The MRO","route","base classes in order"],["ga","__getattr__","search","only if not found"],["gab","__getattribute__","filter","every access"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "One dot", h: "What happens when you write obj.x?", 
+      p: ["`obj.x` looks simple, but it runs a precise algorithm implemented in `object.__getattribute__`. Knowing it explains properties, methods, class attributes, `__slots__`, descriptors and most “why is this attribute shared?” bugs. It is also a favourite deep interview question. Whoever knows it can also predict what a strange library does when it seems to invent attributes: an ORM, a mock, an API client.",
+          "The short version: Python looks in the **instance’s `__dict__`**, then in the **class** and its **bases** in **MRO** order, with special priority rules for **descriptors** (objects that define `__get__`, like `property` and functions). If nothing is found, it calls `__getattr__` if the class defines one, and otherwise raises `AttributeError`. This lesson goes through each part, with one class, `Dog`, and its two dogs Rex and Fido."],
+      c: ["key","`obj.x` searches the instance, the class and its bases. Descriptors on the class can take priority."], on: ["inst"], o: {"mem":{"l":"One dot","c":["rex.name","type(rex).__getattribute__(rex, \"name\")","found in the instance: “Rex”"],"hl":[2]}},
+      f: [["inst","mem","good","type(rex).__getattribute__(rex, \"name\")"]], note: "obj.x  →  type(obj).__getattribute__(obj, \"x\")", m: ["rex.name","type(rex).__getattribute__(rex, \"name\")","found in the instance: “Rex”"] },
+    { tag: "THEORY", n: "The algorithm", h: "In which order does Python look?", 
+      p: ["`object.__getattribute__(obj, name)` does this: (1) look up `name` on the **type** and its MRO; if found and it is a **data descriptor** (defines `__set__` or `__delete__`, like `property`), call its `__get__` and return. (2) Otherwise, if `name` is in **`obj.__dict__`**, return that. (3) Otherwise, if the type lookup found a **non-data descriptor** (defines only `__get__`, like a plain function), call its `__get__`; if it found a plain class attribute, return it. (4) Otherwise raise AttributeError, which makes Python call **`__getattr__`** if the class defines it.",
+          "This order explains two facts that seem to contradict each other. A `property` cannot be hidden by an entry in the instance dict, because data descriptors are asked first. But a **method** can be replaced for one object by `obj.method = something`, because functions are non-data descriptors, and the instance dict comes before them. Notice that the search on the class always comes first, even for an ordinary `rex.name`: Python has to know whether a data descriptor is waiting there. Caches make this cheap."],
+      c: ["key","Data descriptor (property) > instance `__dict__` > method or class attribute > `__getattr__`."], on: ["inst"], o: {"mem":{"l":"The algorithm","c":["a name after the dot","data descriptor? instance dict? class? __getattr__?","the first answer wins"],"hl":[2]}},
+      f: [["inst","mem","good","data descriptor? instance dict? class? __getattr__?"]], note: "property beats obj.__dict__;  obj.__dict__ beats methods and class attributes", m: ["a name after the dot","data descriptor? instance dict? class? __getattr__?","the first answer wins"] },
+    { tag: "CONCEPT", n: "Class attributes", h: "Why do all dogs know the trick?", 
+      p: ["A class attribute lives once in the class and is visible from every instance. **Reading** `fido.species` finds it on the class. **Assigning** `fido.species = \"wolf\"` does not change the class: it creates an entry in `fido.__dict__` that **shadows** the other for this one dog, and `del fido.species` brings the old value back. So reading and writing are not symmetrical: reading searches everywhere, writing always goes to the instance. That is also why `self.count += 1` with a class attribute counts nothing: it reads from the class and writes to the instance.",
+          "The dangerous version is a **mutable** class attribute. `class Dog: tricks = []`, and then `rex.tricks.append(\"sit\")`: this only *reads* `tricks`, finds the list of the class, and mutates it. So every dog knows “sit”. State that belongs to one object is created in `__init__`, `self.tricks = []`. Class attributes are good for constants and for defaults that cannot change. To change a shared counter, name the class: `type(self).count += 1`."],
+      c: ["warn","A mutable class attribute is shared by every instance. Create lists and dicts per object in `__init__`."], bad: ["cls"], o: {"mem":{"l":"Class attributes","c":["rex.tricks.append(\"sit\")","the read finds the list of the class","Fido knows it too"],"hl":[2]}},
+      f: [["cls","mem","bad","the read finds the list of the class"]], note: "class Dog: tricks = []   →  rex.tricks.append(\"sit\") gives EVERY dog the trick", m: ["rex.tricks.append(\"sit\")","the read finds the list of the class","Fido knows it too"] },
+    { tag: "THEORY", n: "Bound methods", h: "Where does self come from?", 
+      p: ["Functions are **non-data descriptors**: they define `__get__`. When you access `rex.learn`, lookup finds the function `Dog.__dict__[\"learn\"]` and calls `function.__get__(rex, Dog)`, which returns a **bound method**: an object holding the function (`__func__`) and the instance (`__self__`). Calling it calls `learn(rex, ...)`. That is the whole mechanism behind `self`; there is no magic keyword. The name self is only a custom.",
+          "Accessed on the class, `Dog.learn` returns the plain function (in Python 3), so `Dog.learn(rex, \"sit\")` works too. Each access creates a **new** bound method object: `rex.learn is rex.learn` is False, but `rex.learn == rex.learn` is True. `classmethod` and `staticmethod` are descriptors that bind differently (to the class, or not at all). Module “Advanced OOP” builds these yourself."],
+      c: ["key","`obj.method` is `function.__get__(obj, type)`: a bound method that holds `__func__` and `__self__`."], on: ["cls"], o: {"mem":{"l":"Bound methods","c":["rex.learn","function.__get__(rex, Dog)","a bound method with rex inside"],"hl":[2]}},
+      f: [["cls","mem","good","function.__get__(rex, Dog)"]], note: "rex.learn.__func__ is Dog.learn  ·  rex.learn.__self__ is rex  ·  rex.learn(\"sit\") == Dog.learn(rex, \"sit\")", m: ["rex.learn","function.__get__(rex, Dog)","a bound method with rex inside"] },
+    { tag: "CONCEPT", n: "The MRO", h: "In which order are base classes asked?", 
+      p: ["A class has a list of all its ancestors in a fixed order, the **method resolution order**: `Puppy.__mro__`. The lookup goes through this list and takes the first class whose `__dict__` has the name. Three rules make the list (the algorithm is called C3): a class comes before its bases; bases keep the order in which you wrote them; and each class appears once. So with a diamond, `class D(B, C)` where both inherit from `A`, the order is D, B, C, A: first both children, then the common ancestor.",
+          "If the rules contradict each other, the class cannot be created at all: `TypeError: Cannot create a consistent method resolution order`. `super()` uses the same list: `super().speak()` in B means “the next class after B in the MRO *of this object*”, which can be C, although B has never heard of C. This is the basis of mixins, and the lesson “Inheritance, MRO & super()” builds on it. When in doubt, print it: `[c.__name__ for c in D.__mro__]`."],
+      c: ["key","The MRO is one flat list: children before parents, each class once. The first class that has the name wins."], on: ["mro"], o: {"mem":{"l":"The MRO","c":["class D(B, C), both from A","D → B → C → A → object","C.who is found before A.who"],"hl":[2]}},
+      f: [["mro","mem","good","D → B → C → A → object"]], note: "[c.__name__ for c in D.__mro__]   # ['D', 'B', 'C', 'A', 'object']", m: ["class D(B, C), both from A","D → B → C → A → object","C.who is found before A.who"], hub: [["java","inheritance"]] },
+    { tag: "PROBLEM", n: "Special methods", h: "Why does len(obj) ignore my attribute?", 
+      p: ["You set `box.__len__ = lambda: 99`, and `box.__len__()` returns 99. But `len(box)` still returns 3, or raises TypeError if the class has no `__len__`. The reason: when Python itself calls a special method, for `len()`, `+`, `for`, `with`, `==` or `[]`, it looks **only on the type**, never in the instance dict, and it asks neither `__getattr__` nor `__getattribute__`. That is faster, since types have a direct slot for each of these methods.",
+          "It is also more correct. Classes are objects too: `hash(int)` must ask the type of `int` for a hash, not take the method that `int` offers for its numbers. Two consequences. To patch a special method, in tests for example, patch the class; `MagicMock` creates a class of its own for each mock for this very reason. And a proxy with `__getattr__` does not forward `len(proxy)` or `for x in proxy`: you have to write `__len__` and `__iter__` yourself."],
+      c: ["warn","Operators and built-ins look for special methods on the type only. An instance attribute does not count."], bad: ["cls"], o: {"mem":{"l":"Special methods","c":["box.__len__ = lambda: 99","len(box) asks type(box)","3, not 99"],"hl":[2]}},
+      f: [["cls","mem","bad","len(box) asks type(box)"]], note: "len(box)  →  type(box).__len__(box)", m: ["box.__len__ = lambda: 99","len(box) asks type(box)","3, not 99"] },
+    { tag: "CONCEPT", n: "__getattr__", h: "How do you answer for missing names?", 
+      p: ["`__getattr__(self, name)` is called **only when the normal lookup has failed**. So it costs nothing for attributes that exist, and it is safe and cheap for proxies, lazy loading and delegation: `def __getattr__(self, name): return getattr(self._wrapped, name)` hands every unknown name to a wrapped object. Dynamic API clients work like this too: `client.users.list` builds a path out of names that stand nowhere in the code.",
+          "Two rules. Raise `AttributeError` for names you do not know: `hasattr`, `getattr(obj, name, default)`, `copy` and `pickle` rely on it, and a `__getattr__` that answers everything makes the object look as if it had every method. And beware of endless recursion: if `_wrapped` itself does not exist yet, `self._wrapped` calls `__getattr__` again. That happens when `copy` or `pickle` builds the object without `__init__`. So refuse names that start with an underscore at the beginning of the method."],
+      c: ["key","`__getattr__` runs only on misses: good for proxies and lazy attributes. Raise AttributeError for unknown names."], on: ["ga"], o: {"mem":{"l":"__getattr__","c":["proxy.sort","not in the instance, not in the class","__getattr__(\"sort\") asks the list inside"],"hl":[2]}},
+      f: [["ga","mem","good","not in the instance, not in the class"]], note: "def __getattr__(self, name): return getattr(self._wrapped, name)   # delegate misses", m: ["proxy.sort","not in the instance, not in the class","__getattr__(\"sort\") asks the list inside"] },
+    { tag: "PROBLEM", n: "__getattribute__", h: "When do you need the other hook?", 
+      p: ["`__getattribute__(self, name)` is called for **every** access, hits and misses, and also for `self.anything` inside your own methods. It *is* the algorithm of step 2. Overriding it is rarely needed (tracing, strict access control) and easy to get wrong: any `self.x` inside it calls it again, until RecursionError stops it. Always hand on with `super().__getattribute__(name)`, and use the same call to read your own attributes inside.",
+          "It has a price as well: each access of the object now runs a Python function, which is many times slower, and the shortcuts of the interpreter for attributes no longer apply. The special methods of step 6 still go past it. The answer for an interview: “`__getattr__` for missing attributes; a `property` or descriptor for one known attribute; `__getattribute__` only when I must see every access, and then with `super()`.”"],
+      c: ["warn","Inside `__getattribute__` never write `self.x`. Call `super().__getattribute__(name)`, or you recurse for ever."], bad: ["gab"], o: {"mem":{"l":"__getattribute__","c":["obj.name, which exists","__getattribute__ runs all the same","and hands on by super()"],"hl":[2]}},
+      f: [["gab","mem","bad","__getattribute__ runs all the same"]], note: "def __getattribute__(self, name): log(name); return super().__getattribute__(name)", m: ["obj.name, which exists","__getattribute__ runs all the same","and hands on by super()"] },
+    { tag: "CONCEPT", n: "Setting", h: "What does obj.x = 5 call?", 
+      p: ["Assignment `obj.x = v` calls `type(obj).__setattr__(obj, \"x\", v)`. The default stores into `obj.__dict__`, unless a **data descriptor** named `x` exists on the class, in which case its `__set__` runs (that is how `property` setters and validation descriptors work). Overriding `__setattr__` lets you validate or freeze objects: `def __setattr__(self, name, value): if self._frozen: raise AttributeError(...); super().__setattr__(name, value)`.",
+          "As with reading, avoid `self.name = value` inside `__setattr__`: it calls itself. Use `super().__setattr__`. Frozen dataclasses are made exactly like this, and that is why their own `__init__` has to write with `object.__setattr__(self, \"x\", x)`. There is no counterpart of `__getattr__` for writing: an assignment to an unknown name simply creates it, so a typing error, `user.nmae = \"Asha\"`, goes unnoticed. `__slots__` or `@dataclass(slots=True)` turn it into an AttributeError."],
+      c: ["key","Check or freeze in `__setattr__`, and store through `super().__setattr__`."], on: ["inst"], o: {"mem":{"l":"Setting","c":["obj.x = 5","data descriptor x on the class?","then its __set__, otherwise obj.__dict__[\"x\"]"],"hl":[2]}},
+      f: [["inst","mem","good","data descriptor x on the class?"]], note: "def __setattr__(self, name, value): validate(name, value); super().__setattr__(name, value)", m: ["obj.x = 5","data descriptor x on the class?","then its __set__, otherwise obj.__dict__[\"x\"]"] },
+    { tag: "SOLUTION", n: "Introspection", h: "How do you ask for a name that is in a variable?", 
+      p: ["`getattr(obj, \"name\", default)` is an attribute access with a computed name and an optional default; it catches AttributeError only. `hasattr(obj, name)` means literally “did `getattr` raise AttributeError?”. So it **runs** properties, with all they do, and a property whose own code contains an AttributeError makes `hasattr` say False: the real error is hidden. `setattr` and `delattr` are the computed versions of assignment and `del`.",
+          "`vars(obj)` returns the real `obj.__dict__` (without class attributes, and a TypeError for objects with slots); `dir(obj)` lists the names of instance, class and bases for people to read. `inspect.getattr_static(obj, name)` looks without running any descriptor or `__getattr__`; debuggers use it. All this is for plugin systems, serialisers and tools. In ordinary code `getattr(user, field)` with a name from a request is a hole: `__class__` is a name too. Use a dict or a list of allowed names."],
+      c: ["key","`hasattr` only checks whether `getattr` raised AttributeError, so it runs your property."], on: ["inst"], o: {"mem":{"l":"Introspection","c":["getattr(cfg, \"timeout\", 30)","AttributeError inside?","then 30"],"hl":[2]}},
+      f: [["inst","mem","good","AttributeError inside?"]], note: "getattr(cfg, \"timeout\", 30)  ·  vars(obj) is obj.__dict__  ·  dir(obj) includes class attributes", m: ["getattr(cfg, \"timeout\", 30)","AttributeError inside?","then 30"] },
+    { tag: "CASE", n: "Lazy attribute", h: "How does cached_property pay only once?", v: "Python 3.12", 
+      p: ["Combine the rules: a **non-data descriptor** that computes a value on first access and stores it in the instance dict. Next time, step 2 (instance dict) finds the stored value before the descriptor is even consulted, so the cost is paid once. That is exactly how `functools.cached_property` works. No flag and no `if` is needed: the order of the lookup does all the work.",
+          "`@cached_property def embeddings(self): return model.encode(self.text)` computes the vectors when they are needed for the first time; `del obj.embeddings` throws them away, and the next access computes again. It needs a `__dict__`, so it does not work in a class that has only `__slots__`. And note a change: up to Python 3.11 it held a lock, one for all instances of the class, which blocked threads for no reason. Since 3.12 there is no lock, so two threads may compute the value twice."],
+      c: ["key","`cached_property` is a non-data descriptor that writes into the instance dict, which then wins."], on: ["inst"], o: {"mem":{"l":"Lazy attribute","c":["doc.words, twice","first: computed and stored in doc.__dict__","second: found there, nothing runs"],"hl":[2]}},
+      f: [["inst","mem","good","first: computed and stored in doc.__dict__"]], note: "@cached_property · def embeddings(self): return model.encode(self.text)   # once per instance", m: ["doc.words, twice","first: computed and stored in doc.__dict__","second: found there, nothing runs"] },
+    { tag: "BRIDGE", n: "Classes, modules", h: "Do classes and modules follow the same rules?", 
+      p: ["Nearly. A class is an object whose type is `type`, or another metaclass. So `Dog.species` searches the MRO **of the class itself**, and then the metaclass, where `Dog.mro` and `Dog.__name__` come from. What stands on a metaclass is visible on the class, but not on its instances: `rex.mro` is an AttributeError. An `Enum` uses this to make `for c in Color` work, since `__iter__` stands on its metaclass.",
+          "A module has no class of yours, so there is a special rule (PEP 562, Python 3.7): a function `__getattr__(name)` at the top of the module is called for names the module does not have. Libraries load heavy parts only when somebody asks for them, or warn about an old name and return the new one. It works for `mod.x` and `from mod import x`, but not for bare names inside the module. Since 3.15 the statement `lazy import` does the common case for you, see “Import Hooks & Lazy Imports”."],
+      c: ["key","Classes ask their own MRO, then the metaclass. Modules may have a `__getattr__(name)` function."], on: ["cls"], o: {"mem":{"l":"Classes, modules","c":["mylib.charts","not in the module → module __getattr__","imported now, at the first use"],"hl":[2]}},
+      f: [["cls","mem","good","not in the module → module __getattr__"]], note: "def __getattr__(name): ...   # at the top level of mylib/__init__.py", m: ["mylib.charts","not in the module → module __getattr__","imported now, at the first use"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["One dot starts one algorithm: a data descriptor on the class, then the instance dict, then methods and plain attributes of the class and its bases in MRO order, and at the very end `__getattr__`. Writing is simpler: a data descriptor if there is one, otherwise the instance. From this follow shared lists in classes, `self` in methods, properties that cannot be hidden, and values that are computed once. And Python itself looks for special methods only on the type.",
+          "If an attribute surprises you, ask where it lives: `\"x\" in vars(obj)`, then `[c.__name__ for c in type(obj).__mro__ if \"x\" in vars(c)]`. These two lines answer nearly every question. Prefer the smallest tool: a property for one name, `__getattr__` for missing names, `__getattribute__` almost never. You have now seen names, objects and attributes, the whole data model. The next module takes the objects that do the work: functions, their parameters and their closures."],
+      c: ["key","Data descriptor, instance, class, `__getattr__`. Ask where the name lives."], on: ["inst"], o: {"mem":{"l":"Recap","c":["an attribute with a strange value","vars(obj), then vars of each class in the MRO","you know who supplied it"],"hl":[2]}},
+      f: [["inst","mem","good","vars(obj), then vars of each class in the MRO"]], note: "[c.__name__ for c in type(obj).__mro__ if \"x\" in vars(c)]", m: ["an attribute with a strange value","vars(obj), then vars of each class in the MRO","you know who supplied it"],
+      table: [["Mechanism","Rule"],["Reading","data descriptor > instance dict > method or class attribute > `__getattr__`"],["Writing","data descriptor, otherwise the instance dict"],["Class attributes","shared; an assignment on the instance shadows them"],["Methods","functions are descriptors → bound methods"],["Special methods","operators and built-ins look on the type only"],["__getattribute__","every access; hand on with super()"],["cached_property","compute once, store in the instance dict"]] },
+  ],
+  code: { title: 'PYTHON', name: "lookup.py", src: `class Dog:
+    species = "canis"
+    tricks = []                      # shared! (the trap)
+    def __init__(self, name):
+        self.name = name
+    def learn(self, trick):
+        self.tricks.append(trick)    # only reads self.tricks, then mutates the list of the class
+    @property
+    def label(self):
+        return f"dog {self.name}"
+
+rex, fido = Dog("Rex"), Dog("Fido")
+rex.learn("sit")
+print("Fido knows:", fido.tricks)
+fido.species = "wolf"                # a new entry in the instance
+print(rex.species, fido.species, vars(fido))
+del fido.species
+print("after del:", fido.species)
+
+m = rex.learn
+print("bound:", m.__func__ is Dog.learn, m.__self__ is rex, rex.learn is rex.learn, rex.learn == rex.learn)
+
+vars(rex)["label"] = "from the dict"     # the property is a data descriptor: it wins
+vars(rex)["learn"] = "from the dict"     # a function is not: the dict wins
+print(rex.label, "|", rex.learn)
+
+class Box:
+    def __len__(self): return 3
+box = Box()
+box.__len__ = lambda: 99
+print("special methods:", box.__len__(), len(box))
+
+class A:
+    def who(self): return "A"
+class B(A): pass
+class C(A):
+    def who(self): return "C"
+class D(B, C): pass
+print([c.__name__ for c in D.__mro__], D().who())
+print("who lives in:", [c.__name__ for c in D.__mro__ if "who" in vars(c)])`, out: `Fido knows: ['sit']
+canis wolf {'name': 'Fido', 'species': 'wolf'}
+after del: canis
+bound: True True False True
+dog Rex | from the dict
+special methods: 99 3
+['D', 'B', 'C', 'A', 'object'] C
+who lives in: ['C', 'A']
+` },
+  codes: [{ title: 'PYTHON', name: "hooks.py", src: `from functools import cached_property
+
+class Proxy:
+    def __init__(self, wrapped):
+        self._wrapped = wrapped
+    def __getattr__(self, name):             # only for names that were not found
+        if name.startswith("_"):             # no recursion while _wrapped is missing
+            raise AttributeError(name)
+        print("   delegating", name)
+        return getattr(self._wrapped, name)
+    def __len__(self):                       # len(proxy) never asks __getattr__
+        return len(self._wrapped)
+
+p = Proxy([3, 1, 2])
+p.sort()
+print(p._wrapped, len(p), hasattr(p, "fly"))
+
+class Frozen:
+    def __init__(self, x):
+        object.__setattr__(self, "x", x)     # past our own __setattr__
+    def __setattr__(self, name, value):
+        raise AttributeError(f"cannot change {name}")
+try:
+    Frozen(1).x = 2
+except AttributeError as e:
+    print("refused:", e)
+
+class Doc:
+    def __init__(self, text): self.text = text
+    @cached_property
+    def words(self):
+        print("   computing")
+        return self.text.split()
+d = Doc("a b c")
+print(d.words, d.words, "stored:", "words" in vars(d))
+
+class Report:
+    @property
+    def total(self):
+        return self.itmes                    # a typing error inside the property
+print("hasattr says:", hasattr(Report(), "total"))
+
+class Meta(type):
+    tag = "on the metaclass"
+class Thing(metaclass=Meta): pass
+print(Thing.tag, "| instance:", hasattr(Thing(), "tag"))`, out: `   delegating sort
+   delegating fly
+[1, 2, 3] 3 False
+refused: cannot change x
+   computing
+['a', 'b', 'c'] ['a', 'b', 'c'] stored: True
+hasattr says: False
+on the metaclass | instance: False
+` }],
+  quiz: [["Which wins: a property named x, or obj.__dict__[\"x\"]?",["obj.__dict__","The property (a data descriptor)","Whichever was set last"],1,"Data descriptors are asked before the instance dict."],["When is __getattr__ called?",["Only when the normal lookup fails","On every access","Only on assignment"],0,"__getattribute__ is the hook for every access."],["class A: items = []. a1.items.append(1). What is a2.items?",["[]","[1]","AttributeError"],1,"append reads the list of the class and mutates it: shared by all."]],
+  cheat: ["Reading `obj.x`: data descriptor on the class → `obj.__dict__` → method or class attribute (MRO) → `__getattr__`.","Writing `obj.x = v`: data descriptor’s `__set__`, otherwise `obj.__dict__`. Never the class.","Mutable class attribute = shared. Per object: create it in `__init__`.","`rex.learn` = `Dog.learn.__get__(rex, Dog)`: bound method with `__func__` and `__self__`.","`len(x)`, `x + y`, `for`, `with`: looked up on `type(x)` only.","`__getattr__`: misses only, raise AttributeError. `__getattribute__`: everything, hand on with `super()`.","`hasattr` = did `getattr` raise AttributeError? It runs properties.","Where does a name live? `vars(obj)`, then `vars(c)` for each `c` in `type(obj).__mro__`."],
+}),
+/* == end attribute-lookup == */
 };

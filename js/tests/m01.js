@@ -1,195 +1,4 @@
 export default {
-/* == attribute-lookup == */
-'attribute-lookup': [
-  ['m', 'For `obj.x`, which wins: a data descriptor on the class or an entry in `obj.__dict__`?', ['The instance __dict__', 'Whichever was set last', 'The data descriptor', 'The metaclass'], 2, 'Data descriptors (with __set__/__delete__) take precedence over the instance dict.'],
-  ['m', 'For `obj.x`, which wins: a non-data descriptor (e.g. a function) on the class or an entry in `obj.__dict__`?', ['The instance __dict__', 'The non-data descriptor', 'Neither', 'An error'], 0, 'That is how you can shadow a method per instance.'],
-  ['m', 'When is `__getattr__` called?', ['On every attribute access', 'Only for private names', 'On assignment', 'Only when normal lookup raises AttributeError'], 3, '__getattr__ is a fallback.'],
-  ['m', 'When is `__getattribute__` called?', ['Only on failure', 'Only for dunder methods', 'On every attribute access', 'Never for instances'], 2, 'It implements the whole lookup; override with great care.'],
-  ['m', 'Which lookup does `len(obj)` use for `__len__`?', ['The instance dict first', 'The module', 'The MRO of object only', 'The type (class), bypassing the instance and __getattribute__'], 3, 'Implicit special-method lookup goes to the type.'],
-  ['m', 'In what order are classes searched for attributes?', ['Alphabetical', 'Depth-first left-to-right always', 'The MRO: type(obj).__mro__', 'Random'], 2, 'C3 linearisation gives the MRO.'],
-  ['m', 'What does `obj.x = 1` do when the class has a property `x` without a setter?', ['Creates an instance attribute', 'Updates the property', 'Silently ignored', 'Raises AttributeError'], 3, 'property is a data descriptor; no setter means assignment fails.'],
-  ['m', 'Where do methods live?', ['In the class __dict__, as functions', 'In each instance’s __dict__', 'In the module', 'In __slots__'], 0, 'Functions in the class become bound methods on lookup.'],
-  ['m', 'What is a bound method?', ['A copy of the function per instance', 'A staticmethod', 'An object pairing the function with the instance (__func__, __self__)', 'A property'], 2, 'Created on attribute access by function.__get__.'],
-  ['m', 'Inside `__getattribute__`, how do you safely access your own attributes?', ['self.x', 'self.__dict__["x"] via self', 'getattr(self, "x")', 'object.__getattribute__(self, "x") or super().__getattribute__'], 3, 'Accessing self.x inside would recurse.'],
-  ['m', '`hasattr(obj, "x")` returns False when…', ['getattr raises AttributeError', 'x is None', 'x is private', 'x is a method'], 0, 'Other exceptions propagate (Python 3).'],
-  ['m', 'Assigning `obj.method = something` on an instance…', ['changes the class', 'raises', 'stores it in the instance dict, shadowing the class method for that instance', 'changes all instances'], 2, 'Functions are non-data descriptors.'],
-  ['m', 'Where is a class attribute stored?', ['Instance dict', 'Module globals', 'Metaclass only', 'Class __dict__ (a mappingproxy)'], 3, 'Instances see it via lookup unless shadowed.'],
-  ['m', '`obj.count += 1` when `count` is only a class attribute…', ['reads the class value and creates an instance attribute', 'increments the class attribute', 'raises', 'does nothing'], 0, 'Read through the class, write to the instance.'],
-  ['m', 'What does `__dir__` influence?', ['Attribute lookup', '__dict__', 'The result of dir() only', 'Pickling'], 2, 'dir() is for exploration.'],
-  ['m', 'Which is true about `__slots__` classes?', ['They have __dict__ by default', 'They cannot have methods', 'They are immutable', 'Attributes are stored in slot descriptors; no per-instance __dict__ unless listed'], 3, 'Slots are data descriptors on the class.'],
-  ['m', 'A module-level `__getattr__(name)` (PEP 562) is used for…', ['Lazy or deprecated module attributes when normal lookup fails', 'Every module attribute access', 'Imports only', 'Typing'], 0, 'Same fallback semantics as class __getattr__.'],
-  ['m', 'Why can `__getattr__` cause infinite recursion?', ['It is called twice', 'It ignores the MRO', 'Accessing a missing attribute inside it (e.g. self._data before it exists) calls __getattr__ again', 'It is a classmethod'], 2, 'Guard unknown names or use object.__getattribute__.'],
-  ['m', 'Which lookup does `Cls.attr` on a class perform first?', ['The instance dict', 'Only the metaclass', 'Module globals', 'Cls.__mro__ dicts, then the metaclass'], 3, 'Metaclass data descriptors take precedence, then the class MRO, then metaclass non-data attributes.'],
-  ['m', 'What does `vars(obj)` return for a slotted object without __dict__?', ['TypeError', '{}', 'The slots', 'None'], 0, 'vars needs a __dict__.'],
-  ['o', `class C:
-    x = "class"
-c = C()
-c.x = "instance"
-print(c.x, C.x)
-del c.x
-print(c.x)`, ["instance class\nclass", "instance instance\nclass", "class class\nclass", "instance class\nAttributeError"], 0, 'Deleting the instance attribute reveals the class one.'],
-  ['o', `class C:
-    count = 0
-    def inc(self):
-        self.count += 1
-a, b = C(), C()
-a.inc(); a.inc(); b.inc()
-print(C.count, a.count, b.count)`, ["3 3 3", "0 2 1", "2 2 1", "0 0 0"], 1, 'self.count += 1 creates instance attributes.'],
-  ['o', `class C:
-    def __getattr__(self, name):
-        return name.upper()
-c = C()
-c.real = 1
-print(c.real, c.missing)`, ["REAL MISSING", "1 MISSING", "1 None", "AttributeError"], 1, '__getattr__ runs only for missing names.'],
-  ['o', `class C:
-    @property
-    def x(self):
-        return "prop"
-c = C()
-c.__dict__["x"] = "dict"
-print(c.x)`, ["dict", "prop", "AttributeError", "None"], 1, 'property is a data descriptor and wins.'],
-  ['o', `class C:
-    def m(self):
-        return "method"
-c = C()
-c.m = lambda: "instance"
-print(c.m(), C.m(c))`, ["method method", "instance method", "instance instance", "TypeError"], 1, 'Functions are non-data descriptors; the instance dict wins.'],
-  ['o', `class A:
-    def who(self): return "A"
-class B(A):
-    pass
-class C(A):
-    def who(self): return "C"
-class D(B, C):
-    pass
-print(D().who(), [k.__name__ for k in D.__mro__])`, ["A ['D', 'B', 'A', 'C', 'object']", "C ['D', 'B', 'C', 'A', 'object']", "A ['D', 'B', 'C', 'A', 'object']", "C ['D', 'C', 'B', 'A', 'object']"], 1, 'C3: B before C, A after both.'],
-  ['o', `class C:
-    def __len__(self):
-        return 3
-c = C()
-c.__len__ = lambda: 99
-print(len(c), c.__len__())`, ["99 99", "3 99", "3 3", "TypeError"], 1, 'len() looks up __len__ on the type.'],
-  ['o', `class C:
-    def __getattribute__(self, name):
-        if name == "secret":
-            return "intercepted"
-        return super().__getattribute__(name)
-c = C()
-c.secret = "real"
-c.other = "ok"
-print(c.secret, c.other)`, ["real ok", "intercepted ok", "intercepted intercepted", "AttributeError"], 1, '__getattribute__ runs for every access.'],
-  ['o', `class C:
-    __slots__ = ("x",)
-c = C()
-c.x = 1
-try:
-    c.y = 2
-except AttributeError as e:
-    print("no y")
-print(hasattr(c, "__dict__"))`, ["no y\nFalse", "no y\nTrue", "False", "AttributeError"], 0, 'Slots remove the per-instance dict.'],
-  ['o', `class M(type):
-    tag = "meta"
-class A(metaclass=M):
-    pass
-print(A.tag, hasattr(A(), "tag"))`, ["meta True", "meta False", "AttributeError", "None False"], 1, 'Metaclass attributes are visible on the class only.'],
-  ['o', `class C:
-    def f(self):
-        pass
-c = C()
-print(c.f is c.f, c.f == c.f, c.f.__func__ is C.f)`, ["True True True", "False True True", "False False True", "True True False"], 1, 'A new bound method object is created on each access.'],
-  ['o', `class Lazy:
-    def __getattr__(self, name):
-        value = len(name)
-        setattr(self, name, value)
-        print("computed", name)
-        return value
-o = Lazy()
-print(o.hello)
-print(o.hello)`, ["computed hello\n5\ncomputed hello\n5", "computed hello\n5\n5", "5\n5", "AttributeError"], 1, 'After setattr the name exists, so __getattr__ is not called again.'],
-  ['t', 'Walk through exactly what happens on `obj.attr` (instance attribute lookup).', '`type(obj).__getattribute__(obj, "attr")` runs (object.__getattribute__ by default): (1) look up "attr" on the type’s MRO; if found and it is a data descriptor (defines __set__ or __delete__), call its `__get__(obj, type)` and return; (2) otherwise, if "attr" is in `obj.__dict__`, return it; (3) otherwise, if the class attribute is a non-data descriptor (function, staticmethod, classmethod), call its `__get__`; if it is a plain value, return it; (4) otherwise raise AttributeError, which triggers `__getattr__` if defined.\nThis order explains properties beating instance dicts, instance attributes shadowing methods, and methods becoming bound.'],
-  ['t', 'Compare `__getattr__` and `__getattribute__`. When would you use each?', '`__getattribute__` is called for every attribute access and implements the whole lookup; overriding it lets you intercept everything (proxies, access logging) but is slow and easy to get wrong: you must delegate to `super().__getattribute__` or `object.__getattribute__` to avoid recursion.\n`__getattr__` is called only after normal lookup fails. Use it for delegation (wrappers forwarding unknown attributes to a wrapped object), lazy attributes, dynamic APIs (attribute-style access to dict keys), and deprecation shims. Prefer `__getattr__` in almost all cases.'],
-  ['t', 'What is the difference between data and non-data descriptors, with examples from the standard library?', 'A descriptor is an object on a class with `__get__`; if it also defines `__set__` or `__delete__` it is a data descriptor. Data descriptors take precedence over the instance dict; non-data descriptors are overridden by it.\nData: `property`, `__slots__` member descriptors, Django/SQLAlchemy model fields. Non-data: plain functions (which become bound methods), `classmethod`, `staticmethod`, `functools.cached_property` (which deliberately stores its result in the instance dict so later lookups bypass it).'],
-  ['t', 'Why does `len(obj)` ignore an instance attribute named `__len__`?', 'Implicit invocations of special methods (by operators and built-ins such as len, iter, +, with) look the method up on the type, not the instance, and bypass `__getattribute__`. This is both an optimisation (C slots on the type) and a correctness rule: a class object is itself an instance of its metaclass, so instance lookup would confuse `len(SomeClass)` with `SomeClass.__len__` meant for instances.\nConsequence: to change behaviour you must define the dunder on the class (or a subclass), not monkeypatch an instance.'],
-  ['t', 'How do bound methods work under the hood?', 'Functions are non-data descriptors. When you access `obj.method`, lookup finds the function in the class dict and calls `function.__get__(obj, type(obj))`, which returns a bound method object holding `__func__` (the function) and `__self__` (obj). Calling it calls `__func__(__self__, *args)`.\nAccessed on the class (`Cls.method`), `__get__(None, Cls)` returns the plain function (Python 3 has no unbound methods). classmethod’s `__get__` binds the class; staticmethod’s returns the function unchanged.'],
-  ['t', 'Explain the `self.count += 1` class-attribute trap and how to increment a shared counter correctly.', '`self.count += 1` is `self.count = self.count + 1`: the read finds the class attribute through lookup, but the write always goes to the instance dict, creating a per-instance attribute that shadows the class one. The class counter never changes.\nTo update shared state write to the class explicitly: `type(self).count += 1` or `ClassName.count += 1` (choose depending on whether subclasses should have their own counters), or use a classmethod. For thread safety guard it with a lock.'],
-  ['t', 'How would you write a proxy object that forwards attribute access to a wrapped object, and what are its limits?', 'Store the target in `__init__` with `object.__setattr__` or a slot, and implement `__getattr__(self, name): return getattr(self._target, name)`, plus `__setattr__` if writes should forward too. This handles normal attribute and method access.\nLimits: special methods are looked up on the type, so `len(proxy)`, `proxy + 1`, `iter(proxy)` and `with proxy` do not go through `__getattr__`; you must define those dunders explicitly (as `wrapt.ObjectProxy` does). `isinstance(proxy, Target)` is False unless you override `__class__`. Watch for recursion if `_target` is accessed before it is set.'],
-  ['t', 'What does the MRO (method resolution order) guarantee, and how do you inspect it?', 'The MRO, computed by C3 linearisation, is a list of classes in which each class appears before its bases, the order of bases in each class statement is preserved, and each class appears once (diamonds are flattened). Attribute lookup and `super()` both follow it.\nInspect it with `Cls.__mro__` or `Cls.mro()`. If no consistent order exists (contradictory base orders), class creation fails with “Cannot create a consistent method resolution order”.'],
-  ['t', 'How does attribute assignment (`obj.x = v`) work, and how do you customise it?', '`type(obj).__setattr__(obj, "x", v)` runs: if the class MRO has a data descriptor named x, its `__set__` is called; otherwise the value is stored in `obj.__dict__` (or a slot). There is no fallback hook equivalent to `__getattr__` for assignment.\nCustomise with properties or descriptors for specific attributes (validation, computed setters) or override `__setattr__` for all of them (immutable objects, change tracking), delegating to `super().__setattr__` to actually store. `__delattr__` handles `del obj.x` similarly.'],
-  ['t', 'What are module-level `__getattr__` and `__dir__` (PEP 562) useful for?', 'A function named `__getattr__(name)` in a module is called when `module.name` is not found, and `__dir__()` customises `dir(module)`. They allow lazy loading of expensive submodules or attributes (import heavy dependencies only when first used), deprecation warnings for renamed attributes (`warnings.warn` then return the new object), and computed module attributes.\nThey only apply to attribute access on the module object (`import mod; mod.x` and `from mod import x`), not to name lookups inside the module itself.'],
-  ['c', 'Attribute-style dict', 'Write `AttrDict(dict)` so `d.key` reads `d["key"]`, `d.key = v` writes it, `del d.key` deletes it, and missing keys raise **AttributeError** (not KeyError) so `hasattr` and `getattr(d, k, default)` work. Real dict methods (`d.items()`) must keep working.', `class AttrDict(dict):
-    def __getattr__(self, name):
-        return self[name]`, `d = AttrDict(a=1)
-assert d.a == 1
-d.b = 2
-assert d["b"] == 2 and "b" in d
-del d.a
-assert "a" not in d
-assert not hasattr(d, "zzz") and getattr(d, "zzz", 7) == 7
-assert sorted(d.items()) == [("b", 2)]`, `class AttrDict(dict):
-    def __getattr__(self, name):
-        try:
-            return self[name]
-        except KeyError:
-            raise AttributeError(name) from None
-
-    def __setattr__(self, name, value):
-        self[name] = value
-
-    def __delattr__(self, name):
-        try:
-            del self[name]
-        except KeyError:
-            raise AttributeError(name) from None`],
-  ['c', 'A logging proxy', 'Write `Proxy(target)` that forwards attribute reads to `target`, records each forwarded name in `proxy._log` (a list stored on the proxy itself), and supports `len(proxy)` and iteration by forwarding `__len__` and `__iter__`.', `class Proxy:
-    def __init__(self, target):
-        self.target = target
-        self._log = []`, `p = Proxy([3, 1, 2])
-assert p.count(1) == 1
-p.index(2)
-assert p._log == ["count", "index"], p._log
-assert len(p) == 3 and list(p) == [3, 1, 2]
-try:
-    p.nope
-    raise AssertionError("missing attributes must raise AttributeError")
-except AttributeError:
-    pass`, `class Proxy:
-    def __init__(self, target):
-        object.__setattr__(self, "_target", target)
-        object.__setattr__(self, "_log", [])
-
-    def __getattr__(self, name):
-        value = getattr(self._target, name)
-        self._log.append(name)
-        return value
-
-    def __len__(self):
-        return len(self._target)
-
-    def __iter__(self):
-        return iter(self._target)`],
-  ['c', 'Per-class instance counter', 'Make `Tracked` count instances **per subclass**: `Tracked.created` stays 0 if only subclasses are created, `A.created` counts only A instances. Avoid the `self.count += 1` trap.', `class Tracked:
-    created = 0
-    def __init__(self):
-        self.created += 1
-
-class A(Tracked): pass
-class B(Tracked): pass`, `A(); A(); B()
-assert A.created == 2, A.created
-assert B.created == 1, B.created
-assert Tracked.created == 0
-a = A()
-assert A.created == 3 and "created" not in vars(a)`, `class Tracked:
-    created = 0
-    def __init_subclass__(cls, **kw):
-        super().__init_subclass__(**kw)
-        cls.created = 0
-    def __init__(self):
-        type(self).created += 1
-
-class A(Tracked): pass
-class B(Tracked): pass`],
-],
-/* == end attribute-lookup == */
 /* == names-objects == */
 'names-objects': [
   ["m", "What does the assignment `b = a` do when `a` names a list?", ["Copies the list into b","Creates a shallow copy","Creates a weak reference","Binds the name b to the same list object"], 3, "Assignment never copies; it binds a name to an existing object."],
@@ -470,4 +279,194 @@ assert dedupe([]) == []`, `def dedupe(records):
     return out`],
 ],
 /* == end copying-equality == */
+/* == attribute-lookup == */
+'attribute-lookup': [
+  ["m", "For `obj.x`, which wins: a data descriptor on the class or an entry in `obj.__dict__`?", ["The instance __dict__","Whichever was set last","The metaclass","The data descriptor"], 3, "Data descriptors (with __set__/__delete__) take precedence over the instance dict."],
+  ["m", "For `obj.x`, which wins: a non-data descriptor (e.g. a function) on the class or an entry in `obj.__dict__`?", ["The instance __dict__","The non-data descriptor","Neither","An error"], 0, "That is how you can shadow a method per instance."],
+  ["m", "When is `__getattr__` called?", ["On every attribute access","Only for private names","Only when normal lookup raises AttributeError","On assignment"], 2, "__getattr__ is a fallback."],
+  ["m", "When is `__getattribute__` called?", ["Only on failure","Only for dunder methods","Never for instances","On every attribute access"], 3, "It implements the whole lookup; override with great care."],
+  ["m", "Which lookup does `len(obj)` use for `__len__`?", ["The type (class), bypassing the instance and __getattribute__","The instance dict first","The module","The MRO of object only"], 0, "Implicit special-method lookup goes to the type."],
+  ["m", "In what order are classes searched for attributes?", ["Alphabetical","Depth-first left-to-right always","The MRO: type(obj).__mro__","Random"], 2, "C3 linearisation gives the MRO."],
+  ["m", "What does `obj.x = 1` do when the class has a property `x` without a setter?", ["Creates an instance attribute","Updates the property","Silently ignored","Raises AttributeError"], 3, "property is a data descriptor; no setter means assignment fails."],
+  ["m", "Where do methods live?", ["In the class __dict__, as functions","In each instance’s __dict__","In the module","In __slots__"], 0, "Functions in the class become bound methods on lookup."],
+  ["m", "What is a bound method?", ["A copy of the function per instance","A staticmethod","An object pairing the function with the instance (__func__, __self__)","A property"], 2, "Created on attribute access by function.__get__."],
+  ["m", "Inside `__getattribute__`, how do you safely access your own attributes?", ["self.x","self.__dict__[\"x\"] via self","getattr(self, \"x\")","object.__getattribute__(self, \"x\") or super().__getattribute__"], 3, "Accessing self.x inside would recurse."],
+  ["m", "`hasattr(obj, \"x\")` returns False when…", ["getattr raises AttributeError","x is None","x is private","x is a method"], 0, "Other exceptions propagate (Python 3)."],
+  ["m", "Assigning `obj.method = something` on an instance…", ["changes the class","raises","stores it in the instance dict, shadowing the class method for that instance","changes all instances"], 2, "Functions are non-data descriptors."],
+  ["m", "What changed for `functools.cached_property` in Python 3.12?", ["It became a data descriptor","It works with `__slots__` now","Its lock was removed, so two threads may compute the value twice","It recomputes when the object changes"], 2, "The old lock was shared by all instances of the class and blocked threads. If a double calculation hurts, take a lock of your own."],
+  ["m", "`obj.count += 1` when `count` is only a class attribute…", ["increments the class attribute","raises","does nothing","reads the class value and creates an instance attribute"], 3, "Read through the class, write to the instance."],
+  ["m", "In a class B, `super().speak()` calls the method of…", ["the next class after B in the MRO of the object’s type","always the first base class of B","object","the metaclass of B"], 0, "For an object of `class D(B, C)` the next one after B can be C, although B does not know it."],
+  ["m", "Which is true about `__slots__` classes?", ["They have __dict__ by default","They cannot have methods","Attributes are stored in slot descriptors; no per-instance __dict__ unless listed","They are immutable"], 2, "Slots are data descriptors on the class."],
+  ["m", "A module-level `__getattr__(name)` (PEP 562) is used for…", ["Every module attribute access","Imports only","Typing","Lazy or deprecated module attributes when normal lookup fails"], 3, "Same fallback semantics as class __getattr__."],
+  ["m", "Why can `__getattr__` cause infinite recursion?", ["Accessing a missing attribute inside it (e.g. self._data before it exists) calls __getattr__ again","It is called twice","It ignores the MRO","It is a classmethod"], 0, "Guard unknown names or use object.__getattribute__."],
+  ["m", "Which lookup does `Cls.attr` on a class perform first?", ["The instance dict","Only the metaclass","Cls.__mro__ dicts, then the metaclass","Module globals"], 2, "Metaclass data descriptors take precedence, then the class MRO, then metaclass non-data attributes."],
+  ["m", "A property contains a typing error, so its own code raises AttributeError. What does `hasattr(obj, \"prop\")` return?", ["True, because the property exists","It raises the AttributeError","None","False: hasattr only sees that getattr raised AttributeError"], 3, "hasattr runs the property and hides the real mistake. `inspect.getattr_static` looks without running it."],
+  ["o", `class C:
+    x = "class"
+c = C()
+c.x = "instance"
+before = (c.x, C.x)
+del c.x
+print(before, c.x)`, ["('instance', 'class') class","('instance', 'instance') class","('class', 'class') class","AttributeError: x"], 0, "The assignment created an entry in the instance only. Deleting it reveals the class attribute again."],
+  ["o", `class C:
+    count = 0
+    def inc(self):
+        self.count += 1
+a, b = C(), C()
+a.inc(); a.inc(); b.inc()
+print(C.count, a.count, b.count)`, ["3 3 3","0 2 1","2 2 1","0 0 0"], 1, "self.count += 1 creates instance attributes."],
+  ["o", `class C:
+    def __getattr__(self, name):
+        return name.upper()
+c = C()
+c.real = 1
+print(c.real, c.missing)`, ["REAL MISSING","1 MISSING","1 None","AttributeError"], 1, "__getattr__ runs only for missing names."],
+  ["o", `class C:
+    @property
+    def x(self):
+        return "prop"
+c = C()
+c.__dict__["x"] = "dict"
+print(c.x)`, ["dict","prop","AttributeError","None"], 1, "property is a data descriptor and wins."],
+  ["o", `class C:
+    def m(self):
+        return "method"
+c = C()
+c.m = lambda: "instance"
+print(c.m(), C.m(c))`, ["method method","instance method","instance instance","TypeError"], 1, "Functions are non-data descriptors; the instance dict wins."],
+  ["o", `class A:
+    def who(self): return "A"
+class B(A):
+    pass
+class C(A):
+    def who(self): return "C"
+class D(B, C):
+    pass
+print(D().who(), [k.__name__ for k in D.__mro__])`, ["A ['D', 'B', 'A', 'C', 'object']","C ['D', 'B', 'C', 'A', 'object']","A ['D', 'B', 'C', 'A', 'object']","C ['D', 'C', 'B', 'A', 'object']"], 1, "C3: B before C, A after both."],
+  ["o", `class C:
+    def __len__(self):
+        return 3
+c = C()
+c.__len__ = lambda: 99
+print(len(c), c.__len__())`, ["99 99","3 99","3 3","TypeError"], 1, "len() looks up __len__ on the type."],
+  ["o", `class C:
+    def __getattribute__(self, name):
+        if name == "secret":
+            return "intercepted"
+        return super().__getattribute__(name)
+c = C()
+c.secret = "real"
+c.other = "ok"
+print(c.secret, c.other)`, ["real ok","intercepted ok","intercepted intercepted","AttributeError"], 1, "__getattribute__ runs for every access."],
+  ["o", `class Dog:
+    tricks = []
+    def learn(self, t): self.tricks.append(t)
+    def forget(self): self.tricks = []
+a, b = Dog(), Dog()
+a.learn("sit")
+a.forget()
+b.learn("roll")
+print(a.tricks, b.tricks, Dog.tricks)`, ["[] ['roll'] []","[] ['sit', 'roll'] ['sit', 'roll']","[] ['roll'] ['sit', 'roll']","['sit'] ['sit', 'roll'] ['sit']"], 1, "append changes the list of the class; the assignment in forget creates an entry only in the instance a."],
+  ["o", `class M(type):
+    tag = "meta"
+class A(metaclass=M):
+    pass
+print(A.tag, hasattr(A(), "tag"))`, ["meta True","meta False","AttributeError","None False"], 1, "Metaclass attributes are visible on the class only."],
+  ["o", `class C:
+    def f(self):
+        pass
+c = C()
+print(c.f is c.f, c.f == c.f, c.f.__func__ is C.f)`, ["True True True","False True True","False False True","True True False"], 1, "A new bound method object is created on each access."],
+  ["o", `calls = []
+class Lazy:
+    def __getattr__(self, name):
+        calls.append(name)
+        setattr(self, name, len(name))
+        return len(name)
+o = Lazy()
+print(o.hello + o.hello, calls)`, ["10 ['hello', 'hello']","10 ['hello']","5 ['hello']","10 []"], 1, "After setattr the name exists in the instance, so __getattr__ is not called a second time."],
+  ["t", "Walk through exactly what happens on `obj.attr` (instance attribute lookup).", "`type(obj).__getattribute__(obj, \"attr\")` runs (object.__getattribute__ by default): (1) look up \"attr\" on the type’s MRO; if found and it is a data descriptor (defines __set__ or __delete__), call its `__get__(obj, type)` and return; (2) otherwise, if \"attr\" is in `obj.__dict__`, return it; (3) otherwise, if the class attribute is a non-data descriptor (function, staticmethod, classmethod), call its `__get__`; if it is a plain value, return it; (4) otherwise raise AttributeError, which triggers `__getattr__` if defined. This order explains properties beating instance dicts, instance attributes shadowing methods, and methods becoming bound."],
+  ["t", "Compare `__getattr__` and `__getattribute__`. When would you use each?", "`__getattribute__` is called for every attribute access and implements the whole lookup; overriding it lets you intercept everything (proxies, access logging) but is slow and easy to get wrong: you must delegate to `super().__getattribute__` or `object.__getattribute__` to avoid recursion. `__getattr__` is called only after normal lookup fails. Use it for delegation (wrappers forwarding unknown attributes to a wrapped object), lazy attributes, dynamic APIs (attribute-style access to dict keys), and deprecation shims. Prefer `__getattr__` in almost all cases."],
+  ["t", "What is the difference between data and non-data descriptors, with examples from the standard library?", "A descriptor is an object on a class with `__get__`; if it also defines `__set__` or `__delete__` it is a data descriptor. Data descriptors take precedence over the instance dict; non-data descriptors are overridden by it. Data: `property`, `__slots__` member descriptors, Django/SQLAlchemy model fields. Non-data: plain functions (which become bound methods), `classmethod`, `staticmethod`, `functools.cached_property` (which deliberately stores its result in the instance dict so later lookups bypass it)."],
+  ["t", "Why does `len(obj)` ignore an instance attribute named `__len__`?", "Implicit invocations of special methods (by operators and built-ins such as len, iter, +, with) look the method up on the type, not the instance, and bypass `__getattribute__`. This is both an optimisation (C slots on the type) and a correctness rule: a class object is itself an instance of its metaclass, so instance lookup would confuse `len(SomeClass)` with `SomeClass.__len__` meant for instances. Consequence: to change behaviour you must define the dunder on the class (or a subclass), not monkeypatch an instance."],
+  ["t", "How do bound methods work under the hood?", "Functions are non-data descriptors. When you access `obj.method`, lookup finds the function in the class dict and calls `function.__get__(obj, type(obj))`, which returns a bound method object holding `__func__` (the function) and `__self__` (obj). Calling it calls `__func__(__self__, *args)`. Accessed on the class (`Cls.method`), `__get__(None, Cls)` returns the plain function (Python 3 has no unbound methods). classmethod’s `__get__` binds the class; staticmethod’s returns the function unchanged."],
+  ["t", "Explain the `self.count += 1` class-attribute trap and how to increment a shared counter correctly.", "`self.count += 1` is `self.count = self.count + 1`: the read finds the class attribute through lookup, but the write always goes to the instance dict, creating a per-instance attribute that shadows the class one. The class counter never changes. To update shared state write to the class explicitly: `type(self).count += 1` or `ClassName.count += 1` (choose depending on whether subclasses should have their own counters), or use a classmethod. For thread safety guard it with a lock."],
+  ["t", "How would you write a proxy object that forwards attribute access to a wrapped object, and what are its limits?", "Store the target in `__init__` with `object.__setattr__` or a slot, and implement `__getattr__(self, name): return getattr(self._target, name)`, plus `__setattr__` if writes should forward too. This handles normal attribute and method access. Limits: special methods are looked up on the type, so `len(proxy)`, `proxy + 1`, `iter(proxy)` and `with proxy` do not go through `__getattr__`; you must define those dunders explicitly (as `wrapt.ObjectProxy` does). `isinstance(proxy, Target)` is False unless you override `__class__`. Watch for recursion if `_target` is accessed before it is set."],
+  ["t", "What does the MRO (method resolution order) guarantee, and how do you inspect it?", "The MRO, computed by C3 linearisation, is a list of classes in which each class appears before its bases, the order of bases in each class statement is preserved, and each class appears once (diamonds are flattened). Attribute lookup and `super()` both follow it. Inspect it with `Cls.__mro__` or `Cls.mro()`. If no consistent order exists (contradictory base orders), class creation fails with “Cannot create a consistent method resolution order”."],
+  ["t", "How does attribute assignment (`obj.x = v`) work, and how do you customise it?", "`type(obj).__setattr__(obj, \"x\", v)` runs: if the class MRO has a data descriptor named x, its `__set__` is called; otherwise the value is stored in `obj.__dict__` (or a slot). There is no fallback hook equivalent to `__getattr__` for assignment. Customise with properties or descriptors for specific attributes (validation, computed setters) or override `__setattr__` for all of them (immutable objects, change tracking), delegating to `super().__setattr__` to actually store. `__delattr__` handles `del obj.x` similarly."],
+  ["t", "What are module-level `__getattr__` and `__dir__` (PEP 562) useful for?", "A function named `__getattr__(name)` in a module is called when `module.name` is not found, and `__dir__()` customises `dir(module)`. They allow lazy loading of expensive submodules or attributes (import heavy dependencies only when first used), deprecation warnings for renamed attributes (`warnings.warn` then return the new object), and computed module attributes. They only apply to attribute access on the module object (`import mod; mod.x` and `from mod import x`), not to name lookups inside the module itself."],
+  ["c", "Attribute-style dict", "Write `AttrDict(dict)` so `d.key` reads `d[\"key\"]`, `d.key = v` writes it, `del d.key` deletes it, and missing keys raise **AttributeError** (not KeyError) so `hasattr` and `getattr(d, k, default)` work. Real dict methods (`d.items()`) must keep working.", `class AttrDict(dict):
+    def __getattr__(self, name):
+        return self[name]`, `d = AttrDict(a=1)
+assert d.a == 1
+d.b = 2
+assert d["b"] == 2 and "b" in d
+del d.a
+assert "a" not in d
+assert not hasattr(d, "zzz") and getattr(d, "zzz", 7) == 7
+assert sorted(d.items()) == [("b", 2)]`, `class AttrDict(dict):
+    def __getattr__(self, name):
+        try:
+            return self[name]
+        except KeyError:
+            raise AttributeError(name) from None
+
+    def __setattr__(self, name, value):
+        self[name] = value
+
+    def __delattr__(self, name):
+        try:
+            del self[name]
+        except KeyError:
+            raise AttributeError(name) from None`],
+  ["c", "A logging proxy", "Write `Proxy(target)` that forwards attribute reads to `target`, records each forwarded name in `proxy._log` (a list stored on the proxy itself), and supports `len(proxy)` and iteration by forwarding `__len__` and `__iter__`.", `class Proxy:
+    def __init__(self, target):
+        self.target = target
+        self._log = []`, `p = Proxy([3, 1, 2])
+assert p.count(1) == 1
+p.index(2)
+assert p._log == ["count", "index"], p._log
+assert len(p) == 3 and list(p) == [3, 1, 2]
+try:
+    p.nope
+    raise AssertionError("missing attributes must raise AttributeError")
+except AttributeError:
+    pass`, `class Proxy:
+    def __init__(self, target):
+        object.__setattr__(self, "_target", target)
+        object.__setattr__(self, "_log", [])
+
+    def __getattr__(self, name):
+        value = getattr(self._target, name)
+        self._log.append(name)
+        return value
+
+    def __len__(self):
+        return len(self._target)
+
+    def __iter__(self):
+        return iter(self._target)`],
+  ["c", "Per-class instance counter", "Make `Tracked` count instances **per subclass**: `Tracked.created` stays 0 if only subclasses are created, `A.created` counts only A instances. Avoid the `self.count += 1` trap.", `class Tracked:
+    created = 0
+    def __init__(self):
+        self.created += 1
+
+class A(Tracked): pass
+class B(Tracked): pass`, `A(); A(); B()
+assert A.created == 2, A.created
+assert B.created == 1, B.created
+assert Tracked.created == 0
+a = A()
+assert A.created == 3 and "created" not in vars(a)`, `class Tracked:
+    created = 0
+    def __init_subclass__(cls, **kw):
+        super().__init_subclass__(**kw)
+        cls.created = 0
+    def __init__(self):
+        type(self).created += 1
+
+class A(Tracked): pass
+class B(Tracked): pass`],
+],
+/* == end attribute-lookup == */
 };
