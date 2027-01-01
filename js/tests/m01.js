@@ -1,147 +1,26 @@
 export default {
-/* == names-objects == */
-'names-objects': [
-  ['m', 'What does the assignment `b = a` do when `a` names a list?', ['Copies the list into b', 'Binds the name b to the same list object', 'Creates a shallow copy', 'Creates a weak reference'], 1, 'Assignment never copies; it binds a name to an existing object.'],
-  ['m', 'Which three things does every Python object have?', ['Name, value, scope', 'Identity, type, value', 'Address, size, refcount', 'Class, module, docstring'], 1, 'Identity (id), type (type()), and a value that may or may not be mutable.'],
-  ['m', 'What does `a is b` compare?', ['Values via __eq__', 'Identity (same object)', 'Hash values', 'Types'], 1, '`is` is identity; `==` calls `__eq__`.'],
-  ['m', 'Which built-in types are mutable?', ['tuple, str, frozenset', 'list, dict, set, bytearray', 'int, float, complex', 'bytes, range'], 1, 'list, dict, set and bytearray can change in place.'],
-  ['m', 'Why should you write `x is None` rather than `x == None`?', ['It is faster and cannot be fooled by a custom __eq__', 'None is not hashable', '== raises for None', 'Style only'], 0, 'None is a singleton; identity is exact and immune to overridden `__eq__`.'],
-  ['m', 'A tuple contains a list: `t = (1, [2])`. Which statement is true?', ['t is fully immutable', 't[1].append(3) works; the tuple’s references are fixed but the list can change', 't[1] = [3] works', 'Tuples cannot contain lists'], 1, 'Immutability is shallow: the tuple’s slots cannot be rebound, but referenced objects may be mutable.'],
-  ['m', 'What does `id(x)` return in CPython?', ['The hash of x', 'A unique integer for the object’s lifetime (its memory address)', 'The refcount', 'A UUID'], 1, 'In CPython it is the address; ids can be reused after an object dies.'],
-  ['m', 'After `x = 5; y = x; y += 1`, what is x?', ['6', '5', 'Error', 'None'], 1, 'ints are immutable; `y += 1` rebinds y to a new int object.'],
-  ['m', 'After `a = [1]; b = a; b += [2]`, what is a?', ['[1]', '[1, 2]', '[2]', 'Error'], 1, '`+=` on a list calls `__iadd__`, which mutates in place; a and b share the list.'],
-  ['m', 'After `a = [1]; b = a; b = b + [2]`, what is a?', ['[1]', '[1, 2]', '[2]', '[1, [2]]'], 0, '`b + [2]` builds a new list and rebinds b; a is untouched.'],
-  ['m', 'How are arguments passed to Python functions?', ['By value (copied)', 'By reference to variables (callee can rebind caller’s names)', 'By object reference (“pass by assignment”)', 'By pointer arithmetic'], 2, 'The parameter is bound to the same object; mutation is visible, rebinding is not.'],
-  ['m', 'Inside `def f(lst): lst = [9]`, calling `f(a)`…', ['changes a to [9]', 'leaves a unchanged; only the local name is rebound', 'raises an error', 'copies a'], 1, 'Rebinding a parameter never affects the caller’s name.'],
-  ['m', 'Inside `def f(lst): lst.append(9)`, calling `f(a)`…', ['leaves a unchanged', 'appends 9 to the caller’s list', 'raises TypeError', 'returns a copy'], 1, 'Mutation goes through the shared object.'],
-  ['m', 'Which statement about `del x` is correct?', ['It frees the object immediately', 'It removes the name x; the object dies only if no references remain', 'It zeroes the memory', 'It works only on lists'], 1, '`del` unbinds a name (or item); refcounting decides when the object dies.'],
-  ['m', 'Which is the best description of a Python variable?', ['A typed memory box', 'A name in a namespace pointing to an object', 'A pointer you can do arithmetic on', 'A copy of a value'], 1, 'Names live in namespaces (dicts) and refer to objects; objects have types, names do not.'],
-  ['m', 'Is `type(x)` fixed for the lifetime of a typical object?', ['Yes always', 'Generally yes; assigning __class__ is possible only in restricted cases', 'No, it changes on every assignment', 'Only for ints'], 1, 'Types are fixed except for the rare, restricted `obj.__class__ = Other` on compatible heap types.'],
-  ['m', 'What is the identity of an immutable value like `"abc"` used twice in one function?', ['Always two objects', 'Often the same constant object, but you must not rely on it', 'Always the same object across the program', 'Undefined behaviour'], 1, 'Constants in one code object are shared; interning is an implementation detail.'],
-  ['m', 'Which operation creates a new list object?', ['a.append(1)', 'a.extend([1])', 'a[:]', 'a.sort()'], 2, 'Slicing returns a new (shallow) list; the others mutate in place.'],
-  ['m', 'What does `sorted(a)` vs `a.sort()` return?', ['Both return a new list', 'sorted returns a new list; a.sort() sorts in place and returns None', 'Both return None', 'a.sort() returns a copy'], 1, 'Mutating methods return None by convention.'],
-  ['m', 'Why can a function “accidentally” change a caller’s data?', ['Python copies arguments lazily', 'Arguments refer to the same mutable object', 'Globals are shared', 'The GIL'], 1, 'Shared references plus mutation = visible side effects. Copy defensively or avoid mutating inputs.'],
-  ['o', `a = [1, 2]
-b = a
-b.append(3)
-print(a, a is b)`, ["[1, 2] False", "[1, 2, 3] True", "[1, 2, 3] False", "[1, 2] True"], 1, 'b is another name for the same list.'],
-  ['o', `x = 10
-y = x
-y += 5
-print(x, y)`, ["15 15", "10 15", "10 10", "15 10"], 1, 'ints are immutable; y is rebound.'],
-  ['o', `def f(lst):
-    lst = lst + [4]
-    return lst
-a = [1]
-b = f(a)
-print(a, b)`, ["[1, 4] [1, 4]", "[1] [1, 4]", "[1] [1]", "[4] [1, 4]"], 1, '`lst + [4]` creates a new list; a is unchanged.'],
-  ['o', `def f(lst):
-    lst += [4]
-a = [1]
-f(a)
-print(a)`, ["[1]", "[1, 4]", "[4]", "None"], 1, '`+=` on a list mutates in place via __iadd__.'],
-  ['o', `t = (1, [2])
-t[1].append(3)
-print(t)`, ["(1, [2])", "(1, [2, 3])", "TypeError", "(1, [3])"], 1, 'The tuple holds a reference to a mutable list.'],
-  ['o', `a = "py"
-b = a
-a += "thon"
-print(a, b)`, ["python python", "python py", "py py", "py python"], 1, 'Strings are immutable; `a +=` rebinds a.'],
-  ['o', `x = [1, 2, 3]
-y = x[:]
-y[0] = 99
-print(x[0], y[0], x == y)`, ["99 99 True", "1 99 False", "1 99 True", "99 1 False"], 1, 'Slicing creates a new list.'],
-  ['o', `print([] is [], [] == [])`, ["True True", "False True", "False False", "True False"], 1, 'Two list displays create two distinct objects with equal value.'],
-  ['o', `a = None
-print(a is None, a == None, type(a).__name__)`, ["True True NoneType", "True False NoneType", "False True None", "True True None"], 0, 'None is the only instance of NoneType.'],
-  ['o', `nums = [3, 1, 2]
-r = nums.sort()
-print(r, nums)`, ["[1, 2, 3] [1, 2, 3]", "None [1, 2, 3]", "None [3, 1, 2]", "[1, 2, 3] [3, 1, 2]"], 1, 'In-place methods return None.'],
-  ['o', `d = {"k": [1]}
-v = d["k"]
-v.append(2)
-d["k"] = d["k"] + [3]
-print(v, d["k"])`, ["[1, 2] [1, 2, 3]", "[1, 2, 3] [1, 2, 3]", "[1] [1, 3]", "[1, 2] [1, 3]"], 0, 'v keeps the old list; the dict key was rebound to a new list.'],
-  ['o', `x = [0]
-def g():
-    x.append(1)
-g()
-print(x)`, ["[0]", "[0, 1]", "UnboundLocalError", "[1]"], 1, 'Mutating a global object needs no `global` statement; rebinding would.'],
-  ['t', 'Explain the difference between a name, an object and a value in Python, and why “variables are boxes” is the wrong mental model.', 'Objects live on the heap and have an identity, a type and a value. Names are entries in a namespace (module globals, function locals, instance __dict__) that refer to objects; a name has no type of its own and the same object can have many names.\nThe box model suggests assignment copies a value into a container, which predicts the wrong result for aliasing: after `b = a` with a list, mutating through b is visible through a because there is one object and two references. Thinking in “names point to objects” explains aliasing, pass-by-assignment, mutable defaults and copying in one model.'],
-  ['t', 'What does “pass by assignment” (pass by object reference) mean? Give one example where the caller sees a change and one where it does not.', 'Calling `f(a)` binds the parameter name inside f to the same object a refers to, exactly like an assignment `param = a`. Nothing is copied.\nCaller sees the change: `def f(xs): xs.append(1)` mutates the shared list. Caller does not: `def f(xs): xs = [1]` rebinds the local name only; the caller’s name still points to the original object. Immutable arguments (ints, strings, tuples) can therefore never be changed by the callee.'],
-  ['t', 'When should you use `is` instead of `==`? What goes wrong when people use `is` for numbers or strings?', 'Use `is` for identity checks against singletons and sentinels: `None`, `True`/`False` in rare cases, `NotImplemented`, `Ellipsis`, or a private `_MISSING = object()` sentinel. Use `==` for value comparison.\nWith numbers and strings, `is` may appear to work because CPython caches small ints (-5..256), interns some strings and shares constants within a code object, but larger or computed values are distinct objects (`int("257") is int("257")` is False). Code relying on it breaks across versions and input values; linters flag it (and 3.8+ warns for `is` with a literal).'],
-  ['t', 'Explain mutability and why immutability matters for dict keys, sharing data between threads and defensive programming.', 'A mutable object can change its value in place (list, dict, set); an immutable one cannot (int, str, tuple, frozenset), so “changing” it creates a new object.\nDict keys and set members must have a hash that never changes; mutable objects could change after insertion and get lost in the wrong bucket, so built-in mutables are unhashable. Immutable data is safe to share between threads and functions without copies or locks, and makes reasoning easier: no other code can change it behind your back. Defensive APIs accept immutable inputs or copy mutable ones.'],
-  ['t', 'What is aliasing? Describe two real bugs caused by it and how to avoid them.', 'Aliasing means two or more names (or container slots) refer to the same mutable object. Mutation through one is visible through all.\nBugs: (1) `grid = [[0] * n] * n` makes every row the same list, so setting one cell changes a whole column; (2) storing a caller’s list in an object (`self.items = items`) and later mutating it changes the caller’s data, or vice versa. Avoid with comprehensions for nested structures, copying at boundaries (`list(items)`, `tuple(items)`), preferring immutable types, and not mutating arguments unless that is the documented purpose.'],
-  ['t', 'Why do in-place methods like list.sort() return None? How does that relate to the design of the language?', 'Returning None signals “this mutated the object you called it on” and prevents chained expressions that look like they produce a new value (`b = a.sort()` would otherwise hide that a changed). It is the command-query separation principle.\nThe non-mutating alternatives return new objects: `sorted(a)`, `reversed()` (an iterator), `a + b`. Knowing which family a method belongs to avoids bugs like `x = x.append(1)` which sets x to None.'],
-  ['t', 'How does Python decide when an object can be freed, and what does `del` actually do?', 'CPython uses reference counting: each object counts references from names, containers, attributes and frames. When the count reaches zero the object is freed immediately; a cycle collector additionally finds groups of objects that only reference each other.\n`del name` removes one reference (the name binding); `del lst[i]` removes a container reference. The object survives as long as other references exist. So `del` is about names, not memory; to release memory, drop all references (and break cycles or let the GC run).'],
-  ['t', 'What is the difference between rebinding and mutating? Use `+=` on a list vs a tuple to illustrate.', 'Rebinding makes a name refer to a different object (`x = x + [1]`, `t = t + (1,)`); mutating changes the object itself so every reference sees it (`x.append(1)`).\n`+=` tries `__iadd__` first: lists implement it by mutating in place and returning self, so `a += [1]` mutates the shared list. Tuples have no `__iadd__`, so `t += (1,)` falls back to `t = t + (1,)`, creating a new tuple and rebinding only that name. Same syntax, different semantics depending on mutability.'],
-  ['t', 'How would you explain the output of `a = [1, 2, 3]; b = a; a = a + [4]; print(b)` to a junior developer?', 'Line 2 makes b a second name for the list object [1, 2, 3]. Line 3 evaluates `a + [4]`, which builds a brand new list [1, 2, 3, 4], then rebinds a to it. b still refers to the original object, so it prints [1, 2, 3].\nIf line 3 were `a += [4]` or `a.append(4)`, the original object would be mutated and b would print [1, 2, 3, 4]. Drawing names as labels with arrows to objects (as the Visualizer does) makes the difference obvious.'],
-  ['t', 'What are singletons in Python, and why is comparing with them by identity correct?', 'Some objects exist exactly once per interpreter: None, True, False, Ellipsis, NotImplemented (and the empty tuple and small ints in CPython as implementation details). Libraries also create private sentinel singletons (`_MISSING = object()`) to distinguish “no value given” from None.\nBecause there is only one instance, identity (`is`) is both correct and fastest, and it cannot be fooled by a class that overrides `__eq__` to return True for everything (NumPy arrays, ORM expressions and mocks do override `==`).'],
-  ['c', 'Safe append', 'Write `with_item(items, x)` that returns a **new** list with `x` appended and never mutates `items` (which may be a list or tuple). Also write `append_in_place(items, x)` that mutates the list and returns None.', `def with_item(items, x):
-    items.append(x)
-    return items
-
-def append_in_place(items, x):
-    return items + [x]`, `a = [1, 2]
-b = with_item(a, 3)
-assert b == [1, 2, 3] and a == [1, 2] and b is not a
-assert with_item((1,), 2) == [1, 2]
-r = append_in_place(a, 9)
-assert r is None and a == [1, 2, 9]`, `def with_item(items, x):
-    return list(items) + [x]
-
-def append_in_place(items, x):
-    items.append(x)`],
-  ['c', 'Build a grid without aliasing', 'Write `make_grid(rows, cols, fill=0)` returning a list of `rows` independent lists, each with `cols` copies of `fill`. Setting `grid[0][0]` must not affect other rows.', `def make_grid(rows, cols, fill=0):
-    return [[fill] * cols] * rows`, `g = make_grid(3, 2)
-g[0][0] = 9
-assert g == [[9, 0], [0, 0], [0, 0]], g
-assert len({id(r) for r in g}) == 3
-assert make_grid(0, 5) == []
-h = make_grid(2, 2, fill="x")
-assert h == [["x", "x"], ["x", "x"]]`, `def make_grid(rows, cols, fill=0):
-    return [[fill] * cols for _ in range(rows)]`],
-  ['c', 'Detect shared references', 'Write `shared_ids(container)` that, for a list of lists, returns a sorted list of the indexes whose inner list is the **same object** as an earlier inner list (aliasing detector). Use identity, not equality.', `def shared_ids(container):
-    seen, out = [], []
-    for i, inner in enumerate(container):
-        if inner in seen:
-            out.append(i)
-        seen.append(inner)
-    return out`, `a = [1]
-b = [1]
-assert shared_ids([a, b, a, [2], b]) == [2, 4]
-assert shared_ids([[0]] * 3) == [1, 2]
-assert shared_ids([[1], [1], [1]]) == []`, `def shared_ids(container):
-    seen, out = set(), []
-    for i, inner in enumerate(container):
-        if id(inner) in seen:
-            out.append(i)
-        seen.add(id(inner))
-    return out`],
-],
-/* == end names-objects == */
 /* == copying-equality == */
 'copying-equality': [
-  ['m', 'What does `copy.copy(lst)` produce for a list of lists?', ['A fully independent deep copy', 'A new outer list sharing the same inner lists', 'The same list object', 'A tuple'], 1, 'Shallow copies duplicate only the top-level container.'],
+  ['m', 'What does `copy.copy(lst)` produce for a list of lists?', ['A fully independent deep copy', 'The same list object', 'A new outer list sharing the same inner lists', 'A tuple'], 2, 'Shallow copies duplicate only the top-level container.'],
   ['m', 'Which is NOT a way to shallow-copy a list?', ['lst[:]', 'list(lst)', 'lst.copy()', 'lst = lst'], 3, 'Assignment copies nothing.'],
-  ['m', 'How does `copy.deepcopy` handle an object that appears twice inside a structure?', ['Copies it twice', 'Copies it once and preserves the sharing via a memo dict', 'Raises an error', 'Skips the second occurrence'], 1, 'The memo maps id(original) → copy, preserving shared structure and cycles.'],
-  ['m', 'If you define `__eq__` in a class but not `__hash__`, instances are…', ['hashable by id', 'unhashable (__hash__ is set to None)', 'hashable by value', 'unchanged'], 1, 'Python removes the inherited hash to protect the hash/eq contract.'],
+  ['m', 'How does `copy.deepcopy` handle an object that appears twice inside a structure?', ['Copies it twice', 'Raises an error', 'Copies it once and preserves the sharing via a memo dict', 'Skips the second occurrence'], 2, 'The memo maps id(original) → copy, preserving shared structure and cycles.'],
+  ['m', 'If you define `__eq__` in a class but not `__hash__`, instances are…', ['hashable by id', 'hashable by value', 'unhashable (__hash__ is set to None)', 'unchanged'], 2, 'Python removes the inherited hash to protect the hash/eq contract.'],
   ['m', 'The hash/eq contract requires…', ['a == b ⇒ hash(a) == hash(b)', 'hash(a) == hash(b) ⇒ a == b', 'hash values are unique', 'hash changes with the value'], 0, 'Equal objects must hash equally; collisions between unequal objects are allowed.'],
-  ['m', 'Why must a hash not change while an object is in a set?', ['Performance only', 'The object would sit in a bucket for its old hash and become unfindable', 'Sets reorder', 'It would be garbage collected'], 1, 'Lookups compute the new hash and search the wrong bucket.'],
-  ['m', 'What should `__eq__` return for an unsupported other type?', ['False', 'NotImplemented', 'raise TypeError', 'None'], 1, 'NotImplemented lets Python try the reflected operation and then fall back to identity.'],
+  ['m', 'Why must a hash not change while an object is in a set?', ['Performance only', 'Sets reorder', 'It would be garbage collected', 'The object would sit in a bucket for its old hash and become unfindable'], 3, 'Lookups compute the new hash and search the wrong bucket.'],
+  ['m', 'What should `__eq__` return for an unsupported other type?', ['False', 'raise TypeError', 'NotImplemented', 'None'], 2, 'NotImplemented lets Python try the reflected operation and then fall back to identity.'],
   ['m', 'Which built-in is hashable?', ['[1, 2]', '{1: 2}', '(1, [2])', '(1, (2, 3))'], 3, 'A tuple is hashable only if all its elements are.'],
-  ['m', 'What does `@dataclass(frozen=True)` give you regarding hashing?', ['No __hash__', 'A __hash__ consistent with the generated __eq__', 'Hash by id', 'Only __repr__'], 1, 'frozen + eq (default) ⇒ value-based __hash__.'],
-  ['m', 'Deep copying an object holding an open file or a lock…', ['always works', 'may fail or be meaningless; define __deepcopy__ or avoid it', 'duplicates the OS file', 'closes the file'], 1, 'Some resources cannot be copied; customise with __copy__/__deepcopy__.'],
-  ['m', 'Which hook customises copy.copy for your class?', ['__clone__', '__copy__', '__dup__', '__shallow__'], 1, '__copy__(self) and __deepcopy__(self, memo).'],
-  ['m', '`1 == 1.0 == True` and `hash(1) == hash(1.0) == hash(True)`. Consequence for dicts?', ['Three distinct keys', 'They collapse into one key', 'TypeError', 'Only floats collide'], 1, 'Equal values with equal hashes are the same dict key.'],
+  ['m', 'What does `@dataclass(frozen=True)` give you regarding hashing?', ['No __hash__', 'Hash by id', 'Only __repr__', 'A __hash__ consistent with the generated __eq__'], 3, 'frozen + eq (default) ⇒ value-based __hash__.'],
+  ['m', 'Deep copying an object holding an open file or a lock…', ['may fail or be meaningless; define __deepcopy__ or avoid it', 'always works', 'duplicates the OS file', 'closes the file'], 0, 'Some resources cannot be copied; customise with __copy__/__deepcopy__.'],
+  ['m', 'Which hook customises copy.copy for your class?', ['__clone__', '__dup__', '__copy__', '__shallow__'], 2, '__copy__(self) and __deepcopy__(self, memo).'],
+  ['m', '`1 == 1.0 == True` and `hash(1) == hash(1.0) == hash(True)`. Consequence for dicts?', ['Three distinct keys', 'TypeError', 'Only floats collide', 'They collapse into one key'], 3, 'Equal values with equal hashes are the same dict key.'],
   ['m', 'Which comparison falls back to identity when neither side implements __eq__?', ['==', 'is', '<', 'in'], 0, 'object.__eq__ compares identity.'],
-  ['m', 'Why does `float("nan") in [float("nan")]` return False but `x in [x]` returns True for the same NaN object x?', ['Bug', 'Containers check identity before equality', 'NaN hashes randomly', 'Lists sort NaN'], 1, '`in` uses `is` first, then `==`.'],
-  ['m', 'Which statement about `dict.copy()` is true?', ['Deep copy', 'Shallow copy: values are shared', 'Copies keys only', 'Returns a view'], 1, 'Values (and keys) are the same objects.'],
-  ['m', 'Good practice for hashing a value object with fields x and y?', ['return id(self)', 'return hash((self.x, self.y))', 'return self.x + self.y', 'return 0'], 1, 'Hash a tuple of the same fields used by __eq__.'],
-  ['m', 'What does `__ne__` default to in Python 3?', ['Must be defined manually', 'The inverse of __eq__ unless NotImplemented', 'Always True', 'Identity'], 1, 'Python 3 derives != from __eq__.'],
-  ['m', 'Copying a dataclass instance with modified fields is best done with…', ['copy.deepcopy', 'dataclasses.replace(obj, x=1)', 'obj.copy()', 'vars(obj)'], 1, 'replace() creates a new instance via __init__ (validation included).'],
-  ['m', 'Which structure is best for de-duplicating unhashable dicts?', ['set(dicts)', 'Convert each to a frozenset of items or a tuple of sorted items first', 'sorted(dicts)', 'deepcopy'], 1, 'Make a hashable representation (if values are hashable).'],
-  ['m', 'Why are mutable objects with value-based `__hash__` dangerous?', ['They are slow', 'Mutating them after insertion breaks set/dict lookups', 'They leak memory', 'They are not picklable'], 1, 'Hash must not change while in a hashed container.'],
+  ['m', 'Why does `float("nan") in [float("nan")]` return False but `x in [x]` returns True for the same NaN object x?', ['Containers check identity before equality', 'Bug', 'NaN hashes randomly', 'Lists sort NaN'], 0, '`in` uses `is` first, then `==`.'],
+  ['m', 'Which statement about `dict.copy()` is true?', ['Deep copy', 'Copies keys only', 'Shallow copy: values are shared', 'Returns a view'], 2, 'Values (and keys) are the same objects.'],
+  ['m', 'Good practice for hashing a value object with fields x and y?', ['return id(self)', 'return self.x + self.y', 'return 0', 'return hash((self.x, self.y))'], 3, 'Hash a tuple of the same fields used by __eq__.'],
+  ['m', 'What does `__ne__` default to in Python 3?', ['The inverse of __eq__ unless NotImplemented', 'Must be defined manually', 'Always True', 'Identity'], 0, 'Python 3 derives != from __eq__.'],
+  ['m', 'Copying a dataclass instance with modified fields is best done with…', ['copy.deepcopy', 'obj.copy()', 'dataclasses.replace(obj, x=1)', 'vars(obj)'], 2, 'replace() creates a new instance via __init__ (validation included).'],
+  ['m', 'Which structure is best for de-duplicating unhashable dicts?', ['set(dicts)', 'sorted(dicts)', 'deepcopy', 'Convert each to a frozenset of items or a tuple of sorted items first'], 3, 'Make a hashable representation (if values are hashable).'],
+  ['m', 'Why are mutable objects with value-based `__hash__` dangerous?', ['Mutating them after insertion breaks set/dict lookups', 'They are slow', 'They leak memory', 'They are not picklable'], 0, 'Hash must not change while in a hashed container.'],
   ['o', `import copy
 a = [[1], [2]]
 b = copy.copy(a)
@@ -270,26 +149,26 @@ assert dedupe([]) == []`, `def dedupe(records):
 /* == end copying-equality == */
 /* == attribute-lookup == */
 'attribute-lookup': [
-  ['m', 'For `obj.x`, which wins: a data descriptor on the class or an entry in `obj.__dict__`?', ['The instance __dict__', 'The data descriptor', 'Whichever was set last', 'The metaclass'], 1, 'Data descriptors (with __set__/__delete__) take precedence over the instance dict.'],
+  ['m', 'For `obj.x`, which wins: a data descriptor on the class or an entry in `obj.__dict__`?', ['The instance __dict__', 'Whichever was set last', 'The data descriptor', 'The metaclass'], 2, 'Data descriptors (with __set__/__delete__) take precedence over the instance dict.'],
   ['m', 'For `obj.x`, which wins: a non-data descriptor (e.g. a function) on the class or an entry in `obj.__dict__`?', ['The instance __dict__', 'The non-data descriptor', 'Neither', 'An error'], 0, 'That is how you can shadow a method per instance.'],
-  ['m', 'When is `__getattr__` called?', ['On every attribute access', 'Only when normal lookup raises AttributeError', 'Only for private names', 'On assignment'], 1, '__getattr__ is a fallback.'],
-  ['m', 'When is `__getattribute__` called?', ['Only on failure', 'On every attribute access', 'Only for dunder methods', 'Never for instances'], 1, 'It implements the whole lookup; override with great care.'],
-  ['m', 'Which lookup does `len(obj)` use for `__len__`?', ['The instance dict first', 'The type (class), bypassing the instance and __getattribute__', 'The module', 'The MRO of object only'], 1, 'Implicit special-method lookup goes to the type.'],
-  ['m', 'In what order are classes searched for attributes?', ['Alphabetical', 'The MRO: type(obj).__mro__', 'Depth-first left-to-right always', 'Random'], 1, 'C3 linearisation gives the MRO.'],
-  ['m', 'What does `obj.x = 1` do when the class has a property `x` without a setter?', ['Creates an instance attribute', 'Raises AttributeError', 'Updates the property', 'Silently ignored'], 1, 'property is a data descriptor; no setter means assignment fails.'],
-  ['m', 'Where do methods live?', ['In each instance’s __dict__', 'In the class __dict__, as functions', 'In the module', 'In __slots__'], 1, 'Functions in the class become bound methods on lookup.'],
-  ['m', 'What is a bound method?', ['A copy of the function per instance', 'An object pairing the function with the instance (__func__, __self__)', 'A staticmethod', 'A property'], 1, 'Created on attribute access by function.__get__.'],
-  ['m', 'Inside `__getattribute__`, how do you safely access your own attributes?', ['self.x', 'object.__getattribute__(self, "x") or super().__getattribute__', 'self.__dict__["x"] via self', 'getattr(self, "x")'], 1, 'Accessing self.x inside would recurse.'],
-  ['m', '`hasattr(obj, "x")` returns False when…', ['x is None', 'getattr raises AttributeError', 'x is private', 'x is a method'], 1, 'Other exceptions propagate (Python 3).'],
-  ['m', 'Assigning `obj.method = something` on an instance…', ['changes the class', 'stores it in the instance dict, shadowing the class method for that instance', 'raises', 'changes all instances'], 1, 'Functions are non-data descriptors.'],
-  ['m', 'Where is a class attribute stored?', ['Instance dict', 'Class __dict__ (a mappingproxy)', 'Module globals', 'Metaclass only'], 1, 'Instances see it via lookup unless shadowed.'],
-  ['m', '`obj.count += 1` when `count` is only a class attribute…', ['increments the class attribute', 'reads the class value and creates an instance attribute', 'raises', 'does nothing'], 1, 'Read through the class, write to the instance.'],
-  ['m', 'What does `__dir__` influence?', ['Attribute lookup', 'The result of dir() only', '__dict__', 'Pickling'], 1, 'dir() is for exploration.'],
-  ['m', 'Which is true about `__slots__` classes?', ['They have __dict__ by default', 'Attributes are stored in slot descriptors; no per-instance __dict__ unless listed', 'They cannot have methods', 'They are immutable'], 1, 'Slots are data descriptors on the class.'],
-  ['m', 'A module-level `__getattr__(name)` (PEP 562) is used for…', ['Every module attribute access', 'Lazy or deprecated module attributes when normal lookup fails', 'Imports only', 'Typing'], 1, 'Same fallback semantics as class __getattr__.'],
-  ['m', 'Why can `__getattr__` cause infinite recursion?', ['It is called twice', 'Accessing a missing attribute inside it (e.g. self._data before it exists) calls __getattr__ again', 'It ignores the MRO', 'It is a classmethod'], 1, 'Guard unknown names or use object.__getattribute__.'],
-  ['m', 'Which lookup does `Cls.attr` on a class perform first?', ['The instance dict', 'Cls.__mro__ dicts, then the metaclass', 'Only the metaclass', 'Module globals'], 1, 'Metaclass data descriptors take precedence, then the class MRO, then metaclass non-data attributes.'],
-  ['m', 'What does `vars(obj)` return for a slotted object without __dict__?', ['{}', 'TypeError', 'The slots', 'None'], 1, 'vars needs a __dict__.'],
+  ['m', 'When is `__getattr__` called?', ['On every attribute access', 'Only for private names', 'On assignment', 'Only when normal lookup raises AttributeError'], 3, '__getattr__ is a fallback.'],
+  ['m', 'When is `__getattribute__` called?', ['Only on failure', 'Only for dunder methods', 'On every attribute access', 'Never for instances'], 2, 'It implements the whole lookup; override with great care.'],
+  ['m', 'Which lookup does `len(obj)` use for `__len__`?', ['The instance dict first', 'The module', 'The MRO of object only', 'The type (class), bypassing the instance and __getattribute__'], 3, 'Implicit special-method lookup goes to the type.'],
+  ['m', 'In what order are classes searched for attributes?', ['Alphabetical', 'Depth-first left-to-right always', 'The MRO: type(obj).__mro__', 'Random'], 2, 'C3 linearisation gives the MRO.'],
+  ['m', 'What does `obj.x = 1` do when the class has a property `x` without a setter?', ['Creates an instance attribute', 'Updates the property', 'Silently ignored', 'Raises AttributeError'], 3, 'property is a data descriptor; no setter means assignment fails.'],
+  ['m', 'Where do methods live?', ['In the class __dict__, as functions', 'In each instance’s __dict__', 'In the module', 'In __slots__'], 0, 'Functions in the class become bound methods on lookup.'],
+  ['m', 'What is a bound method?', ['A copy of the function per instance', 'A staticmethod', 'An object pairing the function with the instance (__func__, __self__)', 'A property'], 2, 'Created on attribute access by function.__get__.'],
+  ['m', 'Inside `__getattribute__`, how do you safely access your own attributes?', ['self.x', 'self.__dict__["x"] via self', 'getattr(self, "x")', 'object.__getattribute__(self, "x") or super().__getattribute__'], 3, 'Accessing self.x inside would recurse.'],
+  ['m', '`hasattr(obj, "x")` returns False when…', ['getattr raises AttributeError', 'x is None', 'x is private', 'x is a method'], 0, 'Other exceptions propagate (Python 3).'],
+  ['m', 'Assigning `obj.method = something` on an instance…', ['changes the class', 'raises', 'stores it in the instance dict, shadowing the class method for that instance', 'changes all instances'], 2, 'Functions are non-data descriptors.'],
+  ['m', 'Where is a class attribute stored?', ['Instance dict', 'Module globals', 'Metaclass only', 'Class __dict__ (a mappingproxy)'], 3, 'Instances see it via lookup unless shadowed.'],
+  ['m', '`obj.count += 1` when `count` is only a class attribute…', ['reads the class value and creates an instance attribute', 'increments the class attribute', 'raises', 'does nothing'], 0, 'Read through the class, write to the instance.'],
+  ['m', 'What does `__dir__` influence?', ['Attribute lookup', '__dict__', 'The result of dir() only', 'Pickling'], 2, 'dir() is for exploration.'],
+  ['m', 'Which is true about `__slots__` classes?', ['They have __dict__ by default', 'They cannot have methods', 'They are immutable', 'Attributes are stored in slot descriptors; no per-instance __dict__ unless listed'], 3, 'Slots are data descriptors on the class.'],
+  ['m', 'A module-level `__getattr__(name)` (PEP 562) is used for…', ['Lazy or deprecated module attributes when normal lookup fails', 'Every module attribute access', 'Imports only', 'Typing'], 0, 'Same fallback semantics as class __getattr__.'],
+  ['m', 'Why can `__getattr__` cause infinite recursion?', ['It is called twice', 'It ignores the MRO', 'Accessing a missing attribute inside it (e.g. self._data before it exists) calls __getattr__ again', 'It is a classmethod'], 2, 'Guard unknown names or use object.__getattribute__.'],
+  ['m', 'Which lookup does `Cls.attr` on a class perform first?', ['The instance dict', 'Only the metaclass', 'Module globals', 'Cls.__mro__ dicts, then the metaclass'], 3, 'Metaclass data descriptors take precedence, then the class MRO, then metaclass non-data attributes.'],
+  ['m', 'What does `vars(obj)` return for a slotted object without __dict__?', ['TypeError', '{}', 'The slots', 'None'], 0, 'vars needs a __dict__.'],
   ['o', `class C:
     x = "class"
 c = C()
@@ -459,4 +338,128 @@ class A(Tracked): pass
 class B(Tracked): pass`],
 ],
 /* == end attribute-lookup == */
+/* == names-objects == */
+'names-objects': [
+  ["m", "What does the assignment `b = a` do when `a` names a list?", ["Copies the list into b","Creates a shallow copy","Creates a weak reference","Binds the name b to the same list object"], 3, "Assignment never copies; it binds a name to an existing object."],
+  ["m", "Which three things does every Python object have?", ["Name, value, scope","Address, size, refcount","Class, module, docstring","Identity, type, value"], 3, "Identity (id), type (type()), and a value that may or may not be mutable."],
+  ["m", "What does `a is b` compare?", ["Identity (same object)","Values via __eq__","Hash values","Types"], 0, "`is` is identity; `==` calls `__eq__`."],
+  ["m", "Which built-in types are mutable?", ["tuple, str, frozenset","int, float, complex","bytes, range","list, dict, set, bytearray"], 3, "list, dict, set and bytearray can change in place."],
+  ["m", "Why should you write `x is None` rather than `x == None`?", ["It is faster and cannot be fooled by a custom __eq__","None is not hashable","== raises for None","Style only"], 0, "None is a singleton; identity is exact and immune to overridden `__eq__`."],
+  ["m", "A tuple contains a list: `t = (1, [2])`. Which statement is true?", ["t[1].append(3) works; the tuple’s references are fixed but the list can change","t is fully immutable","t[1] = [3] works","Tuples cannot contain lists"], 0, "Immutability is shallow: the tuple’s slots cannot be rebound, but referenced objects may be mutable."],
+  ["m", "What does `id(x)` return in CPython?", ["The hash of x","The refcount","A UUID","A unique integer for the object’s lifetime (its memory address)"], 3, "In CPython it is the address; ids can be reused after an object dies."],
+  ["m", "In which range does CPython keep ints only once, so that `is` happens to work?", ["All ints that fit into 64 bits","-5 to 256 in every version","-5 to 256 up to 3.14, and up to 1024 since 3.15","0 to 1024 in every version"], 2, "An implementation detail that changed in 3.15: one more reason to compare numbers with `==`."],
+  ["m", "After `a = [1]; b = a; b += [2]`, what is a?", ["[1, 2]","[1]","[2]","Error"], 0, "`+=` on a list calls `__iadd__`, which mutates in place; a and b share the list."],
+  ["m", "What does `for x in numbers: x = x * 2` do to the list `numbers`?", ["Doubles every item","Doubles only the last item","Nothing: only the loop name x is rebound","Raises RuntimeError because the list changes during the loop"], 2, "The loop binds x to each item; assigning to x moves that arrow. To change the list, assign to `numbers[i]`."],
+  ["m", "How are arguments passed to Python functions?", ["By value (copied)","By reference to variables (callee can rebind caller’s names)","By object reference (“pass by assignment”)","By pointer arithmetic"], 2, "The parameter is bound to the same object; mutation is visible, rebinding is not."],
+  ["m", "Inside `def f(lst): lst = [9]`, calling `f(a)`…", ["changes a to [9]","raises an error","leaves a unchanged; only the local name is rebound","copies a"], 2, "Rebinding a parameter never affects the caller’s name."],
+  ["m", "Why does a function use `_MISSING = object()` as a default instead of None?", ["Because None may be a real value the caller wants to pass","Because None is slower to compare","Because None cannot be a default","Because object() is copied for each call"], 0, "A unique object cannot be passed by accident, and `phone is _MISSING` asks exactly “was nothing given?”."],
+  ["m", "Which statement about `del x` is correct?", ["It frees the object immediately","It zeroes the memory","It works only on lists","It removes the name x; the object dies only if no references remain"], 3, "`del` unbinds a name (or item); refcounting decides when the object dies."],
+  ["m", "Which is the best description of a Python variable?", ["A name in a namespace pointing to an object","A typed memory box","A pointer you can do arithmetic on","A copy of a value"], 0, "Names live in namespaces (dicts) and refer to objects; objects have types, names do not."],
+  ["m", "Is `type(x)` fixed for the lifetime of a typical object?", ["Yes always","No, it changes on every assignment","Generally yes; assigning __class__ is possible only in restricted cases","Only for ints"], 2, "Types are fixed except for the rare, restricted `obj.__class__ = Other` on compatible heap types."],
+  ["m", "What is the identity of an immutable value like `\"abc\"` used twice in one function?", ["Always two objects","Always the same object across the program","Undefined behaviour","Often the same constant object, but you must not rely on it"], 3, "Constants in one code object are shared; interning is an implementation detail."],
+  ["m", "Which of these statements does NOT bind a name?", ["import json","with open(p) as fh","def area(r)","nums.append(4)"], 3, "import, with … as and def bind names; `append` mutates the object at the end of the arrow."],
+  ["m", "What does `sorted(a)` vs `a.sort()` return?", ["sorted returns a new list; a.sort() sorts in place and returns None","Both return a new list","Both return None","a.sort() returns a copy"], 0, "Mutating methods return None by convention."],
+  ["m", "Why can a function “accidentally” change a caller’s data?", ["Python copies arguments lazily","Globals are shared","Arguments refer to the same mutable object","The GIL"], 2, "Shared references plus mutation = visible side effects. Copy defensively or avoid mutating inputs."],
+  ["o", `a = [1, 2]
+b = a
+b.append(3)
+print(a, a is b)`, ["[1, 2] False","[1, 2, 3] True","[1, 2, 3] False","[1, 2] True"], 1, "b is another name for the same list."],
+  ["o", `x = 10
+y = x
+y += 5
+print(x, y)`, ["15 15","10 15","10 10","15 10"], 1, "ints are immutable; y is rebound."],
+  ["o", `rows, row = [], {}
+for name in ("Asha", "Ben"):
+    row["name"] = name
+    rows.append(row)
+print([r["name"] for r in rows], len({id(r) for r in rows}))`, ["['Asha', 'Ben'] 2","['Asha', 'Ben'] 1","['Ben', 'Ben'] 1","['Asha', 'Asha'] 1"], 2, "The dict was created once, before the loop, so the list holds the same object twice and shows its last state."],
+  ["o", `def f(lst):
+    lst += [4]
+a = [1]
+f(a)
+print(a)`, ["[1]","[1, 4]","[4]","None"], 1, "`+=` on a list mutates in place via __iadd__."],
+  ["o", `t = ([1],)
+try:
+    t[0] += [2]
+except TypeError:
+    print("error", t)`, ["error ([1],)","error ([1, 2],)","([1, 2],)","error ([1], [2])"], 1, "`__iadd__` mutates the list first; only then storing it back into the tuple fails."],
+  ["o", `a = "py"
+b = a
+a += "thon"
+print(a, b)`, ["python python","python py","py py","py python"], 1, "Strings are immutable; `a +=` rebinds a."],
+  ["o", `x = [1, 2, 3]
+y = x[:]
+y[0] = 99
+print(x[0], y[0], x == y)`, ["99 99 True","1 99 False","1 99 True","99 1 False"], 1, "Slicing creates a new list."],
+  ["o", `print([] is [], [] == [])`, ["True True","False True","False False","True False"], 1, "Two list displays create two distinct objects with equal value."],
+  ["o", `numbers = [1, 2, 3]
+for n in numbers:
+    n *= 10
+print(numbers, n)`, ["[10, 20, 30] 30","[1, 2, 3] 3","[1, 2, 3] 30","[10, 20, 30] 3"], 2, "Only the name n is rebound; it stays bound to the last result after the loop."],
+  ["o", `nums = [3, 1, 2]
+r = nums.sort()
+print(r, nums)`, ["[1, 2, 3] [1, 2, 3]","None [1, 2, 3]","None [3, 1, 2]","[1, 2, 3] [3, 1, 2]"], 1, "In-place methods return None."],
+  ["o", `d = {"k": [1]}
+v = d["k"]
+v.append(2)
+d["k"] = d["k"] + [3]
+print(v, d["k"])`, ["[1, 2] [1, 2, 3]","[1, 2, 3] [1, 2, 3]","[1] [1, 3]","[1, 2] [1, 3]"], 0, "v keeps the old list; the dict key was rebound to a new list."],
+  ["o", `x = [0]
+def g():
+    x.append(1)
+g()
+print(x)`, ["[0]","[0, 1]","UnboundLocalError","[1]"], 1, "Mutating a global object needs no `global` statement; rebinding would."],
+  ["t", "Explain the difference between a name, an object and a value in Python, and why “variables are boxes” is the wrong mental model.", "Objects live on the heap and have an identity, a type and a value. Names are entries in a namespace (module globals, function locals, instance __dict__) that refer to objects; a name has no type of its own and the same object can have many names. The box model suggests assignment copies a value into a container, which predicts the wrong result for aliasing: after `b = a` with a list, mutating through b is visible through a because there is one object and two references. Thinking in “names point to objects” explains aliasing, pass-by-assignment, mutable defaults and copying in one model."],
+  ["t", "What does “pass by assignment” (pass by object reference) mean? Give one example where the caller sees a change and one where it does not.", "Calling `f(a)` binds the parameter name inside f to the same object a refers to, exactly like an assignment `param = a`. Nothing is copied. Caller sees the change: `def f(xs): xs.append(1)` mutates the shared list. Caller does not: `def f(xs): xs = [1]` rebinds the local name only; the caller’s name still points to the original object. Immutable arguments (ints, strings, tuples) can therefore never be changed by the callee."],
+  ["t", "When should you use `is` instead of `==`? What goes wrong when people use `is` for numbers or strings?", "Use `is` for identity checks against singletons and sentinels: `None`, `NotImplemented`, `Ellipsis`, or a private `_MISSING = object()`. Use `==` for values. With numbers and strings `is` may appear to work, because CPython keeps small ints only once (-5 to 256, since 3.15 up to 1024), interns some strings and shares constants within a code object. Larger or computed values are distinct objects, so a test with 200 passes and production with 1,500 fails. Code relying on it breaks across versions and inputs; the compiler warns for `is` with a literal (SyntaxWarning since 3.8)."],
+  ["t", "Explain mutability and why immutability matters for dict keys, sharing data between threads and defensive programming.", "A mutable object can change its value in place (list, dict, set); an immutable one cannot (int, str, tuple, frozenset), so “changing” it creates a new object. Dict keys and set members must have a hash that never changes; mutable objects could change after insertion and get lost in the wrong bucket, so built-in mutables are unhashable. Immutable data is safe to share between threads and functions without copies or locks, and makes reasoning easier: no other code can change it behind your back. Defensive APIs accept immutable inputs or copy mutable ones."],
+  ["t", "What is aliasing? Describe two real bugs caused by it and how to avoid them.", "Aliasing means two or more names (or container slots) refer to the same mutable object. Mutation through one is visible through all. Bugs: (1) `grid = [[0] * n] * n` makes every row the same list, so setting one cell changes a whole column; (2) storing a caller’s list in an object (`self.items = items`) and later mutating it changes the caller’s data, or vice versa. Avoid with comprehensions for nested structures, copying at boundaries (`list(items)`, `tuple(items)`), preferring immutable types, and not mutating arguments unless that is the documented purpose."],
+  ["t", "Why do in-place methods like list.sort() return None? How does that relate to the design of the language?", "Returning None signals “this mutated the object you called it on” and prevents chained expressions that look like they produce a new value (`b = a.sort()` would otherwise hide that a changed). It is the command-query separation principle. The non-mutating alternatives return new objects: `sorted(a)`, `reversed()` (an iterator), `a + b`. Knowing which family a method belongs to avoids bugs like `x = x.append(1)` which sets x to None."],
+  ["t", "How does Python decide when an object can be freed, and what does `del` actually do?", "CPython uses reference counting: each object counts references from names, containers, attributes and frames. When the count reaches zero the object is freed immediately; a cycle collector additionally finds groups of objects that only reference each other. `del name` removes one reference (the name binding); `del lst[i]` removes a container reference. The object survives as long as other references exist. So `del` is about names, not memory; to release memory, drop all references (and break cycles or let the GC run)."],
+  ["t", "What is a sentinel, when do you need one, and how do you write it before and since Python 3.15?", "A sentinel is a unique object that means “no value was given”. You need it where None is a legal value: `update(user, phone=None)` deletes the number, `update(user)` leaves it. Before 3.15 one writes `_MISSING = object()` and asks `if phone is _MISSING`. Identity is right here, since the object is equal to nothing else. Weak points: an ugly repr in help(), another object after deepcopy, and no name for type checkers; an Enum with one member avoids most of it. Python 3.15 has the built-in `sentinel(\"MISSING\")` (PEP 661) with a readable repr that survives copying."],
+  ["t", "How would you explain the output of `a = [1, 2, 3]; b = a; a = a + [4]; print(b)` to a junior developer?", "Line 2 makes b a second name for the list object [1, 2, 3]. Line 3 evaluates `a + [4]`, which builds a brand new list [1, 2, 3, 4], then rebinds a to it. b still refers to the original object, so it prints [1, 2, 3]. If line 3 were `a += [4]` or `a.append(4)`, the original object would be mutated and b would print [1, 2, 3, 4]. Drawing names as labels with arrows to objects (as the Visualizer does) makes the difference obvious."],
+  ["t", "What are singletons in Python, and why is comparing with them by identity correct?", "Some objects exist exactly once per interpreter: None, True, False, Ellipsis, NotImplemented (and the empty tuple and small ints in CPython as implementation details). Libraries also create private sentinel singletons (`_MISSING = object()`) to distinguish “no value given” from None. Because there is only one instance, identity (`is`) is both correct and fastest, and it cannot be fooled by a class that overrides `__eq__` to return True for everything (NumPy arrays, ORM expressions and mocks do override `==`)."],
+  ["c", "Safe append", "Write `with_item(items, x)` that returns a **new** list with `x` appended and never mutates `items` (which may be a list or tuple). Also write `append_in_place(items, x)` that mutates the list and returns None.", `def with_item(items, x):
+    items.append(x)
+    return items
+
+def append_in_place(items, x):
+    return items + [x]`, `a = [1, 2]
+b = with_item(a, 3)
+assert b == [1, 2, 3] and a == [1, 2] and b is not a
+assert with_item((1,), 2) == [1, 2]
+r = append_in_place(a, 9)
+assert r is None and a == [1, 2, 9]`, `def with_item(items, x):
+    return list(items) + [x]
+
+def append_in_place(items, x):
+    items.append(x)`],
+  ["c", "Build a grid without aliasing", "Write `make_grid(rows, cols, fill=0)` returning a list of `rows` independent lists, each with `cols` copies of `fill`. Setting `grid[0][0]` must not affect other rows.", `def make_grid(rows, cols, fill=0):
+    return [[fill] * cols] * rows`, `g = make_grid(3, 2)
+g[0][0] = 9
+assert g == [[9, 0], [0, 0], [0, 0]], g
+assert len({id(r) for r in g}) == 3
+assert make_grid(0, 5) == []
+h = make_grid(2, 2, fill="x")
+assert h == [["x", "x"], ["x", "x"]]`, `def make_grid(rows, cols, fill=0):
+    return [[fill] * cols for _ in range(rows)]`],
+  ["c", "Detect shared references", "Write `shared_ids(container)` that, for a list of lists, returns a sorted list of the indexes whose inner list is the **same object** as an earlier inner list (aliasing detector). Use identity, not equality.", `def shared_ids(container):
+    seen, out = [], []
+    for i, inner in enumerate(container):
+        if inner in seen:
+            out.append(i)
+        seen.append(inner)
+    return out`, `a = [1]
+b = [1]
+assert shared_ids([a, b, a, [2], b]) == [2, 4]
+assert shared_ids([[0]] * 3) == [1, 2]
+assert shared_ids([[1], [1], [1]]) == []`, `def shared_ids(container):
+    seen, out = set(), []
+    for i, inner in enumerate(container):
+        if id(inner) in seen:
+            out.append(i)
+        seen.add(id(inner))
+    return out`],
+],
+/* == end names-objects == */
 };
