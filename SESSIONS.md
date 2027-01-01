@@ -54,8 +54,8 @@ hub links, and new facts up to Python 3.15. Lesson ids stay. Add the module ids 
 - [x] **S27** · O · Deepen m01 Objects & the Data Model, m02 Functions & Closures, m03 Decorators Inside Out, m04 Iteration & Generators (13) · 13 lessons deepened, hand-made scenes for all of them, 585 questions · done 2027-01-01
 - [x] **S28** · O · Deepen m05 Context Managers & Exceptions, m06 OOP Foundations, m07 Advanced OOP, m08 Design Patterns in Python (16) · 16 lessons deepened, 224 hand-made scenes, 720 questions · done 2027-01-01
 - [x] **S29a** · O · Deepen m15 Complete Design Patterns, files m15a + m15b (13) · 13 lessons deepened, 188 hand-made scenes, 585 questions · done 2027-01-01
-- [ ] **S29b** · O · Deepen m15 Complete Design Patterns, files m15c + m15d (11); the last of S29a and S29b does the whole-module check
-- [ ] **S30** · O · Deepen m09 Metaprogramming, m10 Concurrency & asyncio, m11 CPython Internals & Performance, m12 Typing, m13 Modules, Packaging & Testing, m14 Interview Capstones (19)
+- [x] **S29b** · O · Deepen m15 Complete Design Patterns, files m15c + m15d (11); the last of S29a and S29b does the whole-module check · 11 lessons deepened, 160 hand-made scenes, 495 questions; whole-module check done · done 2027-01-01
+- [x] **S30** · O · Deepen m09 Metaprogramming, m10 Concurrency & asyncio, m11 CPython Internals & Performance, m12 Typing, m13 Modules, Packaging & Testing, m14 Interview Capstones (19) · 19 lessons deepened, 265 hand-made scenes, 855 questions · done 2027-01-01
 
 ## Guided projects & finish
 - [ ] **S31** · O · Projects engine (copy from learn-java if it has one by then, else learn-system-design) + P1 Expense tracker CLI + P2 Task API with FastAPI

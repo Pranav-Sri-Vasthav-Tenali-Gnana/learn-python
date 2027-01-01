@@ -344,3 +344,23 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - Scenes: `net` makes plain cells with the ids it is given, so they must not exist yet; an `obj` grows downwards and its title needs room above y; never give a `box` a state with `r.set`.
 - Version facts used: CPython 3.15 keeps small integers once up to 1024 (256 before; seen by running both, an implementation detail); `lazy import` (3.15) only at the top level, a missing module fails at the first use; `frozendict` is built in since 3.15; `cached_property` has no lock since 3.12.
 - m15 structural patterns share one story (a notification system, each recap asks the next pattern's question): keep it when a lesson is changed.
+
+## Gotchas from S29b (m15c, m15d, deepening)
+- `#META` box icons: only the keys of ICONS and ALIAS in js/scene.js. An unknown one (`edit`, `star`, `trend`, `zap`) draws nothing, and no check reports it.
+- A tag or box title with the state `acc` is almost black on black; use `acc2`, `hot`, `good`, `bad` or `dim`. Only the contact sheet shows it.
+- `pipe(r, prefix, names, y)` needs the prefix; `rows` and `choose` want intro, captions and outro; the kinds of `seq` are `''`, `good`, `hot`, `bad`.
+- An `=o` question must print ONE line: with two prints the verifier compares against a newline and reports it.
+- checkplays always looks at the whole module: in a shared module the messages may come from a lesson that the other session is building at this moment. Read the lesson names before repairing anything.
+- Two sessions commit in the same checkout: after a commit `git log -1` may show the other one’s. Look for your own message, and compare with origin/main.
+- A spy on `__getattribute__` notes the order of looking up, not of calling: in `a(b(x))` `a` is looked up first. Write one call per line in such programs.
+- m15 behavioural patterns are a chain of stories (expenses, editor, shop rule, playlist, film evening, game, Amara’s bakery): each recap asks the question of the next pattern. Keep it when a lesson is changed.
+
+## Gotchas from S30 (m09-m14, deepening)
+- Tools: `drafts/bin/x30.py` (a lesson or bank written as a patch on the export: `@old <step> <1|2>`, `++` appends, `@code`, `@quiz`, `@table`; bank `%patch` with `@@ n`, `@@ n x`, `@@ -`), `g30.sh <module> <lesson> "<message>"` builds, checks with both Pythons and the `lib:` Python, and commits only when everything is clean.
+- `pipe` is `pipe(r, p, names, y, opts)`. Called with a list of pairs it draws into the top left corner and no checker notices. Write `flow(r, [[title, note]], [captions])` and run `drafts/bin/flow30.py <scenes file>`.
+- The bend of `r.edge` is a multiple, not pixels: 0.3 for a pair of arrows, 1.6 to go round one cell. 18 or -40 leaves the canvas, and `walkplays` does not notice. The sheet shows only the last still: `grep -oE "r\.edge\([^()]*, -?[0-9.]+\)" js/plays/<module>.js` finds the rest.
+- In `M:` the three parts are split at " | ": no `int | None` in there. `T:` rows have exactly two cells.
+- `=o` questions that print several lines: the options of the export have blanks instead of line breaks; `nl30.mjs` repairs them, but in a new question better print one line.
+- Differs between 3.14 and 3.15: small ints kept once up to 256 / 1024 (`257 is 257` is no example any more), the repr of a `type` alias with arguments (`Pair[int]` / `__main__.Pair[int]`). Returning from `finally` warns since 3.14: put such code into `exec` with the warning switched off.
+- Pyodide is 32-bit: sizes differ, print only comparisons. Its loop gives an exception handler no "message". Timing questions need sleeps of 0.2 s and more.
+- `javascript_tool` ends after 45 s: start verify-tests without waiting and ask later.
