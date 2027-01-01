@@ -1,153 +1,6 @@
 import { lesson } from '../mk.js';
 // Module “Complete Design Patterns” "Complete Design Patterns", part A: introduction + the 5 creational patterns.
 export default {
-/* == dp-builder == */
-'dp-builder': lesson({
-  learn: ['Recognise telescoping constructors and half-built objects', 'Name the participants: Builder, ConcreteBuilder, Director, Product', 'Implement a classic builder with a director producing two representations', 'Write fluent and immutable (generative) builders with validation in build()', 'Know when keyword arguments and dataclasses replace a builder', 'Spot builders in SQLAlchemy, requests, argparse and test-data factories'],
-  met: ['Readability', 'Validity', 'Representations'],
-  boxes: [['client', 'Client', 'user', 'chooses builder'], ['director', 'Director', 'flag', 'knows the steps'], ['builder', 'Builder', 'tool', 'step interface'], ['cbuilder', 'ConcreteBuilder', 'gear', 'assembles parts'], ['product', 'Product', 'doc', 'finished object']],
-  steps: [
-    { tag: 'PROBLEM', n: 'Telescoping', h: 'Problem: constructors with a dozen optional parts',
-      p: ['An HTTP request object can have a method, headers, query parameters, a JSON or form body, auth, timeouts, retries and proxies. Writing `Request(url, "POST", None, {"a": 1}, None, 5, 3, None)` is unreadable (the **telescoping constructor** problem), and making every part a mutable attribute set after construction lets callers use a **half-built** object that is missing required parts.',
-        'A second problem: the **same construction process** should produce **different representations**: one report rendered as HTML, Markdown or PDF, or one query compiled for SQLite or PostgreSQL. Putting every format inside the product class bloats it.'],
-      c: ['warn', 'Long positional constructors are unreadable; setters after construction allow half-built, invalid objects.'], bad: ['product'], f: [['client', 'product', 'bad', 'Request(url, "POST", None, …)']], note: 'Request("https://x", "POST", None, {"a": 1}, None, 5, 3, None)   # which argument is which?', m: ['low', 'risky', 'one'] },
-    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: separate how an object is built from what it is',
-      p: ['Builder separates the **construction** of a complex object from its **representation**, so the same construction process can create different representations. A builder object exposes one method per construction step (`add_title`, `add_paragraph`, `add_table`), accumulates the parts, and hands out the finished product with `get_result()` / `build()` only when it is complete.',
-        'Two benefits follow: the object is **never observable half-built** (it does not exist until `build()`), and `build()` is the single place to **validate** the combination of parts.'],
-      c: ['key', 'Steps accumulate parts in the builder; build() validates once and returns a complete product.'], on: ['builder', 'product'], f: [['builder', 'product', 'good', 'build()']], note: 'b = ReportBuilder(); b.title("Q3"); b.paragraph("..."); report = b.build()', m: ['high', 'checked once', 'many'] },
-    { tag: 'CONCEPT', n: 'Participants', h: 'Participants and collaborations',
-      p: ['**Builder**: the interface with one method per step. **ConcreteBuilder**: implements the steps for one representation and keeps the product under construction (`HtmlBuilder`, `MarkdownBuilder`). **Director**: knows the **order** of steps for a particular kind of product (“a monthly report is a title, a summary paragraph and a sales table”), and works with any builder. **Product**: the result.',
-        'Collaboration: the client creates a ConcreteBuilder, passes it to the Director, the Director calls the steps, and the client asks **the builder** (not the director) for the result, because only the client knows the concrete product type. The Director is optional; fluent builders let the client be the director.'],
-      c: ['tip', 'Director = the recipe (order of steps). Builder = how each step is done for one representation.'], on: ['client', 'director', 'builder', 'cbuilder', 'product'], f: [['client', 'director', 'acc', 'construct(builder)'], ['director', 'builder', 'good', 'steps'], ['cbuilder', 'product', 'good', 'get_result()']], note: 'director.monthly_report(builder)  →  builder.get_result()', m: ['high', 'checked once', 'many'] },
-    { tag: 'SOLUTION', n: 'Classic', h: 'Classic: one director, two representations',
-      p: ['`ReportBuilder` (ABC) declares `title(text)`, `paragraph(text)`, `table(rows)` and `get_result()`. `HtmlBuilder` appends `<h1>`, `<p>` and `<table>` strings; `MarkdownBuilder` appends `# `, plain lines and pipe tables. `ReportDirector.monthly(builder, data)` calls the same steps in the same order for both.',
-        'Adding a PDF representation means writing `PdfBuilder`; the Director and its knowledge of what a monthly report contains are untouched. The Build-it tab prints the same report as HTML and Markdown.'],
-      c: ['tip', 'New representation = new ConcreteBuilder; the Director’s recipe is reused unchanged.'], on: ['director', 'cbuilder'], f: [['director', 'cbuilder', 'good', 'title(), table()']], note: 'for b in (HtmlBuilder(), MarkdownBuilder()):\n    ReportDirector().monthly(b, data); print(b.get_result())', m: ['high', 'checked once', 'many'] },
-    { tag: 'SOLUTION', n: 'Fluent', h: 'Fluent builders and validation in build()',
-      p: ['A **fluent interface** returns `self` from every step so calls chain: `RequestBuilder("https://api").method("POST").header("X-Id", "7").json({"a": 1}).timeout(5).build()`. The builder keeps mutable state privately (copying dicts so builders never share them), and `build()` validates cross-field rules (a GET cannot have a body; `json` and `form` are exclusive) and returns an **immutable** product such as a frozen dataclass.',
-        'Validation in `build()` matters because individual steps cannot see the whole picture: “body requires POST/PUT/PATCH” depends on two steps that can come in any order.'],
-      c: ['key', 'Fluent steps return self; build() validates cross-field rules and returns an immutable product.'], on: ['builder', 'product'], f: [['builder', 'product', 'good', 'validate + freeze']], note: 'def build(self):\n    if self._method == "GET" and self._body is not None:\n        raise ValueError("GET cannot have a body")\n    return Request(self._url, self._method, dict(self._headers), self._body)', m: ['high', 'validated', 'one'] },
-    { tag: 'SOLUTION', n: 'Generative', h: 'Immutable (generative) builders',
-      p: ['A **generative** builder returns a **new** builder from every step instead of mutating itself. SQLAlchemy’s `select(User).where(...)` works this way: `base = select(User).where(User.active)` can be reused to derive `base.order_by(User.name)` and `base.limit(10)` without the two interfering. Implementation: each step does `new = copy.copy(self)`, updates the copy’s (copied) state, and returns it.',
-        'Generative builders are safe to share and cache, which a mutable builder is not: reusing a mutable builder after `build()` or from two places silently mixes parts.'],
-      c: ['tip', 'Generative builders return a new builder per step, so partial builders can be shared and reused safely.'], on: ['builder'], note: 'base = Query("users").where("active")\nrecent = base.order_by("created")     # base itself unchanged\npaged = base.limit(10)', m: ['high', 'validated', 'reusable'] },
-    { tag: 'TRADE-OFF', n: 'Pythonic', h: 'When Python removes the builder',
-      p: ['Most builders in Java exist because Java lacks **keyword arguments with defaults**. In Python `Request(url, method="POST", timeout=5, headers={...})` is already readable; a `@dataclass(frozen=True)` adds `__init__`, `__repr__`, `__eq__`, and `__post_init__` gives you the validation hook. `dataclasses.replace(req, timeout=10)` produces modified copies.',
-        'Keep a real builder when construction is **incremental or conditional** (adding filters in a loop, assembling a prompt from optional pieces), when there are **several representations** of one process, or when you want a **fluent** domain language (query builders, test-data builders).'],
-      c: ['key', 'Keyword args + frozen dataclass + __post_init__ replace most builders; keep builders for incremental or multi-representation construction.'], on: ['product'], dim: ['director'], note: '@dataclass(frozen=True)\nclass Request:\n    url: str\n    method: str = "GET"\n    timeout: float = 10\n    def __post_init__(self): ...validate...', m: ['high', 'validated', 'one'] },
-    { tag: 'CONCEPT', n: 'Test builders', h: 'Test-data builders',
-      p: ['Tests need many slightly different objects: “an order, but cancelled”, “a user, but without email”. A **test-data builder** starts from valid defaults and lets each test override only what matters: `OrderBuilder().cancelled().with_items(3).build()`. Libraries such as **factory_boy** and **polyfactory** generate these builders from models, including related objects and sequences.',
-        'This keeps tests readable (they state only the relevant difference) and robust (adding a required field changes one builder, not hundreds of tests).'],
-      c: ['tip', 'Test-data builders: valid defaults, override only what the test is about.'], on: ['builder', 'product'], note: 'order = OrderBuilder().cancelled().with_items(3).build()   # everything else is a valid default', m: ['high', 'validated', 'many'] },
-    { tag: 'TRADE-OFF', n: 'Pitfalls', h: 'Pitfalls',
-      p: ['**Shared mutable state**: two builders created from a class-level `headers = {}` share the same dict; create containers in `__init__` and copy them into the product. **Reuse after build**: a mutable builder that keeps its parts leaks them into the next product; either reset in `build()` or make it generative. **Exposing the product early** (`builder.product.x`) defeats the purpose.',
-        '**Ceremony without benefit**: a builder for a three-field object is noise. And a Director that just calls steps in a fixed order for one representation is usually just a function.'],
-      c: ['warn', 'No shared containers, no reuse after build(), no peeking at the product, no builder for trivial objects.'], bad: ['cbuilder'], note: 'class Bad:\n    headers = {}          # shared by EVERY builder instance!', m: ['high', 'careful', 'one'] },
-    { tag: 'CASE', n: 'Real uses', h: 'Builder in real code',
-      p: ['**SQLAlchemy Core/ORM** `select().where().order_by().limit()` (generative). **requests**: `Request(...)` then `.prepare()` produces a `PreparedRequest`: the request is a builder, the prepared request the product. **argparse**: `add_argument()` steps, then `parse_args()` builds a `Namespace`. **email.message.EmailMessage**: set headers and `add_attachment` step by step.',
-        '**io.StringIO** / `"".join(parts)` build strings incrementally (a builder for text). **Pydantic/Django** querysets chain filters generatively. In LLM apps, prompt builders assemble system text, retrieved context and history under a token budget checked in `build()`.'],
-      c: ['tip', 'select().where(), Request.prepare(), argparse, StringIO: all builders.'], on: ['builder', 'product'], note: 'parser.add_argument("--n", type=int); parser.add_argument("-v", action="store_true"); ns = parser.parse_args([...])', m: ['high', 'validated', 'many'] },
-    { tag: 'CASE', n: 'Compare', h: 'Builder versus Abstract Factory, Composite and Factory Method',
-      p: ['**Abstract Factory** returns each product of a family **immediately**; **Builder** assembles **one** complex product over several calls and returns it at the end. **Factory Method** chooses *which* class; **Builder** controls *how* an instance is assembled. Builders often **build Composites** (a document tree, a query AST).',
-        'A Director plus Builder is very close to **Template Method** turned inside out: the Director fixes the order of steps and delegates each step to an object instead of to a subclass.'],
-      c: ['key', 'Builder: one complex product, many steps, returned at the end. Abstract Factory: many products, returned immediately.'], on: ['builder', 'director'], table: [['Pattern', 'Focus'], ['Builder', 'step-by-step assembly of one complex object'], ['Abstract Factory', 'families of products, each returned at once'], ['Factory Method', 'which class to instantiate'], ['Composite', 'often the product a builder assembles']], note: 'how to assemble → Builder · which class → Factory Method · which family → Abstract Factory', m: ['high', 'validated', 'many'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: Builder',
-      table: [['Aspect', 'Summary'], ['Intent', 'separate construction from representation; build complex objects step by step'], ['Participants', 'Builder, ConcreteBuilder, Director (optional), Product'], ['Forms', 'classic + director, fluent, generative (immutable)'], ['Validation', 'once, in build(); product immutable'], ['Pythonic', 'kwargs + frozen dataclass + __post_init__ usually suffice'], ['Seen in', 'SQLAlchemy select, requests prepare, argparse, test factories']],
-      c: ['tip', 'Next: Prototype.'], on: ['client', 'director', 'builder', 'cbuilder', 'product'], note: 'steps in, complete object out', m: ['high', 'validated', 'many'] },
-  ],
-  code: { title: 'PYTHON', src: `import copy
-from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
-
-# ---- classic: Builder + ConcreteBuilders + Director
-class ReportBuilder(ABC):
-    @abstractmethod
-    def title(self, text): ...
-    @abstractmethod
-    def paragraph(self, text): ...
-    @abstractmethod
-    def table(self, rows): ...
-    @abstractmethod
-    def get_result(self) -> str: ...
-
-class HtmlBuilder(ReportBuilder):
-    def __init__(self): self.parts = []
-    def title(self, text): self.parts.append(f"<h1>{text}</h1>")
-    def paragraph(self, text): self.parts.append(f"<p>{text}</p>")
-    def table(self, rows):
-        cells = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows)
-        self.parts.append(f"<table>{cells}</table>")
-    def get_result(self): return "".join(self.parts)
-
-class MarkdownBuilder(ReportBuilder):
-    def __init__(self): self.lines = []
-    def title(self, text): self.lines.append("# " + text)
-    def paragraph(self, text): self.lines.append(text)
-    def table(self, rows): self.lines += ["| " + " | ".join(map(str, r)) + " |" for r in rows]
-    def get_result(self): return "\\n".join(self.lines)
-
-class ReportDirector:
-    def monthly(self, b: ReportBuilder, sales):
-        b.title("Monthly sales")
-        b.paragraph(f"{len(sales)} regions reported.")
-        b.table(sales)
-
-sales = [("north", 120), ("south", 95)]
-for b in (HtmlBuilder(), MarkdownBuilder()):
-    ReportDirector().monthly(b, sales)
-    print(type(b).__name__, "->", b.get_result())
-
-# ---- fluent builder with validation and an immutable product
-@dataclass(frozen=True)
-class Request:
-    url: str
-    method: str
-    headers: dict
-    body: object
-
-class RequestBuilder:
-    def __init__(self, url):
-        self._url, self._method, self._headers, self._body = url, "GET", {}, None
-    def method(self, m): self._method = m.upper(); return self
-    def header(self, k, v): self._headers[k] = v; return self
-    def json(self, data):
-        import json
-        self._body = json.dumps(data)
-        return self.header("Content-Type", "application/json")
-    def build(self):
-        if self._method == "GET" and self._body is not None:
-            raise ValueError("GET cannot have a body")
-        return Request(self._url, self._method, dict(self._headers), self._body)
-
-req = RequestBuilder("https://api.example.com/orders").method("post").json({"id": 7}).build()
-print(req)
-try:
-    RequestBuilder("https://x").json({"a": 1}).build()
-except ValueError as e:
-    print("invalid:", e)
-
-# ---- generative (immutable) builder: every step returns a new builder
-class Query:
-    def __init__(self, table): self.table, self.filters, self.order = table, (), None
-    def where(self, cond):
-        q = copy.copy(self); q.filters = self.filters + (cond,); return q
-    def order_by(self, col):
-        q = copy.copy(self); q.order = col; return q
-    def sql(self):
-        s = f"SELECT * FROM {self.table}"
-        if self.filters: s += " WHERE " + " AND ".join(self.filters)
-        if self.order: s += f" ORDER BY {self.order}"
-        return s
-base = Query("users").where("active = 1")
-print(base.order_by("name").sql())
-print(base.where("age > 30").sql())
-print(base.sql())   # unchanged` },
-  quiz: [
-    ['Where should cross-field validation live in a builder?', ['In each step', 'In build()', 'In the client'], 1, 'Only build() sees all parts.'],
-    ['What does the Director know?', ['How each part is rendered', 'The order of construction steps', 'The concrete product type'], 1, 'The builder knows the representation.'],
-    ['What usually replaces a simple builder in Python?', ['Keyword arguments with defaults and a frozen dataclass', 'Metaclasses', 'Singletons'], 0, 'Keep builders for incremental or multi-representation construction.'],
-  ] }),
-/* == end dp-builder == */
 /* == dp-prototype == */
 'dp-prototype': lesson({
   learn: ['Recognise when copying beats constructing', 'Name the participants: Prototype, ConcretePrototype, Client, registry', 'Explain shallow versus deep copy and the memo dictionary', 'Customise cloning with __copy__ and __deepcopy__', 'Use dataclasses.replace and prototype registries', 'Spot Prototype in sklearn.clone, Django and config templates'],
@@ -1038,4 +891,238 @@ SpawnProcess · spawn
   cheat: ["Intent: create a family of objects that fit together, without naming their classes.","Grid: rows = families (a factory each), columns = products (an interface each).","Cheap: a new row. Expensive: a new column, because every factory is affected.","Python: `@dataclass(frozen=True) class Cloud: storage: Callable; queue: Callable`; `AWS = Cloud(S3, Sqs)`.","Or a module per family: `import_module(f\"clouds.{name}\")`. Model: `os.path` = posixpath or ntpath.","Choose once in `main()` (composition root), then hand in. No `get_cloud()` deep inside.","Best family: the one in memory, for tests; contract tests keep it honest.","Ask for a capability, not a brand. Return types and exceptions are those of the interface."],
 }),
 /* == end dp-abstract-factory == */
+/* == dp-builder == */
+'dp-builder': lesson({
+  min: 34,
+  learn: ["Solve long constructors with keywords and a frozen dataclass first","Recognise the cases in which a builder is still worth it","Collect in steps and check the whole in build()","Write fluent builders, and builders that return a new one at each step","Separate the recipe (director) from the rendering (builder)","Use builders for test data and for prompts with a budget"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["client","Client","user","says what it wants"],["director","Director","route","order of the steps"],["builder","Builder","gear","collects the parts"],["cbuilder","ConcreteBuilder","tool","one representation"],["product","Product","check","finished and valid"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Eleven arguments", h: "Which of these values is the timeout?", 
+      p: ["`Request(\"https://api.example\", \"POST\", None, {\"a\": 1}, None, 5, 3, None)`. Somebody wrote this line, it runs, and nobody can read it. Is 5 the timeout or the number of retries? If a colleague inserts a new parameter in the middle, all the calls shift, and some of them still run. Books call it the **telescoping constructor**: each new option makes it longer, and in Java one even writes a whole row of them, with three, four and five parameters.",
+          "The obvious way out makes it worse: `r = Request()`, and then `r.url = …`, `r.method = …`, line by line. That is readable, but between the lines there is an object that is **half finished**. Nothing stops you from sending it without an address, and no place in the program knows when it is complete. So there are two wishes: a readable call, and no moment in which an invalid object exists. Keep both in mind, because they decide which solution fits."],
+      c: ["warn","Long positional calls cannot be read, and setting attributes afterwards leaves half-finished objects about."], bad: ["product"], o: {"mem":{"l":"Eleven arguments","c":["8 positional values","which one is the timeout?","you have to look up the signature"],"hl":[2]}},
+      f: [["product","mem","bad","which one is the timeout?"]], note: "Request(\"https://api.example\", \"POST\", None, {\"a\": 1}, None, 5, 3, None)", m: ["8 positional values","which one is the timeout?","you have to look up the signature"] },
+    { tag: "SOLUTION", n: "Keywords first", h: "Does Python need a builder for that?", 
+      p: ["Mostly not. Names solve the first wish: `Request(url, method=\"POST\", timeout=5)`. A `*` in the signature, or `kw_only=True` in a dataclass, makes the names compulsory, so nobody can write the unreadable form any more. Defaults take care of what is not said. `@dataclass(frozen=True)` solves the second wish: the object is complete when it comes into being, and cannot be changed later. `__post_init__` is the place where the values are checked against each other.",
+          "Changed copies come from `dataclasses.replace(req, timeout=30)`, and since Python 3.13 from `copy.replace()` too, which works for named tuples and dates as well. This runs through `__init__` again, so the check runs again. A large part of all builders in Java exists only because the language has no keyword arguments. If you translate such a class line by line, you write forty lines for something that is a signature in Python. So begin here, always."],
+      c: ["key","Keyword-only arguments, a frozen dataclass and __post_init__ replace most builders."], on: ["product"], o: {"mem":{"l":"Keywords first","c":["Request(url, method=\"POST\", timeout=5)","__init__, then __post_init__","readable, checked, unchangeable"],"hl":[2]}},
+      f: [["product","mem","good","__init__, then __post_init__"]], note: "@dataclass(frozen=True, kw_only=True) class Request: url: str; method: str = \"GET\"; timeout: float = 10", m: ["Request(url, method=\"POST\", timeout=5)","__init__, then __post_init__","readable, checked, unchangeable"] },
+    { tag: "CONCEPT", n: "What is left", h: "When is one single call not enough?", 
+      p: ["When you do not know everything **at the same moment**. A search page has five filters, and each one is there or not. A report gets a table for each region, and only the loop knows how many there are. A prompt gets as many documents as fit. Then the parts come one after the other, with `if` and `for` in between, and some object has to hold them until the end. This object is the **builder**, and the last call, `build()`, turns the collection into the finished product.",
+          "The GoF book gives a second reason: “separate the construction of a complex object from its representation, so that the same construction process can create different representations.” The same steps, title, paragraph, table, give HTML once and Markdown once. Keep the two reasons apart. The first one, building bit by bit, you meet every week. The second one is rarer, and only there do you need the full cast with a *director*."],
+      c: ["key","A builder is worth it when parts arrive one by one, or when the same steps lead to different results."], on: ["builder"], o: {"mem":{"l":"What is left","c":["five optional filters from a form","if … add, if … add, then build()","one finished query"],"hl":[2]}},
+      f: [["builder","mem","good","if … add, if … add, then build()"]], note: "q = Query(\"orders\"); if city: q.where(\"city = ?\", city); …; sql, args = q.build()", m: ["five optional filters from a form","if … add, if … add, then build()","one finished query"], hub: [["java","dp-builder"]] },
+    { tag: "SOLUTION", n: "Collect, then build", h: "What is the simplest builder?", 
+      p: ["A class with a few lists and a method at the end. `ReportBuilder` has `self.parts = []`, its methods append something, and `build()` returns the product. Until then no product exists, only a builder, which is a **different type**. That is the trick: a function that wants a `Report` cannot be given a half-finished one by accident, and the type checker sees the difference too. Unfinished and finished are two classes, not two states of one class.",
+          "The smallest builder of all you know already: a list and `\"\".join(parts)`. Collect strings in a mutable object, create the immutable one at the end. `bytearray` and `bytes` are the same pair. You see from it what makes a good builder: it is mutable, short-lived and private to one function, while the product is immutable and may travel through the whole program. If your builder lives longer than one function, look twice."],
+      c: ["key","The builder is mutable and short-lived, the product immutable. They are two types, so nothing half-finished escapes."], on: ["builder"], o: {"mem":{"l":"Collect, then build","c":["parts = [\"a\", \"b\"]","\"\".join(parts)","a finished str; the list is thrown away"],"hl":[2]}},
+      f: [["builder","mem","good","\"\".join(parts)"]], note: "def build(self) -> Report: return Report(self.title, tuple(self.parts))", m: ["parts = [\"a\", \"b\"]","\"\".join(parts)","a finished str; the list is thrown away"] },
+    { tag: "THEORY", n: "The last check", h: "Who notices that the parts do not fit together?", 
+      p: ["A single step sees only itself. `json({\"a\": 1})` cannot know whether the method will be GET, because `method(\"POST\")` may still come afterwards. So rules that concern **several** parts belong into `build()`, where everything is on the table: a GET has no body, `json` and `form` exclude each other, a report needs a title. What a step can judge alone, it should refuse at once: a negative timeout is wrong immediately, and then the error points to the line that caused it.",
+          "Think of the person who reads the message. “ValueError: invalid request” is no help when twelve steps lie behind it. Collect all the complaints, and raise once: “GET cannot have a body; timeout must be positive”. And do not write the rules twice. If the product is a dataclass with `__post_init__`, the rules live **there**, since the product can be created without the builder too. `build()` then only calls the constructor."],
+      c: ["key","A step checks its own value, the whole is checked at the end. Best in the product itself, so nobody gets around it."], on: ["builder"], o: {"mem":{"l":"The last check","c":[".json(…) without a method","build(): GET with a body","ValueError, and no request exists"],"hl":[2]}},
+      f: [["builder","mem","good","build(): GET with a body"]], note: "if self._body is not None and self._method == \"GET\": raise ValueError(\"GET cannot have a body\")", m: [".json(…) without a method","build(): GET with a body","ValueError, and no request exists"] },
+    { tag: "CONCEPT", n: "A sentence of steps", h: "Why does every step return self?", 
+      p: ["So that the next call can hang on to it: `RequestBuilder(url).method(\"POST\").header(\"X-Id\", \"7\").json(data).build()`. This is called a **fluent interface**. Put it into parentheses, one step per line, and it reads like a list of wishes, with the diff showing exactly the line that changed. For the type checker, annotate the result with `Self` from `typing` (Python 3.11): then the steps of a subclass keep the subclass, and completion goes on working.",
+          "Returning `self` is convenience, not the pattern. It has a price, too. In Python a method that changes something usually returns `None`, like `list.append`, and so people expect that a method that returns something did **not** change the object. `b2 = b.header(…)` looks like a second builder, and it is the same one. If your steps are mutating, say so in the docstring, or go one step further and really return a new one. That is the step after next."],
+      c: ["key","Each step returns self, annotated as Self. It reads well, but it looks as if nothing was changed."], on: ["builder"], o: {"mem":{"l":"A sentence of steps","c":["b.method(\"POST\")","changes b and returns b","the next step hangs on to it"],"hl":[2]}},
+      f: [["builder","mem","good","changes b and returns b"]], note: "def header(self, name: str, value: str) -> Self: self._headers[name] = value; return self", m: ["b.method(\"POST\")","changes b and returns b","the next step hangs on to it"] },
+    { tag: "PROBLEM", n: "Leftovers", h: "Why does the second request contain the header of the first?", 
+      p: ["Three mistakes, and all three are about shared containers. First: `headers = {}` in the class body instead of in `__init__`. This one dict belongs to **all** builders of the program, so a token from one request turns up in the next one, which may be that of another customer. Second: `build()` returns `self._items`, the list itself. The product is finished, somebody calls `add()` once more, and the finished product grows afterwards.",
+          "Third: the builder is used again after `build()`. It still holds everything, so the second product contains the parts of the first. You can empty it in `build()`, or forbid a second call, or declare it a feature, but you must decide. Against the first two there is a simple habit: create containers in `__init__`, and hand out copies, best of all immutable ones: `tuple(self._items)`, `dict(self._headers)`. The tests for it are two lines long and worth writing."],
+      c: ["warn","Containers in __init__, not in the class. Copies into the product. And decide what happens after build()."], bad: ["cbuilder"], o: {"mem":{"l":"Leftovers","c":["class B: headers = {}","two builders, one dict","the token of customer A in the request of customer B"],"hl":[2]}},
+      f: [["cbuilder","mem","bad","two builders, one dict"]], note: "return Request(self._url, self._method, dict(self._headers), tuple(self._items))", m: ["class B: headers = {}","two builders, one dict","the token of customer A in the request of customer B"] },
+    { tag: "SOLUTION", n: "A new one each time", h: "How can two queries share a beginning?", 
+      p: ["`base = select(User).where(User.active)`. From it you derive `base.order_by(User.name)` and `base.limit(10)`, and neither disturbs the other, because in SQLAlchemy each step returns a **new** object and leaves the old one as it is. SQLAlchemy calls this *generative*, and Django’s querysets do the same. There is no build() in sight either: the statement is valid at any time and is translated when it is executed.",
+          "You write it with `copy.copy(self)`, change the copy, return it. But be careful, since the copy is shallow: a list in it would still be the common one. So keep the parts in **tuples** and write `new.filters = self.filters + (cond,)`. Then half-finished builders may be stored, passed on and used as a template, by several threads as well. The price is a small object per step, which nobody notices next to a database. The classic mistake of the user is `q.where(…)` in a line of its own: the result is thrown away, and the filter is missing."],
+      c: ["key","Each step returns a changed copy. A begun builder can then be reused, and the parts must be immutable."], on: ["builder"], o: {"mem":{"l":"A new one each time","c":["base.where(\"age > 30\")","copy with one filter more","base itself is unchanged"],"hl":[2]}},
+      f: [["builder","mem","good","copy with one filter more"]], note: "def where(self, cond): new = copy.copy(self); new.filters = self.filters + (cond,); return new", m: ["base.where(\"age > 30\")","copy with one filter more","base itself is unchanged"] },
+    { tag: "THEORY", n: "The recipe", h: "What does the director do in the classic form?", 
+      p: ["Here comes the second reason, two representations. A monthly report consists of a title, a sentence and a table, in this order. That is the **recipe**, and it belongs to the *director*: `monthly(builder, sales)` calls the steps. How a title looks is known by the *concrete builder*: `HtmlBuilder` writes `<h1>`, `MarkdownBuilder` writes `# `. So contents and appearance vary independently: a new report is a new recipe, a new format a new builder, and no combination has to be written.",
+          "Notice who hands over the result. The director returns nothing, and the client asks the **builder**. The reason is that the results have no common type: a string here, a PDF object there, a tree of widgets elsewhere. And the director need not be a class. In Python `def monthly(b, sales): …` is enough, since a function that gets its tool as an argument is exactly the role. `HTMLParser` in the standard library is a relative: one reader, and your methods decide what becomes of the events."],
+      c: ["key","The director knows the order, the builder knows the form. Two recipes and three formats: five pieces, not six."], on: ["director"], o: {"mem":{"l":"The recipe","c":["monthly(HtmlBuilder(), sales)","title → text → table","<h1>…; with MarkdownBuilder: # …"],"hl":[2]}},
+      f: [["director","mem","good","title → text → table"]], note: "def monthly(b, sales): b.title(\"Sales\"); b.text(f\"{len(sales)} regions\"); b.table(sales)", m: ["monthly(HtmlBuilder(), sales)","title → text → table","<h1>…; with MarkdownBuilder: # …"] },
+    { tag: "CASE", n: "Test data", h: "Why do good tests read “an order, but cancelled”?", 
+      p: ["An order needs a customer, an address, a date, lines and a currency. Most tests are interested in **one** of them. If each test spells out the whole thing, the essential point drowns, and a new required field breaks two hundred tests. So there is one place with valid defaults, and the test says only what is special: `an_order(status=\"cancelled\")`. In Python a function with keyword arguments is usually enough for this, and `replace()` for the variations.",
+          "A builder is worth it when there are **words** for the special cases that set several fields at once: `OrderBuilder().cancelled().with_items(3)`. `cancelled()` sets the status *and* the date of the cancellation, since the one is invalid without the other. Libraries do this for you: factory_boy and polyfactory derive such factories from the models, with running numbers and related objects. The rule for both ways: a test names every value that it checks later, even if it happens to be the default."],
+      c: ["key","Valid defaults in one place, and the test says only what matters. Whole words for what belongs together."], on: ["cbuilder"], o: {"mem":{"l":"Test data","c":["a test about cancelled orders","an_order().cancelled()","status and date set, the rest is valid"],"hl":[2]}},
+      f: [["cbuilder","mem","good","an_order().cancelled()"]], note: "def cancelled(self): return self._with(status=\"cancelled\", cancelled_at=NOON)", m: ["a test about cancelled orders","an_order().cancelled()","status and date set, the rest is valid"] },
+    { tag: "CASE", n: "In the library", h: "Where have you used builders already?", 
+      p: ["`argparse` is the plainest: `add_argument()` collects, `parse_args()` checks everything and returns the `Namespace`. `EmailMessage` collects headers, text and attachments, and only `as_bytes()` produces the mail. `graphlib.TopologicalSorter` is strict: `add()` collects edges, `prepare()` closes the collection, finds cycles, and after that a further `add()` raises a `ValueError`. `io.StringIO` collects text, and `bytearray` bytes; since Python 3.15 it can hand over its content without a copy, by `take_bytes()`.",
+          "Outside the standard library: `requests.Request(…).prepare()` turns a loose description into the finished `PreparedRequest`, which shows nicely that the two are different types. `select()` in SQLAlchemy and the querysets in Django are the generative kind. And in programs with language models a prompt is put together from rules, documents and history, until the budget of tokens is used up. That is a check over the whole, and so it belongs into `build()`."],
+      c: ["key","add_argument and parse_args, add and prepare, Request and PreparedRequest: collect first, then close and check."], on: ["cbuilder"], o: {"mem":{"l":"In the library","c":["TopologicalSorter: add(), add()","prepare()","closed: another add() is a ValueError"],"hl":[2]}},
+      f: [["cbuilder","mem","good","prepare()"]], note: "p = ArgumentParser(); p.add_argument(\"--n\", type=int); ns = p.parse_args([\"--n\", \"3\"])", m: ["TopologicalSorter: add(), add()","prepare()","closed: another add() is a ValueError"] },
+    { tag: "TRADE-OFF", n: "Too much of it", h: "When is a builder just more code?", 
+      p: ["If all the values are known at once, it is a constructor with extra steps. Three signs in a review: the builder has the **same fields** as the product and a method for each, so every new field is written three times. `build()` checks nothing and simply passes on. And each use is one single chain, without an `if` or a loop anywhere. All three together mean: delete it and use keywords.",
+          "A builder also moves errors. A missing argument of a function is found by the editor, while a forgotten step is found only when `build()` runs. You could have each step return a type of its own, so that `build()` exists only at the end, the *step builder*; in Python this is hardly ever worth the effort. Better: what is **compulsory** goes into the constructor of the builder, `RequestBuilder(url)`, and only the optional things are steps. Then there is nothing one can forget, and the checker helps again."],
+      c: ["warn","Same fields, no check, always one chain: that is no builder but a detour. Compulsory values belong into its constructor."], bad: ["director"], o: {"mem":{"l":"Too much of it","c":["RequestBuilder().method(\"GET\").build()","the address is missing, found at run time","RequestBuilder(url): the editor finds it"],"hl":[2]}},
+      f: [["director","mem","bad","the address is missing, found at run time"]], note: "Request(url, method=\"POST\", timeout=5)   # one call says it all", m: ["RequestBuilder().method(\"GET\").build()","the address is missing, found at run time","RequestBuilder(url): the editor finds it"] },
+    { tag: "INTERVIEW", n: "Neighbours", h: "How do you explain a builder in an interview?", 
+      p: ["Begin with the situation, not the diagram: “The parts arrive one by one, and I want a valid, immutable object at the end.” Then the boundary that they are waiting for: “For a long list of options I use keyword arguments and a frozen dataclass in Python.” Then an example that everybody knows, `select().where()`, and the difference between steps that change the builder and steps that return a new one. With that, you have shown the pattern, its limits and its trap.",
+          "The neighbours: *Factory Method* decides **which** class is created, in one call. *Abstract Factory* returns several matching parts, each at once. *Builder* returns **one** object, late. *Composite* is often what comes out, a tree of parts. And *Template Method* resembles the director: a fixed order, whose steps are filled by somebody else, there by a subclass and here by an object that you hand in. Whoever can say this sentence has understood both."],
+      c: ["key","Factory: which one? Builder: how, piece by piece, and finished only at the end."], on: ["director"], o: {"mem":{"l":"Neighbours","c":["“Why not a dataclass?”","all known at once? → dataclass","parts one by one → builder"],"hl":[2]}},
+      f: [["director","mem","good","all known at once? → dataclass"]], note: "which class → Factory Method · which family → Abstract Factory · in which steps → Builder", m: ["“Why not a dataclass?”","all known at once? → dataclass","parts one by one → builder"],
+      table: [["Form","Use it when"],["Keywords + frozen dataclass","all values are known at the same moment"],["Collecting builder + build()","parts come from ifs and loops"],["Generative builder","begun builders are shared or reused"],["Director + builders","the same recipe in several representations"],["Function with defaults","test data with one special value"]] },
+    { tag: "RECAP", n: "In short", h: "What stays?", 
+      p: ["First try the language: names, defaults, a frozen dataclass, a check in `__post_init__`. If the parts arrive one by one, collect them in a builder, and let `build()` create a valid and immutable product. Keep the containers private and hand out copies. If begun builders are to be shared, return a new one at each step. And if the same order of steps gives several representations, separate the recipe from the form. Everything else is ornament.",
+          "The storage of the last lesson got a frozen dataclass, `S3Options`, with names and defaults, and no builder, for its settings are all known at the start. The search page got one, because its filters are not. The next lesson looks at a third way to get a complicated object: you already have a finished one. Instead of describing it again step by step, you **copy** it, and then you find out how deep a copy goes."],
+      c: ["key","Known all at once: a dataclass. Piece by piece: a builder. And valid only at the end."], on: ["client"], o: {"mem":{"l":"In short","c":["settings of S3, filters of a search","all known? one by one?","frozen dataclass, builder"],"hl":[2]}},
+      f: [["client","mem","good","all known? one by one?"]], note: "collect → check the whole → immutable product", m: ["settings of S3, filters of a search","all known? one by one?","frozen dataclass, builder"],
+      table: [["Aspect","Answer"],["Roles","Builder, ConcreteBuilder, Director (often a function), Product"],["Checks","single values in the step, the whole in build() or __post_init__"],["Traps","dict in the class body · internals returned · reuse after build()"],["Generative","copy.copy(self) + tuples; a lost result is a lost filter"],["Known ones","argparse, TopologicalSorter, EmailMessage, requests, select()"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `import copy
+from dataclasses import dataclass, replace
+from typing import Self
+
+# ---- 1) the product checks itself, so no way in gets around the rules
+@dataclass(frozen=True, kw_only=True)
+class Request:
+    url: str
+    method: str = "GET"
+    headers: tuple = ()
+    body: str | None = None
+    timeout: float = 10
+    def __post_init__(self):
+        wrong = []
+        if self.method == "GET" and self.body is not None: wrong.append("GET cannot have a body")
+        if self.timeout <= 0: wrong.append("timeout must be positive")
+        if wrong: raise ValueError("; ".join(wrong))
+
+r = Request(url="/orders", timeout=5)                     # all known at once: no builder
+print(replace(r, method="DELETE"))
+try: Request(url="/orders", body="x", timeout=0)
+except ValueError as e: print("ValueError:", e)
+
+# ---- 2) a fluent builder for parts that come one by one
+class RequestBuilder:
+    def __init__(self, url: str):                          # compulsory: in the constructor
+        self._url, self._method, self._headers, self._body = url, "GET", {}, None
+    def method(self, name: str) -> Self: self._method = name; return self
+    def header(self, name: str, value: str) -> Self: self._headers[name] = value; return self
+    def body(self, text: str) -> Self: self._body = text; return self
+    def build(self) -> Request:
+        return Request(url=self._url, method=self._method, headers=tuple(self._headers.items()), body=self._body)
+
+b = RequestBuilder("/orders").method("POST").body("id=7")
+for name, value in {"X-Trace": "a1", "X-Empty": ""}.items():
+    if value: b.header(name, value)                        # ifs and loops: this is why it exists
+print(b.build())
+
+# ---- 3) generative: every step returns a new query
+class Query:
+    def __init__(self, table): self.table, self.filters, self.order = table, (), None
+    def _with(self, **changes) -> Self:
+        new = copy.copy(self); vars(new).update(changes); return new
+    def where(self, cond, value): return self._with(filters=self.filters + ((cond, value),))
+    def order_by(self, column): return self._with(order=column)
+    def sql(self):
+        text = f"SELECT * FROM {self.table}"
+        if self.filters: text += " WHERE " + " AND ".join(f"{c} ?" for c, _ in self.filters)
+        if self.order: text += f" ORDER BY {self.order}"
+        return text, [v for _, v in self.filters]
+
+base = Query("users").where("active =", 1)
+print(base.order_by("name").sql())
+print(base.where("age >", 30).sql())
+base.where("city =", "Pune")                               # the result is thrown away …
+print(base.sql(), "<- base is unchanged")`, out: `Request(url='/orders', method='DELETE', headers=(), body=None, timeout=5)
+ValueError: GET cannot have a body; timeout must be positive
+Request(url='/orders', method='POST', headers=(('X-Trace', 'a1'),), body='id=7', timeout=10)
+('SELECT * FROM users WHERE active = ? ORDER BY name', [1])
+('SELECT * FROM users WHERE active = ? AND age > ?', [1, 30])
+('SELECT * FROM users WHERE active = ?', [1]) <- base is unchanged
+` },
+  codes: [{ title: 'PYTHON', name: "recipe.py", src: `# The classic form: one recipe (director), two representations (builders).
+class HtmlBuilder:
+    def __init__(self): self.parts = []
+    def title(self, text): self.parts.append(f"<h1>{text}</h1>")
+    def text(self, text): self.parts.append(f"<p>{text}</p>")
+    def table(self, rows):
+        body = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in row) + "</tr>" for row in rows)
+        self.parts.append(f"<table>{body}</table>")
+    def result(self): return "".join(self.parts)
+
+class MarkdownBuilder:
+    def __init__(self): self.lines = []
+    def title(self, text): self.lines.append(f"# {text}")
+    def text(self, text): self.lines.append(text)
+    def table(self, rows): self.lines += ["| " + " | ".join(map(str, row)) + " |" for row in rows]
+    def result(self): return "\\n".join(self.lines)
+
+class Statistics:                                          # a third representation: no text at all
+    def __init__(self): self.count = {"title": 0, "text": 0, "rows": 0}
+    def title(self, text): self.count["title"] += 1
+    def text(self, text): self.count["text"] += 1
+    def table(self, rows): self.count["rows"] += len(rows)
+    def result(self): return self.count
+
+def monthly(b, sales):                                     # the director is a function
+    b.title("Monthly sales")
+    b.text(f"{len(sales)} regions reported.")
+    b.table(sales)
+
+def alarm(b, sales):                                       # a second recipe, and every builder can do it
+    b.title("Below target")
+    for name, amount in sales:
+        if amount < 100: b.text(f"{name}: {amount}")
+
+sales = [("north", 120), ("south", 95)]
+for recipe in (monthly, alarm):
+    for builder in (HtmlBuilder(), MarkdownBuilder(), Statistics()):
+        recipe(builder, sales)
+        print(f"{recipe.__name__:8}", builder.result() if isinstance(builder, Statistics) else repr(builder.result()))`, out: `monthly  '<h1>Monthly sales</h1><p>2 regions reported.</p><table><tr><td>north</td><td>120</td></tr><tr><td>south</td><td>95</td></tr></table>'
+monthly  '# Monthly sales\\n2 regions reported.\\n| north | 120 |\\n| south | 95 |'
+monthly  {'title': 1, 'text': 1, 'rows': 2}
+alarm    '<h1>Below target</h1><p>south: 95</p>'
+alarm    '# Below target\\nsouth: 95'
+alarm    {'title': 1, 'text': 1, 'rows': 0}
+` }, { title: 'PYTHON', name: "prompt.py", src: `# Parts arrive one by one, and the budget can only be checked over the whole.
+from dataclasses import dataclass, field
+from graphlib import TopologicalSorter
+
+def tokens(text): return len(text.split())                 # a stand-in for a real tokenizer
+
+@dataclass
+class PromptBuilder:
+    rules: str                                             # compulsory
+    budget: int
+    _question: str = ""
+    _documents: list = field(default_factory=list)         # a list of its own for each builder
+    def question(self, text): self._question = text; return self
+    def document(self, text, score): self._documents.append((score, text)); return self
+    def build(self):
+        if not self._question: raise ValueError("a question is missing")
+        used = tokens(self.rules) + tokens(self._question)
+        if used > self.budget: raise ValueError(f"rules and question need {used} of {self.budget} tokens")
+        chosen = []
+        for score, text in sorted(self._documents, reverse=True):     # the best ones first, as many as fit
+            if used + tokens(text) <= self.budget: chosen.append(text); used += tokens(text)
+        return "\\n".join([self.rules, *(f"- {c}" for c in chosen), self._question]), used
+
+b = PromptBuilder("Answer from the notes only.", budget=18)
+b.document("The van leaves at nine.", 0.9).document("A long note about something else entirely today.", 0.5)
+b.document("Bring the keys.", 0.4)
+try: b.build()
+except ValueError as e: print("ValueError:", e)
+text, used = b.question("When does it leave?").build()
+print(text, f"\\n({used} of 18 tokens)")
+
+# The same idea in the standard library: collect, then close
+t = TopologicalSorter(); t.add("test", "build"); t.add("build", "fetch")
+t.prepare()
+try: t.add("deploy", "test")
+except ValueError as e: print("after prepare():", e)`, out: `ValueError: a question is missing
+Answer from the notes only.
+- The van leaves at nine.
+- Bring the keys.
+When does it leave? 
+(17 of 18 tokens)
+after prepare(): Nodes cannot be added after a call to prepare()
+` }],
+  quiz: [["All options of an object are known when it is created. What do you use in Python?",["A builder with one method per option","Keyword arguments and a frozen dataclass","A director"],1,"The builder would repeat every field without adding anything."],["Where do you check that a GET has no body?",["In body()","In method()","At the end, where all parts are known"],2,"The steps may come in any order, so a single one cannot judge."],["`q.where(\"a = 1\")` stands alone in a line, and the filter is missing. Why?",["where() is broken","The builder is generative: the result is a new object and was thrown away","The query was already executed"],1,"Write q = q.where(…)."]],
+  cheat: ["First: keywords, `@dataclass(frozen=True, kw_only=True)`, `__post_init__`, `replace()`.","Builder: parts come one by one (`if`, `for`). Mutable, short-lived; the product is immutable.","`build()` checks the whole, best by the constructor of the product. Steps check their own value.","Fluent: each step `-> Self` and `return self`.","Generative: `new = copy.copy(self)`, tuples, return new. `q.where(…)` alone is lost.","Traps: `headers = {}` in the class body, returning the internal list, reuse after `build()`.","Director = order (often a function), builder = form. The client asks the builder for the result.","Known: `argparse`, `TopologicalSorter.add/prepare`, `EmailMessage`, `Request.prepare()`, `select()`."],
+}),
+/* == end dp-builder == */
 };

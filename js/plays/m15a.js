@@ -290,8 +290,106 @@ const afShort = play(r => {
   cell(r, 'x', 'S3Storage(…, …, …, 11 settings)', 560, 380, 320, 'bad'); r.beat('What is left: one object that is hard to build. The Builder is next.', null, BAD);
 });
 
+/* ---------- dp-builder ---------- */
+const bdEleven = play(r => {
+  const V = ['"https…"', '"POST"', 'None', '{"a": 1}', 'None', '5', '3', 'None']; V.forEach((v, i) => cell(r, 'v' + i, v, 90 + i * 117, 80, 105, '')); r.tag('t', 'Request( … )', 500, 30, 'dim'); r.beat('A call with eight values. It runs.');
+  ['v5', 'v6'].forEach(k => r.set(k, { s: 'hot' })); r.tag('q', 'timeout or retries?', 735, 130, 'hot'); r.beat('What is 5, and what is 3? The call does not say it.');
+  for (let i = 7; i > 1; i--) r.set('v' + i, { v: V[i - 1], s: 'bad' }); r.set('v2', { v: 'new', s: 'hot' }); r.beat('A new parameter in the middle: everything shifts, and it may still run.', null, BAD);
+  obj(r, 'o', 'r = Request()', [['url', ' '], ['method', ' '], ['body', ' ']], 300, 220, 230); r.beat('The other way: an empty object, filled line by line.');
+  r.set('o', { rows: [['url', ' ', 'bad'], ['method', 'POST', 'good'], ['body', ' ', '']] }); cell(r, 's', 'send(r)', 700, 260, 130, 'bad'); r.go('o', 's', '', 'bad'); r.beat('Readable, but half finished. Nobody stops you from sending it.', null, BAD);
+});
+const bdKeywords = play(r => {
+  r.code(20, 30, 450, '@dataclass(frozen=True, kw_only=True)\nclass Request:\n    url: str\n    method: str = "GET"\n    timeout: float = 10\n    def __post_init__(self):\n        …check…'); cell(r, 'c', 'Request(url="/a", timeout=5)', 740, 60, 290, 'acc2'); r.beat('The names stand in the call. kw_only makes them compulsory.', 0);
+  obj(r, 'o', 'Request', [['url', '/a'], ['method', 'GET'], ['timeout', '5']], 740, 140, 200); r.go('c', 'o', ''); r.beat('What is not said gets its default.', 3);
+  r.set('o', { s: 'good' }); r.beat('__post_init__ checks the whole before anybody gets the object.', 6);
+  cell(r, 'x', 'r.timeout = 0', 620, 310, 150, 'bad'); r.go('x', 'o', '', 'bad'); r.beat('frozen: nobody changes it later.', 0, BAD);
+  cell(r, 'p', 'replace(r, timeout=30)', 860, 310, 210, 'good'); r.go('o', 'p', ''); r.beat('A changed copy goes through the check again.'); r.tag('t', 'this replaces most builders', 500, 380, 'hot'); r.beat('Readable and never half finished: both wishes, and no builder.');
+});
+const bdLeft = play(r => {
+  cell(r, 'd', 'all values are known', 200, 60, 200, ''); cell(r, 'd1', 'one call', 500, 60, 120, 'good'); cell(r, 'd2', 'product', 800, 60, 120, 'good'); r.go('d', 'd1', ''); r.go('d1', 'd2', ''); r.beat('Everything known at once: one call is enough.');
+  ['city?', 'price?', 'date?', 'stars?'].forEach((t, i) => cell(r, 'f' + i, t, 160, 170 + i * 60, 110, '')); r.tag('ft', 'filters of a search page', 160, 405, 'dim'); r.beat('A search page is different: each filter is there or not.');
+  obj(r, 'b', 'builder', [['—', ' ']], 480, 210, 190, 'acc2'); [[0, [['city', 'Pune', 'good']]], [2, [['city', 'Pune', ''], ['date', 'May', 'good']]]].forEach(([i, rows], k) => { r.set('f' + i, { s: 'good' }); r.go('f' + i, 'b', ''); r.set('b', { rows }); r.beat(k ? 'The price was left empty, the date not.' : 'The city was chosen: add it.'); }); r.set('f1', { s: 'dim' }); r.set('f3', { s: 'dim' });
+  cell(r, 'p', 'finished query', 800, 240, 150, 'good'); r.go('b', 'p', 'build()'); r.beat('Somebody has to hold the parts until the end: the builder.');
+  r.tag('t', 'second reason: the same steps, several representations', 560, 380, 'hot'); r.beat('The book gives another reason, which comes later in this lesson.');
+});
+const bdCollect = play(r => {
+  box(r, 'F', 380, 190, 640, 280, GREY, 'inside one function', 'dim'); r.arr('p', ['', '', ''], 170, 130, { w: 110, idx: false }); r.tag('pt', 'builder: a list, mutable', 290, 180, 'hot'); r.beat('The smallest builder in the world: a list.');
+  ['"Dear"', '"Ada"', '"!"'].forEach((t, i) => { r.set('p' + i, { v: t, s: 'hot' }); r.beat(['Append something …', '… and something more …', '… as the program goes along.'][i]); });
+  cell(r, 's', '"DearAda!"', 560, 270, 150, 'good'); r.go('p2', 's', '"".join'); r.beat('At the end a str comes into being, immutable.');
+  cell(r, 'w', 'rest of the program', 860, 270, 190, 'acc2'); r.go('s', 'w', ''); r.beat('Only the finished product leaves the function.');
+  [0, 1, 2].forEach(i => r.set('p' + i, { s: 'dim' })); r.tag('t', 'two types: nobody can pass on the half-finished one by accident', 500, 400, 'good'); r.beat('The builder is thrown away. Unfinished and finished are two types.');
+});
+const bdCheck = play(r => {
+  cell(r, 's1', '.body("id=7")', 150, 100, 160, 'acc2'); cell(r, 'q', 'GET or POST?', 150, 170, 160, 'hot'); r.beat('This step sees only itself. The method may still come later.');
+  cell(r, 's2', '.timeout(-1)', 400, 100, 160, 'bad'); r.tag('st', 'wrong in any case: refuse at once', 400, 150, 'bad'); r.beat('What is wrong on its own is refused here, in the line that caused it.', null, BAD);
+  cell(r, 'b', 'build()', 680, 100, 130, 'hot'); r.go('s1', 'b', ''); cell(r, 'r1', 'GET + body?', 680, 180, 160, ''); cell(r, 'r2', 'json + form?', 680, 240, 160, ''); cell(r, 'r3', 'title missing?', 680, 300, 160, ''); r.beat('Rules about several parts wait until all lie on the table.');
+  r.set('r1', { s: 'bad' }); r.set('r3', { s: 'bad' }); r.set('r2', { s: 'good' }); cell(r, 'e', 'both complaints in one message', 300, 300, 290, 'bad'); r.go('r1', 'e', '', 'bad'); r.beat('Collect the complaints and raise one error that names them all.', null, BAD);
+  cell(r, 'p', '__post_init__', 900, 240, 140, 'good'); ['r1', 'r2', 'r3'].forEach(k => r.go(k, 'p', '')); r.beat('Best place: the product itself. Then no way in gets around the rules.');
+});
+const bdFluent = play(r => {
+  ['RequestBuilder(url)', '.method("POST")', '.header("X-Id", "7")', '.build()'].forEach((t, i) => cell(r, 'c' + i, t, 190, 70 + i * 75, 230, i === 3 ? 'dim' : '')); obj(r, 'b', 'the one builder', [['method', 'GET'], ['headers', '{}']], 620, 130, 220, 'acc2'); r.go('c0', 'b', ''); r.beat('One builder comes into being.');
+  r.set('b', { rows: [['method', 'POST', 'good'], ['headers', '{}', '']] }); r.go('c1', 'b', ''); r.go('b', 'c2', 'self'); r.beat('A step changes it and returns it. So the next step can hang on.');
+  r.set('b', { rows: [['method', 'POST', ''], ['headers', 'X-Id: 7', 'good']] }); r.go('c2', 'b', ''); r.go('b', 'c3', 'self'); r.beat('The same object again: it is handed along the chain.');
+  cell(r, 'p', 'Request', 870, 295, 120, 'good'); r.set('c3', { s: 'good' }); r.go('c3', 'p', ''); r.beat('The last step returns something else: the product.');
+  cell(r, 'x', 'b2 = b.header(…)', 370, 410, 180, 'bad'); cell(r, 'y', 'b2 is b', 620, 410, 120, 'bad'); r.go('x', 'y', '', 'bad'); r.beat('It looks like a second builder, and it is the same one.', null, BAD);
+});
+const bdLeftovers = play(r => {
+  cell(r, 'a', 'builder A', 130, 90, 120, 'acc2'); cell(r, 'b', 'builder B', 130, 190, 120, 'acc2'); obj(r, 'h', 'class: headers = {}', [['—', ' ']], 400, 110, 210); r.edge('a', 'h', 'line>'); r.edge('b', 'h', 'line>'); r.beat('A dict in the class body belongs to all builders.');
+  r.go('a', 'h', 'token A'); r.set('h', { rows: [['Auth', 'token A', 'bad']] }); r.go('h', 'b', 'token A', 'bad'); r.beat('The token of customer A turns up in the request of customer B.', null, BAD);
+  cell(r, 'p', 'finished product', 680, 90, 160, 'good'); r.arr('l', ['1', ''], 860, 90, { w: 50, idx: false }); r.edge('p', 'l0', 'bad>'); r.beat('Second mistake: build() hands out its own list.', null, BAD);
+  r.set('l1', { v: '2', s: 'bad' }); r.beat('Somebody calls add(2), and the finished product grows.', null, BAD);
+  cell(r, 'c', 'self._headers = {} in __init__', 280, 330, 280, 'good'); cell(r, 'd', 'return Product(tuple(self._items))', 720, 330, 320, 'good'); r.beat('Containers in __init__, immutable copies into the product.');
+  r.tag('t', 'after build(): empty it, forbid it, or allow it, but decide', 500, 400, 'hot'); r.beat('And decide what a second build() should do.');
+});
+const bdNew = play(r => {
+  cell(r, 'b', 'base', 130, 200, 90, 'acc2'); cell(r, 'bf', '(active)', 130, 250, 110, ''); r.beat('A begun query with one filter.');
+  cell(r, 'x', 'x', 430, 110, 90, 'good'); cell(r, 'xf', '(active, age > 30)', 430, 160, 190, ''); r.go('b', 'x', 'where()'); r.beat('where() copies it and adds to the copy.');
+  cell(r, 'y', 'y', 430, 290, 90, 'good'); cell(r, 'yf', '(active, city)', 430, 340, 190, ''); r.go('b', 'y', 'where()'); r.beat('Once more from the same beginning. The two do not disturb each other.');
+  r.hot(['b', 'bf']); r.beat('base still has one filter. So it can be a template.');
+  r.code(600, 90, 370, 'new = copy.copy(self)\nnew.filters = self.filters + (cond,)\nreturn new'); r.beat('The parts must be tuples: a list would be shared by all the copies.', 1);
+  cell(r, 'z', 'base.where("city")', 780, 260, 200, 'bad'); r.tag('zt', 'result thrown away: filter missing', 780, 300, 'bad'); r.beat('The typical mistake: the result is not stored.', null, BAD);
+});
+const bdRecipe = play(r => {
+  cell(r, 'd', 'monthly()', 130, 200, 120, 'hot'); ['title', 'text', 'table'].forEach((t, i) => cell(r, 's' + i, t, 320, 110 + i * 90, 110, '')); r.beat('The director knows the recipe: title, text, table.');
+  box(r, 'H', 580, 200, 200, 300, GREEN, 'HtmlBuilder'); box(r, 'M', 830, 200, 200, 300, VIO, 'MarkdownBuilder', 'hot');
+  const H = ['<h1>Sales</h1>', '<p>2 regions</p>', '<table>…'], M = ['# Sales', '2 regions', '| north | 120 |']; [0, 1, 2].forEach(i => { r.go('d', 's' + i, ''); r.go('s' + i, 'h' + i, ''); inn(r, 'h' + i, H[i], 580, 110 + i * 90, 175, 'good'); inn(r, 'm' + i, M[i], 830, 110 + i * 90, 175, 'good'); r.beat(['The same step, two forms: a title …', '… a sentence …', '… and a table.'][i]); });
+  cell(r, 'c', 'client', 130, 400, 110, 'acc2'); r.go('H_t', 'c', 'result()'); r.beat('The client asks the builder for the result, not the director.');
+  cell(r, 'n', 'alarm()', 130, 280, 120, 'good'); r.beat('A new recipe works with all the builders at once.');
+});
+const bdTests = play(r => {
+  const F = [['customer', 'Ada'], ['address', 'Main St 1'], ['status', 'paid'], ['cancelled_at', '—'], ['items', '1']]; obj(r, 'o', 'valid defaults', F, 230, 110, 260); r.beat('One place knows a valid order.');
+  cell(r, 't1', 'an_order()', 660, 90, 160, 'good'); r.go('o', 't1', ''); r.beat('A test that does not care takes it as it is.');
+  cell(r, 't2', '.cancelled()', 660, 180, 160, 'hot'); r.go('t2', 'o', ''); r.set('o', { rows: [['customer', 'Ada', ''], ['address', 'Main St 1', ''], ['status', 'cancelled', 'good'], ['cancelled_at', '12:00', 'good'], ['items', '1', '']] }); r.beat('One word sets two fields that belong together.');
+  cell(r, 't3', '.with_items(3)', 660, 260, 160, 'hot'); r.go('t3', 'o', ''); r.set('o', { rows: [['customer', 'Ada', ''], ['address', 'Main St 1', ''], ['status', 'cancelled', ''], ['cancelled_at', '12:00', ''], ['items', '3', 'good']] }); r.beat('The test says only what is special about it.');
+  cell(r, 'n', 'new required field: country', 230, 370, 250, 'bad'); cell(r, 'k', '1 place edited, not 200 tests', 660, 370, 270, 'good'); r.go('n', 'k', ''); r.beat('And a new required field is added in one place.');
+});
+const bdLibrary = play(r => {
+  cell(r, 'a', 'add("test", "build")', 180, 80, 190, ''); cell(r, 'b', 'add("build", "fetch")', 180, 150, 190, ''); cell(r, 's', 'TopologicalSorter', 470, 115, 190, 'acc2', 56); r.go('a', 's', ''); r.go('b', 's', ''); r.beat('Collect edges, in any order.');
+  cell(r, 'p', 'prepare()', 720, 115, 130, 'hot'); r.go('s', 'p', ''); r.beat('prepare() closes the collection and looks for cycles.');
+  cell(r, 'x', 'add(…)', 720, 200, 130, 'bad'); cell(r, 'xe', 'ValueError', 890, 200, 130, 'bad'); r.go('x', 'xe', '', 'bad'); r.beat('From now on adding is an error. Very clear.', null, BAD);
+  [['add_argument', 'parse_args()', 'Namespace'], ['msg["Subject"]', 'as_bytes()', 'the mail'], ['Request(…)', 'prepare()', 'PreparedRequest']].forEach((L, i) => { L.forEach((t, j) => cell(r, `r${i}_${j}`, t, 190 + j * 300, 280 + i * 60, 190, ['', 'hot', 'good'][j])); r.go(`r${i}_0`, `r${i}_1`, ''); r.go(`r${i}_1`, `r${i}_2`, ''); r.beat(['argparse: collect options, then check and read them all.', 'EmailMessage: headers and parts, and at the end the bytes.', 'requests: a loose description becomes a finished request.'][i]); });
+});
+const bdTooMuch = play(r => {
+  obj(r, 'p', 'Request', [['url', ''], ['method', ''], ['timeout', '']], 200, 80, 170); obj(r, 'b', 'RequestBuilder', [['_url', 'url()'], ['_method', 'method()'], ['_timeout', 'timeout()']], 480, 80, 230, 'bad'); r.beat('The same fields twice, and a method for each on top.', null, BAD);
+  cell(r, 'c', '.url().method().timeout().build()', 790, 110, 300, 'bad'); r.beat('And every use is one chain. No if, no loop, no check.', null, BAD);
+  cell(r, 'd', 'Request(url=…, method=…, timeout=…)', 480, 260, 340, 'good'); r.go('b', 'd', ''); r.beat('Delete it. One call with names says the same.');
+  cell(r, 'e', 'RequestBuilder().build()', 250, 350, 230, 'bad'); r.tag('et', 'url forgotten: found at run time', 250, 395, 'bad'); r.beat('And a forgotten step is found only when the program runs.', null, BAD);
+  cell(r, 'f', 'RequestBuilder(url)', 720, 350, 200, 'good'); r.tag('ft', 'compulsory → constructor', 720, 395, 'good'); r.go('e', 'f', ''); r.beat('If you do need a builder: compulsory values go into its constructor.');
+});
+const bdNeighbours = play(r => {
+  cell(r, 'q', '“What is a builder for?”', 500, 40, 230, 'acc2'); r.beat('Begin with the situation, not with the diagram.');
+  cell(r, 'a', 'parts one by one', 220, 120, 180, 'hot'); cell(r, 'b', 'valid object at the end', 560, 120, 220, 'good'); r.go('a', 'b', ''); r.beat('“The parts arrive one by one, and I want a valid object at the end.”');
+  cell(r, 'c', 'all known at once', 220, 190, 180, ''); cell(r, 'd', 'frozen dataclass', 560, 190, 220, 'good'); r.go('c', 'd', ''); r.beat('“If all is known at once, I use a dataclass.” They wait for this.');
+  [['Factory Method', 'which class?'], ['Abstract Factory', 'which family?'], ['Builder', 'in which steps?']].forEach(([x, y], i) => { cell(r, 'f' + i, x, 200 + i * 300, 290, 170, i === 2 ? 'hot' : 'acc2'); cell(r, 'g' + i, y, 200 + i * 300, 350, 170, ''); r.go('f' + i, 'g' + i, ''); }); r.beat('Each of the creating patterns answers another question.');
+  r.tag('t', 'then: select().where(), and the lost result', 500, 410, 'good'); r.beat('And an example that everybody knows, together with its trap.');
+});
+const bdShort = play(r => {
+  choose(r, [['all values known at once?', 'frozen dataclass', 'The settings of the storage: names and defaults.'], ['parts from ifs and loops?', 'builder + build()', 'The filters of the search page.'], ['begun ones are shared?', 'a new one each step', 'The basic query that many pages use.'], ['several representations?', 'director + builders', 'The monthly report as HTML and Markdown.'], ['one like it exists already?', 'copy it', 'And this is the next lesson: Prototype.']], 'Which form fits? Ask from top to bottom.', 'Take the first answer that is enough.', { w: 300, aw: 230 });
+});
+
 export default {
   'dp-intro': { "Why patterns": piWhy, "Reading a pattern": piRead, "Three families": piFam, "Two principles": piTwo, "SOLID": piSolid, "UML in 5 minutes": piUml, "Interfaces in Python": piFaces, "A pattern arrives": piArrive, "Python changes them": piPython, "Pattern abuse": piAbuse, "Choosing": piChoose, "Already in use": piUsed, "In the interview": piInterview, "The map": piMap },
   'dp-factory-method': { "Welded in": fmWeld, "The gap": fmGap, "Four roles": fmRoles, "The call path": fmPath, "One step of several": fmHooks, "Hand over the class": fmPass, "Named constructors": fmNamed, "A registry": fmRegistry, "The empty registry": fmEmpty, "Too early": fmEarly, "How, not what": fmHow, "The price": fmPrice, "Next to its neighbours": fmNeighbours, "In short": fmShort },
   'dp-abstract-factory': { "Half and half": afMix, "One decision": afOne, "Five roles": afRoles, "The client": afClient, "Two directions": afAxis, "A frozen family": afFrozen, "A module per family": afModule, "Where it is decided": afRoot, "The family of the tests": afTest, "Uneven families": afUneven, "Leaks": afLeak, "In real libraries": afReal, "Said in one breath": afSaid, "In short": afShort },
+  'dp-builder': { "Eleven arguments": bdEleven, "Keywords first": bdKeywords, "What is left": bdLeft, "Collect, then build": bdCollect, "The last check": bdCheck, "A sentence of steps": bdFluent, "Leftovers": bdLeftovers, "A new one each time": bdNew, "The recipe": bdRecipe, "Test data": bdTests, "In the library": bdLibrary, "Too much of it": bdTooMuch, "Neighbours": bdNeighbours, "In short": bdShort },
 };

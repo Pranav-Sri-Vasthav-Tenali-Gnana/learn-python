@@ -1,257 +1,5 @@
 // Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part A (intro + creational).
 export default {
-/* == dp-builder == */
-'dp-builder': [
-  ['m', 'What is the intent of Builder?', ['One instance only', 'Convert interfaces', 'Share state', 'Separate construction of a complex object from its representation'], 3, 'Same process, different representations.'],
-  ['m', 'What problem does the “telescoping constructor” describe?', ['Recursion', 'Deep inheritance', 'Long positional constructors with many optional parameters', 'Circular imports'], 2, 'Hard to read and error-prone.'],
-  ['m', 'What does the Director know?', ['How each part is rendered', 'The concrete product type', 'Nothing', 'The order of construction steps for a kind of product'], 3, 'The recipe.'],
-  ['m', 'Who returns the finished product in the classic structure?', ['The Director', 'The Client', 'The ConcreteBuilder (get_result/build)', 'The Product'], 2, 'Only the client knows the concrete builder type.'],
-  ['m', 'Where should cross-field validation live?', ['In every step', 'In the client', 'Nowhere', 'In build()'], 3, 'Only build() sees all parts.'],
-  ['m', 'A fluent interface means…', ['steps are async', 'steps are properties', 'steps return self so calls chain', 'no methods'], 2, 'builder.a().b().build().'],
-  ['m', 'A generative (immutable) builder…', ['mutates itself', 'cannot validate', 'uses globals', 'returns a new builder from every step'], 3, 'Partial builders can be reused safely.'],
-  ['m', 'Which library uses generative builders?', ['math', 'os.path', 'SQLAlchemy select().where()', 'random'], 2, 'Each call returns a new statement.'],
-  ['m', 'What usually replaces a simple builder in Python?', ['Metaclasses', 'Singletons', 'Generators', 'Keyword arguments with defaults plus a frozen dataclass'], 3, 'With __post_init__ for validation.'],
-  ['m', 'When is a real builder still worth it in Python?', ['Never', 'For three-field objects', 'Incremental/conditional construction, multiple representations, fluent DSLs', 'Always'], 2, 'Queries, prompts, test data.'],
-  ['m', 'Why make the product immutable?', ['Speed', 'So nobody can observe or create invalid half-built states afterwards', 'Python requires it', 'For pickling'], 1, 'build() validates once.'],
-  ['m', 'A mutable builder reused after build()…', ['is always safe', 'may leak parts into the next product', 'raises', 'becomes generative'], 1, 'Reset or make it generative.'],
-  ['m', 'Class-level `headers = {}` in a builder causes…', ['faster builds', 'all builders sharing one dict', 'a SyntaxError', 'nothing'], 1, 'Create containers in __init__.'],
-  ['m', 'requests.Request(...).prepare() shows…', ['Proxy', 'Builder: Request builds, PreparedRequest is the product', 'Observer', 'Visitor'], 1, 'Construction vs product.'],
-  ['m', 'argparse is builder-like because…', ['it is a singleton', 'add_argument steps configure a parser, then parse_args builds a Namespace', 'it caches', 'it uses threads'], 1, 'Stepwise construction.'],
-  ['m', 'Test-data builders (factory_boy) help by…', ['speeding tests', 'providing valid defaults so each test overrides only what matters', 'mocking HTTP', 'parallelising'], 1, 'Readable, robust tests.'],
-  ['m', 'Builder vs Abstract Factory?', ['Same', 'Builder: one complex product over steps; Abstract Factory: families returned immediately', 'Builder creates families', 'Abstract Factory validates in build()'], 1, 'Steps vs families.'],
-  ['m', 'Builders often build which structural pattern?', ['Flyweight', 'Proxy', 'Bridge', 'Composite'], 3, 'Document trees, query ASTs.'],
-  ['m', 'Director + Builder resembles which behavioural pattern turned inside out?', ['Observer', 'Template Method', 'Iterator', 'Memento'], 1, 'Fixed order of steps, steps delegated to an object.'],
-  ['m', 'Which is NOT a good reason for a builder?', ['Many optional parts', 'Several output formats from one process', 'A three-field object', 'Incremental query building'], 2, 'Use a dataclass.'],
-  ['o', `class B:
-    def __init__(self): self.parts = []
-    def a(self): self.parts.append("a"); return self
-    def b(self): self.parts.append("b"); return self
-    def build(self): return "-".join(self.parts)
-print(B().a().b().a().build())`, ["a-b-a", "a-b", "aba", "None"], 0, 'Fluent steps return self.'],
-  ['o', `class B:
-    def __init__(self): self.method, self.body = "GET", None
-    def json(self, d): self.body = d; return self
-    def build(self):
-        if self.method == "GET" and self.body is not None:
-            raise ValueError("GET with body")
-        return (self.method, self.body)
-try:
-    B().json({"a": 1}).build()
-except ValueError as e:
-    print(e)`, ["GET with body", "('GET', {'a': 1})", "None", "TypeError"], 0, 'Cross-field validation in build().'],
-  ['o', `import copy
-class Q:
-    def __init__(self): self.f = ()
-    def where(self, c):
-        q = copy.copy(self); q.f = self.f + (c,); return q
-base = Q().where("a")
-x = base.where("b")
-print(base.f, x.f)`, ["('a',) ('a', 'b')", "('a', 'b') ('a', 'b')", "('a',) ('a',)", "() ('b',)"], 0, 'Generative steps never mutate the original.'],
-  ['o', `class Bad:
-    headers = {}
-    def header(self, k, v): self.headers[k] = v; return self
-a = Bad().header("x", 1)
-b = Bad()
-print(b.headers)`, ["{'x': 1}", "{}", "None", "AttributeError"], 0, 'A class-level dict is shared by every builder.'],
-  ['o', `from dataclasses import dataclass
-@dataclass(frozen=True)
-class Req:
-    url: str
-    method: str = "GET"
-    timeout: float = 10
-print(Req("u", timeout=3))`, ["Req(url='u', method='GET', timeout=3)", "Req(u, GET, 3)", "Req(url='u', timeout=3)", "TypeError"], 0, 'Keyword arguments replace a simple builder.'],
-  ['o', `from dataclasses import dataclass, replace
-@dataclass(frozen=True)
-class Req:
-    url: str
-    timeout: int = 10
-r = Req("a")
-print(replace(r, timeout=5), r.timeout)`, ["Req(url='a', timeout=5) 10", "Req(url='a', timeout=5) 5", "Req(url='a', timeout=10) 10", "FrozenInstanceError"], 0, 'replace() creates a modified copy.'],
-  ['o', `from dataclasses import dataclass
-@dataclass(frozen=True)
-class Range:
-    lo: int
-    hi: int
-    def __post_init__(self):
-        if self.lo > self.hi:
-            raise ValueError("lo > hi")
-try:
-    Range(5, 1)
-except ValueError as e:
-    print(e)`, ["lo > hi", "Range(lo=5, hi=1)", "None", "TypeError"], 0, '__post_init__ is the validation hook.'],
-  ['o', `class Html:
-    def __init__(self): self.out = []
-    def title(self, t): self.out.append(f"<h1>{t}</h1>")
-    def result(self): return "".join(self.out)
-class Md:
-    def __init__(self): self.out = []
-    def title(self, t): self.out.append("# " + t)
-    def result(self): return "".join(self.out)
-def director(b): b.title("Hi"); return b.result()
-print(director(Html()), director(Md()))`, ["<h1>Hi</h1> # Hi", "# Hi <h1>Hi</h1>", "<h1>Hi</h1> <h1>Hi</h1>", "AttributeError"], 0, 'One recipe, two representations.'],
-  ['o', `import io
-buf = io.StringIO()
-for w in ["a", "b", "c"]:
-    buf.write(w)
-print(buf.getvalue(), "".join(["x", "y"]))`, ["abc xy", "a b c xy", "['a', 'b', 'c'] xy", "TypeError"], 0, 'StringIO and join build strings incrementally.'],
-  ['o', `import argparse
-p = argparse.ArgumentParser()
-p.add_argument("--n", type=int, default=1)
-p.add_argument("-v", action="store_true")
-ns = p.parse_args(["--n", "3", "-v"])
-print(ns.n, ns.v)`, ["3 True", "1 False", "'3' True", "3 False"], 0, 'Steps configure; parse_args builds the result.'],
-  ['o', `class B:
-    def __init__(self): self.items = []
-    def add(self, x): self.items.append(x); return self
-    def build(self): return list(self.items)
-b = B().add(1)
-p1 = b.build()
-p2 = b.add(2).build()
-print(p1, p2)`, ["[1] [1, 2]", "[1, 2] [1, 2]", "[1] [2]", "[] [1, 2]"], 0, 'build() copies, so earlier products are unaffected; but the builder keeps accumulating.'],
-  ['o', `class B:
-    def __init__(self): self.items = []
-    def add(self, x): self.items.append(x); return self
-    def build(self): return self.items
-b = B().add(1)
-p1 = b.build()
-b.add(2)
-print(p1)`, ["[1, 2]", "[1]", "[]", "None"], 0, 'Returning internal state leaks later changes into the product.'],
-  ['t', 'Explain the Builder pattern and its participants.', 'Builder separates the construction of a complex object from its representation, so the same construction process can create different representations, and the object is never observable half-built. Participants: Builder (interface with one method per construction step), ConcreteBuilder (implements the steps for one representation and keeps the product under construction), Director (knows the order of steps for a kind of product and works with any builder), Product (the result). The client creates a builder, passes it to the director, then asks the builder for the result.'],
-  ['t', 'When should you use a builder in Python, and when are keyword arguments enough?', 'Keyword arguments with defaults plus a frozen dataclass (__post_init__ for validation, dataclasses.replace for variations) cover most objects with optional parts, because Python already has named arguments. Use a builder when construction is incremental or conditional (adding filters in a loop, assembling prompts), when the same process must produce several representations, when you want a fluent domain language (query builders), or for test-data builders with defaults.'],
-  ['t', 'Compare mutable fluent builders and generative builders.', 'A mutable fluent builder returns self from each step and accumulates state internally; it is simple but unsafe to share or reuse after build(), since later steps leak into earlier partial uses. A generative builder returns a new builder (a copy with updated, copied state) from each step, so a partially configured builder can be reused to derive several products without interference, as in SQLAlchemy select().where(). Generative builders are safer and cacheable, at the cost of copying.'],
-  ['t', 'Why validate in build() rather than in each step?', 'Many rules depend on combinations of parts that can be set in any order: a GET request cannot have a body, json and form bodies are exclusive, a query with offset needs a limit. Individual steps do not see the whole configuration, so build() is the single place that can check every cross-field invariant before creating an immutable product. This also guarantees that no invalid product ever exists.'],
-  ['t', 'Give real-world examples of the Builder pattern in Python.', 'SQLAlchemy select().where().order_by().limit() (generative); requests Request(...).prepare() producing a PreparedRequest; argparse add_argument steps then parse_args; email.message.EmailMessage built with headers and attachments; io.StringIO and str.join building strings; Django/SQLAlchemy chained querysets; factory_boy/polyfactory test-data builders; LLM prompt builders assembling messages within a token budget.'],
-  ['t', 'What are common pitfalls when writing builders?', 'Shared mutable containers declared at class level; returning internal lists/dicts from build() so the product changes when the builder changes; reusing a mutable builder after build(); exposing the product before it is complete; validating nothing or validating in steps only; and adding a builder to trivial objects where a dataclass is clearer.'],
-  ['t', 'How do Builder and Director relate to Template Method?', 'The Director fixes the order of construction steps (the skeleton) and delegates each step to a builder object. Template Method fixes the order of steps in a base class and delegates each step to subclasses. So Director + Builder is the composition-based counterpart of Template Method: the variation is in a separate object that can be swapped at run time.'],
-  ['t', 'Explain test-data builders and why they help.', 'A test-data builder creates domain objects with sensible valid defaults and offers methods to override only what a test cares about, e.g. OrderBuilder().cancelled().with_items(3).build(). Tests become shorter and state their intent, and when the domain gains a required field only the builder changes, not hundreds of tests. Libraries like factory_boy and polyfactory generate such builders from models, including related objects and sequences.'],
-  ['t', 'How would you build an LLM prompt builder with a token budget?', 'A PromptBuilder(budget) with fluent steps system(text), context(docs), history(messages), user(question) accumulates parts. build() assembles messages in the right order, counts tokens with the model tokenizer, trims the lowest-priority parts (oldest history, least relevant documents) until within budget, raises if the mandatory parts alone exceed it, and returns an immutable list/tuple of messages. Unit tests verify ordering, trimming and errors.'],
-  ['t', 'Builder versus Abstract Factory: when would you combine them?', 'Abstract Factory chooses a family of compatible products; Builder assembles one complex product step by step. You can combine them when a builder needs family-specific parts: a ReportBuilder may obtain styles, fonts and chart renderers from a ThemeFactory so every part matches, while the builder controls assembly order and validation.'],
-  ['c', 'Validated fluent request builder', 'Write `RequestBuilder(url)` with chainable `method(m)` (uppercase), `header(k, v)`, `json(data)` (body = json.dumps(data) and header "Content-Type" = "application/json") and `build()` returning a dict with keys url, method, headers, body. Defaults: GET, {}, None. `build()` raises ValueError for a GET with a body. Builders must not share header dicts, and the returned headers must be a copy.', `class RequestBuilder:
-    headers = {}
-    def __init__(self, url):
-        self.url = url
-        self.m = "GET"
-        self.body = None
-    def method(self, m):
-        self.m = m
-    def header(self, k, v):
-        self.headers[k] = v
-    def json(self, data):
-        self.body = data
-    def build(self):
-        return {"url": self.url, "method": self.m, "headers": self.headers, "body": self.body}`, `import json
-r = RequestBuilder("/a").method("post").json({"x": 1}).build()
-assert r == {"url": "/a", "method": "POST", "headers": {"Content-Type": "application/json"}, "body": json.dumps({"x": 1})}
-assert RequestBuilder("/b").build() == {"url": "/b", "method": "GET", "headers": {}, "body": None}
-b = RequestBuilder("/c").header("A", "1")
-out = b.build()
-out["headers"]["B"] = "2"
-assert b.build()["headers"] == {"A": "1"}
-try:
-    RequestBuilder("/d").json({}).build()
-    raise AssertionError
-except ValueError:
-    pass`, `import json
-
-class RequestBuilder:
-    def __init__(self, url):
-        self.url, self._method, self._headers, self._body = url, "GET", {}, None
-    def method(self, m):
-        self._method = m.upper()
-        return self
-    def header(self, k, v):
-        self._headers[k] = v
-        return self
-    def json(self, data):
-        self._body = json.dumps(data)
-        return self.header("Content-Type", "application/json")
-    def build(self):
-        if self._method == "GET" and self._body is not None:
-            raise ValueError("GET cannot have a body")
-        return {"url": self.url, "method": self._method, "headers": dict(self._headers), "body": self._body}`],
-  ['c', 'Generative query builder', 'Write `Query(table)` whose `where(cond)`, `order_by(col)` and `limit(n)` each return a NEW Query (the original is unchanged). `sql()` returns `"SELECT * FROM t"` plus `" WHERE c1 AND c2"`, `" ORDER BY col"`, `" LIMIT n"` when set. `limit` must reject n < 1 with ValueError.', `class Query:
-    def __init__(self, table):
-        self.table, self.conds, self.order, self.n = table, [], None, None
-    def where(self, cond):
-        self.conds.append(cond)
-        return self
-    def order_by(self, col):
-        self.order = col
-        return self
-    def limit(self, n):
-        self.n = n
-        return self
-    def sql(self):
-        return "SELECT * FROM " + self.table`, `base = Query("users").where("active = 1")
-a = base.order_by("name")
-b = base.where("age > 30").limit(5)
-assert base.sql() == "SELECT * FROM users WHERE active = 1"
-assert a.sql() == "SELECT * FROM users WHERE active = 1 ORDER BY name"
-assert b.sql() == "SELECT * FROM users WHERE active = 1 AND age > 30 LIMIT 5"
-assert Query("t").sql() == "SELECT * FROM t"
-try:
-    Query("t").limit(0)
-    raise AssertionError
-except ValueError:
-    pass`, `import copy
-
-class Query:
-    def __init__(self, table):
-        self.table, self.conds, self.order, self.n = table, (), None, None
-    def _copy(self):
-        return copy.copy(self)
-    def where(self, cond):
-        q = self._copy(); q.conds = self.conds + (cond,); return q
-    def order_by(self, col):
-        q = self._copy(); q.order = col; return q
-    def limit(self, n):
-        if n < 1:
-            raise ValueError("limit must be >= 1")
-        q = self._copy(); q.n = n; return q
-    def sql(self):
-        s = "SELECT * FROM " + self.table
-        if self.conds:
-            s += " WHERE " + " AND ".join(self.conds)
-        if self.order:
-            s += " ORDER BY " + self.order
-        if self.n:
-            s += f" LIMIT {self.n}"
-        return s`],
-  ['c', 'Director with two builders', 'Write `ReportDirector.monthly(builder, rows)` calling `builder.title("Sales")`, then `builder.line(f"{name}: {amount}")` for each (name, amount) row, then `builder.total(sum of amounts)`, and returning `builder.result()`. Implement `TextBuilder` (lines joined with "\\n": title uppercased, each line as-is, total as "TOTAL n") and `HtmlBuilder` (`<h1>Sales</h1><li>a: 1</li>...<b>n</b>` concatenated).', `class TextBuilder:
-    def __init__(self): self.out = []
-    def title(self, t): self.out.append(t)
-    def line(self, s): self.out.append(s)
-    def total(self, n): pass
-    def result(self): return "\\n".join(self.out)
-
-class ReportDirector:
-    def monthly(self, builder, rows):
-        return builder.result()`, `rows = [("north", 10), ("south", 5)]
-assert ReportDirector().monthly(TextBuilder(), rows) == "SALES\\nnorth: 10\\nsouth: 5\\nTOTAL 15"
-assert ReportDirector().monthly(HtmlBuilder(), rows) == "<h1>Sales</h1><li>north: 10</li><li>south: 5</li><b>15</b>"
-assert ReportDirector().monthly(TextBuilder(), []) == "SALES\\nTOTAL 0"`, `class TextBuilder:
-    def __init__(self): self.out = []
-    def title(self, t): self.out.append(t.upper())
-    def line(self, s): self.out.append(s)
-    def total(self, n): self.out.append(f"TOTAL {n}")
-    def result(self): return "\\n".join(self.out)
-
-class HtmlBuilder:
-    def __init__(self): self.out = []
-    def title(self, t): self.out.append(f"<h1>{t}</h1>")
-    def line(self, s): self.out.append(f"<li>{s}</li>")
-    def total(self, n): self.out.append(f"<b>{n}</b>")
-    def result(self): return "".join(self.out)
-
-class ReportDirector:
-    def monthly(self, builder, rows):
-        builder.title("Sales")
-        for name, amount in rows:
-            builder.line(f"{name}: {amount}")
-        builder.total(sum(a for _, a in rows))
-        return builder.result()`],
-],
-/* == end dp-builder == */
 /* == dp-prototype == */
 'dp-prototype': [
   ['m', 'What is the intent of Prototype?', ['Share one instance', 'Build step by step', 'Create objects by copying a configured instance', 'Convert interfaces'], 2, 'Clone instead of construct.'],
@@ -1392,4 +1140,266 @@ def describe(family):
     return s.name + "+" + q.name`],
 ],
 /* == end dp-abstract-factory == */
+/* == dp-builder == */
+'dp-builder': [
+  ["m", "What is the intent of Builder?", ["One instance only","Convert interfaces","Share state","Separate construction of a complex object from its representation"], 3, "Same process, different representations."],
+  ["m", "What problem does the “telescoping constructor” describe?", ["Long positional constructors with many optional parameters","Recursion","Deep inheritance","Circular imports"], 0, "Hard to read and error-prone."],
+  ["m", "What does the director know in the classic form?", ["How a title looks in HTML","The type of the finished product","The order of the steps for one kind of product","Which builder is faster"], 2, "The recipe. The form of each part is known by the concrete builder."],
+  ["m", "Who returns the finished product in the classic structure?", ["The Director","The ConcreteBuilder (get_result/build)","The Client","The Product"], 1, "Only the client knows the concrete builder type."],
+  ["m", "Where should cross-field validation live?", ["In build()","In every step","In the client","Nowhere"], 0, "Only build() sees all parts."],
+  ["m", "A fluent interface means…", ["steps are async","steps return self so calls chain","steps are properties","no methods"], 1, "builder.a().b().build()."],
+  ["m", "In a dataclass-based product, where do the rules about several fields best live?", ["In each step of the builder","In the director","In the calling code","In `__post_init__` of the product, which `build()` calls through the constructor"], 3, "The product can also be created without the builder, and then the rules still hold."],
+  ["m", "Which library uses generative builders?", ["math","os.path","SQLAlchemy select().where()","random"], 2, "Each call returns a new statement."],
+  ["m", "What usually replaces a simple builder in Python?", ["Metaclasses","Keyword arguments with defaults plus a frozen dataclass","Singletons","Generators"], 1, "With __post_init__ for validation."],
+  ["m", "When is a real builder still worth it in Python?", ["Never","For three-field objects","Always","Incremental/conditional construction, multiple representations, fluent DSLs"], 3, "Queries, prompts, test data."],
+  ["m", "Why make the product immutable?", ["Speed","Python requires it","So nobody can observe or create invalid half-built states afterwards","For pickling"], 2, "build() validates once."],
+  ["m", "A mutable builder reused after build()…", ["may leak parts into the next product","is always safe","raises","becomes generative"], 0, "Reset or make it generative."],
+  ["m", "`q.where(\"city = ?\")` stands alone in a line, and the filter is missing later. What happened?", ["Filters need `build()`","`where` may be used only once","The builder is generative: the step returned a new object, and nobody stored it","The query was cached"], 2, "Write `q = q.where(…)`. This is the typical mistake with querysets and `select()`."],
+  ["m", "requests.Request(...).prepare() shows…", ["Builder: Request builds, PreparedRequest is the product","Proxy","Observer","Visitor"], 0, "Construction vs product."],
+  ["m", "argparse is builder-like because…", ["it is a singleton","add_argument steps configure a parser, then parse_args builds a Namespace","it caches","it uses threads"], 1, "Stepwise construction."],
+  ["m", "Test-data builders (factory_boy) help by…", ["speeding tests","mocking HTTP","parallelising","providing valid defaults so each test overrides only what matters"], 3, "Readable, robust tests."],
+  ["m", "Builder or Abstract Factory: what is the difference in the result?", ["Builder returns one object at the end of several steps; Abstract Factory returns several matching parts, each at once","Builder returns families, Abstract Factory one object","Only Abstract Factory can be used in tests","There is none"], 0, "In which steps, versus which family."],
+  ["m", "Builders often build which structural pattern?", ["Flyweight","Proxy","Bridge","Composite"], 3, "Document trees, query ASTs."],
+  ["m", "Which annotation keeps the subclass in a fluent step (Python 3.11)?", ["`-> object`","`-> \"RequestBuilder\"`","`-> Self`","`-> None`"], 2, "With `typing.Self` a chain on a subclass keeps the type of the subclass."],
+  ["m", "Which is NOT a good reason for a builder?", ["The parts come from a loop with conditions","The class has four fields, all known when it is created","The same steps give HTML and Markdown","Begun queries are reused"], 1, "Here keyword arguments and a frozen dataclass say everything in one call."],
+  ["o", `class B:
+    def __init__(self): self.parts = []
+    def a(self): self.parts.append("a"); return self
+    def b(self): self.parts.append("b"); return self
+    def build(self): return "-".join(self.parts)
+print(B().a().b().a().build())`, ["a-b","aba","a-b-a","None"], 2, "Fluent steps return self."],
+  ["o", `class B:
+    def __init__(self): self.method, self.body = "GET", None
+    def json(self, d): self.body = d; return self
+    def build(self):
+        if self.method == "GET" and self.body is not None:
+            raise ValueError("GET with body")
+        return (self.method, self.body)
+try:
+    B().json({"a": 1}).build()
+except ValueError as e:
+    print(e)`, ["GET with body","('GET', {'a': 1})","None","TypeError"], 0, "Cross-field validation in build()."],
+  ["o", `import copy
+class Q:
+    def __init__(self): self.f = ()
+    def where(self, c):
+        q = copy.copy(self); q.f = self.f + (c,); return q
+base = Q().where("a")
+x = base.where("b")
+print(base.f, x.f)`, ["('a', 'b') ('a', 'b')","('a',) ('a', 'b')","('a',) ('a',)","() ('b',)"], 1, "Generative steps never mutate the original."],
+  ["o", `from graphlib import TopologicalSorter
+t = TopologicalSorter()
+t.add("test", "build")
+t.prepare()
+try:
+    t.add("deploy", "test")
+except ValueError:
+    print("closed", end=" ")
+print(*t.get_ready())`, ["test","closed test","build","closed build"], 3, "`prepare()` ends the collecting. Ready first is what depends on nothing: build."],
+  ["o", `from dataclasses import dataclass
+@dataclass(frozen=True)
+class Req:
+    url: str
+    method: str = "GET"
+    timeout: float = 10
+print(Req("u", timeout=3))`, ["Req(u, GET, 3)","Req(url='u', timeout=3)","TypeError","Req(url='u', method='GET', timeout=3)"], 3, "Keyword arguments replace a simple builder."],
+  ["o", `from dataclasses import dataclass, replace
+@dataclass(frozen=True)
+class Req:
+    url: str
+    timeout: int = 10
+r = Req("a")
+print(replace(r, timeout=5), r.timeout)`, ["Req(url='a', timeout=5) 10","Req(url='a', timeout=5) 5","Req(url='a', timeout=10) 10","FrozenInstanceError"], 0, "replace() creates a modified copy."],
+  ["o", `from dataclasses import dataclass
+@dataclass(frozen=True)
+class Range:
+    lo: int
+    hi: int
+    def __post_init__(self):
+        if self.lo > self.hi:
+            raise ValueError("lo > hi")
+try:
+    Range(5, 1)
+except ValueError as e:
+    print(e)`, ["Range(lo=5, hi=1)","None","lo > hi","TypeError"], 2, "__post_init__ is the validation hook."],
+  ["o", `class Html:
+    def __init__(self): self.out = []
+    def title(self, t): self.out.append(f"<h1>{t}</h1>")
+    def result(self): return "".join(self.out)
+class Md:
+    def __init__(self): self.out = []
+    def title(self, t): self.out.append("# " + t)
+    def result(self): return "".join(self.out)
+def director(b): b.title("Hi"); return b.result()
+print(director(Html()), director(Md()))`, ["# Hi <h1>Hi</h1>","<h1>Hi</h1> # Hi","<h1>Hi</h1> <h1>Hi</h1>","AttributeError"], 1, "One recipe, two representations."],
+  ["o", `from dataclasses import dataclass, replace
+@dataclass(frozen=True)
+class Range:
+    lo: int
+    hi: int
+    def __post_init__(self):
+        if self.lo > self.hi: raise ValueError("lo > hi")
+r = Range(1, 5)
+try:
+    replace(r, hi=0)
+except ValueError as e:
+    print(e, r)`, ["lo > hi Range(lo=1, hi=0)","lo > hi Range(lo=1, hi=5)","Range(lo=1, hi=0)","FrozenInstanceError"], 1, "`replace` goes through `__init__`, so the check runs again, and the original stays."],
+  ["o", `import argparse
+p = argparse.ArgumentParser()
+p.add_argument("--n", type=int, default=1)
+p.add_argument("-v", action="store_true")
+ns = p.parse_args(["--n", "3", "-v"])
+print(ns.n, ns.v)`, ["3 True","1 False","'3' True","3 False"], 0, "Steps configure; parse_args builds the result."],
+  ["o", `class B:
+    def __init__(self): self.items = []
+    def add(self, x): self.items.append(x); return self
+    def build(self): return list(self.items)
+b = B().add(1)
+p1 = b.build()
+p2 = b.add(2).build()
+print(p1, p2)`, ["[1, 2] [1, 2]","[1] [2]","[1] [1, 2]","[] [1, 2]"], 2, "build() copies, so earlier products are unaffected; but the builder keeps accumulating."],
+  ["o", `class B:
+    def __init__(self): self.items = []
+    def add(self, x): self.items.append(x); return self
+    def build(self): return self.items
+b = B().add(1)
+p1 = b.build()
+b.add(2)
+print(p1)`, ["[1]","[]","None","[1, 2]"], 3, "Returning internal state leaks later changes into the product."],
+  ["t", "Explain the Builder pattern and its participants.", "Builder separates the construction of a complex object from its representation, so the same construction process can create different representations, and the object is never observable half-built. Participants: Builder (interface with one method per construction step), ConcreteBuilder (implements the steps for one representation and keeps the product under construction), Director (knows the order of steps for a kind of product and works with any builder), Product (the result). The client creates a builder, passes it to the director, then asks the builder for the result."],
+  ["t", "When should you use a builder in Python, and when are keyword arguments enough?", "Keyword arguments with defaults plus a frozen dataclass (__post_init__ for validation, dataclasses.replace for variations) cover most objects with optional parts, because Python already has named arguments. Use a builder when construction is incremental or conditional (adding filters in a loop, assembling prompts), when the same process must produce several representations, when you want a fluent domain language (query builders), or for test-data builders with defaults."],
+  ["t", "Compare mutable fluent builders and generative builders.", "A mutable fluent builder returns self from each step and accumulates state internally; it is simple but unsafe to share or reuse after build(), since later steps leak into earlier partial uses. A generative builder returns a new builder (a copy with updated, copied state) from each step, so a partially configured builder can be reused to derive several products without interference, as in SQLAlchemy select().where(). Generative builders are safer and cacheable, at the cost of copying."],
+  ["t", "Why validate in build() rather than in each step?", "Many rules depend on combinations of parts that can be set in any order: a GET request cannot have a body, json and form bodies are exclusive, a query with offset needs a limit. Individual steps do not see the whole configuration, so build() is the single place that can check every cross-field invariant before creating an immutable product. This also guarantees that no invalid product ever exists."],
+  ["t", "Give real-world examples of the Builder pattern in Python.", "SQLAlchemy select().where().order_by().limit() (generative); requests Request(...).prepare() producing a PreparedRequest; argparse add_argument steps then parse_args; email.message.EmailMessage built with headers and attachments; io.StringIO and str.join building strings; Django/SQLAlchemy chained querysets; factory_boy/polyfactory test-data builders; LLM prompt builders assembling messages within a token budget."],
+  ["t", "What are common pitfalls when writing builders?", "Shared mutable containers declared at class level; returning internal lists/dicts from build() so the product changes when the builder changes; reusing a mutable builder after build(); exposing the product before it is complete; validating nothing or validating in steps only; and adding a builder to trivial objects where a dataclass is clearer."],
+  ["t", "How do Builder and Director relate to Template Method?", "The Director fixes the order of construction steps (the skeleton) and delegates each step to a builder object. Template Method fixes the order of steps in a base class and delegates each step to subclasses. So Director + Builder is the composition-based counterpart of Template Method: the variation is in a separate object that can be swapped at run time."],
+  ["t", "Explain test-data builders and why they help.", "A test-data builder creates domain objects with sensible valid defaults and offers methods to override only what a test cares about, e.g. OrderBuilder().cancelled().with_items(3).build(). Tests become shorter and state their intent, and when the domain gains a required field only the builder changes, not hundreds of tests. Libraries like factory_boy and polyfactory generate such builders from models, including related objects and sequences."],
+  ["t", "How would you build an LLM prompt builder with a token budget?", "A PromptBuilder(budget) with fluent steps system(text), context(docs), history(messages), user(question) accumulates parts. build() assembles messages in the right order, counts tokens with the model tokenizer, trims the lowest-priority parts (oldest history, least relevant documents) until within budget, raises if the mandatory parts alone exceed it, and returns an immutable list/tuple of messages. Unit tests verify ordering, trimming and errors."],
+  ["t", "Builder versus Abstract Factory: when would you combine them?", "Abstract Factory chooses a family of compatible products; Builder assembles one complex product step by step. You can combine them when a builder needs family-specific parts: a ReportBuilder may obtain styles, fonts and chart renderers from a ThemeFactory so every part matches, while the builder controls assembly order and validation."],
+  ["c", "Validated fluent request builder", "Write `RequestBuilder(url)` with chainable `method(m)` (uppercase), `header(k, v)`, `json(data)` (body = json.dumps(data) and header \"Content-Type\" = \"application/json\") and `build()` returning a dict with keys url, method, headers, body. Defaults: GET, {}, None. `build()` raises ValueError for a GET with a body. Builders must not share header dicts, and the returned headers must be a copy.", `class RequestBuilder:
+    headers = {}
+    def __init__(self, url):
+        self.url = url
+        self.m = "GET"
+        self.body = None
+    def method(self, m):
+        self.m = m
+    def header(self, k, v):
+        self.headers[k] = v
+    def json(self, data):
+        self.body = data
+    def build(self):
+        return {"url": self.url, "method": self.m, "headers": self.headers, "body": self.body}`, `import json
+r = RequestBuilder("/a").method("post").json({"x": 1}).build()
+assert r == {"url": "/a", "method": "POST", "headers": {"Content-Type": "application/json"}, "body": json.dumps({"x": 1})}
+assert RequestBuilder("/b").build() == {"url": "/b", "method": "GET", "headers": {}, "body": None}
+b = RequestBuilder("/c").header("A", "1")
+out = b.build()
+out["headers"]["B"] = "2"
+assert b.build()["headers"] == {"A": "1"}
+try:
+    RequestBuilder("/d").json({}).build()
+    raise AssertionError
+except ValueError:
+    pass`, `import json
+
+class RequestBuilder:
+    def __init__(self, url):
+        self.url, self._method, self._headers, self._body = url, "GET", {}, None
+    def method(self, m):
+        self._method = m.upper()
+        return self
+    def header(self, k, v):
+        self._headers[k] = v
+        return self
+    def json(self, data):
+        self._body = json.dumps(data)
+        return self.header("Content-Type", "application/json")
+    def build(self):
+        if self._method == "GET" and self._body is not None:
+            raise ValueError("GET cannot have a body")
+        return {"url": self.url, "method": self._method, "headers": dict(self._headers), "body": self._body}`],
+  ["c", "Generative query builder", "Write `Query(table)` whose `where(cond)`, `order_by(col)` and `limit(n)` each return a NEW Query (the original is unchanged). `sql()` returns `\"SELECT * FROM t\"` plus `\" WHERE c1 AND c2\"`, `\" ORDER BY col\"`, `\" LIMIT n\"` when set. `limit` must reject n < 1 with ValueError.", `class Query:
+    def __init__(self, table):
+        self.table, self.conds, self.order, self.n = table, [], None, None
+    def where(self, cond):
+        self.conds.append(cond)
+        return self
+    def order_by(self, col):
+        self.order = col
+        return self
+    def limit(self, n):
+        self.n = n
+        return self
+    def sql(self):
+        return "SELECT * FROM " + self.table`, `base = Query("users").where("active = 1")
+a = base.order_by("name")
+b = base.where("age > 30").limit(5)
+assert base.sql() == "SELECT * FROM users WHERE active = 1"
+assert a.sql() == "SELECT * FROM users WHERE active = 1 ORDER BY name"
+assert b.sql() == "SELECT * FROM users WHERE active = 1 AND age > 30 LIMIT 5"
+assert Query("t").sql() == "SELECT * FROM t"
+try:
+    Query("t").limit(0)
+    raise AssertionError
+except ValueError:
+    pass`, `import copy
+
+class Query:
+    def __init__(self, table):
+        self.table, self.conds, self.order, self.n = table, (), None, None
+    def _copy(self):
+        return copy.copy(self)
+    def where(self, cond):
+        q = self._copy(); q.conds = self.conds + (cond,); return q
+    def order_by(self, col):
+        q = self._copy(); q.order = col; return q
+    def limit(self, n):
+        if n < 1:
+            raise ValueError("limit must be >= 1")
+        q = self._copy(); q.n = n; return q
+    def sql(self):
+        s = "SELECT * FROM " + self.table
+        if self.conds:
+            s += " WHERE " + " AND ".join(self.conds)
+        if self.order:
+            s += " ORDER BY " + self.order
+        if self.n:
+            s += f" LIMIT {self.n}"
+        return s`],
+  ["c", "Director with two builders", "Write `ReportDirector.monthly(builder, rows)` calling `builder.title(\"Sales\")`, then `builder.line(f\"{name}: {amount}\")` for each (name, amount) row, then `builder.total(sum of amounts)`, and returning `builder.result()`. Implement `TextBuilder` (lines joined with \"\\n\": title uppercased, each line as-is, total as \"TOTAL n\") and `HtmlBuilder` (`<h1>Sales</h1><li>a: 1</li>...<b>n</b>` concatenated).", `class TextBuilder:
+    def __init__(self): self.out = []
+    def title(self, t): self.out.append(t)
+    def line(self, s): self.out.append(s)
+    def total(self, n): pass
+    def result(self): return "\\n".join(self.out)
+
+class ReportDirector:
+    def monthly(self, builder, rows):
+        return builder.result()`, `rows = [("north", 10), ("south", 5)]
+assert ReportDirector().monthly(TextBuilder(), rows) == "SALES\\nnorth: 10\\nsouth: 5\\nTOTAL 15"
+assert ReportDirector().monthly(HtmlBuilder(), rows) == "<h1>Sales</h1><li>north: 10</li><li>south: 5</li><b>15</b>"
+assert ReportDirector().monthly(TextBuilder(), []) == "SALES\\nTOTAL 0"`, `class TextBuilder:
+    def __init__(self): self.out = []
+    def title(self, t): self.out.append(t.upper())
+    def line(self, s): self.out.append(s)
+    def total(self, n): self.out.append(f"TOTAL {n}")
+    def result(self): return "\\n".join(self.out)
+
+class HtmlBuilder:
+    def __init__(self): self.out = []
+    def title(self, t): self.out.append(f"<h1>{t}</h1>")
+    def line(self, s): self.out.append(f"<li>{s}</li>")
+    def total(self, n): self.out.append(f"<b>{n}</b>")
+    def result(self): return "".join(self.out)
+
+class ReportDirector:
+    def monthly(self, builder, rows):
+        builder.title("Sales")
+        for name, amount in rows:
+            builder.line(f"{name}: {amount}")
+        builder.total(sum(a for _, a in rows))
+        return builder.result()`],
+],
+/* == end dp-builder == */
 };
