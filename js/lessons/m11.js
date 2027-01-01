@@ -1,298 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == performance == */
-'performance': lesson({
-  learn: ['Measure correctly with timeit and perf_counter', 'Profile with cProfile/pstats and sampling profilers like py-spy', 'Pick data structures by complexity (list/deque/set/dict/heapq/bisect)', 'Apply idiomatic speed-ups: comprehensions, builtins, local names, generators', 'Use caching and algorithmic changes before micro-optimisation', 'Know when to reach for NumPy, multiprocessing, Cython/Rust or PyPy'],
-  met: ['Phase', 'Tool', 'Gain'],
-  boxes: [['meas', 'Measure', 'clock', 'timeit, perf_counter'], ['prof', 'Profile', 'chart', 'cProfile, py-spy'], ['algo', 'Algorithm', 'brain', 'big-O, data structures'], ['idiom', 'Idioms', 'code', 'builtins, comprehensions'], ['native', 'Native', 'bolt', 'NumPy, Cython, Rust']],
-  extra: { ladder: { k: 'chips', x: 500, y: 330, w: 860, l: 'OPTIMISATION LADDER (TOP FIRST)', c: ['1 measure & profile', '2 better algorithm / structure', '3 avoid repeated work (cache, batch)', '4 idioms & builtins', '5 vectorise / native / parallel'] } },
-  steps: [
-    { tag: 'SETUP', n: 'Measure first', h: 'Rule one: measure before you optimise',
-      p: ['Intuition about where time goes is wrong more often than right: the slow part of a request is usually a database query, an N+1 loop of API calls, JSON serialisation or logging, not the loop you are staring at. "Premature optimisation" wastes time and makes code harder to read; **measured** optimisation of the actual hot spot is engineering. The workflow is always: define the metric (latency p95, throughput, batch duration), reproduce with realistic data, measure, profile, change one thing, measure again.',
-        'Use `time.perf_counter()` (monotonic, highest resolution) for wall time, never `time.time()`. For CPU time of the process use `time.process_time()`. Compare against a baseline and keep the benchmark in the repo so regressions are caught later.'],
-      c: ['key', 'Define the metric, reproduce, measure, profile, change one thing, re-measure. perf_counter for timing.'], on: ['meas'], o: { ladder: { hl: [0] } }, note: 't = time.perf_counter(); work(); print(time.perf_counter() - t)', m: ['measure', 'perf_counter', 'baseline'] },
-    { tag: 'CONCEPT', n: 'timeit', h: 'Micro-benchmarks with timeit',
-      p: ['`timeit` runs a snippet many times, disables the GC during timing and uses `perf_counter`. From the shell: `python -m timeit -s "data = list(range(1000))" "sum(data)"` auto-chooses a loop count and reports the best of several repeats. In code: `timeit.repeat(stmt, setup, number=1000, repeat=5)` and take the **minimum** (the least-disturbed run), not the mean, for micro-benchmarks.',
-        'Pitfalls: benchmarking something that gets optimised away (constant expressions folded at compile time), including setup cost in the measurement, comparing on tiny inputs when production inputs are large (complexity dominates at scale), and forgetting that results differ across Python versions. For anything bigger than a snippet, use `pyperf` (stable statistics, CPU isolation) or `pytest-benchmark`.'],
-      c: ['tip', 'timeit: min of repeats, realistic input sizes, setup separated. pyperf or pytest-benchmark for serious comparisons.'], on: ['meas'], note: 'python -m timeit -s "s = set(range(10_000))" "9_999 in s"\npython -m timeit -s "l = list(range(10_000))" "9_999 in l"', m: ['micro', 'timeit', 'compared'] },
-    { tag: 'CONCEPT', n: 'Profilers', h: 'Profiling: cProfile, pstats and sampling profilers',
-      p: ['**cProfile** is a deterministic profiler: it records every function call. `python -m cProfile -o out.prof app.py` then `pstats.Stats("out.prof").sort_stats("cumulative").print_stats(15)`. Read **tottime** (time inside the function itself) to find hot code and **cumtime** (including callees) to find hot paths; **ncalls** reveals N+1 patterns (a function called 10,000 times per request). Visualise with snakeviz or gprof2dot. Overhead is significant (can double runtime) and distorts very small functions.',
-        '**Sampling profilers** like **py-spy** (`py-spy top --pid 1234`, `py-spy record -o flame.svg -- python app.py`) attach to running processes with negligible overhead, show **flame graphs**, include native frames and can show GIL waits: ideal for production. **Scalene** profiles CPU, memory and GPU per line; **line_profiler** times each line of selected functions. Pick deterministic profiling for development, sampling in production.'],
-      c: ['key', 'cProfile: tottime finds hot code, cumtime hot paths, ncalls N+1. py-spy: low-overhead flame graphs of live processes.'], on: ['prof'], o: { ladder: { hl: [0] } }, f: [['meas', 'prof', 'good', 'where?']], note: 'python -m cProfile -s cumtime app.py | head -30\npy-spy record -o flame.svg --pid 1234', m: ['profile', 'cProfile / py-spy', 'hotspots'] },
-    { tag: 'CONCEPT', n: 'Data structures', h: 'Algorithms and data structures beat micro-tuning',
-      p: ['Know the costs: `list` append/pop at the end O(1), insert/pop at the front O(n), `x in list` O(n); `collections.deque` O(1) at both ends; `set`/`dict` membership and lookup O(1) average; `heapq` push/pop O(log n) for top-k and priority queues; `bisect` O(log n) search in sorted lists; `str` concatenation with `+=` in a loop is O(n²) in general (CPython often resizes in place when the string has no other references, but any extra reference, or another implementation like PyPy, loses that trick; `"".join(parts)` is reliably linear). Replacing `if x in big_list` inside a loop with a set often turns minutes into milliseconds.',
-        'Algorithmic wins come from **not doing work**: precompute lookups (dict by id instead of scanning), sort once instead of repeatedly finding the max, stream with generators instead of building huge lists, push filtering into the database (`WHERE` instead of Python loops), batch API and DB calls to kill N+1 round trips. These changes routinely give 10-1000x; micro-optimisations give 10-30%.'],
-      c: ['key', 'Membership in a list inside a loop is O(n²): use a set/dict. Batch I/O. Algorithmic fixes give orders of magnitude.'], on: ['algo'], o: { ladder: { hl: [1] } }, note: 'seen = set(ids)               # O(1) membership\ntop10 = heapq.nlargest(10, rows, key=score)\n"".join(parts)                # not s += part', m: ['algorithm', 'big-O', '10-1000×'] },
-    { tag: 'CONCEPT', n: 'Caching', h: 'Avoid repeated work: caching and batching',
-      p: ['If the same expensive computation repeats with the same inputs, cache it: `functools.lru_cache(maxsize=1024)` or `functools.cache` for pure functions, `functools.cached_property` for per-instance derived values, an explicit dict for memoising inside an algorithm (dynamic programming), or an external cache (Redis) shared across processes with a TTL. Cache keys must be hashable and complete (every input that affects the result).',
-        'Caching trades memory and staleness for speed: bound it (`maxsize`), give external caches TTLs, invalidate on writes, and beware caching methods on instances (leaks, previous lesson). Batching is the I/O equivalent: one query `WHERE id IN (...)` instead of 500 queries, `executemany`, bulk APIs. N+1 query patterns in ORMs (`select_related`/`prefetch_related` in Django, `selectinload` in SQLAlchemy) are the most common real-world performance bug.'],
-      c: ['tip', 'Cache pure, repeated computations with bounded caches; batch I/O to kill N+1 round trips.'], on: ['algo', 'idiom'], o: { ladder: { hl: [2] } }, note: '@functools.lru_cache(maxsize=4096)\ndef rate(currency, day): ...\nUser.objects.select_related("profile")   # 1 query instead of N+1', m: ['avoid work', 'cache / batch', '10-100×'] },
-    { tag: 'CONCEPT', n: 'Idioms', h: 'Idiomatic speed: builtins, comprehensions, locals',
-      p: ['Built-in functions run in C: `sum`, `min`, `max`, `any`, `all`, `sorted`, `map` with a builtin, `str.join`, `collections.Counter`, `itertools` are much faster than the equivalent Python loop. Comprehensions beat `for` loops with `.append`. `dict.get` and `setdefault`/`defaultdict` avoid double lookups. In very hot loops, binding attribute lookups to locals (`push = stack.append`) and avoiding repeated global lookups still helps a little in 3.11+.',
-        'Generators keep memory flat when you only iterate once (`sum(x * x for x in data)`), but if you need the data twice, a list is faster than recomputing. `__slots__` reduces memory and slightly speeds attribute access for millions of instances. String formatting with f-strings is the fastest form. Use `str.translate`, `re.compile` (once) and `operator.itemgetter`/`attrgetter` as sort keys instead of lambdas.'],
-      c: ['tip', 'Push loops into C: builtins, comprehensions, Counter, itertools, join. Compile regexes once; itemgetter over lambda keys.'], on: ['idiom'], o: { ladder: { hl: [3] } }, note: 'total = sum(o.price for o in orders)\ncounts = Counter(words)\nrows.sort(key=itemgetter("date"))', m: ['idioms', 'builtins', '1.2-5×'] },
-    { tag: 'CONCEPT', n: 'Going native', h: 'Vectorise, compile or parallelise',
-      p: ['When the hot spot is numeric work on many values, **vectorise** with NumPy/pandas/Polars: one C loop over an array replaces millions of Python-level operations (100x is common). When it is custom logic that cannot be vectorised, compile it: **Cython** (annotate types, compile to C), **Rust via PyO3/maturin** (memory-safe, popular for new extensions: Polars, pydantic-core, ruff), **Numba** (`@njit` JIT for numeric loops), or **mypyc** (compiles type-annotated Python).',
-        'Alternatively change the runtime: **PyPy** runs long-running pure-Python code several times faster with a tracing JIT (but C-extension compatibility varies). Or parallelise CPU-bound work across processes (previous module). Each step up adds build complexity and deployment cost; only climb as far as the measured need.'],
-      c: ['key', 'Numeric arrays → NumPy/Polars. Custom hot loop → Cython/Rust/Numba. Long-running pure Python → consider PyPy. CPU-bound → processes.'], on: ['native'], o: { ladder: { hl: [4] } }, f: [['algo', 'native', 'good', 'if still slow']], note: 'np.sqrt(arr).sum()       # one C loop\n@numba.njit\ndef kernel(a): ...        # compiled numeric loop', m: ['native', 'NumPy / Rust', '10-100×'] },
-    { tag: 'PROBLEM', n: 'Anti-patterns', h: 'Problem: performance anti-patterns in real code',
-      p: ['Frequent offenders: string building with `+=` in loops; `list.pop(0)` as a queue; `x in list` inside a loop; repeated `len()` or attribute chains on objects that compute expensively (properties doing I/O!); regexes compiled per call in hot paths; loading a whole file into memory to read the first line; logging with f-strings at debug level (`log.debug(f"...{expensive()}")` computes even when debug is off; use `log.debug("%s", value)`); deep copies "just in case".',
-        'At the architectural level: N+1 queries, synchronous calls in loops that could be batched or concurrent, missing database indexes, serialising huge payloads with the standard `json` when `orjson` would be 5-10x faster, and caching nothing. Profilers find them in minutes, which is the real argument for profiling first.'],
-      c: ['warn', 'Watch for +=-string loops (only fast by a fragile CPython trick), pop(0), list membership in loops, per-call regex compiles, eager debug logging, N+1 queries.'], bad: ['idiom', 'algo'], note: 'log.debug(f"state {dump(state)}")   # ✗ dump runs even with DEBUG off\nlog.debug("state %s", state)        # ✓ formatted lazily', m: ['anti-patterns', 'review', 'lost'] },
-    { tag: 'CASE', n: 'Case study', h: 'Case: from 40 seconds to 0.4 seconds',
-      p: ['A report job takes 40 s. cProfile shows 95% in `find_customer`, called 200,000 times, each scanning a list of 20,000 customers: O(n·m). Building `by_id = {c.id: c for c in customers}` once makes each lookup O(1): 1.2 s. The profile now shows `datetime.strptime` dominant; parsing a fixed format with slicing or `datetime.fromisoformat` (C-accelerated): 0.6 s. Finally, grouping with `collections.defaultdict(list)` instead of repeated filtering: 0.4 s.',
-        'Note what did **not** happen: no Cython, no multiprocessing, no clever bit tricks. Each step was suggested by the profiler and verified by re-measuring. Write the before/after numbers in the pull request; reviewers trust measured changes.'],
-      c: ['tip', 'Profile → fix the top item → re-profile. Most wins are a dict, a set, or a better parser, not exotic tools.'], on: ['meas', 'prof', 'algo', 'idiom'], dim: ['native'], note: '40 s → dict index 1.2 s → fromisoformat 0.6 s → defaultdict grouping 0.4 s', m: ['done', 'profiler', '100×'] },
-    { tag: 'TRADE-OFF', n: 'Readability', h: 'Trade-off: speed vs readability and cost',
-      p: ['Every optimisation has a maintenance cost. Micro-optimisations (`append = lst.append`, manual inlining) make code uglier for small gains and often disappear with the next CPython release, which keeps getting faster (3.11 +25%, 3.12 and 3.13 incremental). Keep them to measured hot loops, with a comment explaining the benchmark. Native extensions add build pipelines, wheels per platform and new failure modes.',
-        'Also weigh **hardware cost** against engineer time: doubling a worker count may be cheaper than a week of optimisation, while a 100x algorithmic fix is almost always worth it. And performance includes **latency under load**: concurrency choices, timeouts and caching often matter more to users than raw CPU speed.'],
-      c: ['key', 'Optimise measured hot spots, document why, prefer algorithmic fixes; weigh engineer time against hardware cost.'], on: ['algo'], dim: ['idiom'], note: '# hot loop: 3.1 s → 2.4 s measured with pyperf (see bench/report.py)\npush = out.append', m: ['balance', 'judgement', 'sustainable'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: profiling and performance',
-      table: [['Step', 'Tools'], ['Measure', 'perf_counter, timeit (min of repeats), pyperf'], ['Profile', 'cProfile + pstats, py-spy, scalene, line_profiler'], ['Algorithm', 'set/dict lookups, deque, heapq, bisect, batching'], ['Avoid work', 'lru_cache, cached_property, select_related'], ['Idioms', 'builtins, comprehensions, join, Counter, itemgetter'], ['Native', 'NumPy/Polars, Cython, Rust/PyO3, Numba, PyPy'], ['Parallel', 'processes for CPU, asyncio/threads for I/O']],
-      c: ['tip', 'Next module: typing.'], on: ['meas', 'prof', 'algo', 'idiom', 'native'], note: 'Measure, profile, fix the biggest thing, repeat.', m: ['done', 'all', 'measured'] },
-  ],
-  code: { title: 'PYTHON', noviz: true, src: `import timeit, cProfile, pstats, io, heapq
-from collections import Counter, defaultdict
-
-n = 3000
-data = list(range(n))
-as_set = set(data)
-print("list membership: %.4fs" % min(timeit.repeat(lambda: (n - 1) in data, number=300, repeat=3)))
-print("set membership:  %.4fs" % min(timeit.repeat(lambda: (n - 1) in as_set, number=300, repeat=3)))
-
-def concat(k):
-    s = ""
-    for i in range(k):
-        s += str(i)
-        keep = s          # a second reference defeats CPython's in-place resize
-    return s
-def joined(k):
-    return "".join(map(str, range(k)))
-print("+= (with alias): %.4fs" % min(timeit.repeat(lambda: concat(12000), number=3, repeat=3)))
-print("join: %.4fs" % min(timeit.repeat(lambda: joined(12000), number=3, repeat=3)))
-
-customers = [{"id": i, "name": "c%d" % i} for i in range(500)]
-orders = [{"cust": i % 500, "amount": i % 7} for i in range(2000)]
-
-def slow_report():
-    out = defaultdict(int)
-    for o in orders:
-        c = next(c for c in customers if c["id"] == o["cust"])   # O(n) scan
-        out[c["name"]] += o["amount"]
-    return out
-
-def fast_report():
-    by_id = {c["id"]: c for c in customers}                     # index once
-    out = defaultdict(int)
-    for o in orders:
-        out[by_id[o["cust"]]["name"]] += o["amount"]
-    return out
-
-assert slow_report() == fast_report()
-prof = cProfile.Profile()
-prof.enable(); slow_report(); prof.disable()
-buf = io.StringIO()
-pstats.Stats(prof, stream=buf).sort_stats("tottime").print_stats(3)
-print("\\n".join(buf.getvalue().splitlines()[:12]))
-print("slow: %.4fs  fast: %.4fs" % (timeit.timeit(slow_report, number=3), timeit.timeit(fast_report, number=3)))
-print(heapq.nlargest(3, Counter(o["amount"] for o in orders).items(), key=lambda kv: kv[1]))` },
-  quiz: [
-    ['In cProfile output, which column shows time spent inside the function itself?', ['cumtime', 'tottime', 'ncalls'], 1, 'cumtime includes callees.'],
-    ['Biggest typical win for "if x in big_list" inside a loop?', ['Use a set or dict', 'Use a while loop', 'Use NumPy'], 0, 'O(1) membership.'],
-    ['Which timeit statistic is best for micro-benchmarks?', ['Mean', 'Minimum of repeats', 'Maximum'], 1, 'The least-disturbed run.'],
-  ] }),
-/* == end performance == */
-/* == bytecode == */
-'bytecode': lesson({
-  min: 35,
-  learn: ["Trace source → tokens → AST → bytecode → evaluation","Read dis output: offsets, opcodes, arguments and line numbers","Explain code objects, frames and the value stack","Describe the 3.11+ specialising adaptive interpreter","Use bytecode knowledge to explain real performance differences","Know what .pyc files are and when they are rebuilt"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["src","Source","doc",".py text"],["ast","AST","graph","ast.parse"],["code","Code object","code","co_code, consts"],["eval","Eval loop","gear","ceval.c"],["frame","Frame","layers","locals + stack"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "Pipeline", h: "What happens between your text and its result?", 
-      p: ["CPython does not interpret your source text directly. When a module is imported or a script runs, the source is **tokenized**, **parsed** into an **AST** (abstract syntax tree; since 3.9 by a PEG parser), the AST is **compiled** into **code objects** containing bytecode, constants and names, and then the **evaluation loop** (`_PyEval_EvalFrameDefault` in `Python/ceval.c`) executes the bytecode instruction by instruction, one **frame** per function call.",
-          "You can observe each stage from Python: `tokenize` for tokens, `ast.parse` and `ast.dump` for the tree, `compile()` for code objects, `dis.dis` for bytecode, and `sys._getframe()` for frames. Knowing the pipeline explains error types (a `SyntaxError` happens before any code runs, so a syntax error anywhere in a module prevents the whole module from importing), why some optimisations happen at compile time (constant folding), and where time is spent at runtime."],
-      c: ["key","Text → tokens → tree → code object → loop. The whole file is translated before its first line runs."], on: ["src"], o: {"mem":{"l":"Pipeline","c":["x = 1 + 2","Assign(BinOp) → LOAD_CONST, STORE_NAME","x is 3"],"hl":[2]}},
-      f: [["src","mem","good","Assign(BinOp) → LOAD_CONST, STORE_NAME"]], note: "ast.dump(ast.parse(\"x = 1 + 2\"))   ·   compile(src, \"<s>\", \"exec\")   ·   dis.dis(fn)", m: ["x = 1 + 2","Assign(BinOp) → LOAD_CONST, STORE_NAME","x is 3"] },
-    { tag: "THEORY", n: "Code objects", h: "What does a function consist of?", 
-      p: ["A function object wraps a **code object** (`fn.__code__`) plus runtime context (globals, defaults, closure cells). The code object is immutable and holds: `co_code` (the raw bytecode bytes), `co_consts` (constants used: numbers, strings, nested code objects for inner functions and comprehensions), `co_names` (global and attribute names), `co_varnames` (local variable names, parameters first), `co_freevars`/`co_cellvars` (closure variables), `co_argcount` and friends, `co_firstlineno` and a line table for tracebacks.",
-          "This is why locals are fast: the compiler assigns each local a **slot index**, and `LOAD_FAST 0` reads slot 0 of the frame’s array, no dictionary lookup. Globals and builtins use `LOAD_GLOBAL` with a name lookup (cached since 3.11). Seeing `co_varnames` also explains `UnboundLocalError`: an assignment anywhere in the function makes the name local for the whole function."],
-      c: ["key","`fn.__code__` holds everything that never changes: bytecode, constants, names, and the numbered places for the locals."], on: ["code"], o: {"mem":{"l":"Code objects","c":["def add(a, b): c = a + b","co_varnames = ('a', 'b', 'c')","c is place number 2"],"hl":[2]}},
-      f: [["code","mem","good","co_varnames = ('a', 'b', 'c')"]], note: "f.__code__.co_varnames   ·   f.__code__.co_consts   ·   f.__code__.co_names", m: ["def add(a, b): c = a + b","co_varnames = ('a', 'b', 'c')","c is place number 2"] },
-    { tag: "CONCEPT", n: "Reading dis", h: "How do you read bytecode?", 
-      p: ["`dis.dis(fn)` prints one instruction per line: the **source line number** (when it changes), the **byte offset**, the **opcode name**, its **argument** (an index) and, in parentheses, the resolved meaning (the local name, constant value or operator). `>>` marks jump targets. CPython uses a **stack machine**: `LOAD_FAST a` and `LOAD_FAST b` push values (newer versions do both in one instruction), `BINARY_OP +` pops two and pushes the sum, `RETURN_VALUE` pops and returns.",
-          "Patterns worth recognising: `LOAD_ATTR` for `obj.attr` (method calls use `LOAD_ATTR` with a method flag in 3.12, then `CALL`), `COMPARE_OP`, `POP_JUMP_IF_FALSE` for `if`, `FOR_ITER`/`JUMP_BACKWARD` for loops, `BUILD_LIST`, `LIST_APPEND` inside comprehensions, `STORE_FAST` for assignment. Since 3.12 comprehensions are **inlined** (PEP 709) instead of creating a hidden nested function, making them faster. `dis.Bytecode(fn)` gives the same data as objects for programmatic analysis."],
-      c: ["key","Line, offset, instruction, argument, meaning. Loading puts something on the stack, an operation takes it off and puts the result back."], on: ["code"], o: {"mem":{"l":"Reading dis","c":["a + b","push a, push b, BINARY_OP +","the sum lies on top of the stack"],"hl":[2]}},
-      f: [["code","mem","good","push a, push b, BINARY_OP +"]], note: "dis.dis(add)     # RESUME, LOAD_FAST a, LOAD_FAST b, BINARY_OP +, RETURN_VALUE", m: ["a + b","push a, push b, BINARY_OP +","the sum lies on top of the stack"] },
-    { tag: "CONCEPT", n: "Frames", h: "Where do the local variables live?", 
-      p: ["Each call creates a **frame**: a pointer to the code object, the **local variable slots**, the **value stack**, the instruction pointer, a reference to globals and builtins, and a link to the caller (`f_back`). In 3.11+ frames live in a contiguous per-thread “data stack” and are only materialised as full Python `frame` objects when something asks for them (tracebacks, `sys._getframe`, debuggers), which made calls much cheaper.",
-          "Recursion depth is bounded by `sys.getrecursionlimit()` (default 1000) to protect the C stack; deep recursion raises `RecursionError`. In 3.11 pure-Python-to-Python calls no longer consume C stack (“inlined” calls in the eval loop), which is part of why recursion got faster. Generators and coroutines keep their frame alive between `next()` calls: that suspended frame is exactly what `yield` and `await` preserve."],
-      c: ["key","One frame per call: places for the locals, a small stack, where we are, and who called. A generator keeps its frame."], on: ["frame"], o: {"mem":{"l":"Frames","c":["f calls g calls h","three frames, linked by f_back","the traceback shows just this chain"],"hl":[2]}},
-      f: [["frame","mem","good","three frames, linked by f_back"]], note: "sys._getframe().f_code.co_name   ·   f.f_back.f_lineno   ·   gen.gi_frame.f_locals", m: ["f calls g calls h","three frames, linked by f_back","the traceback shows just this chain"] },
-    { tag: "CONCEPT", n: "Names", h: "How does Python know whose x it is?", 
-      p: ["Python decides **while compiling** where each name lives, and you can see the decision in the instruction. `LOAD_FAST`: a local variable, a numbered place. `LOAD_DEREF`: a variable of an outer function, kept in a **cell** that both functions share. `LOAD_GLOBAL`: first the dictionary of the module, then the built-ins. In a class body and at the top of a module there are no numbered places; there it is `LOAD_NAME`, and that looks in dictionaries.",
-          "Two well-known riddles are solved by this. Whoever assigns a name anywhere in a function makes it local for the **whole** function, so reading it earlier gives an `UnboundLocalError`, even if there is a global of the same name. And closures in a loop all show the last value, because they share one cell and only look into it when they are called. In both cases the bytecode shows the reason in a single line, where a long discussion about “scope” would leave you guessing."],
-      c: ["key","FAST: a numbered place. DEREF: a shared cell. GLOBAL: two dictionaries. It is decided before the first line runs."], on: ["code"], o: {"mem":{"l":"Names","c":["def f(): print(x); x = 1","LOAD_FAST x, and the place is still empty","UnboundLocalError"],"hl":[2]}},
-      f: [["code","mem","good","LOAD_FAST x, and the place is still empty"]], note: "{i.opname for i in dis.get_instructions(f) if i.argval == \"x\"}", m: ["def f(): print(x); x = 1","LOAD_FAST x, and the place is still empty","UnboundLocalError"] },
-    { tag: "THEORY", n: "Specialising interpreter", h: "Why does code get faster while it runs?", 
-      p: ["PEP 659 made CPython 3.11 about 25% faster on average. Instructions that run often are **quickened**: after a warm-up count, a generic instruction like `BINARY_OP` is replaced in place by a **specialised** variant based on the types it actually saw: `BINARY_OP_ADD_INT`, `BINARY_OP_ADD_FLOAT`, `LOAD_ATTR_INSTANCE_VALUE`, `LOAD_GLOBAL_MODULE`, `CALL_PY_EXACT_ARGS`. Each specialised instruction checks its assumption cheaply (a “guard”); if it fails repeatedly, it **de-optimises** back to the generic form.",
-          "See it with `dis.dis(fn, adaptive=True)` after calling the function a few dozen times. The practical lesson: code with **stable types** at each site (always ints here, always the same class there) runs faster than code that mixes types at the same instruction. That is also why the first hundred runs say little about the speed: measure only when the code is warm."],
-      c: ["key","Instructions adapt to the types they see. If the types at one place stay the same, the code there gets faster."], on: ["eval"], o: {"mem":{"l":"Specialising interpreter","c":["add(1, 2) a hundred times","BINARY_OP → BINARY_OP_ADD_INT","add(\"a\", \"b\") a thousand times: BINARY_OP_ADD_UNICODE"],"hl":[2]}},
-      f: [["eval","mem","good","BINARY_OP → BINARY_OP_ADD_INT"]], note: "for _ in range(100): add(1, 2)   then   dis.dis(add, adaptive=True)", m: ["add(1, 2) a hundred times","BINARY_OP → BINARY_OP_ADD_INT","add(\"a\", \"b\") a thousand times: BINARY_OP_ADD_UNICODE"] },
-    { tag: "VERSION", n: "The JIT", h: "Does Python have a real compiler now?", v: "Python 3.15", 
-      p: ["A JIT turns hot code into **machine code** while the program runs. CPython has had one since 3.13, as an experiment for which you had to build Python yourself. Since 3.14 it is contained in the official installers for Windows and macOS, but switched off: `PYTHON_JIT=1` in the environment switches it on. It follows a hot loop, writes down the small steps it takes, removes checks that are not needed twice, and copies prepared pieces of machine code one after the other. Hence the name **copy-and-patch**.",
-          "Do not expect miracles. For 3.15 the documentation gives 7 to 8 % on average on Linux with x86-64, and 11 to 12 % on macOS with Apple’s chips; single programs range from somewhat slower to twice as fast. This is a different league from PyPy or from a loop in C, because the values remain Python objects. So for you: try it with your own program, measure, and decide then. And `sys._jit.is_enabled()` tells you what you are actually running; the underscore says that this may change."],
-      c: ["key","Since 3.13 there is an experimental JIT, off by default. It brings some per cent, not a multiple. Measure with your own program."], on: ["eval"], o: {"mem":{"l":"The JIT","c":["a hot loop","trace, simplify, machine code","about 7 to 12 % on average in 3.15"],"hl":[2]}},
-      f: [["eval","mem","good","trace, simplify, machine code"]], note: "PYTHON_JIT=1 python app.py   ·   sys._jit.is_available(), sys._jit.is_enabled()", m: ["a hot loop","trace, simplify, machine code","about 7 to 12 % on average in 3.15"] },
-    { tag: "CONCEPT", n: "Zero-cost try", h: "What does a try block cost?", 
-      p: ["Many people avoid `try` in hot code because it is said to be expensive. Look at the bytecode: since 3.11 there is **no instruction** for entering a `try`. The function carries a small table instead: “if something fails between here and there, go on over there”. As long as nothing happens, nobody looks at the table. So a `try` whose block succeeds costs practically nothing, and the code of the `except` lies out of the way at the end.",
-          "It is different when the exception **is** raised. Then an object must be created, the traceback written, the table searched and the frames unwound, and that takes many times as long as a simple `if`. From this follows a useful rule of thumb. If the error is rare, take `try`: it costs nothing in the normal case and cannot be overtaken by another process. If every second value is bad, ask first: `d.get(key)` or `if key in d`."],
-      c: ["key","A try that succeeds is free since 3.11. An exception that is raised is not. So: rare → try, frequent → ask first."], on: ["code"], o: {"mem":{"l":"Zero-cost try","c":["int(\"42\") in a try","no extra instruction","int(\"x\"): an object, a traceback, a search"],"hl":[2]}},
-      f: [["code","mem","good","no extra instruction"]], note: "dis.Bytecode(f).exception_entries     # the table; empty without try", m: ["int(\"42\") in a try","no extra instruction","int(\"x\"): an object, a traceback, a search"] },
-    { tag: "CASE", n: "Explaining speed", h: "Why is this line faster than that one?", 
-      p: ["Why is a **local** variable faster than a global? `LOAD_FAST` (array index) vs `LOAD_GLOBAL` (dict lookup, even if cached). Why do people write `append = result.append` before a hot loop? It replaces `LOAD_ATTR` + method call setup per iteration with one `LOAD_FAST` (less important since 3.11, still measurable). Why is a **comprehension** faster than a for-loop with `.append`? It uses `LIST_APPEND`, a dedicated opcode, and (3.12) is inlined.",
-          "Why is `x in some_set` fast but `x in some_list` slow? Both are one `CONTAINS_OP` instruction; the cost hides in the C implementation (hash lookup vs linear scan), which bytecode does not show. That is the limit of bytecode reasoning: it counts **instructions**, not the work inside each. Always confirm with `timeit`. Bytecode gives you the idea, the clock decides."],
-      c: ["key","Few and cheap instructions in the hot loop are good. But what happens inside one instruction often counts far more."], on: ["code"], o: {"mem":{"l":"Explaining speed","c":["x in a list, x in a set","the same instruction: CONTAINS_OP","a million comparisons or one"],"hl":[2]}},
-      f: [["code","mem","good","the same instruction: CONTAINS_OP"]], note: "LOAD_FAST (local) < LOAD_GLOBAL (cached) < LOAD_ATTR chains", m: ["x in a list, x in a set","the same instruction: CONTAINS_OP","a million comparisons or one"] },
-    { tag: "CONCEPT", n: "Compile-time work", h: "What does the compiler do for you, and what not?", 
-      p: ["The compiler does a few safe optimisations: **constant folding** (`60 * 60 * 24` becomes `86400`; `\"a\" * 3` becomes `\"aaa\"` for short results), converting `x in [1, 2, 3]` with a literal list into a tuple constant, dead-code elimination after `return`, and peephole jump optimisations. `if __debug__:` blocks and `assert` statements are removed under `python -O`, which is why you must never use `assert` for real validation.",
-          "It does **not** inline functions, hoist loop invariants, or eliminate repeated attribute lookups, because Python semantics allow almost anything to change at runtime (a global can be rebound, `__getattr__` can have side effects). That dynamism is why CPython optimises at **runtime** (specialisation) rather than compile time, and why PyPy’s tracing JIT can be much faster on long-running loops."],
-      c: ["warn","`python -O` removes every `assert`. So never check a password, a right or an input with assert."], on: ["ast"], o: {"mem":{"l":"Compile-time work","c":["60 * 60 * 24","LOAD_CONST 86400","calculated once, before the start"],"hl":[2]}},
-      f: [["ast","mem","good","LOAD_CONST 86400"]], note: "python -O app.py     # assert user.is_admin is simply gone", m: ["60 * 60 * 24","LOAD_CONST 86400","calculated once, before the start"] },
-    { tag: "CONCEPT", n: ".pyc files", h: "What is in the folder __pycache__?", 
-      p: ["Compiling is cheap but not free, so CPython caches code objects on disk: importing `utils.py` writes `__pycache__/utils.cpython-314.pyc`, a marshalled code object with a header containing a magic number (bytecode version) and either the source **mtime and size** or a **hash** (PEP 552). On the next import, if the header matches, CPython loads the .pyc and skips parsing and compiling. The main script is never cached, only imported modules.",
-          "Practical consequences: bytecode is **version-specific** (a 3.13 .pyc is useless to 3.14); deleting `__pycache__` is always safe; Docker images can precompile with `python -m compileall` for faster cold starts; `PYTHONDONTWRITEBYTECODE=1` disables writing (useful in read-only containers); and .pyc files are not obfuscation: `dis` or decompilers recover the logic easily. Whoever gets the file can read your program."],
-      c: ["key","The translated code object, stored for one Python version and checked against the source. You may delete it at any time."], on: ["code"], o: {"mem":{"l":".pyc files","c":["import utils","header fits: load, otherwise translate","the next start is quicker"],"hl":[2]}},
-      f: [["code","mem","good","header fits: load, otherwise translate"]], note: "__pycache__/utils.cpython-314.pyc   ·   python -m compileall src/", m: ["import utils","header fits: load, otherwise translate","the next start is quicker"] },
-    { tag: "PROBLEM", n: "Misreading dis", h: "Which conclusions are wrong?", 
-      p: ["Three common mistakes: (1) counting instructions as if each costs the same: `CALL` into a Python function or `CONTAINS_OP` on a list can be thousands of times more expensive than `LOAD_FAST`. (2) Assuming `dis` output is stable: opcodes change in every minor version (3.11 replaced `BINARY_ADD` etc. with `BINARY_OP`, 3.12 changed `LOAD_ATTR`/`LOAD_METHOD`, 3.13 changed more), so code that inspects bytecode breaks between versions. (3) Thinking a single bytecode is thread-safe “so my operation is atomic”: your operation is usually many bytecodes.",
-          "Use bytecode for **understanding** (why `UnboundLocalError`, why closures use `LOAD_DEREF`, why a comprehension has its own scope) and for **teaching**; use profilers and `timeit` for performance decisions. The same holds for tools: coverage and debuggers no longer count instructions themselves, they register with `sys.monitoring` (3.12), and the interpreter tells them about lines, calls and returns. That is quicker and survives a new version."],
-      c: ["warn","Instructions are not equally expensive, they change with each version, and one line is several of them."], bad: ["eval"], o: {"mem":{"l":"Misreading dis","c":["n = n + f()","load, call, add, store","four chances for another thread in between"],"hl":[2]}},
-      f: [["eval","mem","bad","load, call, add, store"]], note: "BINARY_ADD (up to 3.10)  →  BINARY_OP + (3.11)  →  BINARY_OP_ADD_INT while running", m: ["n = n + f()","load, call, add, store","four chances for another thread in between"] },
-    { tag: "INTERVIEW", n: "Interview angle", h: "Is Python compiled or interpreted?", 
-      p: ["“Is Python compiled or interpreted?” Both: CPython compiles to bytecode, then interprets bytecode (with runtime specialisation, and an optional JIT in 3.13+). “What is in a .pyc?” A marshalled code object plus a validation header. “Why is my `x += 1` racy?” Several bytecodes. “Why does `def f(): print(x); x = 1` fail?” The compiler marks `x` local for the whole function (`co_varnames`), so `LOAD_FAST` finds an empty slot.",
-          "“How does a closure find its variable?” Cells: the outer function stores into a cell (`STORE_DEREF`), the inner one reads with `LOAD_DEREF` from `__closure__`. “Why is Python slower than C?” Dynamic typing means each operation dispatches on types at runtime, objects are heap-allocated with refcounts, and the eval loop has overhead per instruction; specialisation and JITs attack exactly those costs."],
-      c: ["key","Both: compiled to bytecode, then interpreted. Locals by number, closures by cell, globals by name."], on: ["code"], o: {"mem":{"l":"Interview angle","c":["“compiled or interpreted?”","bytecode, loop, adapting, optional JIT","four sentences, and you have shown the whole path"],"hl":[2]}},
-      f: [["code","mem","good","bytecode, loop, adapting, optional JIT"]], note: "def f(): print(x); x = 1     # UnboundLocalError: x is in co_varnames", m: ["“compiled or interpreted?”","bytecode, loop, adapting, optional JIT","four sentences, and you have shown the whole path"] },
-    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
-      p: ["Your file becomes a tree, the tree becomes code objects, and a loop runs their instructions, one frame for each call. The compiler decides early where a name lives, folds constants, and does little else, because in Python almost anything may still change later. What makes code fast therefore happens **while it runs**: instructions adapt to the types they see, and with the JIT they may even become machine code.",
-          "Use `dis` to **understand**: why a name is unbound, why a closure sees the last value, why an update can get lost. Do not use it to judge speed, for a single instruction may hide a million comparisons; there you need a clock. And never build on the exact instructions, because each version changes them. If you want to see all of this from the side of C, read on in the module CPython from the Inside."],
-      c: ["key","Read bytecode to understand, measure to optimise."], on: ["src"], o: {"mem":{"l":"Recap","c":["a strange behaviour","dis.dis(fn) on three lines","the reason, in one instruction"],"hl":[2]}},
-      f: [["src","mem","good","dis.dis(fn) on three lines"]], note: "python -m dis app.py", m: ["a strange behaviour","dis.dis(fn) on three lines","the reason, in one instruction"],
-      table: [["Concept","Detail"],["Pipeline","tokens → AST → code object → eval loop"],["Code object","bytecode, consts, names, local slots"],["Frame","locals, value stack, instruction pointer"],["dis","stack-machine instructions per line"],["3.11+","specialising adaptive interpreter (PEP 659)"],["Compiler","constant folding; no inlining"],[".pyc","cached code object per Python version"],["try","a table, no cost without an error (3.11)"],["JIT","experimental, off by default: PYTHON_JIT=1"]] },
-  ],
-  code: { title: 'PYTHON', name: "main.py", src: `import ast, dis, sys
-
-print(ast.unparse(ast.parse("total=price*qty+60*60")), "|", type(ast.parse("a+b").body[0].value).__name__)
-
-def names(f, **kw): return [i.opname for i in dis.get_instructions(f, **kw)]
-def add(a, b):
-    c = a + b
-    return c
-code = add.__code__
-print(code.co_varnames, code.co_argcount, "BINARY_OP" in names(add))
-
-for _ in range(100): add(1, 2)                        # one place, always int
-print("ints   :", [n for n in names(add, adaptive=True) if n.startswith("BINARY_OP")])
-for _ in range(5000): add("a", "b")                   # now always str
-print("strings:", [n for n in names(add, adaptive=True) if n.startswith("BINARY_OP")])
-
-day = compile("x = 60 * 60 * 24", "<s>", "exec")      # calculated before the start
-print("folded:", 86400 in day.co_consts, " multiplies:", "BINARY_OP" in names(day))
-
-x = "global"
-def reads(): return x
-def assigns():
-    print(x)
-    x = 1
-def outer():
-    n = 0
-    def inner(): return n
-    return inner
-def how(f, name): return [i.opname.split("_")[1] for i in dis.get_instructions(f) if i.argval == name and i.opname.startswith("LOAD")]
-print(how(reads, "x"), how(assigns, "x"), how(outer(), "n"))
-try: assigns()
-except UnboundLocalError as e: print("UnboundLocalError:", e)`, out: `total = price * qty + 60 * 60 | BinOp
-('a', 'b', 'c') 2 True
-ints   : ['BINARY_OP_ADD_INT']
-strings: ['BINARY_OP_ADD_UNICODE']
-folded: True  multiplies: False
-['GLOBAL'] ['FAST'] ['DEREF']
-UnboundLocalError: cannot access local variable 'x' where it is not associated with a value
-` },
-  codes: [{ title: 'PYTHON', name: "mini_vm.py", src: `import operator
-
-def compile_expr(node):
-    """('+', 2, ('*', 'x', 3)) becomes instructions for a stack machine, as CPython does it."""
-    if isinstance(node, tuple):
-        op, left, right = node
-        if isinstance(left, int) and isinstance(right, int):          # constant folding
-            return [("LOAD_CONST", OPS[op](left, right))]
-        return compile_expr(left) + compile_expr(right) + [("BINARY_OP", op)]
-    return [("LOAD_CONST", node)] if isinstance(node, int) else [("LOAD_FAST", node)]
-
-OPS = {"+": operator.add, "*": operator.mul}
-
-def run(code, local, show=False):
-    stack = []
-    for name, arg in code:
-        if name == "LOAD_CONST": stack.append(arg)
-        elif name == "LOAD_FAST": stack.append(local[arg])
-        else:
-            right, left = stack.pop(), stack.pop()
-            stack.append(OPS[arg](left, right))
-        if show: print(f"{name:10} {arg!s:3} {stack}")
-    return stack.pop()
-
-code = compile_expr(("+", ("*", 60, 60), ("*", "x", 3)))
-print(run(code, {"x": 5}, show=True))
-
-import dis, sys                                                        # and the real one, step by step
-def real(x): return 60 * 60 + x * 3
-print([(i.opname.split("_")[0], i.argrepr) for i in dis.get_instructions(real) if i.opname == "BINARY_OP"], real(5))`, out: `LOAD_CONST 3600 [3600]
-LOAD_FAST  x   [3600, 5]
-LOAD_CONST 3   [3600, 5, 3]
-BINARY_OP  *   [3600, 15]
-BINARY_OP  +   [3615]
-3615
-[('BINARY', '*'), ('BINARY', '+')] 3615
-` }, { title: 'PYTHON', name: "table.py", src: `import dis, marshal, sys, timeit
-
-def plain(x): return int(x)
-def guarded(x):
-    try: return int(x)
-    except ValueError: return 0
-def names(f): return [i.opname for i in dis.get_instructions(f)]
-
-n = names(guarded)
-print("the same until return:", names(plain) == n[:n.index("RETURN_VALUE") + 1])
-print("tables:", len(dis.Bytecode(plain).exception_entries), len(dis.Bytecode(guarded).exception_entries) > 0)
-
-good = min(timeit.repeat(lambda: guarded("42"), number=20_000, repeat=5))
-bad = min(timeit.repeat(lambda: guarded("x"), number=20_000, repeat=5))
-print("an exception costs clearly more:", bad > good * 1.5)
-
-data = marshal.dumps(compile("print(6 * 7)", "<cached>", "exec"))      # what lies in a .pyc after the header
-exec(marshal.loads(data))
-
-events = []
-mon = sys.monitoring                                                   # 3.12: how coverage and debuggers listen
-mon.use_tool_id(3, "demo")
-mon.register_callback(3, mon.events.PY_START, lambda code, offset: events.append(code.co_name))
-mon.set_local_events(3, guarded.__code__, mon.events.PY_START)
-guarded("1"); plain("1"); guarded("2")
-mon.set_local_events(3, guarded.__code__, 0); mon.free_tool_id(3)
-print("heard:", events)`, out: `the same until return: True
-tables: 0 True
-an exception costs clearly more: True
-42
-heard: ['guarded', 'guarded']
-` }],
-  quiz: [["Why is LOAD_FAST faster than LOAD_GLOBAL?",["It is cached on disk","Locals are array slots, globals need a name lookup","It skips type checks"],1,"The compiler assigns locals fixed slot indexes."],["What did 3.11’s PEP 659 add?",["A JIT for all code","A specialising adaptive interpreter","Removal of the GIL"],1,"Instructions specialise to observed types."],["What does python -O remove?",["Comments","assert statements and __debug__ blocks","Type hints"],1,"Never validate input with assert."]],
-  cheat: ["Text → tokens → AST → code object → loop: one frame per call, with places for locals and a stack.","`dis.dis(f)`: line, offset, instruction, argument, (meaning). `dis.dis(f, adaptive=True)`: what it has become.","Names: `LOAD_FAST` local, `LOAD_DEREF` closure, `LOAD_GLOBAL` module or built-in. Decided when compiling.","`UnboundLocalError`: an assignment anywhere in the function makes the name local everywhere in it.","3.11+: instructions adapt to the types they see. Always the same types at one place = faster.","JIT: since 3.13, off by default, `PYTHON_JIT=1`; some per cent on average.","`try` without an error costs nothing (3.11), a raised exception does. `python -O` removes every `assert`.","`.pyc`: stored code object per version, may be deleted, protects nothing."],
-}),
-/* == end bytecode == */
 /* == memory-gc == */
 'memory-gc': lesson({
   min: 36,
@@ -491,4 +198,368 @@ the line is found: True True
   cheat: ["Count at 0 → freed at once. Cycles → `gc`, from time to time or with `gc.collect()`.","`del x` removes a name. The object goes with its last reference.","Weak: `weakref.ref(o)()`, `WeakValueDictionary` (cache), `WeakSet` (observers), way back to the parent.","Release at a certain moment: `with`. Safety net: `weakref.finalize(obj, fn, …)`. Not `__del__`.","Values with `==`, only `None` and sentinels with `is`. Small ints are shared: to 256, since 3.15 to 1024.","Leak: `tracemalloc` snapshot, load, snapshot, `compare_to(before, \"lineno\")`; who holds it: `gc.get_referrers(o)`.","Suspects: caches without limit, `lru_cache` on methods, lists in modules, listeners, stored exceptions.","Smaller: generators, `@dataclass(slots=True)`, `array`/NumPy. High after a peak but level: no leak."],
 }),
 /* == end memory-gc == */
+/* == performance == */
+'performance': lesson({
+  min: 36,
+  learn: ["Measure correctly with timeit and perf_counter","Profile with cProfile/pstats and sampling profilers like py-spy","Pick data structures by complexity (list/deque/set/dict/heapq/bisect)","Apply idiomatic speed-ups: comprehensions, builtins, local names, generators","Use caching and algorithmic changes before micro-optimisation","Know when to reach for NumPy, multiprocessing, Cython/Rust or PyPy"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["meas","Measure","clock","timeit, perf_counter"],["prof","Profile","chart","cProfile, py-spy"],["algo","Algorithm","brain","big-O, data structures"],["idiom","Idioms","code","builtins, comprehensions"],["native","Native","bolt","NumPy, Cython, Rust"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Measure first", h: "Do you know where the time goes?", 
+      p: ["Intuition about where time goes is wrong more often than right: the slow part of a request is usually a database query, an N+1 loop of API calls, JSON serialisation or logging, not the loop you are staring at. “Premature optimisation” wastes time and makes code harder to read; **measured** optimisation of the actual hot spot is engineering. The workflow is always: define the metric (latency p95, throughput, batch duration), reproduce with realistic data, measure, profile, change one thing, measure again.",
+          "Use `time.perf_counter()` (monotonic, highest resolution) for wall time, never `time.time()`. For CPU time of the process use `time.process_time()`. Compare against a baseline and keep the benchmark in the repo so regressions are caught later. Without the number from before, nobody can say later what your change was really worth."],
+      c: ["key","Say what you measure, reproduce it, find the place, change one thing, measure again."], on: ["meas"], o: {"mem":{"l":"Measure first","c":["“the loop is slow”","measured: 92 % in one SQL query","the loop was not the problem"],"hl":[2]}},
+      f: [["meas","mem","good","measured: 92 % in one SQL query"]], note: "t = time.perf_counter(); work(); print(time.perf_counter() - t)", m: ["“the loop is slow”","measured: 92 % in one SQL query","the loop was not the problem"] },
+    { tag: "CONCEPT", n: "timeit", h: "How do you time a single line?", 
+      p: ["`timeit` runs a snippet many times, disables the GC during timing and uses `perf_counter`. From the shell: `python -m timeit -s \"data = list(range(1000))\" \"sum(data)\"` auto-chooses a loop count and reports the best of several repeats. In code: `timeit.repeat(stmt, setup, number=1000, repeat=5)` and take the **minimum** (the least-disturbed run), not the mean, for micro-benchmarks. Noise only ever makes a run slower, never quicker.",
+          "Pitfalls: benchmarking something that gets optimised away (constant expressions folded at compile time), including setup cost in the measurement, comparing on tiny inputs when production inputs are large (complexity dominates at scale), and forgetting that results differ across Python versions. For anything bigger than a snippet, use `pyperf` (stable statistics, CPU isolation) or `pytest-benchmark`. The lesson “Benchmarking Honestly” goes into that."],
+      c: ["key","Repeat, take the minimum, keep the preparation outside, and use inputs as large as in real life."], on: ["meas"], o: {"mem":{"l":"timeit","c":["9_999 in list(…)","9_999 in set(…)","the same line, a thousand times quicker"],"hl":[2]}},
+      f: [["meas","mem","good","9_999 in set(…)"]], note: "python -m timeit -s \"s = set(range(10_000))\" \"9_999 in s\"", m: ["9_999 in list(…)","9_999 in set(…)","the same line, a thousand times quicker"] },
+    { tag: "CONCEPT", n: "Averages lie", h: "Why are users unhappy although the average is good?", 
+      p: ["A service answers in 50 ms on average. That sounds good. But behind it there may be 95 requests of 20 ms and five of 600 ms. Nobody experiences the average. Therefore one sorts all times and reads off places: **p50** is the one in the middle, **p95** is the time that 95 of 100 requests stay under, p99 the one for 99. If a page makes 30 calls, nearly every visitor meets one of the slow ones, so the slow end decides how the whole thing feels.",
+          "The second trap is the question of how much a change can bring at all. If a part takes 10 % of the time, then even making it infinitely fast gives you at most 10 %. This is **Amdahl’s law**, and it holds for more cores as well: if a quarter of the work cannot be divided, no number of cores makes it more than four times as quick. So look at the share first and at the cleverness of the idea second. The largest block comes first, even if it is boring."],
+      c: ["key","Give p50 and p95, not the average. And nothing brings more than its share of the time."], on: ["meas"], o: {"mem":{"l":"Averages lie","c":["95 × 20 ms, 5 × 600 ms","average 49 ms, p50 20 ms","p99 600 ms: that is what people notice"],"hl":[2]}},
+      f: [["meas","mem","good","average 49 ms, p50 20 ms"]], note: "statistics.quantiles(times, n=100)[94]     # p95", m: ["95 × 20 ms, 5 × 600 ms","average 49 ms, p50 20 ms","p99 600 ms: that is what people notice"] },
+    { tag: "CONCEPT", n: "Profilers", h: "Which function is it?", 
+      p: ["**cProfile** is a deterministic profiler: it records every function call. `python -m cProfile -o out.prof app.py` then `pstats.Stats(\"out.prof\").sort_stats(\"cumulative\").print_stats(15)`. Read **tottime** (time inside the function itself) to find hot code and **cumtime** (including callees) to find hot paths; **ncalls** reveals N+1 patterns (a function called 10,000 times per request). Visualise with snakeviz or gprof2dot. Overhead is significant (can double runtime) and distorts very small functions.",
+          "**Sampling profilers** like **py-spy** (`py-spy top --pid 1234`, `py-spy record -o flame.svg -- python app.py`) attach to running processes with negligible overhead, show **flame graphs**, include native frames and can show GIL waits: ideal for production. **Scalene** profiles CPU, memory and GPU per line; **line_profiler** times each line of selected functions. Pick deterministic profiling for development, sampling in production."],
+      c: ["key","`tottime`: in the function itself. `cumtime`: with everything it calls. `ncalls`: too often? In production a sampling profiler."], on: ["prof"], o: {"mem":{"l":"Profilers","c":["get_user: ncalls 5,000, tottime small","5,000 queries for one page","N+1 found"],"hl":[2]}},
+      f: [["prof","mem","good","5,000 queries for one page"]], note: "python -m cProfile -s cumtime app.py   ·   py-spy record -o flame.svg --pid 1234", m: ["get_user: ncalls 5,000, tottime small","5,000 queries for one page","N+1 found"] },
+    { tag: "VERSION", n: "A sampler on board", h: "Do you still have to install a profiler?", v: "Python 3.15", 
+      p: ["Until now Python brought only profilers that note **every** call. That is exact, but it slows the program down, and small functions look worse than they are. Since 3.15 there is a sampling profiler in the standard library: **`profiling.sampling`**. It looks into the process from outside, a thousand times per second or more, and notes which line is running. What appears often takes long. The program itself is hardly disturbed, and it need not be prepared: a process that is already running can be examined by its number.",
+          "`python -m profiling.sampling run app.py` starts a program, `attach 1234` looks into a running one; the result is a table, a flame graph as an HTML file, or a live view in the terminal. The old profiler has a second name now, `profiling.tracing`, and `cProfile` goes on working. The slow module `profile`, written in Python, is deprecated. Which one should you take? If you want to know **how often** something is called, trace. If you want to know **where the time goes**, sample."],
+      c: ["key","Since 3.15: `profiling.sampling` looks from outside and hardly disturbs. Tracing counts calls, sampling shows where the time goes."], on: ["prof"], o: {"mem":{"l":"A sampler on board","c":["a slow worker, process 1234","attach 1234","70 % in json.dumps, without a restart"],"hl":[2]}},
+      f: [["prof","mem","good","attach 1234"]], note: "python -m profiling.sampling run --flamegraph -o out.html app.py", m: ["a slow worker, process 1234","attach 1234","70 % in json.dumps, without a restart"] },
+    { tag: "CONCEPT", n: "Data structures", h: "Which question do you ask your data?", 
+      p: ["Know the costs: `list` append/pop at the end O(1), insert/pop at the front O(n), `x in list` O(n); `collections.deque` O(1) at both ends; `set`/`dict` membership and lookup O(1) average; `heapq` push/pop O(log n) for top-k and priority queues; `bisect` O(log n) search in sorted lists; `str` concatenation with `+=` in a loop is O(n²) in general (CPython often resizes in place when the string has no other references, but any extra reference, or another implementation like PyPy, loses that trick; `\"\".join(parts)` is reliably linear). Replacing `if x in big_list` inside a loop with a set often turns minutes into milliseconds.",
+          "Algorithmic wins come from **not doing work**: precompute lookups (dict by id instead of scanning), sort once instead of repeatedly finding the max, stream with generators instead of building huge lists, push filtering into the database (`WHERE` instead of Python loops), batch API and DB calls to kill N+1 round trips. These changes routinely give 10-1000x; micro-optimisations give 10-30%."],
+      c: ["key","Often searching in a list means n · m steps. A set or dict makes n out of it. Such changes bring factors, not per cent."], on: ["algo"], o: {"mem":{"l":"Data structures","c":["200,000 × `x in list` of 20,000","4,000,000,000 comparisons","with a set: 200,000 lookups"],"hl":[2]}},
+      f: [["algo","mem","good","4,000,000,000 comparisons"]], note: "seen = set(ids)   ·   heapq.nlargest(10, rows, key=score)   ·   \"\".join(parts)", m: ["200,000 × `x in list` of 20,000","4,000,000,000 comparisons","with a set: 200,000 lookups"] },
+    { tag: "CONCEPT", n: "Caching", h: "Have you not worked that out already?", 
+      p: ["If the same expensive computation repeats with the same inputs, cache it: `functools.lru_cache(maxsize=1024)` or `functools.cache` for pure functions, `functools.cached_property` for per-instance derived values, an explicit dict for memoising inside an algorithm (dynamic programming), or an external cache (Redis) shared across processes with a TTL. Cache keys must be hashable and complete (every input that affects the result).",
+          "Caching trades memory and staleness for speed: bound it (`maxsize`), give external caches TTLs, invalidate on writes, and beware caching methods on instances (leaks, previous lesson). Batching is the I/O equivalent: one query `WHERE id IN (...)` instead of 500 queries, `executemany`, bulk APIs. N+1 query patterns in ORMs (`select_related`/`prefetch_related` in Django, `selectinload` in SQLAlchemy) are the most common real-world performance bug."],
+      c: ["key","The fastest work is the work you do not do. Limit every cache, and fetch things together instead of one by one."], on: ["algo"], o: {"mem":{"l":"Caching","c":["500 orders, 500 × SELECT customer","WHERE id IN (…)","1 query instead of 500"],"hl":[2]}},
+      f: [["algo","mem","good","WHERE id IN (…)"]], note: "@functools.lru_cache(maxsize=4096)  def rate(currency, day): ...", m: ["500 orders, 500 × SELECT customer","WHERE id IN (…)","1 query instead of 500"] },
+    { tag: "CONCEPT", n: "Idioms", h: "Which line does the work in C?", 
+      p: ["Built-in functions run in C: `sum`, `min`, `max`, `any`, `all`, `sorted`, `map` with a builtin, `str.join`, `collections.Counter`, `itertools` are much faster than the equivalent Python loop. Comprehensions beat `for` loops with `.append`. `dict.get` and `setdefault`/`defaultdict` avoid double lookups. In very hot loops, binding attribute lookups to locals (`push = stack.append`) and avoiding repeated global lookups still helps a little in 3.11+.",
+          "Generators keep memory flat when you only iterate once (`sum(x * x for x in data)`), but if you need the data twice, a list is faster than recomputing. `__slots__` reduces memory and slightly speeds attribute access for millions of instances. String formatting with f-strings is the fastest form. Use `str.translate`, `re.compile` (once) and `operator.itemgetter`/`attrgetter` as sort keys instead of lambdas."],
+      c: ["key","Hand the loop over to C: `sum`, `sorted`, `Counter`, `join`, a comprehension. This is usually nicer to read, too."], on: ["idiom"], o: {"mem":{"l":"Idioms","c":["for … total += o.price","sum(o.price for o in orders)","shorter, and seldom slower"],"hl":[2]}},
+      f: [["idiom","mem","good","sum(o.price for o in orders)"]], note: "counts = Counter(words)   ·   rows.sort(key=itemgetter(\"date\"))", m: ["for … total += o.price","sum(o.price for o in orders)","shorter, and seldom slower"] },
+    { tag: "CONCEPT", n: "Going native", h: "When is Python itself the limit?", 
+      p: ["When the hot spot is numeric work on many values, **vectorise** with NumPy/pandas/Polars: one C loop over an array replaces millions of Python-level operations (100x is common). When it is custom logic that cannot be vectorised, compile it: **Cython** (annotate types, compile to C), **Rust via PyO3/maturin** (memory-safe, popular for new extensions: Polars, pydantic-core, ruff), **Numba** (`@njit` JIT for numeric loops), or **mypyc** (compiles type-annotated Python).",
+          "Alternatively change the runtime: **PyPy** runs long-running pure-Python code several times faster with a tracing JIT (but C-extension compatibility varies). Or parallelise CPU-bound work across processes (previous module). Each step up adds build complexity and deployment cost; only climb as far as the measured need. Before each of these steps, check with a small trial that it is worth it."],
+      c: ["key","Many numbers: NumPy or Polars. A loop of your own: Numba, Cython, Rust. Independent tasks: processes."], on: ["native"], o: {"mem":{"l":"Going native","c":["a million square roots","loop in Python: a million steps","np.sqrt(a): one call"],"hl":[2]}},
+      f: [["native","mem","good","loop in Python: a million steps"]], note: "np.sqrt(arr).sum()     # one loop in C", m: ["a million square roots","loop in Python: a million steps","np.sqrt(a): one call"] },
+    { tag: "PROBLEM", n: "Anti-patterns", h: "What do you find in nearly every slow program?", 
+      p: ["Frequent offenders: string building with `+=` in loops; `list.pop(0)` as a queue; `x in list` inside a loop; repeated `len()` or attribute chains on objects that compute expensively (properties doing I/O!); regexes compiled per call in hot paths; loading a whole file into memory to read the first line; logging with f-strings at debug level (`log.debug(f\"...{expensive()}\")` computes even when debug is off; use `log.debug(\"%s\", value)`); deep copies “just in case”.",
+          "At the architectural level: N+1 queries, synchronous calls in loops that could be batched or concurrent, missing database indexes, serialising huge payloads with the standard `json` when `orjson` would be 5-10x faster, and caching nothing. Profilers find them in minutes, which is the real argument for profiling first. And most of them cost only one line to repair."],
+      c: ["warn","`+=` on strings, `pop(0)`, `in` on a list, expensive arguments for a log that is off, and a query in a loop."], bad: ["algo"], o: {"mem":{"l":"Anti-patterns","c":["log.debug(f\"{dump(state)}\")","debug is off","dump() runs all the same"],"hl":[2]}},
+      f: [["algo","mem","bad","debug is off"]], note: "log.debug(\"state %s\", state)     # formatted only when it is needed", m: ["log.debug(f\"{dump(state)}\")","debug is off","dump() runs all the same"] },
+    { tag: "CASE", n: "Case study", h: "How do 40 seconds become 0.4?", 
+      p: ["A report job takes 40 s. cProfile shows 95% in `find_customer`, called 200,000 times, each scanning a list of 20,000 customers: O(n·m). Building `by_id = {c.id: c for c in customers}` once makes each lookup O(1): 1.2 s. The profile now shows `datetime.strptime` dominant; parsing a fixed format with slicing or `datetime.fromisoformat` (C-accelerated): 0.6 s. Finally, grouping with `collections.defaultdict(list)` instead of repeated filtering: 0.4 s.",
+          "Note what did **not** happen: no Cython, no multiprocessing, no clever bit tricks. Each step was suggested by the profiler and verified by re-measuring. Write the before/after numbers in the pull request; reviewers trust measured changes. And note when you stopped: at 0.4 seconds the job was quick enough, and every further step would only have cost readability."],
+      c: ["key","Profile, repair the largest block, profile again. Mostly it is a dict, a set or a better parser."], on: ["prof"], o: {"mem":{"l":"Case study","c":["40 s → a dict as index → 1.2 s","fromisoformat → 0.6 s","defaultdict → 0.4 s"],"hl":[2]}},
+      f: [["prof","mem","good","fromisoformat → 0.6 s"]], note: "by_id = {c.id: c for c in customers}     # 40 s → 1.2 s", m: ["40 s → a dict as index → 1.2 s","fromisoformat → 0.6 s","defaultdict → 0.4 s"] },
+    { tag: "TRADE-OFF", n: "Readability", h: "What does the speed cost?", 
+      p: ["Every optimisation has a maintenance cost. Micro-optimisations (`append = lst.append`, manual inlining) make code uglier for small gains and often disappear with the next CPython release, which keeps getting faster (3.11 +25%, 3.12 and 3.13 incremental). Keep them to measured hot loops, with a comment explaining the benchmark. Native extensions add build pipelines, wheels per platform and new failure modes.",
+          "Also weigh **hardware cost** against engineer time: doubling a worker count may be cheaper than a week of optimisation, while a 100x algorithmic fix is almost always worth it. And performance includes **latency under load**: concurrency choices, timeouts and caching often matter more to users than raw CPU speed. So measure what the user feels."],
+      c: ["key","Only hot places, only with a measurement, with a comment. A better algorithm is nearly always worth it, a trick seldom."], on: ["algo"], o: {"mem":{"l":"Readability","c":["3.1 s → 2.4 s by a trick","a comment with the benchmark","the next version of Python may make it superfluous"],"hl":[2]}},
+      f: [["algo","mem","good","a comment with the benchmark"]], note: "# hot loop: 3.1 s → 2.4 s, see bench/report.py", m: ["3.1 s → 2.4 s by a trick","a comment with the benchmark","the next version of Python may make it superfluous"] },
+    { tag: "INTERVIEW", n: "In the interview", h: "“The page is slow. What do you do?”", 
+      p: ["This question does not ask for tricks but for an **order**. First: what does slow mean? For everybody or for one customer, since when, p50 or p99? A change yesterday evening is often half the answer. Second: where does the time go, roughly? Database, other services, or our own code. A trace or the log of the queries tells you that in minutes. Third: only if it is our code do you take the profiler, with real data, and then you look at the largest block.",
+          "Then the usual suspects, in the order in which they bring the most: a query in a loop, a missing index, a list where a set belongs, the same calculation again and again, and only at the end a faster library or another language. Say what you would measure afterwards, and how you would notice if it comes back: a limit in the monitoring or a benchmark in the repository. Anyone who starts with “I would rewrite it in Rust” has skipped the first three questions."],
+      c: ["key","What is slow, where does the time go, what is the largest block? Then change one thing and measure again."], on: ["meas"], o: {"mem":{"l":"In the interview","c":["“slow since yesterday”","trace: 312 queries per page","N+1 by a new field: repaired with one line"],"hl":[2]}},
+      f: [["meas","mem","good","trace: 312 queries per page"]], note: "define → locate → profile → fix the biggest → measure → guard", m: ["“slow since yesterday”","trace: 312 queries per page","N+1 by a new field: repaired with one line"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["Speed begins with a number. Say what you measure, and how good it must become, then look for the largest block with a profiler instead of guessing. Most of the time the repair is unspectacular: a set instead of a list, one query instead of five hundred, a result that is kept instead of calculated anew. Such changes bring factors of ten and more, while tricks in single lines bring a few per cent and make the code harder to read.",
+          "Only when the algorithm is right and the place is still hot do you go further: hand the loop over to C, take NumPy for numbers, several processes for independent work, and a compiled extension for the rare rest. After each step measure again and write down both numbers. And stop when it is quick enough. The module Profiling & Troubleshooting shows all these tools in detail; here we go on with types."],
+      c: ["key","Measure, find the largest block, repair it simply, measure again, and stop when it is enough."], on: ["meas"], o: {"mem":{"l":"Recap","c":["40 s","three small changes","0.4 s"],"hl":[2]}},
+      f: [["meas","mem","good","three small changes"]], note: "Measure, profile, fix the biggest thing, repeat.", m: ["40 s","three small changes","0.4 s"],
+      table: [["Step","Tools"],["Measure","perf_counter, timeit (min of repeats), pyperf"],["Profile","cProfile + pstats, py-spy, scalene, line_profiler"],["Algorithm","set/dict lookups, deque, heapq, bisect, batching"],["Avoid work","lru_cache, cached_property, select_related"],["Idioms","builtins, comprehensions, join, Counter, itemgetter"],["Native","NumPy/Polars, Cython, Rust/PyO3, Numba, PyPy"],["Parallel","processes for CPU, asyncio/threads for I/O"],["Since 3.15","profiling.sampling, profiling.tracing"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `import cProfile, io, pstats, timeit
+from collections import defaultdict
+
+customers = [{"id": i, "name": f"c{i}"} for i in range(500)]
+orders = [{"customer": i * 7 % 500, "amount": i % 7} for i in range(2000)]
+
+def find(customer_id):
+    for c in customers:                                   # looks through the list each time
+        if c["id"] == customer_id: return c
+def slow_report():
+    out = defaultdict(int)
+    for o in orders: out[find(o["customer"])["name"]] += o["amount"]
+    return out
+def fast_report():
+    by_id = {c["id"]: c for c in customers}               # once, and then only look up
+    out = defaultdict(int)
+    for o in orders: out[by_id[o["customer"]]["name"]] += o["amount"]
+    return out
+print("same result:", slow_report() == fast_report())
+
+profile = cProfile.Profile()
+profile.runcall(slow_report)
+stats = pstats.Stats(profile, stream=io.StringIO()).stats # (file, line, name) → calls, …, tottime, cumtime
+rows = {name: (calls, tot, cum) for (_, _, name), (_, calls, tot, cum, _) in stats.items()}
+hottest = max(rows, key=lambda n: rows[n][1])
+print("hottest:", hottest, " calls:", rows[hottest][0], " cumulative is larger for slow_report:",
+      rows["slow_report"][2] > rows["find"][2])
+
+slow = min(timeit.repeat(slow_report, number=1, repeat=3))
+fast = min(timeit.repeat(fast_report, number=1, repeat=3))
+print("more than 5 times as quick:", slow > 5 * fast)
+
+calls = []                                                # a log that is switched off
+import logging
+def dump(x): calls.append(x); return str(x)
+logging.debug(f"state {dump(1)}"); logging.debug("state %s", 2)
+print("dump ran although debug is off:", calls)`, out: `same result: True
+hottest: find  calls: 2000  cumulative is larger for slow_report: True
+more than 5 times as quick: True
+dump ran although debug is off: [1]
+` },
+  codes: [{ title: 'PYTHON', name: "percentiles.py", src: `import statistics
+
+times = [20] * 94 + [600] * 6                             # ms
+q = statistics.quantiles(times, n=100, method="inclusive")
+print("average:", statistics.mean(times), " p50:", q[49], " p95:", round(q[94]), " p99:", q[98])
+print("a page with 30 calls meets a slow one:", f"{1 - 0.94 ** 30:.0%}")
+
+def speedup(share, factor):
+    """Amdahl: a part with this share of the time becomes \`factor\` times as quick."""
+    return 1 / ((1 - share) + share / factor)
+print("10 % of the time, 1000 times as quick:", round(speedup(0.10, 1000), 2))
+print("80 % of the time, 3 times as quick:   ", round(speedup(0.80, 3), 2))
+for cores in (2, 4, 16, 1000): print(cores, "cores, 75 % can be divided:", round(speedup(0.75, cores), 2))`, out: `average: 54.8  p50: 20.0  p95: 600  p99: 600.0
+a page with 30 calls meets a slow one: 84%
+10 % of the time, 1000 times as quick: 1.11
+80 % of the time, 3 times as quick:    2.14
+2 cores, 75 % can be divided: 1.6
+4 cores, 75 % can be divided: 2.29
+16 cores, 75 % can be divided: 3.37
+1000 cores, 75 % can be divided: 3.99
+` }, { title: 'PYTHON', name: "counting.py", src: `from bisect import bisect_left
+from collections import deque
+
+class Counted:
+    """A number that counts how often it is compared."""
+    steps = 0
+    def __init__(self, n): self.n = n
+    def __eq__(self, other): Counted.steps += 1; return self.n == other.n
+    def __lt__(self, other): Counted.steps += 1; return self.n < other.n
+    def __hash__(self): return hash(self.n)
+
+data = [Counted(n) for n in range(10_000)]
+def steps(action):
+    Counted.steps = 0; action(); return Counted.steps
+wanted = Counted(9_999)
+as_set = set(data)
+print("list  :", steps(lambda: wanted in data))
+print("bisect:", steps(lambda: data[bisect_left(data, wanted)] == wanted))
+print("set   :", steps(lambda: wanted in as_set))
+
+def moved_by_pop0(n): return sum(range(n))                # each pop(0) moves all the others
+print("pop(0) for 10,000 entries moves", f"{moved_by_pop0(10_000):,}", "pointers, deque.popleft() none")
+d = deque([1, 2, 3]); d.popleft(); print(list(d))`, out: `list  : 10000
+bisect: 14
+set   : 1
+pop(0) for 10,000 entries moves 49,995,000 pointers, deque.popleft() none
+[2, 3]
+` }],
+  quiz: [["In cProfile output, which column shows time spent inside the function itself?",["cumtime","tottime","ncalls"],1,"cumtime includes callees."],["Biggest typical win for \"if x in big_list\" inside a loop?",["Use a set or dict","Use a while loop","Use NumPy"],0,"O(1) membership."],["Which timeit statistic is best for micro-benchmarks?",["Mean","Minimum of repeats","Maximum"],1,"The least-disturbed run."]],
+  cheat: ["Order: define the number → measure → profile → repair the largest block → measure again → stop.","Time: `time.perf_counter()`. Small things: `python -m timeit -s \"setup\" \"line\"`, take the minimum.","p50 and p95 instead of the average: `statistics.quantiles(times, n=100)[94]`.","`python -m cProfile -s cumtime app.py`: `tottime` itself, `cumtime` with calls, `ncalls` how often.","In production: `py-spy record -o flame.svg --pid 1234`, since 3.15 `python -m profiling.sampling attach 1234`.","Set/dict for searching, `deque` for both ends, `heapq` for the top ten, `bisect` in sorted data, `\"\".join`.","Do not do it twice: `lru_cache(maxsize=…)`, one query instead of N+1.","Then: builtins → NumPy/Polars → processes → Numba/Cython/Rust."],
+}),
+/* == end performance == */
+/* == bytecode == */
+'bytecode': lesson({
+  min: 35,
+  learn: ["Trace source → tokens → AST → bytecode → evaluation","Read dis output: offsets, opcodes, arguments and line numbers","Explain code objects, frames and the value stack","Describe the 3.11+ specialising adaptive interpreter","Use bytecode knowledge to explain real performance differences","Know what .pyc files are and when they are rebuilt"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["src","Source","doc",".py text"],["ast","AST","graph","ast.parse"],["code","Code object","code","co_code, consts"],["eval","Eval loop","gear","ceval.c"],["frame","Frame","layers","locals + stack"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Pipeline", h: "What happens between your text and its result?", 
+      p: ["CPython does not interpret your source text directly. When a module is imported or a script runs, the source is **tokenized**, **parsed** into an **AST** (abstract syntax tree; since 3.9 by a PEG parser), the AST is **compiled** into **code objects** containing bytecode, constants and names, and then the **evaluation loop** (`_PyEval_EvalFrameDefault` in `Python/ceval.c`) executes the bytecode instruction by instruction, one **frame** per function call.",
+          "You can observe each stage from Python: `tokenize` for tokens, `ast.parse` and `ast.dump` for the tree, `compile()` for code objects, `dis.dis` for bytecode, and `sys._getframe()` for frames. Knowing the pipeline explains error types (a `SyntaxError` happens before any code runs, so a syntax error anywhere in a module prevents the whole module from importing), why some optimisations happen at compile time (constant folding), and where time is spent at runtime."],
+      c: ["key","Text → tokens → tree → code object → loop. The whole file is translated before its first line runs."], on: ["src"], o: {"mem":{"l":"Pipeline","c":["x = 1 + 2","Assign(BinOp) → LOAD_CONST, STORE_NAME","x is 3"],"hl":[2]}},
+      f: [["src","mem","good","Assign(BinOp) → LOAD_CONST, STORE_NAME"]], note: "ast.dump(ast.parse(\"x = 1 + 2\"))   ·   compile(src, \"<s>\", \"exec\")   ·   dis.dis(fn)", m: ["x = 1 + 2","Assign(BinOp) → LOAD_CONST, STORE_NAME","x is 3"] },
+    { tag: "THEORY", n: "Code objects", h: "What does a function consist of?", 
+      p: ["A function object wraps a **code object** (`fn.__code__`) plus runtime context (globals, defaults, closure cells). The code object is immutable and holds: `co_code` (the raw bytecode bytes), `co_consts` (constants used: numbers, strings, nested code objects for inner functions and comprehensions), `co_names` (global and attribute names), `co_varnames` (local variable names, parameters first), `co_freevars`/`co_cellvars` (closure variables), `co_argcount` and friends, `co_firstlineno` and a line table for tracebacks.",
+          "This is why locals are fast: the compiler assigns each local a **slot index**, and `LOAD_FAST 0` reads slot 0 of the frame’s array, no dictionary lookup. Globals and builtins use `LOAD_GLOBAL` with a name lookup (cached since 3.11). Seeing `co_varnames` also explains `UnboundLocalError`: an assignment anywhere in the function makes the name local for the whole function."],
+      c: ["key","`fn.__code__` holds everything that never changes: bytecode, constants, names, and the numbered places for the locals."], on: ["code"], o: {"mem":{"l":"Code objects","c":["def add(a, b): c = a + b","co_varnames = ('a', 'b', 'c')","c is place number 2"],"hl":[2]}},
+      f: [["code","mem","good","co_varnames = ('a', 'b', 'c')"]], note: "f.__code__.co_varnames   ·   f.__code__.co_consts   ·   f.__code__.co_names", m: ["def add(a, b): c = a + b","co_varnames = ('a', 'b', 'c')","c is place number 2"] },
+    { tag: "CONCEPT", n: "Reading dis", h: "How do you read bytecode?", 
+      p: ["`dis.dis(fn)` prints one instruction per line: the **source line number** (when it changes), the **byte offset**, the **opcode name**, its **argument** (an index) and, in parentheses, the resolved meaning (the local name, constant value or operator). `>>` marks jump targets. CPython uses a **stack machine**: `LOAD_FAST a` and `LOAD_FAST b` push values (newer versions do both in one instruction), `BINARY_OP +` pops two and pushes the sum, `RETURN_VALUE` pops and returns.",
+          "Patterns worth recognising: `LOAD_ATTR` for `obj.attr` (method calls use `LOAD_ATTR` with a method flag in 3.12, then `CALL`), `COMPARE_OP`, `POP_JUMP_IF_FALSE` for `if`, `FOR_ITER`/`JUMP_BACKWARD` for loops, `BUILD_LIST`, `LIST_APPEND` inside comprehensions, `STORE_FAST` for assignment. Since 3.12 comprehensions are **inlined** (PEP 709) instead of creating a hidden nested function, making them faster. `dis.Bytecode(fn)` gives the same data as objects for programmatic analysis."],
+      c: ["key","Line, offset, instruction, argument, meaning. Loading puts something on the stack, an operation takes it off and puts the result back."], on: ["code"], o: {"mem":{"l":"Reading dis","c":["a + b","push a, push b, BINARY_OP +","the sum lies on top of the stack"],"hl":[2]}},
+      f: [["code","mem","good","push a, push b, BINARY_OP +"]], note: "dis.dis(add)     # RESUME, LOAD_FAST a, LOAD_FAST b, BINARY_OP +, RETURN_VALUE", m: ["a + b","push a, push b, BINARY_OP +","the sum lies on top of the stack"] },
+    { tag: "CONCEPT", n: "Frames", h: "Where do the local variables live?", 
+      p: ["Each call creates a **frame**: a pointer to the code object, the **local variable slots**, the **value stack**, the instruction pointer, a reference to globals and builtins, and a link to the caller (`f_back`). In 3.11+ frames live in a contiguous per-thread “data stack” and are only materialised as full Python `frame` objects when something asks for them (tracebacks, `sys._getframe`, debuggers), which made calls much cheaper.",
+          "Recursion depth is bounded by `sys.getrecursionlimit()` (default 1000) to protect the C stack; deep recursion raises `RecursionError`. In 3.11 pure-Python-to-Python calls no longer consume C stack (“inlined” calls in the eval loop), which is part of why recursion got faster. Generators and coroutines keep their frame alive between `next()` calls: that suspended frame is exactly what `yield` and `await` preserve."],
+      c: ["key","One frame per call: places for the locals, a small stack, where we are, and who called. A generator keeps its frame."], on: ["frame"], o: {"mem":{"l":"Frames","c":["f calls g calls h","three frames, linked by f_back","the traceback shows just this chain"],"hl":[2]}},
+      f: [["frame","mem","good","three frames, linked by f_back"]], note: "sys._getframe().f_code.co_name   ·   f.f_back.f_lineno   ·   gen.gi_frame.f_locals", m: ["f calls g calls h","three frames, linked by f_back","the traceback shows just this chain"] },
+    { tag: "CONCEPT", n: "Names", h: "How does Python know whose x it is?", 
+      p: ["Python decides **while compiling** where each name lives, and you can see the decision in the instruction. `LOAD_FAST`: a local variable, a numbered place. `LOAD_DEREF`: a variable of an outer function, kept in a **cell** that both functions share. `LOAD_GLOBAL`: first the dictionary of the module, then the built-ins. In a class body and at the top of a module there are no numbered places; there it is `LOAD_NAME`, and that looks in dictionaries.",
+          "Two well-known riddles are solved by this. Whoever assigns a name anywhere in a function makes it local for the **whole** function, so reading it earlier gives an `UnboundLocalError`, even if there is a global of the same name. And closures in a loop all show the last value, because they share one cell and only look into it when they are called. In both cases the bytecode shows the reason in a single line, where a long discussion about “scope” would leave you guessing."],
+      c: ["key","FAST: a numbered place. DEREF: a shared cell. GLOBAL: two dictionaries. It is decided before the first line runs."], on: ["code"], o: {"mem":{"l":"Names","c":["def f(): print(x); x = 1","LOAD_FAST x, and the place is still empty","UnboundLocalError"],"hl":[2]}},
+      f: [["code","mem","good","LOAD_FAST x, and the place is still empty"]], note: "{i.opname for i in dis.get_instructions(f) if i.argval == \"x\"}", m: ["def f(): print(x); x = 1","LOAD_FAST x, and the place is still empty","UnboundLocalError"] },
+    { tag: "THEORY", n: "Specialising interpreter", h: "Why does code get faster while it runs?", 
+      p: ["PEP 659 made CPython 3.11 about 25% faster on average. Instructions that run often are **quickened**: after a warm-up count, a generic instruction like `BINARY_OP` is replaced in place by a **specialised** variant based on the types it actually saw: `BINARY_OP_ADD_INT`, `BINARY_OP_ADD_FLOAT`, `LOAD_ATTR_INSTANCE_VALUE`, `LOAD_GLOBAL_MODULE`, `CALL_PY_EXACT_ARGS`. Each specialised instruction checks its assumption cheaply (a “guard”); if it fails repeatedly, it **de-optimises** back to the generic form.",
+          "See it with `dis.dis(fn, adaptive=True)` after calling the function a few dozen times. The practical lesson: code with **stable types** at each site (always ints here, always the same class there) runs faster than code that mixes types at the same instruction. That is also why the first hundred runs say little about the speed: measure only when the code is warm."],
+      c: ["key","Instructions adapt to the types they see. If the types at one place stay the same, the code there gets faster."], on: ["eval"], o: {"mem":{"l":"Specialising interpreter","c":["add(1, 2) a hundred times","BINARY_OP → BINARY_OP_ADD_INT","add(\"a\", \"b\") a thousand times: BINARY_OP_ADD_UNICODE"],"hl":[2]}},
+      f: [["eval","mem","good","BINARY_OP → BINARY_OP_ADD_INT"]], note: "for _ in range(100): add(1, 2)   then   dis.dis(add, adaptive=True)", m: ["add(1, 2) a hundred times","BINARY_OP → BINARY_OP_ADD_INT","add(\"a\", \"b\") a thousand times: BINARY_OP_ADD_UNICODE"] },
+    { tag: "VERSION", n: "The JIT", h: "Does Python have a real compiler now?", v: "Python 3.15", 
+      p: ["A JIT turns hot code into **machine code** while the program runs. CPython has had one since 3.13, as an experiment for which you had to build Python yourself. Since 3.14 it is contained in the official installers for Windows and macOS, but switched off: `PYTHON_JIT=1` in the environment switches it on. It follows a hot loop, writes down the small steps it takes, removes checks that are not needed twice, and copies prepared pieces of machine code one after the other. Hence the name **copy-and-patch**.",
+          "Do not expect miracles. For 3.15 the documentation gives 7 to 8 % on average on Linux with x86-64, and 11 to 12 % on macOS with Apple’s chips; single programs range from somewhat slower to twice as fast. This is a different league from PyPy or from a loop in C, because the values remain Python objects. So for you: try it with your own program, measure, and decide then. And `sys._jit.is_enabled()` tells you what you are actually running; the underscore says that this may change."],
+      c: ["key","Since 3.13 there is an experimental JIT, off by default. It brings some per cent, not a multiple. Measure with your own program."], on: ["eval"], o: {"mem":{"l":"The JIT","c":["a hot loop","trace, simplify, machine code","about 7 to 12 % on average in 3.15"],"hl":[2]}},
+      f: [["eval","mem","good","trace, simplify, machine code"]], note: "PYTHON_JIT=1 python app.py   ·   sys._jit.is_available(), sys._jit.is_enabled()", m: ["a hot loop","trace, simplify, machine code","about 7 to 12 % on average in 3.15"] },
+    { tag: "CONCEPT", n: "Zero-cost try", h: "What does a try block cost?", 
+      p: ["Many people avoid `try` in hot code because it is said to be expensive. Look at the bytecode: since 3.11 there is **no instruction** for entering a `try`. The function carries a small table instead: “if something fails between here and there, go on over there”. As long as nothing happens, nobody looks at the table. So a `try` whose block succeeds costs practically nothing, and the code of the `except` lies out of the way at the end.",
+          "It is different when the exception **is** raised. Then an object must be created, the traceback written, the table searched and the frames unwound, and that takes many times as long as a simple `if`. From this follows a useful rule of thumb. If the error is rare, take `try`: it costs nothing in the normal case and cannot be overtaken by another process. If every second value is bad, ask first: `d.get(key)` or `if key in d`."],
+      c: ["key","A try that succeeds is free since 3.11. An exception that is raised is not. So: rare → try, frequent → ask first."], on: ["code"], o: {"mem":{"l":"Zero-cost try","c":["int(\"42\") in a try","no extra instruction","int(\"x\"): an object, a traceback, a search"],"hl":[2]}},
+      f: [["code","mem","good","no extra instruction"]], note: "dis.Bytecode(f).exception_entries     # the table; empty without try", m: ["int(\"42\") in a try","no extra instruction","int(\"x\"): an object, a traceback, a search"] },
+    { tag: "CASE", n: "Explaining speed", h: "Why is this line faster than that one?", 
+      p: ["Why is a **local** variable faster than a global? `LOAD_FAST` (array index) vs `LOAD_GLOBAL` (dict lookup, even if cached). Why do people write `append = result.append` before a hot loop? It replaces `LOAD_ATTR` + method call setup per iteration with one `LOAD_FAST` (less important since 3.11, still measurable). Why is a **comprehension** faster than a for-loop with `.append`? It uses `LIST_APPEND`, a dedicated opcode, and (3.12) is inlined.",
+          "Why is `x in some_set` fast but `x in some_list` slow? Both are one `CONTAINS_OP` instruction; the cost hides in the C implementation (hash lookup vs linear scan), which bytecode does not show. That is the limit of bytecode reasoning: it counts **instructions**, not the work inside each. Always confirm with `timeit`. Bytecode gives you the idea, the clock decides."],
+      c: ["key","Few and cheap instructions in the hot loop are good. But what happens inside one instruction often counts far more."], on: ["code"], o: {"mem":{"l":"Explaining speed","c":["x in a list, x in a set","the same instruction: CONTAINS_OP","a million comparisons or one"],"hl":[2]}},
+      f: [["code","mem","good","the same instruction: CONTAINS_OP"]], note: "LOAD_FAST (local) < LOAD_GLOBAL (cached) < LOAD_ATTR chains", m: ["x in a list, x in a set","the same instruction: CONTAINS_OP","a million comparisons or one"] },
+    { tag: "CONCEPT", n: "Compile-time work", h: "What does the compiler do for you, and what not?", 
+      p: ["The compiler does a few safe optimisations: **constant folding** (`60 * 60 * 24` becomes `86400`; `\"a\" * 3` becomes `\"aaa\"` for short results), converting `x in [1, 2, 3]` with a literal list into a tuple constant, dead-code elimination after `return`, and peephole jump optimisations. `if __debug__:` blocks and `assert` statements are removed under `python -O`, which is why you must never use `assert` for real validation.",
+          "It does **not** inline functions, hoist loop invariants, or eliminate repeated attribute lookups, because Python semantics allow almost anything to change at runtime (a global can be rebound, `__getattr__` can have side effects). That dynamism is why CPython optimises at **runtime** (specialisation) rather than compile time, and why PyPy’s tracing JIT can be much faster on long-running loops."],
+      c: ["warn","`python -O` removes every `assert`. So never check a password, a right or an input with assert."], on: ["ast"], o: {"mem":{"l":"Compile-time work","c":["60 * 60 * 24","LOAD_CONST 86400","calculated once, before the start"],"hl":[2]}},
+      f: [["ast","mem","good","LOAD_CONST 86400"]], note: "python -O app.py     # assert user.is_admin is simply gone", m: ["60 * 60 * 24","LOAD_CONST 86400","calculated once, before the start"] },
+    { tag: "CONCEPT", n: ".pyc files", h: "What is in the folder __pycache__?", 
+      p: ["Compiling is cheap but not free, so CPython caches code objects on disk: importing `utils.py` writes `__pycache__/utils.cpython-314.pyc`, a marshalled code object with a header containing a magic number (bytecode version) and either the source **mtime and size** or a **hash** (PEP 552). On the next import, if the header matches, CPython loads the .pyc and skips parsing and compiling. The main script is never cached, only imported modules.",
+          "Practical consequences: bytecode is **version-specific** (a 3.13 .pyc is useless to 3.14); deleting `__pycache__` is always safe; Docker images can precompile with `python -m compileall` for faster cold starts; `PYTHONDONTWRITEBYTECODE=1` disables writing (useful in read-only containers); and .pyc files are not obfuscation: `dis` or decompilers recover the logic easily. Whoever gets the file can read your program."],
+      c: ["key","The translated code object, stored for one Python version and checked against the source. You may delete it at any time."], on: ["code"], o: {"mem":{"l":".pyc files","c":["import utils","header fits: load, otherwise translate","the next start is quicker"],"hl":[2]}},
+      f: [["code","mem","good","header fits: load, otherwise translate"]], note: "__pycache__/utils.cpython-314.pyc   ·   python -m compileall src/", m: ["import utils","header fits: load, otherwise translate","the next start is quicker"] },
+    { tag: "PROBLEM", n: "Misreading dis", h: "Which conclusions are wrong?", 
+      p: ["Three common mistakes: (1) counting instructions as if each costs the same: `CALL` into a Python function or `CONTAINS_OP` on a list can be thousands of times more expensive than `LOAD_FAST`. (2) Assuming `dis` output is stable: opcodes change in every minor version (3.11 replaced `BINARY_ADD` etc. with `BINARY_OP`, 3.12 changed `LOAD_ATTR`/`LOAD_METHOD`, 3.13 changed more), so code that inspects bytecode breaks between versions. (3) Thinking a single bytecode is thread-safe “so my operation is atomic”: your operation is usually many bytecodes.",
+          "Use bytecode for **understanding** (why `UnboundLocalError`, why closures use `LOAD_DEREF`, why a comprehension has its own scope) and for **teaching**; use profilers and `timeit` for performance decisions. The same holds for tools: coverage and debuggers no longer count instructions themselves, they register with `sys.monitoring` (3.12), and the interpreter tells them about lines, calls and returns. That is quicker and survives a new version."],
+      c: ["warn","Instructions are not equally expensive, they change with each version, and one line is several of them."], bad: ["eval"], o: {"mem":{"l":"Misreading dis","c":["n = n + f()","load, call, add, store","four chances for another thread in between"],"hl":[2]}},
+      f: [["eval","mem","bad","load, call, add, store"]], note: "BINARY_ADD (up to 3.10)  →  BINARY_OP + (3.11)  →  BINARY_OP_ADD_INT while running", m: ["n = n + f()","load, call, add, store","four chances for another thread in between"] },
+    { tag: "INTERVIEW", n: "Interview angle", h: "Is Python compiled or interpreted?", 
+      p: ["“Is Python compiled or interpreted?” Both: CPython compiles to bytecode, then interprets bytecode (with runtime specialisation, and an optional JIT in 3.13+). “What is in a .pyc?” A marshalled code object plus a validation header. “Why is my `x += 1` racy?” Several bytecodes. “Why does `def f(): print(x); x = 1` fail?” The compiler marks `x` local for the whole function (`co_varnames`), so `LOAD_FAST` finds an empty slot.",
+          "“How does a closure find its variable?” Cells: the outer function stores into a cell (`STORE_DEREF`), the inner one reads with `LOAD_DEREF` from `__closure__`. “Why is Python slower than C?” Dynamic typing means each operation dispatches on types at runtime, objects are heap-allocated with refcounts, and the eval loop has overhead per instruction; specialisation and JITs attack exactly those costs."],
+      c: ["key","Both: compiled to bytecode, then interpreted. Locals by number, closures by cell, globals by name."], on: ["code"], o: {"mem":{"l":"Interview angle","c":["“compiled or interpreted?”","bytecode, loop, adapting, optional JIT","four sentences, and you have shown the whole path"],"hl":[2]}},
+      f: [["code","mem","good","bytecode, loop, adapting, optional JIT"]], note: "def f(): print(x); x = 1     # UnboundLocalError: x is in co_varnames", m: ["“compiled or interpreted?”","bytecode, loop, adapting, optional JIT","four sentences, and you have shown the whole path"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["Your file becomes a tree, the tree becomes code objects, and a loop runs their instructions, one frame for each call. The compiler decides early where a name lives, folds constants, and does little else, because in Python almost anything may still change later. What makes code fast therefore happens **while it runs**: instructions adapt to the types they see, and with the JIT they may even become machine code.",
+          "Use `dis` to **understand**: why a name is unbound, why a closure sees the last value, why an update can get lost. Do not use it to judge speed, for a single instruction may hide a million comparisons; there you need a clock. And never build on the exact instructions, because each version changes them. If you want to see all of this from the side of C, read on in the module CPython from the Inside."],
+      c: ["key","Read bytecode to understand, measure to optimise."], on: ["src"], o: {"mem":{"l":"Recap","c":["a strange behaviour","dis.dis(fn) on three lines","the reason, in one instruction"],"hl":[2]}},
+      f: [["src","mem","good","dis.dis(fn) on three lines"]], note: "python -m dis app.py", m: ["a strange behaviour","dis.dis(fn) on three lines","the reason, in one instruction"],
+      table: [["Concept","Detail"],["Pipeline","tokens → AST → code object → eval loop"],["Code object","bytecode, consts, names, local slots"],["Frame","locals, value stack, instruction pointer"],["dis","stack-machine instructions per line"],["3.11+","specialising adaptive interpreter (PEP 659)"],["Compiler","constant folding; no inlining"],[".pyc","cached code object per Python version"],["try","a table, no cost without an error (3.11)"],["JIT","experimental, off by default: PYTHON_JIT=1"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `import ast, dis, sys
+
+print(ast.unparse(ast.parse("total=price*qty+60*60")), "|", type(ast.parse("a+b").body[0].value).__name__)
+
+def names(f, **kw): return [i.opname for i in dis.get_instructions(f, **kw)]
+def add(a, b):
+    c = a + b
+    return c
+code = add.__code__
+print(code.co_varnames, code.co_argcount, "BINARY_OP" in names(add))
+
+for _ in range(100): add(1, 2)                        # one place, always int
+print("ints   :", [n for n in names(add, adaptive=True) if n.startswith("BINARY_OP")])
+for _ in range(5000): add("a", "b")                   # now always str
+print("strings:", [n for n in names(add, adaptive=True) if n.startswith("BINARY_OP")])
+
+day = compile("x = 60 * 60 * 24", "<s>", "exec")      # calculated before the start
+print("folded:", 86400 in day.co_consts, " multiplies:", "BINARY_OP" in names(day))
+
+x = "global"
+def reads(): return x
+def assigns():
+    print(x)
+    x = 1
+def outer():
+    n = 0
+    def inner(): return n
+    return inner
+def how(f, name): return [i.opname.split("_")[1] for i in dis.get_instructions(f) if i.argval == name and i.opname.startswith("LOAD")]
+print(how(reads, "x"), how(assigns, "x"), how(outer(), "n"))
+try: assigns()
+except UnboundLocalError as e: print("UnboundLocalError:", e)`, out: `total = price * qty + 60 * 60 | BinOp
+('a', 'b', 'c') 2 True
+ints   : ['BINARY_OP_ADD_INT']
+strings: ['BINARY_OP_ADD_UNICODE']
+folded: True  multiplies: False
+['GLOBAL'] ['FAST'] ['DEREF']
+UnboundLocalError: cannot access local variable 'x' where it is not associated with a value
+` },
+  codes: [{ title: 'PYTHON', name: "mini_vm.py", src: `import operator
+
+def compile_expr(node):
+    """('+', 2, ('*', 'x', 3)) becomes instructions for a stack machine, as CPython does it."""
+    if isinstance(node, tuple):
+        op, left, right = node
+        if isinstance(left, int) and isinstance(right, int):          # constant folding
+            return [("LOAD_CONST", OPS[op](left, right))]
+        return compile_expr(left) + compile_expr(right) + [("BINARY_OP", op)]
+    return [("LOAD_CONST", node)] if isinstance(node, int) else [("LOAD_FAST", node)]
+
+OPS = {"+": operator.add, "*": operator.mul}
+
+def run(code, local, show=False):
+    stack = []
+    for name, arg in code:
+        if name == "LOAD_CONST": stack.append(arg)
+        elif name == "LOAD_FAST": stack.append(local[arg])
+        else:
+            right, left = stack.pop(), stack.pop()
+            stack.append(OPS[arg](left, right))
+        if show: print(f"{name:10} {arg!s:3} {stack}")
+    return stack.pop()
+
+code = compile_expr(("+", ("*", 60, 60), ("*", "x", 3)))
+print(run(code, {"x": 5}, show=True))
+
+import dis, sys                                                        # and the real one, step by step
+def real(x): return 60 * 60 + x * 3
+print([(i.opname.split("_")[0], i.argrepr) for i in dis.get_instructions(real) if i.opname == "BINARY_OP"], real(5))`, out: `LOAD_CONST 3600 [3600]
+LOAD_FAST  x   [3600, 5]
+LOAD_CONST 3   [3600, 5, 3]
+BINARY_OP  *   [3600, 15]
+BINARY_OP  +   [3615]
+3615
+[('BINARY', '*'), ('BINARY', '+')] 3615
+` }, { title: 'PYTHON', name: "table.py", src: `import dis, marshal, sys, timeit
+
+def plain(x): return int(x)
+def guarded(x):
+    try: return int(x)
+    except ValueError: return 0
+def names(f): return [i.opname for i in dis.get_instructions(f)]
+
+n = names(guarded)
+print("the same until return:", names(plain) == n[:n.index("RETURN_VALUE") + 1])
+print("tables:", len(dis.Bytecode(plain).exception_entries), len(dis.Bytecode(guarded).exception_entries) > 0)
+
+good = min(timeit.repeat(lambda: guarded("42"), number=20_000, repeat=5))
+bad = min(timeit.repeat(lambda: guarded("x"), number=20_000, repeat=5))
+print("an exception costs clearly more:", bad > good * 1.5)
+
+data = marshal.dumps(compile("print(6 * 7)", "<cached>", "exec"))      # what lies in a .pyc after the header
+exec(marshal.loads(data))
+
+events = []
+mon = sys.monitoring                                                   # 3.12: how coverage and debuggers listen
+mon.use_tool_id(3, "demo")
+mon.register_callback(3, mon.events.PY_START, lambda code, offset: events.append(code.co_name))
+mon.set_local_events(3, guarded.__code__, mon.events.PY_START)
+guarded("1"); plain("1"); guarded("2")
+mon.set_local_events(3, guarded.__code__, 0); mon.free_tool_id(3)
+print("heard:", events)`, out: `the same until return: True
+tables: 0 True
+an exception costs clearly more: True
+42
+heard: ['guarded', 'guarded']
+` }],
+  quiz: [["Why is LOAD_FAST faster than LOAD_GLOBAL?",["It is cached on disk","Locals are array slots, globals need a name lookup","It skips type checks"],1,"The compiler assigns locals fixed slot indexes."],["What did 3.11’s PEP 659 add?",["A JIT for all code","A specialising adaptive interpreter","Removal of the GIL"],1,"Instructions specialise to observed types."],["What does python -O remove?",["Comments","assert statements and __debug__ blocks","Type hints"],1,"Never validate input with assert."]],
+  cheat: ["Text → tokens → AST → code object → loop: one frame per call, with places for locals and a stack.","`dis.dis(f)`: line, offset, instruction, argument, (meaning). `dis.dis(f, adaptive=True)`: what it has become.","Names: `LOAD_FAST` local, `LOAD_DEREF` closure, `LOAD_GLOBAL` module or built-in. Decided when compiling.","`UnboundLocalError`: an assignment anywhere in the function makes the name local everywhere in it.","3.11+: instructions adapt to the types they see. Always the same types at one place = faster.","JIT: since 3.13, off by default, `PYTHON_JIT=1`; some per cent on average.","`try` without an error costs nothing (3.11), a raised exception does. `python -O` removes every `assert`.","`.pyc`: stored code object per version, may be deleted, protects nothing."],
+}),
+/* == end bytecode == */
 };
