@@ -1,250 +1,5 @@
 // Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part A (intro + creational).
 export default {
-/* == dp-abstract-factory == */
-'dp-abstract-factory': [
-  ['m', 'What is the intent of Abstract Factory?', ['Create one product chosen by a subclass', 'Copy objects', 'Create families of related objects without naming concrete classes', 'Build objects step by step'], 2, 'Families that must match.'],
-  ['m', 'What does Abstract Factory guarantee?', ['Fewer classes', 'Thread safety', 'Lazy creation', 'Products created together belong to the same family'], 3, 'One concrete factory creates all products.'],
-  ['m', 'Which change is cheap with Abstract Factory?', ['Adding a new product kind', 'Changing every client', 'Adding a new family', 'Removing the interface'], 2, 'One new factory class plus its products.'],
-  ['m', 'Which change is expensive with Abstract Factory?', ['Adding a family', 'Swapping families', 'Testing with fakes', 'Adding a new product kind to the interface'], 3, 'Every concrete factory must implement it.'],
-  ['m', 'Where should the family (AWS vs GCP) be chosen?', ['In every function', 'Inside each product', 'Once at the composition root, then injected', 'In the database'], 2, 'Re-deciding everywhere recreates the problem.'],
-  ['m', 'Each create method on an abstract factory is essentially…', ['a visitor', 'a proxy', 'a memento', 'a factory method'], 3, 'Abstract Factory = a set of factory methods.'],
-  ['m', 'Why should factory methods be annotated with abstract return types (Storage) not concrete ones (S3Storage)?', ['Speed', 'Python requires it', 'So clients cannot depend on provider-specific methods', 'For pickling'], 2, 'Avoid leaking concrete types.'],
-  ['m', 'The biggest practical win of Abstract Factory in backend code is often…', ['faster queries', 'fewer files', 'GIL avoidance', 'swapping in an in-memory family for unit tests'], 3, 'Environments are families.'],
-  ['m', 'A parameterised `factory.create("cache")` method…', ['keeps full static typing', 'is required by GoF', 'makes new products easy but loses typing and per-family guarantees', 'creates prototypes'], 2, 'A real trade-off.'],
-  ['m', 'Which Django component is a textbook Abstract Factory?', ['URL resolver', 'template filters', 'admin site', 'database backend (ops, features, introspection, schema editor)'], 3, 'One backend provides a matching family.'],
-  ['m', 'Abstract Factory relies mainly on…', ['inheritance of the client', 'object composition: the client receives a factory object', 'global variables', 'metaclasses'], 1, 'Unlike classic Factory Method.'],
-  ['m', 'Concrete factories are frequently…', ['created per call', 'single instances for the run', 'mutable singletons with state', 'proxies'], 1, 'Chosen once and injected.'],
-  ['m', 'Which Pythonic form can replace an abstract factory class?', ['A metaclass', 'A global if-statement', 'A dataclass/namespace of constructors per family', 'A generator'], 2, 'Family(storage=S3Storage, queue=SqsQueue).'],
-  ['m', 'Abstract Factory vs Builder?', ['Same', 'Abstract Factory returns each product immediately; Builder assembles one complex product over steps', 'Builder creates families', 'Abstract Factory is step-by-step'], 1, 'Immediate family vs step-by-step single product.'],
-  ['m', 'When is Abstract Factory overkill?', ['When two products must match', 'When there is only one product to create', 'When testing', 'When using Protocols'], 1, 'A plain factory function is enough.'],
-  ['m', 'How can a provider-only feature be handled without breaking the shared interface?', ['isinstance checks on concrete classes in clients', 'capability flags or optional sub-interfaces', 'copying the code', 'removing the feature everywhere'], 1, 'Model optional capabilities explicitly.'],
-  ['m', 'SQLAlchemy dialects are an Abstract Factory because…', ['they cache queries', 'each provides a matching compiler, type compiler and execution context for one database', 'they are singletons', 'they parse SQL'], 1, 'A family per database.'],
-  ['m', 'A fat factory with 15 unrelated create methods should be…', ['kept', 'split by cohesion', 'made a singleton', 'converted to Visitor'], 1, 'Cohesive families only.'],
-  ['m', 'Which principle does Abstract Factory serve by keeping provider SDK imports out of business code?', ['Liskov', 'Dependency inversion', 'Law of Demeter', 'YAGNI'], 1, 'Business depends on abstractions.'],
-  ['m', 'A UI theme with buttons and dialogs that must match is a classic case for…', ['Singleton', 'Iterator', 'Memento', 'Abstract Factory'], 3, 'The original GoF motivating example.'],
-  ['o', `class Aws:
-    def storage(self): return "s3"
-    def queue(self): return "sqs"
-class Gcp:
-    def storage(self): return "gcs"
-    def queue(self): return "pubsub"
-def setup(f): return f.storage() + "+" + f.queue()
-print(setup(Aws()), setup(Gcp()))`, ["s3+sqs gcs+pubsub", "s3+pubsub gcs+sqs", "s3+sqs s3+sqs", "AttributeError"], 0, 'One factory, one consistent family.'],
-  ['o', `from dataclasses import dataclass
-@dataclass(frozen=True)
-class Family:
-    storage: type
-    queue: type
-class Mem: pass
-class ListQ: pass
-TEST = Family(Mem, ListQ)
-print(type(TEST.storage()).__name__, type(TEST.queue()).__name__)`, ["Mem ListQ", "type type", "Family Family", "TypeError"], 0, 'A family as a dataclass of constructors.'],
-  ['o', `from abc import ABC, abstractmethod
-class UI(ABC):
-    @abstractmethod
-    def button(self): ...
-    @abstractmethod
-    def dialog(self): ...
-class Dark(UI):
-    def button(self): return "dark-btn"
-try:
-    Dark()
-except TypeError:
-    print("incomplete family")`, ["incomplete family", "dark-btn", "None", "AttributeError"], 0, 'Missing a product method fails at instantiation.'],
-  ['o', `class MemFactory:
-    def __init__(self): self.sent = []
-    def queue(self): return self.sent.append
-f = MemFactory()
-send = f.queue()
-send("a"); send("b")
-print(f.sent)`, ["['a', 'b']", "[]", "None", "['b']"], 0, 'Fakes let tests inspect what the client did.'],
-  ['o', `FACTORIES = {"aws": lambda: ("s3", "sqs"), "gcp": lambda: ("gcs", "pubsub")}
-store, q = FACTORIES["gcp"]()
-print(store, q)`, ["gcs pubsub", "s3 sqs", "('gcs', 'pubsub')", "KeyError"], 0, 'A registry of family factories.'],
-  ['o', `class Light:
-    name = "light"
-    def button(self): return f"{self.name} button"
-    def dialog(self): return f"{self.name} dialog"
-class Dark(Light):
-    name = "dark"
-f = Dark()
-print(f.button(), "|", f.dialog())`, ["dark button | dark dialog", "light button | light dialog", "dark button | light dialog", "AttributeError"], 0, 'Families can share implementation through inheritance.'],
-  ['o', `class Uploader:
-    def __init__(self, factory):
-        self.store = factory.storage()
-    def kind(self): return type(self.store).__name__
-class S3: pass
-class Gcs: pass
-class AwsF:
-    def storage(self): return S3()
-class GcpF:
-    def storage(self): return Gcs()
-print([Uploader(f).kind() for f in (AwsF(), GcpF())])`, ["['S3', 'Gcs']", "['S3', 'S3']", "['AwsF', 'GcpF']", "TypeError"], 0, 'The client never names a concrete product.'],
-  ['o', `import importlib
-mod = importlib.import_module("json")
-print(mod.dumps([1]), mod.__name__)`, ["[1] json", "'[1]' json", "[1] mod", "ImportError"], 0, 'Modules can be families selected by name.'],
-  ['o', `class F:
-    def make(self, kind):
-        return {"a": "A", "b": "B"}[kind]
-print(F().make("a"), F().make("b"))`, ["A B", "a b", "KeyError", "None None"], 0, 'Parameterised creation: flexible but untyped.'],
-  ['o', `class Aws:
-    def storage(self): return "s3"
-class Gcp:
-    def storage(self): return "gcs"
-import os
-env = "gcp"
-factory = Aws() if env == "aws" else Gcp()
-print(factory.storage())`, ["gcs", "s3", "None", "NameError"], 0, 'Choose the family once.'],
-  ['o', `class Fam:
-    def __init__(self, n): self.n = n
-    def a(self): return f"A{self.n}"
-    def b(self): return f"B{self.n}"
-fs = [Fam(1), Fam(2)]
-print([f.a() + f.b() for f in fs])`, ["['A1B1', 'A2B2']", "['A1B2', 'A2B1']", "['A1A2', 'B1B2']", "TypeError"], 0, 'Products from one factory always match.'],
-  ['o', `from typing import Protocol
-class CloudFactory(Protocol):
-    def storage(self) -> str: ...
-class Local:
-    def storage(self): return "disk"
-def boot(f: CloudFactory): return f.storage()
-print(boot(Local()))`, ["disk", "TypeError", "None", "Local"], 0, 'Protocol factories need no inheritance.'],
-  ['t', 'Explain Abstract Factory with its participants.', 'Abstract Factory provides an interface for creating families of related objects without specifying concrete classes. Participants: AbstractFactory (one creation method per product), ConcreteFactory (implements them for one family, e.g. AwsFactory), AbstractProduct (interface per product kind, e.g. Storage, Queue), ConcreteProduct (S3Storage, SqsQueue), and Client (uses only abstract interfaces). The client receives one factory, so all products it creates are guaranteed to belong to the same family.'],
-  ['t', 'Describe the asymmetry of change in Abstract Factory.', 'Adding a new family (Azure) is easy: write one new concrete factory and its products; no existing code changes. Adding a new kind of product (cache()) is hard: the abstract factory interface changes and every concrete factory must implement it. You should therefore design the interface around product kinds you are confident about, and accept a parameterised create(kind) method only if you prefer easy new products over static typing and per-family guarantees.'],
-  ['t', 'How does Abstract Factory help testing?', 'Because business code depends only on the factory interface, unit tests can inject an in-memory family (dict storage, list queue, fake mailer) instead of real cloud clients. Tests run fast, need no credentials or network, and can assert on the fakes directly. Integration tests use the real family. Environments (production, staging, local, test) become different families selected at the composition root.'],
-  ['t', 'Compare Abstract Factory, Factory Method and Builder.', 'Factory Method creates one product, with the concrete class chosen by a subclass override or registry. Abstract Factory is an object with several creation methods that produce a consistent family of products, chosen once and injected (composition). Builder constructs a single complex object step by step and returns it at the end, often with validation. Abstract Factory can be implemented with factory methods or prototypes, and its concrete factories are often single instances.'],
-  ['t', 'What is a Pythonic implementation of Abstract Factory?', 'Define the factory interface as a typing.Protocol (or ABC) with methods like storage() and queue(). Implement families as small classes, or as a frozen dataclass/namespace holding constructor callables, or as one module per family selected with importlib. Choose the family once at the composition root (main, settings, FastAPI dependency) and inject it. Return abstract types so clients cannot depend on provider-specific methods.'],
-  ['t', 'Give real-world examples of Abstract Factory.', 'Django database backends: a DatabaseWrapper provides ops, features, introspection, creation and a schema editor for one database. SQLAlchemy dialects provide matching compilers and execution contexts per database. fsspec/cloud filesystem libraries expose one filesystem object per provider with the same operations. GUI toolkits create platform-specific widget families. In LLM apps, a provider object bundling a chat client, embeddings client and tokenizer from the same vendor.'],
-  ['t', 'What pitfalls should you avoid with Abstract Factory?', 'Leaking concrete types through return annotations or attributes so clients couple to a provider; deciding the family repeatedly (reading env vars deep in code) instead of injecting one factory; fat factories that mix unrelated products; lowest-common-denominator interfaces where providers must fake unsupported features (model them as optional capabilities instead); and using it when there is only one product, where a simple factory suffices.'],
-  ['t', 'How would you design cloud-provider independence for storage and queues in a Python service?', 'Define Protocols Storage (put/get/delete) and Queue (send/receive) in the domain or application layer, plus a CloudFactory protocol with storage() and queue(). Implement AwsFactory and GcpFactory in an infrastructure package with adapters over the SDKs, translating errors into domain exceptions. Select the factory once from configuration at startup and inject it into services. Provide an InMemoryFactory for tests. Business code never imports boto3 or google-cloud libraries.'],
-  ['t', 'Why are concrete factories often single instances, and is that a Singleton problem?', 'A run usually needs exactly one family (one cloud, one database backend), so one factory instance is created at startup and shared. That is a lifetime decision made at the composition root and passed around by injection, which avoids the Singleton problems of hidden global access and test pollution. Problems appear only if the factory is fetched through a global accessor from everywhere.'],
-  ['t', 'How do you handle a feature that only one family supports?', 'Do not add it to the shared interface if most families cannot implement it honestly. Options: a capability flag (factory.supports_versioning), an optional sub-interface checked with isinstance against a Protocol (Versioned), a provider-specific extension used only by code that knows it targets that provider, or a no-op implementation only when the semantics truly allow it. Avoid isinstance checks against concrete classes in business code.'],
-  ['c', 'Cloud factories with an in-memory family', 'Implement `MemoryStorage` (dict-backed `put(key, data)` returning `"mem:" + key`, `get(key)`), `ListQueue` (`send(msg)` appends to `.sent`), and `MemoryFactory` whose `storage()` and `queue()` return the SAME instances on every call (so tests can inspect them). Then `Uploader(factory)` with `upload(key, data)` that stores data and sends `"stored " + key`, returning the storage result.', `class MemoryStorage:
-    pass
-
-class ListQueue:
-    pass
-
-class MemoryFactory:
-    def storage(self): return MemoryStorage()
-    def queue(self): return ListQueue()
-
-class Uploader:
-    def __init__(self, factory):
-        self.factory = factory
-    def upload(self, key, data):
-        return None`, `f = MemoryFactory()
-u = Uploader(f)
-assert u.upload("a.txt", b"hi") == "mem:a.txt"
-assert f.storage().get("a.txt") == b"hi"
-assert f.queue().sent == ["stored a.txt"]
-assert f.storage() is f.storage() and f.queue() is f.queue()
-u.upload("b.txt", b"yo")
-assert f.queue().sent == ["stored a.txt", "stored b.txt"]`, `class MemoryStorage:
-    def __init__(self): self.items = {}
-    def put(self, key, data):
-        self.items[key] = data
-        return "mem:" + key
-    def get(self, key): return self.items[key]
-
-class ListQueue:
-    def __init__(self): self.sent = []
-    def send(self, msg): self.sent.append(msg)
-
-class MemoryFactory:
-    def __init__(self):
-        self._s, self._q = MemoryStorage(), ListQueue()
-    def storage(self): return self._s
-    def queue(self): return self._q
-
-class Uploader:
-    def __init__(self, factory):
-        self.store, self.events = factory.storage(), factory.queue()
-    def upload(self, key, data):
-        result = self.store.put(key, data)
-        self.events.send("stored " + key)
-        return result`],
-  ['c', 'Theme families that cannot mix', 'Write `LightTheme` and `DarkTheme` factories with `button(label)` and `dialog(text)` returning strings like `"light-button:OK"` and `"dark-dialog:Hi"`. Write `theme_for(name)` returning a factory for "light"/"dark" (case-insensitive) and raising `ValueError` otherwise, and `render(factory)` returning `factory.dialog("Save?") + " " + factory.button("OK")`.', `class LightTheme:
-    def button(self, label): return "light-button:" + label
-    def dialog(self, text): return "dark-dialog:" + text
-
-def theme_for(name):
-    return LightTheme()
-
-def render(factory):
-    return factory.button("OK")`, `assert render(theme_for("light")) == "light-dialog:Save? light-button:OK"
-assert render(theme_for("DARK")) == "dark-dialog:Save? dark-button:OK"
-try:
-    theme_for("neon")
-    raise AssertionError
-except ValueError:
-    pass
-assert type(theme_for("dark")).__name__ == "DarkTheme"`, `class LightTheme:
-    def button(self, label): return "light-button:" + label
-    def dialog(self, text): return "light-dialog:" + text
-
-class DarkTheme:
-    def button(self, label): return "dark-button:" + label
-    def dialog(self, text): return "dark-dialog:" + text
-
-THEMES = {"light": LightTheme, "dark": DarkTheme}
-
-def theme_for(name):
-    try:
-        return THEMES[name.lower()]()
-    except KeyError:
-        raise ValueError(f"unknown theme {name}") from None
-
-def render(factory):
-    return factory.dialog("Save?") + " " + factory.button("OK")`],
-  ['c', 'Family as a frozen dataclass', 'Define `@dataclass(frozen=True) class Family` with fields `storage` and `queue` (callables). Create `AWS = Family(S3, Sqs)` and `GCP = Family(Gcs, PubSub)` where each class has `name` attribute "s3", "sqs", "gcs", "pubsub". Write `build(family)` returning a tuple of NEW instances `(family.storage(), family.queue())` and `describe(family)` returning e.g. `"s3+sqs"`. Assigning to `AWS.storage` must raise (frozen).', `from dataclasses import dataclass
-
-class S3: name = "s3"
-class Sqs: name = "sqs"
-class Gcs: name = "gcs"
-class PubSub: name = "pubsub"
-
-class Family:
-    def __init__(self, storage, queue):
-        self.storage, self.queue = storage, queue
-
-AWS = Family(S3, Sqs)
-GCP = Family(Gcs, Sqs)
-
-def build(family):
-    return family.storage, family.queue
-
-def describe(family):
-    return ""`, `s, q = build(AWS)
-assert isinstance(s, S3) and isinstance(q, Sqs)
-assert build(AWS)[0] is not s
-assert describe(AWS) == "s3+sqs" and describe(GCP) == "gcs+pubsub"
-try:
-    AWS.storage = Gcs
-    raise AssertionError("must be frozen")
-except Exception as e:
-    assert type(e).__name__ == "FrozenInstanceError"`, `from dataclasses import dataclass
-
-class S3: name = "s3"
-class Sqs: name = "sqs"
-class Gcs: name = "gcs"
-class PubSub: name = "pubsub"
-
-@dataclass(frozen=True)
-class Family:
-    storage: type
-    queue: type
-
-AWS = Family(S3, Sqs)
-GCP = Family(Gcs, PubSub)
-
-def build(family):
-    return family.storage(), family.queue()
-
-def describe(family):
-    s, q = build(family)
-    return s.name + "+" + q.name`],
-],
-/* == end dp-abstract-factory == */
 /* == dp-builder == */
 'dp-builder': [
   ['m', 'What is the intent of Builder?', ['One instance only', 'Convert interfaces', 'Share state', 'Separate construction of a complex object from its representation'], 3, 'Same process, different representations.'],
@@ -1384,4 +1139,257 @@ except ValueError:
         raise ValueError(f"unknown unit {unit}")`],
 ],
 /* == end dp-factory-method == */
+/* == dp-abstract-factory == */
+'dp-abstract-factory': [
+  ["m", "What is the intent of Abstract Factory?", ["Create one product chosen by a subclass","Copy objects","Build objects step by step","Create families of related objects without naming concrete classes"], 3, "Families that must match."],
+  ["m", "What does Abstract Factory guarantee?", ["Products created together belong to the same family","Fewer classes","Thread safety","Lazy creation"], 0, "One concrete factory creates all products."],
+  ["m", "Which change is cheap with Abstract Factory?", ["Adding a new product kind","Changing every client","Adding a new family","Removing the interface"], 2, "One new factory class plus its products."],
+  ["m", "Which change is expensive with Abstract Factory?", ["Adding a family","Adding a new product kind to the interface","Swapping families","Testing with fakes"], 1, "Every concrete factory must implement it."],
+  ["m", "Where should the family (AWS vs GCP) be chosen?", ["In every function","Inside each product","In the database","Once at the composition root, then injected"], 3, "Re-deciding everywhere recreates the problem."],
+  ["m", "Each create method on an abstract factory is essentially…", ["a visitor","a factory method","a proxy","a memento"], 1, "Abstract Factory = a set of factory methods."],
+  ["m", "Why should factory methods be annotated with abstract return types (Storage) not concrete ones (S3Storage)?", ["So clients cannot depend on provider-specific methods","Speed","Python requires it","For pickling"], 0, "Avoid leaking concrete types."],
+  ["m", "The biggest practical win of Abstract Factory in backend code is often…", ["faster queries","fewer files","swapping in an in-memory family for unit tests","GIL avoidance"], 2, "Environments are families."],
+  ["m", "The interface has one method `create(kind)` instead of `storage()`, `queue()` … What changes?", ["New kinds of product get cheap, but the type checker no longer knows what comes back, and gaps are found late","Nothing, it is only shorter","New families become impossible","All products become singletons"], 0, "It makes the columns of the grid cheap and gives up the static guarantee that every family is complete."],
+  ["m", "Which Django component is a textbook Abstract Factory?", ["URL resolver","template filters","database backend (ops, features, introspection, schema editor)","admin site"], 2, "One backend provides a matching family."],
+  ["m", "Abstract Factory relies mainly on…", ["inheritance of the client","object composition: the client receives a factory object","global variables","metaclasses"], 1, "Unlike classic Factory Method."],
+  ["m", "Why does the program usually have only one concrete factory object?", ["The class prevents a second one","Because Python caches classes","Because factories are not thread-safe","Because it is created once at the start and handed on"], 3, "One object is a result of creating it in one place. It does not need the Singleton pattern."],
+  ["m", "Which Pythonic form can replace an abstract factory class?", ["A metaclass","A global if-statement","A dataclass/namespace of constructors per family","A generator"], 2, "Family(storage=S3Storage, queue=SqsQueue)."],
+  ["m", "Abstract Factory vs Builder?", ["Same","Builder creates families","Abstract Factory is step-by-step","Abstract Factory returns each product immediately; Builder assembles one complex product over steps"], 3, "Immediate family vs step-by-step single product."],
+  ["m", "A client needs a storage and a queue, each exactly once. What is the simplest design?", ["It gets the two finished parts as arguments; the start of the program uses the factory","It gets the factory and a flag","It reads the settings itself","It inherits from the concrete factory"], 0, "Hand in the factory only to clients that create parts later or repeatedly."],
+  ["m", "`def storage(self) -> S3Storage` in the AWS factory: what is the problem?", ["Return types are not allowed in factories","Clients see S3-only methods and use them, and then the other families fail","It makes the call slower","mypy rejects every concrete return type"], 1, "Declare the interface, `-> Storage`, so that nobody can depend on the brand."],
+  ["m", "SQLAlchemy dialects are an Abstract Factory because…", ["they cache queries","they are singletons","they parse SQL","each provides a matching compiler, type compiler and execution context for one database"], 3, "A family per database."],
+  ["m", "A fat factory with 15 unrelated create methods should be…", ["kept","made a singleton","split by cohesion","converted to Visitor"], 2, "Cohesive families only."],
+  ["m", "Which principle does Abstract Factory serve by keeping provider SDK imports out of business code?", ["Liskov","Dependency inversion","Law of Demeter","YAGNI"], 1, "Business depends on abstractions."],
+  ["m", "Which part of the standard library returns an object whose `Process`, `Queue` and `Lock` are made for each other?", ["`multiprocessing.get_context(\"spawn\")`","`threading.local()`","`contextlib.nullcontext()`","`os.fork()`"], 0, "A context is a family for one start method. Mixing locks of two contexts raises a RuntimeError."],
+  ["o", `class Aws:
+    def storage(self): return "s3"
+    def queue(self): return "sqs"
+class Gcp:
+    def storage(self): return "gcs"
+    def queue(self): return "pubsub"
+def setup(f): return f.storage() + "+" + f.queue()
+print(setup(Aws()), setup(Gcp()))`, ["s3+pubsub gcs+sqs","s3+sqs s3+sqs","AttributeError","s3+sqs gcs+pubsub"], 3, "One factory, one consistent family."],
+  ["o", `from dataclasses import dataclass
+@dataclass(frozen=True)
+class Family:
+    storage: type
+    queue: type
+class Mem: pass
+class ListQ: pass
+TEST = Family(Mem, ListQ)
+print(type(TEST.storage()).__name__, type(TEST.queue()).__name__)`, ["type type","Mem ListQ","Family Family","TypeError"], 1, "A family as a dataclass of constructors."],
+  ["o", `from abc import ABC, abstractmethod
+class UI(ABC):
+    @abstractmethod
+    def button(self): ...
+    @abstractmethod
+    def dialog(self): ...
+class Dark(UI):
+    def button(self): return "dark-btn"
+try:
+    Dark()
+except TypeError:
+    print("incomplete family")`, ["dark-btn","None","incomplete family","AttributeError"], 2, "Missing a product method fails at instantiation."],
+  ["o", `class MemFactory:
+    def __init__(self): self.sent = []
+    def queue(self): return self.sent.append
+f = MemFactory()
+send = f.queue()
+send("a"); send("b")
+print(f.sent)`, ["['a', 'b']","[]","None","['b']"], 0, "Fakes let tests inspect what the client did."],
+  ["o", `from dataclasses import dataclass, replace
+@dataclass(frozen=True)
+class Cloud:
+    storage: type
+    queue: type
+MEMORY = Cloud(dict, list)
+MIXED = replace(MEMORY, queue=set)
+print(MEMORY.queue(), MIXED.queue(), MIXED.storage())`, ["[] [] {}","[] set() {}","set() set() {}","FrozenInstanceError"], 1, "`replace` creates a new family and leaves the frozen one unchanged."],
+  ["o", `class Light:
+    name = "light"
+    def button(self): return f"{self.name} button"
+    def dialog(self): return f"{self.name} dialog"
+class Dark(Light):
+    name = "dark"
+f = Dark()
+print(f.button(), "|", f.dialog())`, ["dark button | dark dialog","light button | light dialog","dark button | light dialog","AttributeError"], 0, "Families can share implementation through inheritance."],
+  ["o", `class Uploader:
+    def __init__(self, factory):
+        self.store = factory.storage()
+    def kind(self): return type(self.store).__name__
+class S3: pass
+class Gcs: pass
+class AwsF:
+    def storage(self): return S3()
+class GcpF:
+    def storage(self): return Gcs()
+print([Uploader(f).kind() for f in (AwsF(), GcpF())])`, ["['S3', 'S3']","['AwsF', 'GcpF']","TypeError","['S3', 'Gcs']"], 3, "The client never names a concrete product."],
+  ["o", `import ntpath, posixpath
+print(posixpath.join("a", "b"), ntpath.join("a", "b"), posixpath.isabs("C:/x"))`, ["a/b a/b False","a\\b a\\b True","a/b a\\b False","a/b a\\b True"], 2, "Two modules, one family each. `os.path` is one of them, chosen at import."],
+  ["o", `class F:
+    def make(self, kind):
+        return {"a": "A", "b": "B"}[kind]
+print(F().make("a"), F().make("b"))`, ["a b","KeyError","A B","None None"], 2, "Parameterised creation: flexible but untyped."],
+  ["o", `from abc import ABC, abstractmethod
+class Cloud(ABC):
+    @abstractmethod
+    def storage(self): ...
+    @abstractmethod
+    def queue(self): ...
+    @abstractmethod
+    def cache(self): ...
+class Aws(Cloud):
+    def storage(self): return "s3"
+    def queue(self): return "sqs"
+print(sorted(Aws.__abstractmethods__))`, ["[]","['queue', 'storage']","TypeError","['cache']"], 3, "The new product leaves a hole in every existing family. The class can be defined, but not created."],
+  ["o", `class Fam:
+    def __init__(self, n): self.n = n
+    def a(self): return f"A{self.n}"
+    def b(self): return f"B{self.n}"
+fs = [Fam(1), Fam(2)]
+print([f.a() + f.b() for f in fs])`, ["['A1B2', 'A2B1']","['A1B1', 'A2B2']","['A1A2', 'B1B2']","TypeError"], 1, "Products from one factory always match."],
+  ["o", `from typing import Protocol
+class CloudFactory(Protocol):
+    def storage(self) -> str: ...
+class Local:
+    def storage(self): return "disk"
+def boot(f: CloudFactory): return f.storage()
+print(boot(Local()))`, ["disk","TypeError","None","Local"], 0, "Protocol factories need no inheritance."],
+  ["t", "Explain Abstract Factory with its participants.", "Abstract Factory provides an interface for creating families of related objects without specifying concrete classes. Participants: AbstractFactory (one creation method per product), ConcreteFactory (implements them for one family, e.g. AwsFactory), AbstractProduct (interface per product kind, e.g. Storage, Queue), ConcreteProduct (S3Storage, SqsQueue), and Client (uses only abstract interfaces). The client receives one factory, so all products it creates are guaranteed to belong to the same family."],
+  ["t", "Describe the asymmetry of change in Abstract Factory.", "Adding a new family (Azure) is easy: write one new concrete factory and its products; no existing code changes. Adding a new kind of product (cache()) is hard: the abstract factory interface changes and every concrete factory must implement it. You should therefore design the interface around product kinds you are confident about, and accept a parameterised create(kind) method only if you prefer easy new products over static typing and per-family guarantees."],
+  ["t", "How does Abstract Factory help testing?", "Because business code depends only on the factory interface, unit tests can inject an in-memory family (dict storage, list queue, fake mailer) instead of real cloud clients. Tests run fast, need no credentials or network, and can assert on the fakes directly. Integration tests use the real family. Environments (production, staging, local, test) become different families selected at the composition root."],
+  ["t", "Compare Abstract Factory, Factory Method and Builder.", "Factory Method creates one product, with the concrete class chosen by a subclass override or registry. Abstract Factory is an object with several creation methods that produce a consistent family of products, chosen once and injected (composition). Builder constructs a single complex object step by step and returns it at the end, often with validation. Abstract Factory can be implemented with factory methods or prototypes, and its concrete factories are often single instances."],
+  ["t", "What is a Pythonic implementation of Abstract Factory?", "Define the factory interface as a typing.Protocol (or ABC) with methods like storage() and queue(). Implement families as small classes, or as a frozen dataclass/namespace holding constructor callables, or as one module per family selected with importlib. Choose the family once at the composition root (main, settings, FastAPI dependency) and inject it. Return abstract types so clients cannot depend on provider-specific methods."],
+  ["t", "Give real-world examples of Abstract Factory.", "Django database backends: a DatabaseWrapper provides ops, features, introspection, creation and a schema editor for one database. SQLAlchemy dialects provide matching compilers and execution contexts per database. fsspec/cloud filesystem libraries expose one filesystem object per provider with the same operations. GUI toolkits create platform-specific widget families. In LLM apps, a provider object bundling a chat client, embeddings client and tokenizer from the same vendor."],
+  ["t", "What pitfalls should you avoid with Abstract Factory?", "Leaking concrete types through return annotations or attributes so clients couple to a provider; deciding the family repeatedly (reading env vars deep in code) instead of injecting one factory; fat factories that mix unrelated products; lowest-common-denominator interfaces where providers must fake unsupported features (model them as optional capabilities instead); and using it when there is only one product, where a simple factory suffices."],
+  ["t", "How would you design cloud-provider independence for storage and queues in a Python service?", "Define Protocols Storage (put/get/delete) and Queue (send/receive) in the domain or application layer, plus a CloudFactory protocol with storage() and queue(). Implement AwsFactory and GcpFactory in an infrastructure package with adapters over the SDKs, translating errors into domain exceptions. Select the factory once from configuration at startup and inject it into services. Provide an InMemoryFactory for tests. Business code never imports boto3 or google-cloud libraries."],
+  ["t", "Why are concrete factories often single instances, and is that a Singleton problem?", "A run usually needs exactly one family (one cloud, one database backend), so one factory instance is created at startup and shared. That is a lifetime decision made at the composition root and passed around by injection, which avoids the Singleton problems of hidden global access and test pollution. Problems appear only if the factory is fetched through a global accessor from everywhere."],
+  ["t", "How do you handle a feature that only one family supports?", "Do not add it to the shared interface if most families cannot implement it honestly. Options: a capability flag (factory.supports_versioning), an optional sub-interface checked with isinstance against a Protocol (Versioned), a provider-specific extension used only by code that knows it targets that provider, or a no-op implementation only when the semantics truly allow it. Avoid isinstance checks against concrete classes in business code."],
+  ["c", "Cloud factories with an in-memory family", "Implement `MemoryStorage` (dict-backed `put(key, data)` returning `\"mem:\" + key`, `get(key)`), `ListQueue` (`send(msg)` appends to `.sent`), and `MemoryFactory` whose `storage()` and `queue()` return the SAME instances on every call (so tests can inspect them). Then `Uploader(factory)` with `upload(key, data)` that stores data and sends `\"stored \" + key`, returning the storage result.", `class MemoryStorage:
+    pass
+
+class ListQueue:
+    pass
+
+class MemoryFactory:
+    def storage(self): return MemoryStorage()
+    def queue(self): return ListQueue()
+
+class Uploader:
+    def __init__(self, factory):
+        self.factory = factory
+    def upload(self, key, data):
+        return None`, `f = MemoryFactory()
+u = Uploader(f)
+assert u.upload("a.txt", b"hi") == "mem:a.txt"
+assert f.storage().get("a.txt") == b"hi"
+assert f.queue().sent == ["stored a.txt"]
+assert f.storage() is f.storage() and f.queue() is f.queue()
+u.upload("b.txt", b"yo")
+assert f.queue().sent == ["stored a.txt", "stored b.txt"]`, `class MemoryStorage:
+    def __init__(self): self.items = {}
+    def put(self, key, data):
+        self.items[key] = data
+        return "mem:" + key
+    def get(self, key): return self.items[key]
+
+class ListQueue:
+    def __init__(self): self.sent = []
+    def send(self, msg): self.sent.append(msg)
+
+class MemoryFactory:
+    def __init__(self):
+        self._s, self._q = MemoryStorage(), ListQueue()
+    def storage(self): return self._s
+    def queue(self): return self._q
+
+class Uploader:
+    def __init__(self, factory):
+        self.store, self.events = factory.storage(), factory.queue()
+    def upload(self, key, data):
+        result = self.store.put(key, data)
+        self.events.send("stored " + key)
+        return result`],
+  ["c", "Theme families that cannot mix", "Write `LightTheme` and `DarkTheme` factories with `button(label)` and `dialog(text)` returning strings like `\"light-button:OK\"` and `\"dark-dialog:Hi\"`. Write `theme_for(name)` returning a factory for \"light\"/\"dark\" (case-insensitive) and raising `ValueError` otherwise, and `render(factory)` returning `factory.dialog(\"Save?\") + \" \" + factory.button(\"OK\")`.", `class LightTheme:
+    def button(self, label): return "light-button:" + label
+    def dialog(self, text): return "dark-dialog:" + text
+
+def theme_for(name):
+    return LightTheme()
+
+def render(factory):
+    return factory.button("OK")`, `assert render(theme_for("light")) == "light-dialog:Save? light-button:OK"
+assert render(theme_for("DARK")) == "dark-dialog:Save? dark-button:OK"
+try:
+    theme_for("neon")
+    raise AssertionError
+except ValueError:
+    pass
+assert type(theme_for("dark")).__name__ == "DarkTheme"`, `class LightTheme:
+    def button(self, label): return "light-button:" + label
+    def dialog(self, text): return "light-dialog:" + text
+
+class DarkTheme:
+    def button(self, label): return "dark-button:" + label
+    def dialog(self, text): return "dark-dialog:" + text
+
+THEMES = {"light": LightTheme, "dark": DarkTheme}
+
+def theme_for(name):
+    try:
+        return THEMES[name.lower()]()
+    except KeyError:
+        raise ValueError(f"unknown theme {name}") from None
+
+def render(factory):
+    return factory.dialog("Save?") + " " + factory.button("OK")`],
+  ["c", "Family as a frozen dataclass", "Define `@dataclass(frozen=True) class Family` with fields `storage` and `queue` (callables). Create `AWS = Family(S3, Sqs)` and `GCP = Family(Gcs, PubSub)` where each class has `name` attribute \"s3\", \"sqs\", \"gcs\", \"pubsub\". Write `build(family)` returning a tuple of NEW instances `(family.storage(), family.queue())` and `describe(family)` returning e.g. `\"s3+sqs\"`. Assigning to `AWS.storage` must raise (frozen).", `from dataclasses import dataclass
+
+class S3: name = "s3"
+class Sqs: name = "sqs"
+class Gcs: name = "gcs"
+class PubSub: name = "pubsub"
+
+class Family:
+    def __init__(self, storage, queue):
+        self.storage, self.queue = storage, queue
+
+AWS = Family(S3, Sqs)
+GCP = Family(Gcs, Sqs)
+
+def build(family):
+    return family.storage, family.queue
+
+def describe(family):
+    return ""`, `s, q = build(AWS)
+assert isinstance(s, S3) and isinstance(q, Sqs)
+assert build(AWS)[0] is not s
+assert describe(AWS) == "s3+sqs" and describe(GCP) == "gcs+pubsub"
+try:
+    AWS.storage = Gcs
+    raise AssertionError("must be frozen")
+except Exception as e:
+    assert type(e).__name__ == "FrozenInstanceError"`, `from dataclasses import dataclass
+
+class S3: name = "s3"
+class Sqs: name = "sqs"
+class Gcs: name = "gcs"
+class PubSub: name = "pubsub"
+
+@dataclass(frozen=True)
+class Family:
+    storage: type
+    queue: type
+
+AWS = Family(S3, Sqs)
+GCP = Family(Gcs, PubSub)
+
+def build(family):
+    return family.storage(), family.queue()
+
+def describe(family):
+    s, q = build(family)
+    return s.name + "+" + q.name`],
+],
+/* == end dp-abstract-factory == */
 };

@@ -1,128 +1,6 @@
 import { lesson } from '../mk.js';
 // Module “Complete Design Patterns” "Complete Design Patterns", part A: introduction + the 5 creational patterns.
 export default {
-/* == dp-abstract-factory == */
-'dp-abstract-factory': lesson({
-  learn: ['Recognise the problem: products from different families getting mixed', 'Name the participants: AbstractFactory, ConcreteFactory, AbstractProduct, ConcreteProduct, Client', 'Implement Abstract Factory classically and with Protocols', 'Explain the asymmetry: new families are easy, new products are hard', 'Use a fake family for tests', 'Recognise Abstract Factory in ORMs, cloud SDKs and UI kits'],
-  met: ['Consistency', 'New family', 'New product'],
-  boxes: [['client', 'Client', 'user', 'uses interfaces only'], ['af', 'AbstractFactory', 'layers', 'create_a(), create_b()'], ['cf', 'ConcreteFactory', 'gear', 'AWS / GCP / Fake'], ['pa', 'Product A', 'db', 'Storage'], ['pb', 'Product B', 'route', 'Queue']],
-  steps: [
-    { tag: 'PROBLEM', n: 'Mixed families', h: 'Problem: products that must match get mixed',
-      p: ['A service runs on AWS or GCP. It needs storage, a queue and a secrets client. The code has `if CLOUD == "aws": S3Storage() else: GcsStorage()` in one place, `SqsQueue() if ... else PubSubQueue()` in another, and someone eventually writes a path that builds S3 storage with a Pub/Sub queue. Nothing in the design prevents mixing incompatible products, and every new provider means hunting down every `if`.',
-        'The same problem appears in UI themes (dark button with a light dialog), database backends (a MySQL quoting function with PostgreSQL types), and test setups (a real database with a fake cache).'],
-      c: ['warn', 'When related products are created in scattered places, nothing stops mixing families, and every new family edits every if.'], bad: ['pa', 'pb'], f: [['client', 'pa', 'bad', 'S3()'], ['client', 'pb', 'bad', 'PubSub()']], note: 'storage = S3Storage() if aws else GcsStorage()\nqueue = SqsQueue() if aws else PubSubQueue()    # can drift apart', m: ['none', 'edit all ifs', 'edit all ifs'] },
-    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: one object creates a whole matching family',
-      p: ['Abstract Factory provides an interface for creating **families of related objects** without naming their concrete classes. The client receives one factory object, chosen once (usually at startup), and calls `factory.storage()`, `factory.queue()`, `factory.secrets()`. Because one concrete factory creates every product, the products are guaranteed to belong to the same family.',
-        'Switching the whole application from AWS to GCP becomes a **one-line change**: which factory you construct at the composition root.'],
-      c: ['key', 'One factory object per family; the client only calls its create methods, so families cannot mix.'], on: ['client', 'af'], f: [['client', 'af', 'good', 'factory.storage()']], note: 'factory = AwsFactory() if settings.cloud == "aws" else GcpFactory()   # decided once', m: ['guaranteed', 'one class', 'every factory'] },
-    { tag: 'CONCEPT', n: 'Participants', h: 'Participants and collaborations',
-      p: ['**AbstractFactory**: declares one creation method per product (`storage()`, `queue()`). **ConcreteFactory**: implements them for one family (`AwsFactory`, `GcpFactory`, `InMemoryFactory`). **AbstractProduct**: the interface for each kind of product (`Storage`, `Queue`). **ConcreteProduct**: the family-specific implementation (`S3Storage`, `SqsQueue`). **Client**: uses only the abstract interfaces.',
-        'Normally a single ConcreteFactory instance exists per run (it is often created once and injected). Each create method is itself a factory method; that is why Abstract Factory is described as “a set of factory methods”.'],
-      c: ['tip', 'Abstract Factory = a family-sized set of factory methods behind one interface.'], on: ['client', 'af', 'cf', 'pa', 'pb'], f: [['client', 'af', 'acc', 'asks'], ['cf', 'pa', 'good', 'creates'], ['cf', 'pb', 'good', 'creates']], note: 'Client → AbstractFactory ◁┄ AwsFactory → S3Storage, SqsQueue', m: ['guaranteed', 'one class', 'every factory'] },
-    { tag: 'SOLUTION', n: 'Classic', h: 'Classic implementation',
-      p: ['Define ABCs `Storage` (`put`, `get`) and `Queue` (`send`), and an ABC `CloudFactory` with abstract `storage()` and `queue()`. `AwsFactory.storage()` returns `S3Storage()`, `AwsFactory.queue()` returns `SqsQueue()`; `GcpFactory` returns `GcsStorage()` and `PubSubQueue()`. Client code: `class Uploader: def __init__(self, factory): self.store = factory.storage(); self.events = factory.queue()`.',
-        'The Build-it tab runs the same `Uploader` with both families and with an in-memory family, printing which concrete classes were used. Notice that `Uploader` never imports a provider module.'],
-      c: ['tip', 'The client receives the factory, never a concrete product class.'], on: ['af', 'cf'], f: [['cf', 'pa', 'good', 'S3Storage()'], ['cf', 'pb', 'good', 'SqsQueue()']], note: 'class AwsFactory(CloudFactory):\n    def storage(self): return S3Storage()\n    def queue(self): return SqsQueue()', m: ['guaranteed', 'one class', 'every factory'] },
-    { tag: 'SOLUTION', n: 'Pythonic', h: 'Pythonic: Protocols and family objects',
-      p: ['With `typing.Protocol` the factory interface needs no inheritance: any object with `storage()` and `queue()` methods is a valid factory, and mypy checks it. A family can be a small **dataclass of constructors** (`Family(storage=S3Storage, queue=SqsQueue)`) or a **module per family** exposing the same functions, selected with `importlib.import_module(f"myapp.clouds.{name}")`.',
-        'Choose the family once at the **composition root** (app startup, `main()`, or a FastAPI dependency) and inject it. Never re-decide the family deep inside business code; that recreates the original problem.'],
-      c: ['key', 'Protocol interface + one family object chosen at the composition root and injected.'], on: ['client', 'af'], note: '@dataclass(frozen=True)\nclass Family:\n    storage: Callable[[], Storage]\n    queue: Callable[[], Queue]\nAWS = Family(S3Storage, SqsQueue)', m: ['guaranteed', 'one object', 'every family'] },
-    { tag: 'THEORY', n: 'Asymmetry', h: 'The axis of change: families easy, products hard',
-      p: ['Abstract Factory makes one kind of change cheap and another expensive. **Adding a family** (Azure) is one new factory class plus its products: no existing code changes. **Adding a product** (a `cache()` method) changes the AbstractFactory interface and therefore **every** concrete factory. Design the interface around the products you are confident about.',
-        'A common workaround is a single parameterised method `factory.create("cache")`, which makes new products easy but loses static typing and the guarantee that every family supports every product. That trade-off is a real interview discussion point.'],
-      c: ['warn', 'New family: add one class. New product kind: edit every factory. Choose which axis you expect to change.'], on: ['cf'], bad: ['af'], note: 'add Azure → +1 factory (easy)   ·   add cache() → edit AwsFactory, GcpFactory, FakeFactory (hard)', m: ['guaranteed', 'easy', 'hard'] },
-    { tag: 'SOLUTION', n: 'Test family', h: 'The best use: a fake family for tests',
-      p: ['Because the client depends only on the factory interface, tests inject an **in-memory family**: `InMemoryStorage` (a dict) and `ListQueue` (a list). Tests run without network, credentials or containers, and assertions inspect the fakes directly (`assert queue.sent == [...]`). Integration tests use the real family; unit tests use the fake one.',
-        'This is the strongest practical argument for Abstract Factory in backend code: environments (prod, staging, local, test) are just different families.'],
-      c: ['tip', 'Environments are families: real cloud in production, in-memory fakes in unit tests.'], on: ['cf', 'client'], f: [['cf', 'pa', 'good', 'dict store'], ['cf', 'pb', 'good', 'list queue']], note: 'uploader = Uploader(InMemoryFactory())\nuploader.upload("a.txt", b"hi")\nassert factory.queue_instance.sent == ["stored a.txt"]', m: ['guaranteed', 'easy', 'hard'] },
-    { tag: 'THEORY', n: 'Consequences', h: 'Consequences',
-      p: ['Gains: **consistency** among products, **isolation** of concrete classes (clients never import provider SDKs), **easy family swaps**, and **dependency inversion** (business code depends on Storage/Queue abstractions that infrastructure implements). It pairs naturally with Singleton-like lifetime (one factory per run) and with Factory Method (each create method).',
-        'Costs: more interfaces and classes up front, harder addition of new product kinds, and indirection for readers. If you only ever create one product, a plain factory function is enough; Abstract Factory pays off when there are at least two products that must agree.'],
-      c: ['tip', 'Worth it when two or more products must come from the same family; overkill for one product.'], on: ['af', 'cf', 'pa', 'pb'], note: 'gain: consistency, isolation, swap, DIP   ·   cost: interfaces up front, new products touch every factory', m: ['guaranteed', 'easy', 'hard'] },
-    { tag: 'TRADE-OFF', n: 'Pitfalls', h: 'Pitfalls',
-      p: ['**Leaking concrete types**: a factory method annotated as returning `S3Storage` instead of `Storage` lets clients depend on S3-only methods. **Choosing the family repeatedly**: calling `get_factory()` that reads env vars everywhere instead of injecting one instance. **Fat factories**: one factory with 15 create methods for unrelated things; split by cohesion.',
-        '**Lowest-common-denominator interfaces**: if one provider supports a feature others do not, either model it explicitly (`supports_versioning`) or keep it out of the shared interface; do not let clients type-check against a concrete class.'],
-      c: ['warn', 'Return abstract types, decide the family once, keep factories cohesive, model optional features explicitly.'], bad: ['client'], note: 'def storage(self) -> Storage:   # not -> S3Storage', m: ['guaranteed', 'easy', 'hard'] },
-    { tag: 'CASE', n: 'Real uses', h: 'Abstract Factory in real code',
-      p: ['**Django database backends**: each `DatabaseWrapper` supplies a matching family: `ops`, `features`, `introspection`, `creation`, `schema_editor_class`, all for one database. **SQLAlchemy dialects**: a dialect provides the statement compiler, type compiler, DDL compiler and execution context for one database. **fsspec / cloud libraries**: one filesystem object per provider exposing the same `open`, `ls`, `rm` family.',
-        'GUI toolkits create widgets per platform (the GoF motivating example), and test frameworks swap entire families of doubles. In LLM apps, a provider object often bundles a chat client, an embedding client and a tokenizer that must match the same vendor.'],
-      c: ['tip', 'Django backends and SQLAlchemy dialects are textbook Abstract Factories.'], on: ['af', 'cf'], note: 'connection.ops.quote_name("user")   # ops belongs to the same backend family as connection', m: ['guaranteed', 'easy', 'hard'] },
-    { tag: 'CASE', n: 'Compare', h: 'Abstract Factory versus Factory Method and Builder',
-      p: ['**Factory Method** creates *one* product and relies on subclassing or a registry; **Abstract Factory** creates a *family* and relies on object composition (you pass a factory object). **Builder** focuses on constructing *one complex* object step by step, returning it at the end; Abstract Factory returns each product immediately.',
-        'Abstract Factory can be implemented with factory methods (one per product) or with **prototypes** (the factory holds prototype instances and clones them). Concrete factories are frequently single instances, which is why the GoF book lists Singleton as a related pattern.'],
-      c: ['key', 'Factory Method: one product via subclass. Abstract Factory: a family via an injected object.'], on: ['af'], table: [['', 'Factory Method', 'Abstract Factory'], ['Creates', 'one product', 'a family of products'], ['Mechanism', 'inheritance / registry', 'composition (factory object)'], ['Easy to add', 'products', 'families'], ['Hard to add', '—', 'new product kinds']], note: 'one product → Factory Method · family → Abstract Factory', m: ['guaranteed', 'easy', 'hard'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: Abstract Factory',
-      table: [['Aspect', 'Summary'], ['Intent', 'create families of related objects without naming concrete classes'], ['Participants', 'AbstractFactory, ConcreteFactory, AbstractProduct, ConcreteProduct, Client'], ['Pythonic', 'Protocol + family object chosen once at the composition root'], ['Easy', 'new families (incl. test fakes)'], ['Hard', 'new product kinds'], ['Seen in', 'Django backends, SQLAlchemy dialects, fsspec, GUI kits']],
-      c: ['tip', 'Next: Builder.'], on: ['client', 'af', 'cf', 'pa', 'pb'], note: 'pick the family once; everything you create matches', m: ['guaranteed', 'easy', 'hard'] },
-  ],
-  code: { title: 'PYTHON', src: `from abc import ABC, abstractmethod
-
-# ---- abstract products
-class Storage(ABC):
-    @abstractmethod
-    def put(self, key, data): ...
-class Queue(ABC):
-    @abstractmethod
-    def send(self, msg): ...
-
-# ---- AWS family
-class S3Storage(Storage):
-    def put(self, key, data): return f"s3://bucket/{key} ({len(data)} B)"
-class SqsQueue(Queue):
-    def send(self, msg): return f"SQS <- {msg}"
-
-# ---- GCP family
-class GcsStorage(Storage):
-    def put(self, key, data): return f"gs://bucket/{key} ({len(data)} B)"
-class PubSubQueue(Queue):
-    def send(self, msg): return f"PubSub <- {msg}"
-
-# ---- in-memory family for tests
-class MemoryStorage(Storage):
-    def __init__(self): self.items = {}
-    def put(self, key, data): self.items[key] = data; return f"mem:{key}"
-class ListQueue(Queue):
-    def __init__(self): self.sent = []
-    def send(self, msg): self.sent.append(msg); return f"list <- {msg}"
-
-# ---- abstract factory + concrete factories
-class CloudFactory(ABC):
-    @abstractmethod
-    def storage(self) -> Storage: ...
-    @abstractmethod
-    def queue(self) -> Queue: ...
-
-class AwsFactory(CloudFactory):
-    def storage(self): return S3Storage()
-    def queue(self): return SqsQueue()
-class GcpFactory(CloudFactory):
-    def storage(self): return GcsStorage()
-    def queue(self): return PubSubQueue()
-class MemoryFactory(CloudFactory):
-    def __init__(self): self.q = ListQueue()
-    def storage(self): return MemoryStorage()
-    def queue(self): return self.q
-
-# ---- client: depends on the abstract factory only
-class Uploader:
-    def __init__(self, factory: CloudFactory):
-        self.store, self.events = factory.storage(), factory.queue()
-    def upload(self, key, data):
-        where = self.store.put(key, data)
-        return where, self.events.send(f"stored {key}")
-
-for factory in (AwsFactory(), GcpFactory()):
-    print(type(factory).__name__, Uploader(factory).upload("a.txt", b"hello"))
-
-fake = MemoryFactory()
-Uploader(fake).upload("b.txt", b"hi")
-print("test double saw:", fake.q.sent)` },
-  quiz: [
-    ['What does Abstract Factory guarantee?', ['Fewer classes', 'Products created together belong to the same family', 'Thread safety'], 1, 'One concrete factory creates every product.'],
-    ['Which change is expensive with Abstract Factory?', ['Adding a family', 'Adding a new product kind', 'Swapping families'], 1, 'Every factory must implement the new method.'],
-    ['Where should the family be chosen?', ['In every function', 'Once, at the composition root, then injected', 'Inside each product'], 1, 'Decide once.'],
-  ] }),
-/* == end dp-abstract-factory == */
 /* == dp-builder == */
 'dp-builder': lesson({
   learn: ['Recognise telescoping constructors and half-built objects', 'Name the participants: Builder, ConcreteBuilder, Director, Product', 'Implement a classic builder with a director producing two representations', 'Write fluent and immutable (generative) builders with validation in build()', 'Know when keyword arguments and dataclasses replace a builder', 'Spot builders in SQLAlchemy, requests, argparse and test-data factories'],
@@ -956,4 +834,208 @@ lazy: ferry under SE
   cheat: ["Intent: the logic asks for an object, a subclass (or a callable, or a table) decides which class.","Roles: Product, ConcreteProduct, Creator (has the logic), ConcreteCreator (overrides).","Smallest form: pass the class: `Shipping(Ship)`, `partial(Ship, flag=\"NL\")`.","Text to class: `{\"sea\": Ship}[kind]()`. Unknown name: `ValueError` with the known names.","Other ways in: `@classmethod def from_text(cls, …): return cls(…)`.","Self-registration: decorator or `__init_subclass__`. It needs the import, and a check for doubles.","Never call an overridable method from `__init__`: use `cached_property` or an argument.","Only the product differs: no subclass. A flow with several gaps: the classic form."],
 }),
 /* == end dp-factory-method == */
+/* == dp-abstract-factory == */
+'dp-abstract-factory': lesson({
+  min: 34,
+  learn: ["Recognise products that must fit together","Name the five participants and who knows whom","Say which kind of change gets cheap and which gets expensive","Write a family as a class, a frozen dataclass or a module","Decide the family once, at the composition root","Use an in-memory family in tests, and handle features that only one family has"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["client","Client","user","uses interfaces"],["af","AbstractFactory","layers","storage(), queue()"],["cf","ConcreteFactory","cloud","one family"],["pa","Family A","box","S3 + SQS"],["pb","Family B","box","GCS + Pub/Sub"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Half and half", h: "How can a program end up half in one cloud and half in another?", 
+      p: ["An upload service runs on AWS or on Google Cloud, depending on the customer. It needs a storage and a queue. In `upload.py` somebody wrote `S3Storage() if CLOUD == \"aws\" else GcsStorage()`, and in `events.py` a similar line for the queue. Each line is correct. Then a third file gets a new path, the `else` is missing, and for one customer the file lies in Google’s storage while the message about it goes to an Amazon queue that nobody reads.",
+          "No single object is broken here. Both work, they only do not belong together. Such **families** are everywhere: a button and a dialog of one theme, the quoting rules and the types of one database, a lock and the process that uses it. As long as each part is chosen in its own place, the fitting together is a matter of discipline. The pattern of this lesson turns it into a matter of construction."],
+      c: ["warn","If parts that belong together are chosen in separate places, one day somebody chooses them differently."], bad: ["pa"], o: {"mem":{"l":"Half and half","c":["storage and queue chosen in two files","one `else` is forgotten","file in Google’s cloud, message in Amazon’s"],"hl":[2]}},
+      f: [["pa","mem","bad","one `else` is forgotten"]], note: "store = S3Storage() if aws else GcsStorage()      # events.py decides again, on its own", m: ["storage and queue chosen in two files","one `else` is forgotten","file in Google’s cloud, message in Amazon’s"] },
+    { tag: "CONCEPT", n: "One decision", h: "What does an Abstract Factory promise?", 
+      p: ["One object creates **all** parts of a family. The client gets it ready-made and asks: `cloud.storage()`, `cloud.queue()`. If this object is an `AwsFactory`, both answers come from Amazon, and there is no way to get a mixed pair, because nobody can choose a part any more, only the whole. In the words of the GoF book: an interface for creating families of related or dependent objects without specifying their concrete classes.",
+          "Compare it with the last lesson. Factory Method left open *which class* is created for **one** product, and a subclass answered. Here several creating methods sit together on an object of their own, and this object is **handed in**. So the client does not have to be subclassed. Changing the family means handing over another object: one line at the start of the program, while `upload.py` and `events.py` keep every character."],
+      c: ["key","Choose the family, not the parts. What comes from one factory fits together."], on: ["client"], o: {"mem":{"l":"One decision","c":["AwsFactory is handed in",".storage() and .queue()","S3 and SQS, and never a mixture"],"hl":[2]}},
+      f: [["client","mem","good",".storage() and .queue()"]], note: "cloud = AwsFactory(); store, events = cloud.storage(), cloud.queue()", m: ["AwsFactory is handed in",".storage() and .queue()","S3 and SQS, and never a mixture"] },
+    { tag: "CONCEPT", n: "Five roles", h: "Who takes part?", 
+      p: ["The **AbstractFactory** is an interface with one creating method per product: `storage()`, `queue()`. A **ConcreteFactory** implements it for one family: `AwsFactory`, `GcpFactory`. Each kind of product has an interface, the **AbstractProduct**: `Storage` with `put()`, `Queue` with `send()`. Under it stand the **ConcreteProducts**: `S3Storage`, `GcsStorage` and so on. The **Client** knows the three interfaces and no concrete name at all.",
+          "Draw it as a grid and it becomes simple. The rows are the families, the columns are the kinds of product, and every cell is a class. A concrete factory is **one row**. An abstract product is **one column**. With three families and two products there are six product classes, three factories and three interfaces: twelve. That is a lot for a small program, and the number tells you that the pattern has to earn its keep."],
+      c: ["key","Think of a grid: rows are families, columns are products. A concrete factory hands out one row."], on: ["af"], o: {"mem":{"l":"Five roles","c":["3 families × 2 products","one class per cell","6 products + 3 factories + 3 interfaces"],"hl":[2]}},
+      f: [["af","mem","good","one class per cell"]], note: "rows: aws, gcp, memory · columns: storage, queue", m: ["3 families × 2 products","one class per cell","6 products + 3 factories + 3 interfaces"], hub: [["java","dp-abstract-factory"]] },
+    { tag: "SOLUTION", n: "The client", h: "What does the code look like that uses a family?", 
+      p: ["`Uploader` takes the factory in its constructor and asks for what it needs: `self.store = cloud.storage()`, `self.events = cloud.queue()`. After that it works with the two parts and forgets the factory. `upload()` stores the data, sends a message, and contains no cloud name, no `if`, no import of an SDK. You can read it aloud as the business rule it is: store the file, then tell the others.",
+          "One more simplification is worth a thought. If the client needs **both parts once**, you could also hand in the two parts themselves, already created: `Uploader(store, events)`. That is ordinary dependency injection, and it is easier to read and to test. The factory is the right argument when the client has to create parts *later* or *several times*, one queue per tenant for example, and each time in the matching family. Otherwise let the start of the program use the factory, and give the client only the results."],
+      c: ["key","Hand in the factory if the client creates parts itself and repeatedly. Otherwise hand in the finished parts."], on: ["client"], o: {"mem":{"l":"The client","c":["a queue for each new tenant","the client asks the factory again","always from the same family"],"hl":[2]}},
+      f: [["client","mem","good","the client asks the factory again"]], note: "class Uploader: def __init__(self, cloud: CloudFactory): self.store, self.events = cloud.storage(), cloud.queue()", m: ["a queue for each new tenant","the client asks the factory again","always from the same family"] },
+    { tag: "THEORY", n: "Two directions", h: "What gets cheap, and what gets expensive?", 
+      p: ["Look at the grid again. A new **family**, Azure, is a new row: one factory and its products, all in new files. No existing line changes. That is open/closed at its best. But a new **product**, a cache, is a new column: the interface gets `cache()`, and at that moment *every* factory is incomplete, yours, the one of the other team, and the fake in the tests. With an ABC each of them raises `TypeError` until somebody fills the gap.",
+          "So the pattern does not make change cheap. It makes **one direction** cheap and the other one expensive, and you choose which. Draw the grid, and ask along which side it will grow. If new kinds of product come every month and new families never, this is the wrong tool. A single `create(kind)` makes the columns cheap too, but the type checker then no longer knows what comes back, and a missing cell is noticed only when it is asked for."],
+      c: ["warn","New family: one new row, nothing else. New product: every factory has to be edited. Know which way you will grow."], bad: ["af"], o: {"mem":{"l":"Two directions","c":["add Azure, add a cache","new row, new column","0 old files touched, all factories touched"],"hl":[2]}},
+      f: [["af","mem","bad","new row, new column"]], note: "def cache(self) -> Cache: ...      # one line here, and every concrete factory is abstract again", m: ["add Azure, add a cache","new row, new column","0 old files touched, all factories touched"] },
+    { tag: "SOLUTION", n: "A frozen family", h: "How short does it get in Python?", 
+      p: ["Look at `AwsFactory` closely: two methods, each of which calls a constructor. Python can store constructors directly. `Cloud` becomes a frozen dataclass with two fields, `storage` and `queue`, each of type `Callable[[], …]`, and a family is **one instance**: `AWS = Cloud(storage=S3Storage, queue=SqsQueue)`. The use looks the same as before, `cloud.storage()`, since calling a field that holds a class reads like calling a method.",
+          "That saves the interface and the three classes, and the type checker still examines each field: a family without a queue cannot be created, because the argument is missing. `frozen=True` keeps somebody from exchanging half a family later. `replace(AWS, queue=ListQueue)` mixes families on purpose, for a test, and everybody can see it. Return to classes when a family has **state of its own**, such as a session, a region or credentials that all its products share."],
+      c: ["key","A family is a value: a frozen dataclass whose fields are constructors. Classes only when the family has state."], on: ["cf"], o: {"mem":{"l":"A frozen family","c":["interface + 3 factory classes","one dataclass, three instances","the same guarantee, a third of the lines"],"hl":[2]}},
+      f: [["cf","mem","good","one dataclass, three instances"]], note: "AWS = Cloud(storage=S3Storage, queue=SqsQueue)", m: ["interface + 3 factory classes","one dataclass, three instances","the same guarantee, a third of the lines"] },
+    { tag: "SOLUTION", n: "A module per family", h: "Which family do you use every day without seeing it?", 
+      p: ["`os.path`. Behind this name lies either the module `posixpath` or the module `ntpath`. Both have the same functions, `join`, `split`, `normpath`, and everything in one of them follows the rules of one system. Python chooses once, when `os` is imported, and your program never asks again. You may even import the other one yourself to handle Windows paths on a Linux server. A module with agreed names **is** a family.",
+          "You can build your own in the same way: `clouds/aws.py`, `clouds/gcp.py` and `clouds/memory.py`, each with the functions `storage()` and `queue()`. `importlib.import_module(f\"myapp.clouds.{name}\")` picks one, and only its SDK is loaded: whoever runs on Google does not need `boto3` installed. That is a real advantage over one file with all the classes. The weakness: nothing forces the modules to be complete. mypy does accept a module where a Protocol is expected, if you assign it once."],
+      c: ["key","A module with agreed function names is a family too, and only the chosen one gets imported."], on: ["pb"], o: {"mem":{"l":"A module per family","c":["os.path on two systems","posixpath or ntpath, chosen at import","every function follows the same rules"],"hl":[2]}},
+      f: [["pb","mem","good","posixpath or ntpath, chosen at import"]], note: "cloud: CloudFactory = importlib.import_module(f\"myapp.clouds.{settings.cloud}\")", m: ["os.path on two systems","posixpath or ntpath, chosen at import","every function follows the same rules"] },
+    { tag: "CONCEPT", n: "Where it is decided", h: "Who calls AwsFactory()?", 
+      p: ["Exactly one place, as far out as possible: `main()`, the `create_app()` of a web application, the start of a worker. There the settings are read, the family is chosen and handed on. This place has a name, **composition root**. Everything further in gets what it needs and asks no questions. If a function deep inside calls `get_cloud()`, which reads the environment variable again, then you have the scattered decision back, only better hidden.",
+          "The start is also the right place for everything the family **shares**. Both AWS products need one session and one region; the factory creates the session once and passes it to each product. And whoever opens something has to close it: make the factory a context manager, so that `with AwsFactory(settings) as cloud:` in `main()` cleans up at the end. That the program has only one such object is a result of creating it once. It needs no Singleton for that."],
+      c: ["key","Read the settings once, choose the family once, hand it on. Whoever asks again deep inside has decided again."], on: ["client"], o: {"mem":{"l":"Where it is decided","c":["CLOUD=gcp","main() chooses GcpFactory","no other module reads the variable"],"hl":[2]}},
+      f: [["client","mem","good","main() chooses GcpFactory"]], note: "def main(): with FAMILIES[settings.cloud](settings) as cloud: run(Uploader(cloud))", m: ["CLOUD=gcp","main() chooses GcpFactory","no other module reads the variable"] },
+    { tag: "CASE", n: "The family of the tests", h: "What is the most useful family of all?", 
+      p: ["The one that does not exist anywhere: `MemoryCloud`. Its storage is a dict, its queue a list. A test creates it, runs `Uploader(cloud).upload(\"a.txt\", b\"hi\")`, and then looks inside: is the file there, was exactly one message sent? No network, no credentials, no container, a few milliseconds. And because the whole family is exchanged, no test can write to the real storage by accident, which happens sooner or later when each part is patched on its own.",
+          "This is often the best reason for the pattern in a backend, even if there is only one real cloud: production and tests are already two families. Do not let the fake become too friendly, though. If S3 refuses keys with more than 1,024 bytes and the dict takes everything, the tests are green and production is red. So write one set of **contract tests** and run it against each family: the fake on every commit, the real ones at night."],
+      c: ["key","Production and tests are two families. One contract test for all of them keeps the fake honest."], on: ["pb"], o: {"mem":{"l":"The family of the tests","c":["Uploader(MemoryCloud())","upload, then look into the dict and the list","tested without network or patching"],"hl":[2]}},
+      f: [["pb","mem","good","upload, then look into the dict and the list"]], note: "@pytest.fixture(params=[memory, aws]) def cloud(request): …", m: ["Uploader(MemoryCloud())","upload, then look into the dict and the list","tested without network or patching"] },
+    { tag: "PROBLEM", n: "Uneven families", h: "What if only one family can do something?", 
+      p: ["S3 can keep old versions of a file, and the other storage cannot, or calls it something else. Now there are three temptations. You take `versions()` **out** of the interface, and nobody may use it any more; then the interface shrinks to the smallest common part. You put it **in**, and one family raises `NotImplementedError` in the middle of the night. Or the client checks `isinstance(store, S3Storage)`, and the concrete class is back in the logic.",
+          "An honest way is to make the difference **visible**. Give the strange capability its own small interface, `Versioned`, and let the client ask for the capability and not for the brand. Or a field `supports_versions`, as Django does with `connection.features`. Then decide what should happen without it, and write it down: leave the button out, or keep versions yourself. And sometimes the right answer is that your families are not one family. Two programs with a common core are more honest than an interface full of exceptions."],
+      c: ["warn","Do not ask which brand it is, ask what it can do. And decide what happens if it cannot."], bad: ["af"], o: {"mem":{"l":"Uneven families","c":["restore an old version","isinstance(store, Versioned)?","yes: offer it, no: leave the button out"],"hl":[2]}},
+      f: [["af","mem","bad","isinstance(store, Versioned)?"]], note: "if connection.features.supports_json_field: …", m: ["restore an old version","isinstance(store, Versioned)?","yes: offer it, no: leave the button out"] },
+    { tag: "PROBLEM", n: "Leaks", h: "How does the concrete class creep back in?", 
+      p: ["Mostly through a **type hint**. `def storage(self) -> S3Storage` is true, and yet wrong: the editor now offers `bucket` and `generate_presigned_url` to everybody, somebody uses it, and the next family fails. Declare the interface, `-> Storage`. Error types leak in the same way. If the client writes `except botocore.exceptions.ClientError`, it knows Amazon. So each product translates: outwards comes `StorageError`, with the original error as its cause.",
+          "Another illness is the **fat factory** with fifteen creating methods, from the queue to the PDF writer, because it was so practical to have everything in one object. Then every client depends on everything, and every test family must supply fifteen parts. Ask for each product: must it *match* the others? If not, it does not belong in this family. What remains are two or three small factories, or Protocols with just those methods that a client really calls."],
+      c: ["warn","Return types and exceptions must be those of the interface. And only what has to match belongs in one factory."], bad: ["client"], o: {"mem":{"l":"Leaks","c":["def storage(self) -> S3Storage","somebody calls .bucket","works on AWS, AttributeError on GCP"],"hl":[2]}},
+      f: [["client","mem","bad","somebody calls .bucket"]], note: "except ClientError as e: raise StorageError(key) from e", m: ["def storage(self) -> S3Storage","somebody calls .bucket","works on AWS, AttributeError on GCP"] },
+    { tag: "CASE", n: "In real libraries", h: "Where can you look at a grown-up one?", 
+      p: ["In the standard library: `multiprocessing.get_context(\"spawn\")` returns an object with `Process`, `Queue`, `Lock` and `Pool`, all made for the same way of starting processes. A lock from the fork context in a spawned process is refused with a `RuntimeError`, which is the mixed family of step 1, caught. An asyncio event loop is one too: `loop.create_future()` and `loop.create_task()` let another loop, uvloop for instance, hand out objects of its own that fit it.",
+          "In frameworks the databases are the classic case. A Django backend is a `DatabaseWrapper` that brings its own `ops`, `features`, `introspection` and schema editor for one database, and the ORM only asks `connection.ops.quote_name(\"user\")`. A SQLAlchemy dialect brings the compilers for statements, types and DDL. In both, a new database is a new package by somebody else, and a new *kind* of helper is a change in every backend: the two directions again, at full size."],
+      c: ["key","get_context(), the event loop, Django backends, SQLAlchemy dialects: one object, and all its parts match."], on: ["cf"], o: {"mem":{"l":"In real libraries","c":["get_context(\"spawn\")",".Process, .Queue, .Lock","all for the same start method"],"hl":[2]}},
+      f: [["cf","mem","good",".Process, .Queue, .Lock"]], note: "ctx = multiprocessing.get_context(\"spawn\"); q = ctx.Queue(); p = ctx.Process(target=work, args=(q,))", m: ["get_context(\"spawn\")",".Process, .Queue, .Lock","all for the same start method"] },
+    { tag: "INTERVIEW", n: "Said in one breath", h: "How do you answer when they ask for the difference?", 
+      p: ["“Factory Method is **one** creating method that a subclass overrides. Abstract Factory is **an object** with several creating methods, and I hand it in, so that what it creates fits together. Internally its methods are often factory methods.” With that, the usual question is answered: one product by inheritance, a family by composition. Builder is further away. It puts **one** complicated object together in several steps, while a factory returns each part at once.",
+          "Then they want judgement. When not? “If there is only one product, or the parts do not have to match: then a dict or ordinary injection is enough.” What is the weak point? “A new kind of product touches every factory.” And how in Python? “A frozen dataclass of constructors or a module per family, chosen once in main.” If you can add that your in-memory family is the reason you use it, the answer sounds like work and not like a book."],
+      c: ["key","One product by subclass: Factory Method. A matching family by a handed-in object: Abstract Factory."], on: ["af"], o: {"mem":{"l":"Said in one breath","c":["“Why not simply two dicts?”","two lookups can use two different keys","one lookup, one family"],"hl":[2]}},
+      f: [["af","mem","good","two lookups can use two different keys"]], note: "FAMILIES[name]   # one decision instead of STORAGES[name] and QUEUES[name]", m: ["“Why not simply two dicts?”","two lookups can use two different keys","one lookup, one family"],
+      table: [["","Factory Method","Abstract Factory"],["Creates","one product","several that fit together"],["Chosen by","a subclass","an object that is handed in"],["Cheap to add","a product variant","a whole family"],["Expensive to add","(nothing special)","a new kind of product"]] },
+    { tag: "RECAP", n: "In short", h: "What do you take along?", 
+      p: ["If parts have to match, do not choose the parts but the family. One object, handed in, creates them all. In Python this object is a frozen dataclass of constructors, a module with agreed names, or a small class if the parts share a session. It is chosen once, at the start of the program. New families are cheap, and new kinds of product are dear, so check in which direction you will grow before you begin.",
+          "The upload service now has three families: Amazon, Google and the one in memory. The customer with the lost messages is happy, and since then it cannot happen again, because there is no place left where it could go wrong. What remains is an old sore spot: `S3Storage` itself has eleven optional settings, and its constructor call fills half the screen. How do you build one complicated object without getting lost? By steps, and that is the Builder."],
+      c: ["key","Choose once, create everything from one hand, and keep the interface small."], on: ["client"], o: {"mem":{"l":"In short","c":["three families, two products","one line in main() decides","every pair matches"],"hl":[2]}},
+      f: [["client","mem","good","one line in main() decides"]], note: "run(Uploader(FAMILIES[settings.cloud]))", m: ["three families, two products","one line in main() decides","every pair matches"],
+      table: [["Aspect","Answer"],["Problem","parts that must match are chosen in separate places"],["Roles","AbstractFactory, ConcreteFactory, AbstractProduct, ConcreteProduct, Client"],["Python form","frozen dataclass of constructors · module per family · class with shared state"],["Cheap","a new family, also the one for tests"],["Expensive","a new kind of product: every factory"],["Leave it out if","there is one product, or nothing has to match"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `from abc import ABC, abstractmethod
+
+# ---- the columns: one interface per kind of product
+class Storage(ABC):
+    @abstractmethod
+    def put(self, key, data): ...
+class Queue(ABC):
+    @abstractmethod
+    def send(self, msg): ...
+
+# ---- the cells
+class S3Storage(Storage):
+    def __init__(self, session): self.session = session
+    def put(self, key, data): return f"s3://bucket/{key} ({len(data)} B, {self.session})"
+class SqsQueue(Queue):
+    def __init__(self, session): self.session = session
+    def send(self, msg): return f"SQS <- {msg} ({self.session})"
+class GcsStorage(Storage):
+    def put(self, key, data): return f"gs://bucket/{key} ({len(data)} B)"
+class PubSubQueue(Queue):
+    def send(self, msg): return f"PubSub <- {msg}"
+
+# ---- the rows: one factory per family
+class CloudFactory(ABC):
+    @abstractmethod
+    def storage(self) -> Storage: ...
+    @abstractmethod
+    def queue(self) -> Queue: ...
+
+class AwsFactory(CloudFactory):                          # has state: both products share one session
+    def __init__(self, region): self.session = f"session {region}"
+    def storage(self): return S3Storage(self.session)
+    def queue(self): return SqsQueue(self.session)
+class GcpFactory(CloudFactory):
+    def storage(self): return GcsStorage()
+    def queue(self): return PubSubQueue()
+
+# ---- the client knows the interfaces only
+class Uploader:
+    def __init__(self, cloud: CloudFactory):
+        self.store, self.events = cloud.storage(), cloud.queue()
+    def upload(self, key, data):
+        return self.store.put(key, data), self.events.send(f"stored {key}")
+
+for cloud in (AwsFactory("eu-west-1"), GcpFactory()):
+    print(*Uploader(cloud).upload("a.txt", b"hello"), sep="\\n   ")
+
+# ---- the expensive direction: a new column
+class CloudFactory2(CloudFactory):
+    @abstractmethod
+    def cache(self): ...
+class Gcp2(GcpFactory, CloudFactory2): pass              # every family is incomplete now
+try: Gcp2()
+except TypeError: print("one new product: every factory is incomplete")`, out: `s3://bucket/a.txt (5 B, session eu-west-1)
+   SQS <- stored a.txt (session eu-west-1)
+gs://bucket/a.txt (5 B)
+   PubSub <- stored a.txt
+one new product: every factory is incomplete
+` },
+  codes: [{ title: 'PYTHON', name: "families.py", src: `# The short form: a family is a value. And a family that Python itself brings along.
+import ntpath, posixpath
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+
+class MemoryStorage(dict):
+    def put(self, key, data): self[key] = data
+class ListQueue(list):
+    def send(self, msg): self.append(msg)
+class NoisyQueue:
+    def send(self, msg): print("   sent:", msg)
+
+@dataclass(frozen=True)
+class Cloud:
+    name: str
+    storage: Callable[[], object]
+    queue: Callable[[], object]
+
+MEMORY = Cloud("memory", MemoryStorage, ListQueue)
+FAMILIES = {f.name: f for f in (MEMORY, replace(MEMORY, name="noisy", queue=NoisyQueue))}
+
+class Uploader:
+    def __init__(self, cloud): self.store, self.events = cloud.storage(), cloud.queue()
+    def upload(self, key, data): self.store.put(key, data); self.events.send(f"stored {key}")
+
+u = Uploader(FAMILIES["memory"])
+u.upload("a.txt", b"hi")
+print("the test looks inside:", u.store, u.events)
+print("noisy:"); Uploader(FAMILIES["noisy"]).upload("b.txt", b"ho")
+
+try: Cloud("half", storage=MemoryStorage)                # an incomplete family cannot be created
+except TypeError as e: print("TypeError:", str(e).split("()")[1].strip())
+try: MEMORY.queue = NoisyQueue                            # and nobody swaps a part later
+except AttributeError as e: print(type(e).__name__)
+
+# os.path is one of these two modules: same names, each with the rules of one system
+for family in (posixpath, ntpath):
+    path = family.join("data", "in", "..", "a.txt")
+    print(f"{family.__name__:9} {path:18} {family.normpath(path):12} absolute: {family.isabs('C:/x')}")`, out: `the test looks inside: {'a.txt': b'hi'} ['stored a.txt']
+noisy:
+   sent: stored b.txt
+TypeError: missing 1 required positional argument: 'queue'
+FrozenInstanceError
+posixpath data/in/../a.txt   data/a.txt   absolute: False
+ntpath    data\\in\\..\\a.txt   data\\a.txt   absolute: True
+` }, { title: 'PYTHON', name: "contexts.py", local: "uses multiprocessing", src: `# multiprocessing.get_context() is an Abstract Factory: Process, Queue, Lock … for one start method.
+import multiprocessing as mp
+
+def work(q, n): q.put(n * n)
+
+if __name__ == "__main__":
+    ctx = mp.get_context("spawn")
+    q = ctx.Queue()                                       # all three come from the same family
+    jobs = [ctx.Process(target=work, args=(q, n)) for n in (2, 3)]
+    for p in jobs: p.start()
+    print(sorted(q.get(timeout=60) for _ in jobs))
+    for p in jobs: p.join()
+    print(type(jobs[0]).__name__, "·", ctx.get_start_method())`, out: `[4, 9]
+SpawnProcess · spawn
+` }],
+  quiz: [["What does an Abstract Factory guarantee?",["Fewer classes","What one factory creates fits together","That only one instance exists"],1,"Nobody chooses single parts any more, only the family."],["Which change is expensive?",["Adding a family","Adding a new kind of product","Handing in another factory"],1,"Each concrete factory must implement the new method."],["Where is the family chosen?",["In each function that needs a part","Once at the start of the program, then handed in","In the constructor of each product"],1,"Choosing again deep inside is the scattered decision of the beginning."]],
+  cheat: ["Intent: create a family of objects that fit together, without naming their classes.","Grid: rows = families (a factory each), columns = products (an interface each).","Cheap: a new row. Expensive: a new column, because every factory is affected.","Python: `@dataclass(frozen=True) class Cloud: storage: Callable; queue: Callable`; `AWS = Cloud(S3, Sqs)`.","Or a module per family: `import_module(f\"clouds.{name}\")`. Model: `os.path` = posixpath or ntpath.","Choose once in `main()` (composition root), then hand in. No `get_cloud()` deep inside.","Best family: the one in memory, for tests; contract tests keep it honest.","Ask for a capability, not a brand. Return types and exceptions are those of the interface."],
+}),
+/* == end dp-abstract-factory == */
 };

@@ -191,7 +191,107 @@ const fmShort = play(r => {
   cell(r, 'x', 'ship + ramp?', 230, 370, 150, 'bad'); r.beat('Still open: things that must fit together. That is the next lesson.', null, BAD);
 });
 
+/* ---------- dp-abstract-factory ---------- */
+const afGrid = (r, R, C, V, { x = 300, y = 110, dx = 190, dy = 80, w = 165, p = 'g' } = {}) => { C.forEach((c, j) => r.tag(p + 'c' + j, c, x + j * dx, y - 45, 'hot')); R.forEach((n, i) => { r.tag(p + 'r' + i, n, x - 160, y + i * dy, 'hot'); V[i].forEach((v, j) => cell(r, `${p}${i}_${j}`, v, x + j * dx, y + i * dy, w, '')); }); };
+const afMix = play(r => {
+  cell(r, 'u', 'upload.py', 130, 100, 120, 'acc2'); cell(r, 'e', 'events.py', 130, 300, 120, 'acc2'); cell(r, 'i1', 'if aws … else', 360, 100, 150, ''); cell(r, 'i2', 'if aws … else', 360, 300, 150, ''); r.edge('u', 'i1', 'line>'); r.edge('e', 'i2', 'line>'); r.beat('Two files decide for themselves, each with its own if.');
+  box(r, 'A', 640, 200, 180, 330, AMB, 'Amazon', 'hot'); box(r, 'G', 860, 200, 180, 330, VIO, 'Google', 'hot'); inn(r, 'a1', 'S3', 640, 100, 120, ''); inn(r, 'a2', 'SQS', 640, 300, 120, ''); inn(r, 'g1', 'GCS', 860, 100, 120, ''); inn(r, 'g2', 'Pub/Sub', 860, 300, 120, ''); r.beat('Two clouds, each with a storage and a queue.');
+  r.go('i1', 'g1', ''); r.set('g1', { s: 'good' }); r.beat('A customer on Google: the file goes into the right storage.');
+  r.set('i2', { v: 'if aws (no else)', s: 'bad' }); r.go('i2', 'a2', '', 'bad'); r.set('a2', { s: 'bad' }); r.beat('In the other file the else was forgotten. The message goes to Amazon.', null, BAD);
+  r.tag('t', 'both objects work, they only do not belong together', 500, 420, 'bad'); r.beat('Nobody reads this queue. Nothing raises an error.', null, BAD);
+});
+const afOne = play(r => {
+  cell(r, 'c', 'Uploader', 130, 200, 120, 'acc2'); cell(r, 'f', 'AwsFactory', 400, 200, 150, 'hot', 56); r.go('f', 'c', 'handed in'); r.beat('The client gets one object: a factory for a whole family.');
+  cell(r, 's', 'S3Storage', 720, 110, 150, 'good'); r.go('c', 'f', '.storage()'); r.go('f', 's', ''); r.beat('It asks for a storage …');
+  cell(r, 'q', 'SqsQueue', 720, 290, 150, 'good'); r.go('c', 'f', '.queue()'); r.go('f', 'q', ''); r.beat('… and for a queue. Both come from the same hand.');
+  r.edge('s', 'q', 'ok', 'fit together'); r.beat('A mixed pair is impossible: nobody can choose a part any more.');
+  r.set('f', { v: 'GcpFactory' }); r.set('s', { v: 'GcsStorage' }); r.set('q', { v: 'PubSubQueue' }); r.go('f', 's', ''); r.go('f', 'q', ''); r.beat('Hand in another object, and the whole family changes.');
+});
+const afRoles = play(r => {
+  afGrid(r, ['aws', 'gcp', 'memory'], ['storage', 'queue'], [['S3Storage', 'SqsQueue'], ['GcsStorage', 'PubSubQueue'], ['MemoryStorage', 'ListQueue']], { x: 320, y: 130 }); r.beat('Six concrete classes. Put them into a grid.');
+  [0, 1].forEach(j => r.hot('g0_' + j, 'good')); cell(r, 'f', 'AwsFactory', 800, 130, 150, 'good'); r.go('f', 'g0_1', ''); r.beat('One row is a family. A concrete factory hands out one row.');
+  [0, 1, 2].forEach(i => r.hot(`g${i}_0`)); cell(r, 'p', 'Storage: put()', 320, 380, 170, 'hot'); r.go('g2_0', 'p', ''); r.beat('One column is a kind of product. It has an interface.');
+  cell(r, 'q', 'Queue: send()', 510, 380, 170, 'hot'); cell(r, 'a', 'CloudFactory: storage(), queue()', 800, 290, 290, 'hot'); r.beat('The abstract factory has one method per column.');
+  cell(r, 'c', 'client', 800, 380, 110, 'acc2'); r.go('c', 'a', ''); r.go('c', 'q', ''); r.beat('The client knows only the three amber boxes.');
+});
+const afClient = play(r => {
+  r.code(20, 30, 440, 'class Uploader:\n    def __init__(self, cloud):\n        self.store = cloud.storage()\n        self.events = cloud.queue()\n    def upload(self, key, data):\n        self.store.put(key, data)\n        self.events.send("stored " + key)'); cell(r, 'f', 'cloud', 740, 50, 110, 'hot'); r.go('f', 'code', ''); r.beat('The factory comes in through the constructor.', 1);
+  cell(r, 's', 'a storage', 640, 150, 130, 'good'); cell(r, 'q', 'a queue', 840, 150, 130, 'good'); r.go('f', 's', ''); r.go('f', 'q', ''); r.beat('It is asked for two parts, which are kept.', 3);
+  r.go('code', 's', 'put'); r.beat('Store the file …', 5); r.go('code', 'q', 'send'); r.beat('… and tell the others. No cloud name, no if, no SDK.', 6);
+  cell(r, 'a', 'parts needed once → hand in the parts', 300, 330, 330, ''); r.beat('If both are needed only once, hand in the finished parts. That is simpler.');
+  cell(r, 'b', 'a queue per tenant → hand in the factory', 300, 390, 330, 'good'); [0, 1, 2].forEach(i => { cell(r, 't' + i, 'queue ' + 'ABC'[i], 620 + i * 130, 390, 110, 'good'); r.go('b', 't' + i, ''); }); r.beat('If the client creates parts again and again, it needs the factory.');
+});
+const afAxis = play(r => {
+  afGrid(r, ['aws', 'gcp', 'memory'], ['storage', 'queue'], [['S3', 'SQS'], ['GCS', 'Pub/Sub'], ['dict', 'list']], { x: 300, y: 100, dy: 65, w: 140, dx: 170 }); r.beat('The grid of today: three families, two products.');
+  ['Blob', 'Service Bus'].forEach((t, j) => cell(r, 'n' + j, t, 300 + j * 170, 295, 140, 'good')); r.tag('nr', 'azure', 140, 295, 'good'); r.beat('A new family is a new row. All in new files.');
+  r.tag('t1', 'old files edited: 0', 385, 350, 'good'); r.beat('Nothing old is touched. This direction is cheap.');
+  r.tag('kc', 'cache', 660, 55, 'bad'); [0, 1, 2, 3].forEach(i => cell(r, 'k' + i, '?', 660, 100 + i * 65, 140, 'bad')); r.beat('A new product is a new column: a hole in every single family.', null, BAD);
+  r.tag('t2', 'factories edited: all', 660, 350, 'bad'); r.beat('Yours, those of other teams, and the fake in the tests.', null, BAD);
+  r.tag('t3', 'In which direction will your grid grow?', 480, 420, 'hot'); r.beat('The pattern makes one direction cheap. Ask before you choose it.');
+});
+const afFrozen = play(r => {
+  ['CloudFactory (ABC)', 'AwsFactory', 'GcpFactory', 'MemoryFactory'].forEach((t, i) => cell(r, 'c' + i, t, 160, 70 + i * 62, 200, i ? '' : 'acc2')); r.beat('Four classes, and each method only calls a constructor.');
+  obj(r, 'a', 'AWS = Cloud(…)', [['storage', 'S3Storage'], ['queue', 'SqsQueue']], 520, 90, 230); [0, 1].forEach(i => r.go('c1', 'a', '')); r.beat('Store the constructors themselves in the fields.');
+  obj(r, 'g', 'GCP = Cloud(…)', [['storage', 'GcsStorage'], ['queue', 'PubSubQueue']], 520, 210, 230); obj(r, 'm', 'MEMORY = Cloud(…)', [['storage', 'MemoryStorage'], ['queue', 'ListQueue']], 520, 330, 230); [0, 1, 2, 3].forEach(i => r.set('c' + i, { s: 'dim' })); r.beat('Three values instead of four classes.');
+  cell(r, 'u', 'cloud.storage()', 830, 90, 170, 'good'); r.go('a', 'u', ''); r.beat('The use looks the same as before.');
+  cell(r, 'x', 'Cloud(S3Storage)', 830, 210, 180, 'bad'); r.tag('xt', 'TypeError: queue missing', 830, 250, 'bad'); r.beat('Half a family cannot be created.', null, BAD);
+  cell(r, 'y', 'AWS.queue = …', 830, 330, 180, 'bad'); r.tag('yt', 'FrozenInstanceError', 830, 370, 'bad'); r.beat('And because it is frozen, nobody swaps a part later.', null, BAD);
+});
+const afModule = play(r => {
+  cell(r, 'o', 'os.path', 130, 130, 120, 'hot'); obj(r, 'p', 'posixpath', [['join', 'a/b'], ['isabs', '/x'], ['sep', '/']], 460, 90, 200); obj(r, 'n', 'ntpath', [['join', 'a\\b'], ['isabs', 'C:\\x'], ['sep', '\\']], 760, 90, 200); r.beat('Two modules with the same names inside. Each follows one system.');
+  r.edge('o', 'p', 'ok>', 'Linux'); r.beat('On Linux the name os.path means posixpath.'); r.cut('o', 'p'); r.edge('o', 'n', 'ok>', undefined, -2.2); r.beat('On Windows it means ntpath. Chosen once, at import.');
+  cell(r, 's', 'CLOUD=gcp', 130, 320, 130, 'acc2'); ['clouds/aws.py', 'clouds/gcp.py', 'clouds/memory.py'].forEach((t, i) => cell(r, 'f' + i, t, 430 + i * 190, 320, 170, '')); r.beat('You can do the same: one module per family, with agreed functions.');
+  r.go('s', 'f1', 'import_module'); r.set('f1', { s: 'good' }); r.set('f0', { s: 'dim' }); r.set('f2', { s: 'dim' }); r.beat('Only the chosen one is imported. On Google nobody needs boto3.');
+});
+const afRoot = play(r => {
+  cell(r, 'e', 'CLOUD=gcp', 110, 90, 130, ''); cell(r, 'm', 'main()', 320, 90, 120, 'hot'); r.go('e', 'm', 'read once'); r.beat('main() reads the setting. Once.');
+  cell(r, 'f', 'GcpFactory', 560, 90, 140, 'good'); r.go('m', 'f', 'create'); r.beat('It chooses the family and creates it, with its session.');
+  ['web', 'worker', 'reports'].forEach((t, i) => { cell(r, 'a' + i, t, 350 + i * 190, 210, 130, 'acc2'); r.go('f', 'a' + i, ''); cell(r, 'b' + i, ['upload', 'resize', 'export'][i], 350 + i * 190, 300, 130, ''); r.edge('a' + i, 'b' + i, 'line>'); }); r.beat('From there it is handed on to everybody who needs it.');
+  r.set('b2', { v: 'get_cloud()', s: 'bad' }); r.go('b2', 'e', '', 'bad'); r.beat('If somebody deep inside reads the setting again, it is decided twice.', null, BAD);
+  r.set('b2', { v: 'export', s: 'good' }); r.tag('t', 'composition root = the one place that puts everything together', 500, 390, 'good'); r.beat('So: one decision, far out. Everything further in asks no questions.');
+});
+const afTest = play(r => {
+  r.code(20, 30, 410, 'cloud = MemoryCloud()\nUploader(cloud).upload("a.txt", b"hi")\nassert "a.txt" in cloud.files\nassert cloud.sent == ["stored a.txt"]'); obj(r, 'd', 'files (a dict)', [['—', ' ']], 740, 60, 210); obj(r, 'l', 'sent (a list)', [['—', ' ']], 740, 170, 210); r.beat('A family that exists nowhere: a dict and a list.', 0);
+  r.go('code', 'd', ''); r.set('d', { rows: [['a.txt', "b'hi'", 'good']] }); r.go('code', 'l', ''); r.set('l', { rows: [['0', 'stored a.txt', 'good']] }); r.beat('The client works as always. It notices nothing.', 1);
+  r.hot('code', 'good'); r.beat('The test looks inside. No network, no password, milliseconds.', 3);
+  cell(r, 'k', 'key of 2,000 bytes', 180, 320, 180, ''); cell(r, 'f', 'fake: ok', 480, 290, 140, 'hot'); cell(r, 's', 'S3: refused', 480, 360, 140, 'bad'); r.go('k', 'f', ''); r.go('k', 's', '', 'bad'); r.beat('But a fake that is too friendly is dangerous.', null, BAD);
+  cell(r, 'c', 'the same contract tests for both', 780, 325, 280, 'good'); r.go('c', 'f', ''); r.go('c', 's', ''); r.beat('So the same tests run against every family: the fake always, the real one at night.');
+});
+const afUneven = play(r => {
+  cell(r, 's', 'S3', 150, 100, 110, 'good'); cell(r, 'g', 'other storage', 150, 250, 140, ''); ['put', 'get', 'versions'].forEach((t, i) => { cell(r, 'a' + i, t, 360 + i * 120, 100, 105, 'good'); cell(r, 'b' + i, i < 2 ? t : '—', 360 + i * 120, 250, 105, i < 2 ? 'good' : 'bad'); }); r.beat('One family can do something that the other cannot.');
+  cell(r, 'x', 'isinstance(store, S3Storage)', 820, 100, 250, 'bad'); r.beat('Asking for the brand brings the concrete class back into the logic.', null, BAD);
+  r.set('b2', { v: 'NotImplemented' }); r.beat('Promising it and then failing at night is no better.', null, BAD);
+  r.set('x', { v: 'isinstance(store, Versioned)', s: 'good' }); r.set('b2', { v: '—', s: '' }); r.beat('Ask for the capability: a small interface of its own.');
+  cell(r, 'y', 'yes: “restore” button', 820, 190, 210, 'good'); cell(r, 'n', 'no: button is left out', 820, 260, 210, 'hot'); r.go('x', 'y', ''); r.beat('And decide on purpose what happens without it.'); r.tag('t', 'Django: connection.features.supports_…', 500, 360, 'dim'); r.beat('Django’s backends do it with a list of features.');
+});
+const afLeak = play(r => {
+  cell(r, 'c', 'client', 130, 180, 110, 'acc2'); r.put('W', { k: 'bar', over: 1, x: 420, y: 190, w: 10, h: 300, c: 'var(--line2)', v: '' }); r.tag('wt', 'interface', 420, 25, 'dim'); cell(r, 's', 'S3Storage', 740, 180, 150, ''); r.beat('The interface is a wall: names of the brand should stay behind it.');
+  r.go('s', 'c', '-> S3Storage', 'bad'); cell(r, 'u', '.bucket', 130, 260, 110, 'bad'); r.beat('Leak 1, the type hint: the editor offers .bucket, and somebody takes it.', null, BAD);
+  cell(r, 'e', 'ClientError', 740, 90, 150, 'bad'); r.go('e', 'c', '', 'bad'); r.beat('Leak 2, the exceptions: now the client catches errors of Amazon.', null, BAD);
+  r.del('u'); r.set('s', { v: '-> Storage', s: 'good' }); r.set('e', { v: 'StorageError', s: 'good' }); r.go('e', 'c', ''); r.beat('So: types and errors of the interface. The product translates.');
+  ['storage', 'queue', 'mailer', 'pdf', 'clock', '+ 10'].forEach((t, i) => cell(r, 'f' + i, t, 180 + i * 130, 400, 115, i < 2 ? 'good' : 'bad')); r.beat('Leak 3: a factory for everything. Only what must match belongs inside.');
+});
+const afReal = play(r => {
+  cell(r, 'c', 'get_context("spawn")', 170, 90, 200, 'hot'); ['Process', 'Queue', 'Lock'].forEach((t, i) => { cell(r, 'a' + i, t, 430 + i * 170, 90, 140, 'good'); r.go('c', 'a' + i, ''); }); r.beat('multiprocessing: one context, and everything made for one start method.');
+  cell(r, 'f', 'get_context("fork")', 170, 180, 200, ''); cell(r, 'l', 'Lock', 770, 180, 140, 'bad'); r.go('f', 'l', ''); r.go('l', 'a0', 'RuntimeError', 'bad'); r.beat('A lock of the fork family in a spawned process is refused.', null, BAD);
+  cell(r, 'd', 'Django connection', 170, 300, 200, 'hot'); ['ops', 'features', 'schema editor'].forEach((t, i) => { cell(r, 'd' + i, t, 430 + i * 170, 300, 150, 'good'); r.go('d', 'd' + i, ''); }); r.beat('Django: one connection, all its helpers speak the same SQL.');
+  cell(r, 's', 'SQLAlchemy dialect', 170, 390, 200, 'hot'); ['statements', 'types', 'DDL'].forEach((t, i) => { cell(r, 's' + i, t, 430 + i * 170, 390, 150, 'good'); r.go('s', 's' + i, ''); }); r.beat('SQLAlchemy: a dialect brings all the compilers of one database.');
+});
+const afSaid = play(r => {
+  cell(r, 'a', 'Factory Method', 230, 50, 170, 'acc2'); cell(r, 'b', 'Abstract Factory', 760, 50, 180, 'acc2'); r.beat('The question that always comes: what is the difference?');
+  cell(r, 'a1', 'base class', 230, 140, 130, ''); cell(r, 'a2', 'subclass', 230, 220, 130, 'hot'); cell(r, 'a3', 'one product', 230, 300, 130, 'good'); r.go('a1', 'a2', 'self'); r.go('a2', 'a3', ''); r.beat('Here a subclass decides, for one product.');
+  cell(r, 'b1', 'client', 620, 140, 110, ''); cell(r, 'b2', 'factory object', 860, 140, 150, 'hot'); r.go('b2', 'b1', 'handed in'); ['product 1', 'product 2', 'product 3'].forEach((t, i) => { cell(r, 'p' + i, t, 620 + i * 130, 260, 110, 'good'); r.go('b2', 'p' + i, ''); }); r.tag('bt', 'they fit together', 750, 310, 'good'); r.beat('Here an object decides that you hand in, for a whole family.');
+  cell(r, 'd', 'STORAGES[x] + QUEUES[y]', 300, 400, 230, 'bad'); cell(r, 'e', 'FAMILIES[x]', 720, 400, 160, 'good'); r.go('d', 'e', ''); r.beat('Why not two dicts? Because two keys can differ. One lookup cannot.');
+});
+const afShort = play(r => {
+  cell(r, 'm', 'main()', 110, 200, 100, 'hot'); ['AWS', 'GCP', 'MEMORY'].forEach((t, i) => cell(r, 'f' + i, t, 310, 100 + i * 100, 120, '')); r.beat('Three families are ready at the start.');
+  [0, 1, 2].forEach(i => { r.go('m', 'f' + i, ''); r.set('f' + i, { s: 'good' }); if (i) r.set('f' + (i - 1), { s: '' }); ['storage', 'queue'].forEach((p, j) => { const v = [['S3', 'SQS'], ['GCS', 'Pub/Sub'], ['dict', 'list']][i][j]; if (!i) cell(r, 'p' + j, v, 560, 150 + j * 100, 130, 'good'); else r.set('p' + j, { v }); r.go('f' + i, 'p' + j, ''); }); r.beat(['One line chooses Amazon: both parts are from Amazon.', 'Another value: both from Google.', 'In the tests: both in memory.'][i]); });
+  cell(r, 'u', 'Uploader', 840, 200, 130, 'acc2'); r.go('p0', 'u', ''); r.go('p1', 'u', ''); r.beat('The client never changes, and a mixed pair cannot come about.');
+  cell(r, 'x', 'S3Storage(…, …, …, 11 settings)', 560, 380, 320, 'bad'); r.beat('What is left: one object that is hard to build. The Builder is next.', null, BAD);
+});
+
 export default {
   'dp-intro': { "Why patterns": piWhy, "Reading a pattern": piRead, "Three families": piFam, "Two principles": piTwo, "SOLID": piSolid, "UML in 5 minutes": piUml, "Interfaces in Python": piFaces, "A pattern arrives": piArrive, "Python changes them": piPython, "Pattern abuse": piAbuse, "Choosing": piChoose, "Already in use": piUsed, "In the interview": piInterview, "The map": piMap },
   'dp-factory-method': { "Welded in": fmWeld, "The gap": fmGap, "Four roles": fmRoles, "The call path": fmPath, "One step of several": fmHooks, "Hand over the class": fmPass, "Named constructors": fmNamed, "A registry": fmRegistry, "The empty registry": fmEmpty, "Too early": fmEarly, "How, not what": fmHow, "The price": fmPrice, "Next to its neighbours": fmNeighbours, "In short": fmShort },
+  'dp-abstract-factory': { "Half and half": afMix, "One decision": afOne, "Five roles": afRoles, "The client": afClient, "Two directions": afAxis, "A frozen family": afFrozen, "A module per family": afModule, "Where it is decided": afRoot, "The family of the tests": afTest, "Uneven families": afUneven, "Leaks": afLeak, "In real libraries": afReal, "Said in one breath": afSaid, "In short": afShort },
 };
