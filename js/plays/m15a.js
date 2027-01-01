@@ -94,6 +94,104 @@ const piMap = play(r => {
   r.hot('m0_0'); r.beat('The next lesson begins here: who decides which class is created?');
 });
 
+/* ---------- dp-factory-method ---------- */
+const fmWeld = play(r => {
+  ['plan_delivery()', 'price()', 'track()'].forEach((t, i) => { box(r, 'B' + i, 180 + i * 320, 170, 280, 260, GREY, t, 'dim'); inn(r, 'a' + i, ['choose a date', 'base price', 'find the route'][i], 180 + i * 320, 100, 200, ''); inn(r, 'k' + i, 'Truck()', 180 + i * 320, 160, 200, 'hot'); inn(r, 'z' + i, ['write the plan', 'add the tax', 'show the map'][i], 180 + i * 320, 260, 200, ''); });
+  r.beat('Three functions need a transport, and each one calls the constructor.');
+  [0, 1, 2].forEach(i => { r.set('k' + i, { v: 'if sea: Ship() else …', s: 'bad' }); r.beat(['Sea freight comes: an if in the first function …', '… and in the second …', '… and in the third.'][i], null, BAD); });
+  [0, 1].forEach(i => r.set('k' + i, { v: 'if … elif drone …' })); r.beat('Drones come. Somebody forgets track(), and a customer finds out.', null, BAD);
+  [0, 1, 2].forEach(i => { r.set('a' + i, { s: 'good' }); r.set('z' + i, { s: 'good' }); }); r.beat('Green never changed. Only the one call is different each time.');
+});
+const fmGap = play(r => {
+  box(r, 'B', 260, 200, 360, 300, GREEN, 'Logistics.plan_delivery()'); inn(r, 'a', 'choose a date', 260, 110, 230, ''); inn(r, 'k', 'Truck()', 260, 180, 230, 'bad'); inn(r, 'z', 't.deliver(parcel)', 260, 290, 230, ''); r.beat('The planning names a concrete class. This is the line that hurts.', null, BAD);
+  r.set('k', { v: 'self.create_transport()', s: 'hot' }); r.beat('Replace it with a method of your own: a gap with a name.');
+  cell(r, 'x', 'Truck()', 760, 110, 150, 'good'); r.tag('xt', 'RoadLogistics fills it', 760, 150, 'dim'); r.go('x', 'k', ''); r.beat('One subclass puts a truck into the gap.');
+  cell(r, 'y', 'Ship()', 760, 220, 150, 'good'); r.tag('yt', 'SeaLogistics fills it', 760, 260, 'dim'); r.go('y', 'k', ''); r.beat('Another one a ship. The planning is the same text.');
+  r.hot(['a', 'z'], 'good'); r.tag('t', 'its job is planning, not creating', 760, 330, 'hot'); r.beat('The creator has work of its own. It only needs an object on the way.');
+});
+const fmRoles = play(r => {
+  net(r, { c: [230, 90, 'Logistics', 'acc2', 170], p: [770, 90, 'Transport', 'acc2', 170] }, [['c', 'p', 'line>', 'knows only this']]); r.beat('Creator and product interface. The creator knows only deliver().');
+  cell(r, 'p1', 'Truck', 680, 290, 120, ''); cell(r, 'p2', 'Ship', 860, 290, 120, ''); r.edge('p1', 'p', 'ref>'); r.edge('p2', 'p', 'ref>'); r.beat('Concrete products implement the interface.');
+  cell(r, 'c1', 'RoadLogistics', 150, 290, 150, ''); cell(r, 'c2', 'SeaLogistics', 330, 290, 150, ''); r.edge('c1', 'c', 'ref>'); r.edge('c2', 'c', 'ref>'); r.beat('Concrete creators inherit the planning.');
+  r.set('c2', { s: 'hot' }); r.set('p2', { s: 'hot' }); r.edge('c2', 'p2', 'ok>', 'return Ship()', 1.6); r.beat('One thin line joins the two trees: return Ship().');
+  r.tag('t', 'import Ship: only here', 330, 340, 'good'); r.beat('So only one module in the whole program has to import Ship.');
+});
+const fmPath = play(r => {
+  cell(r, 'u', 'client', 90, 120, 100, 'acc2'); box(r, 'B', 480, 120, 400, 170, GREEN, 'Logistics (base)'); inn(r, 'm', 'plan_delivery', 390, 120, 150, ''); inn(r, 'q', 'self.create…()', 580, 120, 150, ''); box(r, 'D', 480, 350, 400, 170, VIO, 'SeaLogistics: self is one of these', 'hot'); inn(r, 'o', 'create_transport', 480, 360, 180, ''); r.beat('The client has a SeaLogistics and calls plan_delivery().');
+  r.go('u', 'm', 'plan_delivery("box")'); r.hot('m'); r.beat('The subclass does not have this method, so the code of the base runs.');
+  r.go('m', 'q', ''); r.hot('q'); r.beat('It calls self.create_transport(). Which one? self decides.');
+  r.go('q', 'o', 'down'); r.hot('o'); r.beat('self is a SeaLogistics: the call jumps down into the override.');
+  cell(r, 's', 'Ship', 850, 360, 110, 'good'); r.go('o', 's', 'creates'); r.beat('There, and only there, a ship is created.');
+  r.go('s', 'q', 'back'); r.set('q', { s: 'good' }); r.beat('The base gets something with deliver() and goes on. It never learns what it is.');
+});
+const fmHooks = play(r => {
+  box(r, 'F', 190, 220, 270, 380, GREY, 'fixed flow in the base', 'dim'); ['earliest_date()', 'papers()', 'create_transport()', 'write the plan'].forEach((t, i) => inn(r, 'f' + i, t, 190, 110 + i * 80, 200, i < 3 ? 'hot' : '')); r.beat('A flow with three gaps and one fixed step.');
+  ['tomorrow', 'waybill', 'Truck()'].forEach((t, i) => { cell(r, 'd' + i, t, 470, 110 + i * 80, 140, ''); }); r.tag('dt', 'road', 470, 60, 'dim'); r.beat('By road the gaps are filled like this.');
+  ['next high tide', 'customs form', 'Ship()'].forEach((t, i) => { cell(r, 's' + i, t, 680, 110 + i * 80, 160, 'good'); r.go('s' + i, 'f' + i, ''); }); r.tag('st', 'sea', 680, 60, 'good'); r.beat('Sea freight differs in all three. This subclass is a real concept.');
+  cell(r, 'x', 'only return Ship()', 890, 350, 180, 'bad'); r.beat('But if a subclass contains one line, it is a class for one word.', null, BAD);
+  r.tag('t', 'Django: get_queryset · get_form_class · get_success_url', 500, 440, 'hot'); r.beat('Frameworks are the home of the classic form: they fix the flow, you fill gaps.');
+});
+const fmPass = play(r => {
+  r.code(20, 30, 440, 'class Shipping:\n    def __init__(self, make_transport=Truck):\n        self.make = make_transport\n    def send(self, parcel):\n        return self.make().deliver(parcel)'); cell(r, 'c', 'Ship (the class)', 720, 60, 180, 'acc2'); r.beat('A class can be called, so it is a factory already.', 1);
+  r.go('c', 'code', 'hand it over'); r.beat('Hand over the class, without parentheses.', 2);
+  [0, 1, 2].forEach(i => { cell(r, 's' + i, 'ship ' + (i + 1), 600 + i * 120, 170, 100, 'good'); r.go('code', 's' + i, ''); }); r.beat('The receiver calls it as often as it likes: a new ship for each parcel.', 4);
+  cell(r, 'x', 'Ship() (one object)', 720, 260, 190, 'bad'); r.beat('With parentheses it would get one single ship, created now.', null, BAD);
+  ['partial(Ship, flag="NL")', 'FakeTransport'].forEach((t, i) => cell(r, 'p' + i, t, 600 + i * 220, 350, 205, 'good')); r.beat('Arguments? Use partial. A test? Pass the fake.');
+});
+const fmNamed = play(r => {
+  ['"12.50 INR"', '1250 cents', 'a database row'].forEach((t, i) => { cell(r, 'i' + i, t, 130, 90 + i * 100, 150, ''); cell(r, 'f' + i, ['from_text', 'from_cents', 'from_row'][i], 380, 90 + i * 100, 130, 'acc2'); }); cell(r, 'n', 'cls(amount, currency)', 640, 190, 210, 'hot'); r.beat('Three forms of the same data. Each way in gets a name.');
+  [0, 1, 2].forEach(i => { r.go('i' + i, 'f' + i, ''); r.go('f' + i, 'n', ''); }); r.beat('Each class method prepares the values and calls cls(…).');
+  cell(r, 'm', 'Money', 890, 130, 110, 'good'); r.go('n', 'm', 'Money.from_text'); r.beat('Called on Money, cls is Money.');
+  cell(r, 'p', 'Price', 890, 250, 110, 'good'); r.go('n', 'p', 'Price.from_text'); r.beat('Called on the subclass Price, cls is Price. No override needed.');
+  r.set('n', { v: 'Money(amount, currency)', s: 'bad' }); r.set('p', { v: 'Money!', s: 'bad' }); r.beat('With the name written out, the subclass would get a Money back.', null, BAD);
+});
+const fmRegistry = play(r => {
+  cell(r, 'k', '"sea"', 110, 150, 90, 'hot'); r.tag('kt', 'from a form', 110, 190, 'dim'); obj(r, 'd', 'TRANSPORTS', [['road', 'Truck'], ['sea', 'Ship']], 380, 150, 220); r.beat('A text comes in. A dict translates it into a class.');
+  r.go('k', 'd', ''); r.set('d', { rows: [['road', 'Truck', ''], ['sea', 'Ship', 'good']] }); cell(r, 's', 'Ship()', 640, 150, 110, 'good'); r.go('d', 's', 'call it'); r.beat('Look up, call, done. No if.');
+  cell(r, 'c', 'class Drone(Transport, kind="air")', 300, 330, 330, 'acc2'); r.beat('Next stage: classes that enter themselves.');
+  cell(r, 'h', '__init_subclass__', 640, 330, 180, 'hot'); r.go('c', 'h', 'runs at the class statement'); r.beat('When the class is defined, Python calls this hook of the base.');
+  r.go('h', 'd', ''); r.set('d', { rows: [['road', 'Truck', ''], ['sea', 'Ship', ''], ['air', 'Drone', 'good']] }); r.beat('And it writes the new class into the table. No old file is edited.');
+});
+const fmEmpty = play(r => {
+  ['truck.py', 'ship.py', 'drone.py'].forEach((t, i) => cell(r, 'f' + i, t, 130, 90 + i * 90, 120, '')); obj(r, 'd', 'registry', [['road', 'Truck']], 480, 140, 200); cell(r, 'm', 'main.py', 820, 90, 120, 'acc2'); r.go('m', 'f0', 'import'); r.set('f0', { s: 'good' }); r.beat('In production only truck.py is imported by somebody.');
+  r.set('f1', { s: 'dim' }); r.set('f2', { s: 'dim' }); cell(r, 'e', "KeyError: 'sea'", 820, 200, 170, 'bad'); r.go('d', 'e', '', 'bad'); r.beat('The class statement in ship.py never ran, so nobody registered.', null, BAD);
+  cell(r, 'p', 'PLUGINS = [truck, ship, drone]', 480, 330, 280, 'hot'); r.beat('The remedy: one known place imports all the variants.');
+  [1, 2].forEach(i => { r.go('p', 'f' + i, 'import'); r.set('f' + i, { s: 'good' }); }); r.set('d', { rows: [['road', 'Truck', ''], ['sea', 'Ship', 'good'], ['air', 'Drone', 'good']] }); r.set('e', { v: 'Ship()', s: 'good' }); r.beat('Now the table is complete at the start.');
+  r.tag('t', "unknown transport 'see', known: air, road, sea", 480, 400, 'good'); r.beat('And for typing errors: a message that lists the known names.');
+});
+const fmEarly = play(r => {
+  r.code(20, 30, 430, 'class Base:\n    def __init__(self):\n        self.t = self.create()\nclass Ferry(Base):\n    def __init__(self, flag):\n        super().__init__()\n        self.flag = flag\n    def create(self):\n        return Ship(self.flag)'); obj(r, 'o', 'the new Ferry', [['flag', ' '], ['t', ' ']], 740, 80, 190); r.beat('Ferry("SE") begins in its own __init__.', 4);
+  r.beat('First line: super().__init__(). Everybody writes it like that.', 5); r.go('code', 'o', ''); r.beat('The base calls self.create() at once.', 2);
+  r.beat('That jumps down into the override, which wants self.flag.', 8); cell(r, 'e', 'AttributeError: flag', 740, 220, 210, 'bad'); r.set('o', { rows: [['flag', 'not there yet', 'bad'], ['t', ' ', '']] }); r.beat('But line 7 has not run yet. The attribute does not exist.', 6, BAD);
+  cell(r, 'c', '@cached_property: at first use', 740, 320, 280, 'good'); r.beat('Better: create it when it is first needed. Then all is set.');
+});
+const fmHow = play(r => {
+  cell(r, 'c', 'list (the class)', 140, 80, 160, 'acc2'); obj(r, 'd', 'defaultdict(list)', [['—', ' ']], 440, 90, 220); r.go('c', 'd', 'how to make it'); r.beat('defaultdict gets the class, not a list.');
+  cell(r, 'k', 'd["a"].append(1)', 800, 70, 190, ''); r.go('k', 'd', ''); r.set('d', { rows: [['a', '[1]', 'good']] }); r.beat('A key is missing: it calls list() and gets a fresh one.');
+  cell(r, 'k2', 'd["b"].append(2)', 800, 130, 190, ''); r.go('k2', 'd', ''); r.set('d', { rows: [['a', '[1]', ''], ['b', '[2]', 'good']] }); r.beat('The next key gets its own.');
+  cell(r, 'x', 'items: list = []', 250, 260, 200, 'bad'); cell(r, 'x1', 'order 1', 520, 230, 110, 'bad'); cell(r, 'x2', 'order 2', 520, 290, 110, 'bad'); cell(r, 'x3', 'one list', 760, 260, 120, 'bad'); r.edge('x1', 'x3', 'bad>'); r.edge('x2', 'x3', 'bad>'); r.beat('One finished list as default would be shared. A dataclass refuses it.', null, BAD);
+  r.set('x', { v: 'default_factory=list', s: 'good' }); r.cut('x1', 'x3'); r.cut('x2', 'x3'); r.del('x3'); r.set('x1', { s: 'good' }); r.set('x2', { s: 'good' }); cell(r, 'y1', '[ ]', 760, 230, 80, 'good'); cell(r, 'y2', '[ ]', 760, 290, 80, 'good'); r.edge('x1', 'y1', 'ok>'); r.edge('x2', 'y2', 'ok>'); r.beat('So it wants to know how to make one: a factory.');
+  cell(r, 's', '"myapp.storage.S3Storage"', 380, 380, 250, 'acc2'); r.tag('st', 'only from your own settings, never from a request', 740, 380, 'hot'); r.beat('In a settings file the path of the class plays this part.');
+});
+const fmPrice = play(r => {
+  ['Truck', 'Ship', 'Drone', 'Train', 'Bike'].forEach((t, i) => { const x = 140 + i * 180; cell(r, 'p' + i, t, x, 70, 130, 'good'); cell(r, 'c' + i, t + 'Logistics', x, 160, 165, 'bad'); r.edge('c' + i, 'p' + i, 'line>'); }); r.beat('Five products, and in the classic form five creators with one line each.', null, BAD);
+  [0, 1, 2, 3, 4].forEach(i => r.del('c' + i)); r.beat('If only the product differs, take them away.');
+  [['one kind', 'Ship()'], ['two or three', 'if or dict'], ['plugins of others', 'registry'], ['a flow with gaps', 'overridden method']].forEach(([a, b], i) => { cell(r, 'a' + i, a, 280, 170 + i * 62, 210, 'acc2'); cell(r, 'b' + i, b, 660, 170 + i * 62, 210, 'good'); r.go('a' + i, 'b' + i, ''); r.beat(['One kind only: simply call the constructor.', 'A few that you know: a dict in one place.', 'Other people add some: a registry.', 'Several steps differ together: now the classic form.'][i]); });
+});
+const fmNeighbours = play(r => {
+  cell(r, 'q', 'who decides which class?', 500, 40, 260, 'hot'); r.beat('One question keeps the three factories apart.');
+  cell(r, 'a', '"sea"', 90, 150, 80, ''); cell(r, 'a1', 'dict', 210, 150, 90, 'acc2'); cell(r, 'a2', 'Ship', 210, 240, 90, 'good'); r.go('a', 'a1', ''); r.go('a1', 'a2', ''); r.tag('at', 'simple factory: a value', 160, 300, 'dim'); r.beat('Simple factory: a value, looked up in a table.');
+  cell(r, 'b', 'base', 500, 130, 110, 'acc2'); cell(r, 'b1', 'subclass', 500, 200, 110, 'hot'); cell(r, 'b2', 'Ship', 500, 270, 90, 'good'); r.go('b', 'b1', 'self'); r.go('b1', 'b2', ''); r.tag('bt', 'Factory Method: the subclass', 500, 320, 'dim'); r.beat('Factory Method: the subclass, by overriding.');
+  cell(r, 'c', 'factory object', 830, 130, 150, 'hot'); ['Ship', 'Harbour', 'Crane'].forEach((t, i) => { cell(r, 'c' + i, t, 730 + i * 100, 240, 90, 'good'); r.go('c', 'c' + i, ''); }); r.tag('ct', 'Abstract Factory: the object you got', 830, 300, 'dim'); r.beat('Abstract Factory: the object you were given, for a whole family.');
+  r.tag('t', '“In Python I pass the class or use a dict …”', 500, 390, 'good'); r.beat('And then tell them how small it is in Python.');
+});
+const fmShort = play(r => {
+  box(r, 'L', 230, 190, 330, 240, GREEN, 'the logic, unchanged'); inn(r, 'g', '?', 230, 190, 120, 'hot', 56); r.beat('Logic with a gap. Who fills it?');
+  [['Ship', 'the class, as an argument'], ['{"sea": Ship}', 'a dict'], ['from_text()', 'another way into the same class'], ['@transport("rail")', 'a registry'], ['create_transport()', 'an override, for a flow with gaps']].forEach(([a, b], i) => { cell(r, 'f' + i, a, 560, 60 + i * 72, 190, 'good'); r.tag('t' + i, b, 810, 60 + i * 72, 'dim'); r.go('f' + i, 'g', ''); r.set('g', { v: ['Ship', 'sea', 'text', 'rail', 'self'][i] }); r.beat(['The smallest way: pass the class.', 'A text chooses: a dict.', 'Another input for the same class: a class method with a name.', 'Others add kinds: a registry, filled by importing.', 'Several steps differ: the classic form.'][i]); });
+  cell(r, 'x', 'ship + ramp?', 230, 370, 150, 'bad'); r.beat('Still open: things that must fit together. That is the next lesson.', null, BAD);
+});
+
 export default {
   'dp-intro': { "Why patterns": piWhy, "Reading a pattern": piRead, "Three families": piFam, "Two principles": piTwo, "SOLID": piSolid, "UML in 5 minutes": piUml, "Interfaces in Python": piFaces, "A pattern arrives": piArrive, "Python changes them": piPython, "Pattern abuse": piAbuse, "Choosing": piChoose, "Already in use": piUsed, "In the interview": piInterview, "The map": piMap },
+  'dp-factory-method': { "Welded in": fmWeld, "The gap": fmGap, "Four roles": fmRoles, "The call path": fmPath, "One step of several": fmHooks, "Hand over the class": fmPass, "Named constructors": fmNamed, "A registry": fmRegistry, "The empty registry": fmEmpty, "Too early": fmEarly, "How, not what": fmHow, "The price": fmPrice, "Next to its neighbours": fmNeighbours, "In short": fmShort },
 };

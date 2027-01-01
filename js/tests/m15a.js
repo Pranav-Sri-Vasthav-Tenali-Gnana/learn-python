@@ -1,235 +1,5 @@
 // Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part A (intro + creational).
 export default {
-/* == dp-factory-method == */
-'dp-factory-method': [
-  ['m', 'What is the intent of Factory Method?', ['Create families of objects', 'Ensure one instance', 'Copy objects', 'Let a subclass (or registry) decide which class to instantiate'], 3, 'Creation is deferred to an overridable method.'],
-  ['m', 'In Factory Method, the Creator’s main responsibility is usually…', ['creating objects', 'storing products', 'business logic that needs a product; the factory method is a hook', 'thread safety'], 2, 'The factory method only decides which product.'],
-  ['m', 'Which participant names the concrete product class?', ['Client', 'Creator', 'ConcreteCreator', 'Product'], 2, 'Only the ConcreteCreator knows ConcreteProduct.'],
-  ['m', 'What is the main cost of the classic Factory Method?', ['Slower method calls', 'No polymorphism', 'It needs metaclasses', 'Parallel hierarchies: one creator subclass per product'], 3, 'Prefer injection or a registry when only the product differs.'],
-  ['m', 'Which is the most Pythonic simple factory?', ['An abstract factory class hierarchy', 'A singleton creator', 'A dict mapping keys to classes', 'A metaclass per product'], 2, 'Classes are callables.'],
-  ['m', 'Which stdlib method is a factory method (alternative constructor)?', ['list.append', 'str.strip', 'len', 'dict.fromkeys'], 3, 'Also int.from_bytes, datetime.fromisoformat.'],
-  ['m', 'Why should @classmethod constructors return cls(...) rather than ClassName(...)?', ['Speed', 'It is required by Python', 'So subclasses get instances of themselves', 'To avoid recursion'], 2, 'Subclass-friendly factories.'],
-  ['m', 'Passing `transport_factory=Ship` to a constructor is…', ['Abstract Factory', 'Prototype', 'Singleton', 'dependency injection of a factory (Pythonic Factory Method)'], 3, 'Any zero-argument callable works.'],
-  ['m', 'What does __init_subclass__ enable for factories?', ['Faster instantiation', 'Private constructors', 'Subclasses registering themselves in a registry when defined', 'Thread safety'], 2, 'Open/closed: add a class, nothing else changes.'],
-  ['m', 'A self-registering registry looks empty at run time. Likely cause?', ['GIL', 'Dict ordering', 'Garbage collection', 'The modules defining the subclasses were never imported'], 3, 'Registration happens at class-definition time.'],
-  ['m', 'Best error for an unknown factory key?', ['A bare KeyError', 'A ValueError listing the known keys', 'Return None', 'Print a warning'], 1, 'Helpful messages save debugging time.'],
-  ['m', 'Why is calling an overridable factory method from __init__ risky?', ['It is slow', 'The subclass override may run before the subclass finished initialising', 'Python forbids it', 'It breaks pickling'], 1, 'Attributes may not exist yet.'],
-  ['m', 'Which is a factory method in Django class-based views?', ['urlpatterns', 'settings.DEBUG', 'get_queryset()', 'manage.py'], 2, 'Overridden per view to decide what to fetch.'],
-  ['m', 'collections.defaultdict(list) uses list as…', ['a strategy for sorting', 'a factory for missing values', 'a prototype', 'a proxy'], 1, 'default_factory is a creation hook.'],
-  ['m', 'dataclasses.field(default_factory=dict) exists because…', ['dicts are slow', 'a mutable default would be shared; the factory creates a fresh one per instance', 'dataclasses require it', 'it is faster than {}'], 1, 'Factory per instance.'],
-  ['m', 'Factory Method vs Abstract Factory?', ['Same thing', 'Factory Method: one product via subclass/registry; Abstract Factory: a family via an object', 'Abstract Factory uses inheritance only', 'Factory Method creates families'], 1, 'One product vs a family.'],
-  ['m', 'Which principle does a registry factory serve most directly?', ['Liskov', 'Open/closed', 'Interface segregation', 'Law of Demeter'], 1, 'New products without edits.'],
-  ['m', 'importlib.metadata.entry_points is used for…', ['timing code', 'parsing JSON', 'threading', 'plugin discovery: factories from installed packages'], 3, 'How pytest finds plugins.'],
-  ['m', 'Which statement about a parameterised factory method is true?', ['It always needs one subclass per product', 'It maps an argument (key) to the product class', 'It returns families', 'It clones objects'], 1, 'create_transport(kind).'],
-  ['m', 'logging.getLogger(name) is best described as…', ['a builder', 'a factory that returns the same logger per name (multiton)', 'a visitor', 'a decorator'], 1, 'Creates once, returns cached.'],
-  ['o', `class Transport:
-    def deliver(self): return "?"
-class Truck(Transport):
-    def deliver(self): return "road"
-class Ship(Transport):
-    def deliver(self): return "sea"
-class Logistics:
-    def plan(self): return "plan:" + self.create().deliver()
-    def create(self): return Truck()
-class SeaLogistics(Logistics):
-    def create(self): return Ship()
-print(Logistics().plan(), SeaLogistics().plan())`, ["plan:road plan:sea", "plan:road plan:road", "plan:? plan:?", "AttributeError"], 0, 'The override decides the product; plan() is shared.'],
-  ['o', `REG = {}
-class Base:
-    def __init_subclass__(cls, key, **kw):
-        super().__init_subclass__(**kw)
-        REG[key] = cls
-class A(Base, key="a"): pass
-class B(Base, key="b"): pass
-print(sorted(REG), REG["b"].__name__)`, ["['a', 'b'] B", "['A', 'B'] B", "[] B", "TypeError"], 0, 'Each subclass registers itself when defined.'],
-  ['o', `class Money:
-    def __init__(self, cents): self.cents = cents
-    @classmethod
-    def from_str(cls, s): return cls(int(float(s) * 100))
-class Price(Money): pass
-p = Price.from_str("2.50")
-print(type(p).__name__, p.cents)`, ["Price 250", "Money 250", "Price 2.5", "TypeError"], 0, 'cls(...) makes the factory subclass-friendly.'],
-  ['o', `from collections import defaultdict
-d = defaultdict(list)
-d["x"].append(1)
-d["y"]
-print(dict(d))`, ["{'x': [1], 'y': []}", "{'x': [1]}", "KeyError", "{'x': 1, 'y': None}"], 0, 'The factory runs for every missing key, even on plain access.'],
-  ['o', `from dataclasses import dataclass, field
-@dataclass
-class Bag:
-    items: list = field(default_factory=list)
-a, b = Bag(), Bag()
-a.items.append(1)
-print(a.items, b.items)`, ["[1] []", "[1] [1]", "[] []", "ValueError"], 0, 'default_factory creates a fresh list per instance.'],
-  ['o', `class Shipping:
-    def __init__(self, factory): self.factory = factory
-    def send(self): return type(self.factory()).__name__
-print(Shipping(list).send(), Shipping(dict).send())`, ["list dict", "type type", "Shipping Shipping", "TypeError"], 0, 'Any callable is an injectable factory.'],
-  ['o', `REG = {"csv": str.upper}
-def make(kind):
-    try:
-        return REG[kind]
-    except KeyError:
-        raise ValueError(f"unknown {kind!r}; known: {sorted(REG)}") from None
-try:
-    make("xml")
-except ValueError as e:
-    print(e)`, ["unknown 'xml'; known: ['csv']", "KeyError: 'xml'", "unknown xml", "None"], 0, 'Helpful errors, with the KeyError context suppressed.'],
-  ['o', `import datetime
-d = datetime.date.fromisoformat("2026-11-30")
-print(type(d).__name__, d.day)`, ["date 30", "str 30", "datetime 30", "ValueError"], 0, 'fromisoformat is an alternative constructor.'],
-  ['o', `print(dict.fromkeys(["a", "b"], 0), int.from_bytes(b"\\x01\\x00", "big"))`, ["{'a': 0, 'b': 0} 256", "{'a': 0, 'b': 0} 1", "{'a': None, 'b': None} 256", "TypeError"], 0, 'Factory methods in builtins.'],
-  ['o', `class Creator:
-    def __init__(self):
-        self.product = self.make()
-    def make(self): return "base"
-class Sub(Creator):
-    def __init__(self):
-        self.prefix = "sub-"
-        super().__init__()
-    def make(self): return self.prefix + "product"
-print(Sub().product)`, ["sub-product", "base", "AttributeError", "product"], 0, 'Works because prefix is set before super().__init__ calls make().'],
-  ['o', `class Creator:
-    def __init__(self):
-        self.product = self.make()
-    def make(self): return "base"
-class Sub(Creator):
-    def __init__(self):
-        super().__init__()
-        self.prefix = "sub-"
-    def make(self): return self.prefix + "product"
-try:
-    Sub()
-except AttributeError as e:
-    print("AttributeError")`, ["AttributeError", "sub-product", "base", "None"], 0, 'The override ran before the subclass set its attribute.'],
-  ['o', `import functools
-class Conn:
-    def __init__(self, host, port): self.addr = f"{host}:{port}"
-factory = functools.partial(Conn, "db", 5432)
-print(factory().addr, factory() is factory())`, ["db:5432 False", "db:5432 True", "db 5432 False", "TypeError"], 0, 'A partial is a configured factory; each call creates a new object.'],
-  ['t', 'Explain the Factory Method pattern: intent, participants and an example.', 'Intent: define an interface for creating an object but let subclasses (or, in Python, a registry or injected callable) decide which class to instantiate. Participants: Product (interface), ConcreteProduct, Creator (declares the factory method and contains business logic that uses the product), ConcreteCreator (overrides the factory method). Example: Logistics.plan_delivery() calls self.create_transport(); RoadLogistics returns Truck, SeaLogistics returns Ship. The planning logic never names a concrete class, so new transports do not change it.'],
-  ['t', 'How do you implement Factory Method idiomatically in Python?', 'Because classes are callables, the cheapest form is injecting the class or any zero-argument callable (functools.partial, lambda) into the object that needs products. For extensible families use a registry dict mapping keys to classes, optionally filled by __init_subclass__ so subclasses register themselves when defined. Alternative constructors are @classmethods returning cls(...), which stay subclass-friendly. Raise a ValueError listing known keys for unknown inputs.'],
-  ['t', 'What are the consequences of Factory Method?', 'Benefits: open/closed (new products without touching the creator’s logic), single responsibility (creation in one place), dependency inversion (logic depends on the Product interface), testability (override or inject a fake), and framework hooks. Costs: in the classic subclassing form, parallel hierarchies (a creator subclass per product), extra indirection, and the risk of calling overridable methods during __init__ before subclass state exists.'],
-  ['t', 'Compare a simple factory, Factory Method and Abstract Factory.', 'A simple factory is a function or dict that returns an instance of the right class from an input (not a GoF pattern, but the most common Python form). Factory Method defers the choice of one product to an overridable method or registry, usually inside a class with other logic. Abstract Factory is an object with several creation methods returning a matching family of products, chosen once and injected. Choose the simplest that captures the variation.'],
-  ['t', 'Give examples of Factory Method in the standard library and frameworks.', 'Standard library: alternative constructors such as dict.fromkeys, int.from_bytes, datetime.fromisoformat, Path.home; logging.getLogger returning per-name loggers; defaultdict default_factory and dataclasses default_factory; socketserver’s RequestHandlerClass. Frameworks: Django get_queryset(), get_form_class(), get_user_model(); DRF get_serializer_class(); SQLAlchemy create_engine choosing a dialect from the URL; plugin systems built on entry points.'],
-  ['t', 'What problems appear with self-registering subclass registries and how do you avoid them?', 'Registration happens only when the module defining the subclass is imported, so a registry can be silently incomplete; import plugin modules explicitly or discover them via entry points. Duplicate keys can overwrite each other; detect and raise at definition time. Tests can pollute a global registry; provide a way to snapshot/restore it. Abstract intermediate classes may register accidentally; require an explicit key or skip abstract classes.'],
-  ['t', 'Why is calling an overridable factory method from __init__ dangerous?', 'In Python, when the base __init__ calls self.make(), dynamic dispatch runs the subclass override. If the subclass sets attributes after calling super().__init__(), the override executes before those attributes exist and fails (AttributeError) or uses wrong defaults. Avoid it by creating products lazily on first use, by passing products/factories into __init__, or by documenting that subclasses must set state before calling super().__init__().'],
-  ['t', 'When would you choose the classic subclass-based Factory Method over injecting a class?', 'When the creator subclass varies more than the product: for example a framework base class whose subclasses also override other hooks (template method steps) and the product choice is naturally part of that specialisation, such as Django views overriding get_queryset alongside other methods. When only the product varies, injecting the class or using a registry avoids parallel hierarchies.'],
-  ['t', 'How does Factory Method help testing?', 'Because business logic obtains its collaborators through a factory method or an injected factory, a test can supply a fake product without patching globals: subclass and override the factory method, or pass factory=FakeTransport. The logic under test is unchanged and fully exercised, and assertions inspect the fake.'],
-  ['t', 'What is an alternative constructor and why are they useful?', 'An alternative constructor is a @classmethod that builds an instance from a different input (from_string, from_dict, from_env) and returns cls(...). It gives creation paths descriptive names, keeps __init__ simple, centralises parsing/validation, and because it uses cls it automatically returns subclass instances when called on a subclass. Examples: datetime.fromtimestamp, int.from_bytes, dict.fromkeys.'],
-  ['c', 'Self-registering exporters', 'Create base class `Exporter` with `registry = {}` and `__init_subclass__(cls, fmt, **kw)` that registers subclasses by `fmt` (raise `TypeError` on duplicate fmt). Add classmethod `create(fmt)` returning an instance, raising `ValueError` whose message contains every known fmt for unknown ones. Provide `Csv(fmt="csv")` with `export(rows)` joining rows (lists) with "\\n" and values with ",", and `Tsv(fmt="tsv")` using tabs.', `class Exporter:
-    @classmethod
-    def create(cls, fmt):
-        if fmt == "csv":
-            return Csv()
-        return Tsv()
-
-class Csv(Exporter):
-    def export(self, rows): return ""
-
-class Tsv(Exporter):
-    def export(self, rows): return ""`, `assert Exporter.create("csv").export([[1, 2], [3, 4]]) == "1,2\\n3,4"
-assert Exporter.create("tsv").export([["a", "b"]]) == "a\\tb"
-assert set(Exporter.registry) == {"csv", "tsv"}
-try:
-    Exporter.create("xml")
-    raise AssertionError
-except ValueError as e:
-    assert "csv" in str(e) and "tsv" in str(e)
-try:
-    class Csv2(Exporter, fmt="csv"):
-        pass
-    raise AssertionError("duplicate must raise")
-except TypeError:
-    pass`, `class Exporter:
-    registry = {}
-    def __init_subclass__(cls, fmt, **kw):
-        super().__init_subclass__(**kw)
-        if fmt in Exporter.registry:
-            raise TypeError(f"duplicate format {fmt}")
-        Exporter.registry[fmt] = cls
-    @classmethod
-    def create(cls, fmt):
-        try:
-            return Exporter.registry[fmt]()
-        except KeyError:
-            raise ValueError(f"unknown {fmt!r}; known: {sorted(Exporter.registry)}") from None
-
-class Csv(Exporter, fmt="csv"):
-    def export(self, rows):
-        return "\\n".join(",".join(str(v) for v in r) for r in rows)
-
-class Tsv(Exporter, fmt="tsv"):
-    def export(self, rows):
-        return "\\n".join("\\t".join(str(v) for v in r) for r in rows)`],
-  ['c', 'Classic creator with an overridable factory method', 'Write `Dialog` with `render()` returning `"[" + self.create_button().draw() + "]"` and an abstract-like `create_button()` raising `NotImplementedError`. Write `WebDialog` (button draws `"<button>"`) and `TerminalDialog` (button draws `"(button)"`) by overriding `create_button` to return `HtmlButton()` / `TextButton()`. `Dialog().render()` must raise `NotImplementedError`.', `class HtmlButton:
-    def draw(self): return "<button>"
-
-class TextButton:
-    def draw(self): return "(button)"
-
-class Dialog:
-    def render(self):
-        return "[" + HtmlButton().draw() + "]"`, `assert WebDialog().render() == "[<button>]"
-assert TerminalDialog().render() == "[(button)]"
-try:
-    Dialog().render()
-    raise AssertionError("base must not pick a product")
-except NotImplementedError:
-    pass
-assert isinstance(WebDialog(), Dialog)`, `class HtmlButton:
-    def draw(self): return "<button>"
-
-class TextButton:
-    def draw(self): return "(button)"
-
-class Dialog:
-    def render(self):
-        return "[" + self.create_button().draw() + "]"
-    def create_button(self):
-        raise NotImplementedError
-
-class WebDialog(Dialog):
-    def create_button(self): return HtmlButton()
-
-class TerminalDialog(Dialog):
-    def create_button(self): return TextButton()`],
-  ['c', 'Alternative constructors', 'Implement `Temperature(celsius: float)` with classmethods `from_fahrenheit(f)` and `from_string(s)` where s looks like "21.5C" or "70F" (case-insensitive unit; raise ValueError for other units). Both must return `cls(...)` so a subclass `Reading(Temperature)` gets Reading instances. Round celsius to 2 decimals in __init__.', `class Temperature:
-    def __init__(self, celsius):
-        self.celsius = celsius
-
-    @staticmethod
-    def from_fahrenheit(f):
-        return Temperature((f - 32) * 5 / 9)`, `t = Temperature.from_fahrenheit(212)
-assert t.celsius == 100.0
-assert Temperature.from_string("21.5c").celsius == 21.5
-assert Temperature.from_string("70F").celsius == 21.11
-class Reading(Temperature):
-    pass
-assert type(Reading.from_fahrenheit(32)) is Reading
-assert type(Reading.from_string("5C")) is Reading
-try:
-    Temperature.from_string("10K")
-    raise AssertionError
-except ValueError:
-    pass`, `class Temperature:
-    def __init__(self, celsius):
-        self.celsius = round(celsius, 2)
-
-    @classmethod
-    def from_fahrenheit(cls, f):
-        return cls((f - 32) * 5 / 9)
-
-    @classmethod
-    def from_string(cls, s):
-        value, unit = float(s[:-1]), s[-1].upper()
-        if unit == "C":
-            return cls(value)
-        if unit == "F":
-            return cls.from_fahrenheit(value)
-        raise ValueError(f"unknown unit {unit}")`],
-],
-/* == end dp-factory-method == */
 /* == dp-abstract-factory == */
 'dp-abstract-factory': [
   ['m', 'What is the intent of Abstract Factory?', ['Create one product chosen by a subclass', 'Copy objects', 'Create families of related objects without naming concrete classes', 'Build objects step by step'], 2, 'Families that must match.'],
@@ -1378,4 +1148,240 @@ def render(rows, kind):
     return FORMATS[kind](rows)`],
 ],
 /* == end dp-intro == */
+/* == dp-factory-method == */
+'dp-factory-method': [
+  ["m", "What is the intent of Factory Method?", ["Create whole families of objects that fit together","Make sure that only one instance exists","Let a subclass decide which class is instantiated, by overriding a method","Copy an object that is already configured"], 2, "The base class asks by `self.create_x()`, and the override answers. Families are the job of Abstract Factory."],
+  ["m", "In Factory Method, the Creator’s main responsibility is usually…", ["business logic that needs a product; the factory method is a hook","creating objects","storing products","thread safety"], 0, "The factory method only decides which product."],
+  ["m", "Which participant names the concrete product class?", ["Client","ConcreteCreator","Creator","Product"], 1, "Only the ConcreteCreator knows ConcreteProduct."],
+  ["m", "What is the main cost of the classic Factory Method?", ["Slower method calls","No polymorphism","It needs metaclasses","Parallel hierarchies: one creator subclass per product"], 3, "Prefer injection or a registry when only the product differs."],
+  ["m", "Which is the most Pythonic simple factory?", ["A dict mapping keys to classes","An abstract factory class hierarchy","A singleton creator","A metaclass per product"], 0, "Classes are callables."],
+  ["m", "What is the difference between passing `Ship` and passing `Ship()` to an object?", ["None, Python calls the class in both cases","With the class the receiver can create new ships whenever it needs them; the instance is one shared ship","`Ship()` is faster because it is cached","Only `Ship()` can be replaced in a test"], 1, "The class is a factory: it says how to make one, not which one."],
+  ["m", "Why should @classmethod constructors return cls(...) rather than ClassName(...)?", ["Speed","It is required by Python","To avoid recursion","So subclasses get instances of themselves"], 3, "Subclass-friendly factories."],
+  ["m", "Passing `transport_factory=Ship` to a constructor is…", ["Abstract Factory","Prototype","dependency injection of a factory (Pythonic Factory Method)","Singleton"], 2, "Any zero-argument callable works."],
+  ["m", "What does __init_subclass__ enable for factories?", ["Subclasses registering themselves in a registry when defined","Faster instantiation","Private constructors","Thread safety"], 0, "Open/closed: add a class, nothing else changes."],
+  ["m", "A self-registering registry looks empty at run time. Likely cause?", ["GIL","Dict ordering","The modules defining the subclasses were never imported","Garbage collection"], 2, "Registration happens at class-definition time."],
+  ["m", "Best error for an unknown factory key?", ["A bare KeyError","A ValueError listing the known keys","Return None","Print a warning"], 1, "Helpful messages save debugging time."],
+  ["m", "The base class calls an overridable factory method in `__init__`. What is a robust remedy?", ["Call it twice","Make the method private with two underscores","Catch the AttributeError","Create the product at first use, for example with `cached_property`"], 3, "At first use all `__init__` methods have run, so the attributes of the subclass exist."],
+  ["m", "Which is a factory method in Django class-based views?", ["urlpatterns","get_queryset()","settings.DEBUG","manage.py"], 1, "Overridden per view to decide what to fetch."],
+  ["m", "Two plugins register the same key. What should the registry do?", ["Raise an error while registering","Keep the later one silently","Keep both in a list","Delete the key"], 0, "A silent overwrite changes behaviour depending on the order of imports."],
+  ["m", "dataclasses.field(default_factory=dict) exists because…", ["dicts are slow","dataclasses require it","it is faster than {}","a mutable default would be shared; the factory creates a fresh one per instance"], 3, "Factory per instance."],
+  ["m", "Factory Method vs Abstract Factory?", ["Same thing","Abstract Factory uses inheritance only","Factory Method: one product via subclass/registry; Abstract Factory: a family via an object","Factory Method creates families"], 2, "One product vs a family."],
+  ["m", "Which principle does a registry factory serve most directly?", ["Liskov","Interface segregation","Open/closed","Law of Demeter"], 2, "New products without edits."],
+  ["m", "importlib.metadata.entry_points is used for…", ["plugin discovery: factories from installed packages","timing code","parsing JSON","threading"], 0, "How pytest finds plugins."],
+  ["m", "When is a creator subclass worth it, instead of passing a class?", ["Always, because it is the classic form","When the product has no arguments","When there is only one product","When several steps of a fixed flow differ together, not only the product"], 3, "Example: a Django view that overrides get_queryset and get_success_url."],
+  ["m", "Which type hint fits a parameter that may be a class, a `partial` or a function returning a `Transport`?", ["`type[Transport]`","`Callable[[], Transport]`","`Transport`","`Factory[Transport]`"], 1, "`type[Transport]` would allow only classes."],
+  ["o", `class Transport:
+    def deliver(self): return "?"
+class Truck(Transport):
+    def deliver(self): return "road"
+class Ship(Transport):
+    def deliver(self): return "sea"
+class Logistics:
+    def plan(self): return "plan:" + self.create().deliver()
+    def create(self): return Truck()
+class SeaLogistics(Logistics):
+    def create(self): return Ship()
+print(Logistics().plan(), SeaLogistics().plan())`, ["plan:road plan:road","plan:? plan:?","AttributeError","plan:road plan:sea"], 3, "The override decides the product; plan() is shared."],
+  ["o", `class Base:
+    registry = {}
+    def __init_subclass__(cls, kind=None, **kw):
+        super().__init_subclass__(**kw)
+        if kind: Base.registry[kind] = cls.__name__
+class Motor(Base): pass
+class Drone(Motor, kind="air"): pass
+print(Base.registry)`, ["{}","{'air': 'Drone'}","{None: 'Motor', 'air': 'Drone'}","TypeError"], 1, "The hook also runs for subclasses of subclasses; without a kind nothing is entered."],
+  ["o", `class Money:
+    def __init__(self, cents): self.cents = cents
+    @classmethod
+    def from_str(cls, s): return cls(int(float(s) * 100))
+class Price(Money): pass
+p = Price.from_str("2.50")
+print(type(p).__name__, p.cents)`, ["Money 250","Price 2.5","Price 250","TypeError"], 2, "cls(...) makes the factory subclass-friendly."],
+  ["o", `from collections import defaultdict
+d = defaultdict(list)
+d["x"].append(1)
+d["y"]
+print(dict(d))`, ["{'x': [1], 'y': []}","{'x': [1]}","KeyError","{'x': 1, 'y': None}"], 0, "The factory runs for every missing key, even on plain access."],
+  ["o", `from dataclasses import dataclass, field
+@dataclass
+class Bag:
+    items: list = field(default_factory=list)
+a, b = Bag(), Bag()
+a.items.append(1)
+print(a.items, b.items)`, ["[1] [1]","[] []","[1] []","ValueError"], 2, "default_factory creates a fresh list per instance."],
+  ["o", `class Shipping:
+    def __init__(self, factory): self.factory = factory
+    def send(self): return type(self.factory()).__name__
+print(Shipping(list).send(), Shipping(dict).send())`, ["list dict","type type","Shipping Shipping","TypeError"], 0, "Any callable is an injectable factory."],
+  ["o", `REG = {"csv": str.upper}
+def make(kind):
+    try:
+        return REG[kind]
+    except KeyError:
+        raise ValueError(f"unknown {kind!r}; known: {sorted(REG)}") from None
+try:
+    make("xml")
+except ValueError as e:
+    print(e)`, ["KeyError: 'xml'","unknown xml","None","unknown 'xml'; known: ['csv']"], 3, "Helpful errors, with the KeyError context suppressed."],
+  ["o", `from datetime import datetime
+class Stamp(datetime): pass
+print(type(Stamp.fromisoformat("2027-01-01")).__name__)`, ["datetime","Stamp","date","str"], 1, "Alternative constructors call `cls`, so the subclass gets its own type."],
+  ["o", `print(dict.fromkeys(["a", "b"], 0), int.from_bytes(b"\\x01\\x00", "big"))`, ["{'a': 0, 'b': 0} 1","{'a': None, 'b': None} 256","TypeError","{'a': 0, 'b': 0} 256"], 3, "Factory methods in builtins."],
+  ["o", `class Creator:
+    def __init__(self):
+        self.product = self.make()
+    def make(self): return "base"
+class Sub(Creator):
+    def __init__(self):
+        self.prefix = "sub-"
+        super().__init__()
+    def make(self): return self.prefix + "product"
+print(Sub().product)`, ["base","sub-product","AttributeError","product"], 1, "Works because prefix is set before super().__init__ calls make()."],
+  ["o", `class Creator:
+    def __init__(self):
+        self.product = self.make()
+    def make(self): return "base"
+class Sub(Creator):
+    def __init__(self):
+        super().__init__()
+        self.prefix = "sub-"
+    def make(self): return self.prefix + "product"
+try:
+    Sub()
+except AttributeError as e:
+    print("AttributeError")`, ["sub-product","base","AttributeError","None"], 2, "The override ran before the subclass set its attribute."],
+  ["o", `from functools import cached_property
+class Lazy:
+    @cached_property
+    def product(self):
+        print("make", end=" ")
+        return self.make()
+class Sub(Lazy):
+    def __init__(self): self.name = "ferry"
+    def make(self): return self.name
+s = Sub()
+print("ready", s.product, s.product)`, ["make ready ferry ferry","ready make ferry ferry","make make ready ferry ferry","AttributeError"], 0, "The arguments of print are evaluated first, so “make” appears before, and only once."],
+  ["t", "Explain the Factory Method pattern: intent, participants and an example.", "Intent: define an interface for creating an object but let subclasses (or, in Python, a registry or injected callable) decide which class to instantiate. Participants: Product (interface), ConcreteProduct, Creator (declares the factory method and contains business logic that uses the product), ConcreteCreator (overrides the factory method). Example: Logistics.plan_delivery() calls self.create_transport(); RoadLogistics returns Truck, SeaLogistics returns Ship. The planning logic never names a concrete class, so new transports do not change it."],
+  ["t", "How do you implement Factory Method idiomatically in Python?", "Because classes are callables, the cheapest form is injecting the class or any zero-argument callable (functools.partial, lambda) into the object that needs products. For extensible families use a registry dict mapping keys to classes, optionally filled by __init_subclass__ so subclasses register themselves when defined. Alternative constructors are @classmethods returning cls(...), which stay subclass-friendly. Raise a ValueError listing known keys for unknown inputs."],
+  ["t", "What are the consequences of Factory Method?", "Benefits: open/closed (new products without touching the creator’s logic), single responsibility (creation in one place), dependency inversion (logic depends on the Product interface), testability (override or inject a fake), and framework hooks. Costs: in the classic subclassing form, parallel hierarchies (a creator subclass per product), extra indirection, and the risk of calling overridable methods during __init__ before subclass state exists."],
+  ["t", "Compare a simple factory, Factory Method and Abstract Factory.", "A simple factory is a function or dict that returns an instance of the right class from an input (not a GoF pattern, but the most common Python form). Factory Method defers the choice of one product to an overridable method or registry, usually inside a class with other logic. Abstract Factory is an object with several creation methods returning a matching family of products, chosen once and injected. Choose the simplest that captures the variation."],
+  ["t", "Give examples of Factory Method in the standard library and frameworks.", "Standard library: alternative constructors such as dict.fromkeys, int.from_bytes, datetime.fromisoformat, Path.home; logging.getLogger returning per-name loggers; defaultdict default_factory and dataclasses default_factory; socketserver’s RequestHandlerClass. Frameworks: Django get_queryset(), get_form_class(), get_user_model(); DRF get_serializer_class(); SQLAlchemy create_engine choosing a dialect from the URL; plugin systems built on entry points."],
+  ["t", "What problems appear with self-registering subclass registries and how do you avoid them?", "Registration happens only when the module defining the subclass is imported, so a registry can be silently incomplete; import plugin modules explicitly or discover them via entry points. Duplicate keys can overwrite each other; detect and raise at definition time. Tests can pollute a global registry; provide a way to snapshot/restore it. Abstract intermediate classes may register accidentally; require an explicit key or skip abstract classes."],
+  ["t", "Why is calling an overridable factory method from __init__ dangerous?", "In Python, when the base __init__ calls self.make(), dynamic dispatch runs the subclass override. If the subclass sets attributes after calling super().__init__(), the override executes before those attributes exist and fails (AttributeError) or uses wrong defaults. Avoid it by creating products lazily on first use, by passing products/factories into __init__, or by documenting that subclasses must set state before calling super().__init__()."],
+  ["t", "When would you choose the classic subclass-based Factory Method over injecting a class?", "When the creator subclass varies more than the product: for example a framework base class whose subclasses also override other hooks (template method steps) and the product choice is naturally part of that specialisation, such as Django views overriding get_queryset alongside other methods. When only the product varies, injecting the class or using a registry avoids parallel hierarchies."],
+  ["t", "How does Factory Method help testing?", "Because business logic obtains its collaborators through a factory method or an injected factory, a test can supply a fake product without patching globals: subclass and override the factory method, or pass factory=FakeTransport. The logic under test is unchanged and fully exercised, and assertions inspect the fake."],
+  ["t", "What is an alternative constructor and why are they useful?", "An alternative constructor is a @classmethod that builds an instance from a different input (from_string, from_dict, from_env) and returns cls(...). It gives creation paths descriptive names, keeps __init__ simple, centralises parsing/validation, and because it uses cls it automatically returns subclass instances when called on a subclass. Examples: datetime.fromtimestamp, int.from_bytes, dict.fromkeys."],
+  ["c", "Self-registering exporters", "Create base class `Exporter` with `registry = {}` and `__init_subclass__(cls, fmt, **kw)` that registers subclasses by `fmt` (raise `TypeError` on duplicate fmt). Add classmethod `create(fmt)` returning an instance, raising `ValueError` whose message contains every known fmt for unknown ones. Provide `Csv(fmt=\"csv\")` with `export(rows)` joining rows (lists) with \"\\n\" and values with \",\", and `Tsv(fmt=\"tsv\")` using tabs.", `class Exporter:
+    @classmethod
+    def create(cls, fmt):
+        if fmt == "csv":
+            return Csv()
+        return Tsv()
+
+class Csv(Exporter):
+    def export(self, rows): return ""
+
+class Tsv(Exporter):
+    def export(self, rows): return ""`, `assert Exporter.create("csv").export([[1, 2], [3, 4]]) == "1,2\\n3,4"
+assert Exporter.create("tsv").export([["a", "b"]]) == "a\\tb"
+assert set(Exporter.registry) == {"csv", "tsv"}
+try:
+    Exporter.create("xml")
+    raise AssertionError
+except ValueError as e:
+    assert "csv" in str(e) and "tsv" in str(e)
+try:
+    class Csv2(Exporter, fmt="csv"):
+        pass
+    raise AssertionError("duplicate must raise")
+except TypeError:
+    pass`, `class Exporter:
+    registry = {}
+    def __init_subclass__(cls, fmt, **kw):
+        super().__init_subclass__(**kw)
+        if fmt in Exporter.registry:
+            raise TypeError(f"duplicate format {fmt}")
+        Exporter.registry[fmt] = cls
+    @classmethod
+    def create(cls, fmt):
+        try:
+            return Exporter.registry[fmt]()
+        except KeyError:
+            raise ValueError(f"unknown {fmt!r}; known: {sorted(Exporter.registry)}") from None
+
+class Csv(Exporter, fmt="csv"):
+    def export(self, rows):
+        return "\\n".join(",".join(str(v) for v in r) for r in rows)
+
+class Tsv(Exporter, fmt="tsv"):
+    def export(self, rows):
+        return "\\n".join("\\t".join(str(v) for v in r) for r in rows)`],
+  ["c", "Classic creator with an overridable factory method", "Write `Dialog` with `render()` returning `\"[\" + self.create_button().draw() + \"]\"` and an abstract-like `create_button()` raising `NotImplementedError`. Write `WebDialog` (button draws `\"<button>\"`) and `TerminalDialog` (button draws `\"(button)\"`) by overriding `create_button` to return `HtmlButton()` / `TextButton()`. `Dialog().render()` must raise `NotImplementedError`.", `class HtmlButton:
+    def draw(self): return "<button>"
+
+class TextButton:
+    def draw(self): return "(button)"
+
+class Dialog:
+    def render(self):
+        return "[" + HtmlButton().draw() + "]"`, `assert WebDialog().render() == "[<button>]"
+assert TerminalDialog().render() == "[(button)]"
+try:
+    Dialog().render()
+    raise AssertionError("base must not pick a product")
+except NotImplementedError:
+    pass
+assert isinstance(WebDialog(), Dialog)`, `class HtmlButton:
+    def draw(self): return "<button>"
+
+class TextButton:
+    def draw(self): return "(button)"
+
+class Dialog:
+    def render(self):
+        return "[" + self.create_button().draw() + "]"
+    def create_button(self):
+        raise NotImplementedError
+
+class WebDialog(Dialog):
+    def create_button(self): return HtmlButton()
+
+class TerminalDialog(Dialog):
+    def create_button(self): return TextButton()`],
+  ["c", "Alternative constructors", "Implement `Temperature(celsius: float)` with classmethods `from_fahrenheit(f)` and `from_string(s)` where s looks like \"21.5C\" or \"70F\" (case-insensitive unit; raise ValueError for other units). Both must return `cls(...)` so a subclass `Reading(Temperature)` gets Reading instances. Round celsius to 2 decimals in __init__.", `class Temperature:
+    def __init__(self, celsius):
+        self.celsius = celsius
+
+    @staticmethod
+    def from_fahrenheit(f):
+        return Temperature((f - 32) * 5 / 9)`, `t = Temperature.from_fahrenheit(212)
+assert t.celsius == 100.0
+assert Temperature.from_string("21.5c").celsius == 21.5
+assert Temperature.from_string("70F").celsius == 21.11
+class Reading(Temperature):
+    pass
+assert type(Reading.from_fahrenheit(32)) is Reading
+assert type(Reading.from_string("5C")) is Reading
+try:
+    Temperature.from_string("10K")
+    raise AssertionError
+except ValueError:
+    pass`, `class Temperature:
+    def __init__(self, celsius):
+        self.celsius = round(celsius, 2)
+
+    @classmethod
+    def from_fahrenheit(cls, f):
+        return cls((f - 32) * 5 / 9)
+
+    @classmethod
+    def from_string(cls, s):
+        value, unit = float(s[:-1]), s[-1].upper()
+        if unit == "C":
+            return cls(value)
+        if unit == "F":
+            return cls.from_fahrenheit(value)
+        raise ValueError(f"unknown unit {unit}")`],
+],
+/* == end dp-factory-method == */
 };

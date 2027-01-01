@@ -1,135 +1,6 @@
 import { lesson } from '../mk.js';
 // Module “Complete Design Patterns” "Complete Design Patterns", part A: introduction + the 5 creational patterns.
 export default {
-/* == dp-factory-method == */
-'dp-factory-method': lesson({
-  learn: ['Recognise the problem: constructors hard-coded in business logic', 'Name the participants: Product, ConcreteProduct, Creator, ConcreteCreator', 'Implement the classic Factory Method with an ABC', 'Use parameterised factories, alternative constructors and self-registering classes', 'Explain the consequences (OCP, DIP) and the parallel-hierarchy cost', 'Spot Factory Method in the standard library and frameworks'],
-  met: ['Coupling', 'Extensibility', 'Classes'],
-  boxes: [['client', 'Client', 'user', 'calls business logic'], ['creator', 'Creator', 'gear', 'factory_method()'], ['ccreator', 'ConcreteCreator', 'tool', 'overrides it'], ['product', 'Product', 'doc', 'interface'], ['cproduct', 'ConcreteProduct', 'check', 'real object']],
-  steps: [
-    { tag: 'PROBLEM', n: 'Hard-coded new', h: 'Problem: constructors welded into business logic',
-      p: ['A delivery app starts with trucks: `plan_delivery()` contains `transport = Truck()` and then calls `transport.deliver()`. Sea freight arrives, then drones. Each time you edit `plan_delivery()`, add an `if kind == "ship": Ship() elif ...` branch, and repeat that branch everywhere a transport is created. The business logic (plan, price, track) is now coupled to every concrete class.',
-        'The smell: **the code that uses an object also decides its concrete class**. Changing what is created forces edits to code that should not care, which violates open/closed and spreads `if/elif` chains across the codebase.'],
-      c: ['warn', 'When the code that USES an object also picks its concrete class, every new variant edits business logic.'], bad: ['client', 'cproduct'], f: [['client', 'cproduct', 'bad', 'Truck()']], note: 'def plan_delivery(kind):\n    t = Truck() if kind == "road" else Ship() if kind == "sea" else Drone()\n    ...', m: ['tight', 'edit every caller', '—'] },
-    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: let a subclass (or registry) decide which class to instantiate',
-      p: ['Factory Method moves the `Truck()` call into a separate method, the **factory method**, that returns the product through its **interface**. The class containing the business logic calls `self.create_transport()` and never names a concrete class. A subclass overrides the factory method to return a different product, so adding sea freight means adding `SeaLogistics` with its own `create_transport()`, without touching the planning logic.',
-        'The key insight: the Creator’s main job is **not** creating things. It holds business logic that *needs* a product; the factory method is just the hook that defers the decision of which product. This is why Factory Method is often used inside a Template Method.'],
-      c: ['key', 'Business logic calls self.create_x(); subclasses override create_x() to choose the concrete product.'], on: ['creator', 'product'], f: [['creator', 'product', 'good', 'uses via interface']], note: 'class Logistics:\n    def plan_delivery(self): t = self.create_transport(); return t.deliver()\n    def create_transport(self): raise NotImplementedError', m: ['loose', 'subclass', '+1 creator'] },
-    { tag: 'CONCEPT', n: 'Participants', h: 'Participants and collaborations',
-      p: ['**Product**: the interface every created object implements (`Transport.deliver()`). **ConcreteProduct**: an implementation (`Truck`, `Ship`). **Creator**: declares the factory method returning a Product and contains the logic that uses it; it may provide a default product. **ConcreteCreator**: overrides the factory method to return a ConcreteProduct.',
-        'Collaboration: the client calls the Creator’s business method; the Creator calls its own factory method; dynamic dispatch runs the ConcreteCreator’s override, which constructs the ConcreteProduct; the Creator then uses it only through the Product interface. Only one place in the whole program names `Ship`.'],
-      c: ['tip', 'Only the ConcreteCreator names the ConcreteProduct; everything else sees the Product interface.'], on: ['client', 'creator', 'ccreator', 'product', 'cproduct'], f: [['client', 'creator', 'acc', 'plan_delivery()'], ['ccreator', 'cproduct', 'good', 'creates'], ['creator', 'product', 'good', 'uses']], note: 'Client → Creator.plan_delivery() → self.create_transport() → ConcreteCreator returns Ship() → used as Transport', m: ['loose', 'subclass', '4 roles'] },
-    { tag: 'SOLUTION', n: 'Classic', h: 'Classic implementation with an ABC',
-      p: ['Declare `Transport` as an ABC with an abstract `deliver()`. `Logistics` is an ABC with an abstract `create_transport()` and a concrete `plan_delivery()` that calls it. `RoadLogistics` and `SeaLogistics` override `create_transport()` to return `Truck()` and `Ship()`. Client code is written against `Logistics`: `def run(logistics: Logistics): logistics.plan_delivery()`.',
-        'Because `create_transport` is abstract, forgetting to implement it raises `TypeError` when you instantiate the subclass, not later in production. The Build-it tab shows this full version and prints which transport each creator produces.'],
-      c: ['tip', 'Abstract factory method on the Creator; each ConcreteCreator overrides it. Missing overrides fail at instantiation.'], on: ['creator', 'ccreator', 'cproduct'], f: [['ccreator', 'cproduct', 'good', 'return Ship()']], note: 'class SeaLogistics(Logistics):\n    def create_transport(self) -> Transport:\n        return Ship()', m: ['loose', 'subclass', '2 hierarchies'] },
-    { tag: 'SOLUTION', n: 'Parameterised', h: 'Parameterised factory methods and alternative constructors',
-      p: ['A **parameterised** factory method takes a key: `create_transport(kind)` maps the key to a class. This avoids one creator subclass per product when the only difference is the product. A close relative is the **alternative constructor**: a `@classmethod` returning `cls(...)`, such as `Money.from_string("12.50 INR")`. Because it calls `cls`, subclasses automatically get instances of themselves.',
-        'The standard library is full of these: `dict.fromkeys`, `int.from_bytes`, `datetime.fromtimestamp`, `datetime.fromisoformat`, `Path.home()`, `Fraction.from_float`. They are factory methods: named creation paths that hide constructor details and can return a subclass.'],
-      c: ['tip', '@classmethod constructors (from_x) are factory methods; returning cls(...) keeps them subclass-friendly.'], on: ['creator', 'product'], note: 'class Money:\n    @classmethod\n    def from_string(cls, s): amount, cur = s.split(); return cls(Decimal(amount), cur)', m: ['loose', 'parameter', 'fewer'] },
-    { tag: 'SOLUTION', n: 'Pythonic', h: 'Pythonic: classes are already factories',
-      p: ['In Python a class is a callable that returns an instance, so the cheapest factory is **passing the class**: `Logistics(transport_factory=Ship)` and inside `self.transport_factory()`. Any zero-argument callable works (a class, a `functools.partial`, a lambda), which is dependency injection of a factory. Tests pass `transport_factory=FakeTransport` with no subclassing.',
-        'For extensible families, use a **registry**: `TRANSPORTS = {"road": Truck, "sea": Ship}`, or let subclasses register themselves with `__init_subclass__(cls, kind)`. Adding a drone is then adding one class with `kind="air"`; no existing file changes (open/closed in its purest form).'],
-      c: ['key', 'Pythonic Factory Method: inject a callable (class/partial) or use a self-registering registry.'], on: ['creator', 'cproduct'], f: [['creator', 'cproduct', 'good', 'factory()']], note: 'class Transport:\n    registry = {}\n    def __init_subclass__(cls, kind, **kw):\n        super().__init_subclass__(**kw); Transport.registry[kind] = cls', m: ['loose', 'register', 'minimal'] },
-    { tag: 'CONCEPT', n: 'Variants', h: 'Variants: plugins, dotted paths, default factories',
-      p: ['**Plugin factories** discover products at run time: `importlib.metadata.entry_points(group="myapp.exporters")` lets installed packages register classes, which is how pytest plugins and Flask extensions are found. **Dotted-path factories** store `"myapp.storage.S3Storage"` in configuration and import it on demand (Django’s `STORAGES`, logging’s `dictConfig` with the `"()"` key).',
-        '**Default factories** are factory methods as parameters: `collections.defaultdict(list)` calls `list()` for missing keys; `dataclasses.field(default_factory=dict)` creates a fresh dict per instance. Both are the same idea: hand over *how to create* instead of *the created thing*.'],
-      c: ['tip', 'Entry points, dotted paths and default_factory are all Factory Method in disguise.'], on: ['creator', 'ccreator'], note: 'field(default_factory=list)   ·   defaultdict(set)   ·   entry_points(group="myapp.plugins")', m: ['loose', 'config', 'zero'] },
-    { tag: 'THEORY', n: 'Consequences', h: 'Consequences: what you gain and what you pay',
-      p: ['Gains: **open/closed** (new products without editing the Creator’s logic), **single responsibility** (creation code in one place), **dependency inversion** (business logic depends on the Product interface), and easy testing (override or inject the factory to return a fake). It also gives subclasses a **hook** to extend a framework without forking it.',
-        'Costs: the classic form creates **parallel hierarchies**: every new product may need a new creator subclass, doubling classes. It also adds a level of indirection that readers must follow. The parameterised and injected forms reduce the class count; use subclass overriding when the creator subclass changes other behaviour too.'],
-      c: ['warn', 'Classic Factory Method can double your classes (creator per product). Prefer injection/registry when only the product differs.'], on: ['ccreator'], bad: [], note: 'gain: OCP, SRP, DIP, testability   ·   cost: parallel hierarchies, indirection', m: ['loose', 'high', 'can double'] },
-    { tag: 'TRADE-OFF', n: 'Pitfalls', h: 'Pitfalls',
-      p: ['**Subclassing just to change one product** (use a parameter or inject the class). **Factories that return inconsistent types**: `create("csv")` returns a writer, `create("json")` returns a string. Keep one Product interface. **Swallowed lookup errors**: `REGISTRY[kind]` raising a bare `KeyError: "xml"` deep in a stack; raise a `ValueError` that lists the known kinds.',
-        '**Calling overridable factory methods from `__init__`**: the subclass override runs before the subclass’s own `__init__` finished, so it may see missing attributes. **Registry import order**: self-registering classes only register when their module is imported; import plugin modules explicitly (or use entry points) or the registry is mysteriously empty.'],
-      c: ['warn', 'Unknown keys → helpful ValueError; beware overrides called from __init__; registries need their modules imported.'], bad: ['creator'], note: 'raise ValueError(f"unknown transport {kind!r}; known: {sorted(REGISTRY)}") from None', m: ['loose', 'high', 'careful'] },
-    { tag: 'CASE', n: 'Real uses', h: 'Factory Method in real code',
-      p: ['Standard library: `logging.getLogger(name)` (returns the right logger, creating it once), `logging.Handler` subclasses overriding `emit`, `unittest.TestCase` hooks, `socketserver.BaseServer` with `RequestHandlerClass`, `json.JSONDecoder(object_hook=...)`, `tempfile.TemporaryFile()` returning a platform-appropriate object, and every `from_x` classmethod.',
-        'Frameworks: Django’s `get_user_model()` and form `get_form_class()`, class-based views’ `get_queryset()` (overridden per view), DRF’s `get_serializer_class()`, SQLAlchemy’s `create_engine(url)` choosing a dialect from the URL, and LangChain chat-model initialisers choosing a provider class from a model string.'],
-      c: ['tip', 'get_queryset(), get_serializer_class(), getLogger(), from_x classmethods: all Factory Method.'], on: ['creator', 'ccreator', 'cproduct'], note: 'class OrderList(ListView):\n    def get_queryset(self):            # factory method hook\n        return Order.objects.filter(owner=self.request.user)', m: ['loose', 'high', 'everywhere'] },
-    { tag: 'CASE', n: 'Compare', h: 'Factory Method versus its neighbours',
-      p: ['**Simple factory**: a function or dict that maps input to a class; not a GoF pattern but the most common Python form. **Factory Method**: creation deferred to an overridable method, usually inside a class with other logic. **Abstract Factory**: an object with *several* factory methods producing a matching *family*. **Builder**: constructs one complex object step by step. **Prototype**: creates by copying an instance instead of calling a class.',
-        'They combine: an Abstract Factory is often a set of factory methods; a registry of prototypes is a factory; a Template Method frequently calls a factory method as one of its steps.'],
-      c: ['key', 'One product, chosen by subclass/registry → Factory Method. A matching family → Abstract Factory.'], on: ['creator', 'product'], table: [['Pattern', 'Creates'], ['Simple factory', 'one product chosen by input'], ['Factory Method', 'one product chosen by subclass/registry'], ['Abstract Factory', 'a family of matching products'], ['Builder', 'one complex product, step by step'], ['Prototype', 'a copy of an existing object']], note: 'one product → Factory Method · family → Abstract Factory · steps → Builder · copy → Prototype', m: ['loose', 'high', 'compare'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: Factory Method',
-      table: [['Aspect', 'Summary'], ['Intent', 'defer which class to instantiate to a subclass or registry'], ['Participants', 'Product, ConcreteProduct, Creator, ConcreteCreator'], ['Classic', 'abstract create_x() on Creator, overridden per subclass'], ['Pythonic', 'inject a class/partial, dict registry, __init_subclass__, @classmethod from_x'], ['Gains', 'OCP, SRP, DIP, testable'], ['Costs', 'parallel hierarchies, indirection'], ['Seen in', 'get_queryset, getLogger, from_x, default_factory']],
-      c: ['tip', 'Next: Abstract Factory for whole families.'], on: ['client', 'creator', 'ccreator', 'product', 'cproduct'], note: 'business logic asks; the factory method decides', m: ['loose', 'high', 'minimal'] },
-  ],
-  code: { title: 'PYTHON', src: `from abc import ABC, abstractmethod
-from decimal import Decimal
-
-# ---- Product + concrete products
-class Transport(ABC):
-    @abstractmethod
-    def deliver(self, parcel: str) -> str: ...
-
-class Truck(Transport):
-    def deliver(self, parcel): return f"truck drives {parcel} by road"
-class Ship(Transport):
-    def deliver(self, parcel): return f"ship carries {parcel} by sea"
-
-# ---- Creator with business logic + factory method
-class Logistics(ABC):
-    def plan_delivery(self, parcel):
-        transport = self.create_transport()      # the factory method
-        return "planned: " + transport.deliver(parcel)
-    @abstractmethod
-    def create_transport(self) -> Transport: ...
-
-class RoadLogistics(Logistics):
-    def create_transport(self): return Truck()
-class SeaLogistics(Logistics):
-    def create_transport(self): return Ship()
-
-for creator in (RoadLogistics(), SeaLogistics()):
-    print(creator.plan_delivery("box-42"))
-
-# ---- Pythonic 1: inject the factory (any callable)
-class Shipping:
-    def __init__(self, transport_factory=Truck):
-        self.transport_factory = transport_factory
-    def send(self, parcel):
-        return self.transport_factory().deliver(parcel)
-print(Shipping(Ship).send("crate-7"))
-
-# ---- Pythonic 2: self-registering registry
-class Vehicle:
-    registry = {}
-    def __init_subclass__(cls, kind, **kw):
-        super().__init_subclass__(**kw)
-        Vehicle.registry[kind] = cls
-    @classmethod
-    def create(cls, kind):
-        try:
-            return cls.registry[kind]()
-        except KeyError:
-            raise ValueError(f"unknown {kind!r}; known: {sorted(cls.registry)}") from None
-class Drone(Vehicle, kind="air"):
-    def go(self): return "drone flies"
-class Van(Vehicle, kind="road"):
-    def go(self): return "van drives"
-print(Vehicle.create("air").go(), "|", Vehicle.create("road").go())
-try:
-    Vehicle.create("rocket")
-except ValueError as e:
-    print(e)
-
-# ---- Alternative constructor (classmethod factory)
-class Money:
-    def __init__(self, amount, currency): self.amount, self.currency = amount, currency
-    @classmethod
-    def from_string(cls, text):
-        amount, currency = text.split()
-        return cls(Decimal(amount), currency)
-    def __repr__(self): return f"{type(self).__name__}({self.amount} {self.currency})"
-class Price(Money): pass
-print(Money.from_string("12.50 INR"), Price.from_string("3 USD"))` },
-  quiz: [
-    ['In Factory Method, who decides the concrete product?', ['The client', 'A subclass override (or a registry/injected factory)', 'The product itself'], 1, 'Creation is deferred to the factory method.'],
-    ['Main cost of the classic form?', ['Slower calls', 'Parallel hierarchies: a creator subclass per product', 'No polymorphism'], 1, 'Use injection or a registry when only the product differs.'],
-    ['Which is a factory method in the stdlib?', ['list.append', 'datetime.fromisoformat', 'len'], 1, 'Alternative constructors are factory methods.'],
-  ] }),
-/* == end dp-factory-method == */
 /* == dp-abstract-factory == */
 'dp-abstract-factory': lesson({
   learn: ['Recognise the problem: products from different families getting mixed', 'Name the participants: AbstractFactory, ConcreteFactory, AbstractProduct, ConcreteProduct, Client', 'Implement Abstract Factory classically and with Protocols', 'Explain the asymmetry: new families are easy, new products are hard', 'Use a fake family for tests', 'Recognise Abstract Factory in ORMs, cloud SDKs and UI kits'],
@@ -867,4 +738,222 @@ Proxy:     3 False
   cheat: ["Pattern = name + problem + solution + consequences. Vocabulary, no library.","Read three things: intent, participants, consequences.","Families: 5 creational (create), 7 structural (compose), 11 behavioural (communicate).","Principles: program to an interface; hold objects instead of piling up subclasses.","Interface in Python: `Protocol` (what I need) · `ABC` (base shares code) · callable (one method).","UML: triangle = parent, diamond = owner, dashed = interface or short use.","First plain code, pattern at the third case. No two real examples of the variation, no pattern.","In the interview: problem → roles → Python form → price."],
 }),
 /* == end dp-intro == */
+/* == dp-factory-method == */
+'dp-factory-method': lesson({
+  min: 34,
+  learn: ["Recognise constructors that are welded into business logic","Name the participants: Product, ConcreteProduct, Creator, ConcreteCreator","Write the classic form with an ABC and follow the call through it","Use the short Python forms: a class as an argument, a registry, a classmethod constructor","Avoid the two traps: an empty registry and a hook called from __init__","Decide when a subclass per product is worth it, and when not"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["client","Client","user","calls business logic"],["creator","Creator","gear","factory_method()"],["ccreator","ConcreteCreator","tool","overrides it"],["product","Product","doc","interface"],["cproduct","ConcreteProduct","check","real object"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Welded in", h: "Why does a new ship change the planning code?", 
+      p: ["A delivery app starts with trucks. `plan_delivery()` picks a date, calls `Truck()`, loads the parcel and writes the plan. Then sea freight arrives, and somebody puts an `if kind == \"sea\"` around the constructor. Then drones. The same three branches now stand in `plan_delivery()`, in `price()` and in `track()`, because each of them needs a transport. Whoever adds rail has to find all three, and a forgotten one is noticed by a customer.",
+          "Look at what really changed: the planning did not. The date, the loading and the plan are the same for a ship. Only **one call**, the constructor, is different. But a constructor call names a concrete class, and so the whole function is tied to it. You cannot test the planning without a real truck either. The pattern of this lesson pulls exactly this one call out and leaves everything around it in peace."],
+      c: ["warn","When the code that uses an object also picks its class, every new variant edits code that did not change."], bad: ["client"], o: {"mem":{"l":"Welded in","c":["a fourth kind of transport","find every if","three functions edited, none of them had new logic"],"hl":[2]}},
+      f: [["client","mem","bad","find every if"]], note: "t = Truck() if kind == \"road\" else Ship() if kind == \"sea\" else Drone()", m: ["a fourth kind of transport","find every if","three functions edited, none of them had new logic"] },
+    { tag: "CONCEPT", n: "The gap", h: "What does Factory Method do with this one call?", 
+      p: ["It replaces the constructor by a call to a method of one’s own: `transport = self.create_transport()`. That is the **factory method**. The class with the planning logic, the *creator*, does not say what comes back, only that it can `deliver()`. A subclass fills the gap: `SeaLogistics` overrides `create_transport()` and returns `Ship()`. The GoF intent in one sentence: define an interface for creating an object, but let subclasses decide which class is instantiated.",
+          "The name misleads many people. A creator is **not** a class whose job is creating things. Its job is planning deliveries; it only *needs* an object on the way and leaves a gap for it. So if you see a class called `TransportFactory` with one method that contains an `if` chain, this is a useful thing, but it is a *simple factory*, not this pattern. Here the decision is made by choosing the subclass, and there is no `if` at all."],
+      c: ["key","The business logic calls self.create_x(). What x is, the subclass decides by overriding it."], on: ["creator"], o: {"mem":{"l":"The gap","c":["transport = Truck()","transport = self.create_transport()","the logic no longer names a class"],"hl":[2]}},
+      f: [["creator","mem","good","transport = self.create_transport()"]], note: "def plan_delivery(self, parcel): t = self.create_transport(); return t.deliver(parcel)", m: ["transport = Truck()","transport = self.create_transport()","the logic no longer names a class"] },
+    { tag: "CONCEPT", n: "Four roles", h: "Who knows whom?", 
+      p: ["The **Product** is the interface: `Transport` with `deliver()`. **ConcreteProducts** implement it: `Truck`, `Ship`. The **Creator**, `Logistics`, contains the logic and declares the factory method, sometimes with a sensible default. A **ConcreteCreator** such as `SeaLogistics` overrides it. Four roles, two small trees of classes that stand side by side, and exactly one thin connection between them: the line `return Ship()`.",
+          "Read the diagram by its imports. The creator imports only the product interface. The concrete creator imports one concrete product. Nobody else in the program has to import `Ship`, and that is what you gain: the knowledge “by sea means Ship” is in one place. In Python the interface may be an ABC, a `Protocol` or only an agreement. The roles are there all the same, and in an interview it is the roles that you should name."],
+      c: ["key","Only the concrete creator knows the concrete product. All others see the interface."], on: ["product"], o: {"mem":{"l":"Four roles","c":["who imports Ship?","follow the imports","only the module with SeaLogistics"],"hl":[2]}},
+      f: [["product","mem","good","follow the imports"]], note: "Logistics → Transport (interface) ◁── Ship ←┄ creates ┄ SeaLogistics ──▷ Logistics", m: ["who imports Ship?","follow the imports","only the module with SeaLogistics"] },
+    { tag: "SOLUTION", n: "The call path", h: "What happens when the client calls plan_delivery()?", 
+      p: ["`SeaLogistics().plan_delivery(\"box\")` starts in the base class, because `SeaLogistics` has no such method. There `self.create_transport()` is called, and now `self` matters: it is a `SeaLogistics`, so Python finds the override there first, not in the class whose code is running. The call goes **down** into the subclass, comes back with a `Ship`, and the base class continues without having learned anything about ships.",
+          "This jump down is the whole mechanism; the same one carries Template Method. If you declare the base as an ABC and the method with `@abstractmethod`, a subclass that forgets it cannot be created: the `TypeError` comes at `RailLogistics()` and not weeks later in the middle of a delivery. If there is a sensible normal case, leave the method concrete and return `Truck()`. Then the base works alone, and a subclass overrides only if it wants something else."],
+      c: ["key","The base runs, self decides. An abstract factory method turns a forgotten override into an early TypeError."], on: ["ccreator"], o: {"mem":{"l":"The call path","c":["SeaLogistics().plan_delivery(\"box\")","base method → override on self → back","“ship carries box”"],"hl":[2]}},
+      f: [["ccreator","mem","good","base method → override on self → back"]], note: "class SeaLogistics(Logistics): def create_transport(self) -> Transport: return Ship()", m: ["SeaLogistics().plan_delivery(\"box\")","base method → override on self → back","“ship carries box”"], hub: [["java","dp-factory-method"]] },
+    { tag: "THEORY", n: "One step of several", h: "When does a subclass really earn its place?", 
+      p: ["Suppose sea freight differs in more than the vehicle: it needs customs papers, and its dates follow the tide. Then `SeaLogistics` overrides three methods, `create_transport()`, `papers()` and `earliest_date()`, and the base class runs all of them in a fixed order. Here the subclass is a real concept of the domain, and the factory method is **one hook among several**. This is the natural home of the classic form, and it explains why it lives mostly in frameworks.",
+          "Look at a Django view: `get_queryset()`, `get_form_class()`, `get_success_url()`, `get_context_data()`. The view class fixes the flow of a request, and you fill the gaps, some of which create things. If, on the other hand, your subclass would contain nothing but `return Ship()`, then you have written a class to say one word. For this case Python has shorter ways, and the next three steps show them."],
+      c: ["key","Subclass when several steps differ together. If only the created class differs, a subclass is too much."], on: ["ccreator"], o: {"mem":{"l":"One step of several","c":["sea: other vehicle, papers and dates","one subclass with three overrides","a concept, not a wrapper around return Ship()"],"hl":[2]}},
+      f: [["ccreator","mem","good","one subclass with three overrides"]], note: "class OrderList(ListView): def get_queryset(self): return Order.objects.filter(owner=self.request.user)", m: ["sea: other vehicle, papers and dates","one subclass with three overrides","a concept, not a wrapper around return Ship()"] },
+    { tag: "SOLUTION", n: "Hand over the class", h: "What is the shortest factory in Python?", 
+      p: ["The class itself. `Ship` is an object that can be called and returns a new ship, so it *is* a factory. Give it to the one who needs it: `Shipping(make_transport=Ship)`, and inside `self.make_transport()`. No subclass, no interface for creators, and the choice can be made while the program runs. If the product needs arguments, wrap them up beforehand: `partial(Ship, flag=\"NL\")`, or a small lambda. All that is asked for is “something I can call without arguments”.",
+          "Note the difference between handing over `Ship` and `Ship()`. With the instance, everybody shares one ship, created now. With the class, the receiver decides **when** and **how many**. That is the question to ask: does it need one thing, or the ability to make things? In a type hint it reads `Callable[[], Transport]`, which also accepts functions; `type[Transport]` allows only classes. In tests you pass `FakeTransport` and need no patching."],
+      c: ["key","A class is already a factory. Hand over the class, a partial or a function: “how to make it”, not “the thing”."], on: ["client"], o: {"mem":{"l":"Hand over the class","c":["Shipping(Ship)","self.make_transport() for each parcel","a new ship each time, no subclass"],"hl":[2]}},
+      f: [["client","mem","good","self.make_transport() for each parcel"]], note: "def __init__(self, make_transport: Callable[[], Transport] = Truck): …", m: ["Shipping(Ship)","self.make_transport() for each parcel","a new ship each time, no subclass"] },
+    { tag: "SOLUTION", n: "Named constructors", h: "How can one class be created in several ways?", 
+      p: ["`Money(\"12.50\", \"INR\")` is clear. But sometimes you have the text `\"12.50 INR\"`, sometimes a row from the database, sometimes cents as an integer. Python has one `__init__`, and filling it with `if isinstance(…)` makes it a guessing game. So each way gets a **name**: `Money.from_text()`, `Money.from_cents()`. These are class methods that prepare the values and then call `cls(amount, currency)`. `__init__` stays plain and takes finished values.",
+          "The detail that matters is `cls`. Write `cls(…)` and never `Money(…)`, because then `Price.from_text(\"3 USD\")` gives a `Price`. The class on which you call decides what is created, and this is the idea of Factory Method again, without an override. The standard library does the same: `datetime.fromisoformat()`, `dict.fromkeys()`, `int.from_bytes()`, `Path.home()`. All of them are called `from_…` or named after what they give, and you can find them by completion in the editor."],
+      c: ["key","One __init__ with finished values, and a classmethod for each other way in. Always return cls(…)."], on: ["creator"], o: {"mem":{"l":"Named constructors","c":["Price.from_text(\"3 USD\")","cls is Price","a Price, not a Money"],"hl":[2]}},
+      f: [["creator","mem","good","cls is Price"]], note: "@classmethod def from_text(cls, text): amount, cur = text.split(); return cls(Decimal(amount), cur)", m: ["Price.from_text(\"3 USD\")","cls is Price","a Price, not a Money"] },
+    { tag: "SOLUTION", n: "A registry", h: "What if the kind comes as text, from a form or a file?", 
+      p: ["Then somebody has to translate `\"sea\"` into `Ship`, and this is the one place where a table belongs: `TRANSPORTS = {\"road\": Truck, \"sea\": Ship}`. Creating is `TRANSPORTS[kind]()`. The dict replaces the `if` chain, can be printed, can be checked in a test, and the list of allowed values for the form comes from it too. For most programs this is the whole pattern, in two lines.",
+          "If the variants live in many files, they can enter themselves. A decorator `@transport(\"sea\")` above the class does it visibly. `__init_subclass__` does it silently: it runs in the base class whenever a subclass is defined, so `class Ship(Transport, kind=\"sea\")` is registered by being written. Then a new kind means a new file, and no old one is touched. The price is a bit of magic, so begin with the plain dict and change over when the edits to it become annoying."],
+      c: ["key","Text to class is a dict. Self-registration by decorator or __init_subclass__ is the next stage, not the first."], on: ["creator"], o: {"mem":{"l":"A registry","c":["kind = \"sea\" from a form","TRANSPORTS[kind]()","a Ship, and no if"],"hl":[2]}},
+      f: [["creator","mem","good","TRANSPORTS[kind]()"]], note: "def __init_subclass__(cls, kind, **kw): super().__init_subclass__(**kw); REGISTRY[kind] = cls", m: ["kind = \"sea\" from a form","TRANSPORTS[kind]()","a Ship, and no if"] },
+    { tag: "PROBLEM", n: "The empty registry", h: "Why is “sea” unknown in production, but not in the tests?", 
+      p: ["Because nobody imported the file. Self-registration happens when the class statement **runs**, and that is when its module is imported. In the tests, `test_ship.py` imports `ship.py`. In production nobody mentions it any more; that was the point. So the registry has a hole, and the error says `KeyError: 'sea'`. The remedy is one place that imports all variants on purpose: a list of modules, a walk through the package with `pkgutil`, or `entry_points()` for installed plugins.",
+          "Two more holes. If two classes take the same name, the later one wins without a word: check it, and raise an error while registering. And an unknown name should not fall through as a bare `KeyError` from deep inside. Raise a `ValueError` that lists the known names. Whoever reads `unknown transport 'see', known: air, road, sea` has found the typing error already, and needs neither you nor the source code."],
+      c: ["warn","A class registers itself only if its module is imported. Import the variants in one known place, and refuse doubles."], bad: ["creator"], o: {"mem":{"l":"The empty registry","c":["“sea” → KeyError, only in production","ship.py was never imported","a list of plugin modules, loaded at the start"],"hl":[2]}},
+      f: [["creator","mem","bad","ship.py was never imported"]], note: "raise ValueError(f\"unknown transport {kind!r}, known: {', '.join(sorted(REGISTRY))}\") from None", m: ["“sea” → KeyError, only in production","ship.py was never imported","a list of plugin modules, loaded at the start"] },
+    { tag: "PROBLEM", n: "Too early", h: "Why does the hook not find its own attribute?", 
+      p: ["A base class wants its transport at once and calls `self.create_transport()` in `__init__`. The subclass is written in the usual way: first `super().__init__()`, then `self.flag = flag`. The override needs `self.flag`. Follow the order: the base `__init__` runs first, jumps down into the override, and there `self.flag` does not exist yet. `AttributeError`, in a line that looks completely innocent. Java and C++ have the same trap with other symptoms.",
+          "You can swap the two lines in the subclass, and it works, until the next person writes them in the normal order. So do not let the trap arise. Create the product when it is **first needed**, with `functools.cached_property` for example. Or let the finished product, or a callable for it, come in from outside as an argument. The rule behind it: `__init__` should store things, and not call methods that a subclass may override."],
+      c: ["warn","A method that subclasses override must not be called from __init__: it runs before their attributes exist."], bad: ["ccreator"], o: {"mem":{"l":"Too early","c":["super().__init__() calls the override","self.flag is not set yet","AttributeError"],"hl":[2]}},
+      f: [["ccreator","mem","bad","self.flag is not set yet"]], note: "@cached_property def transport(self): return self.create_transport()", m: ["super().__init__() calls the override","self.flag is not set yet","AttributeError"] },
+    { tag: "CONCEPT", n: "How, not what", h: "Where do you already pass factories around?", 
+      p: ["`defaultdict(list)` gets the **class** `list`, not a list: for each missing key it calls it and gets a fresh one. `field(default_factory=dict)` in a dataclass does the same for each instance, and it has to, because a single `{}` as default would be shared by all. `sqlite3` lets you set a `row_factory`, asyncio a `task_factory`, logging a record factory. All of these are the same idea: hand over *how to make it* instead of *the thing*.",
+          "In configuration files the class cannot be handed over, so its path is: `\"myapp.storage.S3Storage\"`. Django does it with `STORAGES`, and `logging.config.dictConfig` has the special key `\"()\"` for a callable of your own. A small function with `importlib.import_module` and `getattr` turns the text into the class. Use this only for settings that **you** write. A path that comes from a request would let strangers choose which code of your program is called."],
+      c: ["key","default_factory, row_factory, a dotted path in the settings: always “how to make it” instead of “the thing”."], on: ["product"], o: {"mem":{"l":"How, not what","c":["defaultdict(list)","a missing key calls list()","a new list per key"],"hl":[2]}},
+      f: [["product","mem","good","a missing key calls list()"]], note: "@dataclass class Order: items: list = field(default_factory=list)", m: ["defaultdict(list)","a missing key calls list()","a new list per key"] },
+    { tag: "TRADE-OFF", n: "The price", h: "What does it cost, and when do you leave it out?", 
+      p: ["In return for its freedom the classic form grows **two parallel trees**: for each product a creator. Five transports make ten classes, and five of them contain one line. The reader pays as well. `plan_delivery()` no longer says what is delivered with, and “go to definition” ends at an abstract method. With a registry it is worse, for the editor cannot follow a text to a class at all. Tests and a good error message have to make up for that.",
+          "So ask how many kinds there are and who adds them. **One** kind: call the constructor, nothing else. Two that you know: an `if` or a dict in one function. Kinds that other teams or plugins add: a registry. A framework whose flow others extend: the classic form with hooks. Going from one to the next is easy in Python. Going ahead of time costs you each day, and a constructor call is not a design error."],
+      c: ["key","One kind: constructor. A few: a dict. Foreign plugins: a registry. A flow with gaps: the classic form."], on: ["ccreator"], o: {"mem":{"l":"The price","c":["5 products in the classic form","a creator for each","10 classes, 5 of them with one line"],"hl":[2]}},
+      f: [["ccreator","mem","good","a creator for each"]], note: "Ship()   # perfectly fine, as long as there are only ships", m: ["5 products in the classic form","a creator for each","10 classes, 5 of them with one line"] },
+    { tag: "INTERVIEW", n: "Next to its neighbours", h: "How do you keep the factories apart?", 
+      p: ["Three terms get mixed up. A **simple factory** is a function or a dict that picks a class by a value; it is not in the GoF book, and it is what most people mean. **Factory Method** leaves the choice to an overridable method, inside a class that has other work. **Abstract Factory** is an object with *several* creating methods whose products belong together. If asked, say what decides: a value, a subclass, or the factory object you were given.",
+          "Then bring it to Python before you are asked: “In Python I usually pass the class or use a dict; I use an overridable method when a base class has a fixed flow, such as Django’s class-based views.” Typical follow-up questions: why return `cls(…)`, how does a registry get filled, what is risky about calling the hook in `__init__`, how do you test it. You have an answer to each of them now, and an example with ships."],
+      c: ["key","A value decides: simple factory. A subclass decides: Factory Method. The object you were given decides: Abstract Factory."], on: ["creator"], o: {"mem":{"l":"Next to its neighbours","c":["“Is a dict of classes a Factory Method?”","who decides? a value","strictly a simple factory, with the same purpose"],"hl":[2]}},
+      f: [["creator","mem","good","who decides? a value"]], note: "REGISTRY[kind]() · self.create_transport() · cloud.storage(), cloud.queue()", m: ["“Is a dict of classes a Factory Method?”","who decides? a value","strictly a simple factory, with the same purpose"],
+      table: [["Form","Who decides which class?"],["Simple factory","a value, looked up in a function or dict"],["Factory Method","the subclass, by overriding a method"],["Abstract Factory","the factory object that was handed in, for a whole family"],["Builder","nobody: one class, put together in steps"],["Prototype","an existing object that is copied"]] },
+    { tag: "RECAP", n: "In short", h: "What stays?", 
+      p: ["The code that uses a thing should not decide which class it is. Pull the one constructor call out, and choose the smallest form that does the job: a class as an argument, a dict, a class method with a name, a registry, and only for a flow with several gaps the classic subclass with an overridden method. All of them answer the same question, and all of them leave the logic untouched when a new kind arrives.",
+          "Back to the delivery app: `Logistics` plans, and it has not been edited since the trucks. Rail came last week as one new file with one class, and a line in the list of plugin modules. But one thing is still open. Ships need a harbour, trucks need a ramp, and if somebody combines a ship with a ramp, no factory method will notice it. Products that must fit together are the subject of the next lesson."],
+      c: ["key","The logic asks for an object, somebody else decides which. In Python: as small as possible."], on: ["client"], o: {"mem":{"l":"In short","c":["a new kind: rail","one class, one registration","plan_delivery() unchanged"],"hl":[2]}},
+      f: [["client","mem","good","one class, one registration"]], note: "the class as an argument → dict → registry → overridden method", m: ["a new kind: rail","one class, one registration","plan_delivery() unchanged"],
+      table: [["Question","Answer"],["Only ever one class?","call the constructor"],["Chosen by the caller?","pass the class or a partial"],["Chosen by a text?","dict, later a registry"],["Another way to build the same class?","@classmethod from_…, return cls(…)"],["A base class with a fixed flow?","abstract create_x(), overridden"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `from abc import ABC, abstractmethod
+from functools import partial
+
+# ---- products
+class Transport(ABC):
+    @abstractmethod
+    def deliver(self, parcel: str) -> str: ...
+
+class Truck(Transport):
+    def deliver(self, parcel): return f"truck drives {parcel}"
+
+class Ship(Transport):
+    def __init__(self, flag="NL"): self.flag = flag
+    def deliver(self, parcel): return f"ship ({self.flag}) carries {parcel}"
+
+# ---- classic: the creator has the logic, and gaps for subclasses
+class Logistics(ABC):
+    def plan_delivery(self, parcel):
+        transport = self.create_transport()              # the factory method
+        return f"{self.papers()}; {transport.deliver(parcel)}"
+    def papers(self): return "waybill"                   # a hook with a default
+    @abstractmethod
+    def create_transport(self) -> Transport: ...
+
+class RoadLogistics(Logistics):
+    def create_transport(self): return Truck()
+
+class SeaLogistics(Logistics):                           # differs in more than the product
+    def papers(self): return "customs form"
+    def create_transport(self): return Ship()
+
+for creator in (RoadLogistics(), SeaLogistics()):
+    print(creator.plan_delivery("box-42"))
+
+class RailLogistics(Logistics): pass                     # forgot the override
+try: RailLogistics()
+except TypeError: print("RailLogistics cannot be created: create_transport is missing")
+
+# ---- the short form: a class is already a factory
+class Shipping:
+    def __init__(self, make_transport=Truck): self.make_transport = make_transport
+    def send(self, *parcels): return [self.make_transport().deliver(p) for p in parcels]
+
+class FakeTransport(Transport):
+    sent = []
+    def deliver(self, parcel): self.sent.append(parcel); return "ok"
+
+print(Shipping().send("a"), Shipping(partial(Ship, flag="PA")).send("b"))
+Shipping(FakeTransport).send("c", "d")
+print("the fake saw:", FakeTransport.sent)`, out: `waybill; truck drives box-42
+customs form; ship (NL) carries box-42
+RailLogistics cannot be created: create_transport is missing
+['truck drives a'] ['ship (PA) carries b']
+the fake saw: ['c', 'd']
+` },
+  codes: [{ title: 'PYTHON', name: "registry.py", src: `# Text to class: a registry that fills itself, refuses doubles and helps with typing errors.
+class Transport:
+    registry = {}
+    def __init_subclass__(cls, kind=None, **kw):
+        super().__init_subclass__(**kw)
+        if kind is None: return                          # an intermediate class is not registered
+        if kind in Transport.registry:
+            raise TypeError(f"{kind!r} is already taken by {Transport.registry[kind].__name__}")
+        Transport.registry[kind] = cls
+
+    @classmethod
+    def create(cls, kind, *args):
+        try: found = cls.registry[kind]
+        except KeyError:
+            raise ValueError(f"unknown transport {kind!r}, known: {', '.join(sorted(cls.registry))}") from None
+        return found(*args)
+
+print("before any class statement has run:", Transport.registry)
+
+class Truck(Transport, kind="road"):
+    def go(self): return "drives"
+class Motorised(Transport): pass                         # no kind: stays out
+class Drone(Motorised, kind="air"):
+    def go(self): return "flies"
+
+print("afterwards:", sorted(Transport.registry))
+print(Transport.create("air").go(), Transport.create("road").go())
+
+for action in (lambda: Transport.create("rode"), lambda: type("Van", (Transport,), {}, kind="road")):
+    try: action()
+    except (ValueError, TypeError) as e: print(type(e).__name__ + ":", e)`, out: `before any class statement has run: {}
+afterwards: ['air', 'road']
+flies drives
+ValueError: unknown transport 'rode', known: air, road
+TypeError: 'road' is already taken by Truck
+` }, { title: 'PYTHON', name: "constructors.py", src: `from datetime import datetime
+from decimal import Decimal
+from functools import cached_property
+
+class Money:
+    def __init__(self, amount: Decimal, currency: str):  # finished values only
+        self.amount, self.currency = amount, currency
+    @classmethod
+    def from_text(cls, text):
+        amount, currency = text.split()
+        return cls(Decimal(amount), currency)            # cls, not Money
+    @classmethod
+    def from_cents(cls, cents, currency): return cls(Decimal(cents) / 100, currency)
+    def __repr__(self): return f"{type(self).__name__}({self.amount} {self.currency})"
+
+class Price(Money): pass
+print(Money.from_text("12.50 INR"), Price.from_text("3 USD"), Price.from_cents(199, "EUR"))
+
+class Stamp(datetime): pass                              # the standard library does the same
+print(type(Stamp.fromisoformat("2027-01-01")).__name__, dict.fromkeys("ab", 0))
+
+# The trap: the base class calls the hook before the subclass is ready
+class Eager:
+    def __init__(self): self.transport = self.create()
+class Ferry(Eager):
+    def __init__(self, flag):
+        super().__init__()                               # jumps down into create() …
+        self.flag = flag                                 # … before this line has run
+    def create(self): return f"ferry under {self.flag}"
+try: Ferry("SE")
+except AttributeError as e: print("too early:", e)
+
+class Lazy:
+    @cached_property
+    def transport(self): return self.create()            # only at the first use, then remembered
+class LazyFerry(Lazy):
+    def __init__(self, flag): super().__init__(); self.flag = flag
+    def create(self): return f"ferry under {self.flag}"
+print("lazy:", LazyFerry("SE").transport)`, out: `Money(12.50 INR) Price(3 USD) Price(1.99 EUR)
+Stamp {'a': 0, 'b': 0}
+too early: 'Ferry' object has no attribute 'flag'
+lazy: ferry under SE
+` }],
+  quiz: [["In the classic form, who decides which class is created?",["The client, by an argument","The subclass that overrides the factory method","The product"],1,"The base class calls self.create_x(), and self decides."],["`Shipping(Ship)` or `Shipping(Ship())`: what is the difference?",["None","With the class the receiver can make a new ship whenever it needs one","The second is an Abstract Factory"],1,"The class is a factory, the instance is one shared thing."],["A self-registering class is unknown in production. Why?",["Its module was never imported","Python sorts the registry","The garbage collector removed it"],0,"Registration happens when the class statement runs."]],
+  cheat: ["Intent: the logic asks for an object, a subclass (or a callable, or a table) decides which class.","Roles: Product, ConcreteProduct, Creator (has the logic), ConcreteCreator (overrides).","Smallest form: pass the class: `Shipping(Ship)`, `partial(Ship, flag=\"NL\")`.","Text to class: `{\"sea\": Ship}[kind]()`. Unknown name: `ValueError` with the known names.","Other ways in: `@classmethod def from_text(cls, …): return cls(…)`.","Self-registration: decorator or `__init_subclass__`. It needs the import, and a check for doubles.","Never call an overridable method from `__init__`: use `cached_property` or an argument.","Only the product differs: no subclass. A flow with several gaps: the classic form."],
+}),
+/* == end dp-factory-method == */
 };
