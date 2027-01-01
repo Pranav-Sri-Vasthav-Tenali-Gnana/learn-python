@@ -1,131 +1,6 @@
 import { lesson } from '../mk.js';
 // Module “Complete Design Patterns” "Complete Design Patterns", part B: the 7 structural patterns.
 export default {
-/* == dp-adapter == */
-'dp-adapter': lesson({
-  learn: ['Recognise the problem: a useful class with the wrong interface', 'Name the participants: Target, Adapter, Adaptee, Client', 'Implement object adapters (composition) and class adapters (inheritance)', 'Write Pythonic adapters: functions, __getattr__ delegation, data adapters', 'Translate errors and data at the boundary (anti-corruption layer)', 'Spot adapters in io, sqlite3, ASGI/WSGI and SDK wrappers'],
-  met: ['Fit', 'Coupling', 'Logic inside'],
-  boxes: [['client', 'Client', 'user', 'expects Target'], ['target', 'Target', 'flag', 'your interface'], ['adapter', 'Adapter', 'route', 'translates calls'], ['adaptee', 'Adaptee', 'server', 'vendor / legacy API']],
-  steps: [
-    { tag: 'PROBLEM', n: 'Wrong shape', h: 'Problem: a useful class with an incompatible interface',
-      p: ['Your checkout code works with a `PaymentGateway` interface: `charge(amount: Decimal, currency: str) -> str` returning a transaction id. You must add a provider whose SDK exposes `make_payment(cents: int, iso_currency: str, idempotency_key: str) -> dict` and raises its own `ProviderError`. You cannot change the SDK, and you do not want SDK details (cents, dict responses, its exceptions) spreading through checkout code.',
-        'Without a pattern, checkout gains `if provider == "x": ...convert to cents... call make_payment ... read resp["id"]` branches, and every new provider adds more.'],
-      c: ['warn', 'Calling a foreign API directly spreads its units, response shapes and exceptions through your code.'], bad: ['client', 'adaptee'], f: [['client', 'adaptee', 'bad', 'make_payment(cents…)']], note: 'resp = sdk.make_payment(int(amount * 100), currency.upper(), key)\ntx_id = resp["data"]["id"]      # vendor details in business code', m: ['none', 'tight', '—'] },
-    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: convert one interface into the one clients expect',
-      p: ['Adapter converts the interface of a class into another interface clients expect, letting classes work together that otherwise could not. The **adapter** implements your **Target** interface and, inside, calls the **Adaptee** with translated arguments, then translates the result (and the errors) back.',
-        'The client never knows an adapter is involved: it calls `gateway.charge(Decimal("12.50"), "inr")` exactly as for any other gateway.'],
-      c: ['key', 'Adapter implements YOUR interface by translating calls to THEIR interface.'], on: ['adapter', 'target'], f: [['client', 'target', 'good', 'charge()'], ['adapter', 'adaptee', 'acc', 'make_payment()']], note: 'class ProviderXAdapter(PaymentGateway):\n    def charge(self, amount, currency):\n        resp = self.sdk.make_payment(to_cents(amount), currency.upper(), new_key())\n        return resp["data"]["id"]', m: ['fits', 'loose', 'translation only'] },
-    { tag: 'CONCEPT', n: 'Participants', h: 'Participants and collaborations',
-      p: ['**Target**: the interface the client uses. **Client**: collaborates with objects conforming to Target. **Adaptee**: an existing class with a useful but incompatible interface. **Adapter**: adapts the Adaptee to Target.',
-        'Collaboration: the client calls a Target method on the Adapter; the Adapter converts arguments (units, names, types), calls one or more Adaptee methods, and converts the result. The Adaptee is unaware of being adapted.'],
-      c: ['tip', 'Only the adapter knows both interfaces; client and adaptee stay unaware of each other.'], on: ['client', 'target', 'adapter', 'adaptee'], f: [['client', 'adapter', 'acc', 'Target call'], ['adapter', 'adaptee', 'good', 'translated call']], note: 'Client → Target ◁┄ Adapter ──> Adaptee', m: ['fits', 'loose', 'translation only'] },
-    { tag: 'SOLUTION', n: 'Object adapter', h: 'Object adapter (composition): the default choice',
-      p: ['An **object adapter** holds an Adaptee instance and delegates to it: `self._sdk = sdk`. It can adapt the Adaptee **and all its subclasses**, can be given a fake Adaptee in tests, and can combine several adaptee objects. This is composition, so it is the default.',
-        'In the Build-it tab, `LegacyPrinterAdapter` adapts an old `LegacyPrinter.print_text(text, upper)` to the new `Printer.print(message)` interface, and a payment adapter converts `Decimal` to cents and the SDK’s dict to a transaction id.'],
-      c: ['key', 'Object adapter: hold the adaptee and delegate. Works with subclasses and test doubles.'], on: ['adapter', 'adaptee'], f: [['adapter', 'adaptee', 'good', 'self._sdk.x()']], note: 'class Adapter(Target):\n    def __init__(self, adaptee): self._adaptee = adaptee\n    def request(self): return self._adaptee.specific_request()', m: ['fits', 'loose', 'translation only'] },
-    { tag: 'SOLUTION', n: 'Class adapter', h: 'Class adapter (multiple inheritance)',
-      p: ['A **class adapter** inherits from both Target and Adaptee: `class Adapter(Target, LegacyPrinter)` and implements Target methods by calling inherited Adaptee methods. It can override Adaptee behaviour and needs no extra object, but it binds to one concrete Adaptee class, exposes the whole Adaptee interface to clients, and depends on MRO details (module “Advanced OOP”).',
-        'Python supports it, but object adapters are preferred for the same reasons composition is preferred over inheritance.'],
-      c: ['tip', 'Class adapters inherit from the adaptee: fewer objects, but tighter coupling and a leaky interface.'], on: ['adapter'], note: 'class PrinterClassAdapter(Printer, LegacyPrinter):\n    def print(self, message): return self.print_text(message, upper=False)', m: ['fits', 'tighter', 'translation only'] },
-    { tag: 'SOLUTION', n: 'Pythonic', h: 'Pythonic adapters: functions, partials and __getattr__',
-      p: ['When the Target is a **single function**, the adapter is a function or a `functools.partial`: adapting `sort(key=...)` to a cmp function is `functools.cmp_to_key(cmp)` (a stdlib adapter). When you need to adapt a few methods and **forward the rest**, implement `__getattr__(self, name): return getattr(self._adaptee, name)`, which is only called for attributes not found normally.',
-        'Data adapters are equally common: converting a vendor DTO to your dataclass (`Order.from_vendor(dict)`), units (cents ↔ Decimal), time zones, or naming conventions (camelCase JSON ↔ snake_case fields).'],
-      c: ['tip', 'One-method targets: adapt with a function/partial. Many methods: override a few, forward the rest via __getattr__.'], on: ['adapter'], note: 'sorted(words, key=functools.cmp_to_key(legacy_cmp))   # stdlib adapter\ndef __getattr__(self, name): return getattr(self._adaptee, name)', m: ['fits', 'loose', 'small'] },
-    { tag: 'CONCEPT', n: 'Boundary', h: 'Adapters as an anti-corruption layer',
-      p: ['A good adapter translates **everything** that crosses the boundary: arguments, return values **and exceptions**. Catch `ProviderError` and raise your own `PaymentDeclined` / `PaymentUnavailable` (with `raise ... from e` to keep the cause). Otherwise vendor exception types leak into checkout code and you are coupled again.',
-        'Domain-driven design calls a set of adapters around an external system an **anti-corruption layer**: your domain model stays in your language. Hexagonal architecture (“ports and adapters”) generalises this: the domain defines ports (interfaces), and adapters implement them for databases, HTTP, queues and vendors.'],
-      c: ['key', 'Translate errors too (raise YourError from e). Ports and adapters keep vendor concepts out of the domain.'], on: ['adapter', 'target'], bad: ['adaptee'], note: 'try:\n    resp = self.sdk.make_payment(...)\nexcept ProviderError as e:\n    raise PaymentDeclined(str(e)) from e', m: ['fits', 'loose', 'translation only'] },
-    { tag: 'THEORY', n: 'Consequences', h: 'Consequences',
-      p: ['Gains: **reuse** of existing code you cannot change, **single responsibility** (conversion lives in one class), **open/closed** (new providers are new adapters), and testability (fake the Target, or test the adapter against a recorded Adaptee).',
-        'Costs: one more class per adaptee, sometimes a performance cost for heavy conversion, and **leaky abstractions** when the Adaptee cannot fully satisfy the Target (no refunds, different consistency): document it, raise `NotImplementedError` clearly, or narrow the Target interface.'],
-      c: ['tip', 'Adapters buy reuse and isolation; watch for capabilities the adaptee cannot honestly provide.'], on: ['adapter'], note: 'gain: reuse, SRP, OCP, testability   ·   cost: extra class, conversion cost, leaky capabilities', m: ['fits', 'loose', 'translation only'] },
-    { tag: 'TRADE-OFF', n: 'Pitfalls', h: 'Pitfalls',
-      p: ['**Business logic creeping into adapters**: discounts, retries with business meaning, or validation rules belong in the domain; an adapter only translates. **Partial adaptation**: implementing 3 of 5 Target methods and letting the others fail at run time; make gaps explicit. **Leaking adaptee types** through return values (`return resp` instead of a domain object).',
-        '**`__getattr__` forwarding everything** hides which parts are adapted, and it does not forward dunder methods (`len(adapter)`, iteration), because special methods are looked up on the type. Define those explicitly.'],
-      c: ['warn', 'Adapters translate, they do not decide. Do not leak adaptee types; dunders are not forwarded by __getattr__.'], bad: ['adapter'], note: 'len(adapter)  → TypeError even if __getattr__ forwards __len__ (special methods are looked up on the type)', m: ['fits', 'loose', 'keep it thin'] },
-    { tag: 'CASE', n: 'Real uses', h: 'Adapter in real code',
-      p: ['**io.TextIOWrapper** adapts a binary stream to a text stream (bytes ↔ str with an encoding); `codecs.getreader`, `socket.makefile()` adapt sockets to file objects. **functools.cmp_to_key** adapts comparison functions to key functions. **sqlite3.register_adapter** adapts Python types to SQL values. **asgiref** `WsgiToAsgi` / `AsyncToSync` adapt between server interfaces and between sync and async code.',
-        'In applications: storage adapters (S3, GCS, local disk behind one `BlobStore`), LLM provider adapters behind one `ChatModel` interface, payment and SMS provider adapters. Django’s database backends adapt each DB-API driver to the ORM.'],
-      c: ['tip', 'TextIOWrapper, cmp_to_key, sqlite3 adapters, WsgiToAsgi, provider SDK wrappers.'], on: ['adapter', 'adaptee'], note: 'io.TextIOWrapper(io.BytesIO(b"caf\\xc3\\xa9"), encoding="utf-8").read()  → "café"', m: ['fits', 'loose', 'common'] },
-    { tag: 'CASE', n: 'Compare', h: 'Adapter versus Facade, Decorator, Proxy and Bridge',
-      p: ['All are “an object around another object”, but the intent differs. **Adapter** changes the interface to one that already exists (your Target). **Facade** defines a **new, simpler** interface over **many** objects. **Decorator** keeps the **same** interface and **adds** behaviour. **Proxy** keeps the **same** interface and **controls access**. **Bridge** is designed **up front** to let abstraction and implementation vary; Adapter is applied **after the fact** to make existing things fit.',
-        'Interview shortcut: Adapter = convert, Facade = simplify, Decorator = enhance, Proxy = control, Bridge = separate.'],
-      c: ['key', 'Adapter = convert · Facade = simplify · Decorator = enhance · Proxy = control · Bridge = separate.'], on: ['adapter'], table: [['Pattern', 'Interface', 'Purpose'], ['Adapter', 'changes to an existing target', 'make it fit'], ['Facade', 'new, simpler', 'hide a subsystem'], ['Decorator', 'same', 'add behaviour'], ['Proxy', 'same', 'control access'], ['Bridge', 'designed split', 'vary independently']], note: 'wrong shape → Adapter', m: ['fits', 'loose', 'compare'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: Adapter',
-      table: [['Aspect', 'Summary'], ['Intent', 'convert an interface into the one clients expect'], ['Participants', 'Target, Adapter, Adaptee, Client'], ['Forms', 'object adapter (default), class adapter, function/partial, __getattr__ forwarding'], ['Translate', 'arguments, results AND exceptions'], ['Avoid', 'business logic inside, leaking adaptee types'], ['Seen in', 'TextIOWrapper, cmp_to_key, WsgiToAsgi, provider wrappers']],
-      c: ['tip', 'Next: Bridge.'], on: ['client', 'target', 'adapter', 'adaptee'], note: 'your interface outside, their interface inside', m: ['fits', 'loose', 'thin'] },
-  ],
-  code: { title: 'PYTHON', src: `import functools
-from abc import ABC, abstractmethod
-from decimal import Decimal
-
-# ---- Target interface used by our code
-class PaymentGateway(ABC):
-    @abstractmethod
-    def charge(self, amount: Decimal, currency: str) -> str: ...
-
-class PaymentDeclined(Exception): pass
-
-# ---- Adaptee: a vendor SDK we cannot change
-class ProviderError(Exception): pass
-class VendorSdk:
-    def make_payment(self, cents, iso_currency, idempotency_key):
-        if cents > 100_000:
-            raise ProviderError("limit exceeded")
-        return {"data": {"id": f"tx_{idempotency_key}", "amount": cents, "cur": iso_currency}}
-
-# ---- Object adapter: translates args, results and errors
-class VendorAdapter(PaymentGateway):
-    def __init__(self, sdk):
-        self._sdk, self._n = sdk, 0
-    def charge(self, amount, currency):
-        self._n += 1
-        cents = int((amount * 100).to_integral_value())
-        try:
-            resp = self._sdk.make_payment(cents, currency.upper(), f"k{self._n}")
-        except ProviderError as e:
-            raise PaymentDeclined(str(e)) from e
-        return resp["data"]["id"]
-
-def checkout(gateway: PaymentGateway, total):
-    try:
-        return "paid " + gateway.charge(total, "inr")
-    except PaymentDeclined as e:
-        return f"declined ({e}; cause={type(e.__cause__).__name__})"
-
-gw = VendorAdapter(VendorSdk())
-print(checkout(gw, Decimal("12.50")))
-print(checkout(gw, Decimal("5000.00")))
-
-# ---- adapting an old class + forwarding the rest with __getattr__
-class LegacyPrinter:
-    def print_text(self, text, upper):
-        return text.upper() if upper else text
-    def status(self): return "ready"
-
-class Printer(ABC):
-    @abstractmethod
-    def print(self, message): ...
-
-class LegacyPrinterAdapter(Printer):
-    def __init__(self, legacy): self._legacy = legacy
-    def print(self, message): return self._legacy.print_text(message, upper=False)
-    def __getattr__(self, name):          # only called for missing attributes
-        return getattr(self._legacy, name)
-
-p = LegacyPrinterAdapter(LegacyPrinter())
-print(p.print("hello"), "|", p.status())
-
-# ---- stdlib adapter: comparison function -> key function
-def legacy_cmp(a, b):
-    return len(a) - len(b)
-print(sorted(["pear", "fig", "banana"], key=functools.cmp_to_key(legacy_cmp)))` },
-  quiz: [
-    ['What does an Adapter change?', ['Behaviour only', 'The interface, to one clients already expect', 'Nothing'], 1, 'Convert, do not enhance.'],
-    ['Why prefer object adapters?', ['They are faster', 'Composition: work with subclasses and fakes, less coupling', 'Python lacks multiple inheritance'], 1, 'Composition over inheritance.'],
-    ['What else should an adapter translate besides arguments?', ['Nothing', 'Return values and exceptions', 'Only names'], 1, 'Do not leak vendor errors.'],
-  ] }),
-/* == end dp-adapter == */
 /* == dp-bridge == */
 'dp-bridge': lesson({
   learn: ['Recognise the class explosion caused by two dimensions of variation', 'Name the participants: Abstraction, RefinedAbstraction, Implementor, ConcreteImplementor', 'Implement Bridge with composition and switch implementations at run time', 'Explain how Bridge differs from Strategy and Adapter', 'Design the implementor interface (and avoid lowest-common-denominator traps)', 'Recognise Bridge in logging, matplotlib backends and DB drivers'],
@@ -906,4 +781,211 @@ except ReferenceError as e:
     ['The ORM N+1 query problem is caused by…', ['Caching proxies', 'Lazy (remote) proxies hiding a query per access', 'Protection proxies'], 1, 'Hidden remote calls in loops.'],
   ] }),
 /* == end dp-proxy == */
+/* == dp-adapter == */
+'dp-adapter': lesson({
+  min: 34,
+  learn: ["Write down the interface your own code wants, before you look at the vendor","Translate all that crosses the border: names, units, results and errors","Choose the smallest form: a function, a wrapper object, or none at all","Know what __getattr__ forwards, and what it does not","Deal honestly with things the other side cannot do","Recognise adapters in io, functools and the web servers"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["client","Client","user","checkout code"],["target","Target","flag","your interface"],["adapter","Adapter","plug","translates"],["adaptee","Adaptee","server","vendor SDK, old code"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The wrong plug", h: "Two parts that work and do not fit", 
+      p: ["Your checkout calls `gateway.charge(Decimal(\"12.50\"), \"inr\")` and wants the number of the payment back. Now a second provider arrives, since it is cheaper in India. Its library works well, but it was written by other people: `make_payment(1250, \"INR\", key)`. Cents instead of a decimal number, capitals, a third argument, and the answer is a dict in a dict. If something goes wrong, it raises a `ProviderError` that nobody in your program knows.",
+          "You may not change the library; with the next update your change would be lost. The quickest way is an `if provider == \"x\":` in the checkout, with the conversion right there. It works, and then refunds need the same `if`, and the report, and the night job. After half a year the word `cents` stands in eleven files. You know the real solution from travelling: nobody rebuilds the hotel for a plug."],
+      c: ["warn","If you call a foreign library directly, its units, its names and its errors spread through your own code."], bad: ["client"], o: {"mem":{"l":"The wrong plug","c":["charge(Decimal, \"inr\")","make_payment(cents, \"INR\", key)","same job, different shape"],"hl":[2]}},
+      f: [["client","mem","bad","make_payment(cents, \"INR\", key)"]], note: "resp = sdk.make_payment(int(amount * 100), cur.upper(), key); tx = resp[\"data\"][\"id\"]   # in eleven files", m: ["charge(Decimal, \"inr\")","make_payment(cents, \"INR\", key)","same job, different shape"] },
+    { tag: "CONCEPT", n: "Your words first", h: "Which side decides what the interface looks like?", 
+      p: ["Yours. The interface that the checkout needs is called the **target**, and you write it down without opening the documentation of the provider: one method `charge`, an amount, a currency, a payment number. The foreign class is the **adaptee**. The **adapter** stands in between, offers the target and inside speaks the language of the other. The client knows neither of them; it only knows that it can call `charge`.",
+          "The order matters. Whoever starts from the library gets a target that is its copy: `charge(cents, iso_currency, idempotency_key)`. It fits the first provider without any work, and at the second you notice that your “own” interface was a foreign one. In larger programs the idea has a name, *ports and adapters*: your core defines the sockets, and database, mail and payment are plugged in from outside. If a whole foreign model is kept out, people speak of an *anti-corruption layer*."],
+      c: ["key","The target comes from the needs of your code, not from the library. Otherwise the adapter adapts nothing."], on: ["target"], o: {"mem":{"l":"Your words first","c":["checkout says what it needs","class Gateway(Protocol)","each provider gets an adapter"],"hl":[2]}},
+      f: [["target","mem","good","class Gateway(Protocol)"]], note: "class Gateway(Protocol): def charge(self, amount: Decimal, currency: str) -> str: ...", m: ["checkout says what it needs","class Gateway(Protocol)","each provider gets an adapter"], hub: [["java","dp-adapter"]] },
+    { tag: "SOLUTION", n: "The wrapper object", h: "How does the usual form work?", 
+      p: ["It is a small class that **holds** the foreign object and passes the calls on. In the constructor `self._sdk = sdk`, and in `charge` three things happen: convert the arguments, call, convert the result. There is nothing more to see, and that is the quality of a good adapter: boring, short, and without an opinion. The book calls it *object adapter*.",
+          "Since the foreign object is handed in, you gain something at once. In a test you give it a fake SDK and look at which arguments arrive there. A subclass of the SDK works as well, and so does a second instance with another key. At the place where the program is put together stands `gateway = CheapPay(Sdk(key))`, and from there on nobody knows the provider. What does *not* belong here are decisions: discounts, limits, “try another provider”. The adapter translates; an interpreter does not join in the discussion."],
+      c: ["key","Hold the foreign object, convert, call, convert back. No rules of the business in between."], on: ["adapter"], o: {"mem":{"l":"The wrapper object","c":["charge(Decimal(\"12.50\"), \"inr\")","the adapter converts and calls the SDK","\"tx_k1\" comes back"],"hl":[2]}},
+      f: [["adapter","mem","good","the adapter converts and calls the SDK"]], note: "class CheapPay: def __init__(self, sdk): self._sdk = sdk", m: ["charge(Decimal(\"12.50\"), \"inr\")","the adapter converts and calls the SDK","\"tx_k1\" comes back"] },
+    { tag: "THEORY", n: "Money and units", h: "Why is `int(amount * 100)` a trap?", 
+      p: ["Because most faults of adapters sit in the conversion. With a float, `int(19.99 * 100)` gives **1998**, as 19.99 cannot be stored exactly and `int` cuts off. So amounts come in as `Decimal`, and what has more than two places is not silently cut but refused. Then the next trap: the yen has no cents at all. Providers that count in the “smallest unit” want 500 for 500 yen, and whoever multiplies by 100 has charged a hundred times the sum.",
+          "Time is just as treacherous: seconds or milliseconds, local or UTC? And then the empty cases: does the other side send `null`, an empty text, or no key at all? An adapter is the one place where all these questions are answered **once**. This is why its tests do not check “was it called?”, but use exactly the awkward values: 19.99, 0.07, yen, an hour in the night of the time change."],
+      c: ["warn","Names are easy. Units, rounding, time zones and empty values are where adapters go wrong."], on: ["adapter"], o: {"mem":{"l":"Money and units","c":["19.99 as a float · 100","int() cuts off","1998 cents"],"hl":[2]}},
+      f: [["adapter","mem","good","int() cuts off"]], note: "int(19.99 * 100)  # 1998        int(Decimal(\"19.99\") * 100)  # 1999", m: ["19.99 as a float · 100","int() cuts off","1998 cents"] },
+    { tag: "PROBLEM", n: "Foreign errors", h: "What happens if the payment is refused?", 
+      p: ["The SDK raises `ProviderError`. If the adapter lets it through, the checkout must write `except cheappay.ProviderError`, and with this it imports the library that you wanted to keep away. The interface of a method does not consist of its arguments and result only; the errors belong to it. So the adapter catches the foreign one and raises your own: `raise Declined(str(e)) from e`. With `from e` the original stays attached and appears in the log.",
+          "Do not throw everything into one pot. For the checkout there are two cases that differ: *declined* (the customer must choose another card) and *not reachable* (you may try again later). The worst is a third: the time ran out, and nobody knows whether the money has moved. If the adapter makes an ordinary error of that, somebody will pay twice. For this the key exists, the third argument: with the same key the provider carries out the payment only once."],
+      c: ["key","Errors are part of the interface. Translate them too, with `from e`, and keep “refused” and “unknown” apart."], bad: ["adaptee"], o: {"mem":{"l":"Foreign errors","c":["ProviderError(\"limit\")","except in the adapter","Declined(\"limit\"), cause attached"],"hl":[2]}},
+      f: [["adaptee","mem","bad","except in the adapter"]], note: "except ProviderError as e: raise Declined(str(e)) from e", m: ["ProviderError(\"limit\")","except in the adapter","Declined(\"limit\"), cause attached"] },
+    { tag: "SOLUTION", n: "One function", h: "Do you always need a class?", 
+      p: ["If the target is a single call, then a function is enough. The sorting of Python wants a *key* function that gets one element; your old code has a *comparison* with two. `functools.cmp_to_key(compare)` turns one into the other, a ready-made adapter in the library. Often it is only the number of arguments: a button calls `on_click()` without any, you have `save(order)`, and `lambda: save(order)` or `functools.partial(save, order)` lies in between.",
+          "Here the known trap with loops waits. `[lambda: save(o) for o in orders]` creates functions that all look up `o` only when they are called, and then it is the last one. `partial(save, o)` takes the value at once. For calls with two worlds of time there are adapters as well: `asyncio.to_thread(read, path)` makes something awaitable from a blocking function. You write such small adapters daily without using the word."],
+      c: ["key","Target with one call: lambda, partial or a small function. cmp_to_key is an adapter of the library."], on: ["adapter"], o: {"mem":{"l":"One function","c":["compare(a, b)","cmp_to_key","key=… for sorted()"],"hl":[2]}},
+      f: [["adapter","mem","good","cmp_to_key"]], note: "sorted(words, key=functools.cmp_to_key(compare))", m: ["compare(a, b)","cmp_to_key","key=… for sorted()"] },
+    { tag: "THEORY", n: "Forward the rest", h: "And if only two of thirty methods are different?", 
+      p: ["Then you write these two and let `__getattr__` pass on everything else: `def __getattr__(self, name): return getattr(self._inner, name)`. Python calls it only if the ordinary search has found nothing. So your own methods win, and the rest goes through. It is convenient, and it has a limit that is asked about in interviews: `len(x)`, `x[0]`, `for … in x` and `with x` do **not** go this way.",
+          "For operators and built-ins Python looks for the special method on the *type*, past the instance and past `__getattr__`. So `len(adapter)` ends in a `TypeError`, although `adapter.append(3)` worked. Write such methods out. There is a second danger: `__getattr__` is called before `__init__` has set `_inner`, for instance when unpickling or copying. Then it looks for `_inner`, does not find it, calls itself, and the result is a `RecursionError`. And remember: what you forward, you have promised."],
+      c: ["warn","__getattr__ does not forward special methods: len(), [], for and with look on the type."], on: ["adapter"], o: {"mem":{"l":"Forward the rest","c":["x.append(3) · len(x)","found by __getattr__ · searched on the type","works · TypeError"],"hl":[2]}},
+      f: [["adapter","mem","good","found by __getattr__ · searched on the type"]], note: "def __getattr__(self, name): if name == \"_inner\": raise AttributeError(name); return getattr(self._inner, name)", m: ["x.append(3) · len(x)","found by __getattr__ · searched on the type","works · TypeError"] },
+    { tag: "TRADE-OFF", n: "By inheritance", h: "Why not inherit from the foreign class?", 
+      p: ["You can: `class CheapPay(Sdk)` with a method `charge` that calls `self.make_payment(…)`. The book calls this a *class adapter*. It saves the wrapper object, and you can override single methods of the SDK. Yet now the object **is** an SDK. Every one of its forty methods is visible to your code, `make_payment` included, and sooner or later somebody uses it, since the editor suggests it.",
+          "It binds you more closely too. The adapter is tied to one class, not to an object that is handed in; a fake for the test does not get in any more. If the vendor adds an attribute called `charge` or `_key` in the next version, it meets yours without a warning. There is one good case: a framework asks with `isinstance` for its own class, or wants you to override exactly one hook. Otherwise hold, do not inherit. You will meet the same advice at Decorator and Bridge again."],
+      c: ["warn","If the adapter inherits from the adaptee, it shows both interfaces. Your code can go past the translation."], bad: ["adapter"], o: {"mem":{"l":"By inheritance","c":["class CheapPay(Sdk)","charge() and make_payment() are visible","the border has a hole"],"hl":[2]}},
+      f: [["adapter","mem","bad","charge() and make_payment() are visible"]], note: "hold: self._sdk.make_payment(…)     inherit: self.make_payment(…)", m: ["class CheapPay(Sdk)","charge() and make_payment() are visible","the border has a hole"] },
+    { tag: "SOLUTION", n: "Nothing to adapt", h: "When does it fit without any adapter?", 
+      p: ["More often in Python than in Java. There a class must declare that it implements an interface, and a foreign class never declared yours; so you need an adapter even if the methods match to the letter. Python asks for the method, not for the declaration. A function that calls `out.write(text)` takes a file, a `StringIO`, a socket file, or your own class with `write`. With a `Protocol` the type checker sees it the same way.",
+          "So look first whether the target could be chosen in such a way that the common objects fit already. If your report only needs “something to iterate that gives dicts”, then `csv.DictReader` and a list fit without a line of code. A target of fifteen methods, on the other hand, forces everybody to write a large adapter. The smaller the interface you ask for, the fewer adapters there are. And if two things differ only in a name, one line may do: `class Log: write = logger.info`, but think of `self`."],
+      c: ["key","Python needs the method, not the declaration. A small target fits many objects without an adapter."], on: ["target"], o: {"mem":{"l":"Nothing to adapt","c":["def save(out): out.write(…)","file, StringIO, own class","no adapter needed"],"hl":[2]}},
+      f: [["target","mem","good","file, StringIO, own class"]], note: "class Out(Protocol): def write(self, text: str) -> object: ...", m: ["def save(out): out.write(…)","file, StringIO, own class","no adapter needed"] },
+    { tag: "CASE", n: "The shape of data", h: "What does a foreign dict have to do with it?", 
+      p: ["The same problem without methods. The provider calls your webhook and sends `{\"orderId\": \"o1\", \"amountCents\": 1999, \"state\": \"PAID\"}`. If this dict travels through your program, `d[\"amountCents\"] / 100` soon stands everywhere. So at the door there is a function, `from_vendor(d) -> Order`, and behind it there is only your dataclass: `id`, `total` as `Decimal`, `status` as your own enum. One function for each direction, and the foreign names live in one file.",
+          "Be strict about values you do not know. Providers add new states without asking you, and one day `\"state\": \"REVERSED\"` comes. With `.get(state, \"paid\")` you have just confirmed a cancelled payment. Raise an error, or have a status `UNKNOWN` that somebody looks at. Unknown *extra fields*, on the other hand, you simply ignore, or else every harmless extension of theirs breaks your program."],
+      c: ["key","Data gets an adapter as well: one function at the door. Ignore unknown fields, never guess unknown values."], on: ["adaptee"], o: {"mem":{"l":"The shape of data","c":["{\"orderId\": …, \"state\": \"PAID\"}","from_vendor(d)","Order(id, total, status)"],"hl":[2]}},
+      f: [["adaptee","mem","good","from_vendor(d)"]], note: "try: status = STATES[d[\"state\"]]  except KeyError: raise UnknownState(d[\"state\"]) from None", m: ["{\"orderId\": …, \"state\": \"PAID\"}","from_vendor(d)","Order(id, total, status)"] },
+    { tag: "PROBLEM", n: "It cannot do that", h: "What if the provider has no refunds?", 
+      p: ["Your target has `charge` and `refund`, and the cheap provider can only do the first. No translation helps with this: what is not there cannot be translated. Bad answers are an empty `refund` that does nothing, and a `return None` that looks like success. The first customer who waits for the money will find it. If it has to fail, then loudly and early, and with a name that the caller knows: `RefundNotSupported`.",
+          "Better is a target that does not promise it. Split it: `Gateway` with `charge`, and `Refunding` with `refund`. Who needs refunds asks for the second, and a provider without them does not get into that place at all; the type checker sees it before the customer does. The opposite temptation is just as real. You *could* imitate a refund by a second payment in the other direction. Then the adapter is no longer a translator, but a small system with its own rules and its own faults."],
+      c: ["warn","An adapter cannot add abilities. Never pretend: split the target, or refuse loudly."], bad: ["adapter"], o: {"mem":{"l":"It cannot do that","c":["refund() is missing in the SDK","pass or return None","looks like success"],"hl":[2]}},
+      f: [["adapter","mem","bad","pass or return None"]], note: "class Refunding(Protocol): def refund(self, tx: str) -> None: ...", m: ["refund() is missing in the SDK","pass or return None","looks like success"] },
+    { tag: "CASE", n: "In the library", h: "Where does Python itself adapt?", 
+      p: ["`io.TextIOWrapper` makes a text stream from a stream of bytes, and it is at work whenever you write `open(path, encoding=\"utf-8\")`. `io.StringIO` lets a string look like a file, so that `csv.reader` takes it. `socket.makefile()` does the same with a network connection, and `contextlib.closing(x)` makes something usable in `with` if it only has a `close()`. In the web world `asgiref` has `WsgiToAsgi`, by which an old Flask app runs on an asynchronous server.",
+          "Look at who **owns** the wrapped thing, for this is often overlooked. If the `TextIOWrapper` is closed, it also closes the byte stream below, and this happens as well when the wrapper is simply cleared away at the end of a function. Suddenly the caller's stream is shut. `detach()` separates the two. In your own adapters decide it consciously: whoever created the connection closes it, and that is usually not the adapter."],
+      c: ["key","TextIOWrapper, StringIO, makefile, closing, WsgiToAsgi. Always clarify who closes the wrapped object."], on: ["adapter"], o: {"mem":{"l":"In the library","c":["bytes stream","TextIOWrapper(raw, encoding=\"utf-8\")","text stream; close() closes both"],"hl":[2]}},
+      f: [["adapter","mem","good","TextIOWrapper(raw, encoding=\"utf-8\")"]], note: "w = io.TextIOWrapper(raw); …; w.detach()   # raw stays open", m: ["bytes stream","TextIOWrapper(raw, encoding=\"utf-8\")","text stream; close() closes both"] },
+    { tag: "CASE", n: "Is it still right?", h: "How do you test something that talks to a foreign system?", 
+      p: ["In two halves. The code *behind* the target, the checkout, never sees the provider in tests; it gets a fake with `charge`, and hundreds of tests run in a second. The adapter itself is small and gets its own few tests: a fake SDK notes what arrives, and you check cents, capitals, key, and the translation of each error. Here a recorded real answer is worth more than one that you have thought up.",
+          "But both halves rest on your idea of the provider, and that idea can be out of date. So there is a third kind, few in number: the same **contract tests** for all adapters, run now and then against the real test system. “Pay 12.50, get a number. Pay with the refusing test card, get `Declined`.” If a new provider is added, you write the adapter and run these tests; when they are green, the checkout does not have to know. It is the payoff of the whole pattern."],
+      c: ["key","Fake the target for your code, fake the SDK for the adapter, and run a few common contract tests against the real one."], on: ["client"], o: {"mem":{"l":"Is it still right?","c":["def contract(gateway)","runs for each adapter","green = may be plugged in"],"hl":[2]}},
+      f: [["client","mem","good","runs for each adapter"]], note: "@pytest.mark.parametrize(\"gateway\", [CheapPay(…), OldPay(…), FakeGateway()])", m: ["def contract(gateway)","runs for each adapter","green = may be plugged in"] },
+    { tag: "INTERVIEW", n: "Five wrappers", h: "Adapter, Facade, Decorator, Proxy, Bridge: what is the difference?", 
+      p: ["In the code they all look alike, an object that holds another one. So do not answer with the structure but with two questions. **Does the interface change?** With Adapter yes, into one that *already exists* because your client expects it. With Facade yes as well, but into a *new, simpler* one in front of many parts. With Decorator and Proxy no: the same interface outside and inside. **And what for?** Decorator adds something, Proxy decides about access.",
+          "Bridge is the odd one, as it is planned from the beginning: two things are separated so that both can grow. Adapter comes *afterwards*, when two finished parts do not fit. Then they often ask about your own experience: “Where have you used one?” Good answers name what was translated besides the names, that is units, errors, unknown states, and who owns the connection. Whoever only says “I wrapped the class” has told them the easy tenth."],
+      c: ["key","Ask: does the interface change, and what for? Adapter = fit an existing expectation, afterwards."], on: ["adapter"], o: {"mem":{"l":"Five wrappers","c":["“They all wrap an object.”","same interface or another? added, controlled, simplified?","five different intentions"],"hl":[2]}},
+      f: [["adapter","mem","good","same interface or another? added, controlled, simplified?"]], note: "Adapter fits · Facade simplifies · Decorator adds · Proxy controls · Bridge separates", m: ["“They all wrap an object.”","same interface or another? added, controlled, simplified?","five different intentions"],
+      table: [["Pattern","Interface outside","What for"],["Adapter","the one the client already expects","make a finished part fit"],["Facade","a new, simpler one","hide many parts"],["Decorator","the same","add behaviour"],["Proxy","the same","control the access"],["Bridge","two, planned in advance","let both sides grow"]] },
+    { tag: "RECAP", n: "In short", h: "What do you take with you?", 
+      p: ["The checkout has its `charge`, the provider has its `make_payment`, and thirty lines in between know both. You start from your own words, translate everything that crosses the border, errors included, and do not pretend abilities. The form is as small as possible: nothing at all if it fits, a function for one call, an object for more. The next provider is a new file, and the old ones are not opened.",
+          "But look at what happens when the shop grows. There are receipts, reminders and warnings, and each goes by mail, SMS or chat. Somebody writes `MailReceipt`, `SmsReceipt`, `ChatReceipt`, `MailReminder` … Here nothing has the wrong shape, so there is nothing to adapt. Two things that have nothing to do with each other have grown into one class tree. For this you need a cut *before* building, and that is the next pattern."],
+      c: ["key","Your words outside, their words inside, and the whole translation in one place."], on: ["client"], o: {"mem":{"l":"In short","c":["checkout, unchanged","one adapter per provider","a new provider is a new file"],"hl":[2]}},
+      f: [["client","mem","good","one adapter per provider"]], note: "convert · call · convert back · translate errors", m: ["checkout, unchanged","one adapter per provider","a new provider is a new file"],
+      table: [["Question","Answer"],["Who decides the interface?","your code, before looking at the library"],["What is translated?","names, units, results, errors, unknown values"],["Which form?","none, a function, a holding object, rarely inheritance"],["What not?","rules, imitated abilities, foreign types going through"],["Seen in","TextIOWrapper, cmp_to_key, closing, WsgiToAsgi"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `import functools, io
+from decimal import Decimal
+from typing import Protocol
+
+# ---- your words
+class Gateway(Protocol):
+    def charge(self, amount: Decimal, currency: str) -> str: ...
+class Declined(Exception): pass
+
+# ---- their words: a library that you may not change
+class ProviderError(Exception): pass
+class Sdk:
+    def make_payment(self, minor, iso, key):
+        if minor > 100_000: raise ProviderError("limit exceeded")
+        return {"data": {"id": f"tx_{key}", "minor": minor, "iso": iso}}
+
+# ---- the adapter knows both
+PLACES = {"JPY": 0, "KWD": 3}                             # all the others have 2
+def to_minor(amount, iso):
+    minor = amount.scaleb(PLACES.get(iso, 2))
+    if minor != minor.to_integral_value(): raise ValueError(f"{amount} {iso} is too precise")
+    return int(minor)
+
+class CheapPay:
+    def __init__(self, sdk): self._sdk, self._n = sdk, 0
+    def charge(self, amount, currency):
+        self._n += 1; iso = currency.upper()
+        try: answer = self._sdk.make_payment(to_minor(amount, iso), iso, f"k{self._n}")
+        except ProviderError as e: raise Declined(str(e)) from e
+        return answer["data"]["id"]
+
+def checkout(gateway: Gateway, total, currency="inr"):    # knows neither cents nor ProviderError
+    try: return "paid " + gateway.charge(total, currency)
+    except Declined as e: return f"declined: {e} (cause: {type(e.__cause__).__name__})"
+
+shop = CheapPay(Sdk())
+print(checkout(shop, Decimal("12.50")), "·", checkout(shop, Decimal("5000")))
+print("float:", int(19.99 * 100), "· Decimal:", to_minor(Decimal("19.99"), "INR"), "· yen:", to_minor(Decimal("500"), "JPY"))
+try: to_minor(Decimal("0.005"), "INR")
+except ValueError as e: print("ValueError:", e)
+
+# ---- one call: a function is enough
+def compare(a, b): return len(a) - len(b)
+print(sorted(["pear", "fig", "banana"], key=functools.cmp_to_key(compare)))
+late = [lambda: n for n in range(3)]; now = [functools.partial(int, n) for n in range(3)]
+print("lambda in a loop:", [f() for f in late], "· partial:", [f() for f in now])
+
+# ---- forward the rest: __getattr__ does not see special methods
+class Loud:
+    def __init__(self, inner): self._inner = inner
+    def append(self, x): self._inner.append(str(x).upper())
+    def __getattr__(self, name):
+        if name == "_inner": raise AttributeError(name)   # no endless search while copying
+        return getattr(self._inner, name)
+x = Loud([]); x.append("a"); x.extend(["b"])
+print(x.count("A"), x._inner)
+try: len(x)
+except TypeError as e: print("TypeError:", e)
+
+# ---- who closes? TextIOWrapper takes the stream below with it
+raw = io.BytesIO("café".encode()); text = io.TextIOWrapper(raw, encoding="utf-8")
+print(text.read()); text.close(); print("raw closed too:", raw.closed)
+raw = io.BytesIO(b"abc"); io.TextIOWrapper(raw).detach(); print("after detach:", raw.closed)`, out: `paid tx_k1 · declined: limit exceeded (cause: ProviderError)
+float: 1998 · Decimal: 1999 · yen: 500
+ValueError: 0.005 INR is too precise
+['fig', 'pear', 'banana']
+lambda in a loop: [2, 2, 2] · partial: [0, 1, 2]
+1 ['A', 'b']
+TypeError: object of type 'Loud' has no len()
+café
+raw closed too: True
+after detach: False
+` },
+  codes: [{ title: 'PYTHON', name: "contract.py", src: `# Data at the door, and one contract for all adapters
+import enum
+from dataclasses import dataclass
+from decimal import Decimal
+
+class Status(enum.Enum): OPEN = "open"; PAID = "paid"; CANCELLED = "cancelled"
+STATES = {"PENDING": Status.OPEN, "PAID": Status.PAID, "VOID": Status.CANCELLED}
+class UnknownState(Exception): pass
+
+@dataclass(frozen=True)
+class Order:
+    id: str; total: Decimal; status: Status
+
+def from_vendor(d):
+    try: status = STATES[d["state"]]
+    except KeyError: raise UnknownState(d["state"]) from None
+    return Order(d["orderId"], Decimal(d["amountCents"]) / 100, status)     # extra fields are ignored
+
+print(from_vendor({"orderId": "o1", "amountCents": 1999, "state": "PAID", "newField": 1}))
+try: from_vendor({"orderId": "o2", "amountCents": 5, "state": "REVERSED"})
+except UnknownState as e: print("UnknownState:", e)
+
+class Declined(Exception): pass
+class Fake:
+    def charge(self, amount, currency):
+        if amount > 1000: raise Declined("limit")
+        return "tx_fake"
+class Forgetful:                                          # lets the foreign dict and the foreign error through
+    def charge(self, amount, currency):
+        if amount > 1000: raise RuntimeError("E-4711")
+        return {"data": {"id": "tx_1"}}
+
+def contract(gateway):
+    faults = []
+    if not isinstance(gateway.charge(Decimal("12.50"), "inr"), str): faults.append("the result is not a number of a payment")
+    try: gateway.charge(Decimal("5000"), "inr"); faults.append("no refusal")
+    except Declined: pass
+    except Exception as e: faults.append(f"foreign error {type(e).__name__}")
+    return faults or "fits"
+for g in (Fake(), Forgetful()): print(type(g).__name__, "→", contract(g))`, out: `Order(id='o1', total=Decimal('19.99'), status=<Status.PAID: 'paid'>)
+UnknownState: REVERSED
+Fake → fits
+Forgetful → ['the result is not a number of a payment', 'foreign error RuntimeError']
+` }],
+  quiz: [["Who determines the interface that an adapter offers?",["The library that is wrapped","The code that uses it","The one with more methods"],1,"The target comes from the needs of the client."],["An adapter forwards everything with `__getattr__`. What does `len(adapter)` do?",["It asks the wrapped object","It raises a TypeError","It returns 0"],1,"Special methods are searched on the type."],["The provider has no refunds, but your interface has `refund`. What is best?",["Return None","Split the interface, so that nobody expects it there","Send a second payment back"],1,"An adapter cannot add abilities, and must not pretend."]],
+  cheat: ["Target = the interface your code wants. Adaptee = the foreign class. The adapter knows both.","Convert, call, convert back, translate errors: `raise Mine(str(e)) from e`.","Units: `Decimal`, never `int(float * 100)`; yen has no cents; unknown states raise.","Forms: none (duck typing), a function (`cmp_to_key`, `partial`), a holding object, rarely inheritance.","`__getattr__` forwards ordinary names only. `len`, `[]`, `for`, `with` must be written out.","No business rules inside, and no imitated abilities. Split the target instead.","`TextIOWrapper.close()` closes the stream below, `detach()` separates them.","Adapter fits · Facade simplifies · Decorator adds · Proxy controls · Bridge separates."],
+}),
+/* == end dp-adapter == */
 };

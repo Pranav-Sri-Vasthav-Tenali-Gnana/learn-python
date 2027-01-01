@@ -1,250 +1,27 @@
 // Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part B (structural).
 export default {
-/* == dp-adapter == */
-'dp-adapter': [
-  ['m', 'What is the intent of Adapter?', ['Add behaviour to an object', 'Convert an interface into another interface clients expect', 'Simplify a subsystem', 'Control access'], 1, 'Make it fit.'],
-  ['m', 'Which participant is the existing class with the incompatible interface?', ['Target', 'Adaptee', 'Adapter', 'Client'], 1, 'It is unaware of being adapted.'],
-  ['m', 'An object adapter…', ['inherits from the adaptee', 'holds an adaptee instance and delegates to it', 'copies the adaptee', 'replaces the client'], 1, 'Composition: the default choice.'],
-  ['m', 'A class adapter…', ['uses composition', 'inherits from both target and adaptee', 'needs a registry', 'is impossible in Python'], 1, 'Multiple inheritance.'],
-  ['m', 'Why prefer object adapters?', ['Faster', 'They work with adaptee subclasses and fakes, and couple less', 'Python lacks multiple inheritance', 'They expose more methods'], 1, 'Composition over inheritance.'],
-  ['m', 'Besides arguments, what should an adapter translate?', ['Nothing', 'Return values and exceptions', 'Only names', 'Only types'], 1, 'Do not leak vendor errors.'],
-  ['m', 'Which stdlib function is an adapter from comparison functions to key functions?', ['functools.reduce', 'functools.cmp_to_key', 'operator.itemgetter', 'itertools.chain'], 1, 'Old cmp API → new key API.'],
-  ['m', 'io.TextIOWrapper adapts…', ['text to bytes storage', 'a binary stream to a text stream interface', 'files to sockets', 'JSON to dicts'], 1, 'Bytes ↔ str with an encoding.'],
-  ['m', 'Why does len(adapter) fail even if __getattr__ forwards everything?', ['len is slow', 'Special methods are looked up on the type, bypassing __getattr__', 'Adapters cannot have len', 'It works'], 1, 'Define dunders explicitly.'],
-  ['m', 'What belongs inside an adapter?', ['Business rules', 'Translation of calls, data, units and errors', 'Database transactions', 'UI logic'], 1, 'Adapters translate; they do not decide.'],
-  ['m', 'A set of adapters protecting a domain model from an external system is called…', ['a facade', 'an anti-corruption layer', 'a proxy chain', 'a flyweight pool'], 1, 'DDD term.'],
-  ['m', 'In hexagonal architecture, adapters implement…', ['controllers', 'ports (interfaces defined by the domain)', 'migrations', 'tests'], 1, 'Ports and adapters.'],
-  ['m', 'Adapter vs Facade?', ['Same', 'Adapter makes one interface match an existing target; Facade offers a new simpler interface over many objects', 'Facade changes one interface', 'Adapter simplifies subsystems'], 1, 'Convert vs simplify.'],
-  ['m', 'Adapter vs Decorator?', ['Same', 'Adapter changes the interface; Decorator keeps it and adds behaviour', 'Decorator changes interfaces', 'Adapter is stackable'], 1, 'Convert vs enhance.'],
-  ['m', 'Adapter vs Bridge?', ['Same', 'Adapter fits existing classes after the fact; Bridge is designed up front', 'Bridge is applied later', 'Adapter splits hierarchies'], 1, 'Retrofit vs design.'],
-  ['m', 'Where should raise ProviderError be translated?', ['In the client', 'In the adapter: raise DomainError(...) from e', 'Nowhere', 'In a global handler only'], 1, 'Keep the cause with from e.'],
-  ['m', 'asgiref’s WsgiToAsgi is an example of…', ['Observer', 'Adapter between server interfaces', 'Flyweight', 'Memento'], 1, 'Run WSGI apps under ASGI servers.'],
-  ['m', 'Which is a data adapter?', ['Converting a vendor dict response into your dataclass', 'Logging calls', 'Caching results', 'Retrying'], 0, 'Shapes, units, names.'],
-  ['m', 'An adapter that implements only 3 of 5 target methods should…', ['silently return None', 'make gaps explicit (NotImplementedError) or narrow the target', 'raise random errors', 'subclass the client'], 1, 'Avoid partial adaptation surprises.'],
-  ['m', 'functools.partial can act as an adapter by…', ['caching results', 'fixing some arguments so a function fits a narrower signature', 'changing return types', 'adding locks'], 1, 'Adapting call signatures.'],
-  ['o', `class Legacy:
-    def print_text(self, s, upper): return s.upper() if upper else s
-class Adapter:
-    def __init__(self, legacy): self.legacy = legacy
-    def print(self, msg): return self.legacy.print_text(msg, upper=True)
-print(Adapter(Legacy()).print("hi"))`, ["HI", "hi", "TypeError", "None"], 0, 'Target method translated to adaptee call.'],
-  ['o', `import functools
-def cmp(a, b): return len(a) - len(b)
-print(sorted(["ccc", "a", "bb"], key=functools.cmp_to_key(cmp)))`, ["['a', 'bb', 'ccc']", "['ccc', 'bb', 'a']", "['a', 'ccc', 'bb']", "TypeError"], 0, 'cmp_to_key adapts.'],
-  ['o', `import io
-w = io.TextIOWrapper(io.BytesIO("café".encode("utf-8")), encoding="utf-8")
-print(w.read())`, ["café", "b'caf\\xc3\\xa9'", "caf", "UnicodeDecodeError"], 0, 'Binary stream adapted to text.'],
-  ['o', `class Inner:
-    def a(self): return "a"
-    def b(self): return "b"
-class Ad:
-    def __init__(self, i): self._i = i
-    def a(self): return "A!"
-    def __getattr__(self, n): return getattr(self._i, n)
-x = Ad(Inner())
-print(x.a(), x.b())`, ["A! b", "a b", "A! AttributeError", "a A!"], 0, 'Override some, forward the rest.'],
-  ['o', `class Ad:
-    def __init__(self, items): self._items = items
-    def __getattr__(self, n): return getattr(self._items, n)
-x = Ad([1, 2])
-x.append(3)
-try:
-    print(len(x))
-except TypeError:
-    print("no len", x._items)`, ["no len [1, 2, 3]", "3", "2", "AttributeError"], 0, 'append forwarded; len() bypasses __getattr__.'],
-  ['o', `class ProviderError(Exception): pass
-class Declined(Exception): pass
-def sdk(): raise ProviderError("limit")
-def charge():
-    try:
-        sdk()
-    except ProviderError as e:
-        raise Declined(str(e)) from e
-try:
-    charge()
-except Declined as e:
-    print(e, type(e.__cause__).__name__)`, ["limit ProviderError", "limit None", "Declined limit", "ProviderError"], 0, 'Translate and keep the cause.'],
-  ['o', `from decimal import Decimal
-def to_cents(amount): return int((amount * 100).to_integral_value())
-print(to_cents(Decimal("12.50")), to_cents(Decimal("0.07")))`, ["1250 7", "12.5 0.07", "1250.0 7.0", "TypeError"], 0, 'Unit conversion at the boundary.'],
-  ['o', `class Target:
-    def request(self): return "target"
-class Adaptee:
-    def specific(self): return "adaptee"
-class ClassAdapter(Target, Adaptee):
-    def request(self): return self.specific().upper()
-a = ClassAdapter()
-print(a.request(), isinstance(a, Adaptee))`, ["ADAPTEE True", "target False", "adaptee True", "ADAPTEE False"], 0, 'A class adapter is-a adaptee too.'],
-  ['o', `import functools
-def send(channel, to, body): return f"{channel}:{to}:{body}"
-email = functools.partial(send, "email")
-print(email("ada", "hi"))`, ["email:ada:hi", "ada:hi:email", "TypeError", "send:email"], 0, 'partial adapts a signature.'],
-  ['o', `def from_vendor(d):
-    return {"id": d["orderId"], "total": d["amountCents"] / 100}
-print(from_vendor({"orderId": "o1", "amountCents": 1999}))`, ["{'id': 'o1', 'total': 19.99}", "{'orderId': 'o1'}", "{'id': 'o1', 'total': 1999}", "KeyError"], 0, 'A data adapter.'],
-  ['o', `import csv, io
-rows = list(csv.reader(io.StringIO("a,b\\n1,2\\n")))
-print(rows)`, ["[['a', 'b'], ['1', '2']]", "['a,b', '1,2']", "[('a', 'b'), ('1', '2')]", "TypeError"], 0, 'StringIO adapts a string to the file interface csv expects.'],
-  ['o', `class Celsius:
-    def __init__(self, c): self.c = c
-class FahrenheitAdapter:
-    def __init__(self, src): self.src = src
-    @property
-    def f(self): return self.src.c * 9 / 5 + 32
-print(FahrenheitAdapter(Celsius(100)).f)`, ["212.0", "100", "212", "180.0"], 0, 'Adapting units through a property.'],
-  ['t', 'Explain the Adapter pattern and its participants.', 'Adapter converts the interface of an existing class into another interface that clients expect, letting classes work together that otherwise could not. Participants: Target (the interface the client uses), Client, Adaptee (existing class with an incompatible interface) and Adapter (implements Target by translating calls to the Adaptee, and translating results and errors back). The client and adaptee remain unaware of each other.'],
-  ['t', 'Object adapter versus class adapter: which do you prefer and why?', 'An object adapter holds an adaptee instance and delegates (composition); it works with any subclass of the adaptee, can be given fakes in tests, can wrap several objects, and couples only to the adaptee’s public interface. A class adapter inherits from both target and adaptee; it can override adaptee behaviour and needs no extra object, but binds to one concrete class, exposes the whole adaptee interface and depends on MRO details. Prefer object adapters.'],
-  ['t', 'What should an adapter translate, and what should it not do?', 'It should translate method names and signatures, argument types and units (Decimal to cents), data shapes (vendor DTOs to your dataclasses), and exceptions (vendor errors to domain errors with raise ... from e), so nothing vendor-specific leaks to clients. It should not contain business rules, workflow decisions or domain validation; those belong in the domain or application layer.'],
-  ['t', 'Describe the anti-corruption layer and its relation to Adapter.', 'In domain-driven design, an anti-corruption layer is a translation layer between your domain and an external system with a different model. It is made of adapters (and sometimes facades) that convert the external concepts, data and errors into your domain language, so the external model never leaks into your core. Hexagonal architecture generalises this: the domain defines ports, and adapters implement them for databases, HTTP APIs and vendors.'],
-  ['t', 'Give examples of Adapter in the Python standard library.', 'io.TextIOWrapper adapts a binary stream to a text stream; codecs.getreader/getwriter adapt streams to an encoding; socket.makefile adapts a socket to a file object; functools.cmp_to_key adapts a comparison function to a key function; io.StringIO/BytesIO adapt strings/bytes to the file interface; sqlite3.register_adapter adapts Python types to SQL values; asgiref WsgiToAsgi and AsyncToSync adapt between interfaces in the ecosystem.'],
-  ['t', 'How do you write an adapter that changes only a few methods of a large interface?', 'Hold the adaptee, implement the methods that need translation, and forward everything else with __getattr__(self, name): return getattr(self._adaptee, name), which is called only for attributes not found normally. Remember that special methods (__len__, __iter__, __enter__, operators) bypass __getattr__ and must be defined explicitly if needed. Be careful that forwarding everything does not hide which parts are actually adapted.'],
-  ['t', 'Compare Adapter, Facade, Decorator, Proxy and Bridge.', 'Adapter changes an interface to match an existing target (convert). Facade defines a new, simpler interface over a subsystem of many objects (simplify). Decorator keeps the same interface and adds behaviour, and is stackable (enhance). Proxy keeps the same interface and controls access, often managing the subject’s lifecycle (control). Bridge separates abstraction from implementation by design so both vary independently (separate); Adapter is applied after the fact.'],
-  ['t', 'How would you integrate two payment providers behind one interface?', 'Define a PaymentGateway Protocol with charge(amount: Decimal, currency) -> ChargeResult and refund(charge_id). Write one object adapter per provider SDK that converts amounts and currencies, maps responses to ChargeResult, translates provider exceptions into PaymentDeclined/PaymentUnavailable with raise from, and handles idempotency keys. Choose the adapter from configuration at the composition root, test adapters against recorded responses, and test checkout logic with a fake gateway.'],
-  ['t', 'What is a leaky adapter and how do you deal with capabilities the adaptee lacks?', 'A leaky adapter cannot honestly satisfy the target interface, for example a provider without refunds or with different consistency guarantees, so the abstraction leaks. Make it explicit: raise NotImplementedError with a clear message, expose capability flags, split the target into smaller Protocols (interface segregation) so clients depend only on what they need, or document the difference. Never silently return fake success.'],
-  ['t', 'How does Adapter support the open/closed principle?', 'Client code depends on the Target interface. Supporting a new vendor or legacy component means writing a new adapter class that implements Target; the client and existing adapters are not modified. Selection happens at the composition root, so adding a provider is extension rather than modification.'],
-  ['c', 'Payment adapter that translates units and errors', 'Given vendor SDK `VendorSdk.make_payment(cents, iso_currency, key)` returning `{"data": {"id": ...}}` or raising `ProviderError`, write `VendorAdapter(sdk)` with `charge(amount: Decimal, currency: str) -> str` that converts to integer cents, uppercases the currency, passes keys "k1", "k2", ... (incrementing per call), returns the id, and raises `PaymentDeclined(str(e))` from the ProviderError.', `from decimal import Decimal
-
-class ProviderError(Exception): pass
-class PaymentDeclined(Exception): pass
-
-class VendorSdk:
-    def __init__(self): self.calls = []
-    def make_payment(self, cents, iso_currency, key):
-        self.calls.append((cents, iso_currency, key))
-        if cents > 100_000:
-            raise ProviderError("limit exceeded")
-        return {"data": {"id": "tx_" + key}}
-
-class VendorAdapter:
-    def __init__(self, sdk): self.sdk = sdk
-    def charge(self, amount, currency):
-        return self.sdk.make_payment(amount, currency, "k")`, `sdk = VendorSdk()
-gw = VendorAdapter(sdk)
-assert gw.charge(Decimal("12.50"), "inr") == "tx_k1"
-assert gw.charge(Decimal("3"), "usd") == "tx_k2"
-assert sdk.calls[:2] == [(1250, "INR", "k1"), (300, "USD", "k2")]
-try:
-    gw.charge(Decimal("5000"), "inr")
-    raise AssertionError
-except PaymentDeclined as e:
-    assert str(e) == "limit exceeded" and isinstance(e.__cause__, ProviderError)`, `from decimal import Decimal
-
-class ProviderError(Exception): pass
-class PaymentDeclined(Exception): pass
-
-class VendorSdk:
-    def __init__(self): self.calls = []
-    def make_payment(self, cents, iso_currency, key):
-        self.calls.append((cents, iso_currency, key))
-        if cents > 100_000:
-            raise ProviderError("limit exceeded")
-        return {"data": {"id": "tx_" + key}}
-
-class VendorAdapter:
-    def __init__(self, sdk):
-        self.sdk, self.n = sdk, 0
-    def charge(self, amount, currency):
-        self.n += 1
-        cents = int((amount * 100).to_integral_value())
-        try:
-            resp = self.sdk.make_payment(cents, currency.upper(), f"k{self.n}")
-        except ProviderError as e:
-            raise PaymentDeclined(str(e)) from e
-        return resp["data"]["id"]`],
-  ['c', 'Forwarding adapter with explicit dunders', 'Write `ReadOnlyList(items)` that adapts a list to a read-only interface: forwards non-mutating attributes (`index`, `count`, `copy`) via `__getattr__`, raises `AttributeError` for `append`, `extend`, `pop`, `remove`, `insert`, `clear`, `sort`, `reverse`, and supports `len()`, iteration, indexing and `in` by defining the dunders explicitly.', `class ReadOnlyList:
-    def __init__(self, items):
-        self._items = items
-    def __getattr__(self, name):
-        return getattr(self._items, name)`, `r = ReadOnlyList([3, 1, 3])
-assert len(r) == 3 and list(r) == [3, 1, 3] and r[1] == 1 and 3 in r
-assert r.count(3) == 2 and r.index(1) == 1
-for name in ("append", "pop", "sort", "clear"):
-    try:
-        getattr(r, name)
-        raise AssertionError(name)
-    except AttributeError:
-        pass
-assert r.copy() == [3, 1, 3]`, `class ReadOnlyList:
-    BLOCKED = {"append", "extend", "pop", "remove", "insert", "clear", "sort", "reverse"}
-    def __init__(self, items):
-        self._items = items
-    def __getattr__(self, name):
-        if name in self.BLOCKED:
-            raise AttributeError(f"{name} not allowed on ReadOnlyList")
-        return getattr(self._items, name)
-    def __len__(self): return len(self._items)
-    def __iter__(self): return iter(self._items)
-    def __getitem__(self, i): return self._items[i]
-    def __contains__(self, x): return x in self._items`],
-  ['c', 'Data adapter for a vendor DTO', 'Write a frozen dataclass `Order(id: str, total: Decimal, status: str)` and function `from_vendor(d: dict) -> Order` adapting `{"orderId": "o1", "amountCents": 1999, "state": "PAID"}` into `Order("o1", Decimal("19.99"), "paid")`. Status must be lowercased and mapped: "PAID"→"paid", "PENDING"→"pending", "VOID"→"cancelled"; unknown states raise ValueError. Also write `to_vendor(order)` doing the reverse.', `from dataclasses import dataclass
-from decimal import Decimal
-
-@dataclass
-class Order:
-    id: str
-    total: float
-    status: str
-
-def from_vendor(d):
-    return Order(d["orderId"], d["amountCents"], d["state"])`, `from decimal import Decimal
-o = from_vendor({"orderId": "o1", "amountCents": 1999, "state": "PAID"})
-assert o == Order("o1", Decimal("19.99"), "paid")
-assert from_vendor({"orderId": "o2", "amountCents": 5, "state": "VOID"}).status == "cancelled"
-assert to_vendor(o) == {"orderId": "o1", "amountCents": 1999, "state": "PAID"}
-try:
-    from_vendor({"orderId": "x", "amountCents": 1, "state": "WEIRD"})
-    raise AssertionError
-except ValueError:
-    pass
-try:
-    o.status = "x"
-    raise AssertionError("frozen")
-except Exception as e:
-    assert type(e).__name__ == "FrozenInstanceError"`, `from dataclasses import dataclass
-from decimal import Decimal
-
-@dataclass(frozen=True)
-class Order:
-    id: str
-    total: Decimal
-    status: str
-
-IN = {"PAID": "paid", "PENDING": "pending", "VOID": "cancelled"}
-OUT = {v: k for k, v in IN.items()}
-
-def from_vendor(d):
-    try:
-        status = IN[d["state"]]
-    except KeyError:
-        raise ValueError(f"unknown state {d['state']}") from None
-    return Order(d["orderId"], Decimal(d["amountCents"]) / 100, status)
-
-def to_vendor(order):
-    return {"orderId": order.id, "amountCents": int(order.total * 100), "state": OUT[order.status]}`],
-],
-/* == end dp-adapter == */
 /* == dp-bridge == */
 'dp-bridge': [
-  ['m', 'What is the intent of Bridge?', ['Convert interfaces', 'Decouple an abstraction from its implementation so both can vary independently', 'Share state', 'Notify observers'], 1, 'Two hierarchies joined by composition.'],
+  ['m', 'What is the intent of Bridge?', ['Convert interfaces', 'Share state', 'Notify observers', 'Decouple an abstraction from its implementation so both can vary independently'], 3, 'Two hierarchies joined by composition.'],
   ['m', 'Modelling 3 notification kinds × 3 channels with inheritance needs up to…', ['3 classes', '6 classes', '9 classes', '1 class'], 2, 'm × n.'],
-  ['m', 'With Bridge, the same design needs about…', ['9 classes', 'm + n = 6 classes', '1 class', '18 classes'], 1, 'Each axis grows independently.'],
-  ['m', 'In Bridge, the “implementation” means…', ['any subclass', 'the low-level, platform-specific half the abstraction delegates to', 'the client', 'the tests'], 1, 'E.g. channels, renderers, drivers.'],
-  ['m', 'Which participant holds the reference that forms the bridge?', ['ConcreteImplementor', 'Abstraction', 'Client', 'Product'], 1, 'Abstraction has-an Implementor.'],
-  ['m', 'A good implementor interface is…', ['identical to the abstraction’s', 'small and primitive, composed by abstractions into richer behaviour', 'as large as possible', 'empty'], 1, 'Otherwise the explosion just moves.'],
-  ['m', 'How should a feature only Slack supports be handled?', ['Add it to Channel and fake it elsewhere', 'Capability flags or an optional sub-interface', 'isinstance(channel, SlackChannel) in abstractions', 'Drop Slack'], 1, 'Avoid lowest-common-denominator traps.'],
+  ['m', 'With Bridge, the same design needs about…', ['9 classes', '1 class', '18 classes', 'm + n = 6 classes'], 3, 'Each axis grows independently.'],
+  ['m', 'In Bridge, the “implementation” means…', ['any subclass', 'the client', 'the low-level, platform-specific half the abstraction delegates to', 'the tests'], 2, 'E.g. channels, renderers, drivers.'],
+  ['m', 'Which participant holds the reference that forms the bridge?', ['ConcreteImplementor', 'Client', 'Product', 'Abstraction'], 3, 'Abstraction has-an Implementor.'],
+  ['m', 'A good implementor interface is…', ['identical to the abstraction’s', 'as large as possible', 'small and primitive, composed by abstractions into richer behaviour', 'empty'], 2, 'Otherwise the explosion just moves.'],
+  ['m', 'How should a feature only Slack supports be handled?', ['Add it to Channel and fake it elsewhere', 'isinstance(channel, SlackChannel) in abstractions', 'Drop Slack', 'Capability flags or an optional sub-interface'], 3, 'Avoid lowest-common-denominator traps.'],
   ['m', 'Bridge vs Strategy?', ['Different structure', 'Same structure; Bridge splits two growing hierarchies, Strategy swaps one algorithm', 'Strategy uses inheritance', 'Bridge uses globals'], 1, 'Intent differs.'],
   ['m', 'Bridge vs Adapter?', ['Same', 'Bridge is designed up front; Adapter retrofits an existing class', 'Adapter is designed up front', 'Bridge changes interfaces'], 1, 'Before vs after.'],
-  ['m', 'Which stdlib design is a Bridge?', ['Logger (abstraction) holding Handlers (implementors)', 'list.sort', 'json.dumps', 'range'], 0, 'Both sides grow independently.'],
+  ['m', 'Which stdlib design is a Bridge?', ['list.sort', 'json.dumps', 'Logger (abstraction) holding Handlers (implementors)', 'range'], 2, 'Both sides grow independently.'],
   ['m', 'matplotlib Figure drawing through Agg/SVG/PDF canvases is…', ['Observer', 'Bridge', 'Memento', 'Singleton'], 1, 'Backends are implementors.'],
   ['m', 'Can a Bridge implementation be swapped at run time?', ['No', 'Yes, it is just an attribute', 'Only with metaclasses', 'Only before __init__'], 1, 'Failover, A/B tests.'],
   ['m', 'What is a sign the bridge has collapsed?', ['Many implementors', 'Abstractions checking isinstance(self.channel, SlackChannel)', 'Using Protocols', 'Injecting implementors'], 1, 'Coupled to concrete implementors again.'],
   ['m', 'Who should usually own the implementor’s lifecycle (connections)?', ['Each abstraction', 'The composition root', 'The implementor itself only', 'Nobody'], 1, 'Abstractions should not close shared implementors.'],
   ['m', 'Ports and adapters (hexagonal architecture) relates to Bridge because…', ['it uses inheritance', 'ports are implementor interfaces and adapters are concrete implementors', 'it is the same as Facade', 'it avoids interfaces'], 1, 'Bridge at system scale.'],
   ['m', 'Which is NOT a good reason to introduce Bridge?', ['Two independent axes of variation', 'Runtime switching of implementations', 'A single implementation with no second axis in sight', 'Avoiding m × n classes'], 2, 'Premature split.'],
-  ['m', 'Refined abstractions in Python can also be…', ['configurations of one class (prefix, retry policy) via composition', 'metaclasses', 'global functions only', 'impossible'], 0, 'Not every variant needs a subclass.'],
-  ['m', 'io.BufferedReader over a raw stream is an example of…', ['Bridge (buffering abstraction over any raw implementation)', 'Singleton', 'Prototype', 'Interpreter'], 0, 'Raw streams are implementors.'],
+  ['m', 'Refined abstractions in Python can also be…', ['metaclasses', 'global functions only', 'impossible', 'configurations of one class (prefix, retry policy) via composition'], 3, 'Not every variant needs a subclass.'],
+  ['m', 'io.BufferedReader over a raw stream is an example of…', ['Singleton', 'Prototype', 'Bridge (buffering abstraction over any raw implementation)', 'Interpreter'], 2, 'Raw streams are implementors.'],
   ['m', 'Abstract Factory can help Bridge by…', ['replacing it', 'creating matching abstraction–implementor pairs for an environment', 'removing interfaces', 'adding observers'], 1, 'Patterns combine.'],
-  ['m', 'Bridge mainly serves which principles?', ['Open/closed on both axes and single responsibility', 'Only Liskov', 'YAGNI', 'DRY only'], 0, 'High-level vs platform details.'],
+  ['m', 'Bridge mainly serves which principles?', ['Only Liskov', 'YAGNI', 'DRY only', 'Open/closed on both axes and single responsibility'], 3, 'High-level vs platform details.'],
   ['o', `class Email:
     def deliver(self, to, body): return f"email {to}: {body}"
 class Sms:
@@ -459,26 +236,26 @@ class Conversation:
 /* == end dp-bridge == */
 /* == dp-composite == */
 'dp-composite': [
-  ['m', 'What is the intent of Composite?', ['Add behaviour by wrapping', 'Compose objects into trees and treat individual objects and compositions uniformly', 'Share state', 'Convert interfaces'], 1, 'Part–whole hierarchies.'],
-  ['m', 'How does a Composite implement an operation?', ['Raises NotImplementedError', 'Forwards to its children and aggregates the results', 'Copies its children', 'Ignores children'], 1, 'Recursion written once.'],
-  ['m', 'Which participant has no children?', ['Composite', 'Leaf', 'Component', 'Client'], 1, 'Leaves do the real work.'],
-  ['m', '“Transparent” composite design puts add()/remove() on…', ['only Composite', 'Component (every node)', 'the Client', 'Leaf only'], 1, 'Uniform but runtime errors on leaves.'],
-  ['m', '“Safe” composite design puts add()/remove() on…', ['Component', 'only Composite', 'Leaf', 'a global'], 1, 'Misuse becomes a type error.'],
-  ['m', 'Which design does typed modern Python usually prefer?', ['Transparent', 'Safe', 'Neither', 'Both at once'], 1, 'Type checkers catch misuse.'],
-  ['m', 'Why prefer generators for traversal (walk())?', ['They are required', 'They give search, filter and aggregation via the iterator toolbox lazily', 'They avoid recursion entirely', 'They sort nodes'], 1, 'yield from child.walk().'],
-  ['m', 'What limits recursive traversal of very deep trees?', ['Memory only', 'sys.getrecursionlimit() (1000 by default)', 'The GIL', 'Nothing'], 1, 'Use an explicit stack.'],
-  ['m', 'What must add() prevent?', ['Duplicate names only', 'Cycles and nodes having two parents', 'Leaves', 'Sorting'], 1, 'Cycles make recursion infinite.'],
+  ['m', 'What is the intent of Composite?', ['Add behaviour by wrapping', 'Share state', 'Compose objects into trees and treat individual objects and compositions uniformly', 'Convert interfaces'], 2, 'Part–whole hierarchies.'],
+  ['m', 'How does a Composite implement an operation?', ['Raises NotImplementedError', 'Copies its children', 'Ignores children', 'Forwards to its children and aggregates the results'], 3, 'Recursion written once.'],
+  ['m', 'Which participant has no children?', ['Composite', 'Component', 'Leaf', 'Client'], 2, 'Leaves do the real work.'],
+  ['m', '“Transparent” composite design puts add()/remove() on…', ['only Composite', 'the Client', 'Leaf only', 'Component (every node)'], 3, 'Uniform but runtime errors on leaves.'],
+  ['m', '“Safe” composite design puts add()/remove() on…', ['Component', 'Leaf', 'only Composite', 'a global'], 2, 'Misuse becomes a type error.'],
+  ['m', 'Which design does typed modern Python usually prefer?', ['Transparent', 'Neither', 'Both at once', 'Safe'], 3, 'Type checkers catch misuse.'],
+  ['m', 'Why prefer generators for traversal (walk())?', ['They are required', 'They avoid recursion entirely', 'They give search, filter and aggregation via the iterator toolbox lazily', 'They sort nodes'], 2, 'yield from child.walk().'],
+  ['m', 'What limits recursive traversal of very deep trees?', ['Memory only', 'The GIL', 'Nothing', 'sys.getrecursionlimit() (1000 by default)'], 3, 'Use an explicit stack.'],
+  ['m', 'What must add() prevent?', ['Duplicate names only', 'Leaves', 'Cycles and nodes having two parents', 'Sorting'], 2, 'Cycles make recursion infinite.'],
   ['m', 'Caching aggregates (size) on composites requires…', ['nothing', 'invalidation up the parent chain on every change', 'weak references', 'threads'], 1, 'Stale caches are a classic bug.'],
   ['m', 'Why might parent links use weakref.ref?', ['Speed', 'So children do not keep parents alive', 'Python requires it', 'For pickling'], 1, 'Avoid reference cycles keeping trees alive.'],
   ['m', 'Which bug does `def __init__(self, name, children=[])` cause?', ['None', 'All folders share one children list', 'SyntaxError', 'Infinite recursion'], 1, 'Mutable default argument.'],
-  ['m', 'Which stdlib module is built on Composite?', ['ast', 'math', 'random', 'time'], 0, 'Nodes contain nodes.'],
+  ['m', 'Which stdlib module is built on Composite?', ['math', 'random', 'time', 'ast'], 3, 'Nodes contain nodes.'],
   ['m', 'xml.etree.ElementTree.Element is a composite because…', ['it parses XML', 'elements contain child elements and share one interface', 'it is immutable', 'it uses threads'], 1, 'Iterable tree of elements.'],
   ['m', 'scikit-learn Pipeline is a composite because…', ['it is fast', 'it has the same fit/transform interface as an estimator and forwards to children', 'it caches', 'it is a singleton'], 1, 'Composite estimator.'],
   ['m', 'Decorator vs Composite?', ['Same', 'Decorator wraps one child and adds behaviour; Composite has many children and aggregates', 'Composite has one child', 'Decorator aggregates'], 1, 'One vs many.'],
-  ['m', 'Which pattern adds new operations to a composite without changing node classes?', ['Visitor', 'Singleton', 'Builder', 'Adapter'], 0, 'Operations outside the nodes.'],
+  ['m', 'Which pattern adds new operations to a composite without changing node classes?', ['Singleton', 'Builder', 'Visitor', 'Adapter'], 2, 'Operations outside the nodes.'],
   ['m', 'Interpreter relates to Composite because…', ['it uses threads', 'its abstract syntax tree is a composite', 'it is a singleton', 'it copies nodes'], 1, 'Grammar trees.'],
   ['m', 'Restricting which children a container may hold (“menus contain items, not users”)…', ['is automatic', 'needs explicit checks; Composite makes it harder', 'is impossible', 'requires Visitor'], 1, 'A known cost of generality.'],
-  ['m', 'Event bubbling from a child widget to its parents uses…', ['Composite parent links with a chain of responsibility', 'Singleton', 'Prototype', 'Builder'], 0, 'Requests travel up the tree.'],
+  ['m', 'Event bubbling from a child widget to its parents uses…', ['Singleton', 'Prototype', 'Builder', 'Composite parent links with a chain of responsibility'], 3, 'Requests travel up the tree.'],
   ['o', `class File:
     def __init__(self, n): self.n = n
     def size(self): return self.n
@@ -714,18 +491,18 @@ def bfs(root):
 /* == end dp-composite == */
 /* == dp-decorator == */
 'dp-decorator': [
-  ['m', 'What is the intent of Decorator?', ['Convert interfaces', 'Attach responsibilities dynamically by wrapping, as an alternative to subclassing', 'Control access', 'Share state'], 1, 'Stackable features at run time.'],
-  ['m', 'What does a decorator share with the object it wraps?', ['Its class', 'The same interface', 'Its identity', 'Nothing'], 1, 'That makes it stackable.'],
-  ['m', 'n optional features via inheritance can require up to…', ['n classes', '2ⁿ classes', 'n² classes', '1 class'], 1, 'Every combination.'],
-  ['m', 'With decorators, n features need about…', ['n decorator classes', '2ⁿ classes', 'one god class', 'n² classes'], 0, 'Combined at run time.'],
-  ['m', 'In Compression(Encryption(file)), which runs first on write?', ['Encryption', 'Compression (the outermost)', 'The file', 'They run in parallel'], 1, 'The outer layer sees the data first on write.'],
-  ['m', 'Which order is right for compress and encrypt?', ['Encrypt then compress', 'Compress then encrypt', 'Order never matters', 'Only encrypt'], 1, 'Ciphertext does not compress.'],
-  ['m', 'Why place authorisation outside (before) a cache decorator?', ['Speed', 'Otherwise a cached response for one user may be served to another', 'Python requires it', 'It does not matter'], 1, 'Order is a security decision.'],
-  ['m', '@decorator syntax is equivalent to…', ['subclassing', 'func = decorator(func) at definition time', 'calling decorator on every call', 'a metaclass'], 1, 'Runs once at definition.'],
-  ['m', 'Why use functools.wraps in function decorators?', ['Speed', 'To keep __name__, __doc__, __wrapped__ and signature metadata', 'To enable caching', 'To make it thread-safe'], 1, 'Introspection and tools rely on it.'],
-  ['m', 'Which special methods are forwarded by __getattr__?', ['All', 'None: dunders are looked up on the type', 'Only __len__', 'Only __iter__'], 1, 'Define them explicitly.'],
-  ['m', 'isinstance(Compression(file), FileDataSource) is…', ['True', 'False: the decorated object is a different object', 'an error', 'random'], 1, 'Check against the interface.'],
-  ['m', 'Which is a cost of the Decorator pattern?', ['Fewer classes', 'Many small look-alike objects and harder debugging of deep stacks', 'No run-time flexibility', 'It violates open/closed'], 1, 'Identity and debugging costs.'],
+  ['m', 'What is the intent of Decorator?', ['Convert interfaces', 'Control access', 'Attach responsibilities dynamically by wrapping, as an alternative to subclassing', 'Share state'], 2, 'Stackable features at run time.'],
+  ['m', 'What does a decorator share with the object it wraps?', ['Its class', 'Its identity', 'Nothing', 'The same interface'], 3, 'That makes it stackable.'],
+  ['m', 'n optional features via inheritance can require up to…', ['n classes', 'n² classes', '2ⁿ classes', '1 class'], 2, 'Every combination.'],
+  ['m', 'With decorators, n features need about…', ['2ⁿ classes', 'one god class', 'n² classes', 'n decorator classes'], 3, 'Combined at run time.'],
+  ['m', 'In Compression(Encryption(file)), which runs first on write?', ['Encryption', 'The file', 'Compression (the outermost)', 'They run in parallel'], 2, 'The outer layer sees the data first on write.'],
+  ['m', 'Which order is right for compress and encrypt?', ['Encrypt then compress', 'Order never matters', 'Only encrypt', 'Compress then encrypt'], 3, 'Ciphertext does not compress.'],
+  ['m', 'Why place authorisation outside (before) a cache decorator?', ['Speed', 'Python requires it', 'Otherwise a cached response for one user may be served to another', 'It does not matter'], 2, 'Order is a security decision.'],
+  ['m', '@decorator syntax is equivalent to…', ['subclassing', 'calling decorator on every call', 'a metaclass', 'func = decorator(func) at definition time'], 3, 'Runs once at definition.'],
+  ['m', 'Why use functools.wraps in function decorators?', ['Speed', 'To enable caching', 'To keep __name__, __doc__, __wrapped__ and signature metadata', 'To make it thread-safe'], 2, 'Introspection and tools rely on it.'],
+  ['m', 'Which special methods are forwarded by __getattr__?', ['All', 'Only __len__', 'Only __iter__', 'None: dunders are looked up on the type'], 3, 'Define them explicitly.'],
+  ['m', 'isinstance(Compression(file), FileDataSource) is…', ['True', 'an error', 'False: the decorated object is a different object', 'random'], 2, 'Check against the interface.'],
+  ['m', 'Which is a cost of the Decorator pattern?', ['Fewer classes', 'No run-time flexibility', 'It violates open/closed', 'Many small look-alike objects and harder debugging of deep stacks'], 3, 'Identity and debugging costs.'],
   ['m', 'open("f") in text mode returns…', ['a FileIO', 'a TextIOWrapper wrapping a BufferedReader wrapping a FileIO', 'a str', 'a socket'], 1, 'Stacked io decorators.'],
   ['m', 'Django/Starlette middleware is best described as…', ['Singletons', 'decorators around the application callable (that may short-circuit)', 'visitors', 'prototypes'], 1, 'Each layer wraps the next.'],
   ['m', 'Decorator vs Proxy?', ['Same', 'Decorator adds stackable behaviour and is given its component; Proxy controls access and often manages the subject', 'Proxy changes the interface', 'Decorator creates the subject'], 1, 'Enhance vs control.'],
@@ -977,23 +754,23 @@ class CachingRepo:
 /* == end dp-decorator == */
 /* == dp-facade == */
 'dp-facade': [
-  ['m', 'What is the intent of Facade?', ['Convert one interface', 'Provide a unified, simpler interface to a subsystem', 'Control access to one object', 'Notify dependents'], 1, 'A front door.'],
-  ['m', 'Does a facade forbid direct access to subsystem classes?', ['Yes', 'No, power users may still use them', 'Only in Python', 'Only with __all__'], 1, 'Convenience, not a wall.'],
-  ['m', 'Do subsystem classes know about the facade?', ['Yes', 'No', 'Only the first one', 'Always through callbacks'], 1, 'One-way dependency.'],
-  ['m', 'What should a facade contain?', ['Business rules', 'Orchestration, compensation and error translation', 'UI code', 'Database schemas'], 1, 'Coordinate, do not compute domain rules.'],
-  ['m', 'A facade with 60 unrelated methods is…', ['ideal', 'a god object; split by use case', 'required', 'a mediator'], 1, 'Focused facades.'],
-  ['m', 'Which is a Pythonic facade?', ['A package __init__.py re-exporting a small public API with __all__', 'A metaclass', 'A global variable', 'A generator'], 0, 'Hide internal modules.'],
-  ['m', 'subprocess.run is a facade over…', ['threads', 'Popen, pipes, waiting and error checking', 'sockets', 'os.path'], 1, 'One call instead of many.'],
-  ['m', 'requests.get hides…', ['nothing', 'Session creation, request preparation, adapters, pooling and cleanup', 'only JSON parsing', 'DNS only'], 1, 'A facade function.'],
-  ['m', 'The application service layer in DDD plays which role?', ['Proxy', 'Facade over the domain per use case', 'Visitor', 'Flyweight'], 1, 'Controllers stay thin.'],
-  ['m', 'A facade method that only forwards arguments unchanged…', ['simplifies a lot', 'adds a layer without simplifying anything', 'is required', 'is a decorator'], 1, 'Avoid pure pass-throughs.'],
-  ['m', 'If payment fails after stock was reserved, the facade should…', ['ignore it', 'compensate: release the reservation and raise a clean error', 'retry forever', 'crash'], 1, 'Orchestration includes compensation.'],
+  ['m', 'What is the intent of Facade?', ['Convert one interface', 'Control access to one object', 'Provide a unified, simpler interface to a subsystem', 'Notify dependents'], 2, 'A front door.'],
+  ['m', 'Does a facade forbid direct access to subsystem classes?', ['Yes', 'Only in Python', 'Only with __all__', 'No, power users may still use them'], 3, 'Convenience, not a wall.'],
+  ['m', 'Do subsystem classes know about the facade?', ['Yes', 'Only the first one', 'No', 'Always through callbacks'], 2, 'One-way dependency.'],
+  ['m', 'What should a facade contain?', ['Business rules', 'UI code', 'Database schemas', 'Orchestration, compensation and error translation'], 3, 'Coordinate, do not compute domain rules.'],
+  ['m', 'A facade with 60 unrelated methods is…', ['ideal', 'required', 'a god object; split by use case', 'a mediator'], 2, 'Focused facades.'],
+  ['m', 'Which is a Pythonic facade?', ['A metaclass', 'A global variable', 'A generator', 'A package __init__.py re-exporting a small public API with __all__'], 3, 'Hide internal modules.'],
+  ['m', 'subprocess.run is a facade over…', ['threads', 'sockets', 'Popen, pipes, waiting and error checking', 'os.path'], 2, 'One call instead of many.'],
+  ['m', 'requests.get hides…', ['nothing', 'only JSON parsing', 'DNS only', 'Session creation, request preparation, adapters, pooling and cleanup'], 3, 'A facade function.'],
+  ['m', 'The application service layer in DDD plays which role?', ['Proxy', 'Visitor', 'Facade over the domain per use case', 'Flyweight'], 2, 'Controllers stay thin.'],
+  ['m', 'A facade method that only forwards arguments unchanged…', ['simplifies a lot', 'is required', 'is a decorator', 'adds a layer without simplifying anything'], 3, 'Avoid pure pass-throughs.'],
+  ['m', 'If payment fails after stock was reserved, the facade should…', ['ignore it', 'retry forever', 'compensate: release the reservation and raise a clean error', 'crash'], 2, 'Orchestration includes compensation.'],
   ['m', 'Facade vs Adapter?', ['Same', 'Facade: new simpler interface over many; Adapter: make one interface match a target', 'Adapter simplifies many', 'Facade converts one'], 1, 'Simplify vs convert.'],
   ['m', 'Facade vs Mediator?', ['Same', 'Facade is one-way and subsystems are unaware; colleagues know a mediator and talk through it', 'Mediator is one-way', 'Facade is two-way'], 1, 'Direction and awareness.'],
   ['m', 'Inject subsystem objects into a facade because…', ['it is faster', 'tests can pass fakes and wiring stays at the composition root', 'Python requires it', 'it avoids classes'], 1, 'Testability.'],
   ['m', 'A leaky facade…', ['hides everything', 'returns subsystem objects so clients become coupled anyway', 'is a proxy', 'is a builder'], 1, 'Return your own types.'],
   ['m', 'Which is a cost of Facade?', ['Tighter coupling', 'It may hide useful power and can grow into a god object', 'More client code', 'No layering'], 1, 'Keep it thin.'],
-  ['m', 'pandas.read_csv is a facade over…', ['parsers, type inference and I/O', 'matplotlib', 'threads only', 'sqlite'], 0, 'One call, much machinery.'],
+  ['m', 'pandas.read_csv is a facade over…', ['matplotlib', 'threads only', 'sqlite', 'parsers, type inference and I/O'], 3, 'One call, much machinery.'],
   ['m', 'Where are transaction boundaries often placed?', ['In leaf functions', 'In the facade/application service method', 'In models only', 'In templates'], 1, 'One use case, one transaction.'],
   ['m', 'boto3 resource API vs client API illustrates…', ['Flyweight', 'a higher-level facade over a low-level client', 'Memento', 'Interpreter'], 1, 'Two levels of abstraction.'],
   ['m', 'Half the code uses the facade and half calls subsystems directly. Risk?', ['None', 'Invariants enforced by the facade (e.g. compensation) apply only sometimes', 'Faster code', 'Better tests'], 1, 'Inconsistent bypassing.'],
@@ -1250,18 +1027,18 @@ class ReportingFacade:
 /* == end dp-facade == */
 /* == dp-flyweight == */
 'dp-flyweight': [
-  ['m', 'What is the intent of Flyweight?', ['One instance', 'Use sharing to support large numbers of fine-grained objects efficiently', 'Copy objects', 'Convert interfaces'], 1, 'Memory through sharing.'],
-  ['m', 'Intrinsic state is…', ['per use, passed in', 'shared, context-independent and immutable', 'mutable', 'stored in the client only'], 1, 'Stored in the flyweight.'],
-  ['m', 'Extrinsic state is…', ['shared', 'varies per use and is supplied by the client/context', 'stored in the factory', 'immutable always'], 1, 'E.g. x, y position.'],
-  ['m', 'Why must flyweights be immutable?', ['Speed', 'A change would affect every context sharing it', 'Python requires it', 'For pickling'], 1, 'Shared means shared.'],
-  ['m', 'Who should create flyweights?', ['Clients directly', 'Only the flyweight factory (cache)', 'Any module', 'The garbage collector'], 1, 'Otherwise sharing silently breaks.'],
-  ['m', 'Simplest Python flyweight factory?', ['A metaclass', '@functools.cache on a constructor function', 'A global list', 'A thread'], 1, 'Same arguments, same object.'],
-  ['m', 'weakref.WeakValueDictionary in a flyweight factory…', ['leaks memory', 'drops flyweights no longer used elsewhere', 'copies values', 'locks values'], 1, 'Collectable flyweights.'],
-  ['m', 'sys.intern(s) returns…', ['a copy', 'a canonical shared string object', 'bytes', 'a hash'], 1, 'Saves memory, fast identity comparison.'],
-  ['m', 'CPython caches which integers?', ['0 to 100', '-5 to 256', 'all', 'none'], 1, 'An implementation detail.'],
-  ['m', 'Should you compare numbers or strings with `is`?', ['Yes, it is faster', 'No, compare values with ==; caching is an implementation detail', 'Only for strings', 'Only for ints'], 1, 'is works by accident in tests.'],
-  ['m', 'Which complements Flyweight on the extrinsic side?', ['__slots__ (smaller per-object records) or arrays', 'metaclasses', 'deepcopy', 'threads'], 0, 'Shrink the many small records.'],
-  ['m', 'pandas category dtype is a Flyweight because…', ['it compresses files', 'rows store small codes pointing to shared unique values', 'it uses threads', 'it sorts data'], 1, 'Codes + categories.'],
+  ['m', 'What is the intent of Flyweight?', ['One instance', 'Copy objects', 'Use sharing to support large numbers of fine-grained objects efficiently', 'Convert interfaces'], 2, 'Memory through sharing.'],
+  ['m', 'Intrinsic state is…', ['per use, passed in', 'mutable', 'stored in the client only', 'shared, context-independent and immutable'], 3, 'Stored in the flyweight.'],
+  ['m', 'Extrinsic state is…', ['shared', 'stored in the factory', 'varies per use and is supplied by the client/context', 'immutable always'], 2, 'E.g. x, y position.'],
+  ['m', 'Why must flyweights be immutable?', ['Speed', 'Python requires it', 'For pickling', 'A change would affect every context sharing it'], 3, 'Shared means shared.'],
+  ['m', 'Who should create flyweights?', ['Clients directly', 'Any module', 'Only the flyweight factory (cache)', 'The garbage collector'], 2, 'Otherwise sharing silently breaks.'],
+  ['m', 'Simplest Python flyweight factory?', ['A metaclass', 'A global list', 'A thread', '@functools.cache on a constructor function'], 3, 'Same arguments, same object.'],
+  ['m', 'weakref.WeakValueDictionary in a flyweight factory…', ['leaks memory', 'copies values', 'drops flyweights no longer used elsewhere', 'locks values'], 2, 'Collectable flyweights.'],
+  ['m', 'sys.intern(s) returns…', ['a copy', 'bytes', 'a hash', 'a canonical shared string object'], 3, 'Saves memory, fast identity comparison.'],
+  ['m', 'CPython caches which integers?', ['0 to 100', 'all', '-5 to 256', 'none'], 2, 'An implementation detail.'],
+  ['m', 'Should you compare numbers or strings with `is`?', ['Yes, it is faster', 'Only for strings', 'Only for ints', 'No, compare values with ==; caching is an implementation detail'], 3, 'is works by accident in tests.'],
+  ['m', 'Which complements Flyweight on the extrinsic side?', ['metaclasses', 'deepcopy', '__slots__ (smaller per-object records) or arrays', 'threads'], 2, 'Shrink the many small records.'],
+  ['m', 'pandas category dtype is a Flyweight because…', ['it compresses files', 'it uses threads', 'it sorts data', 'rows store small codes pointing to shared unique values'], 3, 'Codes + categories.'],
   ['m', 'When is Flyweight worth it?', ['For a few hundred objects', 'At hundreds of thousands+ similar objects, after measuring', 'Always', 'Never'], 1, 'Measure first.'],
   ['m', 'How do you measure memory totals in Python?', ['time.time()', 'tracemalloc snapshots (or memory profilers)', 'len()', 'id()'], 1, 'sys.getsizeof is per object only.'],
   ['m', 'A flyweight factory that never releases entries can…', ['save memory', 'become a memory leak of its own', 'deadlock', 'raise'], 1, 'Bound it or use weak values.'],
@@ -1474,18 +1251,18 @@ class GlyphFactory:
 /* == end dp-flyweight == */
 /* == dp-proxy == */
 'dp-proxy': [
-  ['m', 'What is the intent of Proxy?', ['Add stackable behaviour', 'Provide a surrogate that controls access to another object', 'Convert interfaces', 'Simplify a subsystem'], 1, 'Same interface, controlled access.'],
-  ['m', 'A virtual proxy…', ['checks permissions', 'creates the expensive real object on first use', 'caches results', 'calls a remote server'], 1, 'Lazy loading.'],
-  ['m', 'A protection proxy…', ['loads lazily', 'checks permissions before forwarding', 'compresses data', 'renders HTML'], 1, 'Authorisation in one place.'],
-  ['m', 'A remote proxy…', ['runs in the same object', 'represents an object in another process/machine and turns calls into messages', 'is a cache', 'is a decorator'], 1, 'RPC stubs.'],
-  ['m', 'Which usually distinguishes Proxy from Decorator?', ['Different interface', 'The proxy controls access and often creates/manages the subject', 'Proxies cannot forward', 'Decorators manage lifecycle'], 1, 'Control and lifecycle.'],
-  ['m', 'Why does len(proxy) fail with only __getattr__?', ['A Python bug', 'Special methods are looked up on the type, not via __getattr__', 'len is not a method', 'It does not fail'], 1, 'Define dunders explicitly.'],
-  ['m', 'The ORM N+1 query problem is caused by…', ['caching proxies', 'lazy (remote) proxies issuing a query per attribute access in a loop', 'protection proxies', 'flyweights'], 1, 'Hidden remote calls.'],
-  ['m', 'A caching proxy must key results by…', ['the method name only', 'everything that affects the result, including the user if results differ per user', 'time only', 'nothing'], 1, 'Otherwise data leaks across users.'],
-  ['m', 'functools.cached_property is a tiny…', ['protection proxy', 'virtual proxy for one attribute', 'remote proxy', 'adapter'], 1, 'Computed once on first access.'],
-  ['m', 'weakref.proxy(obj)…', ['keeps obj alive', 'does not keep obj alive and raises ReferenceError after it dies', 'copies obj', 'serialises obj'], 1, 'A smart reference.'],
-  ['m', 'Django’s request.user is a…', ['Flyweight', 'SimpleLazyObject (virtual proxy)', 'Singleton', 'Builder'], 1, 'Loaded on first access.'],
-  ['m', 'unittest.mock.MagicMock differs from Mock because it…', ['is slower', 'pre-configures magic (dunder) methods', 'cannot record calls', 'is remote'], 1, 'Dunders must be defined on the type.'],
+  ['m', 'What is the intent of Proxy?', ['Add stackable behaviour', 'Convert interfaces', 'Provide a surrogate that controls access to another object', 'Simplify a subsystem'], 2, 'Same interface, controlled access.'],
+  ['m', 'A virtual proxy…', ['checks permissions', 'caches results', 'calls a remote server', 'creates the expensive real object on first use'], 3, 'Lazy loading.'],
+  ['m', 'A protection proxy…', ['loads lazily', 'compresses data', 'checks permissions before forwarding', 'renders HTML'], 2, 'Authorisation in one place.'],
+  ['m', 'A remote proxy…', ['runs in the same object', 'is a cache', 'is a decorator', 'represents an object in another process/machine and turns calls into messages'], 3, 'RPC stubs.'],
+  ['m', 'Which usually distinguishes Proxy from Decorator?', ['Different interface', 'Proxies cannot forward', 'The proxy controls access and often creates/manages the subject', 'Decorators manage lifecycle'], 2, 'Control and lifecycle.'],
+  ['m', 'Why does len(proxy) fail with only __getattr__?', ['A Python bug', 'len is not a method', 'It does not fail', 'Special methods are looked up on the type, not via __getattr__'], 3, 'Define dunders explicitly.'],
+  ['m', 'The ORM N+1 query problem is caused by…', ['caching proxies', 'protection proxies', 'lazy (remote) proxies issuing a query per attribute access in a loop', 'flyweights'], 2, 'Hidden remote calls.'],
+  ['m', 'A caching proxy must key results by…', ['the method name only', 'time only', 'nothing', 'everything that affects the result, including the user if results differ per user'], 3, 'Otherwise data leaks across users.'],
+  ['m', 'functools.cached_property is a tiny…', ['protection proxy', 'remote proxy', 'virtual proxy for one attribute', 'adapter'], 2, 'Computed once on first access.'],
+  ['m', 'weakref.proxy(obj)…', ['keeps obj alive', 'copies obj', 'serialises obj', 'does not keep obj alive and raises ReferenceError after it dies'], 3, 'A smart reference.'],
+  ['m', 'Django’s request.user is a…', ['Flyweight', 'Singleton', 'SimpleLazyObject (virtual proxy)', 'Builder'], 2, 'Loaded on first access.'],
+  ['m', 'unittest.mock.MagicMock differs from Mock because it…', ['is slower', 'cannot record calls', 'is remote', 'pre-configures magic (dunder) methods'], 3, 'Dunders must be defined on the type.'],
   ['m', 'Which is a transparency limit of proxies?', ['They change the interface', 'proxy is real is False, and isinstance against the concrete class may fail', 'They cannot forward', 'They are always slower than 1 s'], 1, 'Identity and type checks reveal them.'],
   ['m', 'Lazy initialisation in a proxy shared by threads needs…', ['nothing', 'a lock around check-then-create', 'a Flyweight', 'deepcopy'], 1, 'Same race as lazy singletons.'],
   ['m', 'xmlrpc.client.ServerProxy is a…', ['virtual proxy', 'remote proxy', 'protection proxy', 'flyweight'], 1, 'Method calls become HTTP requests.'],
@@ -1710,4 +1487,229 @@ assert d.get("a") == 1 and d.calls == ["get"]`, `class LoggingProxy:
         self.calls.append("__getitem__"); return self.real[i]`],
 ],
 /* == end dp-proxy == */
+/* == dp-adapter == */
+'dp-adapter': [
+  ["m", "What is the intent of Adapter?", ["Add behaviour to an object","Convert an interface into another one that the client already expects","Simplify a subsystem of many classes","Control the access to an object"], 1, "It makes a finished part fit, without changing either side."],
+  ["m", "Which participant is the existing class with the incompatible interface?", ["Target","Adapter","Adaptee","Client"], 2, "It is unaware of being adapted."],
+  ["m", "An object adapter…", ["inherits from the adaptee","copies the adaptee","replaces the client","holds an adaptee instance and delegates to it"], 3, "Composition: the default choice."],
+  ["m", "A class adapter…", ["inherits from both target and adaptee","uses composition","needs a registry","is impossible in Python"], 0, "Multiple inheritance."],
+  ["m", "Why prefer object adapters?", ["Faster","Python lacks multiple inheritance","They expose more methods","They work with adaptee subclasses and fakes, and couple less"], 3, "Composition over inheritance."],
+  ["m", "Besides arguments, what should an adapter translate?", ["Nothing","Return values and exceptions","Only names","Only types"], 1, "Do not leak vendor errors."],
+  ["m", "Which stdlib function is an adapter from comparison functions to key functions?", ["functools.cmp_to_key","functools.reduce","operator.itemgetter","itertools.chain"], 0, "Old cmp API → new key API."],
+  ["m", "io.TextIOWrapper adapts…", ["text to bytes storage","files to sockets","a binary stream to a text stream interface","JSON to dicts"], 2, "Bytes ↔ str with an encoding."],
+  ["m", "Why does len(adapter) fail even if __getattr__ forwards everything?", ["len is slow","Special methods are looked up on the type, bypassing __getattr__","Adapters cannot have len","It works"], 1, "Define dunders explicitly."],
+  ["m", "What belongs inside an adapter?", ["Translation of calls, data, units and errors","Business rules","Database transactions","UI logic"], 0, "Adapters translate; they do not decide."],
+  ["m", "You protect your own model from a foreign system with a layer of translators. What is this layer called in domain-driven design?", ["A facade","A proxy chain","A flyweight pool","An anti-corruption layer"], 3, "It keeps the terms, units and states of the other system outside."],
+  ["m", "In “ports and adapters”, who defines the ports?", ["The database driver","The web framework","The core of your program, by what it needs","Each adapter for itself"], 2, "The adapters implement what the core has asked for."],
+  ["m", "Adapter vs Facade?", ["Same","Adapter makes one interface match an existing target; Facade offers a new simpler interface over many objects","Facade changes one interface","Adapter simplifies subsystems"], 1, "Convert vs simplify."],
+  ["m", "What distinguishes Adapter from Decorator?", ["Nothing, the code is identical","Decorator changes the interface; Adapter keeps it","Only an adapter holds another object","Adapter changes the interface; Decorator keeps it and adds behaviour"], 3, "Both wrap an object. The interface outside is the difference."],
+  ["m", "What distinguishes Adapter from Bridge?", ["Adapter needs inheritance, Bridge does not","Bridge is applied afterwards, Adapter in advance","Adapter makes finished parts fit afterwards; Bridge separates two sides in advance","Bridge works for functions only"], 2, "One is a repair at the border, the other a plan."],
+  ["m", "Where should raise ProviderError be translated?", ["In the adapter: raise DomainError(...) from e","In the client","Nowhere","In a global handler only"], 0, "Keep the cause with from e."],
+  ["m", "asgiref’s WsgiToAsgi is an example of…", ["Adapter between server interfaces","Observer","Flyweight","Memento"], 0, "Run WSGI apps under ASGI servers."],
+  ["m", "A provider suddenly sends a payment state that your adapter does not know. What should the adapter do?", ["Treat it as paid, as most payments are paid","Raise an error, or mark it as unknown so that somebody looks at it","Ignore the whole message silently","Pass the foreign text on"], 1, "Ignore unknown extra fields, but never guess unknown values."],
+  ["m", "An adapter that implements only 3 of 5 target methods should…", ["silently return None","raise random errors","make gaps explicit (NotImplementedError) or narrow the target","subclass the client"], 2, "Avoid partial adaptation surprises."],
+  ["m", "functools.partial can act as an adapter by…", ["caching results","changing return types","adding locks","fixing some arguments so a function fits a narrower signature"], 3, "Adapting call signatures."],
+  ["o", `class Legacy:
+    def print_text(self, s, upper): return s.upper() if upper else s
+class Adapter:
+    def __init__(self, legacy): self.legacy = legacy
+    def print(self, msg): return self.legacy.print_text(msg, upper=True)
+print(Adapter(Legacy()).print("hi"))`, ["HI","hi","TypeError","None"], 0, "Target method translated to adaptee call."],
+  ["o", `import functools
+def compare(a, b): return len(b) - len(a)
+print(sorted(["a", "ccc", "bb"], key=functools.cmp_to_key(compare)))`, ["['a', 'bb', 'ccc']","['ccc', 'bb', 'a']","['a', 'ccc', 'bb']","TypeError"], 1, "cmp_to_key adapts a comparison to a key. This one puts the longest first."],
+  ["o", `import io
+w = io.TextIOWrapper(io.BytesIO("café".encode("utf-8")), encoding="utf-8")
+print(w.read())`, ["b'caf\\xc3\\xa9'","caf","UnicodeDecodeError","café"], 3, "Binary stream adapted to text."],
+  ["o", `class Inner:
+    def a(self): return "a"
+    def b(self): return "b"
+class Ad:
+    def __init__(self, i): self._i = i
+    def a(self): return "A!"
+    def __getattr__(self, n): return getattr(self._i, n)
+x = Ad(Inner())
+print(x.a(), x.b())`, ["a b","A! AttributeError","A! b","a A!"], 2, "Override some, forward the rest."],
+  ["o", `class Ad:
+    def __init__(self, items): self._items = items
+    def __getattr__(self, n): return getattr(self._items, n)
+x = Ad([1, 2])
+x.append(3)
+try:
+    print(len(x))
+except TypeError:
+    print("no len", x._items)`, ["3","no len [1, 2, 3]","2","AttributeError"], 1, "append forwarded; len() bypasses __getattr__."],
+  ["o", `class ProviderError(Exception): pass
+class Declined(Exception): pass
+def sdk(): raise ProviderError("limit")
+def charge():
+    try:
+        sdk()
+    except ProviderError as e:
+        raise Declined(str(e)) from e
+try:
+    charge()
+except Declined as e:
+    print(e, type(e.__cause__).__name__)`, ["limit None","Declined limit","ProviderError","limit ProviderError"], 3, "Translate and keep the cause."],
+  ["o", `from decimal import Decimal
+print(int(19.99 * 100), int(Decimal("19.99") * 100))`, ["1998 1999","1999 1999","1999 1998","1998 1998"], 0, "The float is a little too small, and int cuts off."],
+  ["o", `class Target:
+    def request(self): return "target"
+class Adaptee:
+    def specific(self): return "adaptee"
+class ClassAdapter(Target, Adaptee):
+    def request(self): return self.specific().upper()
+a = ClassAdapter()
+print(a.request(), isinstance(a, Adaptee))`, ["target False","adaptee True","ADAPTEE True","ADAPTEE False"], 2, "A class adapter is-a adaptee too."],
+  ["o", `import functools
+def send(channel, to, body): return f"{channel}:{to}:{body}"
+email = functools.partial(send, "email")
+print(email("ada", "hi"))`, ["email:ada:hi","ada:hi:email","TypeError","send:email"], 0, "partial adapts a signature."],
+  ["o", `def from_vendor(d):
+    return {"id": d["orderId"], "total": d["amountCents"] / 100}
+print(from_vendor({"orderId": "o1", "amountCents": 1999, "extra": 1}))`, ["{'id': 'o1', 'total': 19.99, 'extra': 1}","{'id': 'o1', 'total': 1999}","KeyError","{'id': 'o1', 'total': 19.99}"], 3, "The adapter takes what it needs and ignores extra fields."],
+  ["o", `import io
+raw = io.BytesIO(b"abc")
+text = io.TextIOWrapper(raw, encoding="utf-8")
+print(text.read(), end=" ")
+text.close()
+print(raw.closed)`, ["abc False","abc True","b'abc' True","ValueError"], 1, "The wrapper takes the stream below with it. detach() would prevent this."],
+  ["o", `class Celsius:
+    def __init__(self, c): self.c = c
+class FahrenheitAdapter:
+    def __init__(self, src): self.src = src
+    @property
+    def f(self): return self.src.c * 9 / 5 + 32
+print(FahrenheitAdapter(Celsius(100)).f)`, ["100","212","212.0","180.0"], 2, "Adapting units through a property."],
+  ["t", "Explain the Adapter pattern and its participants.", "Adapter converts the interface of an existing class into another interface that clients expect, letting classes work together that otherwise could not. Participants: Target (the interface the client uses), Client, Adaptee (existing class with an incompatible interface) and Adapter (implements Target by translating calls to the Adaptee, and translating results and errors back). The client and adaptee remain unaware of each other."],
+  ["t", "Object adapter versus class adapter: which do you prefer and why?", "An object adapter holds an adaptee instance and delegates (composition); it works with any subclass of the adaptee, can be given fakes in tests, can wrap several objects, and couples only to the adaptee’s public interface. A class adapter inherits from both target and adaptee; it can override adaptee behaviour and needs no extra object, but binds to one concrete class, exposes the whole adaptee interface and depends on MRO details. Prefer object adapters."],
+  ["t", "What should an adapter translate, and what should it not do?", "It should translate method names and signatures, argument types and units (Decimal to cents), data shapes (vendor DTOs to your dataclasses), and exceptions (vendor errors to domain errors with raise ... from e), so nothing vendor-specific leaks to clients. It should not contain business rules, workflow decisions or domain validation; those belong in the domain or application layer."],
+  ["t", "Describe the anti-corruption layer and its relation to Adapter.", "In domain-driven design, an anti-corruption layer is a translation layer between your domain and an external system with a different model. It is made of adapters (and sometimes facades) that convert the external concepts, data and errors into your domain language, so the external model never leaks into your core. Hexagonal architecture generalises this: the domain defines ports, and adapters implement them for databases, HTTP APIs and vendors."],
+  ["t", "Give examples of Adapter in the Python standard library.", "io.TextIOWrapper adapts a binary stream to a text stream; codecs.getreader/getwriter adapt streams to an encoding; socket.makefile adapts a socket to a file object; functools.cmp_to_key adapts a comparison function to a key function; io.StringIO/BytesIO adapt strings/bytes to the file interface; sqlite3.register_adapter adapts Python types to SQL values; asgiref WsgiToAsgi and AsyncToSync adapt between interfaces in the ecosystem."],
+  ["t", "How do you write an adapter that changes only a few methods of a large interface?", "Hold the adaptee, implement the methods that need translation, and forward everything else with __getattr__(self, name): return getattr(self._adaptee, name), which is called only for attributes not found normally. Remember that special methods (__len__, __iter__, __enter__, operators) bypass __getattr__ and must be defined explicitly if needed. Be careful that forwarding everything does not hide which parts are actually adapted."],
+  ["t", "Compare Adapter, Facade, Decorator, Proxy and Bridge.", "Adapter changes an interface to match an existing target (convert). Facade defines a new, simpler interface over a subsystem of many objects (simplify). Decorator keeps the same interface and adds behaviour, and is stackable (enhance). Proxy keeps the same interface and controls access, often managing the subject’s lifecycle (control). Bridge separates abstraction from implementation by design so both vary independently (separate); Adapter is applied after the fact."],
+  ["t", "How would you integrate two payment providers behind one interface?", "Define a PaymentGateway Protocol with charge(amount: Decimal, currency) -> ChargeResult and refund(charge_id). Write one object adapter per provider SDK that converts amounts and currencies, maps responses to ChargeResult, translates provider exceptions into PaymentDeclined/PaymentUnavailable with raise from, and handles idempotency keys. Choose the adapter from configuration at the composition root, test adapters against recorded responses, and test checkout logic with a fake gateway."],
+  ["t", "What is a leaky adapter and how do you deal with capabilities the adaptee lacks?", "A leaky adapter cannot honestly satisfy the target interface, for example a provider without refunds or with different consistency guarantees, so the abstraction leaks. Make it explicit: raise NotImplementedError with a clear message, expose capability flags, split the target into smaller Protocols (interface segregation) so clients depend only on what they need, or document the difference. Never silently return fake success."],
+  ["t", "How does Adapter support the open/closed principle?", "Client code depends on the Target interface. Supporting a new vendor or legacy component means writing a new adapter class that implements Target; the client and existing adapters are not modified. Selection happens at the composition root, so adding a provider is extension rather than modification."],
+  ["c", "Payment adapter that translates units and errors", "Given vendor SDK `VendorSdk.make_payment(cents, iso_currency, key)` returning `{\"data\": {\"id\": ...}}` or raising `ProviderError`, write `VendorAdapter(sdk)` with `charge(amount: Decimal, currency: str) -> str` that converts to integer cents, uppercases the currency, passes keys \"k1\", \"k2\", ... (incrementing per call), returns the id, and raises `PaymentDeclined(str(e))` from the ProviderError.", `from decimal import Decimal
+
+class ProviderError(Exception): pass
+class PaymentDeclined(Exception): pass
+
+class VendorSdk:
+    def __init__(self): self.calls = []
+    def make_payment(self, cents, iso_currency, key):
+        self.calls.append((cents, iso_currency, key))
+        if cents > 100_000:
+            raise ProviderError("limit exceeded")
+        return {"data": {"id": "tx_" + key}}
+
+class VendorAdapter:
+    def __init__(self, sdk): self.sdk = sdk
+    def charge(self, amount, currency):
+        return self.sdk.make_payment(amount, currency, "k")`, `sdk = VendorSdk()
+gw = VendorAdapter(sdk)
+assert gw.charge(Decimal("12.50"), "inr") == "tx_k1"
+assert gw.charge(Decimal("3"), "usd") == "tx_k2"
+assert sdk.calls[:2] == [(1250, "INR", "k1"), (300, "USD", "k2")]
+try:
+    gw.charge(Decimal("5000"), "inr")
+    raise AssertionError
+except PaymentDeclined as e:
+    assert str(e) == "limit exceeded" and isinstance(e.__cause__, ProviderError)`, `from decimal import Decimal
+
+class ProviderError(Exception): pass
+class PaymentDeclined(Exception): pass
+
+class VendorSdk:
+    def __init__(self): self.calls = []
+    def make_payment(self, cents, iso_currency, key):
+        self.calls.append((cents, iso_currency, key))
+        if cents > 100_000:
+            raise ProviderError("limit exceeded")
+        return {"data": {"id": "tx_" + key}}
+
+class VendorAdapter:
+    def __init__(self, sdk):
+        self.sdk, self.n = sdk, 0
+    def charge(self, amount, currency):
+        self.n += 1
+        cents = int((amount * 100).to_integral_value())
+        try:
+            resp = self.sdk.make_payment(cents, currency.upper(), f"k{self.n}")
+        except ProviderError as e:
+            raise PaymentDeclined(str(e)) from e
+        return resp["data"]["id"]`],
+  ["c", "Forwarding adapter with explicit dunders", "Write `ReadOnlyList(items)` that adapts a list to a read-only interface: forwards non-mutating attributes (`index`, `count`, `copy`) via `__getattr__`, raises `AttributeError` for `append`, `extend`, `pop`, `remove`, `insert`, `clear`, `sort`, `reverse`, and supports `len()`, iteration, indexing and `in` by defining the dunders explicitly.", `class ReadOnlyList:
+    def __init__(self, items):
+        self._items = items
+    def __getattr__(self, name):
+        return getattr(self._items, name)`, `r = ReadOnlyList([3, 1, 3])
+assert len(r) == 3 and list(r) == [3, 1, 3] and r[1] == 1 and 3 in r
+assert r.count(3) == 2 and r.index(1) == 1
+for name in ("append", "pop", "sort", "clear"):
+    try:
+        getattr(r, name)
+        raise AssertionError(name)
+    except AttributeError:
+        pass
+assert r.copy() == [3, 1, 3]`, `class ReadOnlyList:
+    BLOCKED = {"append", "extend", "pop", "remove", "insert", "clear", "sort", "reverse"}
+    def __init__(self, items):
+        self._items = items
+    def __getattr__(self, name):
+        if name in self.BLOCKED:
+            raise AttributeError(f"{name} not allowed on ReadOnlyList")
+        return getattr(self._items, name)
+    def __len__(self): return len(self._items)
+    def __iter__(self): return iter(self._items)
+    def __getitem__(self, i): return self._items[i]
+    def __contains__(self, x): return x in self._items`],
+  ["c", "Data adapter for a vendor DTO", "Write a frozen dataclass `Order(id: str, total: Decimal, status: str)` and function `from_vendor(d: dict) -> Order` adapting `{\"orderId\": \"o1\", \"amountCents\": 1999, \"state\": \"PAID\"}` into `Order(\"o1\", Decimal(\"19.99\"), \"paid\")`. Status must be lowercased and mapped: \"PAID\"→\"paid\", \"PENDING\"→\"pending\", \"VOID\"→\"cancelled\"; unknown states raise ValueError. Also write `to_vendor(order)` doing the reverse.", `from dataclasses import dataclass
+from decimal import Decimal
+
+@dataclass
+class Order:
+    id: str
+    total: float
+    status: str
+
+def from_vendor(d):
+    return Order(d["orderId"], d["amountCents"], d["state"])`, `from decimal import Decimal
+o = from_vendor({"orderId": "o1", "amountCents": 1999, "state": "PAID"})
+assert o == Order("o1", Decimal("19.99"), "paid")
+assert from_vendor({"orderId": "o2", "amountCents": 5, "state": "VOID"}).status == "cancelled"
+assert to_vendor(o) == {"orderId": "o1", "amountCents": 1999, "state": "PAID"}
+try:
+    from_vendor({"orderId": "x", "amountCents": 1, "state": "WEIRD"})
+    raise AssertionError
+except ValueError:
+    pass
+try:
+    o.status = "x"
+    raise AssertionError("frozen")
+except Exception as e:
+    assert type(e).__name__ == "FrozenInstanceError"`, `from dataclasses import dataclass
+from decimal import Decimal
+
+@dataclass(frozen=True)
+class Order:
+    id: str
+    total: Decimal
+    status: str
+
+IN = {"PAID": "paid", "PENDING": "pending", "VOID": "cancelled"}
+OUT = {v: k for k, v in IN.items()}
+
+def from_vendor(d):
+    try:
+        status = IN[d["state"]]
+    except KeyError:
+        raise ValueError(f"unknown state {d['state']}") from None
+    return Order(d["orderId"], Decimal(d["amountCents"]) / 100, status)
+
+def to_vendor(order):
+    return {"orderId": order.id, "amountCents": int(order.total * 100), "state": OUT[order.status]}`],
+],
+/* == end dp-adapter == */
 };
