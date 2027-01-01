@@ -1,109 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == generators-deep == */
-'generators-deep': lesson({
-  learn: ['Explain how a generator frame is suspended and resumed', 'Use send, throw and close', 'Get a generator’s return value', 'Delegate with yield from (and know what it forwards)', 'Write coroutine-style accumulators', 'Use generators for resource handling and cleanup'],
-  met: ['States', 'Two-way', 'Delegation'],
-  boxes: [['created', 'Created', 'flag', 'not started'], ['running', 'Running', 'play', 'executing'], ['suspended', 'Suspended', 'clock', 'at a yield'], ['closed', 'Closed', 'x', 'returned / raised']],
-  extra: { api: { k: 'chips', x: 500, y: 330, w: 860, l: 'GENERATOR API', c: ['next(g) = g.send(None)', 'g.send(v) → value of yield', 'g.throw(exc) → raise at yield', 'g.close() → GeneratorExit', 'return v → StopIteration.value'] } },
-  steps: [
-    { tag: 'SETUP', n: 'Pausable functions', h: 'A generator is a pausable function',
-      p: ['A function containing `yield` is a **generator function**: calling it does not run its body; it returns a **generator object** holding a suspended **frame** (local variables + position). Each `next(g)` resumes the frame until the next `yield`, hands out the yielded value, and suspends again, keeping all local state. When the body returns, the generator raises StopIteration and is closed.',
-        'Run “Generator pausing” in the Visualizer: the generator object shows its state and the line it is paused at, and its locals survive between `next` calls.'],
-      c: ['key', 'Calling a generator function creates a suspended frame; next() runs it to the next yield.'], on: ['created', 'suspended'], note: 'def countdown(n):\n    while n > 0: yield n; n -= 1\ng = countdown(3)   # nothing ran yet', m: ['created', '—', '—'] },
-    { tag: 'THEORY', n: 'States', h: 'Theory: the four generator states',
-      p: ['`inspect.getgeneratorstate(g)` reports one of: **GEN_CREATED** (not started), **GEN_RUNNING** (currently executing; only visible from inside), **GEN_SUSPENDED** (paused at a yield), **GEN_CLOSED** (finished or closed). The frame is available as `g.gi_frame` while not closed (`g.gi_frame.f_lineno` is the paused line, `gi_frame.f_locals` its variables).',
-        'Generators are also the historical foundation of `asyncio`: coroutines were first built on generators (`yield from`), and `async def` coroutines today use the same suspend/resume machinery in CPython.'],
-      c: ['key', 'CREATED → SUSPENDED ↔ RUNNING → CLOSED. The frame and locals persist while suspended.'], on: ['created', 'running', 'suspended', 'closed'], note: 'inspect.getgeneratorstate(g) → "GEN_SUSPENDED"  ·  g.gi_frame.f_locals → {"n": 2}', f: [['created', 'running', 'good', 'next'], ['running', 'suspended', 'good', 'yield'], ['suspended', 'running', 'good', 'next/send'], ['running', 'closed', 'good', 'return']], m: ['4 states', '—', '—'] },
-    { tag: 'CONCEPT', n: 'send', h: 'send(): yield is an expression',
-      p: ['`yield` is an **expression** whose value is whatever the caller passes with `g.send(value)`. `next(g)` is exactly `g.send(None)`. The first resume must be `next(g)` or `g.send(None)` (“priming”), because there is no paused `yield` yet to receive a value.',
-        'This makes generators **two-way**: a running average that receives numbers and yields the current mean (`x = yield avg`), a parser that receives chunks, a state machine fed events. The “Generator send” example in the Playground shows the averager.'],
-      c: ['tip', 'x = yield value: yield sends value out, then receives whatever send() passes in. Prime with next().'], on: ['suspended', 'running'], o: { api: { hl: [0, 1] } }, note: 'def averager():\n    total = n = 0; avg = None\n    while True:\n        x = yield avg; total += x; n += 1; avg = total / n', m: ['4 states', 'send', '—'] },
-    { tag: 'CONCEPT', n: 'throw & close', h: 'throw() and close()',
-      p: ['`g.throw(exc)` raises `exc` **at the paused yield** inside the generator; the generator can catch it and continue (yielding a value back) or let it propagate. `g.close()` throws **`GeneratorExit`** at the paused yield; the generator should not yield again (doing so raises RuntimeError); `finally` blocks run. Garbage-collected generators are closed automatically.',
-        'That is how generator-based context managers (`@contextmanager`, module “Context Managers & Exceptions”) re-raise an exception from the `with` block inside your function, and how a pipeline can be shut down cleanly so `finally:` releases files or connections.'],
-      c: ['key', 'throw raises an exception at the yield; close raises GeneratorExit there, running finally blocks.'], on: ['suspended', 'closed'], o: { api: { hl: [2, 3] } }, note: 'def worker():\n    try:\n        while True: job = yield\n    finally:\n        print("cleanup")     # runs on g.close()', m: ['4 states', 'two-way', '—'] },
-    { tag: 'THEORY', n: 'Return value', h: 'Theory: generators can return a value',
-      p: ['`return value` inside a generator ends it and sets `StopIteration.value` to `value`. A `for` loop discards it, but code that drives the generator manually can read it: `try: next(g) except StopIteration as e: result = e.value`. More usefully, **`result = yield from subgen()`** captures the sub-generator’s return value automatically.',
-        'This lets a generator both **stream** intermediate items and **report** a final summary (for example, stream processed rows and return the count of errors).'],
-      c: ['tip', 'return v in a generator → StopIteration.value; yield from captures it as an expression value.'], on: ['closed'], o: { api: { hl: [4] } }, note: 'def sub(): yield 1; return "summary"\ndef outer(): result = yield from sub(); print(result)', m: ['4 states', 'two-way', 'return'] },
-    { tag: 'THEORY', n: 'yield from', h: 'Theory: what yield from forwards',
-      p: ['`yield from subgen` (PEP 380) is far more than `for x in subgen: yield x`. It establishes a **transparent channel**: values yielded by `subgen` go straight to the caller; values the caller **sends** go straight into `subgen`; exceptions **thrown** in and `close()` are forwarded to `subgen`; and when `subgen` returns, its return value becomes the value of the `yield from` expression.',
-        'For plain iteration (`yield from range(3)`, flattening nested structures) it is just shorter and faster. For two-way generators it is what makes delegation correct. Before `async`/`await`, asyncio coroutines were written with `yield from`.'],
-      c: ['key', 'yield from forwards yields, sends, throws and close, and returns the subgenerator’s return value.'], on: ['running', 'suspended'], note: 'def flatten(x):\n    for item in x:\n        if isinstance(item, list): yield from flatten(item)\n        else: yield item', m: ['4 states', 'delegation', 'return'] },
-    { tag: 'SOLUTION', n: 'Patterns', h: 'Useful generator patterns',
-      p: ['**Lazy reading**: `def read_records(path):\n    with open(path) as f:\n        for line in f: yield parse(line)` (the file stays open only while consumed; closed when the generator finishes or is closed). **Infinite sequences**: IDs, timestamps, retry delays. **Recursive traversal**: `yield from` walking trees (directories, JSON, ASTs). **Batching**: yield lists of N items for bulk database inserts.',
-        'Each keeps memory constant regardless of input size, because only the current item (or batch) exists at a time. That is the property behind streaming LLM output and processing logs too big for memory.'],
-      c: ['tip', 'Generators give constant memory: read lazily, batch for bulk work, recurse with yield from.'], on: ['running'], note: 'def batched(it, n):\n    batch = []\n    for x in it:\n        batch.append(x)\n        if len(batch) == n: yield batch; batch = []\n    if batch: yield batch', m: ['4 states', 'delegation', 'patterns'] },
-    { tag: 'PROBLEM', n: 'Pitfalls', h: 'Generator pitfalls',
-      p: ['**Lazy errors**: a generator’s body (including argument validation) runs only on first `next()`, so `g = read("missing.txt")` succeeds and the FileNotFoundError appears later, far from the call. Validate eagerly in a normal wrapper function that then returns the generator. **Single use** (previous lesson). **Resources held while suspended**: a generator paused inside `with open(...)` keeps the file open until it is exhausted or closed; close abandoned generators explicitly.',
-        '**Generators and threads**: a generator cannot be advanced by two threads at once (“generator already executing”, ValueError). Hand items over with a `queue.Queue` instead.'],
-      c: ['warn', 'Generator bodies run lazily: validate arguments in a regular function before returning the generator.'], bad: ['created'], note: 'def read(path):\n    if not os.path.exists(path): raise FileNotFoundError(path)   # eager check\n    return _read(path)                                              # lazy generator', m: ['4 states', 'delegation', 'careful'] },
-    { tag: 'CASE', n: 'Streaming', h: 'Case: streaming LLM tokens through a pipeline',
-      p: ['In a RAG or chat service, the model client yields tokens; a generator filter can redact PII or stop at a stop-sequence; another accumulates the full text for logging while still yielding each token to the client: `def tee_text(tokens, sink):\n    parts = []\n    for t in tokens: parts.append(t); yield t\n    sink("".join(parts))`.',
-        'FastAPI’s `StreamingResponse` accepts such a generator (or async generator) directly, so the user sees tokens as they arrive while the server keeps memory flat. This is the same pattern as your voice and RAG assistants, built from first principles.'],
-      c: ['tip', 'Chain generators for streaming: transform, filter and tee tokens without buffering the whole answer.'], on: ['running', 'suspended'], note: 'StreamingResponse(redact(tee_text(model.stream(prompt), log_answer)))', m: ['4 states', 'delegation', 'streaming'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: generators in depth',
-      table: [['Feature', 'Meaning'], ['yield', 'suspend and hand out a value'], ['send(v)', 'resume; yield expression evaluates to v'], ['throw(e)', 'raise e at the paused yield'], ['close()', 'GeneratorExit at the yield; finally runs'], ['return v', 'StopIteration.value; captured by yield from'], ['yield from', 'transparent two-way delegation']],
-      c: ['tip', 'Next: itertools and lazy pipelines.'], on: ['created', 'running', 'suspended', 'closed'], note: 'A generator is a frame you can pause, feed and stop.', m: ['4 states', 'delegation', 'streaming'] },
-  ],
-  code: { title: 'PYTHON', src: `import inspect
-
-def averager():
-    total = count = 0
-    avg = None
-    while True:
-        x = yield avg
-        total += x
-        count += 1
-        avg = total / count
-
-g = averager()
-print(inspect.getgeneratorstate(g))
-next(g)                                  # prime
-print([g.send(v) for v in (10, 20, 60)], inspect.getgeneratorstate(g))
-
-def worker():
-    try:
-        while True:
-            job = yield
-            print("  processing", job)
-    except ValueError as e:
-        print("  caught", e)
-        yield "recovered"
-    finally:
-        print("  cleanup in finally")
-
-w = worker(); next(w)
-w.send("job-1")
-print(w.throw(ValueError("bad job")))
-w.close()
-print(inspect.getgeneratorstate(w))
-
-def sub():
-    yield 1
-    yield 2
-    return "sub done"
-
-def outer():
-    result = yield from sub()
-    print("  sub returned:", result)
-    yield 3
-print(list(outer()))
-
-def flatten(x):
-    for item in x:
-        if isinstance(item, list):
-            yield from flatten(item)
-        else:
-            yield item
-print(list(flatten([1, [2, [3, 4]], 5])))` },
-  quiz: [
-    ['What does next(g) equal?', ['g.send(0)', 'g.send(None)', 'g.throw(None)'], 1, 'next is send(None).'],
-    ['Why must a generator be primed before send(value)?', ['It is a convention', 'There is no paused yield yet to receive the value', 'send only works once'], 1, 'Start with next(g).'],
-    ['What does yield from do that a for/yield loop does not?', ['Nothing', 'Forwards send/throw/close and returns the subgenerator’s value', 'Runs in parallel'], 1, 'PEP 380 delegation.'],
-  ] }),
-/* == end generators-deep == */
 /* == itertools-pipelines == */
 'itertools-pipelines': lesson({
   learn: ['Build lazy pipelines from generator expressions', 'Use itertools: chain, islice, takewhile, groupby, accumulate, product, pairwise, batched', 'Avoid the groupby sorting trap', 'Use tee safely', 'Measure memory: list vs generator', 'Compose pipelines that stop early'],
@@ -377,4 +273,235 @@ async: [2, 1, 0]
   cheat: ["`for` = `it = iter(x)`, then `next(it)` until `StopIteration`.","Iterable: `__iter__` gives a new iterator. Iterator: `__next__`, and `iter(it) is it`. Single-use!","Own class: write `__iter__` as a generator (`yield`), or `return iter(self._items)`.","`iter(f, stop)`: call `f()` until it returns `stop`. `next(it, default)`: no StopIteration.","`x in it`, `any`, `all` stop early and leave the iterator half used.","Never change a list or dict while looping: build a new one or loop over `list(d)`.","`zip(a, b, strict=True)` (3.10), `map(f, a, b, strict=True)` (3.14).","Async: `__aiter__`, `__anext__`, `StopAsyncIteration`, or `async def` with `yield`."],
 }),
 /* == end iterator-protocol == */
+/* == generators-deep == */
+'generators-deep': lesson({
+  min: 35,
+  learn: ["Say what a generator keeps while it pauses","Check arguments early although the body starts late","Use `send`, `throw` and `close`","Close files and connections in generators reliably","Delegate with `yield from` and use the return value","Choose between generator, list and class, also with threads"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["created","Created","flag","nothing ran yet"],["running","Running","play","until the next yield"],["suspended","Suspended","clock","frame kept alive"],["closed","Closed","x","finished / GeneratorExit"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Pausable functions", h: "What happens when you call a function with yield?", 
+      p: ["Nothing, at first. `g = countdown(3)` runs not a single line of the body. You get a **generator object**: a function together with a bookmark. Only `next(g)` lets it run, up to the first `yield`. There it hands out the value and **pauses**. Its variables stay, and so does the place in the code. The next `next(g)` goes on exactly there, in the line after the `yield`, as if nothing had happened in between.",
+          "A normal function gives you everything at the end and forgets all. A generator gives you one piece, waits, and remembers all. From this one ability come all the uses in this lesson: reading files of any size, working through trees, averages that are fed from outside, clean-up that runs in any case, and answers of a language model that appear word by word. We begin with the simplest one, `countdown`, and look at it from the inside."],
+      c: ["key","A call makes a paused generator. `next()` runs it up to the next `yield`."], on: ["created"], o: {"mem":{"l":"Pausable functions","c":["g = countdown(3); next(g); next(g)","runs to the yield, pauses, goes on after it","3, then 2"],"hl":[2]}},
+      f: [["created","mem","good","runs to the yield, pauses, goes on after it"]], note: "def countdown(n): · while n > 0: yield n; n -= 1 · g = countdown(3)   # nothing ran yet", m: ["g = countdown(3); next(g); next(g)","runs to the yield, pauses, goes on after it","3, then 2"] },
+    { tag: "THEORY", n: "The frame", h: "What does a paused generator keep?", 
+      p: ["Each call of a function has a **frame**: its local variables and the position in the code. Normally the frame disappears with the `return`. In a generator it belongs to the object and lives as long as the object. You can look into it: `g.gi_frame.f_locals` shows `{'n': 2}`, and `g.gi_frame.f_lineno` the line where it waits. That is all there is: a few hundred bytes, no matter whether it produces ten values or ten billion.",
+          "`inspect.getgeneratorstate(g)` names four states. `GEN_CREATED`: not started. `GEN_SUSPENDED`: waiting at a `yield`. `GEN_RUNNING`: working at this moment. `GEN_CLOSED`: finished, the frame is gone, and every `next` raises StopIteration. There is no way back from the last one; for a second pass you call the function again. Coroutines (`async def`) use the same mechanism: an `await` is such a pause too, only that the event loop decides when it goes on."],
+      c: ["key","Paused = the frame with variables and position is kept. Created → suspended ↔ running → closed."], on: ["suspended"], o: {"mem":{"l":"The frame","c":["next(g) on countdown(3)","frame: n = 3, waiting at the yield","GEN_SUSPENDED"],"hl":[2]}},
+      f: [["suspended","mem","good","frame: n = 3, waiting at the yield"]], note: "inspect.getgeneratorstate(g) → \"GEN_SUSPENDED\"  ·  g.gi_frame.f_locals → {\"n\": 2}", m: ["next(g) on countdown(3)","frame: n = 3, waiting at the yield","GEN_SUSPENDED"] },
+    { tag: "PROBLEM", n: "Late start", h: "Why does the error come from the wrong place?", 
+      p: ["Since the call runs nothing, it also **checks** nothing. `rows = read(\"missing.csv\")` works without complaint. The `FileNotFoundError` comes three functions later, in the first loop, and the traceback shows the loop and not the line with the wrong name. The same is true for a wrong argument: `batches(rows, size=0)` is accepted, and fails, or runs for ever, much later. And if nobody ever loops over it, the mistake is never noticed.",
+          "The repair is to split it. An ordinary function checks the arguments and then **returns** the generator: `def read(path): if not os.path.exists(path): raise …; return _read(path)`. The public function has no `yield`, so it runs at once. The inner one, `_read`, does the lazy part. It is a small habit with a great effect: errors appear where they were made. And in tests remember that `pytest.raises` needs a `next()` or a `list()`, if the function is not split."],
+      c: ["warn","A generator function checks its arguments only at the first `next()`. Check in a normal function around it."], bad: ["created"], o: {"mem":{"l":"Late start","c":["read(\"missing.csv\")","with yield: no error yet · split: checks at once","FileNotFoundError in the right line"],"hl":[2]}},
+      f: [["created","mem","bad","with yield: no error yet · split: checks at once"]], note: "def read(path): · if not os.path.exists(path): raise FileNotFoundError(path) · return _read(path)      # the lazy part", m: ["read(\"missing.csv\")","with yield: no error yet · split: checks at once","FileNotFoundError in the right line"] },
+    { tag: "CONCEPT", n: "send", h: "How do you give something to a generator?", 
+      p: ["`yield` is not only an exit, it is also an entrance. It is an **expression**, and its value is what the caller sends: `x = yield avg` hands out `avg`, pauses, and when it goes on, `x` is the value from `g.send(x)`. A plain `next(g)` sends None. So the generator can keep a running average: you send a number and get the new average back, and `total` and `count` live in its frame, without a class.",
+          "At the start there is one rule. A fresh generator does not yet stand at a `yield`, so there is nothing that could receive a value: `g.send(10)` is a TypeError. First call `next(g)` once, which takes it to the first `yield`; this is called priming. Read such a line in two halves: first the right side goes out, much later the left side is filled. Today `send` is rare in everyday code, since objects with methods are often clearer, but it is the key to understanding coroutines."],
+      c: ["key","`x = yield value`: first `value` goes out, later `x` gets what was sent. Prime with `next(g)`."], on: ["running"], o: {"mem":{"l":"send","c":["next(g); g.send(10); g.send(20)","x gets 10, then 20","10.0, 15.0"],"hl":[2]}},
+      f: [["running","mem","good","x gets 10, then 20"]], note: "def averager(): · total = n = 0; avg = None · while True: · x = yield avg; total += x; n += 1; avg = total / n", m: ["next(g); g.send(10); g.send(20)","x gets 10, then 20","10.0, 15.0"] },
+    { tag: "CONCEPT", n: "throw & close", h: "How do you stop a generator from outside?", 
+      p: ["`g.throw(error)` raises an error **at the yield** where the generator is waiting. To the body it looks as if the `yield` itself had failed. It can catch it, `except ValueError:`, and go on; otherwise the error comes back to you. This is how `@contextmanager` works: if something fails in the `with` block, the error is thrown in at the `yield`, and therefore your `try/finally` around the `yield` does its job there.",
+          "`g.close()` uses the same way and throws **`GeneratorExit`**. It means: please finish. `finally` blocks run, and that is the end. Do not catch it and go on: if the body answers with another `yield`, you get “RuntimeError: generator ignored GeneratorExit”. `GeneratorExit` is no subclass of `Exception`, so a normal `except Exception` lets it pass, but a bare `except:` swallows it. Since Python 3.13 `close()` returns what the generator returns in reply, for example a last sum."],
+      c: ["key","`throw`: an error at the `yield`. `close`: GeneratorExit at the `yield`, `finally` runs, the end."], on: ["closed"], o: {"mem":{"l":"throw & close","c":["g.close()","GeneratorExit at the waiting yield","“cleanup”, then GEN_CLOSED"],"hl":[2]}},
+      f: [["closed","mem","good","GeneratorExit at the waiting yield"]], note: "def worker(): · try: · while True: job = yield · finally: · print(\"cleanup\")     # runs on g.close()", m: ["g.close()","GeneratorExit at the waiting yield","“cleanup”, then GEN_CLOSED"] },
+    { tag: "PROBLEM", n: "Open files", h: "Who closes the file if the loop breaks off?", 
+      p: ["`with open(path) as f: for line in f: yield parse(line)` is the usual way to read lazily, and it is right. But look at the paused state: while the generator waits, it stands **inside** the `with`, so the file is open. If the caller reads everything, the file is closed at the end. If the caller leaves with `break` after three lines, the generator simply remains where it is, and with it the open file, or the database connection.",
+          "In CPython it is usually closed soon, since the object disappears with its last reference, and then `close()` is called. Do not rely on that: a variable, a traceback or a reference cycle holds it for a long time, and other Pythons clean up when they like. So if you may leave early, say it: `with contextlib.closing(read(path)) as rows:`. Then the end of the block closes the generator, and its `finally` and `with` run. For async generators it is even necessary: `contextlib.aclosing`."],
+      c: ["warn","A paused generator holds its file open. If you leave early, use `contextlib.closing`."], bad: ["suspended"], o: {"mem":{"l":"Open files","c":["for row in read(path): break","the generator waits inside the with, the file stays open","closing(...) ends it in a defined place"],"hl":[2]}},
+      f: [["suspended","mem","bad","the generator waits inside the with, the file stays open"]], note: "with contextlib.closing(read(path)) as rows: · for row in rows: · if row.done: break", m: ["for row in read(path): break","the generator waits inside the with, the file stays open","closing(...) ends it in a defined place"] },
+    { tag: "THEORY", n: "Return value", h: "Where does the return of a generator go?", 
+      p: ["A generator may hand out many values with `yield` and at the end one more with `return`. A `for` loop ignores it, and so does `list()`. It is not lost, though: it lies in the exception that reports the end, `StopIteration.value`. You need not fetch it from there by hand, because there is a tool for it: **`result = yield from part()`** passes on all the values of `part` and then gives you its return value.",
+          "That separates two things which otherwise get mixed up: the **stream** and the **report**. A generator hands out the clean lines and returns at the end how many were bad: `return {\"ok\": 98, \"bad\": 2}`. Whoever only wants the lines loops over them. Whoever needs the report uses `yield from` or a small class: `class Counted: def __iter__(self): self.report = yield from self.gen`. After the loop, `counted.report` has it. It is better than mixing a special last value into the stream."],
+      c: ["key","`return x` in a generator → `StopIteration.value`. `yield from` gives it to you as its result."], on: ["closed"], o: {"mem":{"l":"Return value","c":["result = yield from clean(lines)","the lines pass through, the return value comes at the end","result == {\"ok\": 98, \"bad\": 2}"],"hl":[2]}},
+      f: [["closed","mem","good","the lines pass through, the return value comes at the end"]], note: "def clean(lines): · bad = 0 · for l in lines: ... yield l · return {\"bad\": bad}", m: ["result = yield from clean(lines)","the lines pass through, the return value comes at the end","result == {\"ok\": 98, \"bad\": 2}"] },
+    { tag: "THEORY", n: "yield from", h: "Is yield from more than a short loop?", 
+      p: ["Yes. For simple values `yield from part` does the same as `for x in part: yield x`, just shorter and a little faster. But with the loop there is only one direction. `yield from` builds a **direct line** between the caller and the inner generator. What the caller sends with `send` arrives inside. What they throw in is raised inside. If they call `close`, the inner one is closed first. And the return value of the inner one becomes the value of the expression.",
+          "With a hand-written loop, a `send` would reach only the outer generator, and the inner one would receive None without any notice. Writing all of this correctly by hand takes about forty lines; they stand in PEP 380. Before `async`/`await`, asyncio programs were written with `yield from`, and `await` still does the same: it hands the control through all the layers down to the place that really waits. That is why `await` also gives you a return value."],
+      c: ["key","`yield from` passes values out, `send`, `throw` and `close` in, and the return value back."], on: ["running"], o: {"mem":{"l":"yield from","c":["outer.send(5)","goes through yield from straight to the inner yield","the inner generator has the 5"],"hl":[2]}},
+      f: [["running","mem","good","goes through yield from straight to the inner yield"]], note: "def outer(): · while True: · result = yield from averager_part()      # send() reaches the inner one", m: ["outer.send(5)","goes through yield from straight to the inner yield","the inner generator has the 5"] },
+    { tag: "SOLUTION", n: "Trees", h: "How do you walk through nested data?", 
+      p: ["A tree asks for a recursive function, and a generator makes it pleasant: for each child, `yield from walk(child)`, and for itself, `yield node`. The caller sees one flat stream and can stop at any time, `next((n for n in walk(tree) if n.name == \"x\"), None)`. No list is passed along and none is joined. The same form works for nested lists, JSON, folders and syntax trees; `os.walk` and `ast.walk` are such functions.",
+          "Know the two limits. Each level is a generator of its own, and every value passes through all levels above it, so a very deep and narrow tree costs time, and at about a thousand levels the recursion limit ends it. For such data use an explicit stack in a **single** generator: `stack = [root]`, then `while stack: node = stack.pop(); yield node; stack.extend(reversed(node.children))`. The caller notices no difference, since it is an iterator in both cases."],
+      c: ["key","`yield node`, then `yield from walk(child)` for each child. Very deep: a stack instead of recursion."], on: ["running"], o: {"mem":{"l":"Trees","c":["[1, [2, [3, 4]], 5]","yield from flatten(item) for each inner list","1, 2, 3, 4, 5"],"hl":[2]}},
+      f: [["running","mem","good","yield from flatten(item) for each inner list"]], note: "def flatten(x): · for item in x: · if isinstance(item, list): yield from flatten(item) · else: yield item", m: ["[1, [2, [3, 4]], 5]","yield from flatten(item) for each inner list","1, 2, 3, 4, 5"] },
+    { tag: "SOLUTION", n: "Patterns", h: "Which four forms come up again and again?", 
+      p: ["**Transform**: read from an iterable, change each item, `yield` it. **Filter**: hand out only what fits. **Batch**: collect n items and hand out a list, because a database wants 500 rows at once; the last, smaller batch is the line people forget, and since 3.12 `itertools.batched` does it for you. **Source**: an endless supply, `while True: yield …`, of numbers, pauses or events, where the caller decides when it is enough.",
+          "They share one property: memory does not depend on the amount of data. A list with a million results needs many megabytes, the generator a few hundred bytes, because only the current item exists. And the first result is there at once, not after the last. The price: you cannot ask for the length, cannot go back, and cannot sort without collecting everything after all. If you need that, make a list, at the end and consciously."],
+      c: ["key","Transform, filter, batch, source. Constant memory, and the first result at once."], on: ["running"], o: {"mem":{"l":"Patterns","c":["a million rows","list: all in memory · generator: one at a time","many MB against a few hundred bytes"],"hl":[2]}},
+      f: [["running","mem","good","list: all in memory · generator: one at a time"]], note: "def nonempty(lines): · for line in lines: · if line.strip(): yield line", m: ["a million rows","list: all in memory · generator: one at a time","many MB against a few hundred bytes"] },
+    { tag: "VERSION", n: "Threads", h: "May two threads share one generator?", v: "Python 3.15", 
+      p: ["Not without help. A generator has one frame, and it can only work at one place. If a second thread calls `next(g)` while the first is still inside, you get “ValueError: generator already executing”. It also depends on timing: with a fast body it happens once in a thousand runs, and in the free-threaded builds of Python much more often. You can even produce it without threads, if a generator asks itself for the next value.",
+          "Until now everybody wrote a small class with a lock around `next`. Python 3.15 has it in the standard library: `threading.serialize_iterator(g)` wraps an iterator with a lock, so that several threads can take items from it in turn. `@threading.synchronized_iterator` does the same for a generator function, and `threading.concurrent_tee` gives each thread a copy of its own. In older versions a `queue.Queue` is the best way: one thread reads the generator, the others take from the queue."],
+      c: ["warn","One generator, one user at a time. For several threads: a lock around it (3.15 has it ready) or a queue."], bad: ["running"], o: {"mem":{"l":"Threads","c":["two threads call next(g)","the second finds it running","ValueError: generator already executing"],"hl":[2]}},
+      f: [["running","mem","bad","the second finds it running"]], note: "shared = threading.serialize_iterator(rows())      # 3.15: a lock around each next()", m: ["two threads call next(g)","the second finds it running","ValueError: generator already executing"] },
+    { tag: "TRADE-OFF", n: "List or generator", h: "When is a list the better answer?", 
+      p: ["If the data is small and the caller needs it more than once, return a **list**. It can be counted, sorted, printed, used again, and an error comes at the call. The generator wins if there is a lot of data, if it arrives slowly, if the end is unknown, or if the caller will probably stop early. For a function in a library the choice is part of its interface: whoever changes a list into a generator later breaks `len(result)` and the second loop of the callers.",
+          "A **class** with `__iter__` is the third possibility: if the same data is to be gone through several times and lazily each time, as with the `Pages` of the last lesson, or if there are further methods. And sometimes a mixture is best: a generator inside, and outside a function that says `return list(_rows(path))`. Then the code stays simple to write, and the caller gets something that holds no surprises. In doubt, think of the caller, not of the memory."],
+      c: ["key","Small or needed twice → list. Large, slow, endless → generator. Reusable and lazy → class with `__iter__`."], on: ["suspended"], o: {"mem":{"l":"List or generator","c":["20 settings · 20 GB of logs · pages of an API","list · generator · class","the caller decides what is convenient"],"hl":[2]}},
+      f: [["suspended","mem","good","list · generator · class"]], note: "def settings(path) -> list: return list(_rows(path))", m: ["20 settings · 20 GB of logs · pages of an API","list · generator · class","the caller decides what is convenient"] },
+    { tag: "CASE", n: "Word by word", h: "How does a chat answer get to the browser?", 
+      p: ["A language model delivers its answer in small pieces. Nobody wants to wait ten seconds for the complete text, so it goes through a chain of generators. The first one reads the pieces from the model. The second one hides e-mail addresses. The third one hands each piece on and **also** keeps it, so that at the end the complete answer is in the log. The web framework takes the last generator, `StreamingResponse(...)`, and sends each piece at once.",
+          "The difficult points are those of this lesson. An address can be cut in two by the pieces, so the filter must hold back a little until a space comes. If the user closes the page, the framework closes the generator: the log is written in a `finally`, otherwise broken-off answers are missing, and they are the most interesting ones. And the connection to the model is ended by the same `close()`, all along the chain, if each link has its `finally`. Otherwise you pay for words that nobody reads."],
+      c: ["key","Chain generators: each piece passes through at once. Put the log and the clean-up into `finally`."], on: ["running"], o: {"mem":{"l":"Word by word","c":["“Write to a@” + “b.de now”","the filter waits for the space","“Write to [mail] now”"],"hl":[2]}},
+      f: [["running","mem","good","the filter waits for the space"]], note: "StreamingResponse(log_all(hide_mails(model.stream(prompt))))", m: ["“Write to a@” + “b.de now”","the filter waits for the space","“Write to [mail] now”"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["A generator is a function that can stop in the middle and keeps its frame meanwhile. The call starts nothing, so check arguments in a function around it. `next` lets it go on, `send` also gives it a value, `throw` an error, and `close` asks it to finish. Whatever it has opened stays open while it waits, so put the cleaning up into `with` or `finally`, and use `closing` if you leave early.",
+          "`yield from` connects generators with each other: values out, messages in, the return value at the end. With it trees become flat streams and long tasks fall into small parts. Everything you have learnt here comes back in `async def`, where the event loop presses “next”. In the last lesson of the module you connect ready-made building blocks: `itertools` has the most frequent generators already, written in C, and a pipeline made of them reads like a description of the task."],
+      c: ["key","A generator is a frame that you can pause, feed and stop."], on: ["created"], o: {"mem":{"l":"Recap","c":["it does nothing · the error comes late · the file is open","the body starts only with next · the same reason · it waits inside the with","three riddles, one explanation"],"hl":[2]}},
+      f: [["created","mem","good","the body starts only with next · the same reason · it waits inside the with"]], note: "A generator is a frame you can pause, feed and stop.", m: ["it does nothing · the error comes late · the file is open","the body starts only with next · the same reason · it waits inside the with","three riddles, one explanation"],
+      table: [["Feature","Meaning"],["yield","suspend and hand out a value"],["send(v)","resume; yield expression evaluates to v"],["throw(e)","raise e at the paused yield"],["close()","GeneratorExit at the yield; finally runs"],["return v","StopIteration.value; captured by yield from"],["yield from","transparent two-way delegation"],["Threads","one user at a time; 3.15: `threading.serialize_iterator`"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `import inspect
+
+def averager():
+    total = count = 0
+    avg = None
+    while True:
+        x = yield avg
+        total += x
+        count += 1
+        avg = total / count
+
+g = averager()
+print(inspect.getgeneratorstate(g))
+try:
+    g.send(10)
+except TypeError as e:
+    print("not primed:", e)
+next(g)
+print([g.send(v) for v in (10, 20, 60)], inspect.getgeneratorstate(g))
+print("kept in the frame:", g.gi_frame.f_locals)
+
+def worker():
+    try:
+        while True:
+            job = yield
+            print("  working on", job)
+    except ValueError as e:
+        print("  caught:", e)
+        yield "recovered"
+    finally:
+        print("  cleaning up")
+w = worker()
+next(w)
+w.send("job 1")
+print(w.throw(ValueError("bad job")))
+w.close()
+print(inspect.getgeneratorstate(w))
+
+def clean(lines):
+    bad = 0
+    for line in lines:
+        if line.isdigit():
+            yield int(line)
+        else:
+            bad += 1
+    return {"bad": bad}
+class Counted:                          # the stream, and the report at the end
+    def __init__(self, gen): self.gen, self.report = gen, None
+    def __iter__(self): self.report = yield from self.gen
+rows = Counted(clean(["1", "x", "3"]))
+print(list(rows), rows.report)
+
+def flatten(x):
+    for item in x:
+        if isinstance(item, list):
+            yield from flatten(item)
+        else:
+            yield item
+print(list(flatten([1, [2, [3, 4]], 5])))`, out: `GEN_CREATED
+not primed: can't send non-None value to a just-started generator
+[10.0, 15.0, 30.0] GEN_SUSPENDED
+kept in the frame: {'total': 90, 'count': 3, 'avg': 30.0, 'x': 60}
+  working on job 1
+  caught: bad job
+recovered
+  cleaning up
+GEN_CLOSED
+[1, 3] {'bad': 1}
+[1, 2, 3, 4, 5]
+` },
+  codes: [{ title: 'PYTHON', name: "traps.py", src: `import contextlib, sys
+
+def lazy_batches(items, size):
+    if size < 1: raise ValueError("size must be at least 1")
+    for i in range(0, len(items), size):
+        yield items[i:i + size]
+def batches(items, size):                       # the check runs at once
+    if size < 1: raise ValueError("size must be at least 1")
+    return lazy_batches(items, size)
+late = lazy_batches([1, 2, 3], 0)
+print("lazy: no error yet")
+try:
+    batches([1, 2, 3], 0)
+except ValueError as e:
+    print("split: at once:", e)
+
+def read(log):
+    log.append("open")
+    try:
+        for n in range(1000):
+            yield n
+    finally:
+        log.append("closed")
+log = []
+rows = read(log)
+for row in rows:
+    if row == 2: break
+print("after break:", log)
+rows.close()
+print("after close():", log)
+log = []
+with contextlib.closing(read(log)) as rows:
+    first = next(rows)
+print("with closing:", log)
+
+def selfish():
+    yield next(me)                              # asks itself for the next value
+me = selfish()
+try:
+    next(me)
+except ValueError as e:
+    print("one user at a time:", e)
+
+big = [n * n for n in range(100_000)]
+small = (n * n for n in range(100_000))
+print("list more than 1000 times larger:", sys.getsizeof(big) > 1000 * sys.getsizeof(small))
+
+def hide_mails(pieces):                         # holds back the last, unfinished word
+    rest = ""
+    for piece in pieces:
+        *words, rest = (rest + piece).split(" ")
+        for word in words:
+            yield ("[mail]" if "@" in word else word) + " "
+    yield "[mail]" if "@" in rest else rest
+def log_all(pieces, sink):
+    parts = []
+    try:
+        for piece in pieces:
+            parts.append(piece)
+            yield piece
+    finally:
+        sink.append("".join(parts))             # also if the user leaves early
+sink = []
+model = ["Write to a", "@b.de", " now", " please"]
+print(list(log_all(hide_mails(model), sink)), sink)
+stream = log_all(hide_mails(model), sink)
+next(stream), stream.close()
+print("broken off, but logged:", sink[-1])`, out: `lazy: no error yet
+split: at once: size must be at least 1
+after break: ['open']
+after close(): ['open', 'closed']
+with closing: ['open', 'closed']
+one user at a time: generator already executing
+list more than 1000 times larger: True
+['Write ', 'to ', '[mail] ', 'now ', 'please'] ['Write to [mail] now please']
+broken off, but logged: Write 
+` }],
+  quiz: [["rows = read(\"missing.csv\") with a yield in read…",["raises FileNotFoundError at once","raises nothing until the first next()","returns None"],1,"The body starts with the first next()."],["Why must a generator be primed before send(value)?",["It is a convention","There is no paused yield yet to receive the value","send only works once"],1,"Start with next(g)."],["What does yield from do that a for/yield loop does not?",["Nothing","Forwards send/throw/close and returns the subgenerator’s value","Runs in parallel"],1,"PEP 380 delegation."]],
+  cheat: ["A call runs nothing. `next(g)` runs to the next `yield`; variables and position are kept.","Check arguments in a normal function that returns the generator.","`x = yield v`: `v` goes out, `x` is what `g.send(x)` brings. First `next(g)`.","`g.throw(e)`: error at the `yield`. `g.close()`: GeneratorExit there, `finally` runs.","Leaving early: `with contextlib.closing(gen) as rows:`; async: `aclosing`.","`return r` → `r = yield from part()`. `yield from` also passes `send`, `throw`, `close`.","Trees: `yield from walk(child)`. Batches: `itertools.batched` (3.12).","Threads: one user at a time; a queue, or `threading.serialize_iterator` (3.15)."],
+}),
+/* == end generators-deep == */
 };
