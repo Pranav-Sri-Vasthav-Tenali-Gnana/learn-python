@@ -1,203 +1,4 @@
 export default {
-/* == metaclasses == */
-'metaclasses': [
-  ['m', 'What is a metaclass?', ['A parent class', 'The class of a class: what is called to create class objects', 'A decorator', 'A module'], 1, 'type is the default metaclass.'],
-  ['m', 'What does `type(name, bases, ns)` do?', ['Returns a type name', 'Creates a new class', 'Checks types', 'Casts objects'], 1, 'Three-argument form.'],
-  ['m', 'Which runs first when a class statement executes?', ['metaclass __init__', 'metaclass __prepare__', 'class __init__', '__init_subclass__'], 1, 'Namespace before the body runs.'],
-  ['m', 'Override metaclass `__new__` when you need to…', ['inspect a finished class', 'change what gets built (namespace, bases)', 'create instances', 'nothing'], 1, '__init__ for inspection/registration.'],
-  ['m', 'Metaclass `__call__` controls…', ['class creation', 'instance creation of classes using that metaclass', 'imports', 'pickling'], 1, 'Cls(...) → type(Cls).__call__.'],
-  ['m', 'Metaclass conflict occurs when…', ['Two classes share a name', 'Bases have unrelated metaclasses', 'A class has no metaclass', 'Using ABCs'], 1, 'Create a combined metaclass.'],
-  ['m', 'Methods defined on a metaclass are available…', ['on instances', 'on the class objects (not their instances)', 'nowhere', 'on both'], 1, 'list(Color) via EnumType.__iter__.'],
-  ['m', 'Which standard library classes use metaclasses?', ['list, dict', 'ABCMeta, EnumType', 'int, str', 'tuple'], 1, 'Also typing internals historically.'],
-  ['m', 'What does `__prepare__` return?', ['The class', 'The mapping used as the class body namespace', 'A bool', 'The MRO'], 1, 'A classmethod on the metaclass.'],
-  ['m', 'Why do most metaclasses skip the base class (if not bases)?', ['Speed', 'The abstract root also goes through the metaclass and should not be registered/validated', 'Required', 'Pickling'], 1, 'Guard the root.'],
-  ['m', 'What is `type(type)`?', ['object', 'type', 'metaclass', 'None'], 1, 'type is its own metaclass.'],
-  ['m', 'What is `type.__bases__`?', ['()', '(object,)', '(type,)', 'None'], 1, 'type inherits from object; object is an instance of type.'],
-  ['m', 'Preferred modern alternative to most metaclasses?', ['eval', '__init_subclass__ and class decorators', 'global registries only', 'monkeypatching'], 1, 'Since 3.6.'],
-  ['m', 'Class keyword arguments `class A(Base, flag=True)` are passed to…', ['__init__ of instances', 'metaclass __new__/__init__ and __init_subclass__', 'nothing', '__call__'], 1, 'Forward **kwargs.'],
-  ['m', 'Enum forbids reusing a member name via…', ['__slots__', 'a custom __prepare__ namespace (_EnumDict)', 'a decorator', 'eval'], 1, 'TypeError at class creation.'],
-  ['m', 'Attribute lookup on a class (`A.x`) checks the metaclass…', ['first always', 'after the class MRO (data descriptors on the metaclass win)', 'never', 'only for dunders'], 1, 'Mirrors instance lookup rules one level up.'],
-  ['m', 'Can a metaclass change a class’s bases?', ['No', 'Yes, in __new__ before calling type.__new__', 'Only in __init__', 'Only via __prepare__'], 1, 'Rarely a good idea.'],
-  ['m', 'What happens if metaclass `__new__` forgets `**kwargs`?', ['Nothing', 'Classes using class keywords fail with TypeError', 'Silent loss', 'Speedup'], 1, 'Always forward.'],
-  ['m', 'Why are metaclasses hard to debug?', ['Slow', 'They run at import time, far from the code being edited, and compose poorly', 'No tracebacks', 'They are private'], 1, 'Prefer simpler hooks.'],
-  ['m', 'Which is a justified metaclass use?', ['Registering subclasses', 'Making the class object itself iterable/subscriptable or customising isinstance', 'Adding a method', 'Validation of attributes'], 1, 'Class-level behaviour.'],
-  ['o', `Point = type("Point", (), {"x": 1, "show": lambda self: "x=" + str(self.x)})
-p = Point()
-print(Point.__name__, p.show(), type(Point).__name__)`, ["Point x=1 type", "type x=1 Point", "Point x=1 Point", "TypeError"], 0, 'Dynamic class creation.'],
-  ['o', `print(type(int), type(type), isinstance(type, object), issubclass(type, object))`, ["<class 'type'> <class 'type'> True True", "<class 'int'> <class 'type'> True True", "<class 'type'> <class 'object'> True False", "TypeError"], 0, 'The type/object knot.'],
-  ['o', `class Meta(type):
-    def __new__(mcls, name, bases, ns):
-        print("creating", name)
-        return super().__new__(mcls, name, bases, ns)
-class A(metaclass=Meta): pass
-class B(A): pass
-print(type(B).__name__)`, ["creating A\ncreating B\nMeta", "creating A\nMeta", "creating B\ncreating A\ntype", "Meta"], 0, 'Metaclasses are inherited.'],
-  ['o', `class Upper(type):
-    def __new__(mcls, name, bases, ns):
-        ns = {k if k.startswith("__") else k.upper(): v for k, v in ns.items()}
-        return super().__new__(mcls, name, bases, ns)
-class C(metaclass=Upper):
-    greeting = "hi"
-print(hasattr(C, "greeting"), C.GREETING)`, ["False hi", "True hi", "AttributeError", "False HI"], 0, 'Rewriting the namespace.'],
-  ['o', `class Counted(type):
-    def __call__(cls, *a, **k):
-        cls.instances = getattr(cls, "instances", 0) + 1
-        return super().__call__(*a, **k)
-class W(metaclass=Counted): pass
-W(); W(); W()
-print(W.instances)`, ["3", "0", "1", "AttributeError"], 0, 'Every instantiation passes through __call__.'],
-  ['o', `class Order(type):
-    @classmethod
-    def __prepare__(mcls, name, bases):
-        print("prepare", name)
-        return {}
-    def __new__(mcls, name, bases, ns):
-        print("new", list(k for k in ns if not k.startswith("__")))
-        return super().__new__(mcls, name, bases, ns)
-class C(metaclass=Order):
-    b = 1
-    a = 2`, ["prepare C\nnew ['b', 'a']", "new ['a', 'b']\nprepare C", "prepare C\nnew ['a', 'b']", "TypeError"], 0, 'prepare before body; definition order kept.'],
-  ['o', `class M1(type): pass
-class M2(type): pass
-class A(metaclass=M1): pass
-class B(metaclass=M2): pass
-try:
-    class C(A, B): pass
-except TypeError:
-    print("metaclass conflict")
-class M12(M1, M2): pass
-class D(A, B, metaclass=M12): pass
-print(type(D).__name__)`, ["metaclass conflict\nM12", "M12", "metaclass conflict", "TypeError"], 0, 'Combine the metaclasses.'],
-  ['o', `class M(type):
-    tag = "meta"
-    def hello(cls): return "hello from " + cls.__name__
-class A(metaclass=M): pass
-print(A.tag, A.hello(), hasattr(A(), "hello"))`, ["meta hello from A False", "meta hello from A True", "AttributeError", "None None False"], 0, 'Metaclass attributes are for the class only.'],
-  ['o', `from enum import Enum
-try:
-    class Color(Enum):
-        RED = 1
-        RED = 2
-except TypeError:
-    print("duplicate member")
-class C(Enum):
-    A = 1
-    B = 2
-print(list(C), len(C), C["B"].value)`, ["duplicate member\n[<C.A: 1>, <C.B: 2>] 2 2", "[<C.A: 1>, <C.B: 2>] 2 2", "duplicate member", "TypeError"], 0, 'Enum’s metaclass at work.'],
-  ['o', `class Strict(type):
-    def __init__(cls, name, bases, ns):
-        super().__init__(name, bases, ns)
-        if bases and "run" not in ns:
-            raise TypeError(name + " missing run")
-class Job(metaclass=Strict): pass
-class Ok(Job):
-    def run(self): return 1
-try:
-    class Bad(Job): pass
-except TypeError as e:
-    print(e)
-print(Ok().run())`, ["Bad missing run\n1", "1", "Job missing run", "TypeError"], 0, 'Validation at class creation, root skipped.'],
-  ['o', `class Single(type):
-    _i = {}
-    def __call__(cls, *a):
-        return cls._i.setdefault(cls, super().__call__(*a))
-class Cfg(metaclass=Single):
-    def __init__(self, v): self.v = v
-a = Cfg(1); b = Cfg(2)
-print(a is b, a.v)`, ["True 1", "False 2", "True 2", "TypeError"], 0, 'setdefault keeps the first instance (note: the second object is still constructed).'],
-  ['o', `ns = {}
-exec("class K:\\n    x = 5", ns)
-K = ns["K"]
-print(K.x, type(K).__name__, K.__module__)`, ["5 type builtins", "5 type __main__", "5 K builtins", "NameError"], 0, 'exec with a fresh globals dict: __name__ there is builtins.'],
-  ['t', 'Walk through exactly what happens when Python executes a class statement with a metaclass.', '(1) Determine the metaclass: explicit `metaclass=` or the most derived metaclass of the bases. (2) Call `M.__prepare__(name, bases, **kw)` to get the namespace mapping. (3) Execute the class body with that mapping as locals, collecting attributes and functions. (4) Call `M(name, bases, ns, **kw)`: `type.__call__` runs `M.__new__` (which calls `type.__new__` to build the class, invoking `__set_name__` on descriptors and the parent’s `__init_subclass__`) then `M.__init__`. (5) Apply class decorators bottom-up. (6) Bind the name.\nKnowing this order explains where each hook can see what.'],
-  ['t', 'When is a metaclass genuinely the right tool?', 'When behaviour must belong to the class object itself or to class creation in ways other hooks cannot provide: making classes iterable, subscriptable or comparable (Enum), customising isinstance/issubclass (ABCMeta’s __instancecheck__), providing a custom body namespace via `__prepare__` (detecting duplicates, auto-numbering, DSLs), controlling instantiation for an entire hierarchy via `__call__`, or modifying the class before it is built (bases, slots).\nRegistration, validation, configuration and adding methods are better done with `__init_subclass__`, `__set_name__` or class decorators.'],
-  ['t', 'Explain the metaclass conflict error and how to resolve it.', 'A class’s metaclass must be a (non-strict) subclass of the metaclasses of all its bases. If base A uses MetaA and base B uses MetaB and neither metaclass inherits from the other, Python cannot pick one and raises “metaclass conflict”. It commonly occurs when combining framework classes (an ORM model with an ABC, a Qt object with a custom metaclass).\nResolve by defining `class MetaAB(MetaA, MetaB): pass` (both must be cooperative, calling super) and using it explicitly, or by redesigning to avoid one of the metaclasses (e.g. replace ABC with a Protocol).'],
-  ['t', 'Compare metaclass __new__, __init__ and __call__.', '`__new__(mcls, name, bases, ns, **kw)` runs before the class exists and returns it: use it to change the namespace, bases or the returned object. `__init__(cls, name, bases, ns, **kw)` runs after the class is created: use it to inspect, validate or register. `__call__(cls, *args, **kwargs)` runs when instances of the class are created (Cls(...)): use it to cache instances, enforce post-init checks or count instantiations.\nAll should delegate to super() and forward keyword arguments to stay cooperative.'],
-  ['t', 'How do Enum and ABCMeta use metaclass features?', 'EnumType (EnumMeta) uses `__prepare__` to return a special dict that records member definitions and rejects duplicates, `__new__` to convert class attributes into member instances, and defines `__iter__`, `__len__`, `__contains__`, `__getitem__` and `__call__` on the metaclass so `list(Color)`, `Color["RED"]` and `Color(1)` work on the class.\nABCMeta computes `__abstractmethods__` at class creation and implements `__instancecheck__`/`__subclasscheck__` plus `register()` to support virtual subclasses and structural checks via `__subclasshook__`.'],
-  ['t', 'Why does attribute lookup on classes involve the metaclass, and what surprises does it cause?', 'A class is an instance of its metaclass, so `Cls.attr` follows the same descriptor rules one level up: data descriptors on the metaclass take precedence, then the class MRO dicts, then non-data descriptors/attributes on the metaclass. Methods defined on the metaclass become bound methods of the class.\nSurprises: a metaclass attribute is visible as `Cls.attr` but not as `instance.attr`; a metaclass property can shadow a class attribute; and special methods looked up implicitly for classes (len(Cls), iter(Cls)) come from the metaclass, not from the class body.'],
-  ['t', 'How can you create classes dynamically without the class statement, and when is it useful?', 'Use `type(name, bases, ns)` for simple cases, `types.new_class(name, bases, kwds, exec_body)` to respect metaclasses and `__prepare__`, or higher-level factories: `collections.namedtuple`, `dataclasses.make_dataclass`, `enum.Enum("Name", "A B")`, `typing.NamedTuple`.\nUseful for generating model classes from schemas (database tables, JSON Schema, protobuf), parametrised test classes, exception classes per error code, or adapters per API version. Set `__module__` and `__qualname__` so pickling, logging and documentation work.'],
-  ['t', 'What are the risks of overriding metaclass __call__ for singletons?', 'The constraint is hidden in the metaclass, surprising readers; `__init__` may run again or not depending on implementation, causing re-initialisation bugs; subclasses share or do not share instances unexpectedly; tests cannot easily create fresh instances (state leaks between tests); metaclass conflicts appear when combining with other frameworks; and thread safety needs a lock to avoid creating two instances.\nA module-level instance or dependency injection is simpler and more testable.'],
-  ['t', 'How would you debug a problem caused by a third-party metaclass?', 'Check `type(cls)` and `type(cls).__mro__` to see which metaclass built the class; print or log in a subclass metaclass’s `__new__`/`__init__` to observe the namespace and kwargs; inspect `cls.__dict__` for injected attributes; check the order of `__init_subclass__` and decorators; and read the library source for its metaclass hooks.\nCommon culprits: missing `**kwargs` forwarding, metaclass conflicts, attributes moved or renamed by the metaclass (ORMs move fields into `_meta`), and import-time side effects.'],
-  ['t', 'Explain __prepare__ with a practical use case.', '`__prepare__(name, bases, **kw)` is a classmethod on the metaclass returning the mapping in which the class body executes. Custom mappings can observe every assignment: reject duplicate method names (catching accidental redefinitions), record definition order with extra metadata, auto-number bare names (like Enum’s `auto()`), or inject helper names available in the body (DSL keywords).\nThe mapping must support item assignment and lookup; `type.__new__` copies it into a real dict for the class.'],
-  ['c', 'Interface-enforcing metaclass', 'Write metaclass `Interface` so that any class using it (except the root, which declares `required = (...)` names) must define every name listed in its root’s `required` tuple; otherwise raise `TypeError` naming the missing methods at class definition. Also register implementations in `Interface.implementations[name] = cls`.', `class Interface(type):
-    implementations = {}
-
-class Storage(metaclass=Interface):
-    required = ("get", "put")
-
-class Mem(Storage):
-    def get(self, k): return 1
-    def put(self, k, v): pass`, `try:
-    class Broken(Storage):
-        def get(self, k): pass
-    raise AssertionError("missing put must fail")
-except TypeError as e:
-    assert "put" in str(e)
-assert Interface.implementations.get("Mem") is Mem and "Storage" not in Interface.implementations
-class Disk(Storage):
-    def get(self, k): pass
-    def put(self, k, v): pass
-assert "Disk" in Interface.implementations`, `class Interface(type):
-    implementations = {}
-    def __new__(mcls, name, bases, ns, **kw):
-        cls = super().__new__(mcls, name, bases, ns, **kw)
-        if bases:
-            required = getattr(cls, "required", ())
-            missing = [m for m in required if not callable(getattr(cls, m, None))]
-            if missing:
-                raise TypeError(f"{name} must define: {', '.join(missing)}")
-            Interface.implementations[name] = cls
-        return cls
-
-class Storage(metaclass=Interface):
-    required = ("get", "put")
-
-class Mem(Storage):
-    def get(self, k): return 1
-    def put(self, k, v): pass`],
-  ['c', 'No-duplicates namespace', 'Write metaclass `NoDupes` whose `__prepare__` returns a dict subclass that raises `TypeError("duplicate definition: name")` when a non-dunder name is assigned twice in a class body.', `class NoDupes(type):
-    pass`, `class Ok(metaclass=NoDupes):
-    def a(self): return 1
-    def b(self): return 2
-assert Ok().b() == 2
-try:
-    class Bad(metaclass=NoDupes):
-        def run(self): return 1
-        def run(self): return 2
-    raise AssertionError("duplicate must fail")
-except TypeError as e:
-    assert "run" in str(e)`, `class _Ns(dict):
-    def __setitem__(self, key, value):
-        if key in self and not (key.startswith("__") and key.endswith("__")):
-            raise TypeError("duplicate definition: " + key)
-        super().__setitem__(key, value)
-
-class NoDupes(type):
-    @classmethod
-    def __prepare__(mcls, name, bases, **kw):
-        return _Ns()
-    def __new__(mcls, name, bases, ns, **kw):
-        return super().__new__(mcls, name, bases, dict(ns), **kw)`],
-  ['c', 'Classes from a schema', 'Write `make_model(name, fields)` where fields maps attribute name → type. Return a new class (built with `type`) whose `__init__(**kwargs)` requires exactly those fields, converts each value with its type, and whose `__repr__` is `Name(a=1, b="x")` style (values shown with repr). Set `__module__` to `"models"`.', `def make_model(name, fields):
-    return type(name, (), {})`, `User = make_model("User", {"id": int, "name": str})
-u = User(id="7", name="ada")
-assert u.id == 7 and repr(u) == "User(id=7, name='ada')" and User.__name__ == "User" and User.__module__ == "models"
-for bad in (dict(id=1), dict(id=1, name="a", age=3)):
-    try:
-        User(**bad); raise AssertionError
-    except TypeError:
-        pass`, `def make_model(name, fields):
-    def __init__(self, **kwargs):
-        if set(kwargs) != set(fields):
-            raise TypeError(f"{name} expects fields {sorted(fields)}, got {sorted(kwargs)}")
-        for key, kind in fields.items():
-            setattr(self, key, kind(kwargs[key]))
-    def __repr__(self):
-        inner = ", ".join(f"{k}={getattr(self, k)!r}" for k in fields)
-        return f"{name}({inner})"
-    return type(name, (), {"__init__": __init__, "__repr__": __repr__, "__module__": "models", "_fields": dict(fields)})`],
-],
-/* == end metaclasses == */
 /* == init-subclass == */
 'init-subclass': [
   ['m', 'When is `__init_subclass__` called?', ['On instance creation', 'When a subclass is defined', 'At import of the base', 'Never for direct subclasses'], 1, 'Definition time.'],
@@ -633,4 +434,209 @@ def parse_config(text):
     return out`],
 ],
 /* == end introspection == */
+/* == metaclasses == */
+'metaclasses': [
+  ["m", "What is a metaclass?", ["A parent class","The class of a class: what is called to create class objects","A decorator","A module"], 1, "type is the default metaclass."],
+  ["m", "What does `type(name, bases, ns)` do?", ["Returns a type name","Checks types","Casts objects","Creates a new class"], 3, "Three-argument form."],
+  ["m", "Which runs first when a class statement executes?", ["metaclass __prepare__","metaclass __init__","class __init__","__init_subclass__"], 0, "Namespace before the body runs."],
+  ["m", "Override metaclass `__new__` when you need to…", ["inspect a finished class","create instances","change what gets built (namespace, bases)","nothing"], 2, "__init__ for inspection/registration."],
+  ["m", "Metaclass `__call__` controls…", ["class creation","imports","pickling","instance creation of classes using that metaclass"], 3, "Cls(...) → type(Cls).__call__."],
+  ["m", "Metaclass conflict occurs when…", ["Two classes share a name","Bases have unrelated metaclasses","A class has no metaclass","Using ABCs"], 1, "Create a combined metaclass."],
+  ["m", "Methods defined on a metaclass are available…", ["on instances","nowhere","on the class objects (not their instances)","on both"], 2, "list(Color) via EnumType.__iter__."],
+  ["m", "Which standard library classes use metaclasses?", ["ABCMeta, EnumType","list, dict","int, str","tuple"], 0, "Also typing internals historically."],
+  ["m", "What does `__prepare__` return?", ["The class","The mapping used as the class body namespace","A bool","The MRO"], 1, "A classmethod on the metaclass."],
+  ["m", "Why do most metaclasses skip the base class (if not bases)?", ["Speed","Required","Pickling","The abstract root also goes through the metaclass and should not be registered/validated"], 3, "The root class goes through the metaclass as well, so it must be left out on purpose."],
+  ["m", "A metaclass of 2021 collects fields with `ns.get(\"__annotations__\", {})`. What does it find on Python 3.14?", ["Nothing: annotations are evaluated later, the namespace holds only a function","The same dict as before","A dict of strings","A NameError"], 0, "Use annotationlib.get_annotate_from_class_namespace(ns), or read them from the finished class."],
+  ["m", "What is `type.__bases__`?", ["()","(type,)","(object,)","None"], 2, "type inherits from object; object is an instance of type."],
+  ["m", "Your metaclass builds a new dict from selected names and one class with `super()` now raises `RuntimeError: __class__ not set`. Why?", ["super() is forbidden in such classes","The metaclass needs __slots__","__init__ was not called","The entry `__classcell__` was left out of the new namespace"], 3, "__classcell__ connects methods with their class. Pass on the whole namespace."],
+  ["m", "Class keyword arguments `class A(Base, flag=True)` are passed to…", ["__init__ of instances","metaclass __new__/__init__ and __init_subclass__","nothing","__call__"], 1, "They go to `__prepare__`, `__new__` and `__init__`, and from type.__new__ to `__init_subclass__`."],
+  ["m", "Enum forbids reusing a member name via…", ["__slots__","a decorator","a custom __prepare__ namespace (_EnumDict)","eval"], 2, "TypeError at class creation."],
+  ["m", "Attribute lookup on a class (`A.x`) checks the metaclass…", ["after the class MRO (data descriptors on the metaclass win)","first always","never","only for dunders"], 0, "Mirrors instance lookup rules one level up."],
+  ["m", "Can a metaclass change a class’s bases?", ["No","Yes, in __new__ before calling type.__new__","Only in __init__","Only via __prepare__"], 1, "Possible, because bases is only an argument there, but readers will hardly expect it."],
+  ["m", "`class B(metaclass=f): pass`, where `f` is an ordinary function with three parameters. What is `B`?", ["A TypeError is raised","A class whose type is f","Always an instance of type","Whatever `f(name, bases, ns)` returns"], 3, "Any callable may stand there. Python calls it and binds the result to the name."],
+  ["m", "`class Dog` defines `__len__` in its body. What does `len(Dog)` do?", ["TypeError: the method is looked up on type(Dog), and type has no __len__","Calls Dog.__len__ with the class","Returns the number of attributes","Returns 0"], 0, "Operators use the type of the object. For a class that is the metaclass."],
+  ["m", "Which is a justified metaclass use?", ["Registering subclasses","Adding a method","Making the class object itself iterable/subscriptable or customising isinstance","Validation of attributes"], 2, "Class-level behaviour."],
+  ["o", `Point = type("Point", (), {"x": 1, "show": lambda self: "x=" + str(self.x)})
+p = Point()
+print(Point.__name__, p.show(), type(Point).__name__)`, ["type x=1 Point","Point x=1 Point","TypeError","Point x=1 type"], 3, "Dynamic class creation."],
+  ["o", `class Meta(type):
+    def __len__(cls): return 5
+class Box(metaclass=Meta):
+    def __len__(self): return 1
+print(len(Box), len(Box()))`, ["1 1","5 1","5 5","TypeError"], 1, "The class asks its metaclass, the instance asks its class."],
+  ["o", `class Meta(type):
+    def __new__(mcls, name, bases, ns):
+        print("creating", name)
+        return super().__new__(mcls, name, bases, ns)
+class A(metaclass=Meta): pass
+class B(A): pass
+print(type(B).__name__)`, ["creating A\nMeta","creating B\ncreating A\ntype","creating A\ncreating B\nMeta","Meta"], 2, "Metaclasses are inherited."],
+  ["o", `class Upper(type):
+    def __new__(mcls, name, bases, ns):
+        ns = {k if k.startswith("__") else k.upper(): v for k, v in ns.items()}
+        return super().__new__(mcls, name, bases, ns)
+class C(metaclass=Upper):
+    greeting = "hi"
+print(hasattr(C, "greeting"), C.GREETING)`, ["False hi","True hi","AttributeError","False HI"], 0, "Rewriting the namespace."],
+  ["o", `class Counted(type):
+    def __call__(cls, *a, **k):
+        cls.instances = getattr(cls, "instances", 0) + 1
+        return super().__call__(*a, **k)
+class W(metaclass=Counted): pass
+W(); W(); W()
+print(W.instances)`, ["0","3","1","AttributeError"], 1, "Every instantiation passes through __call__."],
+  ["o", `class Order(type):
+    @classmethod
+    def __prepare__(mcls, name, bases):
+        print("prepare", name)
+        return {}
+    def __new__(mcls, name, bases, ns):
+        print("new", list(k for k in ns if not k.startswith("__")))
+        return super().__new__(mcls, name, bases, ns)
+class C(metaclass=Order):
+    b = 1
+    a = 2`, ["new ['a', 'b']\nprepare C","prepare C\nnew ['a', 'b']","TypeError","prepare C\nnew ['b', 'a']"], 3, "prepare before body; definition order kept."],
+  ["o", `class M1(type): pass
+class M2(type): pass
+class A(metaclass=M1): pass
+class B(metaclass=M2): pass
+try:
+    class C(A, B): pass
+except TypeError:
+    print("metaclass conflict")
+class M12(M1, M2): pass
+class D(A, B, metaclass=M12): pass
+print(type(D).__name__)`, ["metaclass conflict\nM12","M12","metaclass conflict","TypeError"], 0, "Combine the metaclasses."],
+  ["o", `class M(type):
+    tag = "meta"
+    def hello(cls): return "hello from " + cls.__name__
+class A(metaclass=M): pass
+print(A.tag, A.hello(), hasattr(A(), "hello"))`, ["meta hello from A True","AttributeError","meta hello from A False","None None False"], 2, "Metaclass attributes are for the class only."],
+  ["o", `from enum import Enum
+try:
+    class Color(Enum):
+        RED = 1
+        RED = 2
+except TypeError:
+    print("duplicate member")
+class C(Enum):
+    A = 1
+    B = 2
+print(list(C), len(C), C["B"].value)`, ["[<C.A: 1>, <C.B: 2>] 2 2","duplicate member","TypeError","duplicate member\n[<C.A: 1>, <C.B: 2>] 2 2"], 3, "Enum’s metaclass at work."],
+  ["o", `class Strict(type):
+    def __init__(cls, name, bases, ns):
+        super().__init__(name, bases, ns)
+        if bases and "run" not in ns:
+            raise TypeError(name + " missing run")
+class Job(metaclass=Strict): pass
+class Ok(Job):
+    def run(self): return 1
+try:
+    class Bad(Job): pass
+except TypeError as e:
+    print(e)
+print(Ok().run())`, ["1","Bad missing run\n1","Job missing run","TypeError"], 1, "Validation at class creation, root skipped."],
+  ["o", `class Single(type):
+    _i = {}
+    def __call__(cls, *a):
+        return cls._i.setdefault(cls, super().__call__(*a))
+class Cfg(metaclass=Single):
+    def __init__(self, v): self.v = v
+a = Cfg(1); b = Cfg(2)
+print(a is b, a.v)`, ["False 2","True 2","True 1","TypeError"], 2, "setdefault keeps the first instance (note: the second object is still constructed)."],
+  ["o", `class Meta(type):
+    @property
+    def label(cls): return "meta"
+class Box(metaclass=Meta):
+    label = "own"
+print(Box.label, Box().label)`, ["meta own","own own","meta meta","own AttributeError"], 0, "A property on the metaclass is a data descriptor and wins over the class dict. Instances never see it."],
+  ["t", "Walk through exactly what happens when Python executes a class statement with a metaclass.", "(1) Determine the metaclass: explicit `metaclass=` or the most derived metaclass of the bases. (2) Call `M.__prepare__(name, bases, **kw)` to get the namespace mapping. (3) Execute the class body with that mapping as locals, collecting attributes and functions. (4) Call `M(name, bases, ns, **kw)`: `type.__call__` runs `M.__new__` (which calls `type.__new__` to build the class, invoking `__set_name__` on descriptors and the parent’s `__init_subclass__`) then `M.__init__`. (5) Apply class decorators bottom-up. (6) Bind the name. Knowing this order explains where each hook can see what."],
+  ["t", "When is a metaclass genuinely the right tool?", "When behaviour must belong to the class object itself or to class creation in ways other hooks cannot provide: making classes iterable, subscriptable or comparable (Enum), customising isinstance/issubclass (ABCMeta’s __instancecheck__), providing a custom body namespace via `__prepare__` (detecting duplicates, auto-numbering, DSLs), controlling instantiation for an entire hierarchy via `__call__`, or modifying the class before it is built (bases, slots). Registration, validation, configuration and adding methods are better done with `__init_subclass__`, `__set_name__` or class decorators."],
+  ["t", "Explain the metaclass conflict error and how to resolve it.", "A class’s metaclass must be a (non-strict) subclass of the metaclasses of all its bases. If base A uses MetaA and base B uses MetaB and neither metaclass inherits from the other, Python cannot pick one and raises “metaclass conflict”. It commonly occurs when combining framework classes (an ORM model with an ABC, a Qt object with a custom metaclass). Resolve by defining `class MetaAB(MetaA, MetaB): pass` (both must be cooperative, calling super) and using it explicitly, or by redesigning to avoid one of the metaclasses (e.g. replace ABC with a Protocol)."],
+  ["t", "Compare metaclass __new__, __init__ and __call__.", "`__new__(mcls, name, bases, ns, **kw)` runs before the class exists and returns it: use it to change the namespace, bases or the returned object. `__init__(cls, name, bases, ns, **kw)` runs after the class is created: use it to inspect, validate or register. `__call__(cls, *args, **kwargs)` runs when instances of the class are created (Cls(...)): use it to cache instances, enforce post-init checks or count instantiations. All should delegate to super() and forward keyword arguments to stay cooperative."],
+  ["t", "How do Enum and ABCMeta use metaclass features?", "EnumType (EnumMeta) uses `__prepare__` to return a special dict that records member definitions and rejects duplicates, `__new__` to convert class attributes into member instances, and defines `__iter__`, `__len__`, `__contains__`, `__getitem__` and `__call__` on the metaclass so `list(Color)`, `Color[\"RED\"]` and `Color(1)` work on the class. ABCMeta computes `__abstractmethods__` at class creation and implements `__instancecheck__`/`__subclasscheck__` plus `register()` to support virtual subclasses and structural checks via `__subclasshook__`."],
+  ["t", "Why does attribute lookup on classes involve the metaclass, and what surprises does it cause?", "A class is an instance of its metaclass, so `Cls.attr` follows the same descriptor rules one level up: data descriptors on the metaclass take precedence, then the class MRO dicts, then non-data descriptors/attributes on the metaclass. Methods defined on the metaclass become bound methods of the class. Surprises: a metaclass attribute is visible as `Cls.attr` but not as `instance.attr`; a metaclass property can shadow a class attribute; and special methods looked up implicitly for classes (len(Cls), iter(Cls)) come from the metaclass, not from the class body."],
+  ["t", "How can you create classes dynamically without the class statement, and when is it useful?", "Use `type(name, bases, ns)` for simple cases, `types.new_class(name, bases, kwds, exec_body)` to respect metaclasses and `__prepare__`, or higher-level factories: `collections.namedtuple`, `dataclasses.make_dataclass`, `enum.Enum(\"Name\", \"A B\")`, `typing.NamedTuple`. Useful for generating model classes from schemas (database tables, JSON Schema, protobuf), parametrised test classes, exception classes per error code, or adapters per API version. Set `__module__` and `__qualname__` so pickling, logging and documentation work."],
+  ["t", "A colleague uses a metaclass only to register plugins. How do you replace it, and what do you check?", "Move the registration into `__init_subclass__(cls, **kw)` of the plugin base: `cls` is the new subclass, class keywords arrive as parameters, and the base itself is not registered, so the guard `if bases` disappears. Call `super().__init_subclass__(**kw)`. Check whether anybody uses the metaclass by name (`isinstance(x, PluginMeta)`), whether it also defines `__call__`, `__prepare__` or operators, and whether the order matters: the new hook runs inside type.__new__, before a metaclass `__init__`. The gain is that plugins can be combined with ABCs and Enums without a metaclass conflict."],
+  ["t", "How would you debug a problem caused by a third-party metaclass?", "Check `type(cls)` and `type(cls).__mro__` to see which metaclass built the class; print or log in a subclass metaclass’s `__new__`/`__init__` to observe the namespace and kwargs; inspect `cls.__dict__` for injected attributes; check the order of `__init_subclass__` and decorators; and read the library source for its metaclass hooks. Common culprits: missing `**kwargs` forwarding, metaclass conflicts, attributes moved or renamed by the metaclass (ORMs move fields into `_meta`), and import-time side effects."],
+  ["t", "Explain __prepare__ with a practical use case.", "`__prepare__(name, bases, **kw)` is a classmethod on the metaclass returning the mapping in which the class body executes. Custom mappings can observe every assignment: reject duplicate method names (catching accidental redefinitions), record definition order with extra metadata, auto-number bare names (like Enum’s `auto()`), or inject helper names available in the body (DSL keywords). The mapping must support item assignment and lookup; `type.__new__` copies it into a real dict for the class."],
+  ["c", "Interface-enforcing metaclass", "Write metaclass `Interface` so that any class using it (except the root, which declares `required = (...)` names) must define every name listed in its root’s `required` tuple; otherwise raise `TypeError` naming the missing methods at class definition. Also register implementations in `Interface.implementations[name] = cls`.", `class Interface(type):
+    implementations = {}
+
+class Storage(metaclass=Interface):
+    required = ("get", "put")
+
+class Mem(Storage):
+    def get(self, k): return 1
+    def put(self, k, v): pass`, `try:
+    class Broken(Storage):
+        def get(self, k): pass
+    raise AssertionError("missing put must fail")
+except TypeError as e:
+    assert "put" in str(e)
+assert Interface.implementations.get("Mem") is Mem and "Storage" not in Interface.implementations
+class Disk(Storage):
+    def get(self, k): pass
+    def put(self, k, v): pass
+assert "Disk" in Interface.implementations`, `class Interface(type):
+    implementations = {}
+    def __new__(mcls, name, bases, ns, **kw):
+        cls = super().__new__(mcls, name, bases, ns, **kw)
+        if bases:
+            required = getattr(cls, "required", ())
+            missing = [m for m in required if not callable(getattr(cls, m, None))]
+            if missing:
+                raise TypeError(f"{name} must define: {', '.join(missing)}")
+            Interface.implementations[name] = cls
+        return cls
+
+class Storage(metaclass=Interface):
+    required = ("get", "put")
+
+class Mem(Storage):
+    def get(self, k): return 1
+    def put(self, k, v): pass`],
+  ["c", "No-duplicates namespace", "Write metaclass `NoDupes` whose `__prepare__` returns a dict subclass that raises `TypeError(\"duplicate definition: name\")` when a non-dunder name is assigned twice in a class body.", `class NoDupes(type):
+    pass`, `class Ok(metaclass=NoDupes):
+    def a(self): return 1
+    def b(self): return 2
+assert Ok().b() == 2
+try:
+    class Bad(metaclass=NoDupes):
+        def run(self): return 1
+        def run(self): return 2
+    raise AssertionError("duplicate must fail")
+except TypeError as e:
+    assert "run" in str(e)`, `class _Ns(dict):
+    def __setitem__(self, key, value):
+        if key in self and not (key.startswith("__") and key.endswith("__")):
+            raise TypeError("duplicate definition: " + key)
+        super().__setitem__(key, value)
+
+class NoDupes(type):
+    @classmethod
+    def __prepare__(mcls, name, bases, **kw):
+        return _Ns()
+    def __new__(mcls, name, bases, ns, **kw):
+        return super().__new__(mcls, name, bases, dict(ns), **kw)`],
+  ["c", "Classes from a schema", "Write `make_model(name, fields)` where fields maps attribute name → type. Return a new class (built with `type`) whose `__init__(**kwargs)` requires exactly those fields, converts each value with its type, and whose `__repr__` is `Name(a=1, b=\"x\")` style (values shown with repr). Set `__module__` to `\"models\"`.", `def make_model(name, fields):
+    return type(name, (), {})`, `User = make_model("User", {"id": int, "name": str})
+u = User(id="7", name="ada")
+assert u.id == 7 and repr(u) == "User(id=7, name='ada')" and User.__name__ == "User" and User.__module__ == "models"
+for bad in (dict(id=1), dict(id=1, name="a", age=3)):
+    try:
+        User(**bad); raise AssertionError
+    except TypeError:
+        pass`, `def make_model(name, fields):
+    def __init__(self, **kwargs):
+        if set(kwargs) != set(fields):
+            raise TypeError(f"{name} expects fields {sorted(fields)}, got {sorted(kwargs)}")
+        for key, kind in fields.items():
+            setattr(self, key, kind(kwargs[key]))
+    def __repr__(self):
+        inner = ", ".join(f"{k}={getattr(self, k)!r}" for k in fields)
+        return f"{name}({inner})"
+    return type(name, (), {"__init__": __init__, "__repr__": __repr__, "__module__": "models", "_fields": dict(fields)})`],
+],
+/* == end metaclasses == */
 };
