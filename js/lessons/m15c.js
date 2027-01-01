@@ -1,143 +1,6 @@
 import { lesson } from '../mk.js';
 // Module “Complete Design Patterns” "Complete Design Patterns", part C: behavioural patterns 1-6.
 export default {
-/* == dp-chain-of-responsibility == */
-'dp-chain-of-responsibility': lesson({
-  learn: ['Recognise senders hard-wired to the receiver that handles their request', 'Name the participants: Handler, ConcreteHandler, Client', 'Implement “first capable handler wins” chains and “every link may stop” pipelines', 'Write Pythonic chains with lists of functions and call_next middleware', 'Handle unprocessed requests, ordering and cycles', 'Recognise chains in middleware, logging propagation and exception handling'],
-  met: ['Coupling', 'Flexibility', 'Guarantee'],
-  boxes: [['client', 'Client', 'user', 'sends request'], ['handler', 'Handler', 'layers', 'handle() / next'], ['h1', 'TeamLead', 'check', '≤ 1,000'], ['h2', 'Manager', 'check', '≤ 10,000'], ['h3', 'Director', 'flag', 'anything else']],
-  steps: [
-    { tag: 'PROBLEM', n: 'Hard-wired', h: 'Problem: the sender must know who handles each request',
-      p: ['Expense claims are approved by a team lead up to ₹1,000, a manager up to ₹10,000, and a director above that. The submit function contains `if amount <= 1000: lead.approve() elif amount <= 10000: manager.approve() else: director.approve()`. Adding a finance check, changing limits per department, or inserting a fraud filter means editing that function, and every other place that routes requests the same way.',
-        'Request pipelines have the same smell: an HTTP handler that authenticates, rate-limits, validates and logs in one long function cannot reuse, reorder or test those steps separately.'],
-      c: ['warn', 'When the sender chooses the receiver with if/elif, every new rule or reordering edits the sender.'], bad: ['client'], f: [['client', 'h2', 'bad', 'if amount <= 10000']], note: 'if amount <= 1000: lead.approve(c)\nelif amount <= 10000: manager.approve(c)\nelse: director.approve(c)', m: ['tight', 'low', '—'] },
-    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: pass the request along a chain until someone handles it',
-      p: ['Chain of Responsibility avoids coupling the sender of a request to its receiver by giving **more than one object a chance** to handle it. Handlers are linked; each one either **handles** the request or **passes it to the next** handler. The client sends the request to the first link and does not know which handler will process it.',
-        'The chain is assembled outside the handlers (configuration, composition root), so limits, order and membership can change without touching the sender or the handlers.'],
-      c: ['key', 'Each handler handles or forwards; the client only knows the head of the chain.'], on: ['handler', 'h1', 'h2', 'h3'], f: [['h1', 'h2', 'acc', 'next'], ['h2', 'h3', 'acc', 'next']], note: 'chain = TeamLead(1000).then(Manager(10000)).then(Director())\nchain.handle(claim)', m: ['loose', 'high', 'none by default'] },
-    { tag: 'CONCEPT', n: 'Participants', h: 'Participants and collaborations',
-      p: ['**Handler**: interface for handling requests, optionally implementing the link to the successor. **ConcreteHandler**: handles requests it is responsible for and forwards the rest. **Client**: initiates the request to a handler in the chain.',
-        'Collaboration: the request travels along the chain until a ConcreteHandler takes responsibility. Nothing guarantees that someone handles it: a well-designed chain ends with a **default handler** (reject, log, or raise).'],
-      c: ['tip', 'End every chain with a default handler so no request silently falls off the end.'], on: ['client', 'handler', 'h1', 'h2', 'h3'], f: [['client', 'h1', 'acc', 'claim ₹7,500'], ['h1', 'h2', 'acc', 'too big'], ['h2', 'handler', 'good', 'approved']], note: 'TeamLead: no (7500 > 1000) → Manager: yes (≤ 10000) → done', m: ['loose', 'high', 'default handler'] },
-    { tag: 'SOLUTION', n: 'Classic', h: 'Classic implementation',
-      p: ['`Approver` has `self._next = None`, a `then(handler)` method that links and **returns the next handler** (so chains read fluently), and `handle(claim)` that calls `self._next.handle(claim)` when it cannot approve. `TeamLead`, `Manager` and `Director` override `can_approve(claim)` and `approve(claim)`. The base `handle` is a small **template method**: `if self.can_approve(c): return self.approve(c)`, else forward or reject.',
-        'The Build-it tab routes four claims of different sizes and shows who approves each, then inserts a fraud check at the front without touching the approvers.'],
-      c: ['tip', 'then() returns the next handler for fluent chains; handle() = can I? approve : forward.'], on: ['handler', 'h1', 'h2'], note: 'def handle(self, claim):\n    if self.can_approve(claim): return self.approve(claim)\n    if self._next: return self._next.handle(claim)\n    raise Unhandled(claim)', m: ['loose', 'high', 'explicit'] },
-    { tag: 'THEORY', n: 'Two flavours', h: 'Theory: “first handler wins” versus “pipeline with stop”',
-      p: ['**Pure (GoF) chain**: exactly one handler processes the request; the others just forward. Examples: approval levels, event bubbling until a widget consumes the click, exception handlers matched by type. **Pipeline (filter) chain**: **every** handler processes the request and passes it on, but **any** handler may **stop** it (authentication rejects, a cache returns early). Web middleware is this flavour.',
-        'Both are called Chain of Responsibility. Say which one you mean: “first capable handler” or “every stage, may short-circuit”.'],
-      c: ['key', 'Pure chain: one handler wins. Pipeline: all stages run, any may short-circuit (middleware).'], on: ['h1', 'h2', 'h3'], note: 'pure: lead → manager ✓ (stop)   ·   pipeline: auth ✓ → rate limit ✓ → validate ✗ (stop, 400)', m: ['loose', 'high', 'design choice'] },
-    { tag: 'SOLUTION', n: 'Pythonic', h: 'Pythonic chains: lists of callables and call_next',
-      p: ['A chain does not need linked objects: a **list of functions** and a loop is enough. For “first wins”, each handler returns a result or `None`: `return next((r for h in handlers if (r := h(req)) is not None), default)`. Reordering or inserting is a list operation, and handlers are plain testable functions.',
-        'For pipelines, the **middleware** shape is idiomatic: each layer receives the request and a `call_next` function and decides whether to call it: `def auth(req, call_next): if not req.user: return 401; return call_next(req)`. Building the chain is a fold: `app = functools.reduce(lambda nxt, mw: partial(mw, call_next=nxt), reversed(middlewares), endpoint)`.'],
-      c: ['key', 'List of handler functions for “first wins”; middleware(req, call_next) for pipelines.'], on: ['handler'], note: 'def rate_limit(req, call_next):\n    if too_many(req.ip): return Response(429)\n    return call_next(req)', m: ['loose', 'high', 'explicit'] },
-    { tag: 'THEORY', n: 'Consequences', h: 'Consequences',
-      p: ['Gains: **reduced coupling** (sender knows only the chain head; handlers know only their successor), **flexibility** in assigning responsibilities (add, remove, reorder at run time or from configuration), **single responsibility** per handler, and **open/closed** for new handlers.',
-        'Costs: **no guarantee of handling** unless you add a default; requests that pass through many links are **harder to trace and debug**; long chains add latency; and correctness may depend on **order**, which is now configuration rather than code.'],
-      c: ['warn', 'Order becomes configuration; trace requests and always define what happens when nobody handles them.'], on: ['handler'], note: 'gain: decoupling, flexible order, SRP, OCP   ·   cost: unhandled requests, debugging, order sensitivity', m: ['loose', 'high', 'add default'] },
-    { tag: 'TRADE-OFF', n: 'Pitfalls', h: 'Pitfalls',
-      p: ['**Silently dropped requests** (no default handler). **Forgotten forwarding**: a pipeline stage that neither returns a response nor calls `call_next`. **Cycles** when chains are built dynamically (a → b → a). **Wrong order**: logging placed after the stage that short-circuits never logs rejected requests; authentication after caching serves cached private data.',
-        '**Hidden coupling** through a shared mutable request object (stage 3 relies on stage 1 setting `req.user`): document what each stage adds, or pass a typed context.'],
-      c: ['warn', 'Default handler, always forward or respond, no cycles, deliberate order, documented context contract.'], bad: ['h2'], note: 'def broken(req, call_next):\n    log(req)          # forgot: return call_next(req)  → returns None', m: ['loose', 'careful', 'add default'] },
-    { tag: 'CASE', n: 'Real uses', h: 'Chain of Responsibility in real code',
-      p: ['**Middleware**: Django’s middleware list, Starlette/FastAPI middleware, WSGI/ASGI wrappers. **logging**: a record is handled by a logger’s handlers and then **propagates** to the parent logger, up to the root (stopped by `propagate = False`). **Exception handling**: an exception travels up the call stack until an `except` clause matching its type handles it. **urllib.request** `OpenerDirector` tries handlers in order (HTTP, redirect, auth, proxy).',
-        '**pytest** hooks with `firstresult=True` stop at the first non-None result; GUI and DOM events bubble up the widget tree; support-ticket escalation and LLM “router → fallback model” cascades are chains too.'],
-      c: ['tip', 'Middleware, logger propagation, exception propagation, urllib handlers, pytest firstresult hooks.'], on: ['h1', 'h2', 'h3'], note: 'logging.getLogger("app.db") → handlers, then propagate → "app" → root', m: ['loose', 'high', 'common'] },
-    { tag: 'CASE', n: 'Compare', h: 'Chain versus Decorator, Command and Composite',
-      p: ['**Decorator** stacks look like chains, but every decorator **always** forwards and they all add behaviour; a chain link may **stop** the request or be the one that handles it. **Command** objects are often what travels along a chain. **Composite** trees provide a natural chain through **parent links** (event bubbling from child to parent).',
-        '**Mediator** also decouples senders from receivers, but routes through one central object that knows everyone; a chain spreads routing decisions across the links.'],
-      c: ['key', 'Decorator always forwards; a chain link may handle or stop. Mediator centralises routing; a chain distributes it.'], on: ['handler'], table: [['Pattern', 'Forwarding', 'Routing'], ['Chain of Responsibility', 'may stop or handle', 'distributed across links'], ['Decorator', 'always forwards', 'n/a (adds behaviour)'], ['Mediator', 'n/a', 'central object'], ['Observer', 'everyone is notified', 'broadcast']], note: 'one handler or a stoppable pipeline → Chain', m: ['loose', 'high', 'compare'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: Chain of Responsibility',
-      table: [['Aspect', 'Summary'], ['Intent', 'give several objects a chance to handle a request, passing it along a chain'], ['Participants', 'Handler, ConcreteHandler, Client'], ['Flavours', 'first capable handler wins / pipeline where any stage may stop'], ['Pythonic', 'list of functions; middleware(req, call_next)'], ['Must have', 'a default for unhandled requests, deliberate order'], ['Seen in', 'middleware, logger propagation, exceptions, urllib handlers']],
-      c: ['tip', 'Next: Command.'], on: ['client', 'handler', 'h1', 'h2', 'h3'], note: 'handle it or pass it on', m: ['loose', 'high', 'default'] },
-  ],
-  code: { title: 'PYTHON', src: `import functools
-from dataclasses import dataclass
-
-@dataclass
-class Claim:
-    who: str
-    amount: int
-    note: str = ""
-
-class Unhandled(Exception): pass
-
-class Approver:
-    def __init__(self):
-        self._next = None
-    def then(self, handler):
-        self._next = handler
-        return handler                       # fluent: a.then(b).then(c)
-    def handle(self, claim):                 # template: can I? approve : forward
-        if self.can_approve(claim):
-            return self.approve(claim)
-        if self._next is not None:
-            return self._next.handle(claim)
-        raise Unhandled(f"nobody can approve {claim.amount}")
-    def can_approve(self, claim): return False
-    def approve(self, claim): return f"{type(self).__name__} approved {claim.amount} for {claim.who}"
-
-class TeamLead(Approver):
-    def can_approve(self, c): return c.amount <= 1_000
-class Manager(Approver):
-    def can_approve(self, c): return c.amount <= 10_000
-class Director(Approver):
-    def can_approve(self, c): return c.amount <= 100_000
-
-class FraudCheck(Approver):                  # inserted later, nobody else changes
-    def can_approve(self, c): return "gift card" in c.note
-    def approve(self, c): return f"BLOCKED {c.amount} for {c.who}: suspicious"
-
-head = TeamLead()
-head.then(Manager()).then(Director())
-for claim in (Claim("ada", 800), Claim("bob", 7_500), Claim("cy", 60_000)):
-    print(head.handle(claim))
-try:
-    head.handle(Claim("dan", 900_000))
-except Unhandled as e:
-    print("unhandled:", e)
-
-guarded = FraudCheck()
-guarded.then(head)
-print(guarded.handle(Claim("eve", 500, "gift card x10")))
-print(guarded.handle(Claim("fay", 500, "taxi")))
-
-# ---- Pythonic pipeline: middleware(req, call_next)
-def auth(req, call_next):
-    if not req.get("user"):
-        return "401 unauthorised"
-    return call_next(req)
-
-SEEN = {}                                    # request counts per user
-def rate_limit(req, call_next):
-    SEEN[req["user"]] = SEEN.get(req["user"], 0) + 1
-    if SEEN[req["user"]] > 2:
-        return "429 too many requests"
-    return call_next(req)
-
-def log(req, call_next):
-    resp = call_next(req)
-    print(f"  log: {req.get('user')} {req['path']} -> {resp}")
-    return resp
-
-def endpoint(req):
-    return f"200 hello {req['user']}"
-
-def build(middlewares, endpoint):
-    app = endpoint
-    for mw in reversed(middlewares):
-        app = functools.partial(mw, call_next=app)
-    return app
-
-app = build([log, auth, rate_limit], endpoint)
-for r in ({"path": "/"}, {"user": "ada", "path": "/a"}, {"user": "ada", "path": "/b"}, {"user": "ada", "path": "/c"}):
-    app(r)` },
-  quiz: [
-    ['What must every chain define?', ['A loop', 'What happens when no handler takes the request', 'A singleton'], 1, 'Add a default handler.'],
-    ['How does a chain link differ from a decorator?', ['It cannot forward', 'It may handle the request or stop it instead of always forwarding', 'It changes the interface'], 1, 'Decorators always forward.'],
-    ['Which Python mechanism is a chain of responsibility?', ['Exception propagation to a matching except clause', 'List slicing', 'f-strings'], 0, 'Handlers up the stack.'],
-  ] }),
-/* == end dp-chain-of-responsibility == */
 /* == dp-command == */
 'dp-command': lesson({
   learn: ['Recognise invokers tightly coupled to the operations they trigger', 'Name the participants: Command, ConcreteCommand, Invoker, Receiver, Client', 'Implement execute/undo with history stacks and macro commands', 'Use functions, partials and dataclass messages as commands', 'Queue, log, retry and schedule commands safely (idempotency)', 'Recognise commands in task queues, executors, CLIs and LLM tool calls'],
@@ -856,4 +719,291 @@ print("random.getstate() memento restores the sequence:", a == random.random())`
     ['Which is a memento in ML frameworks?', ['model.state_dict()', 'model.forward()', 'torch.cuda'], 0, 'Save and load_state_dict to restore.'],
   ] }),
 /* == end dp-memento == */
+/* == dp-chain-of-responsibility == */
+'dp-chain-of-responsibility': lesson({
+  min: 36,
+  learn: ["Recognise a sender that is hard-wired to its receivers","Build the classic chain of linked handlers with a safe end","Tell “the first one that can” from “everybody, and anybody may stop”","Write chains as lists of functions and as call_next middleware","Find silent drops, forgotten forwarding and a wrong order","See the chains Python itself runs: exceptions, logging, imports, urllib"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["client","Sender","user","has a claim"],["handler","Handler","layers","handle or pass on"],["h1","Team lead","check","up to 1,000"],["h2","Manager","check","up to 10,000"],["end","The end","flag","nobody left"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "7,500 for a fair", h: "Who signs this claim?", 
+      p: ["Bob hands in a claim for 7,500: a stand at a trade fair. In his company a team lead may sign up to 1,000, a manager up to 10,000, a director up to 100,000. Bob does not know these numbers, and he should not have to. In an office the matter is simple. He puts the paper on his team lead’s desk. “Too much for me”, says the lead, and lays it on the next desk. The manager signs.",
+          "Nobody in this story knows everything. Bob knows one desk, the lead knows one limit and one next desk. Still each claim reaches the right person, and when a finance department is founded, somebody pushes one more desk into the row. This lesson puts that row of desks into code. We build it with objects, then with plain functions, and then look at four chains that run inside Python every day without anybody calling them a pattern."],
+      c: ["key","The sender knows only the first desk. Each desk decides: mine, or the next one’s."], on: ["client"], o: {"mem":{"l":"7,500 for a fair","c":["a claim for 7,500","lead: too much, pass it on","the manager signs"],"hl":[2]}},
+      f: [["client","mem","good","lead: too much, pass it on"]], note: "lead (1,000) → manager (10,000) → director (100,000)", m: ["a claim for 7,500","lead: too much, pass it on","the manager signs"] },
+    { tag: "PROBLEM", n: "Hard-wired", h: "What is wrong with three lines of if?", 
+      p: ["The first version is `if amount <= 1000: lead.approve(c) elif amount <= 10_000: manager.approve(c) else: director.approve(c)`. Honestly, for three fixed limits that is good code, and a pattern would only make it longer. The trouble begins with the wishes. Gift cards go to the fraud team first. In Spain the limit is 2,000. During holidays the deputy signs. Each wish opens this one function again, and it now has to know every department.",
+          "The same disease appears in web code: one function of 200 lines that checks the login, counts requests, validates, answers and logs. You cannot test the counting without a login, and cannot use it for another address. The sign to look for is not the `if` itself. It is a **sender that knows all its receivers and their rules**. Whenever a rule changes, somebody edits code that only wanted to hand something in."],
+      c: ["warn","A few fixed limits: keep the `if`. Rules that come, go and change places: the sender should not know them."], bad: ["client"], o: {"mem":{"l":"Hard-wired","c":["“gift cards to the fraud team first”","edit submit()","every sender is touched again"],"hl":[2]}},
+      f: [["client","mem","bad","edit submit()"]], note: "if amount <= 1000: … elif amount <= 10_000: … else: …", m: ["“gift cards to the fraud team first”","edit submit()","every sender is touched again"] },
+    { tag: "CONCEPT", n: "The idea", h: "How do sender and receiver get apart?", 
+      p: ["**Chain of Responsibility** gives several objects a chance to deal with a request. They stand in a row, and the request goes along until one of them takes it. The book names three roles. The **Handler** is the common interface, here `handle(claim)`. A **ConcreteHandler** knows what it is able to do and who comes next. The **Client** hands the request to the head of the chain and waits for an answer.",
+          "The important part is what each one does *not* know. The client does not learn who will answer. A handler knows neither its position nor the length of the row, only its successor. The knowledge about the order lives in a third place, the code that puts the row together, usually at the start of the program or from a settings file. That is why you can add, remove and swap handlers without touching the sender or the other handlers."],
+      c: ["key","Three kinds of knowledge, three places: what I can do, who is next, and how the row is built."], on: ["handler"], o: {"mem":{"l":"The idea","c":["head.handle(claim)","forwarded as often as needed","one answer, and the sender never learns from whom"],"hl":[2]}},
+      f: [["handler","mem","good","forwarded as often as needed"]], note: "Client → Handler.handle() → Handler.handle() → …", m: ["head.handle(claim)","forwarded as often as needed","one answer, and the sender never learns from whom"], hub: [["java","dp-chain"]] },
+    { tag: "SOLUTION", n: "Linked handlers", h: "What does the classic form look like?", 
+      p: ["Each handler keeps its successor in `_next`. The base class has the walk, and it is the same for everybody: can I do it? Then I do it. Otherwise, is there somebody after me? Then ask them. Otherwise say loudly that nobody was found. The subclasses fill in only two small methods, `can_approve` and `approve`. So the forwarding is written once, and no subclass can forget it.",
+          "Linking gets pleasant with a method `then(handler)` that stores the successor and **returns it**. Now `lead.then(manager).then(director)` reads like the row itself. There is a trap in it: the value of this expression is the *last* handler, the director. Who writes `chain = lead.then(manager).then(director)` and calls `chain.handle(…)` starts at the end of the row, and the lead never sees a claim. Keep the head in a name of its own, then link."],
+      c: ["key","The base class owns the walk. `then()` returns the next one, so remember the head yourself."], on: ["h1"], o: {"mem":{"l":"Linked handlers","c":["chain = lead.then(manager).then(director)","chain is the director","small claims skip the lead"],"hl":[2]}},
+      f: [["h1","mem","good","chain is the director"]], note: "def then(self, handler): self._next = handler; return handler", m: ["chain = lead.then(manager).then(director)","chain is the director","small claims skip the lead"] },
+    { tag: "THEORY", n: "Two families", h: "Does one handler work, or do all?", 
+      p: ["Two quite different things carry this name, and in an interview it pays to say which one you mean. In the **pure chain** of the book exactly one handler does the work, and the others only pass the request on. Approvals are of this kind, and so is a click in a window that travels from the button to its panel until somebody uses it. The question at each station is: “Is it for me?”",
+          "In a **pipeline** every station does something and passes the request on, but any of them may stop it. First the login, then the request counter, then the validation: each works on every request, and a wrong password ends the journey at the first. The question is: “May it continue?” Web middleware is of this kind. In the first family the normal case ends somewhere in the middle; in the second the normal case reaches the very end, and a stop is the exception."],
+      c: ["key","Pure chain: the first one that can does it. Pipeline: everybody works, and anybody may stop."], on: ["handler"], o: {"mem":{"l":"Two families","c":["pure: no → no → yes","pipeline: ok → ok → ok → answer","pipeline stopped: ok → 429"],"hl":[2]}},
+      f: [["handler","mem","good","pipeline: ok → ok → ok → answer"]], note: "“Is it for me?”   versus   “May it continue?”", m: ["pure: no → no → yes","pipeline: ok → ok → ok → answer","pipeline stopped: ok → 429"],
+      table: [["Question","Pure chain","Pipeline"],["who works?","exactly one","everybody until a stop"],["normal end","in the middle","at the endpoint"],["nobody takes it","error or default","cannot happen: the endpoint answers"]] },
+    { tag: "SOLUTION", n: "A list is enough", h: "Do you need classes at all?", 
+      p: ["In Python the pure chain is a **list of functions**. Each one returns a result, or `None` for “not mine”, and a loop takes the first answer. Inserting, removing and sorting are ordinary list operations, and every handler can be tested as a plain function. No `_next`, no base class. Objects are worth it only if a handler has a state of its own, such as a limit from a settings file; even then a closure or a `partial` often does it.",
+          "One trap is waiting: `if r := h(req): return r`. This asks whether the answer is *truthy*. A handler that correctly answers `0`, `\"\"` or `[]` is treated as if it had refused, and the request wanders on to somebody else. Write `is not None`. And if `None` itself can be a real answer, use a marker of your own: `PASS = object()`, compared with `is`. Python does the same with `NotImplemented`."],
+      c: ["warn","Ask `is not None`, never “is it truthy”: 0 and an empty list are answers too."], on: ["h2"], o: {"mem":{"l":"A list is enough","c":["free shipping: a handler returns 0","if r := h(order)","skipped: the customer pays 2.50"],"hl":[2]}},
+      f: [["h2","mem","good","if r := h(order)"]], note: "for h in handlers: if (r := h(req)) is not None: return r", m: ["free shipping: a handler returns 0","if r := h(order)","skipped: the customer pays 2.50"] },
+    { tag: "SOLUTION", n: "call_next", h: "How does a pipeline station pass it on?", 
+      p: ["In a pipeline each station is a function with two parameters: the request, and `call_next`, which stands for “all that comes after me”. The station decides freely. It may return an answer without calling it: stopped. It may call it and hand the answer back: passed on. It may do something **before** the call, **after** it, or both, such as starting and stopping a clock. So each layer sees the request on the way in and the answer on the way out.",
+          "That is why people draw it as an onion. The request goes through the layers from the outside to the middle, and the answer comes back through the same layers in the opposite order. A list with a simple loop cannot do this, because it has no way back. In asynchronous frameworks it is the same with `await call_next(request)`. If you forget the `await` there, you hand out a coroutine instead of an answer."],
+      c: ["key","Before `call_next` you see the request, after it the answer. Not calling it means: stop."], on: ["handler"], o: {"mem":{"l":"call_next","c":["log → auth → endpoint","the answer returns through auth → log","log sees request and answer"],"hl":[2]}},
+      f: [["handler","mem","good","the answer returns through auth → log"]], note: "def log(req, call_next): resp = call_next(req); print(resp); return resp", m: ["log → auth → endpoint","the answer returns through auth → log","log sees request and answer"], hub: [["fast","middleware"]] },
+    { tag: "CONCEPT", n: "Wrapping up", h: "How does a list become an onion?", 
+      p: ["You have `[log, auth, limit]` and an endpoint, and want one function `app(req)`. Start in the middle and wrap outwards: first `limit` around the endpoint, then `auth` around that, then `log` around everything. So the loop runs over the **reversed** list, and each turn packs what exists so far into the next layer: `app = partial(mw, call_next=app)`. The first name in the list ends up outside and is the first to see a request.",
+          "Why `partial`, and not `lambda req: mw(req, app)`? Because a lambda looks up `mw` and `app` only when it is called, and by then the loop is over. All layers would mean the last `mw`, and the final `app` would call itself until Python raises `RecursionError`. `partial` stores the values at once. Build the onion **once** at the start, not for each request. And know your framework: Django’s first entry is the outermost, while Starlette’s `add_middleware` puts the one added **last** outside."],
+      c: ["key","Wrap from the inside out, so walk the list backwards. Store the values with `partial`, not with a lambda."], on: ["handler"], o: {"mem":{"l":"Wrapping up","c":["[log, auth, limit] + endpoint","reversed: limit, auth, log","log(auth(limit(endpoint)))"],"hl":[2]}},
+      f: [["handler","mem","good","reversed: limit, auth, log"]], note: "for mw in reversed(mws): app = partial(mw, call_next=app)", m: ["[log, auth, limit] + endpoint","reversed: limit, auth, log","log(auth(limit(endpoint)))"] },
+    { tag: "PROBLEM", n: "Nobody answers", h: "What happens at the end of the row?", 
+      p: ["The pattern has one well-known gap: nobody promises that a request is taken. A claim for 900,000 passes three desks, falls off the last one, and a careless method returns `None`. Nothing crashes. Bob waits four weeks. So every pure chain needs an **end that speaks**: raise an exception with the request in its text, or put a last handler there that accepts everything and rejects it, writes it down, or asks a person.",
+          "In a pipeline the same silence has another cause. A station checks something, finds all well, and its author forgets `return call_next(req)`. Python returns `None`, and the error shows up much later in a layer that wanted to read `resp.status`. Two small tests catch nearly everything: send a request that no handler wants, and send a harmless one through the **whole** pipeline. In `build()` you may also wrap each station with a check that refuses `None` by name."],
+      c: ["warn","A chain without an end loses requests in silence. Raise, or end with a handler for everything."], bad: ["end"], o: {"mem":{"l":"Nobody answers","c":["a claim for 900,000","three times “not mine”, then None","nobody notices for weeks"],"hl":[2]}},
+      f: [["end","mem","bad","three times “not mine”, then None"]], note: "raise Unhandled(f\"nobody can approve {claim.amount}\")", m: ["a claim for 900,000","three times “not mine”, then None","nobody notices for weeks"] },
+    { tag: "PROBLEM", n: "The wrong order", h: "Why did the cache show foreign data?", 
+      p: ["Every station sees only what the stations before it let through. Put the log after the login, and failed logins never appear in it, precisely the lines you need during an attack. Put the cache **before** the login, and it answers with the page it has just stored for Ada, no matter who asks. Nothing raises an exception, all tests of the single stations are green, and private data goes out. The order has become part of the logic, but it stands in a list that looks like decoration.",
+          "So write the reason next to the list and test the finished pipeline, not only its parts. Look at hidden agreements too: if `limit` reads `req[\"user\"]`, it relies on `auth` having checked it, and swapping them is a `KeyError` at best. A common order is: errors, log, rough limit per address, login, limit per user, cache per user, endpoint. Expensive or private things stand inside, cheap refusals outside."],
+      c: ["warn","The order is logic. Cheap refusals outside, private things inside, and a test over the whole row."], bad: ["handler"], o: {"mem":{"l":"The wrong order","c":["[cache, auth, page]","Ada’s page is stored, a stranger asks","the cache answers before auth looks"],"hl":[2]}},
+      f: [["handler","mem","bad","Ada’s page is stored, a stranger asks"]], note: "errors → log → limit → auth → cache per user → endpoint", m: ["[cache, auth, page]","Ada’s page is stored, a stranger asks","the cache answers before auth looks"] },
+    { tag: "THEORY", n: "Exceptions", h: "Which chain have you used since day one?", 
+      p: ["A `raise` starts a pure chain. The exception is the request, and the calls that are still open are the row. Python looks at the innermost `try` first: does one `except` fit? If not, the function ends, and the one that called it is asked, up to the top of the program. There stands the end that speaks: `sys.excepthook` prints the traceback. The function that raised does not know who will deal with it, and that is exactly the decoupling of the pattern.",
+          "Within one `try` there is a second, small chain: the `except` lines are asked **from top to bottom**, and the first fitting one wins, not the best fitting one. `except Exception` above `except KeyError` makes the lower line dead code. The third choice of a handler is also there: look at it, do something, and pass it on, by a bare `raise`. And `except: pass` is the handler that takes everything and tells nobody."],
+      c: ["key","Raising is a pure chain up the stack. Inside a `try` the first fitting `except` wins, not the best one."], on: ["h1"], o: {"mem":{"l":"Exceptions","c":["except LookupError, then except KeyError","raise KeyError(\"x\")","LookupError takes it"],"hl":[2]}},
+      f: [["h1","mem","good","raise KeyError(\"x\")"]], note: "raise → inner try → caller → caller → sys.excepthook", m: ["except LookupError, then except KeyError","raise KeyError(\"x\")","LookupError takes it"] },
+    { tag: "CASE", n: "Logging", h: "Why does a message appear twice?", 
+      p: ["The loggers of Python form a row by their names: `shop.db` passes its records to `shop`, and that one to the root logger. But it is no pure chain, because every logger on the way hands the record to **all its handlers** and then passes it on all the same. If you attach a handler to `shop.db` and one to the root, both print it. That is the famous double line. The cure is one handler at the root, or `propagate = False` where the journey should end.",
+          "A detail that surprises even experienced people: on the way up the **level of the parent loggers is not asked**. Only the logger that received the call checks its own effective level, and later each *handler* checks its own. So `logging.getLogger(\"shop\").setLevel(ERROR)` does not silence a child that has been set to DEBUG itself. And if no handler is found anywhere, a handler of last resort writes warnings to stderr: another end that speaks."],
+      c: ["key","A record visits all handlers up to the root. The levels of the parent loggers are not asked on the way."], on: ["h2"], o: {"mem":{"l":"Logging","c":["handlers at shop.db and at root","one call log.info(\"x\")","two lines: propagation, not a bug"],"hl":[2]}},
+      f: [["h2","mem","good","one call log.info(\"x\")"]], note: "logging.getLogger(\"shop.db\").propagate = False", m: ["handlers at shop.db and at root","one call log.info(\"x\")","two lines: propagation, not a bug"] },
+    { tag: "CASE", n: "In libraries", h: "Where do you meet chains made by others?", 
+      p: ["`import json` runs along a chain: `sys.meta_path` is a list of finders, each is asked for a spec, `None` means “not mine”, and if all refuse, you get `ModuleNotFoundError`. `urllib.request` has both families in one object: its processors look at **every** request and response, while the openers are asked until one returns an answer. In pytest a hook declared with `firstresult=True` stops at the first result that is not `None`. In Django the middleware list is a pipeline.",
+          "Operators know it too. For `a + b` Python asks `a.__add__`; if it returns `NotImplemented`, it asks `b.__radd__`, and if that refuses as well, you get a `TypeError`. And cooperative `super()` calls are a row along the MRO, in which each class may pass the call on. Once you know the shape, you ask the same three questions everywhere: what means “not mine”, who decides the order, and what happens at the end?"],
+      c: ["key","Three questions for every chain: what means “not mine”, who orders the row, what stands at its end?"], on: ["handler"], o: {"mem":{"l":"In libraries","c":["import nosuch","each finder returns None","ModuleNotFoundError"],"hl":[2]}},
+      f: [["handler","mem","good","each finder returns None"]], note: "for finder in sys.meta_path: spec = finder.find_spec(name, None)", m: ["import nosuch","each finder returns None","ModuleNotFoundError"],
+      table: [["Chain","“Not mine”","The end"],["import","None","ModuleNotFoundError"],["a + b","NotImplemented","TypeError"],["pytest firstresult","None","None"],["exceptions","no fitting except","traceback"]] },
+    { tag: "INTERVIEW", n: "When not", h: "When is another tool better?", 
+      p: ["If the request carries an exact key, such as a file type or a command name, you need no row: a **dictionary** finds the handler in one step, and with 200 entries nobody asks 199 wrong ones. Chains pay off for rules that overlap or need a calculation: limits, patterns, “the first that has free capacity”. And if the three rules never change, leave the `if`. A chain costs something too: in the debugger you walk through six frames, and nobody sees in the code who will answer.",
+          "“How is it different from a decorator?” is the usual next question. The structure is the same; the intent differs: a **decorator** always passes the call on and adds something, a chain link is allowed to keep it. A **mediator** is one central object that knows all and decides, whereas a chain spreads the decision over its links. An **observer** tells everybody, and nobody can stop it. Middleware honestly lies between chain and decorator, and you may say so."],
+      c: ["key","Exact key: a dict. Overlapping rules: a chain. Always pass on: a decorator. Tell everybody: an observer."], on: ["client"], o: {"mem":{"l":"When not","c":["handler by file type “.csv”","30 links or one dict","HANDLERS[\".csv\"] is clearer and quicker"],"hl":[2]}},
+      f: [["client","mem","good","30 links or one dict"]], note: "HANDLERS[kind](req)  # no chain needed", m: ["handler by file type “.csv”","30 links or one dict","HANDLERS[\".csv\"] is clearer and quicker"] },
+    { tag: "RECAP", n: "The row of desks", h: "What do you take along?", 
+      p: ["Say first which family you need: one that does it, or all that may stop it. For the first, a list of functions that return `None` for “not mine”, compared with `is not None`. For the second, stations with `call_next`, wrapped from the inside out. Give the row an end that speaks, treat the order as logic, and test the whole of it. Use linked objects when handlers have a state or must be rearranged while running.",
+          "Bob’s claim took two desks. His next one, 500 for gift cards, is stopped by a fraud check that was pushed in front last week, and neither Bob nor the team lead had to change anything. But now the accountants have a new wish: they want to *keep* each request, carry it out later, and take it back if it was wrong. A request that is only passed along cannot do that. It has to become a thing of its own, and that is the next pattern: Command."],
+      c: ["key","Name the family, define “not mine”, build the end, test the order."], on: ["end"], o: {"mem":{"l":"The row of desks","c":["500 for gift cards","the fraud check stands in front now","stopped, and no sender was changed"],"hl":[2]}},
+      f: [["end","mem","good","the fraud check stands in front now"]], note: "fraud → lead → manager → director → Unhandled", m: ["500 for gift cards","the fraud check stands in front now","stopped, and no sender was changed"],
+      table: [["Part","Remember"],["pure chain","first answer that `is not None`"],["pipeline","call_next, wrapped over the reversed list"],["end","raise or a handler for everything"],["order","is logic: write down why"]] },
+  ],
+  code: { title: 'PYTHON', name: "approvals.py", src: `from dataclasses import dataclass
+
+@dataclass
+class Claim:
+    who: str
+    amount: int
+    note: str = ""
+
+class Unhandled(Exception): pass
+
+class Approver:
+    def __init__(self):
+        self._next = None
+    def then(self, handler):
+        self._next = handler
+        return handler                       # the NEXT one, so calls can be chained
+    def handle(self, claim):                 # the walk, written once
+        if self.can_approve(claim):
+            return self.approve(claim)
+        if self._next is None:
+            raise Unhandled(f"nobody can approve {claim.amount}")
+        return self._next.handle(claim)
+    def approve(self, claim):
+        return f"{type(self).__name__} approved {claim.amount} for {claim.who}"
+
+class TeamLead(Approver):
+    def can_approve(self, c): return c.amount <= 1_000
+class Manager(Approver):
+    def can_approve(self, c): return c.amount <= 10_000
+class Director(Approver):
+    def can_approve(self, c): return c.amount <= 100_000
+class FraudCheck(Approver):                  # added later, nobody else changes
+    def can_approve(self, c): return "gift card" in c.note
+    def approve(self, c): return f"BLOCKED {c.amount} for {c.who}"
+
+head = TeamLead()
+last = head.then(Manager()).then(Director())
+for claim in (Claim("ada", 800), Claim("bob", 7_500), Claim("cy", 60_000)):
+    print(head.handle(claim))
+print("the expression returned the", type(last).__name__)
+print("starting there:", last.handle(Claim("ada", 800)))
+try:
+    head.handle(Claim("dan", 900_000))
+except Unhandled as e:
+    print("unhandled:", e)
+
+guarded = FraudCheck()
+guarded.then(head)
+print(guarded.handle(Claim("eve", 500, "gift card x10")))
+print(guarded.handle(Claim("fay", 500, "taxi")))`, out: `TeamLead approved 800 for ada
+Manager approved 7500 for bob
+Director approved 60000 for cy
+the expression returned the Director
+starting there: Director approved 800 for ada
+unhandled: nobody can approve 900000
+BLOCKED 500 for eve
+TeamLead approved 500 for fay
+` },
+  codes: [{ title: 'PYTHON', name: "middleware.py", src: `import functools
+
+def log(req, call_next):
+    resp = call_next(req)
+    print(f"  log: {req.get('user')} {req['path']} -> {resp}")
+    return resp
+
+def auth(req, call_next):
+    return call_next(req) if req.get("user") else "401 who are you?"
+
+def limit(n):
+    seen = {}                                # one counter per pipeline
+    def mw(req, call_next):
+        user = req["user"]                   # relies on auth standing before it
+        seen[user] = seen.get(user, 0) + 1
+        return call_next(req) if seen[user] <= n else "429 too many"
+    return mw
+
+def cache():
+    pages = {}
+    def mw(req, call_next):
+        if req["path"] not in pages:
+            pages[req["path"]] = call_next(req)
+        return pages[req["path"]]
+    return mw
+
+def build(middlewares, endpoint):
+    app = endpoint
+    for mw in reversed(middlewares):         # from the inside out
+        app = functools.partial(mw, call_next=app)
+    return app
+
+def page(req):
+    return f"200 private page of {req['user']}"
+
+print("log, auth, limit:")
+app = build([log, auth, limit(2)], page)
+for req in ({"path": "/"}, *[{"user": "ada", "path": "/me"}] * 3):
+    app(req)
+
+print("auth, log: refused requests leave no line")
+build([auth, log], page)({"path": "/"})
+
+print("cache before auth:")
+app = build([cache(), auth], page)
+app({"user": "ada", "path": "/me"})
+print("  a stranger gets:", app({"path": "/me"}))
+print("auth before cache:")
+app = build([auth, cache()], page)
+app({"user": "ada", "path": "/me"})
+print("  a stranger gets:", app({"path": "/me"}))`, out: `log, auth, limit:
+  log: None / -> 401 who are you?
+  log: ada /me -> 200 private page of ada
+  log: ada /me -> 200 private page of ada
+  log: ada /me -> 429 too many
+auth, log: refused requests leave no line
+cache before auth:
+  a stranger gets: 200 private page of ada
+auth before cache:
+  a stranger gets: 401 who are you?
+` }, { title: 'PYTHON', name: "python_chains.py", src: `import io, logging, sys
+
+def first(handlers, req, default):
+    for h in handlers:
+        if (r := h(req)) is not None:
+            return r
+    return default
+
+def truthy(handlers, req, default):          # the trap: 0 counts as a refusal
+    return next((r for h in handlers if (r := h(req))), default)
+
+shipping = [lambda o: 0 if o["total"] >= 50 else None,
+            lambda o: 2.5 if o["country"] == "DE" else None]
+order = {"total": 80, "country": "DE"}
+print("is not None:", first(shipping, order, 4.9), "| truthy:", truthy(shipping, order, 4.9))
+
+# 1. imports: every finder is asked, None means "not mine"
+def who_finds(name):
+    for finder in sys.meta_path:
+        if finder.find_spec(name, None) is not None:
+            return getattr(finder, "__name__", type(finder).__name__)
+    return "nobody: ModuleNotFoundError"
+print("import sys    ->", who_finds("sys"))
+print("import nosuch ->", who_finds("nosuch_module"))
+
+# 2. operators: NotImplemented means "ask the other one"
+class Metre:
+    def __init__(self, n): self.n = n
+    def __radd__(self, other): return f"Metre was asked about {other} + {self.n}"
+print("int says      ->", (5).__add__(Metre(3)))
+print("5 + Metre(3)  ->", 5 + Metre(3))
+
+# 3. logging: the record visits every handler up to the root of this family
+out = io.StringIO()
+parent, child = logging.getLogger("lesson"), logging.getLogger("lesson.db")
+parent.propagate = False
+for logger, name in ((parent, "parent"), (child, "child")):
+    h = logging.StreamHandler(out)
+    h.setFormatter(logging.Formatter(name + " handler: %(message)s"))
+    logger.handlers[:] = [h]
+parent.setLevel(logging.ERROR)               # not asked on the way up
+child.setLevel(logging.DEBUG)
+child.debug("slow query")
+print(out.getvalue(), end="")`, out: `is not None: 0 | truthy: 2.5
+import sys    -> BuiltinImporter
+import nosuch -> nobody: ModuleNotFoundError
+int says      -> NotImplemented
+5 + Metre(3)  -> Metre was asked about 5 + 3
+child handler: slow query
+parent handler: slow query
+` }, { title: 'PYTHON', name: "urllib_chain.py", src: `import urllib.request
+
+class Hello(urllib.request.BaseHandler):     # an opener for our own scheme
+    def hello_open(self, req):
+        return None if req.full_url.endswith("nobody") else f"Hello answers {req.full_url}"
+
+class Second(urllib.request.BaseHandler):
+    handler_order = 900                      # the default is 500: lower numbers come first
+    def hello_open(self, req):
+        return f"Second answers {req.full_url}"
+
+class Stamp(urllib.request.BaseHandler):     # a processor: sees every request and response
+    def hello_request(self, req):
+        print("  Stamp sees the request")
+        return req
+    def hello_response(self, req, resp):
+        print("  Stamp sees the response")
+        return resp + " [stamped]"
+
+opener = urllib.request.build_opener(Second, Hello, Stamp)
+print(opener.open("hello://you"))
+print(opener.open("hello://nobody"))`, out: `  Stamp sees the request
+  Stamp sees the response
+Hello answers hello://you [stamped]
+  Stamp sees the request
+  Stamp sees the response
+Second answers hello://nobody [stamped]
+` }],
+  quiz: [["A handler in a list chain correctly answers 0. The loop says `if r := h(req): return r`. What happens?",["0 is returned","The answer counts as a refusal and the next handler is asked","TypeError"],1,"0 is falsy. Compare with `is not None`."],["`[log, auth, cache]` is built into a pipeline. Who sees a request first?",["log","cache","the endpoint"],0,"The first name ends up as the outermost layer, because the wrapping runs over the reversed list."],["How does a chain link differ from a decorator?",["It has another interface","It is allowed to keep or stop the request, a decorator always passes it on","It may not change the answer"],1,"Same structure, another intent."]],
+  cheat: ["Pure chain: first handler that can, does it. Pipeline: all work, any may stop.","List of functions: `if (r := h(req)) is not None: return r`; never “if truthy”.","Linked objects: `then()` returns the next one, so keep the head in a name.","Middleware: `def mw(req, call_next)`; before the call = request, after it = answer.","Build: `for mw in reversed(mws): app = partial(mw, call_next=app)`; the first one is outermost.","Give it an end: raise `Unhandled` or add a handler for everything.","The order is logic: log outside, auth before cache.","In Python: exceptions, logger propagation, `sys.meta_path`, `NotImplemented`, urllib openers."],
+}),
+/* == end dp-chain-of-responsibility == */
 };

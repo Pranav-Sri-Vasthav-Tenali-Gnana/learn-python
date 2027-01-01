@@ -1,284 +1,27 @@
 // Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part C (behavioural 1-6).
 export default {
-/* == dp-chain-of-responsibility == */
-'dp-chain-of-responsibility': [
-  ['m', 'What is the intent of Chain of Responsibility?', ['Notify every object', 'Give several objects a chance to handle a request by passing it along a chain', 'Undo requests', 'Convert interfaces'], 1, 'Sender decoupled from receiver.'],
-  ['m', 'What does the client know in a chain?', ['Every handler', 'Only the head of the chain', 'The handler that will process the request', 'Nothing'], 1, 'Routing is in the chain.'],
-  ['m', 'What must every chain define?', ['A loop', 'What happens when no handler takes the request', 'A singleton', 'A visitor'], 1, 'Add a default handler.'],
-  ['m', 'In a “pure” GoF chain…', ['every handler processes the request', 'exactly one handler processes the request; others forward', 'nobody processes', 'handlers run in parallel'], 1, 'First capable handler wins.'],
-  ['m', 'In a pipeline (middleware) chain…', ['only the first stage runs', 'every stage runs, and any stage may stop the request', 'stages run in random order', 'stages cannot return early'], 1, 'Short-circuiting pipeline.'],
-  ['m', 'How does a chain link differ from a decorator?', ['It cannot forward', 'It may handle the request or stop it instead of always forwarding', 'It changes the interface', 'It is always first'], 1, 'Decorators always forward.'],
-  ['m', 'Which Python mechanism is a chain of responsibility?', ['List slicing', 'Exception propagation to a matching except clause', 'f-strings', 'Tuple unpacking'], 1, 'Handlers up the stack.'],
-  ['m', 'logging propagation sends a record…', ['only to the root', 'to the logger’s handlers, then to parent loggers until propagate is False', 'nowhere', 'to all loggers'], 1, 'A chain up the logger hierarchy.'],
-  ['m', 'A middleware that neither returns a response nor calls call_next…', ['is fine', 'returns None and silently breaks the request', 'raises automatically', 'retries'], 1, 'Always respond or forward.'],
-  ['m', 'Why does middleware order matter for logging?', ['It does not', 'Logging placed after a short-circuiting stage never sees rejected requests', 'Logging is always first', 'Python sorts middleware'], 1, 'Order is configuration now.'],
-  ['m', 'A then() method that returns the NEXT handler allows…', ['cycles', 'fluent chains: a.then(b).then(c)', 'parallel handling', 'undo'], 1, 'Readable chain building.'],
-  ['m', 'pytest hooks with firstresult=True…', ['run every plugin', 'stop at the first non-None result', 'raise on None', 'run in reverse'], 1, 'A first-wins chain.'],
-  ['m', 'Event bubbling in GUIs and the DOM is…', ['Observer only', 'a chain up the widget tree (Composite parent links)', 'a singleton', 'a visitor'], 1, 'Child to parent until handled.'],
-  ['m', 'What is a hidden-coupling risk in pipelines?', ['Too many handlers', 'Stages depending on fields set by earlier stages on a shared request object', 'Using functions', 'Using lists'], 1, 'Document the context contract.'],
-  ['m', 'Chain vs Mediator?', ['Same', 'A chain distributes routing across links; a mediator centralises it', 'Mediator distributes routing', 'Chain centralises'], 1, 'Distributed vs central.'],
-  ['m', 'Which is a benefit of Chain of Responsibility?', ['Guaranteed handling', 'Handlers can be added, removed and reordered without changing the sender', 'No configuration', 'Faster than a function call'], 1, 'Flexibility.'],
-  ['m', 'Which is a cost?', ['Tight coupling', 'Requests may go unhandled and are harder to trace', 'No reuse', 'Cannot test handlers'], 1, 'Debugging and guarantees.'],
-  ['m', 'urllib.request.OpenerDirector…', ['parses JSON', 'tries handlers (HTTP, redirect, auth, proxy) in order', 'is a singleton', 'is a visitor'], 1, 'A handler chain.'],
-  ['m', 'An LLM “router → fallback model” cascade is…', ['a chain: try a handler, fall back to the next', 'a flyweight', 'a memento', 'a prototype'], 0, 'Escalation chains.'],
-  ['m', 'What can happen if chains are built dynamically without checks?', ['Faster dispatch', 'Cycles (a → b → a) and infinite forwarding', 'Nothing', 'Fewer handlers'], 1, 'Validate the chain.'],
-  ['o', `class H:
-    def __init__(self, limit, name): self.limit, self.name, self.next = limit, name, None
-    def then(self, h): self.next = h; return h
-    def handle(self, amount):
-        if amount <= self.limit: return self.name
-        return self.next.handle(amount) if self.next else "nobody"
-lead = H(1000, "lead")
-lead.then(H(10000, "manager")).then(H(100000, "director"))
-print([lead.handle(a) for a in (500, 5000, 50000, 500000)])`, ["['lead', 'manager', 'director', 'nobody']", "['lead', 'lead', 'lead', 'lead']", "['director', 'manager', 'lead', 'nobody']", "AttributeError"], 0, 'First capable handler wins; default at the end.'],
-  ['o', `handlers = [lambda r: None if r < 0 else None, lambda r: "even" if r % 2 == 0 else None, lambda r: "odd"]
-def handle(r):
-    return next(res for h in handlers if (res := h(r)) is not None)
-print(handle(4), handle(7))`, ["even odd", "odd even", "None odd", "StopIteration"], 0, 'A list of functions as a chain.'],
-  ['o', `import functools
-def auth(req, call_next):
-    return "401" if not req.get("user") else call_next(req)
-def upper(req, call_next):
-    return call_next(req).upper()
-def endpoint(req): return "hello " + req["user"]
-app = endpoint
-for mw in reversed([auth, upper]):
-    app = functools.partial(mw, call_next=app)
-print(app({}), app({"user": "ada"}))`, ["401 HELLO ADA", "401 hello ada", "HELLO ADA 401", "KeyError"], 0, 'Built by folding middlewares around the endpoint.'],
-  ['o', `def a(x, nxt): return "a>" + nxt(x)
-def b(x, nxt): return "b>" + nxt(x)
-def end(x): return "end"
-import functools
-app = end
-for mw in reversed([a, b]):
-    app = functools.partial(mw, nxt=app)
-print(app(1))`, ["a>b>end", "b>a>end", "end", "a>end"], 0, 'The first middleware in the list is outermost.'],
-  ['o', `def log(req, call_next):
-    resp = call_next(req)
-    print("log", resp)
-    return resp
-def block(req, call_next):
-    return "403"
-import functools
-app = functools.partial(block, call_next=functools.partial(log, call_next=lambda r: "200"))
-print(app("x"))`, ["403", "log 200\n403", "log 403\n403", "200"], 0, 'log sits after block, so it never runs.'],
-  ['o', `try:
-    try:
-        raise KeyError("k")
-    except ValueError:
-        print("value handler")
-except LookupError as e:
-    print("lookup handler", type(e).__name__)`, ["lookup handler KeyError", "value handler", "KeyError", "lookup handler LookupError"], 0, 'The exception travels up until a matching handler.'],
-  ['o', `import logging, io
-buf = io.StringIO()
-root_h = logging.StreamHandler(buf)
-parent = logging.getLogger("chainapp")
-parent.addHandler(root_h)
-parent.setLevel(logging.INFO)
-parent.propagate = False
-child = logging.getLogger("chainapp.db")
-child.info("query")
-print(buf.getvalue().strip())`, ["query", "", "chainapp.db query", "None"], 0, 'The child has no handlers; the record propagates to its parent.'],
-  ['o', `class Base:
-    def __init__(self, nxt=None): self.nxt = nxt
-    def handle(self, r):
-        return self.nxt.handle(r) if self.nxt else f"unhandled {r}"
-class Even(Base):
-    def handle(self, r):
-        return "even" if r % 2 == 0 else super().handle(r)
-class Big(Base):
-    def handle(self, r):
-        return "big" if r > 100 else super().handle(r)
-chain = Even(Big())
-print(chain.handle(4), chain.handle(101), chain.handle(3))`, ["even big unhandled 3", "even even unhandled 3", "big big unhandled 3", "even big None"], 0, 'super().handle forwards.'],
-  ['o', `seen = []
-def stage(name, stop=False):
-    def run(req, nxt):
-        seen.append(name)
-        return f"stopped at {name}" if stop else nxt(req)
-    return run
-import functools
-app = lambda r: "done"
-for s in reversed([stage("a"), stage("b", stop=True), stage("c")]):
-    app = functools.partial(s, nxt=app)
-print(app(0), seen)`, ["stopped at b ['a', 'b']", "done ['a', 'b', 'c']", "stopped at b ['a', 'b', 'c']", "done []"], 0, 'Short-circuit: c never runs.'],
-  ['o', `def first(*handlers):
-    def run(x):
-        for h in handlers:
-            r = h(x)
-            if r is not None:
-                return r
-        raise LookupError(f"no handler for {x!r}")
-    return run
-route = first(lambda p: "home" if p == "/" else None, lambda p: "user" if p.startswith("/u/") else None)
-try:
-    print(route("/"), route("/u/7"), route("/x"))
-except LookupError as e:
-    print(e)`, ["no handler for '/x'", "home user None", "home user", "LookupError"], 0, 'The whole print fails because the third route raises first.'],
-  ['o', `class Approver:
-    def __init__(self, ok): self.ok, self.next = ok, None
-    def handle(self, c):
-        if self.ok(c): return "approved"
-        return self.next.handle(c) if self.next else "rejected"
-a = Approver(lambda c: c < 10)
-a.next = Approver(lambda c: c % 2 == 0)
-print(a.handle(5), a.handle(20), a.handle(21))`, ["approved approved rejected", "approved rejected rejected", "rejected approved rejected", "approved approved approved"], 0, 'Each link has its own rule.'],
-  ['o', `chain = {"a": "b", "b": "a"}
-node, steps = "a", 0
-while node in chain and steps < 5:
-    node, steps = chain[node], steps + 1
-print(node, steps)`, ["b 5", "a 5", "b 1", "a 2"], 0, 'A cycle forwards forever without a guard.'],
-  ['t', 'Explain Chain of Responsibility and its two common flavours.', 'Chain of Responsibility decouples the sender of a request from its receivers by passing the request along a chain of handlers. Participants: Handler (interface, often holding a successor), ConcreteHandler (handles what it can, forwards the rest), Client (sends to the head). Pure (GoF) chains have exactly one handler process the request, such as approval levels or exception handlers. Pipeline chains run every stage, but any stage may short-circuit, as in web middleware.'],
-  ['t', 'How do you implement a chain idiomatically in Python?', 'For first-wins chains use a list of functions that return a result or None and loop until one answers, ending with a default. For pipelines use the middleware shape: each stage takes (request, call_next) and decides whether to call call_next; build the chain by folding stages around the endpoint (functools.partial or closures). Linked handler objects with a then() method returning the next handler are useful when handlers carry state.'],
-  ['t', 'What are the consequences of Chain of Responsibility?', 'Benefits: the sender knows only the head; handlers know only their successor; responsibilities can be added, removed and reordered at run time or via configuration; single responsibility per handler; open/closed for new handlers. Costs: no guarantee a request is handled unless you add a default; harder tracing and debugging; latency for long chains; correctness can depend on order, which becomes configuration rather than code.'],
-  ['t', 'Why does middleware order matter? Give examples.', 'Each stage only sees what earlier stages let through and what later stages return. Logging placed after authentication never logs rejected requests; a cache placed before authorisation can serve private data to the wrong user; compression must wrap the response after it is produced; rate limiting before authentication also protects the auth endpoint from brute force. The order is a security and correctness decision.'],
-  ['t', 'Give real-world examples of Chain of Responsibility.', 'Django/Starlette/FastAPI middleware and WSGI/ASGI wrappers; Python exception handling (an exception propagates up the stack to the first matching except); logging propagation from child to parent loggers; urllib.request handler chains; pytest hooks with firstresult=True; DOM/GUI event bubbling; support-ticket escalation; and LLM routers that try a cheap model, then escalate to a stronger one or a human.'],
-  ['t', 'Compare Chain of Responsibility with Decorator.', 'Both build stacks of objects with the same interface around a request. A decorator always forwards to the wrapped object and adds behaviour; all decorators run. A chain link decides: it may handle the request itself (and stop), or forward it. Middleware sits between the two: stages add behaviour like decorators, but may short-circuit like chain links.'],
-  ['t', 'How do you guarantee that every request is handled?', 'End the chain with a default handler that rejects, logs or raises a clear error (Unhandled with details), validate chain construction (no cycles, at least one terminal handler), and test with requests no specialised handler accepts. In pipelines, ensure every stage either returns a response or calls the next stage; tests should catch stages that return None.'],
-  ['t', 'How do expense approvals map onto a chain?', 'Each approver is a handler with a limit: TeamLead approves up to 1,000, Manager up to 10,000, Director up to 100,000, and a final handler rejects or escalates to the board. The submit function only calls head.handle(claim). Limits come from configuration, and new rules (fraud checks, department-specific approvers) are inserted as handlers without changing the submit code or other approvers.'],
-  ['t', 'What hidden coupling can appear in pipelines, and how do you control it?', 'Stages often communicate through a shared mutable request object: authentication sets request.user, a later stage reads it. If the order changes or a stage is removed, later stages break at run time. Control it by documenting what each stage adds, using a typed context object, asserting preconditions in stages, and testing the assembled pipeline, not just individual stages.'],
-  ['t', 'Compare Chain of Responsibility, Observer and Mediator for routing requests.', 'Chain: the request goes along a sequence until one handler (or a short-circuit) deals with it; routing decisions are distributed across links. Observer: every subscriber is notified; nobody is chosen. Mediator: a central object receives messages and decides which colleagues act. Choose a chain when you want the first capable handler or a stoppable pipeline.'],
-  ['c', 'Approval chain with a default and fluent linking', 'Write `Approver(limit, name)` with `then(next)` returning `next`, and `handle(amount)` returning `"<name> approved <amount>"` when amount <= limit, forwarding otherwise, and raising `Unhandled` (define it) if nobody can approve. Build `make_chain()` returning the head of lead (1000) → manager (10000) → director (100000).', `class Approver:
-    def __init__(self, limit, name):
-        self.limit, self.name = limit, name
-    def handle(self, amount):
-        return f"{self.name} approved {amount}"
-
-def make_chain():
-    return Approver(1000, "lead")`, `head = make_chain()
-assert head.handle(800) == "lead approved 800"
-assert head.handle(7500) == "manager approved 7500"
-assert head.handle(60000) == "director approved 60000"
-try:
-    head.handle(10**6)
-    raise AssertionError
-except Unhandled:
-    pass
-a, b = Approver(1, "a"), Approver(2, "b")
-assert a.then(b) is b`, `class Unhandled(Exception): pass
-
-class Approver:
-    def __init__(self, limit, name):
-        self.limit, self.name, self._next = limit, name, None
-    def then(self, nxt):
-        self._next = nxt
-        return nxt
-    def handle(self, amount):
-        if amount <= self.limit:
-            return f"{self.name} approved {amount}"
-        if self._next is not None:
-            return self._next.handle(amount)
-        raise Unhandled(f"nobody can approve {amount}")
-
-def make_chain():
-    head = Approver(1000, "lead")
-    head.then(Approver(10000, "manager")).then(Approver(100000, "director"))
-    return head`],
-  ['c', 'Middleware pipeline builder', 'Write `build(middlewares, endpoint)` returning a callable `app(req)` where each middleware has signature `mw(req, call_next)` and the FIRST middleware in the list is the outermost. Then write middlewares `auth` (returns "401" if `req.get("user")` is falsy), `rate_limit_factory(limit)` returning a middleware that returns "429" after `limit` calls per user, and `tag` that appends " [tagged]" to the downstream response.', `def build(middlewares, endpoint):
-    return endpoint
-
-def auth(req, call_next):
-    return call_next(req)
-
-def rate_limit_factory(limit):
-    def mw(req, call_next):
-        return call_next(req)
-    return mw
-
-def tag(req, call_next):
-    return call_next(req)`, `def endpoint(req): return "200 " + req["user"]
-app = build([tag, auth, rate_limit_factory(2)], endpoint)
-assert app({}) == "401 [tagged]"
-assert app({"user": "ada"}) == "200 ada [tagged]"
-assert app({"user": "ada"}) == "200 ada [tagged]"
-assert app({"user": "ada"}) == "429 [tagged]"
-assert app({"user": "bo"}) == "200 bo [tagged]"
-order = []
-def m1(r, call_next): order.append(1); return call_next(r)
-def m2(r, call_next): order.append(2); return call_next(r)
-build([m1, m2], lambda r: "x")(None)
-assert order == [1, 2]`, `import functools
-
-def build(middlewares, endpoint):
-    app = endpoint
-    for mw in reversed(middlewares):
-        app = functools.partial(mw, call_next=app)
-    return app
-
-def auth(req, call_next):
-    if not req.get("user"):
-        return "401"
-    return call_next(req)
-
-def rate_limit_factory(limit):
-    counts = {}
-    def mw(req, call_next):
-        user = req["user"]
-        counts[user] = counts.get(user, 0) + 1
-        if counts[user] > limit:
-            return "429"
-        return call_next(req)
-    return mw
-
-def tag(req, call_next):
-    return call_next(req) + " [tagged]"`],
-  ['c', 'First-capable router', 'Write `Router()` with `add(predicate, handler)` (returns self) and `dispatch(path)` calling the handler of the FIRST predicate that returns True and returning its result; with no match, call the fallback set by `fallback(handler)` (returns self) or raise `LookupError` if none is set.', `class Router:
-    def __init__(self):
-        self.routes = []
-    def add(self, predicate, handler):
-        self.routes.append((predicate, handler))
-    def dispatch(self, path):
-        for p, h in self.routes:
-            return h(path)`, `r = Router().add(lambda p: p == "/", lambda p: "home").add(lambda p: p.startswith("/u/"), lambda p: "user " + p[3:])
-assert r.dispatch("/") == "home" and r.dispatch("/u/7") == "user 7"
-try:
-    r.dispatch("/x")
-    raise AssertionError
-except LookupError:
-    pass
-r.fallback(lambda p: "404 " + p)
-assert r.dispatch("/x") == "404 /x"
-r2 = Router().add(lambda p: True, lambda p: "first").add(lambda p: True, lambda p: "second")
-assert r2.dispatch("/any") == "first"`, `class Router:
-    def __init__(self):
-        self.routes, self._fallback = [], None
-    def add(self, predicate, handler):
-        self.routes.append((predicate, handler))
-        return self
-    def fallback(self, handler):
-        self._fallback = handler
-        return self
-    def dispatch(self, path):
-        for predicate, handler in self.routes:
-            if predicate(path):
-                return handler(path)
-        if self._fallback is None:
-            raise LookupError(f"no route for {path}")
-        return self._fallback(path)`],
-],
-/* == end dp-chain-of-responsibility == */
 /* == dp-command == */
 'dp-command': [
-  ['m', 'What does a Command encapsulate?', ['An algorithm family', 'A request: receiver, action and arguments', 'A snapshot', 'A subsystem'], 1, 'Requests become objects.'],
-  ['m', 'Which participant triggers commands and may keep a history?', ['Receiver', 'Invoker', 'Client', 'Command'], 1, 'Buttons, queues, schedulers.'],
-  ['m', 'Which participant performs the actual work?', ['Invoker', 'Receiver', 'Client', 'History'], 1, 'The command delegates to it.'],
-  ['m', 'Delete needs what to support undo?', ['Nothing', 'The text it deleted, captured during execute()', 'A copy of the editor class', 'A lock'], 1, 'Capture undo state when executing.'],
-  ['m', 'After undo(), redo() should…', ['be impossible', 're-execute the command and push it back on the undo stack', 'clear history', 'create a new command class'], 1, 'Two stacks.'],
-  ['m', 'Why clear the redo stack when a new command runs?', ['Memory', 'Redo history no longer applies once history branches', 'Python requires it', 'For speed'], 1, 'Standard undo semantics.'],
-  ['m', 'A MacroCommand undoes its children…', ['in the same order', 'in reverse order', 'randomly', 'never'], 1, 'Last done, first undone.'],
-  ['m', 'Without undo, the simplest Python command is…', ['an ABC', 'a callable such as functools.partial', 'a metaclass', 'a generator'], 1, 'Bound function + arguments.'],
-  ['m', 'Queued commands may run twice because…', ['Python retries everything', 'queues deliver at least once and failures trigger retries', 'of the GIL', 'of garbage collection'], 1, 'Make handlers idempotent.'],
-  ['m', 'What should a queued command contain?', ['Live ORM objects', 'Ids and plain serialisable data', 'Database sessions', 'Open files'], 1, 'Reload state in the worker.'],
+  ['m', 'What does a Command encapsulate?', ['An algorithm family', 'A snapshot', 'A request: receiver, action and arguments', 'A subsystem'], 2, 'Requests become objects.'],
+  ['m', 'Which participant triggers commands and may keep a history?', ['Receiver', 'Client', 'Command', 'Invoker'], 3, 'Buttons, queues, schedulers.'],
+  ['m', 'Which participant performs the actual work?', ['Invoker', 'Client', 'Receiver', 'History'], 2, 'The command delegates to it.'],
+  ['m', 'Delete needs what to support undo?', ['Nothing', 'A copy of the editor class', 'A lock', 'The text it deleted, captured during execute()'], 3, 'Capture undo state when executing.'],
+  ['m', 'After undo(), redo() should…', ['be impossible', 'clear history', 're-execute the command and push it back on the undo stack', 'create a new command class'], 2, 'Two stacks.'],
+  ['m', 'Why clear the redo stack when a new command runs?', ['Memory', 'Python requires it', 'For speed', 'Redo history no longer applies once history branches'], 3, 'Standard undo semantics.'],
+  ['m', 'A MacroCommand undoes its children…', ['in the same order', 'randomly', 'in reverse order', 'never'], 2, 'Last done, first undone.'],
+  ['m', 'Without undo, the simplest Python command is…', ['an ABC', 'a metaclass', 'a generator', 'a callable such as functools.partial'], 3, 'Bound function + arguments.'],
+  ['m', 'Queued commands may run twice because…', ['Python retries everything', 'of the GIL', 'queues deliver at least once and failures trigger retries', 'of garbage collection'], 2, 'Make handlers idempotent.'],
+  ['m', 'What should a queued command contain?', ['Live ORM objects', 'Database sessions', 'Open files', 'Ids and plain serialisable data'], 3, 'Reload state in the worker.'],
   ['m', 'How can a handler be made retry-safe?', ['Run it faster', 'Use an idempotency key / command id and skip already-processed ones', 'Use threads', 'Catch all exceptions'], 1, 'Or design idempotent operations.'],
   ['m', 'Sent emails and charged cards…', ['can be undone', 'cannot be undone, only compensated by another command', 'are commands that never fail', 'do not need logging'], 1, 'Refunds, apologies.'],
   ['m', 'Command vs Strategy?', ['Same', 'Command = what to do + arguments, storable; Strategy = how to do one job', 'Strategy is storable', 'Command swaps algorithms'], 1, 'What vs how.'],
   ['m', 'Commands vs events?', ['Same', 'Commands express intent and may fail; events express facts that already happened', 'Events may fail', 'Commands are facts'], 1, 'PlaceOrder vs OrderPlaced.'],
-  ['m', 'Which is a command in the stdlib?', ['executor.submit(fn, *args)', 'len', 'str.split', 'math.pi'], 0, 'A function + args to run later.'],
+  ['m', 'Which is a command in the stdlib?', ['len', 'str.split', 'executor.submit(fn, *args)', 'math.pi'], 2, 'A function + args to run later.'],
   ['m', 'Alembic migrations are commands because…', ['they are fast', 'each has upgrade() and downgrade() (execute/undo)', 'they are singletons', 'they parse SQL'], 1, 'Undoable schema changes.'],
   ['m', 'An LLM tool call is best treated as…', ['trusted code to exec', 'a command message to validate and dispatch to a handler', 'a flyweight', 'a memento'], 1, 'Name + JSON args.'],
   ['m', 'Why bound the undo history?', ['Python limits lists', 'Commands (especially snapshots) consume memory', 'For thread safety', 'It is required by GoF'], 1, 'deque(maxlen=n).'],
   ['m', 'A CQRS command bus maps…', ['events to observers', 'command types to handlers', 'routes to views', 'files to readers'], 1, 'HANDLERS[type(cmd)](cmd).'],
-  ['m', 'Snapshot-based undo uses which pattern?', ['Memento', 'Flyweight', 'Bridge', 'Iterator'], 0, 'Store state before executing.'],
+  ['m', 'Snapshot-based undo uses which pattern?', ['Flyweight', 'Bridge', 'Iterator', 'Memento'], 3, 'Store state before executing.'],
   ['o', `class Doc:
     def __init__(self): self.t = ""
 class Ins:
@@ -527,22 +270,22 @@ assert log == ["do1", "do2", "undo2", "undo1"]`, `class Macro:
 /* == end dp-command == */
 /* == dp-interpreter == */
 'dp-interpreter': [
-  ['m', 'What is the intent of Interpreter?', ['Execute Python code from strings', 'Represent a language’s grammar as classes and interpret sentences', 'Convert interfaces', 'Cache results'], 1, 'Grammar → classes → tree → interpret.'],
-  ['m', 'In Interpreter, each grammar rule becomes…', ['a call to eval', 'a class (terminal or nonterminal expression)', 'a regex', 'a global'], 1, 'One class per rule.'],
-  ['m', 'Terminal expressions represent…', ['operators', 'leaf symbols such as numbers, strings and variable names', 'parsers', 'contexts'], 1, 'No children.'],
-  ['m', 'Nonterminal expressions…', ['have no children', 'hold sub-expressions and combine their results', 'tokenize text', 'store variables'], 1, 'And, Or, Cmp...'],
-  ['m', 'What does the Context hold?', ['The grammar', 'Global information such as variable values', 'The tokens', 'The AST classes'], 1, 'Passed to interpret().'],
-  ['m', 'Does the Interpreter pattern include parsing text?', ['Yes, always', 'No: parsing text into the tree is a separate concern', 'Only for numbers', 'Only with regex'], 1, 'Tokenizer + parser build the AST.'],
-  ['m', 'Why not eval() user-provided rules?', ['Too slow', 'It runs arbitrary code: remote code execution', 'It cannot compare strings', 'It needs threads'], 1, 'Sandbox with your own node classes.'],
-  ['m', 'How is operator precedence usually encoded?', ['In the context', 'By the layering of grammar rules (and_expr nested inside or_expr)', 'By eval', 'By sorting tokens'], 1, 'The tree reflects precedence.'],
-  ['m', 'A recursive-descent parser has…', ['one regex', 'one method per grammar rule', 'no recursion', 'a global stack only'], 1, 'parse_or → parse_and → parse_cmp.'],
-  ['m', 'What is the AST of an interpreter structurally?', ['A flyweight', 'A composite', 'A singleton', 'A proxy'], 1, 'Nodes contain nodes.'],
-  ['m', 'Which Python module lets you parse Python-subset expressions safely if you whitelist node types?', ['eval', 'ast (ast.parse(mode="eval"))', 'pickle', 'shlex'], 1, 'Reject Call, Attribute, ...'],
+  ['m', 'What is the intent of Interpreter?', ['Execute Python code from strings', 'Convert interfaces', 'Represent a language’s grammar as classes and interpret sentences', 'Cache results'], 2, 'Grammar → classes → tree → interpret.'],
+  ['m', 'In Interpreter, each grammar rule becomes…', ['a call to eval', 'a regex', 'a global', 'a class (terminal or nonterminal expression)'], 3, 'One class per rule.'],
+  ['m', 'Terminal expressions represent…', ['operators', 'parsers', 'leaf symbols such as numbers, strings and variable names', 'contexts'], 2, 'No children.'],
+  ['m', 'Nonterminal expressions…', ['have no children', 'tokenize text', 'store variables', 'hold sub-expressions and combine their results'], 3, 'And, Or, Cmp...'],
+  ['m', 'What does the Context hold?', ['The grammar', 'The tokens', 'Global information such as variable values', 'The AST classes'], 2, 'Passed to interpret().'],
+  ['m', 'Does the Interpreter pattern include parsing text?', ['Yes, always', 'Only for numbers', 'Only with regex', 'No: parsing text into the tree is a separate concern'], 3, 'Tokenizer + parser build the AST.'],
+  ['m', 'Why not eval() user-provided rules?', ['Too slow', 'It cannot compare strings', 'It runs arbitrary code: remote code execution', 'It needs threads'], 2, 'Sandbox with your own node classes.'],
+  ['m', 'How is operator precedence usually encoded?', ['In the context', 'By eval', 'By sorting tokens', 'By the layering of grammar rules (and_expr nested inside or_expr)'], 3, 'The tree reflects precedence.'],
+  ['m', 'A recursive-descent parser has…', ['one regex', 'no recursion', 'one method per grammar rule', 'a global stack only'], 2, 'parse_or → parse_and → parse_cmp.'],
+  ['m', 'What is the AST of an interpreter structurally?', ['A flyweight', 'A singleton', 'A proxy', 'A composite'], 3, 'Nodes contain nodes.'],
+  ['m', 'Which Python module lets you parse Python-subset expressions safely if you whitelist node types?', ['eval', 'pickle', 'ast (ast.parse(mode="eval"))', 'shlex'], 2, 'Reject Call, Attribute, ...'],
   ['m', 'When should you use a parser generator (lark, pyparsing)?', ['For any language', 'When the grammar is large or complex', 'Never', 'Only for JSON'], 1, 'Interpreter suits small languages.'],
   ['m', 'Main performance cost of a tree-walking interpreter?', ['Memory only', 'It is slower than compiled code; compile the AST once if evaluated often', 'It cannot be cached', 'It uses threads'], 1, 'Compile to closures/bytecode.'],
   ['m', 'Which defends against malicious rule input?', ['Bigger servers', 'Limits on length, nesting depth and operation cost', 'Using eval', 'Using pickle'], 1, 'Resource exhaustion is an attack too.'],
   ['m', 'Interpreter vs Visitor?', ['Same', 'Interpreter puts interpret() in nodes; Visitor moves operations out of the nodes', 'Visitor parses', 'Interpreter has no nodes'], 1, 'Few operations vs many.'],
-  ['m', 'Which is an interpreter in the stdlib?', ['re (compiles patterns to a small program for its matching engine)', 'math', 'json.dumps', 'time'], 0, 'Also string.Template, fnmatch.'],
+  ['m', 'Which is an interpreter in the stdlib?', ['math', 'json.dumps', 'time', 're (compiles patterns to a small program for its matching engine)'], 3, 'Also string.Template, fnmatch.'],
   ['m', 'Django Q objects combined with & and | build…', ['threads', 'an expression tree later compiled to SQL', 'singletons', 'flyweights'], 1, 'Interpreter-like trees.'],
   ['m', 'Grammar creep means…', ['shorter grammars', 'a rule language slowly growing loops, functions and variables into an under-designed programming language', 'faster parsing', 'removing rules'], 1, 'Keep it declarative.'],
   ['m', 'Structural pattern matching (match/case) helps interpreters by…', ['parsing text', 'evaluating dataclass AST nodes by cases in one function', 'running threads', 'caching'], 1, 'A functional visitor.'],
@@ -837,21 +580,21 @@ def check(rule, ctx):
 /* == end dp-interpreter == */
 /* == dp-iterator == */
 'dp-iterator': [
-  ['m', 'What is the intent of Iterator?', ['Copy collections', 'Access elements sequentially without exposing the representation', 'Sort elements', 'Share state'], 1, 'Traversal state moves into an iterator.'],
-  ['m', 'What must a collection’s __iter__ return?', ['self', 'a NEW iterator', 'a list copy', 'None'], 1, 'So every loop is independent.'],
-  ['m', 'An iterator must implement…', ['__len__', '__next__ (and __iter__ returning self)', '__getitem__', '__contains__'], 1, 'The iterator protocol.'],
-  ['m', 'How does __next__ signal the end?', ['return None', 'raise StopIteration', 'return False', 'raise IndexError'], 1, 'for loops catch it.'],
-  ['m', 'Iterating the same generator twice gives…', ['the items twice', 'the items, then nothing', 'an error', 'items in reverse'], 1, 'Iterators are exhausted.'],
-  ['m', 'Which are iterators (single-use)?', ['list and dict', 'generators, file objects, map, zip', 'tuple and str', 'range'], 1, 'Containers are iterables.'],
-  ['m', 'Simplest Pythonic way to make a collection iterable?', ['Write an iterator class', 'Make __iter__ a generator method (yield)', 'Subclass list', 'Use a metaclass'], 1, 'Generators are iterators.'],
-  ['m', 'How do you offer several traversal orders?', ['One __iter__ with flags', 'Several generator methods (inorder(), bfs())', 'Subclasses per order', 'Global functions only'], 1, 'Each returns a fresh iterator.'],
-  ['m', 'Deleting dict keys while iterating the dict raises…', ['KeyError', 'RuntimeError: dictionary changed size during iteration', 'nothing', 'StopIteration'], 1, 'Iterate over list(d).'],
-  ['m', 'Removing list items while iterating over the list…', ['works', 'skips items', 'raises', 'doubles items'], 1, 'Build a new list instead.'],
-  ['m', 'What happens to a generator holding an open file if abandoned half-way?', ['It closes immediately', 'The file stays open until the generator is closed or collected', 'It raises', 'Nothing is opened'], 1, 'Use with + close().'],
+  ['m', 'What is the intent of Iterator?', ['Copy collections', 'Sort elements', 'Access elements sequentially without exposing the representation', 'Share state'], 2, 'Traversal state moves into an iterator.'],
+  ['m', 'What must a collection’s __iter__ return?', ['self', 'a list copy', 'None', 'a NEW iterator'], 3, 'So every loop is independent.'],
+  ['m', 'An iterator must implement…', ['__len__', '__getitem__', '__next__ (and __iter__ returning self)', '__contains__'], 2, 'The iterator protocol.'],
+  ['m', 'How does __next__ signal the end?', ['return None', 'return False', 'raise IndexError', 'raise StopIteration'], 3, 'for loops catch it.'],
+  ['m', 'Iterating the same generator twice gives…', ['the items twice', 'an error', 'the items, then nothing', 'items in reverse'], 2, 'Iterators are exhausted.'],
+  ['m', 'Which are iterators (single-use)?', ['list and dict', 'tuple and str', 'range', 'generators, file objects, map, zip'], 3, 'Containers are iterables.'],
+  ['m', 'Simplest Pythonic way to make a collection iterable?', ['Write an iterator class', 'Subclass list', 'Make __iter__ a generator method (yield)', 'Use a metaclass'], 2, 'Generators are iterators.'],
+  ['m', 'How do you offer several traversal orders?', ['One __iter__ with flags', 'Subclasses per order', 'Global functions only', 'Several generator methods (inorder(), bfs())'], 3, 'Each returns a fresh iterator.'],
+  ['m', 'Deleting dict keys while iterating the dict raises…', ['KeyError', 'nothing', 'RuntimeError: dictionary changed size during iteration', 'StopIteration'], 2, 'Iterate over list(d).'],
+  ['m', 'Removing list items while iterating over the list…', ['works', 'raises', 'doubles items', 'skips items'], 3, 'Build a new list instead.'],
+  ['m', 'What happens to a generator holding an open file if abandoned half-way?', ['It closes immediately', 'It raises', 'The file stays open until the generator is closed or collected', 'Nothing is opened'], 2, 'Use with + close().'],
   ['m', 'gen.close() raises which exception inside the generator?', ['StopIteration', 'GeneratorExit', 'KeyboardInterrupt', 'ValueError'], 1, 'finally blocks run.'],
   ['m', 'How should a paginated API be exposed to callers?', ['Return raw pages', 'A generator that yields items and fetches pages as needed', 'A global cursor', 'A list of all items'], 1, 'Callers never see pages.'],
   ['m', 'itertools.islice(gen, 100) is useful because…', ['it sorts', 'it takes the first 100 lazily, stopping further fetching', 'it copies', 'it parallelises'], 1, 'Pull only what you need.'],
-  ['m', 'Which is an external iterator?', ['for x in it (client pulls with next)', 'tree.for_each(callback)', 'map with side effects only', 'sorted'], 0, 'Python’s default style.'],
+  ['m', 'Which is an external iterator?', ['tree.for_each(callback)', 'map with side effects only', 'sorted', 'for x in it (client pulls with next)'], 3, 'Python’s default style.'],
   ['m', '__iter__ is effectively which creational pattern?', ['Singleton', 'Factory Method (creates the right iterator)', 'Builder', 'Prototype'], 1, 'Each collection makes its iterator.'],
   ['m', 'itertools.tee is used to…', ['merge iterators', 'traverse one iterator twice with bounded look-ahead buffering', 'sort iterators', 'close iterators'], 1, 'Or materialise with list().'],
   ['m', 'Async iteration uses…', ['__iter__/__next__', '__aiter__/__anext__ with async for', '__await__ only', 'threads'], 1, 'LLM token streams.'],
@@ -1060,21 +803,21 @@ def windows(iterable, n):
 /* == end dp-iterator == */
 /* == dp-mediator == */
 'dp-mediator': [
-  ['m', 'What is the intent of Mediator?', ['Simplify a subsystem one-way', 'Encapsulate how a set of objects interact so they do not refer to each other', 'Notify observers', 'Convert interfaces'], 1, 'n² links become n.'],
-  ['m', 'What do colleagues reference in Mediator?', ['Each other', 'Only the mediator', 'The client', 'Nothing'], 1, 'Communication goes through the hub.'],
-  ['m', 'With n colleagues all talking directly, links grow like…', ['n', 'n² (n·(n−1))', 'log n', '1'], 1, 'The many-to-many web.'],
-  ['m', 'With a mediator, links grow like…', ['n²', 'n', 'n³', 'constant'], 1, 'A star topology.'],
-  ['m', 'Who holds the interaction rules?', ['Each colleague', 'The concrete mediator', 'The client', 'A global'], 1, 'Readable in one place.'],
-  ['m', 'A colleague notifies the mediator by…', ['calling other colleagues', 'calling mediator.notify(self, event)', 'raising exceptions', 'editing globals'], 1, 'It does not know who reacts.'],
-  ['m', 'How do you stop mediator notification loops?', ['Use threads', 'Notify only on real change, or guard with an updating flag', 'Add more colleagues', 'Use recursion'], 1, 'Re-entrancy guard.'],
-  ['m', 'Mediator vs Facade?', ['Same', 'Colleagues know the mediator and talk through it both ways; subsystems are unaware of a facade', 'Facade is two-way', 'Mediator is one-way'], 1, 'Awareness and direction.'],
-  ['m', 'Mediator vs Observer?', ['Same', 'A mediator centralises decisions; plain observers decide reactions themselves', 'Observer centralises', 'Mediator broadcasts blindly'], 1, 'A mediator can be implemented with observer machinery.'],
-  ['m', 'Orchestration in distributed systems corresponds to…', ['Observer', 'Mediator', 'Flyweight', 'Prototype'], 1, 'A central workflow coordinator.'],
+  ['m', 'What is the intent of Mediator?', ['Simplify a subsystem one-way', 'Notify observers', 'Encapsulate how a set of objects interact so they do not refer to each other', 'Convert interfaces'], 2, 'n² links become n.'],
+  ['m', 'What do colleagues reference in Mediator?', ['Each other', 'The client', 'Nothing', 'Only the mediator'], 3, 'Communication goes through the hub.'],
+  ['m', 'With n colleagues all talking directly, links grow like…', ['n', 'log n', 'n² (n·(n−1))', '1'], 2, 'The many-to-many web.'],
+  ['m', 'With a mediator, links grow like…', ['n²', 'n³', 'constant', 'n'], 3, 'A star topology.'],
+  ['m', 'Who holds the interaction rules?', ['Each colleague', 'The client', 'The concrete mediator', 'A global'], 2, 'Readable in one place.'],
+  ['m', 'A colleague notifies the mediator by…', ['calling other colleagues', 'raising exceptions', 'editing globals', 'calling mediator.notify(self, event)'], 3, 'It does not know who reacts.'],
+  ['m', 'How do you stop mediator notification loops?', ['Use threads', 'Add more colleagues', 'Notify only on real change, or guard with an updating flag', 'Use recursion'], 2, 'Re-entrancy guard.'],
+  ['m', 'Mediator vs Facade?', ['Same', 'Facade is two-way', 'Mediator is one-way', 'Colleagues know the mediator and talk through it both ways; subsystems are unaware of a facade'], 3, 'Awareness and direction.'],
+  ['m', 'Mediator vs Observer?', ['Same', 'Observer centralises', 'A mediator centralises decisions; plain observers decide reactions themselves', 'Mediator broadcasts blindly'], 2, 'A mediator can be implemented with observer machinery.'],
+  ['m', 'Orchestration in distributed systems corresponds to…', ['Observer', 'Flyweight', 'Prototype', 'Mediator'], 3, 'A central workflow coordinator.'],
   ['m', 'Choreography corresponds to…', ['Mediator', 'Observer (services reacting to events)', 'Singleton', 'Builder'], 1, 'No central coordinator.'],
   ['m', 'Main risk of a mediator?', ['Too many links', 'It grows into a god object and a single point of failure', 'Colleagues become coupled', 'No reuse'], 1, 'Split by context.'],
   ['m', 'Colleagues bypassing the mediator “just once”…', ['is harmless', 're-introduces direct links and scatters rules again', 'speeds things up safely', 'is required'], 1, 'Keep the star.'],
-  ['m', 'A chat room relaying messages between users is…', ['a Mediator', 'a Flyweight', 'a Builder', 'a Visitor'], 0, 'Users never reference each other.'],
-  ['m', 'A multi-agent supervisor routing between specialist agents is…', ['a Mediator', 'a Memento', 'a Prototype', 'an Adapter'], 0, 'Agents never call each other directly.'],
+  ['m', 'A chat room relaying messages between users is…', ['a Flyweight', 'a Builder', 'a Mediator', 'a Visitor'], 2, 'Users never reference each other.'],
+  ['m', 'A multi-agent supervisor routing between specialist agents is…', ['a Memento', 'a Prototype', 'an Adapter', 'a Mediator'], 3, 'Agents never call each other directly.'],
   ['m', 'What should a mediator NOT contain?', ['Coordination rules', 'Business computations like pricing that belong in domain objects', 'References to colleagues', 'A notify method'], 1, 'Coordinate, do not compute.'],
   ['m', 'Air-traffic control is the analogy for…', ['Observer', 'Mediator', 'Iterator', 'Proxy'], 1, 'Planes talk to the tower.'],
   ['m', 'Colleagues become more reusable because…', ['they are bigger', 'they depend only on a mediator interface, not on specific peers', 'they are singletons', 'they use inheritance'], 1, 'Same widget in another dialog.'],
@@ -1333,18 +1076,18 @@ assert o2.log == ["do:reserve", "undo:reserve"]`, `class Orchestrator:
 /* == end dp-mediator == */
 /* == dp-memento == */
 'dp-memento': [
-  ['m', 'What is the intent of Memento?', ['Copy objects to create new ones', 'Capture and restore an object’s state without breaking encapsulation', 'Share state', 'Undo by inverse operations'], 1, 'Snapshot now, restore later.'],
-  ['m', 'Who may look inside a memento?', ['The caretaker', 'Only the originator', 'Anyone', 'The client'], 1, 'Caretakers only store it.'],
-  ['m', 'Which participant creates mementos?', ['Caretaker', 'Originator', 'Client', 'Memento'], 1, 'save() returns a snapshot.'],
-  ['m', 'What does the caretaker do?', ['Modifies mementos', 'Stores mementos and hands them back for restore, never inspecting them', 'Creates mementos', 'Deletes the originator'], 1, 'History, save slots, checkpoints.'],
-  ['m', 'Why store tuple(self._shapes) instead of self._shapes?', ['Speed', 'So later edits to the live list cannot change the snapshot', 'JSON needs tuples', 'Python requires it'], 1, 'Snapshots must not drift.'],
-  ['m', 'Python enforces memento opacity by…', ['private keyword', 'convention and design: private class, underscored fields, tokens or closures', 'metaclasses only', 'it cannot be done at all'], 1, 'No access modifiers.'],
-  ['m', 'Full snapshots cost…', ['nothing', 'memory and time proportional to the state per snapshot', 'only CPU', 'only disk'], 1, 'Consider diffs or structural sharing.'],
-  ['m', 'Structural sharing makes snapshots cheap because…', ['it compresses data', 'immutable versions share unchanged parts', 'it uses threads', 'it skips copying everything'], 1, 'Persistent data structures.'],
-  ['m', 'Why include a schema version in persisted mementos?', ['Size', 'So old checkpoints can be migrated after fields change', 'Speed', 'Security'], 1, 'Data outlives code.'],
-  ['m', 'Why never unpickle untrusted checkpoints?', ['It is slow', 'pickle.loads can execute arbitrary code', 'It loses data', 'It needs threads'], 1, 'Only load from trusted storage.'],
-  ['m', 'How do you bound an undo history?', ['Global list', 'collections.deque(maxlen=n)', 'A set', 'A dict'], 1, 'Oldest snapshots drop off.'],
-  ['m', 'What should never be part of a memento?', ['Plain data', 'Live resources such as locks, sockets, open files and listeners', 'Numbers', 'Strings'], 1, 'Restore resources freshly.'],
+  ['m', 'What is the intent of Memento?', ['Copy objects to create new ones', 'Share state', 'Capture and restore an object’s state without breaking encapsulation', 'Undo by inverse operations'], 2, 'Snapshot now, restore later.'],
+  ['m', 'Who may look inside a memento?', ['The caretaker', 'Anyone', 'The client', 'Only the originator'], 3, 'Caretakers only store it.'],
+  ['m', 'Which participant creates mementos?', ['Caretaker', 'Client', 'Originator', 'Memento'], 2, 'save() returns a snapshot.'],
+  ['m', 'What does the caretaker do?', ['Modifies mementos', 'Creates mementos', 'Deletes the originator', 'Stores mementos and hands them back for restore, never inspecting them'], 3, 'History, save slots, checkpoints.'],
+  ['m', 'Why store tuple(self._shapes) instead of self._shapes?', ['Speed', 'JSON needs tuples', 'So later edits to the live list cannot change the snapshot', 'Python requires it'], 2, 'Snapshots must not drift.'],
+  ['m', 'Python enforces memento opacity by…', ['private keyword', 'metaclasses only', 'it cannot be done at all', 'convention and design: private class, underscored fields, tokens or closures'], 3, 'No access modifiers.'],
+  ['m', 'Full snapshots cost…', ['nothing', 'only CPU', 'memory and time proportional to the state per snapshot', 'only disk'], 2, 'Consider diffs or structural sharing.'],
+  ['m', 'Structural sharing makes snapshots cheap because…', ['it compresses data', 'it uses threads', 'it skips copying everything', 'immutable versions share unchanged parts'], 3, 'Persistent data structures.'],
+  ['m', 'Why include a schema version in persisted mementos?', ['Size', 'Speed', 'So old checkpoints can be migrated after fields change', 'Security'], 2, 'Data outlives code.'],
+  ['m', 'Why never unpickle untrusted checkpoints?', ['It is slow', 'It loses data', 'It needs threads', 'pickle.loads can execute arbitrary code'], 3, 'Only load from trusted storage.'],
+  ['m', 'How do you bound an undo history?', ['Global list', 'A set', 'collections.deque(maxlen=n)', 'A dict'], 2, 'Oldest snapshots drop off.'],
+  ['m', 'What should never be part of a memento?', ['Plain data', 'Numbers', 'Strings', 'Live resources such as locks, sockets, open files and listeners'], 3, 'Restore resources freshly.'],
   ['m', 'Memento-based undo vs Command inverse undo?', ['Same', 'Memento restores previous state (simple, memory-heavy); Command applies an inverse operation (compact, must be correct)', 'Command stores snapshots always', 'Memento cannot undo'], 1, 'They also combine.'],
   ['m', 'Memento vs Prototype?', ['Same', 'Memento restores the same originator; Prototype creates a new live object', 'Prototype restores', 'Memento creates new objects'], 1, 'Restore vs create.'],
   ['m', 'SQL SAVEPOINT and ROLLBACK TO SAVEPOINT are…', ['Observers', 'Mementos for a transaction', 'Visitors', 'Flyweights'], 1, 'Partial rollback.'],
@@ -1571,4 +1314,265 @@ class Job:
         return j`],
 ],
 /* == end dp-memento == */
+/* == dp-chain-of-responsibility == */
+'dp-chain-of-responsibility': [
+  ["m", "What is the intent of Chain of Responsibility?", ["Notify every object","Undo requests","Convert interfaces","Give several objects a chance to handle a request by passing it along a chain"], 3, "The sender is separated from the receiver: it knows the head of the row, not who will answer."],
+  ["m", "What does the client know in a chain?", ["Every handler","Only the head of the chain","The handler that will process the request","Nothing"], 1, "The routing is inside the chain, so the client only talks to its first link."],
+  ["m", "What must every chain define?", ["A loop","A singleton","What happens when no handler takes the request","A visitor"], 2, "Without a default or an exception, a request falls off the end in silence."],
+  ["m", "In a “pure” GoF chain…", ["every handler processes the request","exactly one handler processes the request; others forward","nobody processes","handlers run in parallel"], 1, "The first handler that can do it wins, the others only pass it on."],
+  ["m", "In a pipeline (middleware) chain…", ["only the first stage runs","stages run in random order","every stage runs, and any stage may stop the request","stages cannot return early"], 2, "Every stage works on the request, and each of them may end the journey early."],
+  ["m", "How does a chain link differ from a decorator?", ["It cannot forward","It may handle the request or stop it instead of always forwarding","It changes the interface","It is always first"], 1, "A decorator always passes the call on and adds something; a link may keep the request."],
+  ["m", "Which Python mechanism is a chain of responsibility?", ["List slicing","f-strings","Tuple unpacking","Exception propagation to a matching except clause"], 3, "The open calls on the stack are the row, and the first fitting except takes the exception."],
+  ["m", "logging propagation sends a record…", ["only to the root","nowhere","to all loggers","to the logger’s handlers, then to parent loggers until propagate is False"], 3, "Every logger on the way hands the record to all its handlers and passes it on."],
+  ["m", "A middleware that neither returns a response nor calls call_next…", ["is fine","raises automatically","retries","returns None and silently breaks the request"], 3, "A stage must either answer or pass on; a function without return gives None."],
+  ["m", "Why does middleware order matter for logging?", ["It does not","Logging is always first","Logging placed after a short-circuiting stage never sees rejected requests","Python sorts middleware"], 2, "What an outer stage refuses never reaches the stages behind it."],
+  ["m", "A then() method that returns the NEXT handler allows…", ["cycles","fluent chains: a.then(b).then(c)","parallel handling","undo"], 1, "But the value of the whole expression is the LAST handler, so keep the head in a name of its own."],
+  ["m", "pytest hooks with firstresult=True…", ["run every plugin","raise on None","run in reverse","stop at the first non-None result"], 3, "It is a pure chain: None means “not mine”, the first real result ends the hook."],
+  ["m", "Event bubbling in GUIs and the DOM is…", ["Observer only","a singleton","a chain up the widget tree (Composite parent links)","a visitor"], 2, "The event climbs from the child to its parents until somebody uses it."],
+  ["m", "`for h in handlers:` with `if r := h(req): return r`. Which handler is skipped by mistake?", ["One that raises an exception","One whose correct answer is 0 or an empty list","One that returns a tuple","The first one in the list"], 1, "The walrus in the if asks for truth. 0, \"\" and [] are answers as well: compare with `is not None`."],
+  ["m", "Chain vs Mediator?", ["Same","A chain distributes routing across links; a mediator centralises it","Mediator distributes routing","Chain centralises"], 1, "The chain spreads the decision over its links, the mediator keeps it in one place."],
+  ["m", "Which is a benefit of Chain of Responsibility?", ["Guaranteed handling","Handlers can be added, removed and reordered without changing the sender","No configuration","Faster than a function call"], 1, "Whoever builds the chain changes it; sender and other handlers stay as they are."],
+  ["m", "Which is a cost?", ["Tight coupling","No reuse","Requests may go unhandled and are harder to trace","Cannot test handlers"], 2, "Nobody sees in the code who will answer, and nobody promises that somebody does."],
+  ["m", "In urllib.request, what is the difference between `http_open` and `http_request` methods of handlers?", ["None, both are asked until one answers","`*_open` runs in a thread of its own","`*_request` is only for POST","`*_open` methods are asked until one answers, `*_request` processors all see the request"], 3, "One object, both families: the openers are a pure chain, the processors are a pipeline."],
+  ["m", "Why does a pipeline builder walk over the REVERSED list of middlewares?", ["Because lists are faster from the end","It wraps from the inside out, so that the first name in the list ends up outermost","Because partial needs the last argument first","To run the endpoint first"], 1, "The endpoint is the core. The layer that is wrapped last is the outer one and sees the request first."],
+  ["m", "What can happen if chains are built dynamically without checks?", ["Faster dispatch","Nothing","Cycles (a → b → a) and infinite forwarding","Fewer handlers"], 2, "Forwarding then never ends. Check the row while building it."],
+  ["o", `class H:
+    def __init__(self, limit, name): self.limit, self.name, self.next = limit, name, None
+    def then(self, h): self.next = h; return h
+    def handle(self, amount):
+        if amount <= self.limit: return self.name
+        return self.next.handle(amount) if self.next else "nobody"
+lead = H(1000, "lead")
+lead.then(H(10000, "manager")).then(H(100000, "director"))
+print([lead.handle(a) for a in (500, 5000, 50000, 500000)])`, ["['lead', 'lead', 'lead', 'lead']","['director', 'manager', 'lead', 'nobody']","AttributeError","['lead', 'manager', 'director', 'nobody']"], 3, "The first capable handler wins; 500000 falls off the end and gets the default."],
+  ["o", `handlers = [lambda r: None if r < 0 else None, lambda r: "even" if r % 2 == 0 else None, lambda r: "odd"]
+def handle(r):
+    return next(res for h in handlers if (res := h(r)) is not None)
+print(handle(4), handle(7))`, ["even odd","odd even","None odd","StopIteration"], 0, "A list of functions as a chain."],
+  ["o", `import functools
+def auth(req, call_next):
+    return "401" if not req.get("user") else call_next(req)
+def upper(req, call_next):
+    return call_next(req).upper()
+def endpoint(req): return "hello " + req["user"]
+app = endpoint
+for mw in reversed([auth, upper]):
+    app = functools.partial(mw, call_next=app)
+print(app({}), app({"user": "ada"}))`, ["401 hello ada","HELLO ADA 401","KeyError","401 HELLO ADA"], 3, "auth stops the empty request; for ada the answer hello ada passes upper on its way back."],
+  ["o", `def a(x, nxt): return "a>" + nxt(x)
+def b(x, nxt): return "b>" + nxt(x)
+def end(x): return "end"
+import functools
+app = end
+for mw in reversed([a, b]):
+    app = functools.partial(mw, nxt=app)
+print(app(1))`, ["a>b>end","b>a>end","end","a>end"], 0, "The first middleware in the list is outermost."],
+  ["o", `def log(req, call_next):
+    resp = call_next(req)
+    print("log", resp)
+    return resp
+def block(req, call_next):
+    return "403"
+import functools
+app = functools.partial(block, call_next=functools.partial(log, call_next=lambda r: "200"))
+print(app("x"))`, ["403","log 200 403","log 403 403","200"], 0, "log sits after block, so it never runs."],
+  ["o", `def check(e):
+    try:
+        raise e
+    except LookupError:
+        return "lookup"
+    except KeyError:
+        return "key"
+    except Exception:
+        return "other"
+print(check(KeyError("a")), check(IndexError("b")), check(ValueError("c")))`, ["lookup lookup other","key lookup other","key other other","lookup other other"], 0, "The except lines are asked from top to bottom. KeyError is a LookupError, so its own line is never reached."],
+  ["o", `import logging, io
+buf = io.StringIO()
+root_h = logging.StreamHandler(buf)
+parent = logging.getLogger("chainapp")
+parent.addHandler(root_h)
+parent.setLevel(logging.INFO)
+parent.propagate = False
+child = logging.getLogger("chainapp.db")
+child.info("query")
+print(buf.getvalue().strip())`, ["query","","chainapp.db query","None"], 0, "The child has no handlers; the record propagates to its parent."],
+  ["o", `class Base:
+    def __init__(self, nxt=None): self.nxt = nxt
+    def handle(self, r):
+        return self.nxt.handle(r) if self.nxt else f"unhandled {r}"
+class Even(Base):
+    def handle(self, r):
+        return "even" if r % 2 == 0 else super().handle(r)
+class Big(Base):
+    def handle(self, r):
+        return "big" if r > 100 else super().handle(r)
+chain = Even(Big())
+print(chain.handle(4), chain.handle(101), chain.handle(3))`, ["even big unhandled 3","even even unhandled 3","big big unhandled 3","even big None"], 0, "super().handle forwards."],
+  ["o", `seen = []
+def stage(name, stop=False):
+    def run(req, nxt):
+        seen.append(name)
+        return f"stopped at {name}" if stop else nxt(req)
+    return run
+import functools
+app = lambda r: "done"
+for s in reversed([stage("a"), stage("b", stop=True), stage("c")]):
+    app = functools.partial(s, nxt=app)
+print(app(0), seen)`, ["done ['a', 'b', 'c']","stopped at b ['a', 'b', 'c']","stopped at b ['a', 'b']","done []"], 2, "Short-circuit: c never runs."],
+  ["o", `def free(o): return 0 if o["total"] >= 50 else None
+def home(o): return 2.5 if o["country"] == "DE" else None
+order = {"total": 80, "country": "DE"}
+a = next((r for h in (free, home) if (r := h(order))), 4.9)
+b = next((r for h in (free, home) if (r := h(order)) is not None), 4.9)
+print(a, b)`, ["2.5 0","0 0","2.5 2.5","4.9 0"], 0, "The truth test throws the 0 of free shipping away, the test for None keeps it."],
+  ["o", `class Approver:
+    def __init__(self, ok): self.ok, self.next = ok, None
+    def handle(self, c):
+        if self.ok(c): return "approved"
+        return self.next.handle(c) if self.next else "rejected"
+a = Approver(lambda c: c < 10)
+a.next = Approver(lambda c: c % 2 == 0)
+print(a.handle(5), a.handle(20), a.handle(21))`, ["approved approved rejected","approved rejected rejected","rejected approved rejected","approved approved approved"], 0, "Each link has its own rule."],
+  ["o", `import functools
+def cache(req, call_next, pages={}):
+    if req["path"] not in pages:
+        pages[req["path"]] = call_next(req)
+    return pages[req["path"]]
+def auth(req, call_next):
+    return call_next(req) if "user" in req else "401"
+def page(req): return "page of " + req["user"]
+app = page
+for mw in reversed([cache, auth]):
+    app = functools.partial(mw, call_next=app)
+app({"path": "/me", "user": "ada"})
+print(app({"path": "/me"}))`, ["401","None","page of ada","KeyError: 'user'"], 2, "The cache stands outside auth and answers before auth can look: a stranger gets Ada’s page."],
+  ["t", "Explain Chain of Responsibility and its two common flavours.", "Chain of Responsibility decouples the sender of a request from its receivers by passing the request along a chain of handlers. Participants: Handler (interface, often holding a successor), ConcreteHandler (handles what it can, forwards the rest), Client (sends to the head). Pure (GoF) chains have exactly one handler process the request, such as approval levels or exception handlers. Pipeline chains run every stage, but any stage may short-circuit, as in web middleware."],
+  ["t", "How do you implement a chain idiomatically in Python?", "For first-wins chains use a list of functions that return a result or None and loop until one answers, ending with a default. For pipelines use the middleware shape: each stage takes (request, call_next) and decides whether to call call_next; build the chain by folding stages around the endpoint (functools.partial or closures). Linked handler objects with a then() method returning the next handler are useful when handlers carry state."],
+  ["t", "What are the consequences of Chain of Responsibility?", "Benefits: the sender knows only the head; handlers know only their successor; responsibilities can be added, removed and reordered at run time or via configuration; single responsibility per handler; open/closed for new handlers. Costs: no guarantee a request is handled unless you add a default; harder tracing and debugging; latency for long chains; correctness can depend on order, which becomes configuration rather than code."],
+  ["t", "Why does middleware order matter? Give examples.", "Each stage only sees what earlier stages let through and what later stages return. Logging placed after authentication never logs rejected requests; a cache placed before authorisation can serve private data to the wrong user; compression must wrap the response after it is produced; rate limiting before authentication also protects the auth endpoint from brute force. The order is a security and correctness decision."],
+  ["t", "Why is an exception in Python a chain of responsibility, and which two chains are involved?", "The exception object is the request and the open function calls are the handlers. The first chain goes up the stack: each try around the place of the error is asked, from the innermost outwards, and the code that raised does not know who will deal with it; at the very end sys.excepthook prints the traceback. The second chain is inside one try: its except clauses are tested from top to bottom and the first fitting one wins, so a general class above a special one makes the special one unreachable. A bare raise passes the exception on."],
+  ["t", "Compare Chain of Responsibility with Decorator.", "Both build stacks of objects with the same interface around a request. A decorator always forwards to the wrapped object and adds behaviour; all decorators run. A chain link decides: it may handle the request itself (and stop), or forward it. Middleware sits between the two: stages add behaviour like decorators, but may short-circuit like chain links."],
+  ["t", "How do you guarantee that every request is handled?", "End the chain with a default handler that rejects, logs or raises a clear error (Unhandled with details), validate chain construction (no cycles, at least one terminal handler), and test with requests no specialised handler accepts. In pipelines, ensure every stage either returns a response or calls the next stage; tests should catch stages that return None."],
+  ["t", "How do expense approvals map onto a chain?", "Each approver is a handler with a limit: TeamLead approves up to 1,000, Manager up to 10,000, Director up to 100,000, and a final handler rejects or escalates to the board. The submit function only calls head.handle(claim). Limits come from configuration, and new rules (fraud checks, department-specific approvers) are inserted as handlers without changing the submit code or other approvers."],
+  ["t", "A log message appears twice. Explain it with the chain of loggers and name two cures.", "A logger hands a record to all its own handlers and then, if propagate is true, to the handlers of its parents up to the root. With a handler at shop.db and one at the root, one call therefore prints two lines. Cure one: attach handlers only at the root, which is what an application should do, while libraries attach none. Cure two: set propagate = False on the logger where the journey should end. On the way up the levels of the parent loggers are not asked, only the levels of the handlers."],
+  ["t", "When would you not use a chain of responsibility?", "When the request carries an exact key, a dictionary finds the handler in one step and shows all cases in one place. When there are three fixed rules, a plain if/elif is shorter and easier to debug. When every receiver must learn about the event, it is an observer, and when nobody may stop the call, it is a decorator. A chain pays off for rules that overlap, need a calculation or change their order and number by configuration; its price is a longer stack and the question of who answered."],
+  ["c", "Approval chain with a default and fluent linking", "Write `Approver(limit, name)` with `then(next)` returning `next`, and `handle(amount)` returning `\"<name> approved <amount>\"` when amount <= limit, forwarding otherwise, and raising `Unhandled` (define it) if nobody can approve. Build `make_chain()` returning the head of lead (1000) → manager (10000) → director (100000).", `class Approver:
+    def __init__(self, limit, name):
+        self.limit, self.name = limit, name
+    def handle(self, amount):
+        return f"{self.name} approved {amount}"
+
+def make_chain():
+    return Approver(1000, "lead")`, `head = make_chain()
+assert head.handle(800) == "lead approved 800"
+assert head.handle(7500) == "manager approved 7500"
+assert head.handle(60000) == "director approved 60000"
+try:
+    head.handle(10**6)
+    raise AssertionError
+except Unhandled:
+    pass
+a, b = Approver(1, "a"), Approver(2, "b")
+assert a.then(b) is b`, `class Unhandled(Exception): pass
+
+class Approver:
+    def __init__(self, limit, name):
+        self.limit, self.name, self._next = limit, name, None
+    def then(self, nxt):
+        self._next = nxt
+        return nxt
+    def handle(self, amount):
+        if amount <= self.limit:
+            return f"{self.name} approved {amount}"
+        if self._next is not None:
+            return self._next.handle(amount)
+        raise Unhandled(f"nobody can approve {amount}")
+
+def make_chain():
+    head = Approver(1000, "lead")
+    head.then(Approver(10000, "manager")).then(Approver(100000, "director"))
+    return head`],
+  ["c", "Middleware pipeline builder", "Write `build(middlewares, endpoint)` returning a callable `app(req)` where each middleware has signature `mw(req, call_next)` and the FIRST middleware in the list is the outermost. Then write middlewares `auth` (returns \"401\" if `req.get(\"user\")` is falsy), `rate_limit_factory(limit)` returning a middleware that returns \"429\" after `limit` calls per user, and `tag` that appends \" [tagged]\" to the downstream response.", `def build(middlewares, endpoint):
+    return endpoint
+
+def auth(req, call_next):
+    return call_next(req)
+
+def rate_limit_factory(limit):
+    def mw(req, call_next):
+        return call_next(req)
+    return mw
+
+def tag(req, call_next):
+    return call_next(req)`, `def endpoint(req): return "200 " + req["user"]
+app = build([tag, auth, rate_limit_factory(2)], endpoint)
+assert app({}) == "401 [tagged]"
+assert app({"user": "ada"}) == "200 ada [tagged]"
+assert app({"user": "ada"}) == "200 ada [tagged]"
+assert app({"user": "ada"}) == "429 [tagged]"
+assert app({"user": "bo"}) == "200 bo [tagged]"
+order = []
+def m1(r, call_next): order.append(1); return call_next(r)
+def m2(r, call_next): order.append(2); return call_next(r)
+build([m1, m2], lambda r: "x")(None)
+assert order == [1, 2]`, `import functools
+
+def build(middlewares, endpoint):
+    app = endpoint
+    for mw in reversed(middlewares):
+        app = functools.partial(mw, call_next=app)
+    return app
+
+def auth(req, call_next):
+    if not req.get("user"):
+        return "401"
+    return call_next(req)
+
+def rate_limit_factory(limit):
+    counts = {}
+    def mw(req, call_next):
+        user = req["user"]
+        counts[user] = counts.get(user, 0) + 1
+        if counts[user] > limit:
+            return "429"
+        return call_next(req)
+    return mw
+
+def tag(req, call_next):
+    return call_next(req) + " [tagged]"`],
+  ["c", "First-capable router", "Write `Router()` with `add(predicate, handler)` (returns self) and `dispatch(path)` calling the handler of the FIRST predicate that returns True and returning its result; with no match, call the fallback set by `fallback(handler)` (returns self) or raise `LookupError` if none is set.", `class Router:
+    def __init__(self):
+        self.routes = []
+    def add(self, predicate, handler):
+        self.routes.append((predicate, handler))
+    def dispatch(self, path):
+        for p, h in self.routes:
+            return h(path)`, `r = Router().add(lambda p: p == "/", lambda p: "home").add(lambda p: p.startswith("/u/"), lambda p: "user " + p[3:])
+assert r.dispatch("/") == "home" and r.dispatch("/u/7") == "user 7"
+try:
+    r.dispatch("/x")
+    raise AssertionError
+except LookupError:
+    pass
+r.fallback(lambda p: "404 " + p)
+assert r.dispatch("/x") == "404 /x"
+r2 = Router().add(lambda p: True, lambda p: "first").add(lambda p: True, lambda p: "second")
+assert r2.dispatch("/any") == "first"`, `class Router:
+    def __init__(self):
+        self.routes, self._fallback = [], None
+    def add(self, predicate, handler):
+        self.routes.append((predicate, handler))
+        return self
+    def fallback(self, handler):
+        self._fallback = handler
+        return self
+    def dispatch(self, path):
+        for predicate, handler in self.routes:
+            if predicate(path):
+                return handler(path)
+        if self._fallback is None:
+            raise LookupError(f"no route for {path}")
+        return self._fallback(path)`],
+],
+/* == end dp-chain-of-responsibility == */
 };
