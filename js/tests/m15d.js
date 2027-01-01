@@ -765,272 +765,6 @@ def rank(user_id, items, strategies):
     return name, strategy(items)`],
 ],
 /* == end dp-strategy == */
-/* == dp-template-method == */
-'dp-template-method': [
-  ["m", "What is the intent of Template Method?", ["Swap whole algorithms at run time","Define an algorithm’s skeleton and let subclasses redefine some steps","Create families","Convert interfaces"], 1, "The order is written once and fixed; only marked steps are open."],
-  ["m", "What does the base class own in Template Method?", ["Only abstract methods","The algorithm skeleton and its invariants","Nothing","The client"], 1, "Rules for all, such as tidying up, stand there once."],
-  ["m", "A hook is…", ["a required abstract step","a decorator","an optional step with a default implementation","a global"], 2, "If nobody fills it in, something harmless happens."],
-  ["m", "A primitive operation is…", ["an optional step","the template itself","an abstract step subclasses must implement","a lock"], 2, "Without it there is no sensible answer, so a class lacking it cannot be created."],
-  ["m", "The Hollywood principle says…", ["subclasses call the base","the base/framework calls your code: don’t call us, we’ll call you","never use inheritance","always use composition"], 1, "You write the step, somebody else decides when it is called."],
-  ["m", "Which signals that subclasses must not override the template?", ["@staticmethod","@typing.final (checked by mypy)","@property","@cache"], 1, "It is a sign for the type checker; Python ignores it when running."],
-  ["m", "Where should invariants such as “always close the source” live?", ["In each subclass","In the client","Nowhere","In the template method (e.g. try/finally)"], 3, "There they stand once, and no subclass can forget them."],
-  ["m", "Template Method vs Strategy?", ["Same","Template Method varies steps by inheritance; Strategy varies the algorithm by composition","Strategy uses inheritance","Template Method is run-time"], 1, "One is fixed when the class is written, the other is handed in while running."],
-  ["m", "Which stdlib feature uses template methods heavily?", ["collections.abc mixins (implement __getitem__/__len__, get the rest)","math","itertools","random"], 0, "Two small methods in, and in, index, count, reversed and iteration come back."],
-  ["m", "unittest.TestCase setUp/tearDown are…", ["strategies","observers","mementos","hooks in a template method run by the test runner"], 3, "They are called around each test, even if it fails."],
-  ["m", "Django class-based views’ dispatch() calling get()/post() is…", ["Visitor","Flyweight","Template Method","Memento"], 2, "The view looks at the method of the request and calls your step."],
-  ["m", "threading.Thread.run is…", ["a strategy","an observer","a proxy","a step you override; start() is the template"], 3, "run() called directly is an ordinary call without a new thread."],
-  ["m", "Forgetting super().setUp() in a test subclass…", ["is fine","skips the base class fixture","raises at import","runs it twice"], 1, "An empty hook beside the fixed step avoids this trap."],
-  ["m", "The fragile base class problem means…", ["base classes are slow","subclasses cannot override","bases cannot have state","changing the base template can break subclasses that depend on its order or internals"], 3, "Names and the order of calls become a promise nobody wrote down."],
-  ["m", "A context manager made with @contextmanager is a template for…", ["sorting","setup, your code (the with body), teardown","iteration","caching"], 1, "The block in the with statement is the gap."],
-  ["m", "When variants combine freely along two axes, Template Method…", ["is ideal","removes classes","forces a subclass per combination; prefer composition","uses Visitor"], 2, "3 formats and 4 targets make 12 classes; handed in they are 3 + 4."],
-  ["m", "Factory Method relates to Template Method because…", ["they are the same","a template method often calls a factory method as one of its steps","Factory Method needs Visitor","Template Method creates families"], 1, "“Create the right parser” is often one of the gaps."],
-  ["m", "Too many interacting hooks lead to…", ["clarity","faster code","fewer classes","subclasses guessing order and side effects"], 3, "Few hooks that get arguments and return something are easier to keep."],
-  ["m", "nn.Module.__call__ calling forward() is…", ["a template method adding hooks around your step","a singleton","a flyweight","a builder"], 0, "You write forward() but call model(x), for the frame does more."],
-  ["m", "Steps passed as functions (run(source, parse=json.loads)) is…", ["Template Method","Visitor","Strategy per step (composition)","Interpreter"], 2, "Required and optional gaps can then be seen in the signature."],
-  ["o", `from abc import ABC, abstractmethod
-class Importer(ABC):
-    def run(self, raw):
-        rows = self.parse(raw)
-        return [r for r in rows if self.validate(r)]
-    @abstractmethod
-    def parse(self, raw): ...
-    def validate(self, r): return True
-class Csv(Importer):
-    def parse(self, raw): return raw.split(",")
-class Strict(Csv):
-    def validate(self, r): return r.isdigit()
-print(Csv().run("1,a,2"), Strict().run("1,a,2"))`, ["['1', '2'] ['1', '2']","['1', 'a', '2'] ['1', 'a', '2']","['1', 'a', '2'] ['1', '2']","TypeError"], 2, "_validate has a harmless default, and Strict replaces it."],
-  ["o", `log = []
-class Frame:
-    def run(self):
-        log.append("open")
-        try:
-            return self.work()
-        finally:
-            log.append("close")
-class Ok(Frame):
-    def work(self): return "done"
-class Bad(Frame):
-    def work(self): raise ValueError
-Ok().run()
-try:
-    Bad().run()
-except ValueError:
-    log.append("error")
-print(log)`, ["['open', 'close', 'open', 'close', 'error']","['open', 'close', 'open', 'error']","['open', 'open', 'close', 'error']","['open', 'close', 'open', 'error', 'close']"], 0, "finally stands in the frame, so it runs for every subclass, and before the caller sees the error."],
-  ["o", `import collections.abc
-class Deck(collections.abc.Sequence):
-    def __init__(self, c): self.c = list(c)
-    def __getitem__(self, i): return self.c[i]
-    def __len__(self): return len(self.c)
-d = Deck("AKQK")
-print("Q" in d, d.index("Q"), d.count("K"), list(reversed(d)))`, ["True 2 2 ['K', 'Q', 'K', 'A']","True 2 1 ['A', 'K', 'Q', 'K']","False 2 2 []","TypeError"], 0, "Mixin methods are template methods."],
-  ["o", `from abc import ABC, abstractmethod
-class Base(ABC):
-    @abstractmethod
-    def step(self): ...
-class Missing(Base):
-    pass
-try:
-    Missing()
-except TypeError:
-    print("must implement step")`, ["None","AttributeError","Missing","must implement step"], 3, "The missing step is reported when creating the object, not when running."],
-  ["o", `class Base:
-    def setUp(self): self.log = ["base"]
-class Good(Base):
-    def setUp(self):
-        super().setUp(); self.log.append("good")
-class Bad(Base):
-    def setUp(self): self.log = ["bad"]
-g, b = Good(), Bad()
-g.setUp(); b.setUp()
-print(g.log, b.log)`, ["['good'] ['base', 'bad']","['base', 'good'] ['base', 'bad']","['base', 'good'] ['bad']","AttributeError"], 2, "Forgetting super() skips base setup."],
-  ["o", `from contextlib import contextmanager
-log = []
-@contextmanager
-def tx():
-    log.append("begin")
-    try:
-        yield
-        log.append("commit")
-    except Exception:
-        log.append("rollback")
-        raise
-try:
-    with tx():
-        raise ValueError
-except ValueError:
-    pass
-with tx():
-    pass
-print(log)`, ["['begin', 'commit', 'begin', 'commit']","['begin', 'begin']","ValueError","['begin', 'rollback', 'begin', 'commit']"], 3, "A context manager is a setup/teardown template."],
-  ["o", `class Game:
-    def play(self):
-        self.start()
-        turns = 0
-        while not self.over(turns):
-            turns += 1
-        return self.end(turns)
-    def start(self): pass
-class Chess(Game):
-    def over(self, t): return t >= 3
-    def end(self, t): return f"chess ended after {t}"
-print(Chess().play())`, ["chess ended after 3","chess ended after 0","None","AttributeError"], 0, "The loop stands in the base class, the steps in the subclass."],
-  ["o", `from typing import final
-class Base:
-    @final
-    def run(self): return "base run"
-class Sub(Base):
-    def run(self): return "overridden"
-print(Sub().run())`, ["overridden","base run","TypeError","None"], 0, "@final is only checked statically; at run time the override still works."],
-  ["o", `class Base:
-    def run(self, raw): return self._parse(raw)
-    def _parse(self, raw): return "base"
-class Slip(Base):
-    def _prase(self, raw): return "mine"
-class Right(Base):
-    def _parse(self, raw): return "mine"
-print(Slip().run("x"), Right().run("x"))`, ["mine mine","AttributeError","base base","base mine"], 3, "A slip in the name stays silent: the base class uses its own version. @override lets the checker find it."],
-  ["o", `def run(source, parse, validate=lambda r: True):
-    return [r for r in parse(source) if validate(r)]
-import json
-print(run("[1, -2, 3]", json.loads, lambda r: r > 0), run("a b", str.split))`, ["[1, 3] ['a', 'b']","[1, -2, 3] ['a', 'b']","[1, 3] ['a b']","TypeError"], 0, "Steps as functions instead of subclasses."],
-  ["o", `class Report:
-    def render(self): return self.header() + "|" + self.body() + "|" + self.footer()
-    def header(self): return "H"
-    def footer(self): return "F"
-class Sales(Report):
-    def body(self): return "sales"
-    def footer(self): return "F2"
-print(Sales().render())`, ["H|sales|F2","H|sales|F","sales","AttributeError"], 0, "The footer is replaced, the header keeps its default."],
-  ["o", `import json
-class Enc(json.JSONEncoder):
-    def default(self, o):
-        if isinstance(o, set): return sorted(o)
-        return super().default(o)
-print(json.dumps({"s": {3, 1}}, cls=Enc))`, ["{\"s\": {1, 3}}","TypeError","{\"s\": [1, 3]}","{\"s\": \"{1, 3}\"}"], 2, "JSONEncoder calls your default() hook."],
-  ["t", "Explain the Template Method pattern and its participants.", "Template Method defines the skeleton of an algorithm in a base-class method and defers some steps to subclasses, which redefine those steps without changing the overall structure. Participants: AbstractClass (implements the template method, declares primitive operations that subclasses must implement, and provides hooks with default behaviour) and ConcreteClass (implements primitive operations and overrides hooks as needed). The client calls the template method on a concrete instance."],
-  ["t", "What is the difference between primitive operations and hooks?", "Primitive operations are abstract steps every subclass must implement because the algorithm cannot run without them (parse for an importer); with ABCs, missing ones fail at instantiation. Hooks are optional steps with a sensible default, often doing nothing (validate returning True, before_save, setUp), that subclasses may override to customise behaviour at defined extension points."],
-  ["t", "Explain the Hollywood principle and inversion of control.", "“Don’t call us, we’ll call you”: in Template Method the base class (the framework) controls the flow and calls subclass code at the right moments, rather than subclasses calling the base. This inversion of control is what distinguishes frameworks from libraries: you subclass TestCase, View or Thread and fill in methods, and the framework decides when they run. Hooks are the framework’s extension points."],
-  ["t", "Compare Template Method and Strategy.", "Template Method uses inheritance: the variation is chosen by defining a subclass (definition time), steps share state through self, and the base owns the lifecycle; ideal for frameworks. Strategy uses composition: the variation is an object chosen at run time, variants combine freely without a class per combination, and the context delegates the whole algorithm or one step. Prefer Strategy or step functions when variants are chosen by configuration or vary along several axes."],
-  ["t", "How do you protect the frame, so that subclasses cannot break it by mistake?", "Put everything that must always happen into the frame itself, with try/finally, and not into a step that can be overridden. Do not demand super(): the frame does its work and then calls an empty hook. Required steps are abstract, so a missing one is reported when the object is created. Mark the frame with typing.final, which only the type checker looks at; if it must be strict, __init_subclass__ can refuse a class that defines run. Hooks get data as arguments, and a test with a noting subclass keeps the order of the calls."],
-  ["t", "Give real-world examples of Template Method in Python.", "unittest.TestCase (setUp/tearDown around each test), threading.Thread (start calls run), socketserver.BaseRequestHandler (setup/handle/finish), html.parser.HTMLParser (handle_starttag, handle_data), logging.Handler.emit, json.JSONEncoder.default, ast.NodeVisitor, collections.abc mixin methods, Django class-based views (dispatch, get_queryset, get_context_data), DRF APIView, Scrapy spiders, PyTorch nn.Module (__call__ wrapping forward with hooks)."],
-  ["t", "How do collections.abc mixins demonstrate Template Method?", "Each abstract base class implements many methods in terms of a few abstract primitives. Subclass collections.abc.Sequence and implement __getitem__ and __len__, and you inherit __contains__, __iter__, __reversed__, index and count, which are template methods calling your primitives. MutableMapping similarly derives get, pop, update, setdefault and more from __getitem__, __setitem__, __delitem__, __iter__ and __len__."],
-  ["t", "What are the consequences of Template Method?", "Benefits: reuse of the invariant parts of an algorithm, controlled extension points, invariants enforced in one place, and a natural framework structure. Costs: inheritance coupling (subclasses depend on base internals and call order), the fragile base class problem (changing the template can break subclasses), Liskov risks when overridden steps break assumptions, and control flow that jumps between base and subclass, which is harder to follow."],
-  ["t", "What are common pitfalls with Template Method?", "Subclasses overriding the template itself instead of a step; forgetting super() in hooks that must chain (setUp, __init__); too many interacting hooks; abstract steps that nearly all subclasses implement identically (should have a default); deep hierarchies of templates on templates spreading one algorithm across many files; and using it for variation along multiple axes, which needs a subclass per combination."],
-  ["t", "Class, function with functions, or context manager: which form of the frame do you choose?", "A function that takes functions is best for one or two gaps: parameters without a default are required, those with one are optional, nothing can be overridden and no name can clash. A context manager fits if only beginning and end are fixed: the block is the gap, it sees the local variables and is read from top to bottom, but it runs exactly once. A base class pays when several gaps belong together and share something such as a connection, when subclasses build upon one another, or when a framework expects it."],
-  ["c", "Data importer template", "Write abstract `DataImporter` with a template `run(raw)` (decorate with `typing.final`) that: calls `parse(raw)` (abstract), keeps rows where hook `validate(row)` is True (default True), applies hook `transform(row)` (default identity), saves in batches of `batch_size` (class attribute 2) by calling `save(batch)` (default appends to `self.saved`), always calls `close()` (default appends \"closed\" to `self.events`) even if parse fails, and returns `(read, saved)` counts. Then write `CsvImporter` (rows are dicts from csv.DictReader) and `StrictCsvImporter` that validates emails contain exactly one \"@\".", `import csv, io
-
-class DataImporter:
-    def run(self, raw):
-        rows = self.parse(raw)
-        return len(rows), len(rows)
-
-class CsvImporter(DataImporter):
-    def parse(self, raw): return list(csv.DictReader(io.StringIO(raw)))`, `CSV = "name,email\\nada,ada@x.io\\nbob,bob-at-x\\ncy,cy@x.io\\n"
-imp = CsvImporter()
-assert imp.run(CSV) == (3, 3)
-assert [len(b) for b in imp.saved] == [2, 1] and imp.events == ["closed"]
-s = StrictCsvImporter()
-assert s.run(CSV) == (3, 2) and len(s.saved) == 1
-class Broken(DataImporter):
-    def parse(self, raw): raise ValueError("bad")
-b = Broken()
-try:
-    b.run(""); raise AssertionError
-except ValueError:
-    assert b.events == ["closed"]
-try:
-    DataImporter(); raise AssertionError
-except TypeError:
-    pass`, `import csv, io
-from abc import ABC, abstractmethod
-from typing import final
-
-class DataImporter(ABC):
-    batch_size = 2
-    def __init__(self):
-        self.saved, self.events = [], []
-    @final
-    def run(self, raw):
-        try:
-            rows = self.parse(raw)
-            valid = [self.transform(r) for r in rows if self.validate(r)]
-            for i in range(0, len(valid), self.batch_size):
-                self.save(valid[i:i + self.batch_size])
-            return len(rows), len(valid)
-        finally:
-            self.close()
-    @abstractmethod
-    def parse(self, raw): ...
-    def validate(self, row): return True
-    def transform(self, row): return row
-    def save(self, batch): self.saved.append(batch)
-    def close(self): self.events.append("closed")
-
-class CsvImporter(DataImporter):
-    def parse(self, raw): return list(csv.DictReader(io.StringIO(raw)))
-
-class StrictCsvImporter(CsvImporter):
-    def validate(self, row): return row["email"].count("@") == 1`],
-  ["c", "Sequence via collections.abc", "Write `Playlist(songs)` subclassing `collections.abc.Sequence`, implementing only `__getitem__` (support slices by returning a new Playlist) and `__len__`, so that `in`, iteration, `index`, `count` and `reversed` work through the mixin template methods. Add `__repr__` returning `\"Playlist([...])\"`.", `class Playlist:
-    def __init__(self, songs): self.songs = list(songs)`, `import collections.abc
-p = Playlist(["a", "b", "c", "b"])
-assert isinstance(p, collections.abc.Sequence)
-assert len(p) == 4 and p[1] == "b" and "c" in p and p.index("c") == 2 and p.count("b") == 2
-assert list(reversed(p)) == ["b", "c", "b", "a"]
-sub = p[1:3]
-assert isinstance(sub, Playlist) and list(sub) == ["b", "c"]
-assert repr(sub) == "Playlist(['b', 'c'])"
-assert "__contains__" not in Playlist.__dict__ and "index" not in Playlist.__dict__`, `import collections.abc
-
-class Playlist(collections.abc.Sequence):
-    def __init__(self, songs): self._songs = list(songs)
-    def __getitem__(self, i):
-        if isinstance(i, slice):
-            return Playlist(self._songs[i])
-        return self._songs[i]
-    def __len__(self): return len(self._songs)
-    def __repr__(self): return f"Playlist({self._songs!r})"`],
-  ["c", "Template method versus step functions", "Write a function `pipeline(source, read, parse, keep=None, transform=None)` implementing the same skeleton with functions: `rows = parse(read(source))`, filter with `keep` (default keep all), map with `transform` (default identity), return a list. Then write class `ReportJob` with template `run(source)` calling methods `read`, `parse`, `keep`, `transform` with the same defaults, so `JsonJob(ReportJob)` only overrides `parse` (json.loads).", `def pipeline(source, read, parse, keep=None, transform=None):
-    return parse(source)
-
-class ReportJob:
-    def run(self, source):
-        return self.parse(source)
-
-class JsonJob(ReportJob):
-    def parse(self, raw):
-        import json
-        return json.loads(raw)`, `import json
-data = '[1, -2, 3]'
-assert pipeline(data, read=lambda s: s, parse=json.loads) == [1, -2, 3]
-assert pipeline(data, read=str.strip, parse=json.loads, keep=lambda r: r > 0, transform=lambda r: r * 10) == [10, 30]
-assert JsonJob().run(" [4, 5] ") == [4, 5]
-class Positive(JsonJob):
-    def keep(self, r): return r > 0
-assert Positive().run(data) == [1, 3]
-class Doubled(Positive):
-    def transform(self, r): return r * 2
-assert Doubled().run(data) == [2, 6]`, `def pipeline(source, read, parse, keep=None, transform=None):
-    keep = keep or (lambda r: True)
-    transform = transform or (lambda r: r)
-    return [transform(r) for r in parse(read(source)) if keep(r)]
-
-class ReportJob:
-    def run(self, source):
-        return [self.transform(r) for r in self.parse(self.read(source)) if self.keep(r)]
-    def read(self, source): return source.strip()
-    def parse(self, raw): raise NotImplementedError
-    def keep(self, row): return True
-    def transform(self, row): return row
-
-class JsonJob(ReportJob):
-    def parse(self, raw):
-        import json
-        return json.loads(raw)`],
-],
-/* == end dp-template-method == */
 /* == dp-visitor == */
 'dp-visitor': [
   ["m", "What is the intent of Visitor?", ["Traverse without exposing representation","Share state","Define new operations on an object structure without changing element classes","Undo operations"], 2, "Each question gets a place of its own, and the things stay as they are."],
@@ -1324,4 +1058,270 @@ def _(seq):
     return [export(x) for x in seq]`],
 ],
 /* == end dp-visitor == */
+/* == dp-template-method == */
+'dp-template-method': [
+  ["m", "What is the intent of Template Method?", ["Swap whole algorithms at run time","Define an algorithm’s skeleton and let subclasses redefine some steps","Create families","Convert interfaces"], 1, "The order is written once and fixed; only marked steps are open."],
+  ["m", "What does the base class own in Template Method?", ["Only abstract methods","The algorithm skeleton and its invariants","Nothing","The client"], 1, "Rules for all, such as tidying up, stand there once."],
+  ["m", "A hook is…", ["a required abstract step","a decorator","an optional step with a default implementation","a global"], 2, "If nobody fills it in, something harmless happens."],
+  ["m", "A primitive operation is…", ["an optional step","the template itself","an abstract step subclasses must implement","a lock"], 2, "Without it there is no sensible answer, so a class lacking it cannot be created."],
+  ["m", "The Hollywood principle says…", ["subclasses call the base","the base/framework calls your code: don’t call us, we’ll call you","never use inheritance","always use composition"], 1, "You write the step, somebody else decides when it is called."],
+  ["m", "Which signals that subclasses must not override the template?", ["@staticmethod","@typing.final (checked by mypy)","@property","@cache"], 1, "It is a sign for the type checker; Python ignores it when running."],
+  ["m", "Where should invariants such as “always close the source” live?", ["In each subclass","In the client","Nowhere","In the template method (e.g. try/finally)"], 3, "There they stand once, and no subclass can forget them."],
+  ["m", "Template Method vs Strategy?", ["Same","Template Method varies steps by inheritance; Strategy varies the algorithm by composition","Strategy uses inheritance","Template Method is run-time"], 1, "One is fixed when the class is written, the other is handed in while running."],
+  ["m", "Which stdlib feature uses template methods heavily?", ["collections.abc mixins (implement __getitem__/__len__, get the rest)","math","itertools","random"], 0, "Two small methods in, and in, index, count, reversed and iteration come back."],
+  ["m", "unittest.TestCase setUp/tearDown are…", ["strategies","observers","mementos","hooks in a template method run by the test runner"], 3, "They are called around each test, even if it fails."],
+  ["m", "Django class-based views’ dispatch() calling get()/post() is…", ["Visitor","Flyweight","Template Method","Memento"], 2, "The view looks at the method of the request and calls your step."],
+  ["m", "threading.Thread.run is…", ["a strategy","an observer","a proxy","a step you override; start() is the template"], 3, "run() called directly is an ordinary call without a new thread."],
+  ["m", "Forgetting super().setUp() in a test subclass…", ["is fine","skips the base class fixture","raises at import","runs it twice"], 1, "An empty hook beside the fixed step avoids this trap."],
+  ["m", "The fragile base class problem means…", ["base classes are slow","subclasses cannot override","bases cannot have state","changing the base template can break subclasses that depend on its order or internals"], 3, "Names and the order of calls become a promise nobody wrote down."],
+  ["m", "A context manager made with @contextmanager is a template for…", ["sorting","setup, your code (the with body), teardown","iteration","caching"], 1, "The block in the with statement is the gap."],
+  ["m", "When variants combine freely along two axes, Template Method…", ["is ideal","removes classes","forces a subclass per combination; prefer composition","uses Visitor"], 2, "3 formats and 4 targets make 12 classes; handed in they are 3 + 4."],
+  ["m", "Factory Method relates to Template Method because…", ["they are the same","a template method often calls a factory method as one of its steps","Factory Method needs Visitor","Template Method creates families"], 1, "“Create the right parser” is often one of the gaps."],
+  ["m", "Too many interacting hooks lead to…", ["clarity","faster code","fewer classes","subclasses guessing order and side effects"], 3, "Few hooks that get arguments and return something are easier to keep."],
+  ["m", "nn.Module.__call__ calling forward() is…", ["a template method adding hooks around your step","a singleton","a flyweight","a builder"], 0, "You write forward() but call model(x), for the frame does more."],
+  ["m", "Steps passed as functions (run(source, parse=json.loads)) is…", ["Template Method","Visitor","Strategy per step (composition)","Interpreter"], 2, "Required and optional gaps can then be seen in the signature."],
+  ["o", `from abc import ABC, abstractmethod
+class Importer(ABC):
+    def run(self, raw):
+        rows = self.parse(raw)
+        return [r for r in rows if self.validate(r)]
+    @abstractmethod
+    def parse(self, raw): ...
+    def validate(self, r): return True
+class Csv(Importer):
+    def parse(self, raw): return raw.split(",")
+class Strict(Csv):
+    def validate(self, r): return r.isdigit()
+print(Csv().run("1,a,2"), Strict().run("1,a,2"))`, ["['1', '2'] ['1', '2']","['1', 'a', '2'] ['1', 'a', '2']","['1', 'a', '2'] ['1', '2']","TypeError"], 2, "_validate has a harmless default, and Strict replaces it."],
+  ["o", `log = []
+class Frame:
+    def run(self):
+        log.append("open")
+        try:
+            return self.work()
+        finally:
+            log.append("close")
+class Ok(Frame):
+    def work(self): return "done"
+class Bad(Frame):
+    def work(self): raise ValueError
+Ok().run()
+try:
+    Bad().run()
+except ValueError:
+    log.append("error")
+print(log)`, ["['open', 'close', 'open', 'close', 'error']","['open', 'close', 'open', 'error']","['open', 'open', 'close', 'error']","['open', 'close', 'open', 'error', 'close']"], 0, "finally stands in the frame, so it runs for every subclass, and before the caller sees the error."],
+  ["o", `import collections.abc
+class Deck(collections.abc.Sequence):
+    def __init__(self, c): self.c = list(c)
+    def __getitem__(self, i): return self.c[i]
+    def __len__(self): return len(self.c)
+d = Deck("AKQK")
+print("Q" in d, d.index("Q"), d.count("K"), list(reversed(d)))`, ["True 2 2 ['K', 'Q', 'K', 'A']","True 2 1 ['A', 'K', 'Q', 'K']","False 2 2 []","TypeError"], 0, "Mixin methods are template methods."],
+  ["o", `from abc import ABC, abstractmethod
+class Base(ABC):
+    @abstractmethod
+    def step(self): ...
+class Missing(Base):
+    pass
+try:
+    Missing()
+except TypeError:
+    print("must implement step")`, ["None","AttributeError","Missing","must implement step"], 3, "The missing step is reported when creating the object, not when running."],
+  ["o", `class Base:
+    def setUp(self): self.log = ["base"]
+class Good(Base):
+    def setUp(self):
+        super().setUp(); self.log.append("good")
+class Bad(Base):
+    def setUp(self): self.log = ["bad"]
+g, b = Good(), Bad()
+g.setUp(); b.setUp()
+print(g.log, b.log)`, ["['good'] ['base', 'bad']","['base', 'good'] ['base', 'bad']","['base', 'good'] ['bad']","AttributeError"], 2, "Forgetting super() skips base setup."],
+  ["o", `from contextlib import contextmanager
+log = []
+@contextmanager
+def tx():
+    log.append("begin")
+    try:
+        yield
+        log.append("commit")
+    except Exception:
+        log.append("rollback")
+        raise
+try:
+    with tx():
+        raise ValueError
+except ValueError:
+    pass
+with tx():
+    pass
+print(log)`, ["['begin', 'commit', 'begin', 'commit']","['begin', 'begin']","ValueError","['begin', 'rollback', 'begin', 'commit']"], 3, "A context manager is a setup/teardown template."],
+  ["o", `class Game:
+    def play(self):
+        self.start()
+        turns = 0
+        while not self.over(turns):
+            turns += 1
+        return self.end(turns)
+    def start(self): pass
+class Chess(Game):
+    def over(self, t): return t >= 3
+    def end(self, t): return f"chess ended after {t}"
+print(Chess().play())`, ["chess ended after 3","chess ended after 0","None","AttributeError"], 0, "The loop stands in the base class, the steps in the subclass."],
+  ["o", `from typing import final
+class Base:
+    @final
+    def run(self): return "base run"
+class Sub(Base):
+    def run(self): return "overridden"
+print(Sub().run())`, ["overridden","base run","TypeError","None"], 0, "@final is only checked statically; at run time the override still works."],
+  ["o", `class Base:
+    def run(self, raw): return self._parse(raw)
+    def _parse(self, raw): return "base"
+class Slip(Base):
+    def _prase(self, raw): return "mine"
+class Right(Base):
+    def _parse(self, raw): return "mine"
+print(Slip().run("x"), Right().run("x"))`, ["mine mine","AttributeError","base base","base mine"], 3, "A slip in the name stays silent: the base class uses its own version. @override lets the checker find it."],
+  ["o", `def run(source, parse, validate=lambda r: True):
+    return [r for r in parse(source) if validate(r)]
+import json
+print(run("[1, -2, 3]", json.loads, lambda r: r > 0), run("a b", str.split))`, ["[1, 3] ['a', 'b']","[1, -2, 3] ['a', 'b']","[1, 3] ['a b']","TypeError"], 0, "Steps as functions instead of subclasses."],
+  ["o", `class Report:
+    def render(self): return self.header() + "|" + self.body() + "|" + self.footer()
+    def header(self): return "H"
+    def footer(self): return "F"
+class Sales(Report):
+    def body(self): return "sales"
+    def footer(self): return "F2"
+print(Sales().render())`, ["H|sales|F2","H|sales|F","sales","AttributeError"], 0, "The footer is replaced, the header keeps its default."],
+  ["o", `import json
+class Enc(json.JSONEncoder):
+    def default(self, o):
+        if isinstance(o, set): return sorted(o)
+        return super().default(o)
+print(json.dumps({"s": {3, 1}}, cls=Enc))`, ["{\"s\": {1, 3}}","TypeError","{\"s\": [1, 3]}","{\"s\": \"{1, 3}\"}"], 2, "JSONEncoder calls your default() hook."],
+  ["t", "Explain the Template Method pattern and its participants.", "Template Method defines the skeleton of an algorithm in a base-class method and defers some steps to subclasses, which redefine those steps without changing the overall structure. Participants: AbstractClass (implements the template method, declares primitive operations that subclasses must implement, and provides hooks with default behaviour) and ConcreteClass (implements primitive operations and overrides hooks as needed). The client calls the template method on a concrete instance."],
+  ["t", "What is the difference between primitive operations and hooks?", "Primitive operations are abstract steps every subclass must implement because the algorithm cannot run without them (parse for an importer); with ABCs, missing ones fail at instantiation. Hooks are optional steps with a sensible default, often doing nothing (validate returning True, before_save, setUp), that subclasses may override to customise behaviour at defined extension points."],
+  ["t", "Explain the Hollywood principle and inversion of control.", "“Don’t call us, we’ll call you”: in Template Method the base class (the framework) controls the flow and calls subclass code at the right moments, rather than subclasses calling the base. This inversion of control is what distinguishes frameworks from libraries: you subclass TestCase, View or Thread and fill in methods, and the framework decides when they run. Hooks are the framework’s extension points."],
+  ["t", "Compare Template Method and Strategy.", "Template Method uses inheritance: the variation is chosen by defining a subclass (definition time), steps share state through self, and the base owns the lifecycle; ideal for frameworks. Strategy uses composition: the variation is an object chosen at run time, variants combine freely without a class per combination, and the context delegates the whole algorithm or one step. Prefer Strategy or step functions when variants are chosen by configuration or vary along several axes."],
+  ["t", "How do you protect the frame, so that subclasses cannot break it by mistake?", "Put everything that must always happen into the frame itself, with try/finally, and not into a step that can be overridden. Do not demand super(): the frame does its work and then calls an empty hook. Required steps are abstract, so a missing one is reported when the object is created. Mark the frame with typing.final, which only the type checker looks at; if it must be strict, __init_subclass__ can refuse a class that defines run. Hooks get data as arguments, and a test with a noting subclass keeps the order of the calls."],
+  ["t", "Give real-world examples of Template Method in Python.", "unittest.TestCase (setUp/tearDown around each test), threading.Thread (start calls run), socketserver.BaseRequestHandler (setup/handle/finish), html.parser.HTMLParser (handle_starttag, handle_data), logging.Handler.emit, json.JSONEncoder.default, ast.NodeVisitor, collections.abc mixin methods, Django class-based views (dispatch, get_queryset, get_context_data), DRF APIView, Scrapy spiders, PyTorch nn.Module (__call__ wrapping forward with hooks)."],
+  ["t", "How do collections.abc mixins demonstrate Template Method?", "Each abstract base class implements many methods in terms of a few abstract primitives. Subclass collections.abc.Sequence and implement __getitem__ and __len__, and you inherit __contains__, __iter__, __reversed__, index and count, which are template methods calling your primitives. MutableMapping similarly derives get, pop, update, setdefault and more from __getitem__, __setitem__, __delitem__, __iter__ and __len__."],
+  ["t", "What are the consequences of Template Method?", "Benefits: reuse of the invariant parts of an algorithm, controlled extension points, invariants enforced in one place, and a natural framework structure. Costs: inheritance coupling (subclasses depend on base internals and call order), the fragile base class problem (changing the template can break subclasses), Liskov risks when overridden steps break assumptions, and control flow that jumps between base and subclass, which is harder to follow."],
+  ["t", "What are common pitfalls with Template Method?", "Subclasses overriding the template itself instead of a step; forgetting super() in hooks that must chain (setUp, __init__); too many interacting hooks; abstract steps that nearly all subclasses implement identically (should have a default); deep hierarchies of templates on templates spreading one algorithm across many files; and using it for variation along multiple axes, which needs a subclass per combination."],
+  ["t", "Class, function with functions, or context manager: which form of the frame do you choose?", "A function that takes functions is best for one or two gaps: parameters without a default are required, those with one are optional, nothing can be overridden and no name can clash. A context manager fits if only beginning and end are fixed: the block is the gap, it sees the local variables and is read from top to bottom, but it runs exactly once. A base class pays when several gaps belong together and share something such as a connection, when subclasses build upon one another, or when a framework expects it."],
+  ["c", "Data importer template", "Write abstract `DataImporter` with a template `run(raw)` (decorate with `typing.final`) that: calls `parse(raw)` (abstract), keeps rows where hook `validate(row)` is True (default True), applies hook `transform(row)` (default identity), saves in batches of `batch_size` (class attribute 2) by calling `save(batch)` (default appends to `self.saved`), always calls `close()` (default appends \"closed\" to `self.events`) even if parse fails, and returns `(read, saved)` counts. Then write `CsvImporter` (rows are dicts from csv.DictReader) and `StrictCsvImporter` that validates emails contain exactly one \"@\".", `import csv, io
+
+class DataImporter:
+    def run(self, raw):
+        rows = self.parse(raw)
+        return len(rows), len(rows)
+
+class CsvImporter(DataImporter):
+    def parse(self, raw): return list(csv.DictReader(io.StringIO(raw)))`, `CSV = "name,email\\nada,ada@x.io\\nbob,bob-at-x\\ncy,cy@x.io\\n"
+imp = CsvImporter()
+assert imp.run(CSV) == (3, 3)
+assert [len(b) for b in imp.saved] == [2, 1] and imp.events == ["closed"]
+s = StrictCsvImporter()
+assert s.run(CSV) == (3, 2) and len(s.saved) == 1
+class Broken(DataImporter):
+    def parse(self, raw): raise ValueError("bad")
+b = Broken()
+try:
+    b.run(""); raise AssertionError
+except ValueError:
+    assert b.events == ["closed"]
+try:
+    DataImporter(); raise AssertionError
+except TypeError:
+    pass`, `import csv, io
+from abc import ABC, abstractmethod
+from typing import final
+
+class DataImporter(ABC):
+    batch_size = 2
+    def __init__(self):
+        self.saved, self.events = [], []
+    @final
+    def run(self, raw):
+        try:
+            rows = self.parse(raw)
+            valid = [self.transform(r) for r in rows if self.validate(r)]
+            for i in range(0, len(valid), self.batch_size):
+                self.save(valid[i:i + self.batch_size])
+            return len(rows), len(valid)
+        finally:
+            self.close()
+    @abstractmethod
+    def parse(self, raw): ...
+    def validate(self, row): return True
+    def transform(self, row): return row
+    def save(self, batch): self.saved.append(batch)
+    def close(self): self.events.append("closed")
+
+class CsvImporter(DataImporter):
+    def parse(self, raw): return list(csv.DictReader(io.StringIO(raw)))
+
+class StrictCsvImporter(CsvImporter):
+    def validate(self, row): return row["email"].count("@") == 1`],
+  ["c", "Sequence via collections.abc", "Write `Playlist(songs)` subclassing `collections.abc.Sequence`, implementing only `__getitem__` (support slices by returning a new Playlist) and `__len__`, so that `in`, iteration, `index`, `count` and `reversed` work through the mixin template methods. Add `__repr__` returning `\"Playlist([...])\"`.", `class Playlist:
+    def __init__(self, songs): self.songs = list(songs)`, `import collections.abc
+p = Playlist(["a", "b", "c", "b"])
+assert isinstance(p, collections.abc.Sequence)
+assert len(p) == 4 and p[1] == "b" and "c" in p and p.index("c") == 2 and p.count("b") == 2
+assert list(reversed(p)) == ["b", "c", "b", "a"]
+sub = p[1:3]
+assert isinstance(sub, Playlist) and list(sub) == ["b", "c"]
+assert repr(sub) == "Playlist(['b', 'c'])"
+assert "__contains__" not in Playlist.__dict__ and "index" not in Playlist.__dict__`, `import collections.abc
+
+class Playlist(collections.abc.Sequence):
+    def __init__(self, songs): self._songs = list(songs)
+    def __getitem__(self, i):
+        if isinstance(i, slice):
+            return Playlist(self._songs[i])
+        return self._songs[i]
+    def __len__(self): return len(self._songs)
+    def __repr__(self): return f"Playlist({self._songs!r})"`],
+  ["c", "Template method versus step functions", "Write a function `pipeline(source, read, parse, keep=None, transform=None)` implementing the same skeleton with functions: `rows = parse(read(source))`, filter with `keep` (default keep all), map with `transform` (default identity), return a list. Then write class `ReportJob` with template `run(source)` calling methods `read`, `parse`, `keep`, `transform` with the same defaults, so `JsonJob(ReportJob)` only overrides `parse` (json.loads).", `def pipeline(source, read, parse, keep=None, transform=None):
+    return parse(source)
+
+class ReportJob:
+    def run(self, source):
+        return self.parse(source)
+
+class JsonJob(ReportJob):
+    def parse(self, raw):
+        import json
+        return json.loads(raw)`, `import json
+data = '[1, -2, 3]'
+assert pipeline(data, read=lambda s: s, parse=json.loads) == [1, -2, 3]
+assert pipeline(data, read=str.strip, parse=json.loads, keep=lambda r: r > 0, transform=lambda r: r * 10) == [10, 30]
+assert JsonJob().run(" [4, 5] ") == [4, 5]
+class Positive(JsonJob):
+    def keep(self, r): return r > 0
+assert Positive().run(data) == [1, 3]
+class Doubled(Positive):
+    def transform(self, r): return r * 2
+assert Doubled().run(data) == [2, 6]`, `def pipeline(source, read, parse, keep=None, transform=None):
+    keep = keep or (lambda r: True)
+    transform = transform or (lambda r: r)
+    return [transform(r) for r in parse(read(source)) if keep(r)]
+
+class ReportJob:
+    def run(self, source):
+        return [self.transform(r) for r in self.parse(self.read(source)) if self.keep(r)]
+    def read(self, source): return source.strip()
+    def parse(self, raw): raise NotImplementedError
+    def keep(self, row): return True
+    def transform(self, row): return row
+
+class JsonJob(ReportJob):
+    def parse(self, raw):
+        import json
+        return json.loads(raw)`],
+],
+/* == end dp-template-method == */
 };
