@@ -1,222 +1,4 @@
 export default {
-/* == testing-deep == */
-'testing-deep': [
-  ['m', 'How does pytest discover tests by default?', ['Decorators', 'Files test_*.py / *_test.py, functions test_*, classes Test*', 'All functions', 'A config list'], 1, 'Configurable.'],
-  ['m', 'Why can pytest use plain assert with rich failure messages?', ['Magic', 'Assertion rewriting via an import hook', 'It wraps assert in try', 'Python 3.12 feature'], 1, 'Shows both sides.'],
-  ['m', 'What is a fixture?', ['A test', 'A function providing setup (and teardown) injected by parameter name', 'A mock', 'A plugin'], 1, '@pytest.fixture.'],
-  ['m', 'Code after `yield` in a fixture runs…', ['never', 'as teardown after the test, even if it failed', 'before the test', 'only on success'], 1, 'Like a context manager.'],
-  ['m', 'Fixture scope "session" means…', ['per test', 'created once for the whole test run', 'per module', 'per class'], 1, 'Expensive resources.'],
-  ['m', 'Where do shared fixtures go?', ['__init__.py', 'conftest.py', 'setup.cfg', 'pytest.ini'], 1, 'Auto-discovered by directory.'],
-  ['m', 'What does @pytest.mark.parametrize do?', ['Marks slow tests', 'Runs the same test with several argument sets', 'Skips tests', 'Mocks'], 1, 'Each case reported separately.'],
-  ['m', 'Patch target rule?', ['Where the object is defined', 'Where the name is looked up by the code under test', 'Always builtins', 'Anywhere'], 1, 'Patch "importer.name".'],
-  ['m', 'What does `autospec=True` add?', ['Speed', 'The mock enforces the real signature and attributes', 'Auto-assertions', 'Async support'], 1, 'Catches wrong calls.'],
-  ['m', 'Mock vs fake?', ['Same', 'A mock records/verifies interactions; a fake is a working lightweight implementation', 'Fakes are slower', 'Mocks need databases'], 1, 'Prefer fakes for your own interfaces.'],
-  ['m', 'How do you assert an exception and its message?', ['try/except/pass', 'with pytest.raises(ValueError, match="regex")', 'assert raises', 'mock.raises'], 1, 'match uses re.search.'],
-  ['m', 'Which fixture captures log records?', ['capsys', 'caplog', 'tmp_path', 'monkeypatch'], 1, 'caplog.records / caplog.text.'],
-  ['m', 'Which fixture gives a temporary directory as a Path?', ['tmpdir only', 'tmp_path', 'tempfile', 'os.tmp'], 1, 'Unique per test.'],
-  ['m', 'monkeypatch differs from mock.patch in that…', ['It is slower', 'It is a pytest fixture that undoes changes automatically at teardown', 'It cannot set attributes', 'It patches C code'], 1, 'setattr, setenv, delitem…'],
-  ['m', 'How should time-dependent code be tested?', ['Sleep', 'Inject a clock or freeze time (time-machine/freezegun)', 'Run at midnight', 'Skip it'], 1, 'Deterministic.'],
-  ['m', 'What is the test pyramid?', ['A file layout', 'Many fast unit tests, fewer integration tests, few end-to-end tests', 'Test priorities', 'A coverage target'], 1, 'Cost and speed trade-off.'],
-  ['m', 'Is 100% line coverage proof of correctness?', ['Yes', 'No; weak assertions can execute every line without checking behaviour', 'Only with branches', 'Only in Python'], 1, 'Use as a gap finder.'],
-  ['m', 'What does pytest-xdist do?', ['Coverage', 'Runs tests in parallel across processes', 'Mocking', 'Async tests'], 1, '-n auto.'],
-  ['m', 'Hypothesis is a…', ['mocking library', 'property-based testing library that generates inputs and shrinks failures', 'coverage tool', 'linter'], 1, '@given(st.integers()).'],
-  ['m', 'A flaky test should be…', ['retried until green', 'investigated and fixed (shared state, timing, ordering), quarantined meanwhile', 'deleted', 'ignored'], 1, 'Flakiness destroys trust.'],
-  ['o', `from unittest import mock
-m = mock.Mock(return_value=5)
-print(m(1, k=2), m.call_count, m.call_args)`, ["5 1 call(1, k=2)", "5 0 None", "None 1 call(1, k=2)", "TypeError"], 0, 'Mocks record calls.'],
-  ['o', `from unittest import mock
-m = mock.Mock(side_effect=[1, ValueError("boom"), 3])
-out = [m()]
-try:
-    m()
-except ValueError as e:
-    out.append(str(e))
-out.append(m())
-print(out)`, ["[1, 'boom', 3]", "[1, 3]", "[1, ValueError, 3]", "StopIteration"], 0, 'side_effect sequence.'],
-  ['o', `from unittest import mock
-def charge(amount, currency="INR"): pass
-m = mock.create_autospec(charge)
-m(10)
-try:
-    m(1, 2, 3)
-except TypeError:
-    print("signature enforced")
-m.assert_called_once_with(10)`, ["signature enforced", "", "AssertionError", "TypeError"], 0, 'autospec checks arguments; the bad call is not recorded.'],
-  ['o', `from unittest import mock
-m = mock.Mock()
-m.asssert_called_once()
-print("typo silently passed")
-s = mock.create_autospec(lambda: None)
-try:
-    s.asssert_called_once()
-except AttributeError:
-    print("autospec caught the typo")`, ["typo silently passed\nautospec caught the typo", "AttributeError", "typo silently passed", "autospec caught the typo"], 0, 'Plain mocks accept anything (except names starting with assert*).'],
-  ['o', `import sys, types
-from unittest import mock
-pay = types.ModuleType("pay"); exec("def charge(a): return 'REAL'", pay.__dict__); sys.modules["pay"] = pay
-svc = types.ModuleType("svc"); exec("from pay import charge\\ndef buy(a): return charge(a)", svc.__dict__); sys.modules["svc"] = svc
-with mock.patch("pay.charge", return_value="FAKE"):
-    a = svc.buy(1)
-with mock.patch("svc.charge", return_value="FAKE"):
-    b = svc.buy(1)
-print(a, b)`, ["REAL FAKE", "FAKE FAKE", "REAL REAL", "FAKE REAL"], 0, 'Patch where looked up.'],
-  ['o', `from unittest import mock
-class Repo:
-    def get(self, id): return "real"
-with mock.patch.object(Repo, "get", return_value="patched"):
-    inside = Repo().get(1)
-print(inside, Repo().get(1))`, ["patched real", "patched patched", "real real", "TypeError"], 0, 'Patch is undone after the block.'],
-  ['o', `import os
-from unittest import mock
-with mock.patch.dict(os.environ, {"APP_MODE": "test"}):
-    inside = os.environ["APP_MODE"]
-print(inside, os.environ.get("APP_MODE"))`, ["test None", "test test", "None None", "KeyError"], 0, 'patch.dict restores the environment.'],
-  ['o', `from unittest import mock
-m = mock.MagicMock()
-m.__len__.return_value = 3
-m.__getitem__.side_effect = lambda i: i * 10
-print(len(m), m[4], bool(m))`, ["3 40 True", "0 40 True", "3 None True", "TypeError"], 0, 'MagicMock supports dunders.'],
-  ['o', `import inspect
-from unittest import mock
-am = mock.AsyncMock(return_value="data")
-print(inspect.iscoroutinefunction(am), await am(1))
-am.assert_awaited_once_with(1)`, ["True data", "False data", "True <coroutine>", "TypeError"], 0, 'AsyncMock for coroutines.'],
-  ['o', `class FakeClock:
-    def __init__(self, t): self.t = t
-    def now(self): return self.t
-    def advance(self, s): self.t += s
-class Token:
-    def __init__(self, clock, ttl): self.clock, self.expires = clock, clock.now() + ttl
-    def expired(self): return self.clock.now() >= self.expires
-c = FakeClock(100)
-t = Token(c, 30)
-r1 = t.expired(); c.advance(30); r2 = t.expired()
-print(r1, r2)`, ["False True", "True True", "False False", "TypeError"], 0, 'Injected fake clock.'],
-  ['o', `import itertools
-def cases(): return list(itertools.product([0, 1, 100], ["INR", "USD"]))
-print(len(cases()), cases()[1])`, ["6 (0, 'USD')", "5 (0, 'INR')", "6 (1, 'INR')", "3 (0, 'USD')"], 0, 'Stacked parametrize = cartesian product.'],
-  ['o', `import io, unittest
-class T(unittest.TestCase):
-    def test_ok(self): self.assertEqual(1 + 1, 2)
-    def test_bad(self): self.assertIn("x", "abc")
-r = unittest.TextTestRunner(stream=io.StringIO()).run(unittest.defaultTestLoader.loadTestsFromTestCase(T))
-print(r.testsRun, len(r.failures), r.wasSuccessful())`, ["2 1 False", "2 0 True", "1 1 False", "2 2 False"], 0, 'unittest runner results.'],
-  ['t', 'What makes a good unit test?', 'It tests one behaviour through the public interface, is fast (milliseconds), deterministic (no real time, randomness, network or shared state), independent of other tests and execution order, has a descriptive name, follows Arrange-Act-Assert with a clear assertion of the outcome, and fails for exactly one reason. It reads as documentation of the expected behaviour.\nIt avoids asserting implementation details (private calls, internal state), which make tests break on harmless refactors, and it avoids logic in the test body (loops/ifs) in favour of parametrisation.'],
-  ['t', 'Explain pytest fixtures: injection, scopes, teardown and conftest.', 'Fixtures are functions decorated with @pytest.fixture; tests (and other fixtures) request them by naming them as parameters, and pytest builds the dependency graph and injects values. A fixture with `yield` provides setup before and teardown after, which runs even if the test fails. Scopes (function, class, module, package, session) control how often a fixture is created; wider scopes are faster but share state. Fixtures defined in conftest.py are available to all tests in that directory and below; autouse=True applies them automatically.\nBuilt-ins include tmp_path, monkeypatch, capsys, caplog and request (for parametrised fixtures and finalizers).'],
-  ['t', 'Explain “patch where it is looked up” with an example.', 'Patching replaces a name in a specific namespace for the duration of the patch. If `orders.py` does `from payments import charge` and calls `charge(...)`, the function object is bound to the name `orders.charge` at import time. Patching `payments.charge` changes only the `payments` module’s attribute; `orders.charge` still refers to the original, so the real payment code runs. Patching `orders.charge` replaces the name the code actually uses.\nIf `orders.py` instead did `import payments` and called `payments.charge(...)`, the lookup happens on the `payments` module at call time, so patching `payments.charge` works.'],
-  ['t', 'When should you use mocks, and when fakes or real dependencies?', 'Mocks (with autospec) are appropriate at system edges you do not own and where interactions matter: verifying that an email was sent with certain arguments, simulating error responses from an HTTP API, or forcing rare exceptions. Fakes (in-memory repositories, fake clocks, fake mailers recording messages) are better for your own interfaces: tests assert outcomes, survive refactors, and stay readable. Real dependencies (a real Postgres in a container, a real filesystem in tmp_path) belong in integration tests that verify the adapters themselves.\nOver-mocking produces tests that pass while the real integration is broken.'],
-  ['t', 'How do you test asynchronous code?', 'Use pytest-asyncio (mark tests with @pytest.mark.asyncio or set asyncio_mode = "auto") or anyio’s pytest plugin to run coroutine tests inside an event loop; async fixtures work the same way. Replace I/O with fakes or AsyncMock (assert_awaited_*), avoid real sleeps by injecting clocks or using short timeouts, and test cancellation and timeouts explicitly (asyncio.timeout around calls, task.cancel and expecting CancelledError).\nAlso test concurrency behaviour (bounded concurrency with a semaphore) by instrumenting fakes to record maximum in-flight calls.'],
-  ['t', 'How do you design code to be testable?', 'Separate pure logic from side effects (functional core, imperative shell); inject dependencies (repositories, clients, clocks, random generators) through constructors or parameters instead of creating them inside; depend on small interfaces (Protocols) that fakes can implement; avoid global state and import-time side effects; keep functions small with clear inputs and outputs; and return values instead of printing.\nTestable code is usually better designed: lower coupling, explicit dependencies, and smaller units.'],
-  ['t', 'What is property-based testing and when is it useful?', 'Instead of hand-picked examples, you describe input strategies (`st.lists(st.integers())`) and properties that must always hold, and Hypothesis generates hundreds of inputs, including edge cases, and shrinks any failure to a minimal counterexample. Typical properties: round trips (decode(encode(x)) == x), invariants (sorted output is ordered and a permutation of the input), idempotence (normalise twice = once), equivalence with a simpler reference implementation (differential testing).\nIt is especially useful for parsers, serialisers, data structures, and algorithms with large input spaces.'],
-  ['t', 'How do you deal with flaky tests?', 'First reproduce: run the test repeatedly (pytest --count or a loop), in random order (pytest-randomly), and in parallel (xdist) to expose order dependence and races. Common causes: shared mutable state between tests (globals, caches, database rows), reliance on wall-clock time or sleeps, unawaited tasks, network calls, dict/set ordering assumptions, and timezone/locale differences.\nFix the root cause (isolation via fixtures, injected clocks, fakes, explicit waits on conditions). Quarantine with a tracking issue only as a temporary measure; do not hide flakiness with automatic retries.'],
-  ['t', 'How do coverage and mutation testing complement each other?', 'Coverage measures which lines and branches the tests execute; it finds untested code but cannot tell whether assertions are meaningful. Mutation testing (mutmut, cosmic-ray) introduces small changes to the code (flip a comparison, remove a call) and checks that some test fails; surviving mutants reveal weak assertions or missing cases.\nUse branch coverage as a gap-finder in CI (with sensible thresholds on changed code), and mutation testing periodically on critical modules to evaluate test quality.'],
-  ['t', 'Describe a testing strategy for a service with a database and external APIs.', 'Unit tests for domain logic and services with in-memory fakes (repositories, clocks, API clients) and parametrisation for business rules; integration tests for repositories against a real database (testcontainers or a CI service) with transactions rolled back per test; contract or recorded-HTTP tests (respx/vcrpy) for external API adapters, plus a small set of tests against sandbox environments; a few end-to-end tests for critical journeys.\nRun unit tests on every commit (fast, parallel), integration tests in CI, and keep test data builders/fixtures shared to make tests readable.'],
-  ['c', 'Fake repository + service tests', 'Implement `InMemoryUsers` (methods `add(user)`, `get(email)` returning dict or None, `all()` sorted by email) and `register(repo, email, clock)` that lowercases/strips the email, rejects duplicates (ValueError), stores `{"email", "created": clock()}` and returns it. The hidden tests exercise both with a fake clock.', `class InMemoryUsers:
-    def __init__(self): self.rows = []
-    def add(self, u): self.rows.append(u)
-
-def register(repo, email, clock):
-    u = {"email": email}
-    repo.add(u)
-    return u`, `repo = InMemoryUsers()
-u = register(repo, "  Ada@X.io ", clock=lambda: 42)
-assert u == {"email": "ada@x.io", "created": 42} and repo.get("ada@x.io") == u
-try:
-    register(repo, "ADA@x.io", clock=lambda: 43); raise AssertionError
-except ValueError:
-    pass
-register(repo, "bo@x.io", clock=lambda: 50)
-assert [r["email"] for r in repo.all()] == ["ada@x.io", "bo@x.io"] and repo.get("zz") is None`, `class InMemoryUsers:
-    def __init__(self):
-        self._rows = {}
-    def add(self, user):
-        self._rows[user["email"]] = user
-    def get(self, email):
-        return self._rows.get(email)
-    def all(self):
-        return [self._rows[k] for k in sorted(self._rows)]
-
-def register(repo, email, clock):
-    email = email.strip().lower()
-    if repo.get(email) is not None:
-        raise ValueError("already registered: " + email)
-    user = {"email": email, "created": clock()}
-    repo.add(user)
-    return user`],
-  ['c', 'Test with mocks correctly', 'Write `test_checkout()` that patches the payment gateway **where it is looked up** (`shop.gateway_charge`) with `autospec=True` returning "ok", calls `shop.checkout(cart_total=120)`, asserts it returns "paid" and that the charge was called once with `120` and `currency="INR"`. Return the mock. (The modules are created for you in the starter.)', `import sys, types
-from unittest import mock
-gw = types.ModuleType("gw")
-exec("def charge(amount, currency='INR'):\\n    raise RuntimeError('real charge!')", gw.__dict__)
-sys.modules["gw"] = gw
-shop = types.ModuleType("shop")
-exec("from gw import charge as gateway_charge\\ndef checkout(cart_total):\\n    return 'paid' if gateway_charge(cart_total, currency='INR') == 'ok' else 'failed'", shop.__dict__)
-sys.modules["shop"] = shop
-
-def test_checkout():
-    with mock.patch("gw.charge", return_value="ok") as m:
-        assert shop.checkout(cart_total=120) == "paid"
-        return m`, `m = test_checkout()
-m.assert_called_once_with(120, currency="INR")
-try:
-    m(1, 2, 3, 4); raise AssertionError("autospec required")
-except TypeError:
-    pass
-try:
-    shop.checkout(1); raise AssertionError("patch must be undone")
-except RuntimeError:
-    pass`, `import sys, types
-from unittest import mock
-gw = types.ModuleType("gw")
-exec("def charge(amount, currency='INR'):\\n    raise RuntimeError('real charge!')", gw.__dict__)
-sys.modules["gw"] = gw
-shop = types.ModuleType("shop")
-exec("from gw import charge as gateway_charge\\ndef checkout(cart_total):\\n    return 'paid' if gateway_charge(cart_total, currency='INR') == 'ok' else 'failed'", shop.__dict__)
-sys.modules["shop"] = shop
-
-def test_checkout():
-    with mock.patch("shop.gateway_charge", autospec=True, return_value="ok") as m:
-        assert shop.checkout(cart_total=120) == "paid"
-        m.assert_called_once_with(120, currency="INR")
-        return m`],
-  ['c', 'Mini test runner with fixtures', 'Write `run_tests(namespace)` that finds functions named `test_*` in the dict `namespace`, injects arguments by parameter name from functions named `fixture_<name>` in the same namespace (call the fixture per test; if it is a generator, use its yielded value and run teardown after the test), runs each test, and returns `{"passed": [...], "failed": [...]}` (names, sorted). AssertionError or any exception marks failure.', `def run_tests(namespace):
-    passed = [n for n in namespace if n.startswith("test_")]
-    return {"passed": sorted(passed), "failed": []}`, `log = []
-def fixture_db():
-    log.append("setup"); yield {"users": ["ada"]}; log.append("teardown")
-def fixture_number(): return 41
-def test_users(db): assert db["users"] == ["ada"]
-def test_math(number): assert number + 1 == 42
-def test_fails(db): assert db["users"] == []
-def helper(): pass
-r = run_tests({k: v for k, v in dict(globals()).items() if k.startswith(("test_", "fixture_", "helper"))})
-assert r == {"passed": ["test_math", "test_users"], "failed": ["test_fails"]}, r
-assert log == ["setup", "teardown", "setup", "teardown"], log`, `import inspect
-
-def run_tests(namespace):
-    passed, failed = [], []
-    for name, fn in sorted(namespace.items()):
-        if not (name.startswith("test_") and callable(fn)):
-            continue
-        teardowns, kwargs = [], {}
-        try:
-            for param in inspect.signature(fn).parameters:
-                fixture = namespace["fixture_" + param]
-                value = fixture()
-                if inspect.isgenerator(value):
-                    gen = value
-                    value = next(gen)
-                    teardowns.append(gen)
-                kwargs[param] = value
-            fn(**kwargs)
-            passed.append(name)
-        except Exception:
-            failed.append(name)
-        finally:
-            for gen in reversed(teardowns):
-                next(gen, None)
-    return {"passed": sorted(passed), "failed": sorted(failed)}`],
-],
-/* == end testing-deep == */
 /* == import-system == */
 'import-system': [
   ["m", "What does Python check first on `import x`?", ["sys.path","sys.modules cache","the current directory","site-packages"], 1, "If the name is registered there, no search takes place and no code runs."],
@@ -594,4 +376,229 @@ def check_lock(declared, lock):
     return sorted(problems)`],
 ],
 /* == end packaging == */
+/* == testing-deep == */
+'testing-deep': [
+  ["m", "How does pytest discover tests by default?", ["Decorators","Files test_*.py / *_test.py, functions test_*, classes Test*","All functions","A config list"], 1, "You can change the patterns in pyproject.toml, but hardly anybody does."],
+  ["m", "Why can pytest use plain assert with rich failure messages?", ["Magic","It wraps assert in try","Python 3.12 feature","Assertion rewriting via an import hook"], 3, "While loading, pytest rewrites each assert so that it knows both values."],
+  ["m", "What is a fixture?", ["A function providing setup (and teardown) injected by parameter name","A test","A mock","A plugin"], 0, "The test names it as a parameter, and pytest hands the value in."],
+  ["m", "Code after `yield` in a fixture runs…", ["never","before the test","as teardown after the test, even if it failed","only on success"], 2, "Like a context manager: in front of it you prepare, behind it you tidy up."],
+  ["m", "Fixture scope \"session\" means…", ["per test","per module","per class","created once for the whole test run"], 3, "Good for a database container. But nobody may change it for the others."],
+  ["m", "Where do shared fixtures go?", ["__init__.py","conftest.py","setup.cfg","pytest.ini"], 1, "It holds for its folder and all below it, and nobody has to import it."],
+  ["m", "What does @pytest.mark.parametrize do?", ["Marks slow tests","Skips tests","Runs the same test with several argument sets","Mocks"], 2, "So a failure in one row does not stop the other rows."],
+  ["m", "Patch target rule?", ["Where the name is looked up by the code under test","Where the object is defined","Always builtins","Anywhere"], 0, "`from X import f` in M has made a name of its own there: patch \"M.f\"."],
+  ["m", "What does `autospec=True` add?", ["Speed","The mock enforces the real signature and attributes","Auto-assertions","Async support"], 1, "So a call with wrong arguments fails, as with the real function."],
+  ["m", "Mock vs fake?", ["Same","Fakes are slower","Mocks need databases","A mock records/verifies interactions; a fake is a working lightweight implementation"], 3, "With a fake you check the result, so the test survives a refactoring."],
+  ["m", "How do you assert an exception and its message?", ["with pytest.raises(ValueError, match=\"regex\")","try/except/pass","assert raises","mock.raises"], 0, "match is a regular expression and is searched for in the message."],
+  ["m", "Which fixture captures log records?", ["capsys","tmp_path","caplog","monkeypatch"], 2, "`caplog.text` is the whole text, `caplog.records` the single entries."],
+  ["m", "Which fixture gives a temporary directory as a Path?", ["tmpdir only","tempfile","os.tmp","tmp_path"], 3, "Each test gets one of its own, so nobody finds the files of another."],
+  ["m", "monkeypatch differs from mock.patch in that…", ["It is slower","It is a pytest fixture that undoes changes automatically at teardown","It cannot set attributes","It patches C code"], 1, "It has setattr, setenv, delitem, chdir and more."],
+  ["m", "How should time-dependent code be tested?", ["Sleep","Run at midnight","Inject a clock or freeze time (time-machine/freezegun)","Skip it"], 2, "Then “after 30 minutes” is one line, and nobody waits."],
+  ["m", "What is the test pyramid?", ["Many fast unit tests, fewer integration tests, few end-to-end tests","A file layout","Test priorities","A coverage target"], 0, "The small ones are quick and cheap, the big ones check the interplay."],
+  ["m", "Is 100% line coverage proof of correctness?", ["Yes","No; weak assertions can execute every line without checking behaviour","Only with branches","Only in Python"], 1, "A line that has run is not a line that has been checked."],
+  ["m", "What does pytest-xdist do?", ["Coverage","Mocking","Async tests","Runs tests in parallel across processes"], 3, "For this the tests must be independent of each other."],
+  ["m", "Hypothesis is a…", ["property-based testing library that generates inputs and shrinks failures","mocking library","coverage tool","linter"], 0, "You say what always holds, and it looks for a counterexample."],
+  ["m", "A flaky test should be…", ["retried until green","deleted","investigated and fixed (shared state, timing, ordering), quarantined meanwhile","ignored"], 2, "A test that is red now and then is soon no longer believed."],
+  ["o", `from unittest import mock
+m = mock.Mock(return_value=5)
+print(m(1, k=2), m.call_count, m.call_args)`, ["5 0 None","None 1 call(1, k=2)","TypeError","5 1 call(1, k=2)"], 3, "Each call is noted, with all its arguments."],
+  ["o", `from unittest import mock
+m = mock.Mock(side_effect=[1, ValueError("boom"), 3])
+out = [m()]
+try:
+    m()
+except ValueError as e:
+    out.append(str(e))
+out.append(m())
+print(out)`, ["[1, 3]","[1, 'boom', 3]","[1, ValueError, 3]","StopIteration"], 1, "An exception in the list is raised instead of returned."],
+  ["o", `from unittest import mock
+def charge(amount, currency="INR"): pass
+m = mock.create_autospec(charge)
+m(10)
+try:
+    m(1, 2, 3)
+except TypeError:
+    print("signature enforced")
+m.assert_called_once_with(10)`, ["","AssertionError","signature enforced","TypeError"], 2, "With three arguments the real function would fail as well. The bad call is not recorded."],
+  ["o", `from unittest import mock
+m = mock.Mock()
+m.asssert_called_once()
+print("typo silently passed")
+s = mock.create_autospec(lambda: None)
+try:
+    s.asssert_called_once()
+except AttributeError:
+    print("autospec caught the typo")`, ["typo silently passed\nautospec caught the typo","AttributeError","typo silently passed","autospec caught the typo"], 0, "An ordinary mock has every attribute you ask for. Only names beginning with assert are refused."],
+  ["o", `import sys, types
+from unittest import mock
+pay = types.ModuleType("pay"); exec("def charge(a): return 'REAL'", pay.__dict__); sys.modules["pay"] = pay
+svc = types.ModuleType("svc"); exec("from pay import charge\\ndef buy(a): return charge(a)", svc.__dict__); sys.modules["svc"] = svc
+with mock.patch("pay.charge", return_value="FAKE"):
+    a = svc.buy(1)
+with mock.patch("svc.charge", return_value="FAKE"):
+    b = svc.buy(1)
+print(a, b)`, ["FAKE FAKE","REAL FAKE","REAL REAL","FAKE REAL"], 1, "svc has a name of its own for charge, and this one must be replaced."],
+  ["o", `from unittest import mock
+class Repo:
+    def get(self, id): return "real"
+with mock.patch.object(Repo, "get", return_value="patched"):
+    inside = Repo().get(1)
+print(inside, Repo().get(1))`, ["patched patched","real real","TypeError","patched real"], 3, "At the end of the with block the real method is back."],
+  ["o", `import os
+from unittest import mock
+with mock.patch.dict(os.environ, {"APP_MODE": "test"}):
+    inside = os.environ["APP_MODE"]
+print(inside, os.environ.get("APP_MODE"))`, ["test None","test test","None None","KeyError"], 0, "Afterwards the environment is the same as before."],
+  ["o", `from unittest import mock
+m = mock.MagicMock()
+m.__len__.return_value = 3
+m.__getitem__.side_effect = lambda i: i * 10
+print(len(m), m[4], bool(m))`, ["0 40 True","3 None True","3 40 True","TypeError"], 2, "A MagicMock also knows the double-underscore methods. It is true because len is 3."],
+  ["o", `import inspect
+from unittest import mock
+am = mock.AsyncMock(return_value="data")
+print(inspect.iscoroutinefunction(am), await am(1))
+am.assert_awaited_once_with(1)`, ["False data","True <coroutine>","TypeError","True data"], 3, "AsyncMock can be awaited, and it notes that as well."],
+  ["o", `class FakeClock:
+    def __init__(self, t): self.t = t
+    def now(self): return self.t
+    def advance(self, s): self.t += s
+class Token:
+    def __init__(self, clock, ttl): self.clock, self.expires = clock, clock.now() + ttl
+    def expired(self): return self.clock.now() >= self.expires
+c = FakeClock(100)
+t = Token(c, 30)
+r1 = t.expired(); c.advance(30); r2 = t.expired()
+print(r1, r2)`, ["True True","False True","False False","TypeError"], 1, "You turn the clock yourself, and the test takes no time."],
+  ["o", `CART = []
+def test_adds():
+    CART.append("x")
+    return CART == ["x"]
+def test_starts_empty():
+    return CART == []
+one = [test_starts_empty(), test_adds()]
+CART.clear()
+two = [test_adds(), test_starts_empty()]
+print(one, two)`, ["[True, True] [True, True]","[False, True] [True, False]","[True, True] [True, False]","[True, False] [True, False]"], 2, "Both share one list. So the result depends on the order, and that is how tests become flaky."],
+  ["o", `import io, unittest
+class T(unittest.TestCase):
+    def test_ok(self): self.assertEqual(1 + 1, 2)
+    def test_bad(self): self.assertIn("x", "abc")
+r = unittest.TextTestRunner(stream=io.StringIO()).run(unittest.defaultTestLoader.loadTestsFromTestCase(T))
+print(r.testsRun, len(r.failures), r.wasSuccessful())`, ["2 1 False","2 0 True","1 1 False","2 2 False"], 0, "Two tests ran, and one check failed: there is no x in abc."],
+  ["t", "What makes a good unit test?", "It tests one behaviour through the public interface, is fast (milliseconds), deterministic (no real time, randomness, network or shared state), independent of other tests and execution order, has a descriptive name, follows Arrange-Act-Assert with a clear assertion of the outcome, and fails for exactly one reason. It reads as documentation of the expected behaviour. It avoids asserting implementation details (private calls, internal state), which make tests break on harmless refactors, and it avoids logic in the test body (loops/ifs) in favour of parametrisation."],
+  ["t", "Explain pytest fixtures: injection, scopes, teardown and conftest.", "Fixtures are functions decorated with @pytest.fixture; tests (and other fixtures) request them by naming them as parameters, and pytest builds the dependency graph and injects values. A fixture with `yield` provides setup before and teardown after, which runs even if the test fails. Scopes (function, class, module, package, session) control how often a fixture is created; wider scopes are faster but share state. Fixtures defined in conftest.py are available to all tests in that directory and below; autouse=True applies them automatically. Built-ins include tmp_path, monkeypatch, capsys, caplog and request (for parametrised fixtures and finalizers)."],
+  ["t", "Explain “patch where it is looked up” with an example.", "Patching replaces a name in a specific namespace for the duration of the patch. If `orders.py` does `from payments import charge` and calls `charge(...)`, the function object is bound to the name `orders.charge` at import time. Patching `payments.charge` changes only the `payments` module’s attribute; `orders.charge` still refers to the original, so the real payment code runs. Patching `orders.charge` replaces the name the code actually uses. If `orders.py` instead did `import payments` and called `payments.charge(...)`, the lookup happens on the `payments` module at call time, so patching `payments.charge` works."],
+  ["t", "When should you use mocks, and when fakes or real dependencies?", "Mocks (with autospec) are appropriate at system edges you do not own and where interactions matter: verifying that an email was sent with certain arguments, simulating error responses from an HTTP API, or forcing rare exceptions. Fakes (in-memory repositories, fake clocks, fake mailers recording messages) are better for your own interfaces: tests assert outcomes, survive refactors, and stay readable. Real dependencies (a real Postgres in a container, a real filesystem in tmp_path) belong in integration tests that verify the adapters themselves. Over-mocking produces tests that pass while the real integration is broken."],
+  ["t", "How do you test asynchronous code?", "Use pytest-asyncio (mark tests with @pytest.mark.asyncio or set asyncio_mode = \"auto\") or anyio’s pytest plugin to run coroutine tests inside an event loop; async fixtures work the same way. Replace I/O with fakes or AsyncMock (assert_awaited_*), avoid real sleeps by injecting clocks or using short timeouts, and test cancellation and timeouts explicitly (asyncio.timeout around calls, task.cancel and expecting CancelledError). Also test concurrency behaviour (bounded concurrency with a semaphore) by instrumenting fakes to record maximum in-flight calls."],
+  ["t", "How do you design code to be testable?", "Separate pure logic from side effects (functional core, imperative shell); inject dependencies (repositories, clients, clocks, random generators) through constructors or parameters instead of creating them inside; depend on small interfaces (Protocols) that fakes can implement; avoid global state and import-time side effects; keep functions small with clear inputs and outputs; and return values instead of printing. Testable code is usually better designed: lower coupling, explicit dependencies, and smaller units."],
+  ["t", "What is property-based testing and when is it useful?", "Instead of hand-picked examples, you describe input strategies (`st.lists(st.integers())`) and properties that must always hold, and Hypothesis generates hundreds of inputs, including edge cases, and shrinks any failure to a minimal counterexample. Typical properties: round trips (decode(encode(x)) == x), invariants (sorted output is ordered and a permutation of the input), idempotence (normalise twice = once), equivalence with a simpler reference implementation (differential testing). It is especially useful for parsers, serialisers, data structures, and algorithms with large input spaces."],
+  ["t", "How do you deal with flaky tests?", "First reproduce: run the test repeatedly (pytest --count or a loop), in random order (pytest-randomly), and in parallel (xdist) to expose order dependence and races. Common causes: shared mutable state between tests (globals, caches, database rows), reliance on wall-clock time or sleeps, unawaited tasks, network calls, dict/set ordering assumptions, and timezone/locale differences. Fix the root cause (isolation via fixtures, injected clocks, fakes, explicit waits on conditions). Quarantine with a tracking issue only as a temporary measure; do not hide flakiness with automatic retries."],
+  ["t", "How do coverage and mutation testing complement each other?", "Coverage measures which lines and branches the tests execute; it finds untested code but cannot tell whether assertions are meaningful. Mutation testing (mutmut, cosmic-ray) introduces small changes to the code (flip a comparison, remove a call) and checks that some test fails; surviving mutants reveal weak assertions or missing cases. Use branch coverage as a gap-finder in CI (with sensible thresholds on changed code), and mutation testing periodically on critical modules to evaluate test quality."],
+  ["t", "Describe a testing strategy for a service with a database and external APIs.", "Unit tests for domain logic and services with in-memory fakes (repositories, clocks, API clients) and parametrisation for business rules; integration tests for repositories against a real database (testcontainers or a CI service) with transactions rolled back per test; contract or recorded-HTTP tests (respx/vcrpy) for external API adapters, plus a small set of tests against sandbox environments; a few end-to-end tests for critical journeys. Run unit tests on every commit (fast, parallel), integration tests in CI, and keep test data builders/fixtures shared to make tests readable."],
+  ["c", "Fake repository + service tests", "Implement `InMemoryUsers` (methods `add(user)`, `get(email)` returning dict or None, `all()` sorted by email) and `register(repo, email, clock)` that lowercases/strips the email, rejects duplicates (ValueError), stores `{\"email\", \"created\": clock()}` and returns it. The hidden tests exercise both with a fake clock.", `class InMemoryUsers:
+    def __init__(self): self.rows = []
+    def add(self, u): self.rows.append(u)
+
+def register(repo, email, clock):
+    u = {"email": email}
+    repo.add(u)
+    return u`, `repo = InMemoryUsers()
+u = register(repo, "  Ada@X.io ", clock=lambda: 42)
+assert u == {"email": "ada@x.io", "created": 42} and repo.get("ada@x.io") == u
+try:
+    register(repo, "ADA@x.io", clock=lambda: 43); raise AssertionError
+except ValueError:
+    pass
+register(repo, "bo@x.io", clock=lambda: 50)
+assert [r["email"] for r in repo.all()] == ["ada@x.io", "bo@x.io"] and repo.get("zz") is None`, `class InMemoryUsers:
+    def __init__(self):
+        self._rows = {}
+    def add(self, user):
+        self._rows[user["email"]] = user
+    def get(self, email):
+        return self._rows.get(email)
+    def all(self):
+        return [self._rows[k] for k in sorted(self._rows)]
+
+def register(repo, email, clock):
+    email = email.strip().lower()
+    if repo.get(email) is not None:
+        raise ValueError("already registered: " + email)
+    user = {"email": email, "created": clock()}
+    repo.add(user)
+    return user`],
+  ["c", "Test with mocks correctly", "Write `test_checkout()` that patches the payment gateway **where it is looked up** (`shop.gateway_charge`) with `autospec=True` returning \"ok\", calls `shop.checkout(cart_total=120)`, asserts it returns \"paid\" and that the charge was called once with `120` and `currency=\"INR\"`. Return the mock. (The modules are created for you in the starter.)", `import sys, types
+from unittest import mock
+gw = types.ModuleType("gw")
+exec("def charge(amount, currency='INR'):\\n    raise RuntimeError('real charge!')", gw.__dict__)
+sys.modules["gw"] = gw
+shop = types.ModuleType("shop")
+exec("from gw import charge as gateway_charge\\ndef checkout(cart_total):\\n    return 'paid' if gateway_charge(cart_total, currency='INR') == 'ok' else 'failed'", shop.__dict__)
+sys.modules["shop"] = shop
+
+def test_checkout():
+    with mock.patch("gw.charge", return_value="ok") as m:
+        assert shop.checkout(cart_total=120) == "paid"
+        return m`, `m = test_checkout()
+m.assert_called_once_with(120, currency="INR")
+try:
+    m(1, 2, 3, 4); raise AssertionError("autospec required")
+except TypeError:
+    pass
+try:
+    shop.checkout(1); raise AssertionError("patch must be undone")
+except RuntimeError:
+    pass`, `import sys, types
+from unittest import mock
+gw = types.ModuleType("gw")
+exec("def charge(amount, currency='INR'):\\n    raise RuntimeError('real charge!')", gw.__dict__)
+sys.modules["gw"] = gw
+shop = types.ModuleType("shop")
+exec("from gw import charge as gateway_charge\\ndef checkout(cart_total):\\n    return 'paid' if gateway_charge(cart_total, currency='INR') == 'ok' else 'failed'", shop.__dict__)
+sys.modules["shop"] = shop
+
+def test_checkout():
+    with mock.patch("shop.gateway_charge", autospec=True, return_value="ok") as m:
+        assert shop.checkout(cart_total=120) == "paid"
+        m.assert_called_once_with(120, currency="INR")
+        return m`],
+  ["c", "Mini test runner with fixtures", "Write `run_tests(namespace)` that finds functions named `test_*` in the dict `namespace`, injects arguments by parameter name from functions named `fixture_<name>` in the same namespace (call the fixture per test; if it is a generator, use its yielded value and run teardown after the test), runs each test, and returns `{\"passed\": [...], \"failed\": [...]}` (names, sorted). AssertionError or any exception marks failure.", `def run_tests(namespace):
+    passed = [n for n in namespace if n.startswith("test_")]
+    return {"passed": sorted(passed), "failed": []}`, `log = []
+def fixture_db():
+    log.append("setup"); yield {"users": ["ada"]}; log.append("teardown")
+def fixture_number(): return 41
+def test_users(db): assert db["users"] == ["ada"]
+def test_math(number): assert number + 1 == 42
+def test_fails(db): assert db["users"] == []
+def helper(): pass
+r = run_tests({k: v for k, v in dict(globals()).items() if k.startswith(("test_", "fixture_", "helper"))})
+assert r == {"passed": ["test_math", "test_users"], "failed": ["test_fails"]}, r
+assert log == ["setup", "teardown", "setup", "teardown"], log`, `import inspect
+
+def run_tests(namespace):
+    passed, failed = [], []
+    for name, fn in sorted(namespace.items()):
+        if not (name.startswith("test_") and callable(fn)):
+            continue
+        teardowns, kwargs = [], {}
+        try:
+            for param in inspect.signature(fn).parameters:
+                fixture = namespace["fixture_" + param]
+                value = fixture()
+                if inspect.isgenerator(value):
+                    gen = value
+                    value = next(gen)
+                    teardowns.append(gen)
+                kwargs[param] = value
+            fn(**kwargs)
+            passed.append(name)
+        except Exception:
+            failed.append(name)
+        finally:
+            for gen in reversed(teardowns):
+                next(gen, None)
+    return {"passed": sorted(passed), "failed": sorted(failed)}`],
+],
+/* == end testing-deep == */
 };
