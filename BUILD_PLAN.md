@@ -334,3 +334,13 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - Scene helpers: `box` takes the centre; `r.stack` takes the base line and grows upwards, its last two numbers are the size of ONE cell; only one `r.code` per scene; `choose` has no y; there is no `r.hide` (set the state to `dim`); two things of a `lanes` row must not overlap in time.
 - Version facts used: zero-argument `super()` in a dataclass with `slots=True` fails up to 3.13 and works in 3.14; the check for abstract methods sits in `object.__new__`, so children of `dict` or `Exception` are not checked; `NotImplemented` in a bool context is a TypeError since 3.14.
 - m08 is the overview, m15 treats each pattern by itself: what is deepened there should not repeat m08's examples (museum tickets, photo archive, greenhouse, bicycle workshop, library of things).
+
+## Gotchas from S29a (m15a, m15b, deepening)
+- Bank blocks have fixed places: 1–20 `=m`, 21–32 `=o`, 33–42 `=t`, 43–45 `=c`. `drafts/bin/bankfix.py` replaces blocks by number from a file `fix-<id>.txt` (`@N`, then the whole new block), so the rest of an old bank stays as it is.
+- `balance.mjs` does not move options that the author placed in "m" entries: `drafts/bin/spread.py` spreads the right answers.
+- `verify-tests.start` and `.codes` want file names for a split module (`['m15a']`, not `['m15']`); `walkplays` wants the module (`['m15']`).
+- Contact sheets: one lesson per browser batch, wait 2 s before the screenshot. A screen shows 12 stills: look at the last steps as well (`sheet(mod, id, 12, 4, 1)`).
+- "cannot lock ref" on push is a race with another session's push: fetch, look at origin/main, push again.
+- Scenes: `net` makes plain cells with the ids it is given, so they must not exist yet; an `obj` grows downwards and its title needs room above y; never give a `box` a state with `r.set`.
+- Version facts used: CPython 3.15 keeps small integers once up to 1024 (256 before; seen by running both, an implementation detail); `lazy import` (3.15) only at the top level, a missing module fails at the first use; `frozendict` is built in since 3.15; `cached_property` has no lock since 3.12.
+- m15 structural patterns share one story (a notification system, each recap asks the next pattern's question): keep it when a lesson is changed.
