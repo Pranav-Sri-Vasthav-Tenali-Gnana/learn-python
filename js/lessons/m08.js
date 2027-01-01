@@ -1,108 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == structural-patterns == */
-'structural-patterns': lesson({
-  learn: ['Implement Adapter to fit incompatible interfaces', 'Distinguish the Decorator pattern from @decorator syntax', 'Implement Facade to simplify subsystems', 'Implement Proxy (lazy, protective, caching, remote)', 'Implement Composite for tree structures', 'Choose between them'],
-  met: ['Interfaces', 'Wrapping', 'Trees'],
-  boxes: [['adapter', 'Adapter', 'route', 'convert interface'], ['decor', 'Decorator', 'layers', 'add behaviour, same interface'], ['facade', 'Facade', 'grid', 'simple front'], ['proxy', 'Proxy', 'shield', 'control access'], ['comp', 'Composite', 'graph', 'tree of parts']],
-  steps: [
-    { tag: 'SETUP', n: 'Composition', h: 'Structural patterns: composing objects',
-      p: ['Structural patterns describe how objects are **wrapped** and **combined** to form larger structures while keeping interfaces clean. Four of them (Adapter, Decorator, Proxy, Facade) are all “an object holding another object”, and they differ in **intent**: change the interface, add behaviour, control access, or simplify.',
-        'Knowing the intent lets you name what you are building in code reviews (“this is an adapter around the vendor SDK”), which makes designs easier to discuss.'],
-      c: ['key', 'Adapter changes the interface, Decorator adds behaviour, Proxy controls access, Facade simplifies.'], on: ['adapter', 'decor', 'facade', 'proxy'], note: 'All four: an object that holds another object; the intent differs.', m: ['wrap', '—', '—'] },
-    { tag: 'CONCEPT', n: 'Adapter', h: 'Adapter: make an incompatible interface fit',
-      p: ['Intent: convert the interface of a class into the one clients expect. Your code expects `Embedder.embed(texts) -> list[list[float]]`; a vendor SDK offers `client.create_embeddings(input=…, model=…).data[i].embedding`. An adapter wraps the SDK and exposes your interface: `class VendorEmbedder:\n    def __init__(self, client, model): …\n    def embed(self, texts): r = self.client.create_embeddings(input=texts, model=self.model); return [d.embedding for d in r.data]`.',
-        'Adapters isolate third-party APIs: when the vendor changes their SDK or you switch vendors, only the adapter changes. This is the “anti-corruption layer” idea from Domain-Driven Design.'],
-      c: ['key', 'Adapter wraps a foreign API to match YOUR interface, isolating vendor changes in one class.'], on: ['adapter'], note: 'class VendorEmbedder:\n    def embed(self, texts): return [d.embedding for d in self.client.create_embeddings(input=texts).data]', m: ['wrap', 'adapted', '—'] },
-    { tag: 'THEORY', n: 'Decorator pattern', h: 'Theory: the Decorator pattern vs @decorator syntax',
-      p: ['The GoF **Decorator** pattern wraps an object with another object that has the **same interface** and adds behaviour, and wrappers can stack: `CachingRepo(LoggingRepo(SqlRepo()))`. Each layer implements `get`/`add`, does its extra work, and delegates to the inner object. Callers cannot tell how many layers exist.',
-        'Python’s `@decorator` **syntax** (module “Decorators Inside Out”) applies the same idea to **functions** at definition time. The pattern works at run time on **objects**, can be configured dynamically, and wraps whole interfaces. Same intent, different mechanics: say so in interviews, because candidates often conflate them.'],
-      c: ['key', 'Decorator pattern: wrapper object with the same interface, stackable at run time. @syntax: the same idea for functions.'], on: ['decor'], f: [['decor', 'proxy', 'good', 'delegates']], note: 'repo = CachingRepo(RetryingRepo(LoggingRepo(SqlRepo(engine))))', m: ['wrap', 'adapted', 'stacked'] },
-    { tag: 'CONCEPT', n: 'Facade', h: 'Facade: a simple front for a complex subsystem',
-      p: ['Intent: provide one simple interface to a set of complex components. A RAG answer requires a retriever, a re-ranker, a prompt builder, an LLM client, a citation formatter and a cache. A facade `Assistant.answer(question, user)` hides that orchestration; callers (an API endpoint, a CLI, a Slack bot) use one method.',
-        'Facades reduce coupling and duplication (every caller would otherwise reimplement the orchestration). The risk is a facade growing into a “god object”; keep it thin, delegating real work to the components, which remain usable directly.'],
-      c: ['tip', 'Facade: one simple method over an orchestration of components; keep it thin.'], on: ['facade'], note: 'class Assistant:\n    def answer(self, q, user): docs = self.retriever.search(q, user); …; return self.llm.complete(prompt)', m: ['wrap', 'simplified', 'stacked'] },
-    { tag: 'CONCEPT', n: 'Proxy', h: 'Proxy: control access to an object',
-      p: ['A proxy has the same interface as the real object and controls access to it: a **virtual proxy** creates the expensive object lazily on first use; a **protection proxy** checks permissions; a **caching proxy** returns stored results; a **remote proxy** represents an object in another process (RPC stubs). In Python, `__getattr__` delegation (module “Objects & the Data Model”) makes generic proxies tiny: forward every attribute the proxy does not define.',
-        '`unittest.mock.Mock` objects, SQLAlchemy lazy-loaded relationships and `weakref.proxy` are proxies you already use.'],
-      c: ['tip', 'Proxy: same interface, controlled access (lazy, protected, cached, remote); __getattr__ makes it short.'], on: ['proxy'], note: 'class LazyModel:\n    def __getattr__(self, name):\n        if self._model is None: self._model = load_model()\n        return getattr(self._model, name)', m: ['wrap', 'controlled', 'stacked'] },
-    { tag: 'CONCEPT', n: 'Composite', h: 'Composite: treat parts and wholes uniformly',
-      p: ['Intent: compose objects into **trees** and let clients treat single objects and groups the same way. A `Folder` and a `File` both implement `size()`; a folder’s `size()` sums its children’s. Menus, organisation charts, UI widgets, nested product bundles, and expression trees (an AST: `Add(Num(1), Mul(Num(2), Num(3)))` with `evaluate()`) are composites.',
-        'Recursion does the work; the client calls `root.size()` and never checks whether it holds a leaf or a branch. Generators with `yield from` (module “Iteration & Generators”) make traversal (`walk()`) elegant.'],
-      c: ['key', 'Composite: leaves and branches share an interface; branches delegate recursively to children.'], on: ['comp'], note: 'class Folder:\n    def size(self): return sum(child.size() for child in self.children)', m: ['wrap', 'controlled', 'tree'] },
-    { tag: 'CONCEPT', n: 'Bridge & Flyweight', h: 'Bridge and Flyweight, briefly',
-      p: ['**Bridge** separates an abstraction from its implementation so both can vary independently: a `Notification` (urgent, digest) using a `Channel` (email, SMS, Slack) through composition, instead of a class for every combination (`UrgentEmailNotification`…). It is composition over inheritance (module “OOP Foundations”) with a name.',
-        '**Flyweight** shares immutable state between many objects to save memory: Python already does this for small ints and interned strings (module “CPython Internals & Performance”), and you apply it by sharing immutable objects (a frozen `Style` used by thousands of cells) or with `__slots__`-based records.'],
-      c: ['tip', 'Bridge = two hierarchies joined by composition. Flyweight = share immutable state across many objects.'], on: ['decor', 'comp'], note: 'Notification(kind=Urgent(), channel=Slack(webhook))   ·   shared frozen Style objects', m: ['wrap', 'controlled', 'tree'] },
-    { tag: 'TRADE-OFF', n: 'Which wrapper', h: 'Trade-off: telling the wrappers apart',
-      p: ['Ask what the wrapper **changes**. Different interface out than in → **Adapter**. Same interface, extra behaviour, stackable → **Decorator**. Same interface, decides whether/when/how the real object is reached → **Proxy**. New, simpler interface over many objects → **Facade**.',
-        'In code they can look identical (a class holding `self.inner`); the names communicate intent to readers. Choosing the right one also keeps responsibilities single: a caching layer should not also translate the vendor API.'],
-      c: ['key', 'Different interface → Adapter. Same + behaviour → Decorator. Same + access control → Proxy. Simpler → Facade.'], on: ['adapter', 'decor', 'facade', 'proxy'], note: 'What changes? interface / behaviour / access / simplicity', m: ['wrap', 'named', 'tree'] },
-    { tag: 'CASE', n: 'Stack', h: 'Case: a resilient repository stack',
-      p: ['`repo = CachingRepo(RetryingRepo(MetricsRepo(SqlRepo(engine)), times=3), ttl=60)`: each class implements the same `Repo` protocol (`get`, `add`), does one job and delegates. Tests use `SqlRepo` replaced by `InMemoryRepo`; production toggles caching by configuration; metrics wrap the real calls only.',
-        'Combined with an **adapter** for a vendor search API and a **facade** `CatalogService` used by the endpoints, you have a clean, testable architecture built from a handful of small classes.'],
-      c: ['tip', 'Stack single-purpose decorators behind one protocol; swap layers by configuration or in tests.'], on: ['decor', 'proxy', 'adapter'], note: 'CachingRepo(RetryingRepo(MetricsRepo(SqlRepo(engine))))', m: ['wrap', 'named', 'applied'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: structural patterns',
-      table: [['Pattern', 'Intent'], ['Adapter', 'foreign interface → your interface'], ['Decorator', 'same interface + behaviour, stackable'], ['Facade', 'simple front for a subsystem'], ['Proxy', 'same interface, controlled access'], ['Composite', 'uniform leaves and trees'], ['Bridge / Flyweight', 'independent variation / shared immutable state']],
-      c: ['tip', 'Next: behavioural patterns I.'], on: ['adapter', 'decor', 'facade', 'proxy', 'comp'], note: 'Wrap with intent; name what you build.', m: ['wrap', 'named', 'applied'] },
-  ],
-  code: { title: 'PYTHON', src: `import time
-
-class VendorSDK:                                   # a foreign API we cannot change
-    def create_embeddings(self, input, model):
-        class R: pass
-        r = R(); r.data = [type("D", (), {"embedding": [len(t), 0.5]})() for t in input]
-        return r
-
-class VendorEmbedder:                              # Adapter
-    def __init__(self, sdk, model="v1"): self.sdk, self.model = sdk, model
-    def embed(self, texts): return [d.embedding for d in self.sdk.create_embeddings(input=texts, model=self.model).data]
-
-print(VendorEmbedder(VendorSDK()).embed(["hi", "hello"]))
-
-class InMemoryRepo:
-    def __init__(self): self.rows = {}
-    def get(self, key): time.sleep(0.01); return self.rows.get(key)
-    def add(self, key, value): self.rows[key] = value
-
-class LoggingRepo:                                 # Decorator (same interface + behaviour)
-    def __init__(self, inner): self.inner = inner
-    def get(self, key): print(f"  get {key}"); return self.inner.get(key)
-    def add(self, key, value): print(f"  add {key}"); self.inner.add(key, value)
-
-class CachingRepo:                                 # Decorator / caching proxy
-    def __init__(self, inner): self.inner, self.cache = inner, {}
-    def get(self, key):
-        if key not in self.cache: self.cache[key] = self.inner.get(key)
-        return self.cache[key]
-    def add(self, key, value): self.cache.pop(key, None); self.inner.add(key, value)
-
-repo = CachingRepo(LoggingRepo(InMemoryRepo()))
-repo.add("a", 1); print(repo.get("a"), repo.get("a"))   # second get hits the cache: no log
-
-class LazyModel:                                   # Virtual proxy via __getattr__
-    def __init__(self, loader): self._loader, self._model = loader, None
-    def __getattr__(self, name):
-        if self._model is None:
-            print("  loading model now"); self._model = self._loader()
-        return getattr(self._model, name)
-m = LazyModel(lambda: type("M", (), {"predict": lambda self, x: x * 2})())
-print(m.predict(21), m.predict(1))
-
-class File:
-    def __init__(self, name, size): self.name, self._size = name, size
-    def size(self): return self._size
-class Folder:                                      # Composite
-    def __init__(self, name, *children): self.name, self.children = name, list(children)
-    def size(self): return sum(c.size() for c in self.children)
-root = Folder("root", File("a.txt", 10), Folder("src", File("app.py", 30), File("util.py", 5)))
-print(root.size())` },
-  quiz: [
-    ['A wrapper that converts a vendor SDK to your interface is…', ['Facade', 'Adapter', 'Proxy'], 1, 'Interface conversion.'],
-    ['Difference between the Decorator pattern and @decorator?', ['None', 'Pattern wraps objects at run time with the same interface; @ wraps functions at definition', 'Pattern is faster'], 1, 'Same idea, different level.'],
-    ['Folder.size() summing children’s size() is…', ['Composite', 'Bridge', 'Builder'], 0, 'Uniform leaves and branches.'],
-  ] }),
-/* == end structural-patterns == */
 /* == behavioural-patterns == */
 'behavioural-patterns': lesson({
   learn: ['Implement Strategy with functions and with classes', 'Implement Observer / pub-sub safely', 'Implement Command with undo and queues', 'Implement Iterator with generators', 'Choose between them', 'Avoid observer memory leaks'],
@@ -645,4 +542,207 @@ second one: all in use
   cheat: ["Which class? A dict from name to class. Message for unknown names; refuse double entries.","Registering itself: decorator or `__init_subclass__`. Only an **imported** module registers.","Factory method: a gap in a finished process, filled by the subclass. Often an argument will do.","Abstract factory: one object creates a matching family, chosen at the start.","Builder: only if collected bit by bit; `build()` checks. Otherwise named arguments.","One for all: module variable, `@cache`, or better hand it in. One **per process**.","Prototype: `replace(TEMPLATE, …)`, frozen. Mind shared lists with `copy.copy`.","Pool: expensive things only, `with`, return them clean, limit the number."],
 }),
 /* == end creational-patterns == */
+/* == structural-patterns == */
+'structural-patterns': lesson({
+  min: 36,
+  learn: ["See that four patterns look alike in code and differ in purpose","Write an adapter that translates errors and units too","Stack wrappers, and say why their order matters","Build a proxy and know where it can be recognised","Treat an album and a photo in the same way","Choose between adapter, decorator, proxy, facade and bridge"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["adapter","Adapter","plug","another interface"],["decor","Decorator","layers","the same, and more"],["facade","Facade","grid","a simple front"],["proxy","Proxy","shield","controls access"],["comp","Composite","graph","parts and wholes"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Something around it", h: "Why do four patterns look the same?", 
+      p: ["A photo archive has an object `Store` with one important method, `get(name)`, which returns the picture. In the course of time there are wishes. The old archive from the cellar is to be connected, but its method has another name. Each access is to be logged. Large pictures should be loaded only when somebody looks at them. And the web site wants one simple call in place of seven. In all four cases you put an object **around** another one.",
+          "The **structural patterns** say how objects are put together, and four of them have the same code: a class that holds another object and passes calls on. The difference lies in the **purpose**. The *adapter* changes the interface. The *decorator* keeps it and adds something. The *proxy* keeps it and decides whether and when the real one is called. The *facade* makes one easy interface out of many. If you know the purpose, you can give the class a name that explains itself."],
+      c: ["key","The same code, four purposes: change, add, control, simplify."], on: ["adapter"], o: {"mem":{"l":"Something around it","c":["Wrapper(inner).get(name)","what is different from inner.get(name)?","the answer is the name of the pattern"],"hl":[2]}},
+      f: [["adapter","mem","good","what is different from inner.get(name)?"]], note: "interface changed → Adapter · the same + more → Decorator · whether and when → Proxy · many into one → Facade", m: ["Wrapper(inner).get(name)","what is different from inner.get(name)?","the answer is the name of the pattern"], hub: [["sys","structural-patterns"]] },
+    { tag: "CONCEPT", n: "Another plug", h: "How do I connect the old archive?", 
+      p: ["The old archive has `fetch_image(number, kind)` and returns a tuple. Your program calls `store.get(name)` everywhere. You could write an `if` at every place, or rebuild the old archive, but it does not belong to you. An *adapter* is a small class with **your** interface that holds the old object and translates: name to number, tuple to picture. The rest of the program does not learn that there are two archives.",
+          "So the adapter belongs to you, like the protocol from the module “Advanced OOP”: you say what you need, and it makes the foreign thing fit. If only one method is concerned, a function is enough, `get = lambda name: old.fetch_image(NUMBERS[name], \"jpg\")[1]`. Put **every** foreign service behind an adapter of its own, above all those you pay for. If the provider changes its interface, one file changes. In the books on domain-driven design this border is called the *anti-corruption layer*."],
+      c: ["key","Your interface outside, the foreign object inside, and a translation between them."], on: ["adapter"], o: {"mem":{"l":"Another plug","c":["store.get(\"harbour\")","adapter: name → number 17, kind “jpg”","old.fetch_image(17, \"jpg\")[1]"],"hl":[2]}},
+      f: [["adapter","mem","good","adapter: name → number 17, kind “jpg”"]], note: "class OldArchive: def get(self, name): return self.old.fetch_image(self.numbers[name], \"jpg\")[1]", m: ["store.get(\"harbour\")","adapter: name → number 17, kind “jpg”","old.fetch_image(17, \"jpg\")[1]"] },
+    { tag: "PROBLEM", n: "Half translated", h: "What is forgotten in adapters?", 
+      p: ["Everything that is not in the signature. The **errors**: if the old archive reports a missing picture with a `LookupError`, or even by returning `None`, and your program expects `NotFound`, then the foreign thing has leaked through. In the end an `except OldArchiveError` stands in your web layer, and the border is gone. Translate them as well: `raise NotFound(name) from e`, so that the cause is kept for the log.",
+          "Then the **units and meanings**. One counts from 0, the other from 1. One returns seconds, the other milliseconds. One returns local time without a time zone. Such mistakes raise no exception, they only give wrong results. And the **costs**: if `exists(name)` has to load the whole picture because the old archive has nothing better, the caller should be told in the docstring. A good test runs the same contract test with the adapter and with your own store, as in the lesson about SOLID."],
+      c: ["warn","Translate exceptions, units and empty results too, or the foreign system leaks through."], bad: ["adapter"], o: {"mem":{"l":"Half translated","c":["old archive returns None for “missing”","adapter passes it on","an AttributeError far away, in the image code"],"hl":[2]}},
+      f: [["adapter","mem","bad","adapter passes it on"]], note: "if image is None: raise NotFound(name)", m: ["old archive returns None for “missing”","adapter passes it on","an AttributeError far away, in the image code"] },
+    { tag: "CONCEPT", n: "One layer more", h: "How do I add logging without touching the store?", 
+      p: ["With a *decorator* in the sense of the pattern: an object that has the **same** interface and holds another with that interface. `Logged(store).get(name)` writes a line and calls `store.get(name)`. For the caller nothing changes, since he sees a store. And as it is one again, you can wrap it again: `Cached(Logged(Disk()))`. So abilities add up, and you decide for each object which ones it has.",
+          "Compare it with subclasses. `LoggedDisk(Disk)` works for `Disk` only, and for `Cloud` you need another one. The wrapper works for **every** store, also for one that you have never seen. The standard library is built in this way: `io.TextIOWrapper` around a `BufferedReader` around a `FileIO`, that is what you get from `open()`. If the interface has many methods, each has to be passed on, and that is a good reason for small interfaces."],
+      c: ["key","The same interface outside and inside. So layers can be stacked as you like."], on: ["decor"], o: {"mem":{"l":"One layer more","c":["Cached(Logged(Disk())).get(\"harbour\")","not in the cache → logged → disk","three layers, each with one task"],"hl":[2]}},
+      f: [["decor","mem","good","not in the cache → logged → disk"]], note: "store = Cached(Logged(Retry(Disk())))", m: ["Cached(Logged(Disk())).get(\"harbour\")","not in the cache → logged → disk","three layers, each with one task"] },
+    { tag: "PROBLEM", n: "In which order?", h: "Is Cached(Logged(x)) the same as Logged(Cached(x))?", 
+      p: ["No. The outer one sees **every** call, the inner one only those that are let through. If the log is outside, you see all the requests. If it is inside the cache, you see only the real accesses to the disk. Both are useful, but they answer different questions. So first ask which question you have, and then stack. Three requests for the same picture give three lines or one.",
+          "With some combinations the wrong order does damage. A cache **outside** the check for permission gives the picture of one user to the next, because nobody asks again. A time limit inside the retry is valid for each attempt, outside for all of them together. And a retry around something that is not allowed to run twice, such as a payment, orders twice. Write the stack in one place, in `main()`, one layer per line, and with a comment. Otherwise nobody sees it as a whole."],
+      c: ["warn","The outer one sees all calls. A cache outside the permission check is a data leak."], bad: ["decor"], o: {"mem":{"l":"In which order?","c":["Cached(Guarded(store))","Eva may see it, it is cached, now Max asks","Max gets it, without being checked"],"hl":[2]}},
+      f: [["decor","mem","bad","Eva may see it, it is cached, now Max asks"]], note: "Guarded(Cached(Retry(Disk())))        # check first, then cache", m: ["Cached(Guarded(store))","Eva may see it, it is cached, now Max asks","Max gets it, without being checked"] },
+    { tag: "CONCEPT", n: "The @ sign", h: "Is @decorator the same thing?", 
+      p: ["Related, but not the same. The pattern wraps an **object** with an interface, at run time, and differently for each object if you wish. `@logged` wraps a **function** or class when it is defined, once and for all users. The idea is equal: the same shape outside, something in addition inside. That is why Python took the name. But in an interview you should keep the two apart, since the question comes up often.",
+          "In practice: if it is about a single function, take `@`. `@cache` or `@retry` above a function is shorter than a class. If it concerns a whole object with several methods, or if it has to be decided only at the start whether there is caching at all, take the wrapper. With `@cache` above a **method** there is a further trap: `self` is part of the key, so the cache holds every object fast and is shared by all of them. A wrapper object has a cache of its own that disappears with it."],
+      c: ["key","`@` wraps a function at the definition, the pattern wraps an object while the program runs."], on: ["decor"], o: {"mem":{"l":"The @ sign","c":["in the test no cache is wanted","@cache is fixed at the definition","as a wrapper simply leave the layer out"],"hl":[2]}},
+      f: [["decor","mem","good","@cache is fixed at the definition"]], note: "store = Cached(Disk()) if settings.cache else Disk()", m: ["in the test no cache is wanted","@cache is fixed at the definition","as a wrapper simply leave the layer out"] },
+    { tag: "CONCEPT", n: "One front", h: "What does a facade hide?", 
+      p: ["To publish a picture, seven things are necessary: load, scale, add a watermark, save in three sizes, enter it in the database, empty the cache, notify the subscribers. The web site, the import and the mobile app should not each know this. A *facade* is an object or simply a **function** with one call for it: `archive.publish(\"harbour\")`. Inside it uses the parts, which remain accessible to anybody who needs something special.",
+          "Good libraries have both: an easy entrance and the machinery behind it. `subprocess.run` is a facade for `Popen`, `requests.get` for sessions and connections, `shutil.copy` for opening and reading. The danger lies in growth. If everything that is missing is put into the facade, it ends as a class with sixty methods which knows all. So it should contain hardly any rules of its own. It calls things in the right order, and the rules stay in the parts."],
+      c: ["key","One call for a frequent sequence. The parts stay accessible, and the rules stay in the parts."], on: ["facade"], o: {"mem":{"l":"One front","c":["archive.publish(\"harbour\")","load → scale → mark → save → notify","the caller knows one method"],"hl":[2]}},
+      f: [["facade","mem","good","load → scale → mark → save → notify"]], note: "def publish(name): …        # a function is a good facade too", m: ["archive.publish(\"harbour\")","load → scale → mark → save → notify","the caller knows one method"] },
+    { tag: "CONCEPT", n: "A deputy", h: "When does a proxy call the real one?", 
+      p: ["A *proxy* has the same interface as the real object and decides **whether, when and how** it is asked. The *lazy* one loads the 80-megabyte picture only when somebody calls `pixels()`, while the list with 500 names is displayed at once. The *protecting* one checks the rights before. The *remote* one sends the call through the network and looks as if the object were here. And one that caches could be called a proxy or a decorator; do not argue about that.",
+          "In the language you meet them often: `weakref.proxy`, the lazy `settings` of Django, `current_app` in Flask, and a related field of an ORM that is loaded at the first access. Be careful with the remote kind. A call that looks like an attribute may take 50 milliseconds and fail. Somebody will put it into a loop. So let it be seen in the code, through a method with a good name, a time limit, and exceptions of its own."],
+      c: ["key","The same interface, but the proxy decides whether and when the real object is asked."], on: ["proxy"], o: {"mem":{"l":"A deputy","c":["500 pictures in the list","500 proxies, none loaded","pixels() on one: one picture is loaded"],"hl":[2]}},
+      f: [["proxy","mem","good","500 proxies, none loaded"]], note: "def pixels(self): · if self._real is None: self._real = load(self.name) · return self._real.pixels()", m: ["500 pictures in the list","500 proxies, none loaded","pixels() on one: one picture is loaded"] },
+    { tag: "PROBLEM", n: "See-through?", h: "How can one recognise a wrapper?", 
+      p: ["It is another object, and that shows in some places. `isinstance(wrapped, Disk)` is False, as `type` is the wrapper. `wrapped is store` is False, and with `==` too, if you do not pass it on. Special methods such as `len` and `in` are looked for on the class and not passed on by `__getattr__`, as you know from the lesson about composition. And what the inner object does **itself** does not go through the wrapper: if `get_all` calls `self.get`, the log stays empty.",
+          "You can hide more, for instance with a property `__class__` that returns the inner class; then `isinstance` says yes. `unittest.mock` with `spec` does that. But the more a wrapper pretends, the more surprising are the remaining differences. Better: do not ask for the class at all. Who checks for a protocol, or simply calls, does not notice the wrapper, and that is the whole reason for programming against an interface."],
+      c: ["warn","`isinstance`, `is`, `len` and inner calls reveal the wrapper or go past it."], bad: ["proxy"], o: {"mem":{"l":"See-through?","c":["logged.get_all([\"a\", \"b\"])","passed on, Disk.get_all calls self.get","self is the disk: nothing in the log"],"hl":[2]}},
+      f: [["proxy","mem","bad","passed on, Disk.get_all calls self.get"]], note: "__class__ = property(lambda self: type(self._inner))        # isinstance → True", m: ["logged.get_all([\"a\", \"b\"])","passed on, Disk.get_all calls self.get","self is the disk: nothing in the log"] },
+    { tag: "CONCEPT", n: "Parts and wholes", h: "What is an album in an album?", 
+      p: ["A photo has a size, and an album has the size of everything in it. Albums can contain further albums. Without a plan there is an `if isinstance(x, Album)` at every place. The *composite* pattern gives both the **same** method: `photo.size()` returns a number, `album.size()` returns `sum(part.size() for part in self.parts)`. The caller does not ask what he has in front of him. The recursion is hidden in this one line.",
+          "You find such trees everywhere: folders and files, menus, the HTML tree, expressions in a formula, price lists with sets, departments. Two decisions have to be made. Where does `add` belong? Only into the album; a photo with an `add` that raises violates the Liskov principle. And do the parts know their parent? That helps for paths such as “Summer / Harbour”, but then each thing may lie in one album only, and moving has to change two places."],
+      c: ["key","Parts and wholes have the same method. The whole asks its parts."], on: ["comp"], o: {"mem":{"l":"Parts and wholes","c":["album.size()","sum over the parts, one of them is an album again","the caller never asks which kind it is"],"hl":[2]}},
+      f: [["comp","mem","good","sum over the parts, one of them is an album again"]], note: "def size(self): return sum(part.size() for part in self.parts)", m: ["album.size()","sum over the parts, one of them is an album again","the caller never asks which kind it is"] },
+    { tag: "PROBLEM", n: "The circle", h: "What if an album contains itself?", 
+      p: ["If someone puts “Summer” into “Best of” and later “Best of” into “Summer”, `size()` runs in a circle until the `RecursionError` comes. A tree must have no circles, and nobody checks this by itself. So let `add` check: is the new part this album itself, or does it contain it somewhere? If yes, raise. It costs a walk through the tree on adding, and saves the search for an endless loop in the night.",
+          "The second question: may **one** photo lie in two albums? Then it is no tree any more but a graph, and `size()` counts it twice. For the disk space that is wrong, for the number of pages of a printed book it is right. If it has to be counted once, collect in a `set` by identity. And with very deep trees, thousands of levels, as they arise from foreign data, recursion is the wrong tool: go through it with a list as a stack. The module “Trees” shows how."],
+      c: ["warn","`add` must refuse circles. A part in two places is counted twice."], bad: ["comp"], o: {"mem":{"l":"The circle","c":["summer.add(best), best.add(summer)","size() calls size() calls size()","RecursionError"],"hl":[2]}},
+      f: [["comp","mem","bad","size() calls size() calls size()"]], note: "if part is self or self in part: raise ValueError(\"circle\")", m: ["summer.add(best), best.add(summer)","size() calls size() calls size()","RecursionError"] },
+    { tag: "CONCEPT", n: "Two more", h: "What are bridge and flyweight for?", 
+      p: ["The *bridge* separates two questions that would otherwise multiply: **what** is shown (photo, album, map) and **where** it is shown (screen, PDF, print). Instead of nine classes there are 3 + 3, and what is shown holds an object for the where: `Album(renderer=Pdf())`. You know that from the lesson about composition. The difference from the adapter is the time: the adapter repairs afterwards what does not fit, the bridge is planned from the start.",
+          "The *flyweight* saves memory. Two million photos were taken with 40 cameras. If each photo has its own text with maker, lens and sensor, the same data exists two million times. Share it: `camera = CAMERAS.setdefault(key, camera)`. The condition is that the shared object is **fixed**, or a change on one affects all. Python does this itself with small whole numbers and with names in the code, and `sys.intern` does it on request for texts."],
+      c: ["key","Bridge: separate what and where from the start. Flyweight: share what is equal and fixed."], on: ["decor"], o: {"mem":{"l":"Two more","c":["2 million photos, 40 cameras","each holds a reference to a shared, frozen Camera","40 objects instead of 2 million"],"hl":[2]}},
+      f: [["decor","mem","good","each holds a reference to a shared, frozen Camera"]], note: "CAMERAS.setdefault(cam, cam)        # the first one stays, equal ones are dropped", m: ["2 million photos, 40 cameras","each holds a reference to a shared, frozen Camera","40 objects instead of 2 million"] },
+    { tag: "TRADE-OFF", n: "Which one?", h: "How do I tell them apart?", 
+      p: ["Ask what the **caller** notices. Another interface than the inner one: adapter. One simple call for many parts: facade. The same interface, and the inner one is always called, with something in addition: decorator. The same, but perhaps it is not called at all or only later: proxy. The same for one and for many: composite. Names such as `Wrapper`, `Helper` or `Manager` answer none of these, so prefer `OldArchiveAdapter`, `CachedStore`.",
+          "Every layer has its price. In the error report there are five more lines, the debugger steps through five `get`s, and a newcomer has to find out where the work is done. Three layers that each do something are good, a wrapper that only passes on is rubbish. And often one line replaces the class: a function around it, a `with` block, a `@`. In interviews they like to ask for the difference between proxy and decorator. Say: the code is the same, the purpose is another, and give one example of each."],
+      c: ["key","Ask what the caller notices. And remove layers that only pass on."], on: ["proxy"], o: {"mem":{"l":"Which one?","c":["a class that only passes on all calls","no other interface, nothing in addition, no control","delete it"],"hl":[2]}},
+      f: [["proxy","mem","good","no other interface, nothing in addition, no control"]], note: "CachedStore, OldArchiveAdapter, LazyPhoto … not: StoreWrapper, StoreHelper", m: ["a class that only passes on all calls","no other interface, nothing in addition, no control","delete it"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["Four patterns put an object around another. The adapter gives a foreign thing your interface, and translates errors and units with it. The decorator keeps the interface and adds something, and the outer layer sees every call. The proxy decides whether and when. The facade makes one call out of many. The composite gives parts and wholes the same method and must refuse circles. Bridge and flyweight separate and share.",
+          "The photo archive now has a cellar archive that looks like a normal store, a stack made of permission, cache and retry, pictures that load when they are looked at, and albums in albums. None of it has changed the class `Disk`. That is the sentence for an interview: *structural patterns extend what exists without touching it*. The next lesson deals with the cooperation of finished objects: who decides, who is told, who does what."],
+      c: ["key","Change, add, control, simplify, nest: five purposes, and the code underneath stays untouched."], on: ["adapter"], o: {"mem":{"l":"Recap","c":["Guarded(Cached(Retry(OldArchive(old))))","four layers, each with one purpose","Disk was not changed"],"hl":[2]}},
+      f: [["adapter","mem","good","four layers, each with one purpose"]], note: "from outside to inside: may I? · do I have it? · try again · translate", m: ["Guarded(Cached(Retry(OldArchive(old))))","four layers, each with one purpose","Disk was not changed"],
+      table: [["Pattern","Interface","Purpose"],["Adapter","another","make it fit"],["Decorator","the same","something in addition"],["Proxy","the same","whether and when"],["Facade","a simpler one","hide a sequence"],["Composite","the same for one and many","trees"],["Bridge","two hierarchies","what × where"],["Flyweight","shared objects","save memory"]] },
+  ],
+  code: { title: 'PYTHON', name: "archive.py", src: `class NotFound(Exception): pass
+class Old:                                              # foreign, cannot be changed
+    def fetch_image(self, number, kind): return ("ok", "harbour-pixels") if number == 17 else None
+class OldArchive:                                       # adapter
+    def __init__(self, old, numbers): self.old, self.numbers = old, numbers
+    def get(self, name):
+        answer = self.old.fetch_image(self.numbers.get(name, -1), "jpg")
+        if answer is None: raise NotFound(name)         # not None, and no foreign error
+        return answer[1]
+
+class Logged:                                           # decorator
+    def __init__(self, inner, lines): self.inner, self.lines = inner, lines
+    def get(self, name): self.lines.append(name); return self.inner.get(name)
+class Cached:
+    def __init__(self, inner): self.inner, self.known = inner, {}
+    def get(self, name):
+        if name not in self.known: self.known[name] = self.inner.get(name)
+        return self.known[name]
+class Guarded:                                          # proxy: asks first
+    user = None
+    def __init__(self, inner, allowed): self.inner, self.allowed = inner, allowed
+    def get(self, name):
+        if Guarded.user not in self.allowed: raise PermissionError(Guarded.user)
+        return self.inner.get(name)
+
+old = OldArchive(Old(), {"harbour": 17})
+print(old.get("harbour"))
+try: old.get("mountain")
+except NotFound as e: print("NotFound:", e)
+for title, build in ("log outside", lambda l: Logged(Cached(old), l)), ("log inside ", lambda l: Cached(Logged(old, l))):
+    lines = []; store = build(lines)
+    for _ in range(3): store.get("harbour")
+    print(title, "sees", len(lines))
+for title, store in ("cache outside:", Cached(Guarded(old, {"Eva"}))), ("guard outside:", Guarded(Cached(old), {"Eva"})):
+    Guarded.user = "Eva"; store.get("harbour")
+    Guarded.user = "Max"
+    try: print(title, "Max gets", store.get("harbour"))
+    except PermissionError as e: print(title, "PermissionError", e)`, out: `harbour-pixels
+NotFound: mountain
+log outside sees 3
+log inside  sees 1
+cache outside: Max gets harbour-pixels
+guard outside: PermissionError Max
+` },
+  codes: [{ title: 'PYTHON', name: "proxy.py", src: `class Photo:
+    loaded = 0
+    def __init__(self, name): self.name = name; Photo.loaded += 1
+    def pixels(self): return f"<{self.name}>"
+class LazyPhoto:
+    def __init__(self, name): self.name, self._real = name, None
+    def pixels(self):
+        if self._real is None: self._real = Photo(self.name)
+        return self._real.pixels()
+photos = [LazyPhoto(f"p{i}") for i in range(500)]
+print(len([p.name for p in photos]), "names shown, loaded:", Photo.loaded)
+print(photos[7].pixels(), photos[7].pixels(), "loaded:", Photo.loaded)
+
+class Disk:
+    def get(self, name): return name.upper()
+    def get_all(self, names): return [self.get(n) for n in names]
+class Logged:
+    def __init__(self, inner): self._inner, self.lines = inner, []
+    def get(self, name): self.lines.append(name); return self._inner.get(name)
+    def __getattr__(self, name): return getattr(self._inner, name)
+disk = Disk(); log = Logged(disk)
+log.get("a"); print(log.get_all(["b", "c"]), "in the log:", log.lines)
+print("isinstance:", isinstance(log, Disk), "| the same:", log is disk)
+class Hidden(Logged):
+    __class__ = property(lambda self: type(self._inner))
+h = Hidden(disk); print("pretends:", isinstance(h, Disk), "| but type says", type(h).__name__)`, out: `500 names shown, loaded: 0
+<p7> <p7> loaded: 1
+['B', 'C'] in the log: ['a']
+isinstance: False | the same: False
+pretends: True | but type says Hidden
+` }, { title: 'PYTHON', name: "albums.py", src: `import sys
+from dataclasses import dataclass
+
+class Photo:
+    def __init__(self, name, mb): self.name, self.mb = name, mb
+    def size(self): return self.mb
+    def photos(self): yield self
+class Album:
+    def __init__(self, name, *parts):
+        self.name, self.parts = name, []
+        for p in parts: self.add(p)
+    def add(self, part):
+        if part is self or self in getattr(part, "albums", tuple)(): raise ValueError(f"circle: {part.name} in {self.name}")
+        self.parts.append(part)
+    def albums(self):
+        for p in self.parts:
+            if isinstance(p, Album): yield p; yield from p.albums()
+    def size(self): return sum(p.size() for p in self.parts)
+    def photos(self):
+        for p in self.parts: yield from p.photos()
+harbour, boat, sea = Photo("harbour", 8), Photo("boat", 5), Photo("sea", 3)
+best = Album("best", harbour)
+summer = Album("summer", harbour, Album("lake", boat, sea), best)
+print(summer.size(), "MB, each photo once:", sum(p.size() for p in set(summer.photos())))
+for bad in (lambda: best.add(summer)), (lambda: best.add(best)):
+    try: bad()
+    except ValueError as e: print("ValueError:", e)
+best.parts.append(summer)                               # past the check
+try: summer.size()
+except RecursionError: print("RecursionError")
+
+@dataclass(frozen=True)
+class Camera: maker: str; lens: str
+CAMERAS = {}
+def camera(maker, lens): c = Camera(maker, lens); return CAMERAS.setdefault(c, c)
+shots = [camera("Ulma", f"{i % 4 * 10 + 20} mm") for i in range(10_000)]
+print(len(shots), "photos,", len({id(c) for c in shots}), "camera objects")
+a, b = "".join(["20", " mm"]), "".join(["20", " mm"])
+print(a == b, a is b, sys.intern(a) is sys.intern(b))`, out: `24 MB, each photo once: 16
+ValueError: circle: summer in best
+ValueError: circle: best in best
+RecursionError
+10000 photos, 4 camera objects
+True False True
+` }],
+  quiz: [["Cached(Guarded(store)): Eva may see the picture, Max may not. Eva asks first. What does Max get?",["A PermissionError","The picture, from the cache","None"],1,"The outer layer answers without asking the guard. The check belongs outside."],["The same interface, but the real object may be asked later or not at all. Which pattern?",["Adapter","Facade","Proxy"],2,"A proxy controls whether and when. A decorator always passes on and adds something."],["Logged(disk).get_all(names), where Disk.get_all calls self.get. What is in the log?",["All names","Nothing of it","Only the first"],1,"self is the disk, so the inner calls do not go through the wrapper."]],
+  cheat: ["Adapter: another interface. Translate errors, units and empty results too.","Decorator: the same interface + something. Can be stacked: `Guarded(Cached(Retry(store)))`.","Order: the outer one sees every call. Never a cache outside the permission check.","`@` wraps a function at the definition, the pattern wraps an object at run time.","Proxy: the same interface, decides whether and when (lazy, protecting, remote).","Facade: one call for a sequence; hardly any rules of its own.","Composite: part and whole with the same method. `add` refuses circles.","Bridge: what × where as two parts. Flyweight: share equal, **fixed** objects."],
+}),
+/* == end structural-patterns == */
 };

@@ -1,233 +1,4 @@
 export default {
-/* == structural-patterns == */
-'structural-patterns': [
-  ['m', 'What does the Adapter pattern do?', ['Adds behaviour', 'Creates objects', 'Converts one interface into another that clients expect', 'Caches'], 2, 'Wrap the incompatible object.'],
-  ['m', 'What is the Decorator pattern (GoF)?', ['Python @ syntax only', 'Inheritance', 'Factories', 'Wrapping an object to add behaviour while keeping the same interface'], 3, 'Python decorators are a function-level form of it.'],
-  ['m', 'What is a Facade?', ['A subclass', 'A proxy for security', 'A simplified interface to a complex subsystem', 'A singleton'], 2, 'requests is a facade over urllib3 and friends.'],
-  ['m', 'What does a Proxy do?', ['Copies objects', 'Composes trees', 'Adapts interfaces', 'Stands in for another object to control access (lazy loading, caching, remote, permission)'], 3, 'Same interface, controlled access.'],
-  ['m', 'Composite pattern lets you…', ['cache results', 'share state', 'treat individual objects and groups uniformly through a common interface (trees)', 'adapt APIs'], 2, 'Files and folders.'],
-  ['m', 'Difference between Adapter and Decorator?', ['None', 'Decorator changes the interface', 'Adapter adds caching', 'Adapter changes the interface; Decorator keeps it and adds behaviour'], 3, 'Intent differs.'],
-  ['m', 'Difference between Proxy and Decorator?', ['None', 'Proxy changes interface', 'Proxy controls access to the same object (often managing its lifecycle); Decorator adds responsibilities and can be stacked', 'Decorator is lazy'], 2, 'Similar structure, different intent.'],
-  ['m', 'Python mechanism for transparent delegation in proxies?', ['__call__', '__slots__', '__new__', '__getattr__ forwarding'], 3, 'Plus explicit dunders for operators.'],
-  ['m', 'Flyweight pattern aims to…', ['add behaviour', 'simplify APIs', 'share intrinsic state across many objects to save memory', 'control access'], 2, 'String interning is a flyweight.'],
-  ['m', 'Bridge pattern separates…', ['interface from client', 'objects from classes', 'data from code', 'an abstraction from its implementation so both vary independently'], 3, 'E.g. Shape × Renderer.'],
-  ['m', 'Which Python feature makes Adapter trivial for single methods?', ['Metaclasses', 'Slots', 'Passing a function or lambda adapting the call', 'Generators'], 2, 'Callables adapt easily.'],
-  ['m', 'A caching proxy should be careful about…', ['nothing', 'naming', 'imports', 'staleness, invalidation and thread safety'], 3, 'Classic cache problems.'],
-  ['m', 'In a Composite, a leaf and a composite share…', ['nothing', 'the same component interface (e.g. size(), render())', 'only names', 'only parents'], 1, 'Uniform treatment.'],
-  ['m', 'Which is a real-world Facade in Python?', ['list', 'pathlib.Path wrapping os/os.path operations', 'int', 'dict'], 1, 'Unified API over several modules.'],
-  ['m', 'Stacking decorators (logging + retry + cache) around a service object illustrates…', ['Singleton', 'the Decorator pattern composition', 'Builder', 'Visitor'], 1, 'Each wrapper adds one concern.'],
-  ['m', 'What is an anti-corruption layer?', ['A security module', 'An adapter layer translating an external/legacy model into your domain model', 'A cache', 'A database'], 1, 'Protects your domain from foreign concepts.'],
-  ['m', 'Why prefer explicit adapter classes over monkeypatching third-party code?', ['Faster', 'Explicit, testable, does not break other users of the library, survives upgrades better', 'Required', 'Smaller'], 1, 'Monkeypatching is global.'],
-  ['m', 'A virtual proxy is used for…', ['remote calls', 'deferring expensive object creation until first use', 'security', 'logging'], 1, 'Lazy loading.'],
-  ['m', 'Which special methods must a transparent proxy define explicitly?', ['None', 'Dunders like __len__, __iter__, __eq__ because implicit lookups bypass __getattr__', 'Only __init__', 'Only __call__'], 1, 'wrapt.ObjectProxy handles this.'],
-  ['m', 'Composite operations are usually implemented with…', ['loops over globals', 'recursion over children', 'threads', 'metaclasses'], 1, 'Tree traversal.'],
-  ['o', `class OldPrinter:
-    def print_text(self, t): return "OLD:" + t
-class PrinterAdapter:
-    def __init__(self, old): self.old = old
-    def write(self, t): return self.old.print_text(t)
-def report(writer): return writer.write("hi")
-print(report(PrinterAdapter(OldPrinter())))`, ["OLD:hi", "hi", "AttributeError", "OLD:"], 0, 'Adapter maps write → print_text.'],
-  ['o', `class Service:
-    def get(self, k): return k.upper()
-class Logged:
-    def __init__(self, inner, log): self.inner, self.log = inner, log
-    def get(self, k):
-        self.log.append(k)
-        return self.inner.get(k)
-log = []
-s = Logged(Logged(Service(), log), log)
-print(s.get("a"), log)`, ["A ['a', 'a']", "A ['a']", "a ['a', 'a']", "TypeError"], 0, 'Two stacked decorators.'],
-  ['o', `class Heavy:
-    def __init__(self): print("loading")
-    def data(self): return 42
-class LazyProxy:
-    def __init__(self, factory): self._f, self._obj = factory, None
-    def __getattr__(self, name):
-        if self._obj is None: self._obj = self._f()
-        return getattr(self._obj, name)
-p = LazyProxy(Heavy)
-print("created")
-print(p.data(), p.data())`, ["created\nloading\n42 42", "loading\ncreated\n42 42", "created\n42 42", "created\nloading\nloading\n42 42"], 0, 'Virtual proxy loads on first use.'],
-  ['o', `class File:
-    def __init__(self, n, s): self.name, self.s = n, s
-    def size(self): return self.s
-class Folder:
-    def __init__(self, n, *kids): self.name, self.kids = n, kids
-    def size(self): return sum(k.size() for k in self.kids)
-root = Folder("root", File("a", 10), Folder("sub", File("b", 5), File("c", 1)))
-print(root.size(), root.kids[1].size())`, ["16 6", "10 6", "16 5", "TypeError"], 0, 'Composite: uniform size().'],
-  ['o', `class Proxy:
-    def __init__(self, target): self._t = target
-    def __getattr__(self, n): return getattr(self._t, n)
-p = Proxy([1, 2, 3])
-print(p.count(2))
-try:
-    len(p)
-except TypeError:
-    print("len not forwarded")`, ["1\nlen not forwarded", "1\n3", "TypeError", "1"], 0, 'Dunders bypass __getattr__.'],
-  ['o', `class Cache:
-    def __init__(self, inner): self.inner, self.store, self.hits = inner, {}, 0
-    def get(self, k):
-        if k in self.store:
-            self.hits += 1
-        else:
-            self.store[k] = self.inner.get(k)
-        return self.store[k]
-class Slow:
-    calls = 0
-    def get(self, k):
-        Slow.calls += 1
-        return k * 2
-c = Cache(Slow())
-[c.get(x) for x in [1, 2, 1, 1]]
-print(Slow.calls, c.hits)`, ["2 2", "4 0", "2 1", "3 1"], 0, 'Caching proxy.'],
-  ['o', `class Guarded:
-    def __init__(self, inner, user): self.inner, self.user = inner, user
-    def delete(self, x):
-        if self.user != "admin": return "denied"
-        return self.inner.delete(x)
-class Repo:
-    def delete(self, x): return "deleted " + x
-print(Guarded(Repo(), "bob").delete("a"), Guarded(Repo(), "admin").delete("b"))`, ["denied deleted b", "deleted a deleted b", "denied denied", "TypeError"], 0, 'Protection proxy.'],
-  ['o', `import sys
-a = sys.intern("".join(["user", "_id"]))
-b = sys.intern("user_" + "id")
-print(a is b)`, ["True", "False", "TypeError", "None"], 0, 'Interning as a flyweight.'],
-  ['o', `class Shop:
-    def __init__(self): self.log = []
-    def _reserve(self, i): self.log.append("reserve " + i)
-    def _charge(self, amt): self.log.append(f"charge {amt}")
-    def _ship(self, i): self.log.append("ship " + i)
-    def buy(self, item, amt):
-        self._reserve(item); self._charge(amt); self._ship(item)
-        return self.log
-print(Shop().buy("book", 10))`, ["['reserve book', 'charge 10', 'ship book']", "['ship book']", "['charge 10']", "TypeError"], 0, 'Facade coordinating steps.'],
-  ['o', `def celsius_sensor(): return 25
-def to_fahrenheit(read):
-    return lambda: read() * 9 / 5 + 32
-f_sensor = to_fahrenheit(celsius_sensor)
-print(f_sensor())`, ["77.0", "25", "TypeError", "45.0"], 0, 'Function adapter.'],
-  ['o', `class Item:
-    def render(self, depth=0): return "  " * depth + self.name
-class Leaf(Item):
-    def __init__(self, n): self.name = n
-class Menu(Item):
-    def __init__(self, n, *items): self.name, self.items = n, items
-    def render(self, depth=0):
-        return "\\n".join([super().render(depth)] + [i.render(depth + 1) for i in self.items])
-print(Menu("File", Leaf("Open"), Menu("Recent", Leaf("a.py"))).render())`, ["File\n  Open\n  Recent\n    a.py", "File\nOpen\nRecent\na.py", "File Open Recent a.py", "TypeError"], 0, 'Composite rendering with depth.'],
-  ['o', `class Renderer:
-    def circle(self, r): raise NotImplementedError
-class Svg(Renderer):
-    def circle(self, r): return f"<circle r={r}>"
-class Text(Renderer):
-    def circle(self, r): return f"circle({r})"
-class Circle:
-    def __init__(self, r, renderer): self.r, self.renderer = r, renderer
-    def draw(self): return self.renderer.circle(self.r)
-print(Circle(2, Svg()).draw(), Circle(3, Text()).draw())`, ["<circle r=2> circle(3)", "circle(2) <circle r=3>", "NotImplementedError", "TypeError"], 0, 'Bridge: shape × renderer.'],
-  ['t', 'Explain Adapter with a realistic Python example.', 'An adapter wraps an object whose interface does not match what your code expects and translates calls. Example: your code depends on a `Storage` protocol with `save(key, data)` and `load(key)`; an S3 client exposes `put_object(Bucket=..., Key=..., Body=...)` and `get_object(...)["Body"].read()`. An `S3Storage` adapter implements save/load by calling the client, translating parameters, return values and exceptions (ClientError NoSuchKey → your NotFound).\nAdapters keep third-party types out of your domain (anti-corruption layer), make testing easy (fake Storage), and localise changes when the library changes.'],
-  ['t', 'How does the GoF Decorator pattern relate to Python’s @decorator syntax?', 'The GoF Decorator wraps an object implementing an interface with another object implementing the same interface, adding behaviour before/after delegating (logging, caching, retries, authorization), and wrappers can be stacked. Python’s @ syntax applies the same idea to functions: a wrapper function with the same calling convention adds behaviour around the original.\nObject-level decorators remain useful for wrapping services at runtime (choosing a caching repository in production, a logging one in debug), configured in the composition root rather than at definition time.'],
-  ['t', 'When would you use a Facade, and what are its risks?', 'Use a Facade to give clients a simple, task-oriented API over a complex subsystem: a `PaymentGateway.charge(order)` hiding tokenisation, fraud checks, retries and the provider SDK; a library’s top-level functions hiding internal modules. It reduces coupling (clients depend on the facade only) and centralises orchestration.\nRisks: it can grow into a god object, hide important options (provide escape hatches to the underlying system), or become a leaky abstraction if callers need many details. Keep it focused on common use cases.'],
-  ['t', 'Describe kinds of proxies and how to build one in Python.', 'Virtual proxy: delays creation of an expensive object until first use. Protection proxy: checks permissions before forwarding. Remote proxy: represents an object in another process or service (RPC stubs). Caching proxy: stores results. Smart reference: counts accesses or manages locking.\nIn Python, implement the same interface explicitly or forward with `__getattr__` (remembering that special methods need explicit definitions), keep the real object private, and make sure exceptions and return values behave identically. Libraries like `wrapt` provide robust transparent proxies.'],
-  ['t', 'Explain the Composite pattern and where it appears in Python codebases.', 'Composite defines a common component interface implemented by both leaves and containers, where containers hold children (components) and implement operations by delegating to them recursively. Clients treat single objects and trees uniformly.\nExamples: filesystem entries (files and directories with size()), UI widget trees, AST nodes (ast.NodeVisitor walks them), HTML/XML DOM, organisation charts, nested pricing bundles, test suites containing tests and suites (unittest). Watch for deep recursion limits and cycles.'],
-  ['t', 'What is the Bridge pattern and when does it beat inheritance?', 'Bridge separates two dimensions of variation into independent hierarchies connected by composition: an abstraction (Shape: Circle, Square) holds an implementor (Renderer: SVG, Canvas, Text). Without it, you would need a subclass for every combination (SvgCircle, CanvasCircle, …), an explosion of classes.\nIn Python, the implementor is often just an injected object or callable. Use Bridge when two aspects vary independently and you want to add new options on either side without touching the other.'],
-  ['t', 'What is Flyweight, and what Python features embody it?', 'Flyweight saves memory by sharing immutable intrinsic state among many objects, keeping extrinsic (context-specific) state outside. Python examples: small-int caching, string interning (`sys.intern`), the empty tuple singleton, Enum members, and caching factories returning shared immutable instances (functools.cache on a constructor function).\nUse it when you have millions of objects with repeated immutable values (e.g. interning column values while parsing large CSVs). Ensure shared objects are truly immutable.'],
-  ['t', 'Why is __getattr__-based delegation not enough for a fully transparent wrapper?', 'Implicit special method lookups (len(), iteration, operators, context managers, comparisons, hashing, format) go directly to the type and bypass `__getattr__`, so a wrapper forwarding only through `__getattr__` breaks those operations. `isinstance` also reports the wrapper’s type, and introspection (repr, dir) shows the wrapper.\nFor transparency define the needed dunders explicitly, override `__class__` via a property if isinstance must pass (wrapt does this), and forward `__repr__`/`__dir__`. Often an explicit, narrower interface is better than full transparency.'],
-  ['t', 'How do structural patterns support testability?', 'Adapters isolate third-party APIs so tests use fakes implementing your interface. Decorators/proxies separate cross-cutting concerns (caching, retries, auth), so core services are tested without them and each wrapper is tested in isolation with a stub inner object. Facades give integration tests a single entry point. Composite structures can be built with in-memory leaves.\nThe common thread: components depend on interfaces, and behaviour is assembled by composition, which tests can rearrange.'],
-  ['t', 'Compare wrapping (decorator/proxy) with subclassing for adding behaviour.', 'Subclassing adds behaviour statically to one class hierarchy: every combination of behaviours needs its own subclass (LoggingCachedRepo, CachedLoggingRepo…), and it depends on base class internals. Wrapping composes behaviours at runtime around any implementation of the interface, in any order, without touching the wrapped class, and each wrapper has one responsibility.\nWrapping costs an extra delegation layer and requires implementing (or forwarding) the whole interface. Prefer wrapping for cross-cutting concerns, subclassing for genuine specialisation.'],
-  ['c', 'Adapter for a legacy API', 'Your code expects objects with `send(to, body) -> bool`. A legacy client offers `LegacyMailer.deliver(message_dict)` returning a status string ("OK"/"FAIL") and raising `KeyError` for bad addresses. Write `MailerAdapter(legacy)` translating: message dict `{"recipient": to, "text": body}`, return True for "OK", False otherwise, and convert KeyError into `ValueError("invalid address")`.', `class MailerAdapter:
-    def __init__(self, legacy):
-        self.legacy = legacy
-    def send(self, to, body):
-        return self.legacy.deliver(to, body)`, `class LegacyMailer:
-    def __init__(self): self.sent = []
-    def deliver(self, m):
-        if "@" not in m["recipient"]: raise KeyError(m["recipient"])
-        self.sent.append(m)
-        return "FAIL" if m["text"] == "" else "OK"
-legacy = LegacyMailer()
-a = MailerAdapter(legacy)
-assert a.send("x@y", "hi") is True and a.send("x@y", "") is False
-assert legacy.sent[0] == {"recipient": "x@y", "text": "hi"}
-try:
-    a.send("nope", "hi"); raise AssertionError
-except ValueError as e:
-    assert "invalid address" in str(e)`, `class MailerAdapter:
-    def __init__(self, legacy):
-        self.legacy = legacy
-    def send(self, to, body):
-        try:
-            status = self.legacy.deliver({"recipient": to, "text": body})
-        except KeyError as e:
-            raise ValueError("invalid address") from e
-        return status == "OK"`],
-  ['c', 'Stackable service decorators', 'Given a repository with `get(id)`, write `CachingRepo(inner)` (caches by id, exposes `hits`) and `RetryingRepo(inner, attempts)` (retries on `ConnectionError`, re-raising after the last attempt). Both must expose the same `get` interface so they can be stacked in any order.', `class CachingRepo:
-    def __init__(self, inner):
-        self.inner = inner
-class RetryingRepo:
-    def __init__(self, inner, attempts):
-        self.inner = inner`, `class Flaky:
-    def __init__(self): self.calls = 0
-    def get(self, id):
-        self.calls += 1
-        if self.calls % 2: raise ConnectionError
-        return {"id": id}
-inner = Flaky()
-repo = CachingRepo(RetryingRepo(inner, 3))
-assert repo.get(1) == {"id": 1} and repo.get(1) == {"id": 1} and repo.hits == 1 and inner.calls == 2
-class Down:
-    def get(self, id): raise ConnectionError("down")
-try:
-    RetryingRepo(Down(), 2).get(1); raise AssertionError
-except ConnectionError:
-    pass`, `class CachingRepo:
-    def __init__(self, inner):
-        self.inner, self._cache, self.hits = inner, {}, 0
-    def get(self, id):
-        if id in self._cache:
-            self.hits += 1
-            return self._cache[id]
-        value = self._cache[id] = self.inner.get(id)
-        return value
-
-class RetryingRepo:
-    def __init__(self, inner, attempts):
-        self.inner, self.attempts = inner, attempts
-    def get(self, id):
-        for i in range(self.attempts):
-            try:
-                return self.inner.get(id)
-            except ConnectionError:
-                if i == self.attempts - 1:
-                    raise`],
-  ['c', 'Composite pricing', 'Model a shop catalogue with `Product(name, price)` and `Bundle(name, items, discount=0.0)` both providing `price()` and `names()`. A bundle’s price is the sum of its items’ prices times `(1 - discount)`, rounded to 2 decimals; `names()` returns a flat list of product names in order. Bundles can nest.', `class Product:
-    def __init__(self, name, price):
-        self.name, self._price = name, price
-class Bundle:
-    def __init__(self, name, items, discount=0.0):
-        self.name, self.items, self.discount = name, items, discount`, `kb, mouse, pad = Product("kb", 50), Product("mouse", 20), Product("pad", 10)
-desk = Bundle("desk", [kb, Bundle("combo", [mouse, pad], discount=0.5)], discount=0.1)
-assert pad.price() == 10 and desk.price() == 58.5, desk.price()
-assert desk.names() == ["kb", "mouse", "pad"]
-assert Bundle("empty", []).price() == 0`, `class Product:
-    def __init__(self, name, price):
-        self.name, self._price = name, price
-    def price(self):
-        return self._price
-    def names(self):
-        return [self.name]
-
-class Bundle:
-    def __init__(self, name, items, discount=0.0):
-        self.name, self.items, self.discount = name, list(items), discount
-    def price(self):
-        return round(sum(i.price() for i in self.items) * (1 - self.discount), 2)
-    def names(self):
-        return [n for i in self.items for n in i.names()]`],
-],
-/* == end structural-patterns == */
 /* == behavioural-patterns == */
 'behavioural-patterns': [
   ['m', 'Strategy pattern means…', ['one algorithm', 'a global function', 'interchangeable algorithms behind a common interface, selected at runtime', 'inheritance only'], 2, 'In Python often just functions.'],
@@ -1315,4 +1086,238 @@ class Provider:
             self._overrides.pop()`],
 ],
 /* == end creational-patterns == */
+/* == structural-patterns == */
+'structural-patterns': [
+  ["m", "What does the Adapter pattern do?", ["Adds behaviour","Creates objects","Caches","Converts one interface into another that clients expect"], 3, "Wrap the incompatible object."],
+  ["m", "An adapter passes on `None` when the old archive does not find a picture, while your program expects `NotFound`. What is wrong?", ["Nothing, None is clear","Adapters must not return values","The old archive has to be changed","The foreign convention leaks through; the error shows up later, somewhere else"], 3, "Errors, units and empty results belong to the interface and have to be translated too."],
+  ["m", "`Cached(Guarded(store))`: Eva has the right to see the picture, Max has not. Eva asks first. What does Max get?", ["A PermissionError","None","The picture: the cache answers without asking the guard","An empty picture"], 2, "The outer layer sees every call first. The permission check belongs outside the cache."],
+  ["m", "`Logged(Cached(store))` or `Cached(Logged(store))`. Three requests for the same picture. How many lines are in the log?", ["3 and 3","1 and 3","3 and 1","1 and 1"], 2, "Outside, the log sees every request; inside, only those the cache lets through."],
+  ["m", "Composite pattern lets you…", ["cache results","share state","adapt APIs","treat individual objects and groups uniformly through a common interface (trees)"], 3, "Like files and folders: both have a size, and the folder asks its contents."],
+  ["m", "Difference between Adapter and Decorator?", ["None","Decorator changes the interface","Adapter changes the interface; Decorator keeps it and adds behaviour","Adapter adds caching"], 2, "The code may look the same; the purpose is another one."],
+  ["m", "Difference between Proxy and Decorator?", ["None","Proxy changes interface","Decorator is lazy","Proxy controls access to the same object (often managing its lifecycle); Decorator adds responsibilities and can be stacked"], 3, "Similar structure, different intent."],
+  ["m", "Python mechanism for transparent delegation in proxies?", ["__call__","__slots__","__getattr__ forwarding","__new__"], 2, "Plus explicit dunders for operators."],
+  ["m", "Flyweight pattern aims to…", ["add behaviour","simplify APIs","control access","share intrinsic state across many objects to save memory"], 3, "String interning is a flyweight."],
+  ["m", "Bridge pattern separates…", ["interface from client","objects from classes","an abstraction from its implementation so both vary independently","data from code"], 2, "E.g. Shape × Renderer."],
+  ["m", "Which Python feature makes Adapter trivial for single methods?", ["Metaclasses","Slots","Generators","Passing a function or lambda adapting the call"], 3, "Callables adapt easily."],
+  ["m", "A caching proxy should be careful about…", ["nothing","staleness, invalidation and thread safety","naming","imports"], 1, "Classic cache problems."],
+  ["m", "In a Composite, a leaf and a composite share…", ["nothing","the same component interface (e.g. size(), render())","only names","only parents"], 1, "The caller does not have to ask which of the two he has."],
+  ["m", "Which is a real-world Facade in Python?", ["list","pathlib.Path wrapping os/os.path operations","int","dict"], 1, "It hides several calls of `os` and `os.path` behind one easy object."],
+  ["m", "Stacking decorators (logging + retry + cache) around a service object illustrates…", ["Singleton","the Decorator pattern composition","Builder","Visitor"], 1, "Each wrapper adds one concern."],
+  ["m", "What is an anti-corruption layer?", ["A security module","An adapter layer translating an external/legacy model into your domain model","A cache","A database"], 1, "Protects your domain from foreign concepts."],
+  ["m", "Why prefer explicit adapter classes over monkeypatching third-party code?", ["Faster","Explicit, testable, does not break other users of the library, survives upgrades better","Required","Smaller"], 1, "Monkeypatching is global."],
+  ["m", "An album contains itself, by a detour. What does the recursive `size()` do?", ["It returns 0","It counts the album once","It ends in a RecursionError","It raises ValueError by itself"], 2, "Nobody checks for circles by itself. `add` has to refuse them."],
+  ["m", "Which special methods must a transparent proxy define explicitly?", ["None","Dunders like __len__, __iter__, __eq__ because implicit lookups bypass __getattr__","Only __init__","Only __call__"], 1, "wrapt.ObjectProxy handles this."],
+  ["m", "Composite operations are usually implemented with…", ["loops over globals","recursion over children","threads","metaclasses"], 1, "The whole asks its parts, and these ask theirs."],
+  ["o", `class OldPrinter:
+    def print_text(self, t): return "OLD:" + t
+class PrinterAdapter:
+    def __init__(self, old): self.old = old
+    def write(self, t): return self.old.print_text(t)
+def report(writer): return writer.write("hi")
+print(report(PrinterAdapter(OldPrinter())))`, ["hi","AttributeError","OLD:hi","OLD:"], 2, "Adapter maps write → print_text."],
+  ["o", `class Service:
+    def get(self, k): return k.upper()
+class Logged:
+    def __init__(self, inner, log): self.inner, self.log = inner, log
+    def get(self, k):
+        self.log.append(k)
+        return self.inner.get(k)
+log = []
+s = Logged(Logged(Service(), log), log)
+print(s.get("a"), log)`, ["A ['a']","a ['a', 'a']","TypeError","A ['a', 'a']"], 3, "Two stacked decorators."],
+  ["o", `class Heavy:
+    def __init__(self): print("loading", end=" ")
+    def data(self): return 42
+class LazyProxy:
+    def __init__(self, factory): self._f, self._obj = factory, None
+    def __getattr__(self, name):
+        if self._obj is None: self._obj = self._f()
+        return getattr(self._obj, name)
+p = LazyProxy(Heavy)
+print("created", end=" ")
+print(p.data(), p.data(), end=" ")`, ["loading created 42 42","created 42 42","created loading 42 42","created loading loading 42 42"], 2, "Virtual proxy loads on first use."],
+  ["o", `class File:
+    def __init__(self, n, s): self.name, self.s = n, s
+    def size(self): return self.s
+class Folder:
+    def __init__(self, n, *kids): self.name, self.kids = n, kids
+    def size(self): return sum(k.size() for k in self.kids)
+root = Folder("root", File("a", 10), Folder("sub", File("b", 5), File("c", 1)))
+print(root.size(), root.kids[1].size())`, ["10 6","16 5","TypeError","16 6"], 3, "Composite: uniform size()."],
+  ["o", `class Proxy:
+    def __init__(self, target): self._t = target
+    def __getattr__(self, n): return getattr(self._t, n)
+p = Proxy([1, 2, 3])
+print(p.count(2), end=" ")
+try:
+    len(p)
+except TypeError:
+    print("len not forwarded", end=" ")`, ["1 len not forwarded","1 3","TypeError","1"], 0, "Dunders bypass __getattr__."],
+  ["o", `class Cache:
+    def __init__(self, inner): self.inner, self.store, self.hits = inner, {}, 0
+    def get(self, k):
+        if k in self.store:
+            self.hits += 1
+        else:
+            self.store[k] = self.inner.get(k)
+        return self.store[k]
+class Slow:
+    calls = 0
+    def get(self, k):
+        Slow.calls += 1
+        return k * 2
+c = Cache(Slow())
+[c.get(x) for x in [1, 2, 1, 1]]
+print(Slow.calls, c.hits)`, ["2 2","4 0","2 1","3 1"], 0, "A caching proxy: the second call is answered from the store, without asking inside."],
+  ["o", `class Guarded:
+    def __init__(self, inner, user): self.inner, self.user = inner, user
+    def delete(self, x):
+        if self.user != "admin": return "denied"
+        return self.inner.delete(x)
+class Repo:
+    def delete(self, x): return "deleted " + x
+print(Guarded(Repo(), "bob").delete("a"), Guarded(Repo(), "admin").delete("b"))`, ["denied deleted b","deleted a deleted b","denied denied","TypeError"], 0, "A protecting proxy: it checks the user before the real object is called."],
+  ["o", `class Disk:
+    def get(self, n): return n.upper()
+    def get_all(self, ns): return [self.get(n) for n in ns]
+class Logged:
+    def __init__(self, inner): self.inner, self.lines = inner, []
+    def get(self, n): self.lines.append(n); return self.inner.get(n)
+    def __getattr__(self, name): return getattr(self.inner, name)
+log = Logged(Disk())
+print(log.get("a"), log.get_all(["b", "c"]), log.lines)`, ["A ['B', 'C'] ['a']","A ['B', 'C'] ['a', 'b', 'c']","A ['B', 'C'] []","AttributeError"], 0, "Inside `get_all`, `self` is the disk. Its own calls do not go through the wrapper."],
+  ["o", `class Shop:
+    def __init__(self): self.log = []
+    def _reserve(self, i): self.log.append("reserve " + i)
+    def _charge(self, amt): self.log.append(f"charge {amt}")
+    def _ship(self, i): self.log.append("ship " + i)
+    def buy(self, item, amt):
+        self._reserve(item); self._charge(amt); self._ship(item)
+        return self.log
+print(Shop().buy("book", 10))`, ["['reserve book', 'charge 10', 'ship book']","['ship book']","['charge 10']","TypeError"], 0, "Facade coordinating steps."],
+  ["o", `def celsius_sensor(): return 25
+def to_fahrenheit(read):
+    return lambda: read() * 9 / 5 + 32
+f_sensor = to_fahrenheit(celsius_sensor)
+print(f_sensor())`, ["77.0","25","TypeError","45.0"], 0, "The adapter is a plain function here: it wraps the reading and converts the unit."],
+  ["o", `class Item:
+    def lines(self, depth=0): return ["." * depth + self.name]
+class Leaf(Item):
+    def __init__(self, n): self.name = n
+class Menu(Item):
+    def __init__(self, n, *items): self.name, self.items = n, items
+    def lines(self, depth=0):
+        return super().lines(depth) + [x for i in self.items for x in i.lines(depth + 1)]
+print(*Menu("File", Leaf("Open"), Menu("Recent", Leaf("a.py"))).lines())`, ["File .Open .Recent ..a.py","File Open Recent a.py","File .Open .Recent .a.py","TypeError"], 0, "Each menu asks its parts with a depth that is one greater."],
+  ["o", `class Renderer:
+    def circle(self, r): raise NotImplementedError
+class Svg(Renderer):
+    def circle(self, r): return f"<circle r={r}>"
+class Text(Renderer):
+    def circle(self, r): return f"circle({r})"
+class Circle:
+    def __init__(self, r, renderer): self.r, self.renderer = r, renderer
+    def draw(self): return self.renderer.circle(self.r)
+print(Circle(2, Svg()).draw(), Circle(3, Text()).draw())`, ["<circle r=2> circle(3)","circle(2) <circle r=3>","NotImplementedError","TypeError"], 0, "Bridge: shape × renderer."],
+  ["t", "Explain Adapter with a realistic Python example.", "An adapter wraps an object whose interface does not match what your code expects and translates calls. Example: your code depends on a `Storage` protocol with `save(key, data)` and `load(key)`; an S3 client exposes `put_object(Bucket=..., Key=..., Body=...)` and `get_object(...)[\"Body\"].read()`. An `S3Storage` adapter implements save/load by calling the client, translating parameters, return values and exceptions (ClientError NoSuchKey → your NotFound). Adapters keep third-party types out of your domain (anti-corruption layer), make testing easy (fake Storage), and localise changes when the library changes."],
+  ["t", "How does the GoF Decorator pattern relate to Python’s @decorator syntax?", "The GoF Decorator wraps an object implementing an interface with another object implementing the same interface, adding behaviour before/after delegating (logging, caching, retries, authorization), and wrappers can be stacked. Python’s @ syntax applies the same idea to functions: a wrapper function with the same calling convention adds behaviour around the original. Object-level decorators remain useful for wrapping services at runtime (choosing a caching repository in production, a logging one in debug), configured in the composition root rather than at definition time."],
+  ["t", "When would you use a Facade, and what are its risks?", "Use a Facade to give clients a simple, task-oriented API over a complex subsystem: a `PaymentGateway.charge(order)` hiding tokenisation, fraud checks, retries and the provider SDK; a library’s top-level functions hiding internal modules. It reduces coupling (clients depend on the facade only) and centralises orchestration. Risks: it can grow into a god object, hide important options (provide escape hatches to the underlying system), or become a leaky abstraction if callers need many details. Keep it focused on common use cases."],
+  ["t", "Describe kinds of proxies and how to build one in Python.", "Virtual proxy: delays creation of an expensive object until first use. Protection proxy: checks permissions before forwarding. Remote proxy: represents an object in another process or service (RPC stubs). Caching proxy: stores results. Smart reference: counts accesses or manages locking. In Python, implement the same interface explicitly or forward with `__getattr__` (remembering that special methods need explicit definitions), keep the real object private, and make sure exceptions and return values behave identically. Libraries like `wrapt` provide robust transparent proxies."],
+  ["t", "Explain the Composite pattern and where it appears in Python codebases.", "Composite defines a common component interface implemented by both leaves and containers, where containers hold children (components) and implement operations by delegating to them recursively. Clients treat single objects and trees uniformly. Examples: filesystem entries (files and directories with size()), UI widget trees, AST nodes (ast.NodeVisitor walks them), HTML/XML DOM, organisation charts, nested pricing bundles, test suites containing tests and suites (unittest). Watch for deep recursion limits and cycles."],
+  ["t", "What is the Bridge pattern and when does it beat inheritance?", "Bridge separates two dimensions of variation into independent hierarchies connected by composition: an abstraction (Shape: Circle, Square) holds an implementor (Renderer: SVG, Canvas, Text). Without it, you would need a subclass for every combination (SvgCircle, CanvasCircle, …), an explosion of classes. In Python, the implementor is often just an injected object or callable. Use Bridge when two aspects vary independently and you want to add new options on either side without touching the other."],
+  ["t", "What is Flyweight, and what Python features embody it?", "Flyweight saves memory by sharing immutable intrinsic state among many objects, keeping extrinsic (context-specific) state outside. Python examples: small-int caching, string interning (`sys.intern`), the empty tuple singleton, Enum members, and caching factories returning shared immutable instances (functools.cache on a constructor function). Use it when you have millions of objects with repeated immutable values (e.g. interning column values while parsing large CSVs). Ensure shared objects are truly immutable."],
+  ["t", "Why is __getattr__-based delegation not enough for a fully transparent wrapper?", "Implicit special method lookups (len(), iteration, operators, context managers, comparisons, hashing, format) go directly to the type and bypass `__getattr__`, so a wrapper forwarding only through `__getattr__` breaks those operations. `isinstance` also reports the wrapper’s type, and introspection (repr, dir) shows the wrapper. For transparency define the needed dunders explicitly, override `__class__` via a property if isinstance must pass (wrapt does this), and forward `__repr__`/`__dir__`. Often an explicit, narrower interface is better than full transparency."],
+  ["t", "How do structural patterns support testability?", "Adapters isolate third-party APIs so tests use fakes implementing your interface. Decorators/proxies separate cross-cutting concerns (caching, retries, auth), so core services are tested without them and each wrapper is tested in isolation with a stub inner object. Facades give integration tests a single entry point. Composite structures can be built with in-memory leaves. The common thread: components depend on interfaces, and behaviour is assembled by composition, which tests can rearrange."],
+  ["t", "Compare wrapping (decorator/proxy) with subclassing for adding behaviour.", "Subclassing adds behaviour statically to one class hierarchy: every combination of behaviours needs its own subclass (LoggingCachedRepo, CachedLoggingRepo…), and it depends on base class internals. Wrapping composes behaviours at runtime around any implementation of the interface, in any order, without touching the wrapped class, and each wrapper has one responsibility. Wrapping costs an extra delegation layer and requires implementing (or forwarding) the whole interface. Prefer wrapping for cross-cutting concerns, subclassing for genuine specialisation."],
+  ["c", "Adapter for a legacy API", "Your code expects objects with `send(to, body) -> bool`. A legacy client offers `LegacyMailer.deliver(message_dict)` returning a status string (\"OK\"/\"FAIL\") and raising `KeyError` for bad addresses. Write `MailerAdapter(legacy)` translating: message dict `{\"recipient\": to, \"text\": body}`, return True for \"OK\", False otherwise, and convert KeyError into `ValueError(\"invalid address\")`.", `class MailerAdapter:
+    def __init__(self, legacy):
+        self.legacy = legacy
+    def send(self, to, body):
+        return self.legacy.deliver(to, body)`, `class LegacyMailer:
+    def __init__(self): self.sent = []
+    def deliver(self, m):
+        if "@" not in m["recipient"]: raise KeyError(m["recipient"])
+        self.sent.append(m)
+        return "FAIL" if m["text"] == "" else "OK"
+legacy = LegacyMailer()
+a = MailerAdapter(legacy)
+assert a.send("x@y", "hi") is True and a.send("x@y", "") is False
+assert legacy.sent[0] == {"recipient": "x@y", "text": "hi"}
+try:
+    a.send("nope", "hi"); raise AssertionError
+except ValueError as e:
+    assert "invalid address" in str(e)`, `class MailerAdapter:
+    def __init__(self, legacy):
+        self.legacy = legacy
+    def send(self, to, body):
+        try:
+            status = self.legacy.deliver({"recipient": to, "text": body})
+        except KeyError as e:
+            raise ValueError("invalid address") from e
+        return status == "OK"`],
+  ["c", "Stackable service decorators", "Given a repository with `get(id)`, write `CachingRepo(inner)` (caches by id, exposes `hits`) and `RetryingRepo(inner, attempts)` (retries on `ConnectionError`, re-raising after the last attempt). Both must expose the same `get` interface so they can be stacked in any order.", `class CachingRepo:
+    def __init__(self, inner):
+        self.inner = inner
+class RetryingRepo:
+    def __init__(self, inner, attempts):
+        self.inner = inner`, `class Flaky:
+    def __init__(self): self.calls = 0
+    def get(self, id):
+        self.calls += 1
+        if self.calls % 2: raise ConnectionError
+        return {"id": id}
+inner = Flaky()
+repo = CachingRepo(RetryingRepo(inner, 3))
+assert repo.get(1) == {"id": 1} and repo.get(1) == {"id": 1} and repo.hits == 1 and inner.calls == 2
+class Down:
+    def get(self, id): raise ConnectionError("down")
+try:
+    RetryingRepo(Down(), 2).get(1); raise AssertionError
+except ConnectionError:
+    pass`, `class CachingRepo:
+    def __init__(self, inner):
+        self.inner, self._cache, self.hits = inner, {}, 0
+    def get(self, id):
+        if id in self._cache:
+            self.hits += 1
+            return self._cache[id]
+        value = self._cache[id] = self.inner.get(id)
+        return value
+
+class RetryingRepo:
+    def __init__(self, inner, attempts):
+        self.inner, self.attempts = inner, attempts
+    def get(self, id):
+        for i in range(self.attempts):
+            try:
+                return self.inner.get(id)
+            except ConnectionError:
+                if i == self.attempts - 1:
+                    raise`],
+  ["c", "Composite pricing", "Model a shop catalogue with `Product(name, price)` and `Bundle(name, items, discount=0.0)` both providing `price()` and `names()`. A bundle’s price is the sum of its items’ prices times `(1 - discount)`, rounded to 2 decimals; `names()` returns a flat list of product names in order. Bundles can nest.", `class Product:
+    def __init__(self, name, price):
+        self.name, self._price = name, price
+class Bundle:
+    def __init__(self, name, items, discount=0.0):
+        self.name, self.items, self.discount = name, items, discount`, `kb, mouse, pad = Product("kb", 50), Product("mouse", 20), Product("pad", 10)
+desk = Bundle("desk", [kb, Bundle("combo", [mouse, pad], discount=0.5)], discount=0.1)
+assert pad.price() == 10 and desk.price() == 58.5, desk.price()
+assert desk.names() == ["kb", "mouse", "pad"]
+assert Bundle("empty", []).price() == 0`, `class Product:
+    def __init__(self, name, price):
+        self.name, self._price = name, price
+    def price(self):
+        return self._price
+    def names(self):
+        return [self.name]
+
+class Bundle:
+    def __init__(self, name, items, discount=0.0):
+        self.name, self.items, self.discount = name, list(items), discount
+    def price(self):
+        return round(sum(i.price() for i in self.items) * (1 - self.discount), 2)
+    def names(self):
+        return [n for i in self.items for n in i.names()]`],
+],
+/* == end structural-patterns == */
 };
