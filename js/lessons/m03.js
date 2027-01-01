@@ -1,183 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == decorator-basics == */
-'decorator-basics': lesson({
-  min: 33,
-  learn: ["Say exactly what `@decorator` does","Write a decorator that forwards any call","Keep name, docstring and signature with `functools.wraps`","Tell import time from call time","Predict the order of stacked decorators","Know the usual bugs, including decorated generators, and unwrap a function in a test"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["orig","Original function","code","greet"],["deco","Decorator","gear","shout(fn)"],["wrap","Wrapper","layers","closure over fn"],["name","Name greet","key","now → wrapper"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "Just syntax", h: "What does the @ above a function do?", 
-      p: ["A decorator is any callable that takes a function and returns something (usually another function) to use instead. The `@` syntax is pure shorthand: `@shout` above `def greet(...)` means exactly `greet = shout(greet)` right after the function is defined. Nothing else: no special protocol, no magic. The word “decorate” misleads a little: nothing is painted on your function, the name simply gets a new meaning.",
-          "So you know all the parts already. Functions are objects, and can be handed over. A closure remembers a variable, here the original function `fn`. And `*args, **kwargs` pass on any call. A decorator is these three ideas together. For the whole lesson we take one small function, `greet(name)`, which returns `\"hi ada\"`, and a decorator `shout`, which makes capital letters of it. Watch the **name** `greet`: after the definition it no longer points to your function, but to something that `shout` has returned."],
-      c: ["key","`@deco` above `def f` means `f = deco(f)`. Nothing more."], on: ["orig"], o: {"mem":{"l":"Just syntax","c":["@shout above def greet","greet = shout(greet)","the name greet points to the wrapper"],"hl":[2]}},
-      f: [["orig","mem","good","greet = shout(greet)"]], note: "@shout · def greet(name): ...      ≡      def greet(name): ...;  greet = shout(greet)", m: ["@shout above def greet","greet = shout(greet)","the name greet points to the wrapper"] },
-    { tag: "CONCEPT", n: "The wrapper", h: "What does a decorator usually return?", 
-      p: ["A new function, the **wrapper**. Inside `shout(fn)` you write `def wrapper(*args, **kwargs)`, and at the end `return wrapper`. The wrapper remembers `fn` in a closure cell and has three places for your own code. **Before** the call: check, log, start a clock. **After** it: change the result, count, stop the clock. And **instead of** it: answer from a cache, refuse access, try again. In the middle stands `result = fn(*args, **kwargs)`, and the last line returns the result.",
-          "Two details decide whether it works for every function. If you forget the `return`, the decorated function gives None from now on, and nobody sees an error; it is the most frequent bug of all. And if you write `def wrapper(name)` instead of `*args, **kwargs`, it fits exactly one signature: the first function with two parameters raises a TypeError. So write the general form at once, even if today you decorate only one function."],
-      c: ["warn","Accept `*args, **kwargs`, and return the result of `fn(*args, **kwargs)`. Otherwise you break the callers."], on: ["wrap"], o: {"mem":{"l":"The wrapper","c":["greet(\"ada\")","wrapper: before → fn(\"ada\") → after","\"HI ADA\""],"hl":[2]}},
-      f: [["wrap","mem","good","wrapper: before → fn(\"ada\") → after"]], note: "def wrapper(*args, **kwargs): · # before · result = fn(*args, **kwargs) · # after · return result", m: ["greet(\"ada\")","wrapper: before → fn(\"ada\") → after","\"HI ADA\""] },
-    { tag: "PROBLEM", n: "Lost identity", h: "Who is called \"wrapper\" in your logs?", 
-      p: ["After decoration, `greet.__name__` is `\"wrapper\"`, `greet.__doc__` is None, and `inspect.signature(greet)` shows `(*args, **kwargs)`. That breaks more than aesthetics: logs and tracebacks show `wrapper`, documentation tools lose docstrings, **FastAPI** sees no parameters (it builds the API from the signature), **pytest** cannot inject fixtures, and Flask complains about duplicate endpoint names because every view is called `wrapper`.",
-          "You notice it late, because the function still works. A profile shows twenty functions, and all are called `wrapper`. `help(greet)` is empty. Pickle looks for `shout.<locals>.wrapper` in the module and finds nothing, so the function can no longer be sent to a process pool. None of it is the fault of these tools: they ask the object for its name, and the object is the wrapper. The repair is one line, and the next step shows what it does."],
-      c: ["warn","Without `wraps`: wrong name, no docstring, no signature. FastAPI, pytest and Flask notice it at once."], bad: ["name"], o: {"mem":{"l":"Lost identity","c":["inspect.signature(greet)","asks the object behind the name: the wrapper","(*args, **kwargs)"],"hl":[2]}},
-      f: [["name","mem","bad","asks the object behind the name: the wrapper"]], note: "greet.__name__ → \"wrapper\"   ·   inspect.signature(greet) → (*args, **kwargs)", m: ["inspect.signature(greet)","asks the object behind the name: the wrapper","(*args, **kwargs)"] },
-    { tag: "THEORY", n: "functools.wraps", h: "What exactly does wraps copy?", 
-      p: ["`@functools.wraps(fn)` on the wrapper calls `functools.update_wrapper(wrapper, fn)`, which copies `__module__`, `__name__`, `__qualname__`, `__doc__`, `__annotations__` and (3.12+) `__type_params__` from `fn`, **updates** `wrapper.__dict__` with `fn.__dict__` (so attributes set on the original survive), and sets **`wrapper.__wrapped__ = fn`**. It is itself a decorator with an argument, applied to the wrapper and not to the original function above it.",
-          "`__wrapped__` is the important one: `inspect.signature` follows it, so the decorated function reports the original signature, and `inspect.unwrap(greet)` walks the chain back to the undecorated function (handy in tests: call the raw logic without the retry or cache decorator). One thing it does not change: a call still goes through the wrapper, with all its costs."],
-      c: ["key","`wraps` copies the name, docstring, module and annotations, merges `__dict__`, and sets `__wrapped__`."], on: ["wrap"], o: {"mem":{"l":"functools.wraps","c":["wraps(fn)(wrapper)","name, doc, annotations are copied; __wrapped__ points to fn","signature: (name: str) -> str"],"hl":[2]}},
-      f: [["wrap","mem","good","name, doc, annotations are copied; __wrapped__ points to fn"]], note: "@functools.wraps(fn) · def wrapper(*args, **kwargs): ...     # greet.__wrapped__ is the original", m: ["wraps(fn)(wrapper)","name, doc, annotations are copied; __wrapped__ points to fn","signature: (name: str) -> str"] },
-    { tag: "THEORY", n: "When it runs", h: "Which part runs at import, and which at each call?", 
-      p: ["A decorator **runs once, when the decorated `def` executes**, which for module-level functions means at **import time**. The wrapper runs **every time the function is called**. Code in the decorator body but outside the wrapper (registering the function, reading configuration, printing) happens during import, before `main()` ever runs. If you import a module twice, the second import does nothing, so the decorator does not run again.",
-          "This distinction matters: registration decorators (Flask’s `@app.route`, Celery’s `@app.task`, pytest fixtures) rely on import-time execution; expensive work placed in the decorator body slows every import; and a decorator that reads an environment variable at import time will not see later changes. Put per-call logic inside the wrapper. A test that wants to change such a setting comes too late, since the import has already happened."],
-      c: ["key","Body of the decorator: once, at the definition. Body of the wrapper: at every call."], on: ["deco"], o: {"mem":{"l":"When it runs","c":["import app","each @register runs now","the registry is full before main() starts"],"hl":[2]}},
-      f: [["deco","mem","good","each @register runs now"]], note: "def register(fn): print(\"import time\"); return fn    # prints when the module is imported", m: ["import app","each @register runs now","the registry is full before main() starts"] },
-    { tag: "CONCEPT", n: "Where state lives", h: "Where do you put a counter?", 
-      p: ["The two times answer a second question too. A variable in the **body of the decorator** is made once per decorated function, and lives as long as the function: the right place for a counter, a cache, a lock. A variable in the **wrapper** is new at each call: the place for a start time or a result. A variable in the **module** is shared by all decorated functions: right for a registry, wrong for a cache, since `f(1)` and `g(1)` would use the same entry.",
-          "For the counter you have two ways. With `calls = 0` in the decorator the wrapper needs `nonlocal calls`, since `+= 1` is an assignment. Or you attach it to the wrapper, `wrapper.calls = 0`, and write `wrapper.calls += 1`. Then the number is visible from outside, as `greet.calls`. With threads, neither is exact: `+= 1` is a read and a write, and between the two another thread may run. If each call must be counted, take a `Lock`, also made in the body of the decorator."],
-      c: ["key","Decorator body = per function. Wrapper body = per call. Module = shared by all."], on: ["wrap"], o: {"mem":{"l":"Where state lives","c":["@counted on f and g","each has a counter of its own","f.calls 2, g.calls 1"],"hl":[2]}},
-      f: [["wrap","mem","good","each has a counter of its own"]], note: "wrapper.calls = 0      # in the decorator;   wrapper.calls += 1      # in the wrapper", m: ["@counted on f and g","each has a counter of its own","f.calls 2, g.calls 1"] },
-    { tag: "CONCEPT", n: "Stacking", h: "In which order do two decorators work?", 
-      p: ["`@a @b def f(): ...` means `f = a(b(f))`: decorators are **applied bottom-up** (b wraps the original, a wraps b’s result). When called, control flows **top-down** through the layers: a’s wrapper runs first, calls b’s wrapper, which calls the original; results return back up through b then a. Think of a parcel: what is wrapped last is opened first.",
-          "Order changes behaviour. `@cache` above `@retry` caches the final result after retries; `@retry` above `@cache` retries a cached call (which may return a cached failure… or never retry because the cache answered). In Flask, `@app.route` must be the **top** (outermost) decorator, with `@login_required` below it: `route` registers whatever function it receives, so it must receive the already-protected wrapper. Reason it out every time with `f = a(b(f))`."],
-      c: ["key","Applied from the bottom up, called from the top down. Write `f = a(b(f))`, and the order is clear."], on: ["deco"], o: {"mem":{"l":"Stacking","c":["@cache over @retry","cache(retry(fetch))","a hit never reaches retry"],"hl":[2]}},
-      f: [["deco","mem","good","cache(retry(fetch))"]], note: "@a · @b · def f()  ≡  f = a(b(f))   ·   call: a-wrapper → b-wrapper → f → back up", m: ["@cache over @retry","cache(retry(fetch))","a hit never reaches retry"] },
-    { tag: "CONCEPT", n: "What it returns", h: "Must a decorator return a wrapper?", 
-      p: ["A decorator may return the **same function** after side effects (registration: `def register(fn): REGISTRY[fn.__name__] = fn; return fn`), a **wrapper** (most common), an **object** (a class instance with `__call__`, like `functools.lru_cache` returns), or even a non-callable (`property` returns a descriptor). Returning the original function unchanged keeps it fast and introspectable; prefer that when you only need to record something.",
-          "Since Python 3.9 any expression may stand behind the `@`: `@buttons[0].on_click` works, as does `@handlers[\"start\"]`. So the line above a function may calculate something, but keep it simple, for it is read by everybody. Decorators can also be applied to **classes** (`@dataclass`, `@total_ordering`): they receive the class and return a class. The third lesson of this module, “Class-Based Decorators & Decorating Classes”, is about that."],
-      c: ["key","If you only want to note something, return the original function: no extra call, nothing lost."], on: ["deco"], o: {"mem":{"l":"What it returns","c":["@register","writes the function into a dict and returns it unchanged","no wrapper, no cost per call"],"hl":[2]}},
-      f: [["deco","mem","good","writes the function into a dict and returns it unchanged"]], note: "def register(fn): HANDLERS[fn.__name__] = fn; return fn     # no wrapper at all", m: ["@register","writes the function into a dict and returns it unchanged","no wrapper, no cost per call"] },
-    { tag: "PROBLEM", n: "Lazy functions", h: "Why does the timer show 0.000 s for a generator?", 
-      p: ["A call of a **generator function** does not run its body. It returns a generator object at once, and the work is done later, by the `for` loop. A normal wrapper around it therefore measures almost nothing, its `try/except` never sees an error, and a transaction that it opens is closed before the first row is read. The same happens with an `async def` function: the call returns a coroutine, and the wrapper is finished before anything was awaited.",
-          "For a generator the wrapper must be a generator too: `start = …`, then `yield from fn(*args, **kwargs)` in a `try`, then the clock in `finally`. Then it stays open as long as the loop runs. If a decorator is to work for both kinds, ask once, at decoration time: `inspect.isgeneratorfunction(fn)`, or `inspect.iscoroutinefunction(fn)` for async, and return the wrapper that fits. “Real-World Decorator Patterns”, the last lesson of this module, builds this for async functions."],
-      c: ["warn","A wrapper sees only the call. With generators and coroutines the work begins after the call."], bad: ["wrap"], o: {"mem":{"l":"Lazy functions","c":["@timed def rows(): yield …","the call returns a generator at once","0.000 s, though the loop takes 2 s"],"hl":[2]}},
-      f: [["wrap","mem","bad","the call returns a generator at once"]], note: "def wrapper(*args, **kwargs): · try: yield from fn(*args, **kwargs) · finally: stop_clock()", m: ["@timed def rows(): yield …","the call returns a generator at once","0.000 s, though the loop takes 2 s"] },
-    { tag: "SOLUTION", n: "Unwrapping", h: "How do you test the function without its decorators?", 
-      p: ["With `wraps` in place, `inspect.unwrap(f)` follows `__wrapped__` to the innermost function, and `f.__wrapped__` gives one level. In tests this lets you check pure logic without the slow or stateful layer (`fetch.__wrapped__(...)` skips retry and caching). Three layers need `__wrapped__` three times, or `unwrap` once. It works only if each of the layers was made with `wraps`.",
-          "Be careful not to rely on unwrapping in production paths: the decorator usually exists for a reason (authorization, transactions). And note that decorators applied with `@` cannot be “removed” later; if you need a toggle, check a flag inside the wrapper. A test sets the flag to off, and the same function runs without the layer."],
-      c: ["key","`inspect.unwrap(f)` reaches the undecorated function, if every layer used `wraps`."], on: ["orig"], o: {"mem":{"l":"Unwrapping","c":["inspect.unwrap(fetch)","follows __wrapped__ layer by layer","the raw function, without retry and cache"],"hl":[2]}},
-      f: [["orig","mem","good","follows __wrapped__ layer by layer"]], note: "raw = inspect.unwrap(fetch)   # no retry, no cache in a unit test", m: ["inspect.unwrap(fetch)","follows __wrapped__ layer by layer","the raw function, without retry and cache"] },
-    { tag: "VERSION", n: "@deprecated", h: "How do you mark a function as old?", v: "Python 3.13", 
-      p: ["An example from the standard library which uses everything so far. Since 3.13 `@warnings.deprecated(\"use connect() instead\")` marks a function or a class as old. A call gives a `DeprecationWarning` with your text. At the same time type checkers know this decorator and strike the name through in the editor, **before** anything runs. That was not possible with a decorator of your own, since a type checker cannot know what it is meant to say.",
-          "Before 3.13 everybody wrote this decorator, and you may have to keep doing it in a library for older versions. The one interesting detail is `stacklevel=2`: it makes the warning point to the line of the **caller**, and not to the wrapper, where nobody can repair anything. By default Python shows DeprecationWarnings only if they are caused in `__main__`, and pytest shows them all. So run your tests with `-W error::DeprecationWarning`, and old calls are found early."],
-      c: ["key","`@warnings.deprecated(\"…\")` (3.13) warns at run time and in the editor. Your own needs `stacklevel=2`."], on: ["deco"], o: {"mem":{"l":"@deprecated","c":["old_connect()","the wrapper warns, then calls the function","the warning points to the line of the caller"],"hl":[2]}},
-      f: [["deco","mem","good","the wrapper warns, then calls the function"]], note: "@warnings.deprecated(\"use connect() instead\") · def old_connect(): ...", m: ["old_connect()","the wrapper warns, then calls the function","the warning points to the line of the caller"] },
-    { tag: "CASE", n: "Common bugs", h: "Which six bugs do you look for first?", 
-      p: ["Go through this list when a decorated function misbehaves. (1) It always returns None: the wrapper lacks the `return`. (2) “'str' object is not callable”: the decorator ends with `return wrapper()`, so the function ran once at import, and the name is bound to its result. (3) “takes 1 positional argument but 2 were given”: the wrapper has a fixed signature. (4) Everything is called `wrapper`: no `wraps`.",
-          "(5) Two functions influence each other: the state lies in the module and not in the body of the decorator. (6) A timer shows zero, or an error is not caught: the function is a generator or a coroutine. Most of these appear in no test that only checks the normal result. So test a decorator with a tiny function of your own: result, keyword arguments, name and signature, an exception, and two functions side by side. Five short tests, and the decorator can be trusted everywhere."],
-      c: ["warn","Return the result, return `wrapper` without brackets, forward everything, use `wraps`, one state per function."], bad: ["wrap"], o: {"mem":{"l":"Common bugs","c":["'str' object is not callable","return wrapper() ran the function at import","remove the brackets"],"hl":[2]}},
-      f: [["wrap","mem","bad","return wrapper() ran the function at import"]], note: "return wrapper()  ✗   ·   def wrapper(x)  ✗   ·   fn(*args)  without return  ✗", m: ["'str' object is not callable","return wrapper() ran the function at import","remove the brackets"] },
-    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
-      p: ["A decorator is a function that takes a function and returns what the name shall mean from now on. Usually that is a wrapper: a closure over `fn` which accepts everything, forwards everything and returns the result. `wraps` gives it the identity of the original. The body of the decorator runs once, at the definition, and holds the state; the wrapper runs at each call. Stacked decorators are wrapped from below and called from above.",
-          "If you are unsure, rewrite the `@` line by hand as `f = a(b(f))` and read it like any other code; most riddles are solved by that alone. One thing is still missing: `@retry(3)` or `@route(\"/users\")` have arguments. There the part behind the `@` is a **call**, which first has to produce the decorator. So one more function is needed around it, and the next lesson builds it: three levels, each with its own time."],
-      c: ["key","Three ideas: functions as objects, a closure, and forwarding the call."], on: ["orig"], o: {"mem":{"l":"Recap","c":["@a @b def f","f = a(b(f))","no magic left"],"hl":[2]}},
-      f: [["orig","mem","good","f = a(b(f))"]], note: "Three ideas: first-class functions + closures + forwarding.", m: ["@a @b def f","f = a(b(f))","no magic left"],
-      table: [["Fact","Detail"],["@d over f","f = d(f)"],["Wrapper","closure, *args/**kwargs, returns fn’s result"],["wraps","name, doc, qualname, annotations, __dict__, __wrapped__"],["Timing","decorator at import, wrapper per call"],["Stacking","apply bottom-up, call top-down"],["Returns","wrapper, same fn, object or descriptor"],["State","decorator body: per function · wrapper: per call"]] },
-  ],
-  code: { title: 'PYTHON', name: "main.py", src: `import functools, inspect, time
-
-def timed(fn):
-    print(f"decorating {fn.__name__} (import time)")
-    @functools.wraps(fn)
-    def wrapper(*args, **kwargs):
-        start = time.perf_counter()
-        try:
-            return fn(*args, **kwargs)
-        finally:
-            took = time.perf_counter() - start
-            print(f"{fn.__name__} measured:", took >= 0)
-    return wrapper
-
-def shout(fn):
-    @functools.wraps(fn)
-    def wrapper(*args, **kwargs):
-        print("  shout: before")
-        result = fn(*args, **kwargs).upper()
-        print("  shout: after")
-        return result
-    return wrapper
-
-@timed          # applied second (outer)
-@shout          # applied first (inner)
-def greet(name: str, punctuation: str = "!") -> str:
-    "Greet someone."
-    print("    greet runs")
-    return f"hi {name}{punctuation}"
-
-print(greet("ada"))
-print(greet.__name__, "|", greet.__doc__, "|", inspect.signature(greet))
-print("unwrapped:", inspect.unwrap(greet)("raw"))`, out: `decorating greet (import time)
-  shout: before
-    greet runs
-  shout: after
-greet measured: True
-HI ADA!
-greet | Greet someone. | (name: str, punctuation: str = '!') -> str
-    greet runs
-unwrapped: hi raw!
-` },
-  codes: [{ title: 'PYTHON', name: "state_and_lazy.py", src: `import functools, time
-
-def counted(fn):
-    @functools.wraps(fn)
-    def wrapper(*args, **kwargs):
-        wrapper.calls += 1
-        return fn(*args, **kwargs)
-    wrapper.calls = 0                  # one counter per decorated function
-    return wrapper
-
-@counted
-def f(): pass
-@counted
-def g(): pass
-f(); f(); g()
-print("calls:", f.calls, g.calls)
-
-def naive_timer(fn):
-    def wrapper(*args, **kwargs):
-        start = time.perf_counter()
-        try:
-            return fn(*args, **kwargs)
-        finally:
-            wrapper.seconds = time.perf_counter() - start
-    return wrapper
-
-def generator_timer(fn):
-    def wrapper(*args, **kwargs):
-        start = time.perf_counter()
-        try:
-            yield from fn(*args, **kwargs)
-        finally:
-            wrapper.seconds = time.perf_counter() - start
-    return wrapper
-
-def rows():
-    for n in range(3):
-        time.sleep(0.03)               # the work happens in the loop
-        yield n
-for timer in (naive_timer, generator_timer):
-    timed_rows = timer(rows)
-    result = list(timed_rows())
-    print(timer.__name__, result, "saw the work:", timed_rows.seconds > 0.05)
-
-def hasty(fn):
-    def wrapper(): return fn()
-    return wrapper()                   # the brackets are the bug
-@hasty
-def hello(): return "hi"
-try:
-    hello()
-except TypeError as e:
-    print("hasty:", e)`, out: `calls: 2 1
-naive_timer [0, 1, 2] saw the work: False
-generator_timer [0, 1, 2] saw the work: True
-hasty: 'str' object is not callable
-` }],
-  quiz: [["@a @b def f() is equivalent to…",["f = b(a(f))","f = a(b(f))","f = a(f); f = b(f)"],1,"Applied bottom-up."],["A counter for each decorated function belongs…",["In the module","In the wrapper body","In the decorator body or on the wrapper object"],2,"The decorator body runs once per function."],["A normal timing wrapper around a generator function measures…",["Almost nothing","The whole loop","The first item"],0,"The call only creates the generator."]],
-  cheat: ["`@d` over `def f` = `f = d(f)`, once, at the definition (for a module: at import).","Wrapper: `def wrapper(*args, **kwargs)`, and `return fn(*args, **kwargs)`.","`@functools.wraps(fn)`: name, doc, annotations, `__dict__`, `__wrapped__` (signature, unwrap).","`@a @b def f` = `a(b(f))`: applied bottom-up, called top-down. `@app.route` outermost.","State: decorator body = per function, wrapper = per call, module = shared by all.","Registration: return the original function, no wrapper needed.","Generators and coroutines: the work starts after the call; the wrapper must be one too.","Tests: `inspect.unwrap(f)`. Old functions: `@warnings.deprecated(\"…\")` (3.13)."],
-}),
-/* == end decorator-basics == */
 /* == decorator-arguments == */
 'decorator-arguments': lesson({
   min: 34,
@@ -823,4 +645,182 @@ async: right order only from 3.15 on: True
   cheat: ["Retry: passing errors only, repeatable operations only, one layer, `min(cap, base * 2 ** n)` with jitter.","Cache: key from `sig.bind` + `apply_defaults`, a lifetime, a limit, no errors stored.","Circuit breaker: n failures in a row → refuse at once for a while → one test call.","Registration: store and return `fn`; the module must be imported.","Async: decide with `inspect.iscoroutinefunction(fn)`; `await` in the `try`, `asyncio.sleep`.","Types: `def deco[**P, R](fn: Callable[P, R]) -> Callable[P, R]`.","`ContextDecorator`: `@atomic()` and `with atomic():`; async functions only since 3.15.","Order: register · guard · measure · cache · retry · transaction · function."],
 }),
 /* == end decorator-patterns == */
+/* == decorator-basics == */
+'decorator-basics': lesson({
+  min: 33,
+  learn: ["Say exactly what `@decorator` does","Write a decorator that forwards any call","Keep name, docstring and signature with `functools.wraps`","Tell import time from call time","Predict the order of stacked decorators","Know the usual bugs, including decorated generators, and unwrap a function in a test"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["orig","Original function","code","greet"],["deco","Decorator","gear","shout(fn)"],["wrap","Wrapper","layers","closure over fn"],["name","Name greet","key","now → wrapper"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Just syntax", h: "What does the @ above a function do?", 
+      p: ["A decorator is any callable that takes a function and returns something (usually another function) to use instead. The `@` syntax is pure shorthand: `@shout` above `def greet(...)` means exactly `greet = shout(greet)` right after the function is defined. Nothing else: no special protocol, no magic. The word “decorate” misleads a little: nothing is painted on your function, the name simply gets a new meaning.",
+          "So you know all the parts already. Functions are objects, and can be handed over. A closure remembers a variable, here the original function `fn`. And `*args, **kwargs` pass on any call. A decorator is these three ideas together. For the whole lesson we take one small function, `greet(name)`, which returns `\"hi ada\"`, and a decorator `shout`, which makes capital letters of it. Watch the **name** `greet`: after the definition it no longer points to your function, but to something that `shout` has returned."],
+      c: ["key","`@deco` above `def f` means `f = deco(f)`. Nothing more."], on: ["orig"], o: {"mem":{"l":"Just syntax","c":["@shout above def greet","greet = shout(greet)","the name greet points to the wrapper"],"hl":[2]}},
+      f: [["orig","mem","good","greet = shout(greet)"]], note: "@shout · def greet(name): ...      ≡      def greet(name): ...;  greet = shout(greet)", m: ["@shout above def greet","greet = shout(greet)","the name greet points to the wrapper"] },
+    { tag: "CONCEPT", n: "The wrapper", h: "What does a decorator usually return?", 
+      p: ["A new function, the **wrapper**. Inside `shout(fn)` you write `def wrapper(*args, **kwargs)`, and at the end `return wrapper`. The wrapper remembers `fn` in a closure cell and has three places for your own code. **Before** the call: check, log, start a clock. **After** it: change the result, count, stop the clock. And **instead of** it: answer from a cache, refuse access, try again. In the middle stands `result = fn(*args, **kwargs)`, and the last line returns the result.",
+          "Two details decide whether it works for every function. If you forget the `return`, the decorated function gives None from now on, and nobody sees an error; it is the most frequent bug of all. And if you write `def wrapper(name)` instead of `*args, **kwargs`, it fits exactly one signature: the first function with two parameters raises a TypeError. So write the general form at once, even if today you decorate only one function."],
+      c: ["warn","Accept `*args, **kwargs`, and return the result of `fn(*args, **kwargs)`. Otherwise you break the callers."], on: ["wrap"], o: {"mem":{"l":"The wrapper","c":["greet(\"ada\")","wrapper: before → fn(\"ada\") → after","\"HI ADA\""],"hl":[2]}},
+      f: [["wrap","mem","good","wrapper: before → fn(\"ada\") → after"]], note: "def wrapper(*args, **kwargs): · # before · result = fn(*args, **kwargs) · # after · return result", m: ["greet(\"ada\")","wrapper: before → fn(\"ada\") → after","\"HI ADA\""] },
+    { tag: "PROBLEM", n: "Lost identity", h: "Who is called \"wrapper\" in your logs?", 
+      p: ["After decoration, `greet.__name__` is `\"wrapper\"`, `greet.__doc__` is None, and `inspect.signature(greet)` shows `(*args, **kwargs)`. That breaks more than aesthetics: logs and tracebacks show `wrapper`, documentation tools lose docstrings, **FastAPI** sees no parameters (it builds the API from the signature), **pytest** cannot inject fixtures, and Flask complains about duplicate endpoint names because every view is called `wrapper`.",
+          "You notice it late, because the function still works. A profile shows twenty functions, and all are called `wrapper`. `help(greet)` is empty. Pickle looks for `shout.<locals>.wrapper` in the module and finds nothing, so the function can no longer be sent to a process pool. None of it is the fault of these tools: they ask the object for its name, and the object is the wrapper. The repair is one line, and the next step shows what it does."],
+      c: ["warn","Without `wraps`: wrong name, no docstring, no signature. FastAPI, pytest and Flask notice it at once."], bad: ["name"], o: {"mem":{"l":"Lost identity","c":["inspect.signature(greet)","asks the object behind the name: the wrapper","(*args, **kwargs)"],"hl":[2]}},
+      f: [["name","mem","bad","asks the object behind the name: the wrapper"]], note: "greet.__name__ → \"wrapper\"   ·   inspect.signature(greet) → (*args, **kwargs)", m: ["inspect.signature(greet)","asks the object behind the name: the wrapper","(*args, **kwargs)"] },
+    { tag: "THEORY", n: "functools.wraps", h: "What exactly does wraps copy?", 
+      p: ["`@functools.wraps(fn)` on the wrapper calls `functools.update_wrapper(wrapper, fn)`, which copies `__module__`, `__name__`, `__qualname__`, `__doc__`, `__annotations__` and (3.12+) `__type_params__` from `fn`, **updates** `wrapper.__dict__` with `fn.__dict__` (so attributes set on the original survive), and sets **`wrapper.__wrapped__ = fn`**. It is itself a decorator with an argument, applied to the wrapper and not to the original function above it.",
+          "`__wrapped__` is the important one: `inspect.signature` follows it, so the decorated function reports the original signature, and `inspect.unwrap(greet)` walks the chain back to the undecorated function (handy in tests: call the raw logic without the retry or cache decorator). One thing it does not change: a call still goes through the wrapper, with all its costs."],
+      c: ["key","`wraps` copies the name, docstring, module and annotations, merges `__dict__`, and sets `__wrapped__`."], on: ["wrap"], o: {"mem":{"l":"functools.wraps","c":["wraps(fn)(wrapper)","name, doc, annotations are copied; __wrapped__ points to fn","signature: (name: str) -> str"],"hl":[2]}},
+      f: [["wrap","mem","good","name, doc, annotations are copied; __wrapped__ points to fn"]], note: "@functools.wraps(fn) · def wrapper(*args, **kwargs): ...     # greet.__wrapped__ is the original", m: ["wraps(fn)(wrapper)","name, doc, annotations are copied; __wrapped__ points to fn","signature: (name: str) -> str"] },
+    { tag: "THEORY", n: "When it runs", h: "Which part runs at import, and which at each call?", 
+      p: ["A decorator **runs once, when the decorated `def` executes**, which for module-level functions means at **import time**. The wrapper runs **every time the function is called**. Code in the decorator body but outside the wrapper (registering the function, reading configuration, printing) happens during import, before `main()` ever runs. If you import a module twice, the second import does nothing, so the decorator does not run again.",
+          "This distinction matters: registration decorators (Flask’s `@app.route`, Celery’s `@app.task`, pytest fixtures) rely on import-time execution; expensive work placed in the decorator body slows every import; and a decorator that reads an environment variable at import time will not see later changes. Put per-call logic inside the wrapper. A test that wants to change such a setting comes too late, since the import has already happened."],
+      c: ["key","Body of the decorator: once, at the definition. Body of the wrapper: at every call."], on: ["deco"], o: {"mem":{"l":"When it runs","c":["import app","each @register runs now","the registry is full before main() starts"],"hl":[2]}},
+      f: [["deco","mem","good","each @register runs now"]], note: "def register(fn): print(\"import time\"); return fn    # prints when the module is imported", m: ["import app","each @register runs now","the registry is full before main() starts"] },
+    { tag: "CONCEPT", n: "Where state lives", h: "Where do you put a counter?", 
+      p: ["The two times answer a second question too. A variable in the **body of the decorator** is made once per decorated function, and lives as long as the function: the right place for a counter, a cache, a lock. A variable in the **wrapper** is new at each call: the place for a start time or a result. A variable in the **module** is shared by all decorated functions: right for a registry, wrong for a cache, since `f(1)` and `g(1)` would use the same entry.",
+          "For the counter you have two ways. With `calls = 0` in the decorator the wrapper needs `nonlocal calls`, since `+= 1` is an assignment. Or you attach it to the wrapper, `wrapper.calls = 0`, and write `wrapper.calls += 1`. Then the number is visible from outside, as `greet.calls`. With threads, neither is exact: `+= 1` is a read and a write, and between the two another thread may run. If each call must be counted, take a `Lock`, also made in the body of the decorator."],
+      c: ["key","Decorator body = per function. Wrapper body = per call. Module = shared by all."], on: ["wrap"], o: {"mem":{"l":"Where state lives","c":["@counted on f and g","each has a counter of its own","f.calls 2, g.calls 1"],"hl":[2]}},
+      f: [["wrap","mem","good","each has a counter of its own"]], note: "wrapper.calls = 0      # in the decorator;   wrapper.calls += 1      # in the wrapper", m: ["@counted on f and g","each has a counter of its own","f.calls 2, g.calls 1"] },
+    { tag: "CONCEPT", n: "Stacking", h: "In which order do two decorators work?", 
+      p: ["`@a @b def f(): ...` means `f = a(b(f))`: decorators are **applied bottom-up** (b wraps the original, a wraps b’s result). When called, control flows **top-down** through the layers: a’s wrapper runs first, calls b’s wrapper, which calls the original; results return back up through b then a. Think of a parcel: what is wrapped last is opened first.",
+          "Order changes behaviour. `@cache` above `@retry` caches the final result after retries; `@retry` above `@cache` retries a cached call (which may return a cached failure… or never retry because the cache answered). In Flask, `@app.route` must be the **top** (outermost) decorator, with `@login_required` below it: `route` registers whatever function it receives, so it must receive the already-protected wrapper. Reason it out every time with `f = a(b(f))`."],
+      c: ["key","Applied from the bottom up, called from the top down. Write `f = a(b(f))`, and the order is clear."], on: ["deco"], o: {"mem":{"l":"Stacking","c":["@cache over @retry","cache(retry(fetch))","a hit never reaches retry"],"hl":[2]}},
+      f: [["deco","mem","good","cache(retry(fetch))"]], note: "@a · @b · def f()  ≡  f = a(b(f))   ·   call: a-wrapper → b-wrapper → f → back up", m: ["@cache over @retry","cache(retry(fetch))","a hit never reaches retry"] },
+    { tag: "CONCEPT", n: "What it returns", h: "Must a decorator return a wrapper?", 
+      p: ["A decorator may return the **same function** after side effects (registration: `def register(fn): REGISTRY[fn.__name__] = fn; return fn`), a **wrapper** (most common), an **object** (a class instance with `__call__`, like `functools.lru_cache` returns), or even a non-callable (`property` returns a descriptor). Returning the original function unchanged keeps it fast and introspectable; prefer that when you only need to record something.",
+          "Since Python 3.9 any expression may stand behind the `@`: `@buttons[0].on_click` works, as does `@handlers[\"start\"]`. So the line above a function may calculate something, but keep it simple, for it is read by everybody. Decorators can also be applied to **classes** (`@dataclass`, `@total_ordering`): they receive the class and return a class. The third lesson of this module, “Class-Based Decorators & Decorating Classes”, is about that."],
+      c: ["key","If you only want to note something, return the original function: no extra call, nothing lost."], on: ["deco"], o: {"mem":{"l":"What it returns","c":["@register","writes the function into a dict and returns it unchanged","no wrapper, no cost per call"],"hl":[2]}},
+      f: [["deco","mem","good","writes the function into a dict and returns it unchanged"]], note: "def register(fn): HANDLERS[fn.__name__] = fn; return fn     # no wrapper at all", m: ["@register","writes the function into a dict and returns it unchanged","no wrapper, no cost per call"] },
+    { tag: "PROBLEM", n: "Lazy functions", h: "Why does the timer show 0.000 s for a generator?", 
+      p: ["A call of a **generator function** does not run its body. It returns a generator object at once, and the work is done later, by the `for` loop. A normal wrapper around it therefore measures almost nothing, its `try/except` never sees an error, and a transaction that it opens is closed before the first row is read. The same happens with an `async def` function: the call returns a coroutine, and the wrapper is finished before anything was awaited.",
+          "For a generator the wrapper must be a generator too: `start = …`, then `yield from fn(*args, **kwargs)` in a `try`, then the clock in `finally`. Then it stays open as long as the loop runs. If a decorator is to work for both kinds, ask once, at decoration time: `inspect.isgeneratorfunction(fn)`, or `inspect.iscoroutinefunction(fn)` for async, and return the wrapper that fits. “Real-World Decorator Patterns”, the last lesson of this module, builds this for async functions."],
+      c: ["warn","A wrapper sees only the call. With generators and coroutines the work begins after the call."], bad: ["wrap"], o: {"mem":{"l":"Lazy functions","c":["@timed def rows(): yield …","the call returns a generator at once","0.000 s, though the loop takes 2 s"],"hl":[2]}},
+      f: [["wrap","mem","bad","the call returns a generator at once"]], note: "def wrapper(*args, **kwargs): · try: yield from fn(*args, **kwargs) · finally: stop_clock()", m: ["@timed def rows(): yield …","the call returns a generator at once","0.000 s, though the loop takes 2 s"] },
+    { tag: "SOLUTION", n: "Unwrapping", h: "How do you test the function without its decorators?", 
+      p: ["With `wraps` in place, `inspect.unwrap(f)` follows `__wrapped__` to the innermost function, and `f.__wrapped__` gives one level. In tests this lets you check pure logic without the slow or stateful layer (`fetch.__wrapped__(...)` skips retry and caching). Three layers need `__wrapped__` three times, or `unwrap` once. It works only if each of the layers was made with `wraps`.",
+          "Be careful not to rely on unwrapping in production paths: the decorator usually exists for a reason (authorization, transactions). And note that decorators applied with `@` cannot be “removed” later; if you need a toggle, check a flag inside the wrapper. A test sets the flag to off, and the same function runs without the layer."],
+      c: ["key","`inspect.unwrap(f)` reaches the undecorated function, if every layer used `wraps`."], on: ["orig"], o: {"mem":{"l":"Unwrapping","c":["inspect.unwrap(fetch)","follows __wrapped__ layer by layer","the raw function, without retry and cache"],"hl":[2]}},
+      f: [["orig","mem","good","follows __wrapped__ layer by layer"]], note: "raw = inspect.unwrap(fetch)   # no retry, no cache in a unit test", m: ["inspect.unwrap(fetch)","follows __wrapped__ layer by layer","the raw function, without retry and cache"] },
+    { tag: "VERSION", n: "@deprecated", h: "How do you mark a function as old?", v: "Python 3.13", 
+      p: ["An example from the standard library which uses everything so far. Since 3.13 `@warnings.deprecated(\"use connect() instead\")` marks a function or a class as old. A call gives a `DeprecationWarning` with your text. At the same time type checkers know this decorator and strike the name through in the editor, **before** anything runs. That was not possible with a decorator of your own, since a type checker cannot know what it is meant to say.",
+          "Before 3.13 everybody wrote this decorator, and you may have to keep doing it in a library for older versions. The one interesting detail is `stacklevel=2`: it makes the warning point to the line of the **caller**, and not to the wrapper, where nobody can repair anything. By default Python shows DeprecationWarnings only if they are caused in `__main__`, and pytest shows them all. So run your tests with `-W error::DeprecationWarning`, and old calls are found early."],
+      c: ["key","`@warnings.deprecated(\"…\")` (3.13) warns at run time and in the editor. Your own needs `stacklevel=2`."], on: ["deco"], o: {"mem":{"l":"@deprecated","c":["old_connect()","the wrapper warns, then calls the function","the warning points to the line of the caller"],"hl":[2]}},
+      f: [["deco","mem","good","the wrapper warns, then calls the function"]], note: "@warnings.deprecated(\"use connect() instead\") · def old_connect(): ...", m: ["old_connect()","the wrapper warns, then calls the function","the warning points to the line of the caller"] },
+    { tag: "CASE", n: "Common bugs", h: "Which six bugs do you look for first?", 
+      p: ["Go through this list when a decorated function misbehaves. (1) It always returns None: the wrapper lacks the `return`. (2) “'str' object is not callable”: the decorator ends with `return wrapper()`, so the function ran once at import, and the name is bound to its result. (3) “takes 1 positional argument but 2 were given”: the wrapper has a fixed signature. (4) Everything is called `wrapper`: no `wraps`.",
+          "(5) Two functions influence each other: the state lies in the module and not in the body of the decorator. (6) A timer shows zero, or an error is not caught: the function is a generator or a coroutine. Most of these appear in no test that only checks the normal result. So test a decorator with a tiny function of your own: result, keyword arguments, name and signature, an exception, and two functions side by side. Five short tests, and the decorator can be trusted everywhere."],
+      c: ["warn","Return the result, return `wrapper` without brackets, forward everything, use `wraps`, one state per function."], bad: ["wrap"], o: {"mem":{"l":"Common bugs","c":["'str' object is not callable","return wrapper() ran the function at import","remove the brackets"],"hl":[2]}},
+      f: [["wrap","mem","bad","return wrapper() ran the function at import"]], note: "return wrapper()  ✗   ·   def wrapper(x)  ✗   ·   fn(*args)  without return  ✗", m: ["'str' object is not callable","return wrapper() ran the function at import","remove the brackets"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["A decorator is a function that takes a function and returns what the name shall mean from now on. Usually that is a wrapper: a closure over `fn` which accepts everything, forwards everything and returns the result. `wraps` gives it the identity of the original. The body of the decorator runs once, at the definition, and holds the state; the wrapper runs at each call. Stacked decorators are wrapped from below and called from above.",
+          "If you are unsure, rewrite the `@` line by hand as `f = a(b(f))` and read it like any other code; most riddles are solved by that alone. One thing is still missing: `@retry(3)` or `@route(\"/users\")` have arguments. There the part behind the `@` is a **call**, which first has to produce the decorator. So one more function is needed around it, and the next lesson builds it: three levels, each with its own time."],
+      c: ["key","Three ideas: functions as objects, a closure, and forwarding the call."], on: ["orig"], o: {"mem":{"l":"Recap","c":["@a @b def f","f = a(b(f))","no magic left"],"hl":[2]}},
+      f: [["orig","mem","good","f = a(b(f))"]], note: "Three ideas: first-class functions + closures + forwarding.", m: ["@a @b def f","f = a(b(f))","no magic left"],
+      table: [["Fact","Detail"],["@d over f","f = d(f)"],["Wrapper","closure, *args/**kwargs, returns fn’s result"],["wraps","name, doc, qualname, annotations, __dict__, __wrapped__"],["Timing","decorator at import, wrapper per call"],["Stacking","apply bottom-up, call top-down"],["Returns","wrapper, same fn, object or descriptor"],["State","decorator body: per function · wrapper: per call"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `import functools, inspect, time
+
+def timed(fn):
+    print(f"decorating {fn.__name__} (import time)")
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        start = time.perf_counter()
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            took = time.perf_counter() - start
+            print(f"{fn.__name__} measured:", took >= 0)
+    return wrapper
+
+def shout(fn):
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        print("  shout: before")
+        result = fn(*args, **kwargs).upper()
+        print("  shout: after")
+        return result
+    return wrapper
+
+@timed          # applied second (outer)
+@shout          # applied first (inner)
+def greet(name: str, punctuation: str = "!") -> str:
+    "Greet someone."
+    print("    greet runs")
+    return f"hi {name}{punctuation}"
+
+print(greet("ada"))
+print(greet.__name__, "|", greet.__doc__, "|", inspect.signature(greet))
+print("unwrapped:", inspect.unwrap(greet)("raw"))`, out: `decorating greet (import time)
+  shout: before
+    greet runs
+  shout: after
+greet measured: True
+HI ADA!
+greet | Greet someone. | (name: str, punctuation: str = '!') -> str
+    greet runs
+unwrapped: hi raw!
+` },
+  codes: [{ title: 'PYTHON', name: "state_and_lazy.py", src: `import functools, time
+
+def counted(fn):
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        wrapper.calls += 1
+        return fn(*args, **kwargs)
+    wrapper.calls = 0                  # one counter per decorated function
+    return wrapper
+
+@counted
+def f(): pass
+@counted
+def g(): pass
+f(); f(); g()
+print("calls:", f.calls, g.calls)
+
+def naive_timer(fn):
+    def wrapper(*args, **kwargs):
+        start = time.perf_counter()
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            wrapper.seconds = time.perf_counter() - start
+    return wrapper
+
+def generator_timer(fn):
+    def wrapper(*args, **kwargs):
+        start = time.perf_counter()
+        try:
+            yield from fn(*args, **kwargs)
+        finally:
+            wrapper.seconds = time.perf_counter() - start
+    return wrapper
+
+def rows():
+    for n in range(3):
+        time.sleep(0.03)               # the work happens in the loop
+        yield n
+for timer in (naive_timer, generator_timer):
+    timed_rows = timer(rows)
+    result = list(timed_rows())
+    print(timer.__name__, result, "saw the work:", timed_rows.seconds > 0.05)
+
+def hasty(fn):
+    def wrapper(): return fn()
+    return wrapper()                   # the brackets are the bug
+@hasty
+def hello(): return "hi"
+try:
+    hello()
+except TypeError as e:
+    print("hasty:", e)`, out: `calls: 2 1
+naive_timer [0, 1, 2] saw the work: False
+generator_timer [0, 1, 2] saw the work: True
+hasty: 'str' object is not callable
+` }],
+  quiz: [["@a @b def f() is equivalent to…",["f = b(a(f))","f = a(b(f))","f = a(f); f = b(f)"],1,"Applied bottom-up."],["A counter for each decorated function belongs…",["In the module","In the wrapper body","In the decorator body or on the wrapper object"],2,"The decorator body runs once per function."],["A normal timing wrapper around a generator function measures…",["Almost nothing","The whole loop","The first item"],0,"The call only creates the generator."]],
+  cheat: ["`@d` over `def f` = `f = d(f)`, once, at the definition (for a module: at import).","Wrapper: `def wrapper(*args, **kwargs)`, and `return fn(*args, **kwargs)`.","`@functools.wraps(fn)`: name, doc, annotations, `__dict__`, `__wrapped__` (signature, unwrap).","`@a @b def f` = `a(b(f))`: applied bottom-up, called top-down. `@app.route` outermost.","State: decorator body = per function, wrapper = per call, module = shared by all.","Registration: return the original function, no wrapper needed.","Generators and coroutines: the work starts after the call; the wrapper must be one too.","Tests: `inspect.unwrap(f)`. Old functions: `@warnings.deprecated(\"…\")` (3.13)."],
+}),
+/* == end decorator-basics == */
 };
