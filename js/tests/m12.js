@@ -176,6 +176,211 @@ def describe(kind: Kind) -> str:
             assert_never(kind)`],
 ],
 /* == end typing-basics == */
+/* == generics == */
+'generics': [
+  ["m", "Why use a TypeVar instead of Any in `def first(xs)`?", ["Speed","To link input and output types: str in → str out","Runtime checks","Required syntax"], 1, "With Any the checker forgets what went in, and checks nothing any more."],
+  ["m", "Python 3.12 generic function syntax?", ["def f<T>(x: T)","def f(x: T) with T global only","generic def","def f[T](x: T) -> T"], 3, "The type parameter stands in square brackets right at the function (PEP 695)."],
+  ["m", "What does `T: Sized` (bound) mean?", ["T can be any subtype of Sized, and the precise type is preserved","T must be exactly Sized","T is Sized at runtime","Nothing"], 0, "With a bound you may call len(), and the result still has the exact type."],
+  ["m", "What do constraints `S: (str, bytes)` mean?", ["Either type, mixing allowed","A union","S is exactly str or exactly bytes, consistently within a call","A tuple type"], 2, "join(\"a\", b\"b\") is refused. AnyStr in typing is defined in this way."],
+  ["m", "Which is covariant?", ["list[T]","dict[K, V] in V","set[T]","Sequence[T]"], 3, "A Sequence can only be read, so a list of cats may stand for one of animals."],
+  ["m", "Callable parameter types are…", ["covariant","contravariant","invariant","bivariant"], 1, "A handler of Animal can be used where a handler of Cat is expected."],
+  ["m", "What does ParamSpec capture?", ["Return type","Keyword names only","A callable’s entire parameter list","Defaults"], 2, "Names, types and defaults together, so that a decorator can hand them on."],
+  ["m", "How are wrapper parameters annotated with ParamSpec P?", ["*args: P.args, **kwargs: P.kwargs","*args: Any","*args: P","args: list"], 0, "So calls of the decorated function are checked against the original signature."],
+  ["m", "What does Concatenate do?", ["Joins strings","Describes adding/removing leading parameters (e.g. injected session)","Merges classes","Combines TypeVars"], 1, "Callable[Concatenate[Session, P], R]."],
+  ["m", "What does `-> Self` give a fluent method?", ["The base class type always","Any","None","The subclass type when called on a subclass"], 3, "So chained calls keep the methods of the subclass (3.11)."],
+  ["m", "When is @overload appropriate?", ["When the return type depends on argument types/values","Always","For speed","For runtime dispatch"], 0, "The variants are only for the checker. At run time there is a single function."],
+  ["m", "Do instances remember their type parameter (`Box[int]()`)?", ["Yes, fully","Only with slots","No: type erasure; isinstance(x, Box[int]) is not allowed","Only in 3.12"], 2, "The [int] leaves no trace that one could rely on. Pass the class along if you need it."],
+  ["m", "Generic class syntax in 3.12?", ["class Box(Generic): ...","class Box<T>: ...","generic class Box","class Box[T]: ..."], 3, "Since 3.12 no Generic is needed, and the variance is worked out by the checker."],
+  ["m", "How does the 3.12 syntax handle variance?", ["Must declare covariant=True","Inferred from usage by the checker","Always invariant","Not supported"], 1, "The checker looks whether T only comes out, only goes in, or both."],
+  ["m", "What is `type Pair[T] = tuple[T, T]`?", ["A runtime tuple","A class","A generic type alias (PEP 695, lazily evaluated)","A TypeVar"], 2, "It is worked out only when asked for, so it may even mention itself."],
+  ["m", "Typing a decorator with `Callable[..., Any]` causes…", ["decorated functions lose their signatures for the checker","nothing","runtime errors","speedups"], 0, "get(123, 456) then passes the checker although get wants one str."],
+  ["m", "Which is a generic Protocol?", ["class P(Protocol): ...","class SupportsRead[T](Protocol): def read(self) -> T: ...","TypeVar","NewType"], 1, "Structural like any Protocol, and with a type parameter for the result."],
+  ["m", "A TypeVar used only once in a signature is…", ["required","covariant","an error at runtime","pointless; equivalent to object/upper bound"], 3, "Without a second place there is nothing that it could connect."],
+  ["m", "`type[E]` as a parameter means…", ["the class E itself (or a subclass)","an instance of E","a string","a Protocol"], 0, "So the function can create objects, and the checker knows their type."],
+  ["m", "Best way to name a complex Callable type?", ["Repeat it everywhere","Any","A type alias (type Handler[E] = Callable[[E], None])","Comments"], 2, "The name explains the intention, and it stands in only one place."],
+  ["o", `from typing import TypeVar, Sequence
+T = TypeVar("T")
+def first(xs: Sequence[T]) -> T: return xs[0]
+print(first([3, 1]), first("hey"), first((None,)))`, ["3 hey None","[3] h None","TypeError","3 h None"], 3, "At run time the function simply takes the first element."],
+  ["o", `from typing import Generic, TypeVar
+T = TypeVar("T")
+class Box(Generic[T]):
+    def __init__(self, v: T): self.v = v
+b = Box[int](5)
+print(b.v, type(b).__name__, b.__orig_class__)`, ["5 Box[int] int","5 Box __main__.Box[int]","5 Box Box","TypeError"], 1, "The instance notes the alias, but is an ordinary Box all the same."],
+  ["o", `from typing import TypeVar
+T = TypeVar("T", bound=int)
+S = TypeVar("S", str, bytes)
+print(T.__bound__.__name__, S.__constraints__)`, ["int ()","None (str, bytes)","int (<class 'str'>, <class 'bytes'>)","TypeError"], 2, "Libraries can read bounds and constraints at run time."],
+  ["o", `def first[T](xs: list[T]) -> T:
+    return xs[0]
+print(first.__type_params__, first([9]))`, ["(T,) 9","() 9","[T] 9","SyntaxError"], 0, "Functions written in the new way list their type parameters there."],
+  ["o", `from typing import Generic, TypeVar
+T = TypeVar("T")
+class Stack(Generic[T]):
+    def __init__(self) -> None:
+        self.items: list[T] = []
+    def push(self, x: T) -> "Stack[T]":
+        self.items.append(x)
+        return self
+print(Stack.__parameters__, Stack[int]().push(1).push(2).items)`, ["() [1, 2]","(~T,) [1, 2]","TypeError","(~T,) []"], 1, "A classic Generic[T] class records its TypeVars in __parameters__ (printed as ~T); Stack[int] is only a runtime alias, so the instance works normally. The 3.12 form `class Stack[T]:` is equivalent and exposes __type_params__ instead."],
+  ["o", `class Response[B = dict]:
+    def __init__(self, body: B):
+        self.body = body
+T = Response.__type_params__[0]
+print(T.__name__, T.has_default(), T.__default__.__name__, type(Response[bytes]("x").body).__name__)`, ["B True dict bytes","B False dict str","SyntaxError","B True dict str"], 3, "Since 3.13 a type parameter may have a default. And nobody checks that the body is really bytes."],
+  ["o", `import functools, inspect
+from typing import Callable, ParamSpec, TypeVar
+P = ParamSpec("P"); R = TypeVar("R")
+def logged(fn: Callable[P, R]) -> Callable[P, R]:
+    @functools.wraps(fn)
+    def w(*args: P.args, **kwargs: P.kwargs) -> R:
+        return fn(*args, **kwargs)
+    return w
+@logged
+def area(w: float, h: float = 1.0) -> float: return w * h
+print(area(2, h=3), inspect.signature(area))`, ["6 (w: float, h: float = 1.0) -> float","6 (*args, **kwargs)","6.0 (w, h)","TypeError"], 0, "Signature preserved at runtime by wraps; statically by ParamSpec."],
+  ["o", `from typing import overload, Literal
+@overload
+def parse(s: str, as_int: Literal[True]) -> int: ...
+@overload
+def parse(s: str, as_int: Literal[False] = ...) -> str: ...
+def parse(s, as_int=False):
+    return int(s) if as_int else s.strip()
+print(parse(" 7 ", True), repr(parse(" 7 ")))`, ["7 ' 7 '","TypeError","7 '7'","' 7 ' '7'"], 2, "Only the last definition remains. It gets both kinds of calls."],
+  ["o", `from typing import Self
+class Builder:
+    def __init__(self): self.parts = []
+    def add(self, p) -> Self:
+        self.parts.append(p); return self
+class HtmlBuilder(Builder):
+    def bold(self, t) -> Self:
+        return self.add("<b>" + t + "</b>")
+print(HtmlBuilder().add("x").bold("y").parts)`, ["['x']","AttributeError","['<b>y</b>']","['x', '<b>y</b>']"], 3, "add returns the object itself, and bold exists in the subclass."],
+  ["o", `from typing import Protocol, TypeVar
+T = TypeVar("T", covariant=True)
+class Source(Protocol[T]):
+    def read(self) -> T: ...
+class Num:
+    def read(self) -> int: return 7
+def take(src: Source[int]) -> int: return src.read() * 2
+print(take(Num()))`, ["7","14","TypeError","None"], 1, "Num never mentions Source. Having the right method is enough."],
+  ["o", `from typing import Callable, TypeVar
+E = TypeVar("E")
+handlers: dict[type, list[Callable]] = {}
+def subscribe(kind: type[E], h: Callable[[E], None]) -> None:
+    handlers.setdefault(kind, []).append(h)
+class Paid:
+    def __init__(self, amt): self.amt = amt
+got = []
+subscribe(Paid, lambda e: got.append(e.amt))
+for h in handlers[Paid]: h(Paid(5))
+print(got)`, ["[]","TypeError","[5]","[Paid]"], 2, "For the checker, E connects the class with the argument of the handler."],
+  ["o", `from typing import TypeVar
+T = TypeVar("T")
+def longest(a: T, b: T) -> T:
+    return a if len(a) >= len(b) else b
+print(longest([1, 2], [3]), longest("ab", "abc"))`, ["[1, 2] abc","[3] ab","TypeError","[1, 2] ab"], 0, "At run time T does nothing. A checker would demand a bound here, because of len()."],
+  ["t", "Explain generics in Python typing and when to use them.", "Generics let a function or class work with many types while preserving the relationship between them for the type checker: `def first[T](xs: Sequence[T]) -> T` means the result type equals the element type; `class Repository[M: Model]` means `get()` returns the specific model type. Type variables are solved at each call site. Use generics for containers, utilities that pass values through (identity, retry, caching), repositories/services parameterised by entity type, and typed event systems. Avoid them when a concrete type or a Protocol suffices; one-off TypeVars add noise."],
+  ["t", "Explain covariance, contravariance and invariance with Python examples.", "Invariant: `list[Cat]` is not a `list[Animal]` (or vice versa) because lists are read-write: a function accepting list[Animal] could insert a Dog. Covariant: read-only producers like `Sequence[Cat]`, `tuple[Cat, ...]`, `Iterator[Cat]`, `frozenset[Cat]` are usable as `Sequence[Animal]` since you can only get animals out. Contravariant: consumers like `Callable[[Animal], None]` are usable where `Callable[[Cat], None]` is expected, since a function handling any animal can handle cats. Practical rule: accept abstract read-only types in parameters; declare variance for classic TypeVars (covariant=True for producers), or let 3.12 syntax infer it."],
+  ["t", "How do you type a decorator properly?", "Use ParamSpec and TypeVar: `def deco[**P, R](fn: Callable[P, R]) -> Callable[P, R]` with `def wrapper(*args: P.args, **kwargs: P.kwargs) -> R`. For decorators with arguments, the factory returns `Callable[[Callable[P, R]], Callable[P, R]]`. If the decorator changes the return type (e.g. may return None), reflect it (`Callable[P, R | None]`); for async functions use `Callable[P, Awaitable[R]]`/`Coroutine`. If it injects a leading parameter, use `Concatenate[Session, P]` in the input type and `P` in the output. At runtime keep functools.wraps so introspection matches."],
+  ["t", "What is the difference between bounds and constraints on TypeVars?", "A bound (`T: Sized` or `bound=Sized`) allows any subtype of the bound and keeps the precise type: `longest(list_a, list_b)` returns a list type. Constraints (`S: (str, bytes)`) restrict the variable to exactly one of the listed types per call (no mixing), and the result is that listed type, not a subtype. Use bounds for “anything with this capability”; use constraints for a small closed set of unrelated types that must not be mixed, like AnyStr."],
+  ["t", "What did PEP 695 (Python 3.12) change for generics?", "It added inline type parameter syntax for functions (`def f[T](x: T) -> T`), classes (`class Box[T]:`), and type aliases (`type Pair[T] = tuple[T, T]`), scoping type parameters to the definition instead of module-level TypeVar objects. Variance of class type parameters is inferred; bounds and constraints use `T: Bound` and `T: (A, B)`; ParamSpec and TypeVarTuple use `**P` and `*Ts`. Type aliases are lazily evaluated, allowing forward and recursive references. It reduces boilerplate and errors (reusing TypeVars across unrelated functions)."],
+  ["t", "When would you use @overload, and what are its pitfalls?", "Use overloads when a function’s return type depends on the argument types or literal values: `open()` returns text or binary file types depending on mode, `get(key, default)` returns `V | None` without a default and `V` with one, `parse(s, as_int=True)` returns int. The checker selects the first matching overload. Pitfalls: overloads are verbose, must be consistent with the implementation (checkers verify partially), ordering matters, and many overloads signal an API that should be split into separate functions. At runtime only the final undecorated implementation exists."],
+  ["t", "Explain Self and why it is better than returning the class name.", "Annotating `-> \"Builder\"` in a fluent method makes chains on subclasses lose their type: `HtmlBuilder().add(x)` would be typed as Builder, so subclass-only methods cannot follow. `-> Self` (3.11) means “the type of the receiver”, so subclasses keep their precise type through chains, alternative constructors (`@classmethod def create(cls) -> Self`), and copy/replace methods. Before Self, the pattern was a TypeVar bound to the class annotating `self: T` and returning T, which is noisier."],
+  ["t", "How do generic Protocols differ from generic ABCs?", "A generic Protocol (`class SupportsRead[T](Protocol): def read(self) -> T`) describes a structural interface: any class with a matching `read` method returning the right type satisfies `SupportsRead[int]`, no inheritance needed; typeshed uses this heavily for stdlib APIs. A generic ABC (`class Repository(ABC, Generic[T])`) requires implementations to subclass it and can share implementation and enforce abstract methods at runtime. Use Protocols for consumer-side requirements and third-party compatibility, ABCs for framework base classes."],
+  ["t", "Why is type erasure relevant at runtime, and how do libraries work around it?", "Type arguments exist for the checker; at runtime `Box[int]()` creates a plain Box instance (it stores `__orig_class__` as a convenience but `isinstance(x, Box[int])` raises TypeError). Code cannot branch on the element type of a generic container without inspecting values. Libraries like Pydantic, FastAPI and cattrs read annotations (`typing.get_type_hints`, `get_origin`, `get_args`) from class definitions or function signatures, not from instances, to build validators and serializers. If you need runtime type information, pass the type explicitly (`load(data, as_type=list[User])`)."],
+  ["t", "How would you keep generic signatures readable?", "Name complex types with aliases (`type Handler[E] = Callable[[E], None]`), prefer Protocols with named methods over long Callable types (especially with keyword arguments), limit the number of type parameters, avoid stacking many overloads, put type parameters close to usage (3.12 syntax), and document intent in docstrings. If a signature is hard to read, the API might be doing too much: split it. Remember the audience: application code needs clarity more than maximal precision."],
+  ["c", "A typed generic LRU wrapper", "Write a generic `class Cache[K, V]` (3.12 syntax) with `get(key: K) -> V | None`, `put(key: K, value: V) -> None` and LRU eviction at `capacity`. Also expose `__type_params__` (automatic with the syntax). Runtime behaviour is tested.", `class Cache:
+    def __init__(self, capacity):
+        self.data = {}
+    def get(self, key):
+        return self.data.get(key)
+    def put(self, key, value):
+        self.data[key] = value`, `c = Cache[str, int](2)
+c.put("a", 1); c.put("b", 2); c.get("a"); c.put("c", 3)
+assert c.get("b") is None and c.get("a") == 1 and c.get("c") == 3
+assert len(Cache.__type_params__) == 2`, `from collections import OrderedDict
+
+class Cache[K, V]:
+    def __init__(self, capacity: int) -> None:
+        self.capacity = capacity
+        self._data: OrderedDict[K, V] = OrderedDict()
+    def get(self, key: K) -> V | None:
+        if key not in self._data:
+            return None
+        self._data.move_to_end(key)
+        return self._data[key]
+    def put(self, key: K, value: V) -> None:
+        self._data[key] = value
+        self._data.move_to_end(key)
+        if len(self._data) > self.capacity:
+            self._data.popitem(last=False)`],
+  ["c", "ParamSpec-typed retry decorator", "Write `retry[**P, R](times: int) -> Callable[[Callable[P, R]], Callable[P, R]]` (3.12 syntax or ParamSpec) retrying on `ConnectionError`, re-raising after the last attempt, preserving the signature with functools.wraps, and annotating the wrapper with `P.args`/`P.kwargs`.", `def retry(times):
+    def deco(fn):
+        return fn
+    return deco`, `import inspect, typing
+n = {"c": 0}
+@retry(3)
+def fetch(url: str, timeout: float = 1.0) -> str:
+    n["c"] += 1
+    if n["c"] < 3: raise ConnectionError
+    return url
+assert fetch("x") == "x" and n["c"] == 3
+assert str(inspect.signature(fetch)) == "(url: str, timeout: float = 1.0) -> str"
+@retry(2)
+def down() -> None: raise ConnectionError("down")
+try:
+    down(); raise AssertionError
+except ConnectionError:
+    pass
+w = inspect.unwrap(fetch)
+assert w is not fetch`, `import functools
+from typing import Callable
+
+def retry[**P, R](times: int) -> Callable[[Callable[P, R]], Callable[P, R]]:
+    def deco(fn: Callable[P, R]) -> Callable[P, R]:
+        @functools.wraps(fn)
+        def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+            for attempt in range(times):
+                try:
+                    return fn(*args, **kwargs)
+                except ConnectionError:
+                    if attempt == times - 1:
+                        raise
+            raise AssertionError("unreachable")
+        return wrapper
+    return deco`],
+  ["c", "Typed event bus", "Write a `Bus` with `subscribe[E](self, kind: type[E], handler: Callable[[E], None])` and `publish(event: object) -> int` that calls handlers registered for the event’s class **and its base classes** (walk the MRO) and returns how many handlers ran.", `class Bus:
+    def __init__(self):
+        self.handlers = {}
+    def subscribe(self, kind, handler):
+        self.handlers[kind] = handler
+    def publish(self, event):
+        return 0`, `class Event: pass
+class OrderPlaced(Event):
+    def __init__(self, oid): self.oid = oid
+seen = []
+bus = Bus()
+bus.subscribe(OrderPlaced, lambda e: seen.append(("order", e.oid)))
+bus.subscribe(Event, lambda e: seen.append(("any", type(e).__name__)))
+assert bus.publish(OrderPlaced(7)) == 2 and seen == [("order", 7), ("any", "OrderPlaced")]
+assert bus.publish(Event()) == 1 and bus.publish("str") == 0`, `from typing import Callable
+
+class Bus:
+    def __init__(self) -> None:
+        self._handlers: dict[type, list[Callable]] = {}
+    def subscribe[E](self, kind: type[E], handler: Callable[[E], None]) -> None:
+        self._handlers.setdefault(kind, []).append(handler)
+    def publish(self, event: object) -> int:
+        count = 0
+        for cls in type(event).__mro__:
+            for h in self._handlers.get(cls, []):
+                h(event)
+                count += 1
+        return count`],
+],
+/* == end generics == */
 /* == runtime-validation == */
 'runtime-validation': [
   ["m", "Why is runtime validation needed if you use mypy?", ["It is not","Static checks cover your code, not untrusted data arriving at runtime (JSON, env, user input)","mypy is slow","For speed"], 1, "The checker never sees what a client sends. So check it where it comes in."],
@@ -461,209 +666,4 @@ def _check(rule, value, loc):
     return []`],
 ],
 /* == end runtime-validation == */
-/* == generics == */
-'generics': [
-  ["m", "Why use a TypeVar instead of Any in `def first(xs)`?", ["Speed","To link input and output types: str in → str out","Runtime checks","Required syntax"], 1, "With Any the checker forgets what went in, and checks nothing any more."],
-  ["m", "Python 3.12 generic function syntax?", ["def f<T>(x: T)","def f(x: T) with T global only","generic def","def f[T](x: T) -> T"], 3, "The type parameter stands in square brackets right at the function (PEP 695)."],
-  ["m", "What does `T: Sized` (bound) mean?", ["T can be any subtype of Sized, and the precise type is preserved","T must be exactly Sized","T is Sized at runtime","Nothing"], 0, "With a bound you may call len(), and the result still has the exact type."],
-  ["m", "What do constraints `S: (str, bytes)` mean?", ["Either type, mixing allowed","A union","S is exactly str or exactly bytes, consistently within a call","A tuple type"], 2, "join(\"a\", b\"b\") is refused. AnyStr in typing is defined in this way."],
-  ["m", "Which is covariant?", ["list[T]","dict[K, V] in V","set[T]","Sequence[T]"], 3, "A Sequence can only be read, so a list of cats may stand for one of animals."],
-  ["m", "Callable parameter types are…", ["covariant","contravariant","invariant","bivariant"], 1, "A handler of Animal can be used where a handler of Cat is expected."],
-  ["m", "What does ParamSpec capture?", ["Return type","Keyword names only","A callable’s entire parameter list","Defaults"], 2, "Names, types and defaults together, so that a decorator can hand them on."],
-  ["m", "How are wrapper parameters annotated with ParamSpec P?", ["*args: P.args, **kwargs: P.kwargs","*args: Any","*args: P","args: list"], 0, "So calls of the decorated function are checked against the original signature."],
-  ["m", "What does Concatenate do?", ["Joins strings","Describes adding/removing leading parameters (e.g. injected session)","Merges classes","Combines TypeVars"], 1, "Callable[Concatenate[Session, P], R]."],
-  ["m", "What does `-> Self` give a fluent method?", ["The base class type always","Any","None","The subclass type when called on a subclass"], 3, "So chained calls keep the methods of the subclass (3.11)."],
-  ["m", "When is @overload appropriate?", ["When the return type depends on argument types/values","Always","For speed","For runtime dispatch"], 0, "The variants are only for the checker. At run time there is a single function."],
-  ["m", "Do instances remember their type parameter (`Box[int]()`)?", ["Yes, fully","Only with slots","No: type erasure; isinstance(x, Box[int]) is not allowed","Only in 3.12"], 2, "The [int] leaves no trace that one could rely on. Pass the class along if you need it."],
-  ["m", "Generic class syntax in 3.12?", ["class Box(Generic): ...","class Box<T>: ...","generic class Box","class Box[T]: ..."], 3, "Since 3.12 no Generic is needed, and the variance is worked out by the checker."],
-  ["m", "How does the 3.12 syntax handle variance?", ["Must declare covariant=True","Inferred from usage by the checker","Always invariant","Not supported"], 1, "The checker looks whether T only comes out, only goes in, or both."],
-  ["m", "What is `type Pair[T] = tuple[T, T]`?", ["A runtime tuple","A class","A generic type alias (PEP 695, lazily evaluated)","A TypeVar"], 2, "It is worked out only when asked for, so it may even mention itself."],
-  ["m", "Typing a decorator with `Callable[..., Any]` causes…", ["decorated functions lose their signatures for the checker","nothing","runtime errors","speedups"], 0, "get(123, 456) then passes the checker although get wants one str."],
-  ["m", "Which is a generic Protocol?", ["class P(Protocol): ...","class SupportsRead[T](Protocol): def read(self) -> T: ...","TypeVar","NewType"], 1, "Structural like any Protocol, and with a type parameter for the result."],
-  ["m", "A TypeVar used only once in a signature is…", ["required","covariant","an error at runtime","pointless; equivalent to object/upper bound"], 3, "Without a second place there is nothing that it could connect."],
-  ["m", "`type[E]` as a parameter means…", ["the class E itself (or a subclass)","an instance of E","a string","a Protocol"], 0, "So the function can create objects, and the checker knows their type."],
-  ["m", "Best way to name a complex Callable type?", ["Repeat it everywhere","Any","A type alias (type Handler[E] = Callable[[E], None])","Comments"], 2, "The name explains the intention, and it stands in only one place."],
-  ["o", `from typing import TypeVar, Sequence
-T = TypeVar("T")
-def first(xs: Sequence[T]) -> T: return xs[0]
-print(first([3, 1]), first("hey"), first((None,)))`, ["3 hey None","[3] h None","TypeError","3 h None"], 3, "At run time the function simply takes the first element."],
-  ["o", `from typing import Generic, TypeVar
-T = TypeVar("T")
-class Box(Generic[T]):
-    def __init__(self, v: T): self.v = v
-b = Box[int](5)
-print(b.v, type(b).__name__, b.__orig_class__)`, ["5 Box[int] int","5 Box __main__.Box[int]","5 Box Box","TypeError"], 1, "The instance notes the alias, but is an ordinary Box all the same."],
-  ["o", `from typing import TypeVar
-T = TypeVar("T", bound=int)
-S = TypeVar("S", str, bytes)
-print(T.__bound__.__name__, S.__constraints__)`, ["int ()","None (str, bytes)","int (<class 'str'>, <class 'bytes'>)","TypeError"], 2, "Libraries can read bounds and constraints at run time."],
-  ["o", `def first[T](xs: list[T]) -> T:
-    return xs[0]
-print(first.__type_params__, first([9]))`, ["(T,) 9","() 9","[T] 9","SyntaxError"], 0, "Functions written in the new way list their type parameters there."],
-  ["o", `from typing import Generic, TypeVar
-T = TypeVar("T")
-class Stack(Generic[T]):
-    def __init__(self) -> None:
-        self.items: list[T] = []
-    def push(self, x: T) -> "Stack[T]":
-        self.items.append(x)
-        return self
-print(Stack.__parameters__, Stack[int]().push(1).push(2).items)`, ["() [1, 2]","(~T,) [1, 2]","TypeError","(~T,) []"], 1, "A classic Generic[T] class records its TypeVars in __parameters__ (printed as ~T); Stack[int] is only a runtime alias, so the instance works normally. The 3.12 form `class Stack[T]:` is equivalent and exposes __type_params__ instead."],
-  ["o", `class Response[B = dict]:
-    def __init__(self, body: B):
-        self.body = body
-T = Response.__type_params__[0]
-print(T.__name__, T.has_default(), T.__default__.__name__, type(Response[bytes]("x").body).__name__)`, ["B True dict bytes","B False dict str","SyntaxError","B True dict str"], 3, "Since 3.13 a type parameter may have a default. And nobody checks that the body is really bytes."],
-  ["o", `import functools, inspect
-from typing import Callable, ParamSpec, TypeVar
-P = ParamSpec("P"); R = TypeVar("R")
-def logged(fn: Callable[P, R]) -> Callable[P, R]:
-    @functools.wraps(fn)
-    def w(*args: P.args, **kwargs: P.kwargs) -> R:
-        return fn(*args, **kwargs)
-    return w
-@logged
-def area(w: float, h: float = 1.0) -> float: return w * h
-print(area(2, h=3), inspect.signature(area))`, ["6 (w: float, h: float = 1.0) -> float","6 (*args, **kwargs)","6.0 (w, h)","TypeError"], 0, "Signature preserved at runtime by wraps; statically by ParamSpec."],
-  ["o", `from typing import overload, Literal
-@overload
-def parse(s: str, as_int: Literal[True]) -> int: ...
-@overload
-def parse(s: str, as_int: Literal[False] = ...) -> str: ...
-def parse(s, as_int=False):
-    return int(s) if as_int else s.strip()
-print(parse(" 7 ", True), repr(parse(" 7 ")))`, ["7 ' 7 '","TypeError","7 '7'","' 7 ' '7'"], 2, "Only the last definition remains. It gets both kinds of calls."],
-  ["o", `from typing import Self
-class Builder:
-    def __init__(self): self.parts = []
-    def add(self, p) -> Self:
-        self.parts.append(p); return self
-class HtmlBuilder(Builder):
-    def bold(self, t) -> Self:
-        return self.add("<b>" + t + "</b>")
-print(HtmlBuilder().add("x").bold("y").parts)`, ["['x']","AttributeError","['<b>y</b>']","['x', '<b>y</b>']"], 3, "add returns the object itself, and bold exists in the subclass."],
-  ["o", `from typing import Protocol, TypeVar
-T = TypeVar("T", covariant=True)
-class Source(Protocol[T]):
-    def read(self) -> T: ...
-class Num:
-    def read(self) -> int: return 7
-def take(src: Source[int]) -> int: return src.read() * 2
-print(take(Num()))`, ["7","14","TypeError","None"], 1, "Num never mentions Source. Having the right method is enough."],
-  ["o", `from typing import Callable, TypeVar
-E = TypeVar("E")
-handlers: dict[type, list[Callable]] = {}
-def subscribe(kind: type[E], h: Callable[[E], None]) -> None:
-    handlers.setdefault(kind, []).append(h)
-class Paid:
-    def __init__(self, amt): self.amt = amt
-got = []
-subscribe(Paid, lambda e: got.append(e.amt))
-for h in handlers[Paid]: h(Paid(5))
-print(got)`, ["[]","TypeError","[5]","[Paid]"], 2, "For the checker, E connects the class with the argument of the handler."],
-  ["o", `from typing import TypeVar
-T = TypeVar("T")
-def longest(a: T, b: T) -> T:
-    return a if len(a) >= len(b) else b
-print(longest([1, 2], [3]), longest("ab", "abc"))`, ["[1, 2] abc","[3] ab","TypeError","[1, 2] ab"], 0, "At run time T does nothing. A checker would demand a bound here, because of len()."],
-  ["t", "Explain generics in Python typing and when to use them.", "Generics let a function or class work with many types while preserving the relationship between them for the type checker: `def first[T](xs: Sequence[T]) -> T` means the result type equals the element type; `class Repository[M: Model]` means `get()` returns the specific model type. Type variables are solved at each call site. Use generics for containers, utilities that pass values through (identity, retry, caching), repositories/services parameterised by entity type, and typed event systems. Avoid them when a concrete type or a Protocol suffices; one-off TypeVars add noise."],
-  ["t", "Explain covariance, contravariance and invariance with Python examples.", "Invariant: `list[Cat]` is not a `list[Animal]` (or vice versa) because lists are read-write: a function accepting list[Animal] could insert a Dog. Covariant: read-only producers like `Sequence[Cat]`, `tuple[Cat, ...]`, `Iterator[Cat]`, `frozenset[Cat]` are usable as `Sequence[Animal]` since you can only get animals out. Contravariant: consumers like `Callable[[Animal], None]` are usable where `Callable[[Cat], None]` is expected, since a function handling any animal can handle cats. Practical rule: accept abstract read-only types in parameters; declare variance for classic TypeVars (covariant=True for producers), or let 3.12 syntax infer it."],
-  ["t", "How do you type a decorator properly?", "Use ParamSpec and TypeVar: `def deco[**P, R](fn: Callable[P, R]) -> Callable[P, R]` with `def wrapper(*args: P.args, **kwargs: P.kwargs) -> R`. For decorators with arguments, the factory returns `Callable[[Callable[P, R]], Callable[P, R]]`. If the decorator changes the return type (e.g. may return None), reflect it (`Callable[P, R | None]`); for async functions use `Callable[P, Awaitable[R]]`/`Coroutine`. If it injects a leading parameter, use `Concatenate[Session, P]` in the input type and `P` in the output. At runtime keep functools.wraps so introspection matches."],
-  ["t", "What is the difference between bounds and constraints on TypeVars?", "A bound (`T: Sized` or `bound=Sized`) allows any subtype of the bound and keeps the precise type: `longest(list_a, list_b)` returns a list type. Constraints (`S: (str, bytes)`) restrict the variable to exactly one of the listed types per call (no mixing), and the result is that listed type, not a subtype. Use bounds for “anything with this capability”; use constraints for a small closed set of unrelated types that must not be mixed, like AnyStr."],
-  ["t", "What did PEP 695 (Python 3.12) change for generics?", "It added inline type parameter syntax for functions (`def f[T](x: T) -> T`), classes (`class Box[T]:`), and type aliases (`type Pair[T] = tuple[T, T]`), scoping type parameters to the definition instead of module-level TypeVar objects. Variance of class type parameters is inferred; bounds and constraints use `T: Bound` and `T: (A, B)`; ParamSpec and TypeVarTuple use `**P` and `*Ts`. Type aliases are lazily evaluated, allowing forward and recursive references. It reduces boilerplate and errors (reusing TypeVars across unrelated functions)."],
-  ["t", "When would you use @overload, and what are its pitfalls?", "Use overloads when a function’s return type depends on the argument types or literal values: `open()` returns text or binary file types depending on mode, `get(key, default)` returns `V | None` without a default and `V` with one, `parse(s, as_int=True)` returns int. The checker selects the first matching overload. Pitfalls: overloads are verbose, must be consistent with the implementation (checkers verify partially), ordering matters, and many overloads signal an API that should be split into separate functions. At runtime only the final undecorated implementation exists."],
-  ["t", "Explain Self and why it is better than returning the class name.", "Annotating `-> \"Builder\"` in a fluent method makes chains on subclasses lose their type: `HtmlBuilder().add(x)` would be typed as Builder, so subclass-only methods cannot follow. `-> Self` (3.11) means “the type of the receiver”, so subclasses keep their precise type through chains, alternative constructors (`@classmethod def create(cls) -> Self`), and copy/replace methods. Before Self, the pattern was a TypeVar bound to the class annotating `self: T` and returning T, which is noisier."],
-  ["t", "How do generic Protocols differ from generic ABCs?", "A generic Protocol (`class SupportsRead[T](Protocol): def read(self) -> T`) describes a structural interface: any class with a matching `read` method returning the right type satisfies `SupportsRead[int]`, no inheritance needed; typeshed uses this heavily for stdlib APIs. A generic ABC (`class Repository(ABC, Generic[T])`) requires implementations to subclass it and can share implementation and enforce abstract methods at runtime. Use Protocols for consumer-side requirements and third-party compatibility, ABCs for framework base classes."],
-  ["t", "Why is type erasure relevant at runtime, and how do libraries work around it?", "Type arguments exist for the checker; at runtime `Box[int]()` creates a plain Box instance (it stores `__orig_class__` as a convenience but `isinstance(x, Box[int])` raises TypeError). Code cannot branch on the element type of a generic container without inspecting values. Libraries like Pydantic, FastAPI and cattrs read annotations (`typing.get_type_hints`, `get_origin`, `get_args`) from class definitions or function signatures, not from instances, to build validators and serializers. If you need runtime type information, pass the type explicitly (`load(data, as_type=list[User])`)."],
-  ["t", "How would you keep generic signatures readable?", "Name complex types with aliases (`type Handler[E] = Callable[[E], None]`), prefer Protocols with named methods over long Callable types (especially with keyword arguments), limit the number of type parameters, avoid stacking many overloads, put type parameters close to usage (3.12 syntax), and document intent in docstrings. If a signature is hard to read, the API might be doing too much: split it. Remember the audience: application code needs clarity more than maximal precision."],
-  ["c", "A typed generic LRU wrapper", "Write a generic `class Cache[K, V]` (3.12 syntax) with `get(key: K) -> V | None`, `put(key: K, value: V) -> None` and LRU eviction at `capacity`. Also expose `__type_params__` (automatic with the syntax). Runtime behaviour is tested.", `class Cache:
-    def __init__(self, capacity):
-        self.data = {}
-    def get(self, key):
-        return self.data.get(key)
-    def put(self, key, value):
-        self.data[key] = value`, `c = Cache[str, int](2)
-c.put("a", 1); c.put("b", 2); c.get("a"); c.put("c", 3)
-assert c.get("b") is None and c.get("a") == 1 and c.get("c") == 3
-assert len(Cache.__type_params__) == 2`, `from collections import OrderedDict
-
-class Cache[K, V]:
-    def __init__(self, capacity: int) -> None:
-        self.capacity = capacity
-        self._data: OrderedDict[K, V] = OrderedDict()
-    def get(self, key: K) -> V | None:
-        if key not in self._data:
-            return None
-        self._data.move_to_end(key)
-        return self._data[key]
-    def put(self, key: K, value: V) -> None:
-        self._data[key] = value
-        self._data.move_to_end(key)
-        if len(self._data) > self.capacity:
-            self._data.popitem(last=False)`],
-  ["c", "ParamSpec-typed retry decorator", "Write `retry[**P, R](times: int) -> Callable[[Callable[P, R]], Callable[P, R]]` (3.12 syntax or ParamSpec) retrying on `ConnectionError`, re-raising after the last attempt, preserving the signature with functools.wraps, and annotating the wrapper with `P.args`/`P.kwargs`.", `def retry(times):
-    def deco(fn):
-        return fn
-    return deco`, `import inspect, typing
-n = {"c": 0}
-@retry(3)
-def fetch(url: str, timeout: float = 1.0) -> str:
-    n["c"] += 1
-    if n["c"] < 3: raise ConnectionError
-    return url
-assert fetch("x") == "x" and n["c"] == 3
-assert str(inspect.signature(fetch)) == "(url: str, timeout: float = 1.0) -> str"
-@retry(2)
-def down() -> None: raise ConnectionError("down")
-try:
-    down(); raise AssertionError
-except ConnectionError:
-    pass
-w = inspect.unwrap(fetch)
-assert w is not fetch`, `import functools
-from typing import Callable
-
-def retry[**P, R](times: int) -> Callable[[Callable[P, R]], Callable[P, R]]:
-    def deco(fn: Callable[P, R]) -> Callable[P, R]:
-        @functools.wraps(fn)
-        def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
-            for attempt in range(times):
-                try:
-                    return fn(*args, **kwargs)
-                except ConnectionError:
-                    if attempt == times - 1:
-                        raise
-            raise AssertionError("unreachable")
-        return wrapper
-    return deco`],
-  ["c", "Typed event bus", "Write a `Bus` with `subscribe[E](self, kind: type[E], handler: Callable[[E], None])` and `publish(event: object) -> int` that calls handlers registered for the event’s class **and its base classes** (walk the MRO) and returns how many handlers ran.", `class Bus:
-    def __init__(self):
-        self.handlers = {}
-    def subscribe(self, kind, handler):
-        self.handlers[kind] = handler
-    def publish(self, event):
-        return 0`, `class Event: pass
-class OrderPlaced(Event):
-    def __init__(self, oid): self.oid = oid
-seen = []
-bus = Bus()
-bus.subscribe(OrderPlaced, lambda e: seen.append(("order", e.oid)))
-bus.subscribe(Event, lambda e: seen.append(("any", type(e).__name__)))
-assert bus.publish(OrderPlaced(7)) == 2 and seen == [("order", 7), ("any", "OrderPlaced")]
-assert bus.publish(Event()) == 1 and bus.publish("str") == 0`, `from typing import Callable
-
-class Bus:
-    def __init__(self) -> None:
-        self._handlers: dict[type, list[Callable]] = {}
-    def subscribe[E](self, kind: type[E], handler: Callable[[E], None]) -> None:
-        self._handlers.setdefault(kind, []).append(handler)
-    def publish(self, event: object) -> int:
-        count = 0
-        for cls in type(event).__mro__:
-            for h in self._handlers.get(cls, []):
-                h(event)
-                count += 1
-        return count`],
-],
-/* == end generics == */
 };
