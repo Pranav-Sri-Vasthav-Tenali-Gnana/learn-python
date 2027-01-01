@@ -1,203 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == memory-gc == */
-'memory-gc': lesson({
-  min: 36,
-  learn: ["Explain reference counting and when objects are freed","Explain why cycles need the generational garbage collector","Use weakref for caches and back-references without leaks","Explain small-int caching, string interning and why is on literals is wrong","Measure memory with sys.getsizeof, tracemalloc and gc tools","Diagnose common memory leaks in long-running services"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["name","Names","key","references"],["obj","Object","layers","ob_refcnt"],["cyc","Cycle","route","a ↔ b"],["gc","Cycle GC","search","gen 0/1/2"],["weak","weakref","eye","no ownership"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "Refcounting", h: "When does an object disappear?", 
-      p: ["Every CPython object carries a **reference count**: the number of references pointing at it from names, containers, attributes, frames and C code. Binding `a = [1]` sets the count to 1, `b = a` makes it 2, `del a` drops it to 1, and when it reaches **0 the object is freed immediately**, its `__del__` (if any) runs, and the references it held are decremented in turn. `sys.getrefcount(x)` shows the count (often one higher than you expect, because the argument itself is a reference too).",
-          "Immediacy is the big advantage over tracing collectors: files closed by going out of scope are closed **right then** in CPython, memory is returned predictably, and there are no long pauses. The costs: every assignment and container operation touches counts (cache traffic, and the reason for the GIL), and **reference cycles** never reach zero on their own."],
-      c: ["key","Count at 0: the object is freed at once. That is predictable, and it is how most objects go."], on: ["obj"], o: {"mem":{"l":"Refcounting","c":["a = []; b = a","del a: count 1","b = None: count 0, freed at once"],"hl":[2]}},
-      f: [["obj","mem","good","del a: count 1"]], note: "a = []; b = a   →  2      del a   →  1      b = None   →  0, freed", m: ["a = []; b = a","del a: count 1","b = None: count 0, freed at once"] },
-    { tag: "PROBLEM", n: "Cycles", h: "Who holds on to whom?", 
-      p: ["A cycle is any loop of references: `a.partner = b; b.partner = a`, a node whose children point back to their parent, an exception object stored in a local variable of the frame its traceback references, a closure referring to an object that holds the closure, or a list that contains itself. When the outside names go away, each object in the loop still has a refcount of at least 1 from its neighbour, so refcounting alone never frees them.",
-          "Cycles are common in real code: trees with parent pointers, doubly linked lists, observer patterns where subjects and observers reference each other, ORM sessions and identity maps, and caught exceptions (`except E as e:` is cleared automatically at the end of the block for exactly this reason). So a cycle is not a mistake. It is only something that counting cannot tidy up."],
-      c: ["warn","Parents and children, observers, lists that contain themselves, stored tracebacks: they hold each other, and the count never reaches 0."], bad: ["cyc"], o: {"mem":{"l":"Cycles","c":["a.partner = b; b.partner = a","del a, b","both still have a count of 1"],"hl":[2]}},
-      f: [["cyc","mem","bad","del a, b"]], note: "a.partner = b; b.partner = a; del a, b       # unreachable, but not freed", m: ["a.partner = b; b.partner = a","del a, b","both still have a count of 1"] },
-    { tag: "CONCEPT", n: "Cycle GC", h: "How do you find what nobody can reach?", 
-      p: ["The `gc` module implements a collector **only for container objects** (lists, dicts, instances, etc.; ints and strings cannot form cycles and are not tracked). It finds groups of objects that are only referenced from **inside** the group: for each tracked object it copies the refcount, subtracts references coming from other tracked objects, and anything left with zero external references and not reachable from an object that has external references is garbage. Those objects are then freed (finalizers run first, PEP 442).",
-          "Objects are grouped into **generations** (0, 1, 2) by age, on the observation that most objects die young. A collection of generation 0 runs when allocations minus deallocations exceed a threshold (`gc.get_threshold()`, `(2000, 10, 10)` in 3.14.11 and 3.15); survivors move to older generations, which are collected less often. 3.14.0 replaced this by an incremental collector with only two generations, but because of growing memory in production 3.14.5 went back to the generations, and 3.15 uses them too. The principle, find unreachable cycles periodically, stays."],
-      c: ["key","The collector subtracts all references from inside the group. What is left at 0, and cannot be reached from outside, is garbage."], on: ["gc"], o: {"mem":{"l":"Cycle GC","c":["x ↔ y, counts 1 and 1","minus the references from inside: 0 and 0","nobody outside: both are freed"],"hl":[2]}},
-      f: [["gc","mem","good","minus the references from inside: 0 and 0"]], note: "gc.get_threshold() → (2000, 10, 10)   ·   gc.collect() → number of unreachable objects found", m: ["x ↔ y, counts 1 and 1","minus the references from inside: 0 and 0","nobody outside: both are freed"] },
-    { tag: "SOLUTION", n: "weakref", h: "How do you point at something without holding it?", 
-      p: ["A **weak reference** points to an object without increasing its refcount. `r = weakref.ref(obj)` gives a callable returning the object or `None` once it has been freed. `weakref.WeakValueDictionary` (cache that does not keep values alive), `WeakKeyDictionary` (attach data to objects you do not own without extending their life), `WeakSet` (observers that disappear when unused) and `weakref.finalize(obj, callback)` (cleanup when an object dies, more reliable than `__del__`) cover most needs.",
-          "Use them to **break cycles by design**: a child holds a weak reference to its parent; a subject keeps observers in a `WeakSet`; a cache maps ids to objects via `WeakValueDictionary` so it never becomes the only thing keeping big objects alive. Not every object supports weak references: ints, strings, tuples and classes using `__slots__` without `\"__weakref__\"` do not."],
-      c: ["key","A weak reference does not count. Good for the way back to the parent, for observers and for caches."], on: ["weak"], o: {"mem":{"l":"weakref","c":["child → parent by weakref","the parent is dropped","child._parent() returns None"],"hl":[2]}},
-      f: [["weak","mem","good","the parent is dropped"]], note: "self._parent = weakref.ref(parent) if parent else None", m: ["child → parent by weakref","the parent is dropped","child._parent() returns None"] },
-    { tag: "CONCEPT", n: "__del__", h: "Can you rely on __del__?", 
-      p: ["`__del__` runs when an object is about to be destroyed: immediately on refcount zero, or during a GC pass for cyclic garbage. It is **not** a destructor you can rely on for resource cleanup: at interpreter shutdown module globals may already be `None`, exceptions in `__del__` are printed and ignored, and resurrecting `self` (storing it somewhere) is legal but confusing. Since 3.4 (PEP 442) objects with `__del__` in cycles are collected; before that they leaked into `gc.garbage`.",
-          "For deterministic cleanup use **context managers** (`with open(...)`) or explicit `close()` methods; for “clean up when this object dies” use `weakref.finalize`, which is guaranteed to run at most once, can be called early, and runs at exit for objects still alive (if `atexit` is true). `tempfile.TemporaryDirectory` uses exactly this pattern. So you need `__del__` itself almost never."],
-      c: ["warn","`with` for everything that must be released, `weakref.finalize` as a safety net. Never only `__del__`."], bad: ["obj"], o: {"mem":{"l":"__del__","c":["file = Report(path), then an error","__del__ comes some time, or never","with: closed in any case"],"hl":[2]}},
-      f: [["obj","mem","bad","__del__ comes some time, or never"]], note: "self._cleanup = weakref.finalize(self, shutil.rmtree, path)", m: ["file = Report(path), then an error","__del__ comes some time, or never","with: closed in any case"] },
-    { tag: "CONCEPT", n: "Interning", h: "Why is “is” sometimes true for numbers?", 
-      p: ["CPython creates small integers in advance, **-5 to 256**, since 3.15 up to 1024, and reuses them, so `a = 256; b = 256; a is b` is True while the same with `100000` may be False (or True, if both constants come from the same code object, which shares constants). Strings that look like identifiers are often **interned** (one shared copy) automatically, and `sys.intern(s)` interns any string explicitly, which saves memory and makes dict lookups faster when the same strings repeat millions of times (CSV column values, JSON keys).",
-          "These are **implementation details**: never use `is` to compare numbers or strings; use `==`. `is` is for identity, with singletons like `None`, `True`, `False`, `Ellipsis` and sentinel objects. Since 3.12 (PEP 683) such singletons and small ints are **immortal**: their refcount is never modified, which avoids cache-line contention between threads and is a prerequisite for free-threading."],
-      c: ["warn","Compare values with `==`. `is` belongs to `None` and to sentinels, or your program depends on the version of Python."], on: ["obj"], o: {"mem":{"l":"Interning","c":["int(\"1000\") is int(\"1000\")","3.14: False","3.15: True"],"hl":[2]}},
-      f: [["obj","mem","good","3.14: False"]], note: "x = int(\"256\"); y = int(\"256\"); x is y   → True        x == y   → always right", m: ["int(\"1000\") is int(\"1000\")","3.14: False","3.15: True"] },
-    { tag: "VERSION", n: "Counting today", h: "Can you still trust getrefcount?", v: "Python 3.14", 
-      p: ["In many books you read: “the answer is one too high, because of the argument”. Since 3.14 that is no longer always so. The compiler notices when a local variable certainly lives long enough, and then only **borrows** the reference instead of counting it. So within a function `sys.getrefcount(a)` may give 1, where 3.13 gave 2. For immortal objects such as `None` or small ints you see a huge number that means nothing. In your tests, compare **before and after**, never with a fixed number.",
-          "In the builds without a GIL it goes further. There an object has two counts, one for the thread that created it and one for all others, and for functions and modules the counting is postponed until the collector comes. So an object may live a little longer than its last name. And PyPy does not count at all. All these Pythons keep the same promise, and only this one: what you can still reach stays alive. Whoever needs something to happen **at a certain moment** writes `with`."],
-      c: ["key","The number itself is a detail of one version. You can only rely on this: reachable objects live. For a fixed moment use `with`."], on: ["obj"], o: {"mem":{"l":"Counting today","c":["a = []; sys.getrefcount(a) in a function","3.13: 2","3.14: 1"],"hl":[2]}},
-      f: [["obj","mem","good","3.13: 2"]], note: "before = sys.getrefcount(x); keep(x); assert sys.getrefcount(x) == before      # does keep() hold on to it?", m: ["a = []; sys.getrefcount(a) in a function","3.13: 2","3.14: 1"] },
-    { tag: "CONCEPT", n: "Measuring", h: "Where has the memory gone?", 
-      p: ["`sys.getsizeof(obj)` gives the **shallow** size: a list reports its pointer array, not the objects it points to (a list of 1,000 strings is about 8 KB plus every string separately). For deep sizes, walk references or use `pympler.asizeof`. `tracemalloc.start()` then `snapshot = tracemalloc.take_snapshot(); snapshot.statistics(\"lineno\")[:10]` shows which **source lines** allocated the most memory, and comparing two snapshots pinpoints growth: the standard leak-hunting tool.",
-          "`gc.get_objects()`, `gc.get_referrers(obj)` and `objgraph.show_backrefs` answer “who keeps this alive?”. In production, track RSS over time (memory that never comes back after load spikes may be allocator fragmentation rather than a leak: CPython’s `pymalloc` keeps arenas for small objects and returns them to the OS only when completely empty). The lesson “Memory Profiling & Leaks” shows these tools at work."],
-      c: ["key","`getsizeof` shows only the outermost object. `tracemalloc` compares two moments, line by line. `gc.get_referrers` tells who holds something."], on: ["obj"], o: {"mem":{"l":"Measuring","c":["a list of 1,000 strings","getsizeof: about 8 KB","with the strings: about 60 KB"],"hl":[2]}},
-      f: [["obj","mem","good","getsizeof: about 8 KB"]], note: "for s in after.compare_to(before, \"lineno\")[:5]: print(s)", m: ["a list of 1,000 strings","getsizeof: about 8 KB","with the strings: about 60 KB"] },
-    { tag: "SOLUTION", n: "Saving memory", h: "How do you get a million objects into memory?", 
-      p: ["First ask whether they must all be there at the same time. A generator, a loop over the file, `fetchmany` from the database: whoever handles one after the other needs the memory for **one**. If they must all be there, look at the single object. An ordinary instance brings along room for a dictionary. With `__slots__`, or `@dataclass(slots=True)`, only the fields themselves are stored, and that often saves a third to a half. A tuple is small as well, but you lose the names.",
-          "The biggest step is to have no objects at all. A list of a million floats is a million separate objects plus a million pointers to them, about 32 MB. An `array(\"d\")` or a NumPy array puts the bare numbers side by side: 8 MB, and the collector has nothing to look through. For texts that repeat, such as countries or states, one shared copy is enough: `sys.intern`, or a small dictionary. So: fewer at once, smaller ones, and best none at all."],
-      c: ["key","Generator instead of list, slots instead of a dictionary per object, array instead of a million single numbers."], on: ["obj"], o: {"mem":{"l":"Saving memory","c":["a million floats","list: about 32 MB","array(\"d\"): 8 MB"],"hl":[2]}},
-      f: [["obj","mem","good","list: about 32 MB"]], note: "@dataclass(slots=True)  class Point: x: float; y: float", m: ["a million floats","list: about 32 MB","array(\"d\"): 8 MB"] },
-    { tag: "PROBLEM", n: "Not given back", h: "Why does the process stay so large?", 
-      p: ["You delete a huge list, and the operating system still reports 2 GB. That need not be a leak. CPython does not give memory back piece by piece; it keeps it in **arenas**, blocks of up to 1 MB, for the next small objects. Such an arena can only be returned when it is completely empty, and a single surviving string is enough to hold it. The C library below keeps some back as well. So after a peak the process stays large, although Python could reuse the space at once.",
-          "How do you tell it from a leak? Repeat the same work several times. If the memory rises once and then **stays level**, it is the peak. If it rises with every round, something is being kept. For a true peak only one thing helps: let it happen elsewhere. Do the large job in a process of its own that ends afterwards, or restart workers regularly, `max_requests` in Gunicorn and `max_tasks_per_child` in process pools. Better still, process in portions, and there is no peak."],
-      c: ["warn","High after a peak and then level: normal. Rising with every round: a leak. Large jobs belong in a process that ends."], bad: ["obj"], o: {"mem":{"l":"Not given back","c":["a report needs 2 GB once","deleted, yet the process stays at 1.8 GB","the second report needs no more"],"hl":[2]}},
-      f: [["obj","mem","bad","deleted, yet the process stays at 1.8 GB"]], note: "ProcessPoolExecutor(max_tasks_per_child=100)     # each worker is replaced after 100 tasks", m: ["a report needs 2 GB once","deleted, yet the process stays at 1.8 GB","the second report needs no more"] },
-    { tag: "CASE", n: "Leak hunting", h: "What grows in a service that runs for weeks?", 
-      p: ["Memory that grows forever in a long-running process is almost never a refcount bug in CPython; it is a **reference you are keeping**: (1) an **unbounded cache** (`@lru_cache(maxsize=None)` on a method keyed by `self` keeps every instance alive forever), (2) a module-level list or dict that only grows (metrics, “seen ids”), (3) **listeners/observers** registered and never removed, (4) **stored exceptions or tracebacks** (they reference every frame and its locals), (5) threads or tasks that never finish, holding their frames.",
-          "The workflow: reproduce with load, take tracemalloc snapshots before and after, find the growing line, then use `gc.get_referrers` or objgraph to see who holds the objects, and fix ownership (bound the cache, use weak references, unregister listeners, clear tracebacks with `e.__traceback__ = None` or `traceback.clear_frames`). Then run the same load once more and look whether the line stays flat."],
-      c: ["warn","The usual suspects: caches without a limit, `lru_cache` on methods, lists in modules, listeners never removed, stored exceptions."], bad: ["name"], o: {"mem":{"l":"Leak hunting","c":["lru_cache(maxsize=None) on a method","self is part of the key","no instance is ever freed"],"hl":[2]}},
-      f: [["name","mem","bad","self is part of the key"]], note: "self.get = functools.lru_cache(maxsize=1000)(self._get)     # a cache of its own for each instance", m: ["lru_cache(maxsize=None) on a method","self is part of the key","no instance is ever freed"] },
-    { tag: "TRADE-OFF", n: "Tuning the GC", h: "Should you switch the collector off?", 
-      p: ["The cycle collector costs CPU: generation-2 collections in processes with millions of objects can pause for tens or hundreds of milliseconds. Some large services tune it: Instagram famously **disabled** GC (`gc.disable()`) and later used `gc.freeze()` (3.7+) to move all objects created at start-up into a permanent generation, which avoids copy-on-write page touches in forked workers and skips scanning long-lived objects.",
-          "Options: raise thresholds (`gc.set_threshold(50_000, 20, 20)`) for allocation-heavy batch jobs, call `gc.collect()` at known-idle points, `gc.freeze()` after loading in pre-fork servers, or reduce the number of container objects (tuples instead of lists, `__slots__`, NumPy arrays instead of lists of floats). Only tune after measuring with `gc.callbacks` or `gc.set_debug(gc.DEBUG_STATS)`: disabling GC with real cycles turns them into leaks."],
-      c: ["key","First measure whether it costs anything. Then thresholds, `gc.freeze()` before a fork, or fewer containers. Off only if you have no cycles."], on: ["gc"], o: {"mem":{"l":"Tuning the GC","c":["3 million objects loaded at the start","gc.freeze()","the collector never looks at them again"],"hl":[2]}},
-      f: [["gc","mem","good","gc.freeze()"]], note: "load_app(); gc.collect(); gc.freeze()     # then fork the workers", m: ["3 million objects loaded at the start","gc.freeze()","the collector never looks at them again"] },
-    { tag: "INTERVIEW", n: "Interview angle", h: "What does del really do?", 
-      p: ["“How does Python manage memory?” Private heap, refcounting for immediate reclamation, a generational cycle collector for reference cycles, and `pymalloc` for small objects (≤512 bytes) in pools and arenas. “When is `__del__` called?” When the refcount hits zero, or when the GC collects a cycle, or maybe never at shutdown. “Why is `a is b` True for 256 and maybe False for 100000?” Small-int cache, an implementation detail.",
-          "“How do you find a memory leak?” tracemalloc snapshot comparison, then referrer graphs. “What is a weak reference for?” Caches, observers and back-references that should not keep objects alive. “Does `del x` free memory?” It removes one reference; the object is freed only if that was the last one. Three sentences on counting, cycles and kept references cover nearly every question on this topic."],
-      c: ["key","`del` removes a name, not an object. The object goes with its last reference, or when the collector finds the cycle."], on: ["name"], o: {"mem":{"l":"Interview angle","c":["del x","count minus 1","freed only if it was the last one"],"hl":[2]}},
-      f: [["name","mem","good","count minus 1"]], note: "x = y = []; del x; y   → []       # still there", m: ["del x","count minus 1","freed only if it was the last one"] },
-    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
-      p: ["CPython frees most objects **at once**, by counting references. Only cycles need the collector, which looks from time to time for groups that nobody outside can reach. You can help by design: the way back to the parent, observers and caches hold their objects only weakly. And whatever must be released at a certain moment, a file, a lock, a connection, belongs in a `with`, because neither counting nor the collector promises you a moment on every Python.",
-          "If memory grows, look for the reference that you are keeping yourself: a cache without a limit, a list in a module, a listener that was never removed. `tracemalloc` shows the line, `gc.get_referrers` the holder. If it only stays high after a peak, that is normal. And before you tune the collector, measure whether it costs anything at all. Next we turn to time: how do you find out what makes a program slow?"],
-      c: ["key","Counting frees at once, the collector frees cycles, and leaks are references that you keep."], on: ["name"], o: {"mem":{"l":"Recap","c":["memory rises every hour","two snapshots, compare_to","one line in cache.py"],"hl":[2]}},
-      f: [["name","mem","good","two snapshots, compare_to"]], note: "tracemalloc.start(); before = tracemalloc.take_snapshot()", m: ["memory rises every hour","two snapshots, compare_to","one line in cache.py"],
-      table: [["Mechanism","Detail"],["Refcounting","immediate free at 0; deterministic"],["Cycles","need the generational GC"],["gc thresholds","(700, 10, 10); generations by age"],["weakref","caches, observers, parent links"],["__del__","unreliable; prefer with/finalize"],["Interning","-5..256 cached; compare with =="],["Tools","getsizeof (shallow), tracemalloc, gc.get_referrers"],["Small objects","__slots__, array, generators"]] },
-  ],
-  code: { title: 'PYTHON', name: "main.py", src: `import gc, sys, weakref
-
-class Node:
-    def __init__(self, name): self.name, self.partner = name, None
-    def __repr__(self): return f"Node({self.name})"
-
-def counting():
-    a = []
-    first = sys.getrefcount(a)
-    b = [a, a]                                            # two more references
-    return sys.getrefcount(a) - first
-print("two more:", counting())
-
-log = []
-n = Node("single"); weakref.finalize(n, log.append, "freed at once")
-del n
-print(log)
-
-gc.disable()                                              # so that it does not come by chance
-x, y = Node("x"), Node("y")
-x.partner, y.partner = y, x                               # a cycle
-probe = weakref.ref(x)
-del x, y
-print("nobody can reach it, but:", probe())
-print("found at least:", gc.collect() >= 2, " now:", probe())
-gc.enable()
-
-class Child:
-    def __init__(self, parent): self._parent = weakref.ref(parent)
-class Parent:
-    def __init__(self): self.children = [Child(self)]     # down strong, up weak: no cycle
-p = Parent(); child = p.children[0]; gone = weakref.ref(p)
-del p
-print("parent freed without the collector:", gone() is None, child._parent())
-
-big = [int(s) for s in ("100000", "100000")]
-print("is:", big[0] is big[1], " ==:", big[0] == big[1])`, out: `two more: 2
-['freed at once']
-nobody can reach it, but: Node(x)
-found at least: True  now: None
-parent freed without the collector: True None
-is: False  ==: True
-` },
-  codes: [{ title: 'PYTHON', name: "collector.py", src: `def find_garbage(objects, refs):
-    """The idea of the cycle collector. refs: who points at whom; 'outside' stands for your variables."""
-    count = {o: sum(targets.count(o) for targets in refs.values()) for o in objects}
-    print("counts       ", count)
-    inside = dict(count)
-    for o in objects:                                     # 1. subtract the references from inside
-        for target in refs.get(o, []): inside[target] -= 1
-    print("from outside ", inside)
-    alive, todo = set(), [o for o in objects if inside[o] > 0]
-    while todo:                                           # 2. what can be reached from there is alive
-        o = todo.pop()
-        if o not in alive:
-            alive.add(o); todo += refs.get(o, [])
-    return sorted(set(objects) - alive)
-
-print("garbage:", find_garbage("abcd", {"outside": ["c"], "a": ["b"], "b": ["a"], "c": ["d"], "d": ["c"]}))
-
-import functools, gc, weakref                             # a leak by lru_cache, and the way out
-class Leaky:
-    @functools.lru_cache(maxsize=None)
-    def get(self, key): return key * 2
-class Fine:
-    def __init__(self): self.get = functools.lru_cache(maxsize=100)(self._get)
-    def _get(self, key): return key * 2
-for cls in (Leaky, Fine):
-    o = cls(); o.get(1); r = weakref.ref(o)
-    del o; gc.collect()
-    print(f"{cls.__name__:6} still in memory: {r() is not None}")`, out: `counts        {'a': 1, 'b': 1, 'c': 2, 'd': 1}
-from outside  {'a': 0, 'b': 0, 'c': 1, 'd': 0}
-garbage: ['a', 'b']
-Leaky  still in memory: True
-Fine   still in memory: False
-` }, { title: 'PYTHON', name: "sizes.py", src: `import sys, tracemalloc
-from array import array
-from dataclasses import dataclass
-
-@dataclass
-class Plain: x: float; y: float; z: float
-@dataclass(slots=True)
-class Slim: x: float; y: float; z: float
-
-def memory(make):
-    """Bytes that are still there after make(), divided by the number of entries."""
-    tracemalloc.start()
-    before = tracemalloc.get_traced_memory()[0]
-    kept = make()
-    size = tracemalloc.get_traced_memory()[0] - before
-    tracemalloc.stop()
-    return size / 10_000
-
-plain = memory(lambda: [Plain(1.5, 2.5, 3.5) for _ in range(10_000)])
-slim = memory(lambda: [Slim(1.5, 2.5, 3.5) for _ in range(10_000)])
-print("slots need clearly less:", slim < plain * 0.85)
-
-floats = memory(lambda: [i + 0.5 for i in range(10_000)])
-packed = memory(lambda: array("d", (i + 0.5 for i in range(10_000))))
-print("list of floats more than 3 times as large as array:", floats > 3 * packed)
-
-row = ["x" * 1000 for _ in range(100)]
-print("getsizeof sees only the list:", sys.getsizeof(row) < 2000, sum(map(sys.getsizeof, row)) > 100_000)
-
-tracemalloc.start()
-before = tracemalloc.take_snapshot()
-seen = [str(i) * 50 for i in range(2000)]                 # the line that grows
-growth = tracemalloc.take_snapshot().compare_to(before, "lineno")[0]
-tracemalloc.stop()
-print("the line is found:", growth.size_diff > 100_000, growth.traceback[0].lineno > 0)`, out: `slots need clearly less: True
-list of floats more than 3 times as large as array: True
-getsizeof sees only the list: True True
-the line is found: True True
-` }],
-  quiz: [["When is an object without cycles freed in CPython?",["At the next GC run","Immediately when its refcount reaches 0","At exit"],1,"Refcounting is immediate and deterministic."],["Best tool to find which line allocates growing memory?",["sys.getsizeof","tracemalloc snapshot comparison","gc.disable"],1,"compare_to(..., \"lineno\") shows growth by line."],["Why is @lru_cache(maxsize=None) on a method a leak risk?",["It is slow","It keeps self (every instance) alive forever","It disables GC"],1,"self is part of the cache key."]],
-  cheat: ["Count at 0 → freed at once. Cycles → `gc`, from time to time or with `gc.collect()`.","`del x` removes a name. The object goes with its last reference.","Weak: `weakref.ref(o)()`, `WeakValueDictionary` (cache), `WeakSet` (observers), way back to the parent.","Release at a certain moment: `with`. Safety net: `weakref.finalize(obj, fn, …)`. Not `__del__`.","Values with `==`, only `None` and sentinels with `is`. Small ints are shared: to 256, since 3.15 to 1024.","Leak: `tracemalloc` snapshot, load, snapshot, `compare_to(before, \"lineno\")`; who holds it: `gc.get_referrers(o)`.","Suspects: caches without limit, `lru_cache` on methods, lists in modules, listeners, stored exceptions.","Smaller: generators, `@dataclass(slots=True)`, `array`/NumPy. High after a peak but level: no leak."],
-}),
-/* == end memory-gc == */
 /* == performance == */
 'performance': lesson({
   min: 36,
@@ -562,4 +364,202 @@ heard: ['guarded', 'guarded']
   cheat: ["Text → tokens → AST → code object → loop: one frame per call, with places for locals and a stack.","`dis.dis(f)`: line, offset, instruction, argument, (meaning). `dis.dis(f, adaptive=True)`: what it has become.","Names: `LOAD_FAST` local, `LOAD_DEREF` closure, `LOAD_GLOBAL` module or built-in. Decided when compiling.","`UnboundLocalError`: an assignment anywhere in the function makes the name local everywhere in it.","3.11+: instructions adapt to the types they see. Always the same types at one place = faster.","JIT: since 3.13, off by default, `PYTHON_JIT=1`; some per cent on average.","`try` without an error costs nothing (3.11), a raised exception does. `python -O` removes every `assert`.","`.pyc`: stored code object per version, may be deleted, protects nothing."],
 }),
 /* == end bytecode == */
+/* == memory-gc == */
+'memory-gc': lesson({
+  min: 36,
+  learn: ["Explain reference counting and when objects are freed","Explain why cycles need the generational garbage collector","Use weakref for caches and back-references without leaks","Explain small-int caching, string interning and why is on literals is wrong","Measure memory with sys.getsizeof, tracemalloc and gc tools","Diagnose common memory leaks in long-running services"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["name","Names","key","references"],["obj","Object","layers","ob_refcnt"],["cyc","Cycle","route","a ↔ b"],["gc","Cycle GC","search","gen 0/1/2"],["weak","weakref","eye","no ownership"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Refcounting", h: "When does an object disappear?", 
+      p: ["Every CPython object carries a **reference count**: the number of references pointing at it from names, containers, attributes, frames and C code. Binding `a = [1]` sets the count to 1, `b = a` makes it 2, `del a` drops it to 1, and when it reaches **0 the object is freed immediately**, its `__del__` (if any) runs, and the references it held are decremented in turn. `sys.getrefcount(x)` shows the count (often one higher than you expect, because the argument itself is a reference too).",
+          "Immediacy is the big advantage over tracing collectors: files closed by going out of scope are closed **right then** in CPython, memory is returned predictably, and there are no long pauses. The costs: every assignment and container operation touches counts (cache traffic, and the reason for the GIL), and **reference cycles** never reach zero on their own."],
+      c: ["key","Count at 0: the object is freed at once. That is predictable, and it is how most objects go."], on: ["obj"], o: {"mem":{"l":"Refcounting","c":["a = []; b = a","del a: count 1","b = None: count 0, freed at once"],"hl":[2]}},
+      f: [["obj","mem","good","del a: count 1"]], note: "a = []; b = a   →  2      del a   →  1      b = None   →  0, freed", m: ["a = []; b = a","del a: count 1","b = None: count 0, freed at once"] },
+    { tag: "PROBLEM", n: "Cycles", h: "Who holds on to whom?", 
+      p: ["A cycle is any loop of references: `a.partner = b; b.partner = a`, a node whose children point back to their parent, an exception object stored in a local variable of the frame its traceback references, a closure referring to an object that holds the closure, or a list that contains itself. When the outside names go away, each object in the loop still has a refcount of at least 1 from its neighbour, so refcounting alone never frees them.",
+          "Cycles are common in real code: trees with parent pointers, doubly linked lists, observer patterns where subjects and observers reference each other, ORM sessions and identity maps, and caught exceptions (`except E as e:` is cleared automatically at the end of the block for exactly this reason). So a cycle is not a mistake. It is only something that counting cannot tidy up."],
+      c: ["warn","Parents and children, observers, lists that contain themselves, stored tracebacks: they hold each other, and the count never reaches 0."], bad: ["cyc"], o: {"mem":{"l":"Cycles","c":["a.partner = b; b.partner = a","del a, b","both still have a count of 1"],"hl":[2]}},
+      f: [["cyc","mem","bad","del a, b"]], note: "a.partner = b; b.partner = a; del a, b       # unreachable, but not freed", m: ["a.partner = b; b.partner = a","del a, b","both still have a count of 1"] },
+    { tag: "CONCEPT", n: "Cycle GC", h: "How do you find what nobody can reach?", 
+      p: ["The `gc` module implements a collector **only for container objects** (lists, dicts, instances, etc.; ints and strings cannot form cycles and are not tracked). It finds groups of objects that are only referenced from **inside** the group: for each tracked object it copies the refcount, subtracts references coming from other tracked objects, and anything left with zero external references and not reachable from an object that has external references is garbage. Those objects are then freed (finalizers run first, PEP 442).",
+          "Objects are grouped into **generations** (0, 1, 2) by age, on the observation that most objects die young. A collection of generation 0 runs when allocations minus deallocations exceed a threshold (`gc.get_threshold()`, `(2000, 10, 10)` in 3.14.11 and 3.15); survivors move to older generations, which are collected less often. 3.14.0 replaced this by an incremental collector with only two generations, but because of growing memory in production 3.14.5 went back to the generations, and 3.15 uses them too. The principle, find unreachable cycles periodically, stays."],
+      c: ["key","The collector subtracts all references from inside the group. What is left at 0, and cannot be reached from outside, is garbage."], on: ["gc"], o: {"mem":{"l":"Cycle GC","c":["x ↔ y, counts 1 and 1","minus the references from inside: 0 and 0","nobody outside: both are freed"],"hl":[2]}},
+      f: [["gc","mem","good","minus the references from inside: 0 and 0"]], note: "gc.get_threshold() → (2000, 10, 10)   ·   gc.collect() → number of unreachable objects found", m: ["x ↔ y, counts 1 and 1","minus the references from inside: 0 and 0","nobody outside: both are freed"] },
+    { tag: "SOLUTION", n: "weakref", h: "How do you point at something without holding it?", 
+      p: ["A **weak reference** points to an object without increasing its refcount. `r = weakref.ref(obj)` gives a callable returning the object or `None` once it has been freed. `weakref.WeakValueDictionary` (cache that does not keep values alive), `WeakKeyDictionary` (attach data to objects you do not own without extending their life), `WeakSet` (observers that disappear when unused) and `weakref.finalize(obj, callback)` (cleanup when an object dies, more reliable than `__del__`) cover most needs.",
+          "Use them to **break cycles by design**: a child holds a weak reference to its parent; a subject keeps observers in a `WeakSet`; a cache maps ids to objects via `WeakValueDictionary` so it never becomes the only thing keeping big objects alive. Not every object supports weak references: ints, strings, tuples and classes using `__slots__` without `\"__weakref__\"` do not."],
+      c: ["key","A weak reference does not count. Good for the way back to the parent, for observers and for caches."], on: ["weak"], o: {"mem":{"l":"weakref","c":["child → parent by weakref","the parent is dropped","child._parent() returns None"],"hl":[2]}},
+      f: [["weak","mem","good","the parent is dropped"]], note: "self._parent = weakref.ref(parent) if parent else None", m: ["child → parent by weakref","the parent is dropped","child._parent() returns None"] },
+    { tag: "CONCEPT", n: "__del__", h: "Can you rely on __del__?", 
+      p: ["`__del__` runs when an object is about to be destroyed: immediately on refcount zero, or during a GC pass for cyclic garbage. It is **not** a destructor you can rely on for resource cleanup: at interpreter shutdown module globals may already be `None`, exceptions in `__del__` are printed and ignored, and resurrecting `self` (storing it somewhere) is legal but confusing. Since 3.4 (PEP 442) objects with `__del__` in cycles are collected; before that they leaked into `gc.garbage`.",
+          "For deterministic cleanup use **context managers** (`with open(...)`) or explicit `close()` methods; for “clean up when this object dies” use `weakref.finalize`, which is guaranteed to run at most once, can be called early, and runs at exit for objects still alive (if `atexit` is true). `tempfile.TemporaryDirectory` uses exactly this pattern. So you need `__del__` itself almost never."],
+      c: ["warn","`with` for everything that must be released, `weakref.finalize` as a safety net. Never only `__del__`."], bad: ["obj"], o: {"mem":{"l":"__del__","c":["file = Report(path), then an error","__del__ comes some time, or never","with: closed in any case"],"hl":[2]}},
+      f: [["obj","mem","bad","__del__ comes some time, or never"]], note: "self._cleanup = weakref.finalize(self, shutil.rmtree, path)", m: ["file = Report(path), then an error","__del__ comes some time, or never","with: closed in any case"] },
+    { tag: "CONCEPT", n: "Interning", h: "Why is “is” sometimes true for numbers?", 
+      p: ["CPython creates small integers in advance, **-5 to 256**, since 3.15 up to 1024, and reuses them, so `a = 256; b = 256; a is b` is True while the same with `100000` may be False (or True, if both constants come from the same code object, which shares constants). Strings that look like identifiers are often **interned** (one shared copy) automatically, and `sys.intern(s)` interns any string explicitly, which saves memory and makes dict lookups faster when the same strings repeat millions of times (CSV column values, JSON keys).",
+          "These are **implementation details**: never use `is` to compare numbers or strings; use `==`. `is` is for identity, with singletons like `None`, `True`, `False`, `Ellipsis` and sentinel objects. Since 3.12 (PEP 683) such singletons and small ints are **immortal**: their refcount is never modified, which avoids cache-line contention between threads and is a prerequisite for free-threading."],
+      c: ["warn","Compare values with `==`. `is` belongs to `None` and to sentinels, or your program depends on the version of Python."], on: ["obj"], o: {"mem":{"l":"Interning","c":["int(\"1000\") is int(\"1000\")","3.14: False","3.15: True"],"hl":[2]}},
+      f: [["obj","mem","good","3.14: False"]], note: "x = int(\"256\"); y = int(\"256\"); x is y   → True        x == y   → always right", m: ["int(\"1000\") is int(\"1000\")","3.14: False","3.15: True"] },
+    { tag: "VERSION", n: "Counting today", h: "Can you still trust getrefcount?", v: "Python 3.14", 
+      p: ["In many books you read: “the answer is one too high, because of the argument”. Since 3.14 that is no longer always so. The compiler notices when a local variable certainly lives long enough, and then only **borrows** the reference instead of counting it. So within a function `sys.getrefcount(a)` may give 1, where 3.13 gave 2. For immortal objects such as `None` or small ints you see a huge number that means nothing. In your tests, compare **before and after**, never with a fixed number.",
+          "In the builds without a GIL it goes further. There an object has two counts, one for the thread that created it and one for all others, and for functions and modules the counting is postponed until the collector comes. So an object may live a little longer than its last name. And PyPy does not count at all. All these Pythons keep the same promise, and only this one: what you can still reach stays alive. Whoever needs something to happen **at a certain moment** writes `with`."],
+      c: ["key","The number itself is a detail of one version. You can only rely on this: reachable objects live. For a fixed moment use `with`."], on: ["obj"], o: {"mem":{"l":"Counting today","c":["a = []; sys.getrefcount(a) in a function","3.13: 2","3.14: 1"],"hl":[2]}},
+      f: [["obj","mem","good","3.13: 2"]], note: "before = sys.getrefcount(x); keep(x); assert sys.getrefcount(x) == before      # does keep() hold on to it?", m: ["a = []; sys.getrefcount(a) in a function","3.13: 2","3.14: 1"] },
+    { tag: "CONCEPT", n: "Measuring", h: "Where has the memory gone?", 
+      p: ["`sys.getsizeof(obj)` gives the **shallow** size: a list reports its pointer array, not the objects it points to (a list of 1,000 strings is about 8 KB plus every string separately). For deep sizes, walk references or use `pympler.asizeof`. `tracemalloc.start()` then `snapshot = tracemalloc.take_snapshot(); snapshot.statistics(\"lineno\")[:10]` shows which **source lines** allocated the most memory, and comparing two snapshots pinpoints growth: the standard leak-hunting tool.",
+          "`gc.get_objects()`, `gc.get_referrers(obj)` and `objgraph.show_backrefs` answer “who keeps this alive?”. In production, track RSS over time (memory that never comes back after load spikes may be allocator fragmentation rather than a leak: CPython’s `pymalloc` keeps arenas for small objects and returns them to the OS only when completely empty). The lesson “Memory Profiling & Leaks” shows these tools at work."],
+      c: ["key","`getsizeof` shows only the outermost object. `tracemalloc` compares two moments, line by line. `gc.get_referrers` tells who holds something."], on: ["obj"], o: {"mem":{"l":"Measuring","c":["a list of 1,000 strings","getsizeof: about 8 KB","with the strings: about 60 KB"],"hl":[2]}},
+      f: [["obj","mem","good","getsizeof: about 8 KB"]], note: "for s in after.compare_to(before, \"lineno\")[:5]: print(s)", m: ["a list of 1,000 strings","getsizeof: about 8 KB","with the strings: about 60 KB"] },
+    { tag: "SOLUTION", n: "Saving memory", h: "How do you get a million objects into memory?", 
+      p: ["First ask whether they must all be there at the same time. A generator, a loop over the file, `fetchmany` from the database: whoever handles one after the other needs the memory for **one**. If they must all be there, look at the single object. An ordinary instance brings along room for a dictionary. With `__slots__`, or `@dataclass(slots=True)`, only the fields themselves are stored, and that often saves a third to a half. A tuple is small as well, but you lose the names.",
+          "The biggest step is to have no objects at all. A list of a million floats is a million separate objects plus a million pointers to them, about 32 MB. An `array(\"d\")` or a NumPy array puts the bare numbers side by side: 8 MB, and the collector has nothing to look through. For texts that repeat, such as countries or states, one shared copy is enough: `sys.intern`, or a small dictionary. So: fewer at once, smaller ones, and best none at all."],
+      c: ["key","Generator instead of list, slots instead of a dictionary per object, array instead of a million single numbers."], on: ["obj"], o: {"mem":{"l":"Saving memory","c":["a million floats","list: about 32 MB","array(\"d\"): 8 MB"],"hl":[2]}},
+      f: [["obj","mem","good","list: about 32 MB"]], note: "@dataclass(slots=True)  class Point: x: float; y: float", m: ["a million floats","list: about 32 MB","array(\"d\"): 8 MB"] },
+    { tag: "PROBLEM", n: "Not given back", h: "Why does the process stay so large?", 
+      p: ["You delete a huge list, and the operating system still reports 2 GB. That need not be a leak. CPython does not give memory back piece by piece; it keeps it in **arenas**, blocks of up to 1 MB, for the next small objects. Such an arena can only be returned when it is completely empty, and a single surviving string is enough to hold it. The C library below keeps some back as well. So after a peak the process stays large, although Python could reuse the space at once.",
+          "How do you tell it from a leak? Repeat the same work several times. If the memory rises once and then **stays level**, it is the peak. If it rises with every round, something is being kept. For a true peak only one thing helps: let it happen elsewhere. Do the large job in a process of its own that ends afterwards, or restart workers regularly, `max_requests` in Gunicorn and `max_tasks_per_child` in process pools. Better still, process in portions, and there is no peak."],
+      c: ["warn","High after a peak and then level: normal. Rising with every round: a leak. Large jobs belong in a process that ends."], bad: ["obj"], o: {"mem":{"l":"Not given back","c":["a report needs 2 GB once","deleted, yet the process stays at 1.8 GB","the second report needs no more"],"hl":[2]}},
+      f: [["obj","mem","bad","deleted, yet the process stays at 1.8 GB"]], note: "ProcessPoolExecutor(max_tasks_per_child=100)     # each worker is replaced after 100 tasks", m: ["a report needs 2 GB once","deleted, yet the process stays at 1.8 GB","the second report needs no more"] },
+    { tag: "CASE", n: "Leak hunting", h: "What grows in a service that runs for weeks?", 
+      p: ["Memory that grows forever in a long-running process is almost never a refcount bug in CPython; it is a **reference you are keeping**: (1) an **unbounded cache** (`@lru_cache(maxsize=None)` on a method keyed by `self` keeps every instance alive forever), (2) a module-level list or dict that only grows (metrics, “seen ids”), (3) **listeners/observers** registered and never removed, (4) **stored exceptions or tracebacks** (they reference every frame and its locals), (5) threads or tasks that never finish, holding their frames.",
+          "The workflow: reproduce with load, take tracemalloc snapshots before and after, find the growing line, then use `gc.get_referrers` or objgraph to see who holds the objects, and fix ownership (bound the cache, use weak references, unregister listeners, clear tracebacks with `e.__traceback__ = None` or `traceback.clear_frames`). Then run the same load once more and look whether the line stays flat."],
+      c: ["warn","The usual suspects: caches without a limit, `lru_cache` on methods, lists in modules, listeners never removed, stored exceptions."], bad: ["name"], o: {"mem":{"l":"Leak hunting","c":["lru_cache(maxsize=None) on a method","self is part of the key","no instance is ever freed"],"hl":[2]}},
+      f: [["name","mem","bad","self is part of the key"]], note: "self.get = functools.lru_cache(maxsize=1000)(self._get)     # a cache of its own for each instance", m: ["lru_cache(maxsize=None) on a method","self is part of the key","no instance is ever freed"] },
+    { tag: "TRADE-OFF", n: "Tuning the GC", h: "Should you switch the collector off?", 
+      p: ["The cycle collector costs CPU: generation-2 collections in processes with millions of objects can pause for tens or hundreds of milliseconds. Some large services tune it: Instagram famously **disabled** GC (`gc.disable()`) and later used `gc.freeze()` (3.7+) to move all objects created at start-up into a permanent generation, which avoids copy-on-write page touches in forked workers and skips scanning long-lived objects.",
+          "Options: raise thresholds (`gc.set_threshold(50_000, 20, 20)`) for allocation-heavy batch jobs, call `gc.collect()` at known-idle points, `gc.freeze()` after loading in pre-fork servers, or reduce the number of container objects (tuples instead of lists, `__slots__`, NumPy arrays instead of lists of floats). Only tune after measuring with `gc.callbacks` or `gc.set_debug(gc.DEBUG_STATS)`: disabling GC with real cycles turns them into leaks."],
+      c: ["key","First measure whether it costs anything. Then thresholds, `gc.freeze()` before a fork, or fewer containers. Off only if you have no cycles."], on: ["gc"], o: {"mem":{"l":"Tuning the GC","c":["3 million objects loaded at the start","gc.freeze()","the collector never looks at them again"],"hl":[2]}},
+      f: [["gc","mem","good","gc.freeze()"]], note: "load_app(); gc.collect(); gc.freeze()     # then fork the workers", m: ["3 million objects loaded at the start","gc.freeze()","the collector never looks at them again"] },
+    { tag: "INTERVIEW", n: "Interview angle", h: "What does del really do?", 
+      p: ["“How does Python manage memory?” Private heap, refcounting for immediate reclamation, a generational cycle collector for reference cycles, and `pymalloc` for small objects (≤512 bytes) in pools and arenas. “When is `__del__` called?” When the refcount hits zero, or when the GC collects a cycle, or maybe never at shutdown. “Why is `a is b` True for 256 and maybe False for 100000?” Small-int cache, an implementation detail.",
+          "“How do you find a memory leak?” tracemalloc snapshot comparison, then referrer graphs. “What is a weak reference for?” Caches, observers and back-references that should not keep objects alive. “Does `del x` free memory?” It removes one reference; the object is freed only if that was the last one. Three sentences on counting, cycles and kept references cover nearly every question on this topic."],
+      c: ["key","`del` removes a name, not an object. The object goes with its last reference, or when the collector finds the cycle."], on: ["name"], o: {"mem":{"l":"Interview angle","c":["del x","count minus 1","freed only if it was the last one"],"hl":[2]}},
+      f: [["name","mem","good","count minus 1"]], note: "x = y = []; del x; y   → []       # still there", m: ["del x","count minus 1","freed only if it was the last one"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["CPython frees most objects **at once**, by counting references. Only cycles need the collector, which looks from time to time for groups that nobody outside can reach. You can help by design: the way back to the parent, observers and caches hold their objects only weakly. And whatever must be released at a certain moment, a file, a lock, a connection, belongs in a `with`, because neither counting nor the collector promises you a moment on every Python.",
+          "If memory grows, look for the reference that you are keeping yourself: a cache without a limit, a list in a module, a listener that was never removed. `tracemalloc` shows the line, `gc.get_referrers` the holder. If it only stays high after a peak, that is normal. And before you tune the collector, measure whether it costs anything at all. Next we turn to time: how do you find out what makes a program slow?"],
+      c: ["key","Counting frees at once, the collector frees cycles, and leaks are references that you keep."], on: ["name"], o: {"mem":{"l":"Recap","c":["memory rises every hour","two snapshots, compare_to","one line in cache.py"],"hl":[2]}},
+      f: [["name","mem","good","two snapshots, compare_to"]], note: "tracemalloc.start(); before = tracemalloc.take_snapshot()", m: ["memory rises every hour","two snapshots, compare_to","one line in cache.py"],
+      table: [["Mechanism","Detail"],["Refcounting","immediate free at 0; deterministic"],["Cycles","need the generational GC"],["gc thresholds","(700, 10, 10); generations by age"],["weakref","caches, observers, parent links"],["__del__","unreliable; prefer with/finalize"],["Interning","-5..256 cached; compare with =="],["Tools","getsizeof (shallow), tracemalloc, gc.get_referrers"],["Small objects","__slots__, array, generators"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `import gc, sys, weakref
+
+class Node:
+    def __init__(self, name): self.name, self.partner = name, None
+    def __repr__(self): return f"Node({self.name})"
+
+def counting():
+    a = []
+    first = sys.getrefcount(a)
+    b = [a, a]                                            # two more references
+    return sys.getrefcount(a) - first
+print("two more:", counting())
+
+log = []
+n = Node("single"); weakref.finalize(n, log.append, "freed at once")
+del n
+print(log)
+
+gc.disable()                                              # so that it does not come by chance
+x, y = Node("x"), Node("y")
+x.partner, y.partner = y, x                               # a cycle
+probe = weakref.ref(x)
+del x, y
+print("nobody can reach it, but:", probe())
+print("found at least:", gc.collect() >= 2, " now:", probe())
+gc.enable()
+
+class Child:
+    def __init__(self, parent): self._parent = weakref.ref(parent)
+class Parent:
+    def __init__(self): self.children = [Child(self)]     # down strong, up weak: no cycle
+p = Parent(); child = p.children[0]; gone = weakref.ref(p)
+del p
+print("parent freed without the collector:", gone() is None, child._parent())
+
+big = [int(s) for s in ("100000", "100000")]
+print("is:", big[0] is big[1], " ==:", big[0] == big[1])`, out: `two more: 2
+['freed at once']
+nobody can reach it, but: Node(x)
+found at least: True  now: None
+parent freed without the collector: True None
+is: False  ==: True
+` },
+  codes: [{ title: 'PYTHON', name: "collector.py", src: `def find_garbage(objects, refs):
+    """The idea of the cycle collector. refs: who points at whom; 'outside' stands for your variables."""
+    count = {o: sum(targets.count(o) for targets in refs.values()) for o in objects}
+    print("counts       ", count)
+    inside = dict(count)
+    for o in objects:                                     # 1. subtract the references from inside
+        for target in refs.get(o, []): inside[target] -= 1
+    print("from outside ", inside)
+    alive, todo = set(), [o for o in objects if inside[o] > 0]
+    while todo:                                           # 2. what can be reached from there is alive
+        o = todo.pop()
+        if o not in alive:
+            alive.add(o); todo += refs.get(o, [])
+    return sorted(set(objects) - alive)
+
+print("garbage:", find_garbage("abcd", {"outside": ["c"], "a": ["b"], "b": ["a"], "c": ["d"], "d": ["c"]}))
+
+import functools, gc, weakref                             # a leak by lru_cache, and the way out
+class Leaky:
+    @functools.lru_cache(maxsize=None)
+    def get(self, key): return key * 2
+class Fine:
+    def __init__(self): self.get = functools.lru_cache(maxsize=100)(self._get)
+    def _get(self, key): return key * 2
+for cls in (Leaky, Fine):
+    o = cls(); o.get(1); r = weakref.ref(o)
+    del o; gc.collect()
+    print(f"{cls.__name__:6} still in memory: {r() is not None}")`, out: `counts        {'a': 1, 'b': 1, 'c': 2, 'd': 1}
+from outside  {'a': 0, 'b': 0, 'c': 1, 'd': 0}
+garbage: ['a', 'b']
+Leaky  still in memory: True
+Fine   still in memory: False
+` }, { title: 'PYTHON', name: "sizes.py", src: `import sys, tracemalloc
+from array import array
+from dataclasses import dataclass
+
+@dataclass
+class Plain: x: float; y: float; z: float
+@dataclass(slots=True)
+class Slim: x: float; y: float; z: float
+
+def memory(make):
+    """Bytes that are still there after make(), divided by the number of entries."""
+    tracemalloc.start()
+    before = tracemalloc.get_traced_memory()[0]
+    kept = make()
+    size = tracemalloc.get_traced_memory()[0] - before
+    tracemalloc.stop()
+    return size / 10_000
+
+plain = memory(lambda: [Plain(1.5, 2.5, 3.5) for _ in range(10_000)])
+slim = memory(lambda: [Slim(1.5, 2.5, 3.5) for _ in range(10_000)])
+print("slots need clearly less:", slim < plain * 0.85)
+
+floats = memory(lambda: [i + 0.5 for i in range(10_000)])
+packed = memory(lambda: array("d", (i + 0.5 for i in range(10_000))))
+print("a list of floats is much larger than an array:", floats > 2 * packed)
+
+row = ["x" * 1000 for _ in range(100)]
+print("getsizeof sees only the list:", sys.getsizeof(row) < 2000, sum(map(sys.getsizeof, row)) > 100_000)
+
+tracemalloc.start()
+before = tracemalloc.take_snapshot()
+seen = [str(i) * 50 for i in range(2000)]                 # the line that grows
+growth = tracemalloc.take_snapshot().compare_to(before, "lineno")[0]
+tracemalloc.stop()
+print("the line is found:", growth.size_diff > 100_000, growth.traceback[0].lineno > 0)`, out: `slots need clearly less: True
+a list of floats is much larger than an array: True
+getsizeof sees only the list: True True
+the line is found: True True
+` }],
+  quiz: [["When is an object without cycles freed in CPython?",["At the next GC run","Immediately when its refcount reaches 0","At exit"],1,"Refcounting is immediate and deterministic."],["Best tool to find which line allocates growing memory?",["sys.getsizeof","tracemalloc snapshot comparison","gc.disable"],1,"compare_to(..., \"lineno\") shows growth by line."],["Why is @lru_cache(maxsize=None) on a method a leak risk?",["It is slow","It keeps self (every instance) alive forever","It disables GC"],1,"self is part of the cache key."]],
+  cheat: ["Count at 0 → freed at once. Cycles → `gc`, from time to time or with `gc.collect()`.","`del x` removes a name. The object goes with its last reference.","Weak: `weakref.ref(o)()`, `WeakValueDictionary` (cache), `WeakSet` (observers), way back to the parent.","Release at a certain moment: `with`. Safety net: `weakref.finalize(obj, fn, …)`. Not `__del__`.","Values with `==`, only `None` and sentinels with `is`. Small ints are shared: to 256, since 3.15 to 1024.","Leak: `tracemalloc` snapshot, load, snapshot, `compare_to(before, \"lineno\")`; who holds it: `gc.get_referrers(o)`.","Suspects: caches without limit, `lru_cache` on methods, lists in modules, listeners, stored exceptions.","Smaller: generators, `@dataclass(slots=True)`, `array`/NumPy. High after a peak but level: no leak."],
+}),
+/* == end memory-gc == */
 };
