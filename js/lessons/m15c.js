@@ -1,154 +1,6 @@
 import { lesson } from '../mk.js';
 // Module “Complete Design Patterns” "Complete Design Patterns", part C: behavioural patterns 1-6.
 export default {
-/* == dp-command == */
-'dp-command': lesson({
-  learn: ['Recognise invokers tightly coupled to the operations they trigger', 'Name the participants: Command, ConcreteCommand, Invoker, Receiver, Client', 'Implement execute/undo with history stacks and macro commands', 'Use functions, partials and dataclass messages as commands', 'Queue, log, retry and schedule commands safely (idempotency)', 'Recognise commands in task queues, executors, CLIs and LLM tool calls'],
-  met: ['Coupling', 'Undo', 'Deferred'],
-  boxes: [['client', 'Client', 'user', 'creates commands'], ['invoker', 'Invoker', 'play', 'button / queue'], ['command', 'Command', 'doc', 'execute() / undo()'], ['receiver', 'Receiver', 'server', 'does the work'], ['history', 'History', 'clock', 'undo / redo stacks']],
-  steps: [
-    { tag: 'PROBLEM', n: 'Coupled', h: 'Problem: triggers are welded to the operations they run',
-      p: ['A text editor has a toolbar button, a menu item and a keyboard shortcut for “bold”. Each calls `editor.make_bold(selection)` directly. Now you need **undo**, a **macro** recorder, an audit **log** of actions, and the ability to **queue** some actions (export to PDF) to run later in a worker. None of that is possible while “the request” exists only as a direct method call that disappears once it runs.',
-        'Backend systems have the same need: retries, scheduled jobs, background tasks and replaying actions all require the request to exist as **data**.'],
-      c: ['warn', 'A direct method call cannot be undone, queued, logged, retried or replayed: it vanishes after running.'], bad: ['invoker', 'receiver'], f: [['invoker', 'receiver', 'bad', 'editor.make_bold()']], note: 'button.on_click = lambda: editor.make_bold(sel)   # no undo, no log, no queue', m: ['tight', 'none', 'impossible'] },
-    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: turn a request into an object',
-      p: ['Command **encapsulates a request as an object**, letting you parameterise clients with different requests, **queue** or **log** requests, and support **undoable** operations. A command object bundles the receiver, the operation and its arguments behind a uniform `execute()` method (plus `undo()` when needed).',
-        'The invoker (button, menu, scheduler, queue worker) only knows `command.execute()`. It does not know what the command does or which object does the work.'],
-      c: ['key', 'A command bundles receiver + action + arguments behind execute(); invokers just call execute().'], on: ['command'], f: [['invoker', 'command', 'good', 'execute()'], ['command', 'receiver', 'good', 'action(args)']], note: 'cmd = BoldCommand(editor, selection)\nbutton.command = cmd; history.push(cmd)', m: ['loose', 'possible', 'possible'] },
-    { tag: 'CONCEPT', n: 'Participants', h: 'Participants and collaborations',
-      p: ['**Command**: interface with `execute()` (and often `undo()`). **ConcreteCommand**: binds a Receiver and an action, stores the arguments and whatever it needs to undo. **Client**: creates commands and sets their receivers. **Invoker**: asks the command to carry out the request (and may store it in a history). **Receiver**: knows how to perform the work.',
-        'Collaboration: client creates `InsertText(editor, pos, "hi")` and hands it to the invoker; the invoker calls `execute()` and pushes it on the undo stack; `undo()` later calls the receiver’s inverse operation.'],
-      c: ['tip', 'Client builds, Invoker triggers (and keeps history), Receiver works, Command connects them.'], on: ['client', 'invoker', 'command', 'receiver', 'history'], f: [['client', 'command', 'acc', 'creates'], ['invoker', 'command', 'good', 'execute()'], ['invoker', 'history', 'good', 'push']], note: 'Client → Command(receiver, args) → Invoker.run(cmd) → cmd.execute() → receiver.action()', m: ['loose', 'possible', 'possible'] },
-    { tag: 'SOLUTION', n: 'Classic + undo', h: 'Classic implementation with undo and redo',
-      p: ['`Command` (ABC) declares `execute()` and `undo()`. `InsertText(doc, pos, text)` inserts on execute and deletes the same range on undo. `DeleteText(doc, pos, length)` stores the **deleted text** during execute so undo can put it back. The invoker keeps two stacks: `run(cmd)` executes and pushes to `undo_stack` and clears `redo_stack`; `undo()` pops, undoes, pushes to `redo_stack`; `redo()` re-executes.',
-        'Two strategies for undo: **inverse operations** (compact, but every command must know its inverse) and **snapshots** via Memento (simple, but memory-heavy). The Build-it tab uses inverse operations.'],
-      c: ['key', 'Undo = inverse operation (store what you need during execute) or a snapshot (Memento).'], on: ['command', 'history'], f: [['history', 'command', 'good', 'pop → undo()']], note: 'def execute(self): self.removed = self.doc.text[self.pos:self.pos + self.n]; self.doc.delete(self.pos, self.n)\ndef undo(self): self.doc.insert(self.pos, self.removed)', m: ['loose', 'yes', 'possible'] },
-    { tag: 'SOLUTION', n: 'Macros', h: 'Macro commands (Composite of commands)',
-      p: ['A `MacroCommand(commands)` is itself a command: `execute()` runs each child in order and `undo()` undoes them in **reverse** order. Recording a macro is just appending executed commands to a list. This is the Composite pattern applied to commands.',
-        'Transactions with all-or-nothing semantics use the same idea: if child 3 fails, undo children 2 and 1 and re-raise (a tiny compensating transaction).'],
-      c: ['tip', 'Macro = composite command: execute in order, undo in reverse; roll back on failure.'], on: ['command'], note: 'class Macro(Command):\n    def execute(self): [c.execute() for c in self.cmds]\n    def undo(self): [c.undo() for c in reversed(self.cmds)]', m: ['loose', 'yes', 'possible'] },
-    { tag: 'SOLUTION', n: 'Pythonic', h: 'Pythonic commands: callables and command messages',
-      p: ['When you do not need undo, a command is just a **callable** with its arguments bound: `functools.partial(editor.insert, 0, "hi")` or a closure. Executors take exactly that: `executor.submit(fn, *args)`; `threading.Timer(5, fn, args)`; `atexit.register(fn)`; `sched.scheduler.enter(...)`.',
-        'For queues and APIs, a command becomes a **message**: a frozen dataclass (`PlaceOrder(order_id, items)`) plus a **handler** registered for its type (`HANDLERS[type(cmd)](cmd)`), the “command bus” used in CQRS designs. Messages are serialisable, loggable and testable without the receiver.'],
-      c: ['key', 'No undo needed → a callable/partial. Crossing process boundaries → a frozen dataclass message + handler.'], on: ['command', 'invoker'], note: '@dataclass(frozen=True)\nclass PlaceOrder:\n    order_id: str\n    items: tuple\nbus.dispatch(PlaceOrder("o-1", ("book",)))', m: ['loose', 'optional', 'yes'] },
-    { tag: 'THEORY', n: 'Queues & retries', h: 'Theory: queued commands, retries and idempotency',
-      p: ['Once commands are data, you can put them in a **queue** and run them in workers (Celery, RQ, Dramatiq tasks are commands: a task name plus serialised arguments). Queues deliver **at least once**, and failures trigger **retries**, so a command may run **twice**. Make handlers **idempotent**: carry an idempotency key or command id and record processed ids, or design operations so repeating them is harmless (“set status to paid” instead of “add 100”).',
-        'Commands in queues must contain **ids and plain data**, not live objects (a database session or an ORM instance goes stale or cannot be serialised). Re-load fresh state in the handler.'],
-      c: ['warn', 'Queued commands may run twice: make handlers idempotent and send ids + plain data, not live objects.'], on: ['invoker', 'command'], bad: [], note: 'send_invoice.delay(order_id=42)          # good: id, re-load in the worker\nsend_invoice.delay(order=order_instance)  # bad: stale/unserialisable', m: ['loose', 'optional', 'at least once'] },
-    { tag: 'THEORY', n: 'Consequences', h: 'Consequences',
-      p: ['Gains: **decouples** the object that invokes an operation from the one that performs it; commands are **first-class** (stored, passed, composed into macros); **undo/redo**, logging, auditing, queuing, scheduling and retrying become possible; **open/closed** for new commands.',
-        'Costs: many small classes in the classic form; undo logic can be subtle (state captured at execute time, interactions between commands); and **external side effects** (sent emails, charged cards) cannot be undone, only **compensated** by another command.'],
-      c: ['warn', 'Real-world side effects cannot be undone, only compensated (refund, apology email).'], on: ['command', 'history'], note: 'gain: decoupling, undo, queue, log, macros   ·   cost: classes, undo subtlety, irreversible side effects', m: ['loose', 'yes', 'yes'] },
-    { tag: 'TRADE-OFF', n: 'Pitfalls', h: 'Pitfalls',
-      p: ['**Undo that does not capture enough state** (a delete command that does not remember what it deleted). **Mutating a command after enqueueing it.** **Commands holding stale references** to receivers or data. **Non-idempotent retries** (double charges). **God commands** that contain business logic for many cases instead of delegating to receivers.',
-        '**History growing without bound**: limit undo stacks (`collections.deque(maxlen=100)`), especially when commands hold snapshots.'],
-      c: ['warn', 'Capture undo state at execute time, freeze queued commands, idempotent handlers, bounded history.'], bad: ['history'], note: 'undo_stack = collections.deque(maxlen=100)', m: ['loose', 'careful', 'careful'] },
-    { tag: 'CASE', n: 'Real uses', h: 'Command in real code',
-      p: ['**Task queues**: Celery `task.delay(...)`, RQ jobs. **concurrent.futures** `submit(fn, *args)`, `asyncio.loop.call_later`, `threading.Timer`, `sched`. **CLIs**: click/typer commands and Django management commands are command objects dispatched by name. **GUI frameworks**: Qt `QAction` and `QUndoCommand`/`QUndoStack`. **Databases**: migrations are commands with `upgrade`/`downgrade` (Alembic).',
-        '**LLM tool calling**: the model returns a tool name plus JSON arguments: a command message your code validates and dispatches to a handler, logs, and may require approval for before executing.'],
-      c: ['tip', 'Celery tasks, executor.submit, Alembic upgrade/downgrade, QUndoCommand, LLM tool calls.'], on: ['command', 'invoker', 'receiver'], note: 'tool_call = {"name": "refund", "args": {"order_id": "o-1"}}  → validate → TOOLS[name](**args)', m: ['loose', 'yes', 'yes'] },
-    { tag: 'CASE', n: 'Compare', h: 'Command versus Strategy, Memento and Chain',
-      p: ['**Strategy** objects encapsulate **how** to do one task (interchangeable algorithms for the same job); **Command** objects encapsulate **what** to do and **with what arguments**, so they can be stored and executed later. **Memento** stores the state needed to undo a command (snapshot undo). **Chain of Responsibility** passes command objects along handlers. **Composite** gives macro commands. **Prototype** can copy commands before placing them in history.',
-        'Command and **Observer** meet in event-driven systems: commands express intent (“PlaceOrder”), events express facts (“OrderPlaced”) that observers react to.'],
-      c: ['key', 'Strategy = how. Command = what + arguments, storable. Commands express intent; events express facts.'], on: ['command'], table: [['Pattern', 'Encapsulates'], ['Command', 'a request: action + receiver + args'], ['Strategy', 'an interchangeable algorithm'], ['Memento', 'state for restoring (snapshot undo)'], ['Event (Observer)', 'a fact that already happened']], note: 'PlaceOrder (command, may fail) → OrderPlaced (event, a fact)', m: ['loose', 'yes', 'compare'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: Command',
-      table: [['Aspect', 'Summary'], ['Intent', 'encapsulate a request as an object'], ['Participants', 'Command, ConcreteCommand, Client, Invoker, Receiver'], ['Enables', 'undo/redo, macros, queues, logs, retries, scheduling'], ['Undo', 'inverse operations or snapshots; compensate external effects'], ['Pythonic', 'partial/closure; frozen dataclass message + handler'], ['Seen in', 'Celery, executor.submit, Alembic, QUndoCommand, LLM tools']],
-      c: ['tip', 'Next: Interpreter.'], on: ['client', 'invoker', 'command', 'receiver', 'history'], note: 'a request you can hold in your hand', m: ['loose', 'yes', 'yes'] },
-  ],
-  code: { title: 'PYTHON', src: `import functools
-from abc import ABC, abstractmethod
-from collections import deque
-from dataclasses import dataclass
-
-class Document:                                   # Receiver
-    def __init__(self): self.text = ""
-    def insert(self, pos, s): self.text = self.text[:pos] + s + self.text[pos:]
-    def delete(self, pos, n): self.text = self.text[:pos] + self.text[pos + n:]
-
-class Command(ABC):
-    @abstractmethod
-    def execute(self): ...
-    @abstractmethod
-    def undo(self): ...
-
-class Insert(Command):
-    def __init__(self, doc, pos, s): self.doc, self.pos, self.s = doc, pos, s
-    def execute(self): self.doc.insert(self.pos, self.s)
-    def undo(self): self.doc.delete(self.pos, len(self.s))
-
-class Delete(Command):
-    def __init__(self, doc, pos, n): self.doc, self.pos, self.n, self.removed = doc, pos, n, ""
-    def execute(self):
-        self.removed = self.doc.text[self.pos:self.pos + self.n]   # capture for undo
-        self.doc.delete(self.pos, self.n)
-    def undo(self): self.doc.insert(self.pos, self.removed)
-
-class Macro(Command):
-    def __init__(self, *cmds): self.cmds = cmds
-    def execute(self):
-        for c in self.cmds: c.execute()
-    def undo(self):
-        for c in reversed(self.cmds): c.undo()
-
-class Editor:                                     # Invoker with history
-    def __init__(self):
-        self.undo_stack, self.redo_stack = deque(maxlen=100), []
-    def run(self, cmd):
-        cmd.execute(); self.undo_stack.append(cmd); self.redo_stack.clear()
-    def undo(self):
-        cmd = self.undo_stack.pop(); cmd.undo(); self.redo_stack.append(cmd)
-    def redo(self):
-        cmd = self.redo_stack.pop(); cmd.execute(); self.undo_stack.append(cmd)
-
-doc, ed = Document(), Editor()
-ed.run(Insert(doc, 0, "Hello world"))
-ed.run(Delete(doc, 5, 6))
-ed.run(Macro(Insert(doc, 5, ", Python"), Insert(doc, 13, "!")))
-print(repr(doc.text))
-ed.undo(); print("undo macro :", repr(doc.text))
-ed.undo(); print("undo delete:", repr(doc.text))
-ed.redo(); print("redo delete:", repr(doc.text))
-
-# ---- Pythonic: callables as commands (no undo needed)
-jobs = [functools.partial(print, "  job", i) for i in range(3)]
-for job in jobs:
-    job()
-
-# ---- command messages + handlers (a tiny command bus) with idempotency
-@dataclass(frozen=True)
-class PlaceOrder:
-    command_id: str
-    sku: str
-    qty: int
-
-class Bus:
-    def __init__(self): self.handlers, self.done = {}, set()
-    def register(self, cmd_type):
-        def deco(fn):
-            self.handlers[cmd_type] = fn
-            return fn
-        return deco
-    def dispatch(self, cmd):
-        if cmd.command_id in self.done:           # retry-safe
-            return "duplicate ignored"
-        result = self.handlers[type(cmd)](cmd)
-        self.done.add(cmd.command_id)
-        return result
-
-bus = Bus()
-@bus.register(PlaceOrder)
-def place_order(cmd):
-    return f"order placed: {cmd.qty} x {cmd.sku}"
-
-msg = PlaceOrder("c-1", "book", 2)
-print(bus.dispatch(msg))
-print(bus.dispatch(msg))      # the queue redelivered it` },
-  quiz: [
-    ['What does a Command encapsulate?', ['An algorithm family', 'A request: receiver, action and arguments', 'A snapshot'], 1, 'Requests become objects.'],
-    ['Delete needs what to support undo?', ['Nothing', 'The text it deleted, captured during execute()', 'A copy of the editor class'], 1, 'Capture undo state when executing.'],
-    ['Queued commands may run twice, so handlers must be…', ['fast', 'idempotent', 'singletons'], 1, 'At-least-once delivery.'],
-  ] }),
-/* == end dp-command == */
 /* == dp-interpreter == */
 'dp-interpreter': lesson({
   learn: ['Recognise problems best expressed as sentences in a small language', 'Map a grammar (BNF) to classes: terminal and nonterminal expressions', 'Implement interpret(context) over an expression tree', 'Separate parsing (tokenizer + recursive descent) from interpretation', 'Write a safe rule engine instead of using eval', 'Know when to switch to a parser generator or compilation'],
@@ -1006,4 +858,293 @@ Second answers hello://nobody [stamped]
   cheat: ["Pure chain: first handler that can, does it. Pipeline: all work, any may stop.","List of functions: `if (r := h(req)) is not None: return r`; never “if truthy”.","Linked objects: `then()` returns the next one, so keep the head in a name.","Middleware: `def mw(req, call_next)`; before the call = request, after it = answer.","Build: `for mw in reversed(mws): app = partial(mw, call_next=app)`; the first one is outermost.","Give it an end: raise `Unhandled` or add a handler for everything.","The order is logic: log outside, auth before cache.","In Python: exceptions, logger propagation, `sys.meta_path`, `NotImplemented`, urllib openers."],
 }),
 /* == end dp-chain-of-responsibility == */
+/* == dp-command == */
+'dp-command': lesson({
+  min: 38,
+  learn: ["Say why a plain call cannot be undone, queued or logged","Write commands that remember what they need for undo","Keep undo and redo apart with two stacks","Use a function with bound arguments where no undo is needed","Send commands as messages and survive a double delivery","Choose between undoing and compensating"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["user","The trigger","user","button, key, queue"],["cmd","The command","box","do and undo"],["hist","The history","layers","two stacks"],["doc","The receiver","doc","does the work"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Ctrl+Z", h: "How does an editor take something back?", 
+      p: ["Mia deletes a paragraph, goes on typing, and notices five minutes later that it was the wrong one. Ctrl+Z, Ctrl+Z, Ctrl+Z, and it is back. We press these keys hundreds of times a day, and hardly anybody asks how the program does it. It cannot simply run backwards. It must know *what* was done, in which order, and for each step *how* to reverse it. So somewhere the steps of the last minutes lie in a pile, as things you can take in your hand.",
+          "That is the whole idea of this lesson: a request becomes an **object**. Once it is one, you may do more with it than carry it out. You can keep it, take it back, repeat it, write it to a log, send it to another computer, or carry it out tomorrow. Background jobs, database migrations and the tool calls of a language model all rest on the same trick. We start with the editor, because there you can see it best."],
+      c: ["key","A request that is an object can be kept, undone, repeated, sent and delayed."], on: ["user"], o: {"mem":{"l":"Ctrl+Z","c":["a deleted paragraph, then 12 more steps","Ctrl+Z thirteen times","the paragraph is back"],"hl":[2]}},
+      f: [["user","mem","good","Ctrl+Z thirteen times"]], note: "history: [insert “Hello”, delete 5..11, insert “!”]", m: ["a deleted paragraph, then 12 more steps","Ctrl+Z thirteen times","the paragraph is back"] },
+    { tag: "PROBLEM", n: "The call is gone", h: "Why can a plain call not be undone?", 
+      p: ["A toolbar button, a menu entry and a key all run `editor.delete(5, 6)`. It works. Then the wishes arrive: undo, a macro recorder, a log of who changed what, and the slow PDF export should run in the background. For all four the same thing is missing. A call is no object. It happens, and when it has returned, nothing in the program knows that it took place, with which numbers, and what stood there before.",
+          "You could write the undo into the editor itself: a list of old texts, an `if` for each kind of action. Then the class that should only hold text learns about history, logs and queues, and each new action changes it in four places. The cut should run elsewhere. Whoever **triggers** something should not know what it is, and whoever **does** the work should not know that somebody keeps a list. Between the two belongs a thing of its own."],
+      c: ["warn","After a call nothing is left that could be undone, logged, repeated or sent away."], bad: ["user"], o: {"mem":{"l":"The call is gone","c":["editor.delete(5, 6)","returns None","nobody knows which six characters were there"],"hl":[2]}},
+      f: [["user","mem","bad","returns None"]], note: "button.on_click = lambda: editor.delete(5, 6)   # done and forgotten", m: ["editor.delete(5, 6)","returns None","nobody knows which six characters were there"] },
+    { tag: "CONCEPT", n: "A request as a thing", h: "Who knows what in this pattern?", 
+      p: ["**Command** packs a request into an object with one method, `execute()`, and mostly a second one, `undo()`. Inside are the arguments and the object that does the work. The book gives names to the parts. The **Receiver** does the work: our document. The **Command** knows the receiver and the arguments. The **Invoker** triggers it and may keep a history: the button, the editor, a queue. The **Client** builds the command and hands it over.",
+          "Look at who does *not* know whom. The invoker calls `cmd.execute()` and has no idea whether text is being deleted or a lamp switched on. So one undo list serves all the actions that will ever be added. The document has no idea that commands exist. Keep it that way: the command should be thin. It remembers and calls; the real rules stay in the receiver, or else the same logic soon stands in five commands."],
+      c: ["key","The invoker knows only `execute` and `undo`. The command remembers and calls, the receiver works."], on: ["cmd"], o: {"mem":{"l":"A request as a thing","c":["Delete(doc, 5, 6)","editor.run(cmd)","the editor does not know that it was a deletion"],"hl":[2]}},
+      f: [["cmd","mem","good","editor.run(cmd)"]], note: "client → Command(receiver, arguments) → invoker.run(cmd) → receiver.delete(…)", m: ["Delete(doc, 5, 6)","editor.run(cmd)","the editor does not know that it was a deletion"], hub: [["java","dp-command"]] },
+    { tag: "SOLUTION", n: "Remember for later", h: "What must a command keep for undo?", 
+      p: ["Undoing an insertion is easy: delete as many characters as were inserted. Undoing a deletion is not: position 5 and length 6 do not tell you which letters stood there. So `execute()` first **copies what it is about to destroy**, `self.removed = doc.text[5:11]`, and only then deletes. `undo()` puts this text back. The rule in general: before you overwrite something, keep the old value, for afterwards nobody can give it back to you.",
+          "When to copy matters just as much. Not in `__init__`, but in `execute()`. Between building the command and running it, the document may have changed, and after an undo and a redo it may look different again. Two more traps: an object that is kept in the history must not be changed from outside later, and a command that holds a *reference* to a list instead of a copy restores the new state instead of the old one."],
+      c: ["key","Capture the old value inside `execute()`, directly before you destroy it, and as a copy."], on: ["cmd"], o: {"mem":{"l":"Remember for later","c":["“Hello world”, Delete(5, 6)","removed = “ world”, then delete","undo inserts “ world” again"],"hl":[2]}},
+      f: [["cmd","mem","good","removed = “ world”, then delete"]], note: "self.removed = self.doc.text[self.pos:self.pos + self.n]", m: ["“Hello world”, Delete(5, 6)","removed = “ world”, then delete","undo inserts “ world” again"] },
+    { tag: "THEORY", n: "Two stacks", h: "How do undo and redo stay in order?", 
+      p: ["The editor holds two piles. `run(cmd)` carries a command out and lays it on the **undo pile**. Ctrl+Z takes the topmost one, calls `undo()`, and lays it on the **redo pile**. Ctrl+Y goes the other way: take it from redo, `execute()`, back to undo. The last thing done is the first one undone. It has to be so, because each command relies on the document looking exactly as it did when the command had just finished.",
+          "And if Mia goes back three steps and then types something new? Then the three undone commands no longer fit: “delete at position 40” refers to a text that does not exist any more. So each new command **empties the redo pile**. People know this from daily life, mostly with a small curse. Some programs keep a tree with branches instead; Vim does. Limit the undo pile with `deque(maxlen=100)`, otherwise it grows until the evening."],
+      c: ["key","Two stacks. A new command clears redo, because the undone ones belong to another past."], on: ["hist"], o: {"mem":{"l":"Two stacks","c":["run a, run b, undo, run c","redo pile [b] is cleared","undo pile [a, c]"],"hl":[2]}},
+      f: [["hist","mem","good","redo pile [b] is cleared"]], note: "undo_stack = deque(maxlen=100); redo_stack = []", m: ["run a, run b, undo, run c","redo pile [b] is cleared","undo pile [a, c]"] },
+    { tag: "TRADE-OFF", n: "Reverse or snapshot", h: "Is there always an opposite?", 
+      p: ["For `x += 5` there is an opposite operation, `x -= 5`. For `x = 0`, “sort the list” or “sharpen the picture” there is none: the old state cannot be calculated from the new one. Then you need a **snapshot**: store the state before, and bring it back on undo. That is easy to write and always right, but costs memory, a whole picture for each brush stroke. The snapshot has a pattern of its own, Memento, later in this module.",
+          "Real programs mix. Small changes remember the piece they replaced; for big ones there is a snapshot of the affected area only. And they **merge**: nobody wants to press Ctrl+Z eleven times for “Hello world”. Qt has `mergeWith` for that, where a new command may unite with the one on top of the pile, for example if both insert directly one after the other. Beware of numbers, by the way: `x += 0.1` and `x -= 0.1` do not always give back exactly the same float. Keep the old value instead."],
+      c: ["key","An opposite where one exists, the old value where it does not, and merge tiny steps."], on: ["hist"], o: {"mem":{"l":"Reverse or snapshot","c":["x = 0.3: x += 0.1, x -= 0.1","0.30000000000000004","the kept old value 0.3 is exact"],"hl":[2]}},
+      f: [["hist","mem","good","0.30000000000000004"]], note: "undo by opposite: small · undo by old state: always right", m: ["x = 0.3: x += 0.1, x -= 0.1","0.30000000000000004","the kept old value 0.3 is exact"],
+      table: [["Way","Good for","Price"],["opposite operation","insert, add, move","not everywhere possible"],["old piece","delete, overwrite","a little memory"],["snapshot","sort, filter, import","a lot of memory"]] },
+    { tag: "SOLUTION", n: "A function is enough", h: "When do you need no class?", 
+      p: ["A command without undo is an action with its arguments already in it. Python has that built in: `functools.partial(send, \"ada\", lang=\"en\")`, a small closure or a bound method such as `lamp.on`. You store it in a list, hand it to a button, call it later with `()`. That is why the standard library has no class `Command`: `executor.submit(fn, *args)`, `loop.call_later(5, fn)` and `atexit.register(fn)` simply take a function. A class with nothing but `__init__` and `execute` is a function in disguise.",
+          "One trap gets everybody once. `jobs = [lambda: send(u) for u in users]` builds five functions that all look up the same `u` when they are called, and so all write to the last person. `partial(send, u)` stores the value at once. Since Python 3.14 you can also leave a gap in the middle: `partial(pow, Placeholder, 2)` squares whatever comes. If you need undo, a name for the log, or a comparison, take a class after all."],
+      c: ["key","No undo: `partial` or a closure. But no lambda in a loop, since it looks up the variable too late."], on: ["cmd"], o: {"mem":{"l":"A function is enough","c":["[lambda: n for n in range(3)]","call all three later","[2, 2, 2] instead of [0, 1, 2]"],"hl":[2]}},
+      f: [["cmd","mem","good","call all three later"]], note: "jobs = [partial(send, u) for u in users]", m: ["[lambda: n for n in range(3)]","call all three later","[2, 2, 2] instead of [0, 1, 2]"] },
+    { tag: "SOLUTION", n: "Several as one", h: "How do you undo a whole group?", 
+      p: ["“Replace all” changes 40 places, but Mia expects **one** Ctrl+Z. So there is a command that contains others: `Macro([c1, c2, c3])`. Its `execute()` runs them in order, its `undo()` takes them back in **reverse** order. From outside it is a command like any other, and so macros may contain macros. This is the Composite pattern, and a recorded macro is nothing more than a list to which the editor appended for a while.",
+          "What if the third of five fails? Then two are done, and the document is in a state that nobody wanted. A careful macro undoes the finished ones, backwards, and then raises the error again. You get “all or nothing” without a database. Python offers this as a ready tool: `contextlib.ExitStack`. After each step you register its opposite with `stack.callback(…)`; if something goes wrong, all are run in reverse, and if all went well, `stack.pop_all()` throws the list away."],
+      c: ["key","Forwards to do, backwards to undo. If one fails, take back the finished ones and raise again."], on: ["hist"], o: {"mem":{"l":"Several as one","c":["steps 1, 2 done, 3 fails","undo 2, undo 1, raise","as if nothing had happened"],"hl":[2]}},
+      f: [["hist","mem","good","undo 2, undo 1, raise"]], note: "with ExitStack() as s: book(); s.callback(cancel); pay(); s.pop_all()", m: ["steps 1, 2 done, 3 fails","undo 2, undo 1, raise","as if nothing had happened"] },
+    { tag: "SOLUTION", n: "As a message", h: "How does a command reach another process?", 
+      p: ["A command that holds a live document cannot leave the program. For a queue, a log file or an API it must be **pure data**: a frozen dataclass such as `PlaceOrder(command_id=\"c-1\", sku=\"book\", qty=2)`, with no methods. The knowledge of how to do it moves into a **handler**, a function registered for this type: `HANDLERS[type(cmd)](cmd)`. In big systems this small table is proudly called a command bus. Frozen, because a command that has been sent must not change afterwards.",
+          "What goes in? Numbers and texts, not objects. An ORM row in a message cannot be packed, or is out of date when the worker reads it an hour later; send `order_id=42` and load the rest anew. Think of old messages too: after a deployment commands of yesterday are still in the queue. So add new fields with a default, and do not rename any. And check the content when it comes from outside, for a message is an input like any other."],
+      c: ["key","Data without methods, ids instead of objects, frozen, and a handler per type."], on: ["cmd"], o: {"mem":{"l":"As a message","c":["PlaceOrder(\"c-1\", \"book\", 2)","json → queue → worker","HANDLERS[PlaceOrder](cmd)"],"hl":[2]}},
+      f: [["cmd","mem","good","json → queue → worker"]], note: "@dataclass(frozen=True) class PlaceOrder: command_id: str; sku: str; qty: int", m: ["PlaceOrder(\"c-1\", \"book\", 2)","json → queue → worker","HANDLERS[PlaceOrder](cmd)"], hub: [["kafka","event-sourcing-cqrs"]] },
+    { tag: "PROBLEM", n: "Delivered twice", h: "What if the worker gets it again?", 
+      p: ["The worker charges the card and crashes before it can tell the queue “done”. The queue does the only sensible thing: it delivers the command again. Most queues promise **at least once**, not exactly once, so each command will run twice some day. For `status = \"paid\"` that is harmless, for `balance += 50` it is not. A handler that may run twice without damage is called **idempotent**, and for queued commands this is a duty.",
+          "Two ways lead there. Word the command so that a repetition changes nothing: “set the quantity to 3” instead of “one more”. Or give each command an **id** and remember which ids are done; the second time you return the stored result. The note “c-1 is done” must be written in the **same transaction** as the effect. Otherwise the crash sits between the two, and you are back at the beginning. For a payment provider you send the id along as an idempotency key."],
+      c: ["warn","At least once means: twice, some day. Same id, same transaction, no second effect."], bad: ["cmd"], o: {"mem":{"l":"Delivered twice","c":["Deposit(\"c-1\", 50) delivered twice","c-1 is already in done","the balance grows by 50, not 100"],"hl":[2]}},
+      f: [["cmd","mem","bad","c-1 is already in done"]], note: "if cmd.command_id in done: return done[cmd.command_id]", m: ["Deposit(\"c-1\", 50) delivered twice","c-1 is already in done","the balance grows by 50, not 100"], hub: [["kafka","outbox"]] },
+    { tag: "TRADE-OFF", n: "Out in the world", h: "Can everything be undone?", 
+      p: ["No. A sent mail is read, a charged card has been charged, a parcel is on the lorry. `undo()` reaches only as far as your own memory. For everything beyond it there is a **compensation**, a new command that makes the effect good again: a refund, a cancellation, a mail saying “please ignore our last mail”. It is no return to the old state. Both entries stay on the bank statement, and the compensation itself can fail and must be repeated.",
+          "Several steps over several services with one compensation each are called a **saga**: book the flight, book the hotel, charge the card; if the card fails, cancel the hotel and then the flight. It is our careful macro again, only with network calls and a stored state between them. So order the steps by how badly they can be taken back: what is easy to cancel first, what cannot be undone at the very end. Or wait a little: “undo send” in a mail program merely sends 30 seconds later."],
+      c: ["key","Inside your program: undo. Outside: compensate. And put the irreversible step last."], on: ["doc"], o: {"mem":{"l":"Out in the world","c":["charge 50","refund 50","two entries on the statement, no return to before"],"hl":[2]}},
+      f: [["doc","mem","good","refund 50"]], note: "book flight → book hotel → charge card ✗ → cancel hotel → cancel flight", m: ["charge 50","refund 50","two entries on the statement, no return to before"], hub: [["sys","sagas-outbox"]] },
+    { tag: "CASE", n: "In your toolbox", h: "Which commands have you already used?", 
+      p: ["`executor.submit(fn, 1, 2)` packs a function and its arguments and lets a thread run them later. `loop.call_later(5, fn)` gives you back a handle that you can `cancel()`, a command that can be called off. `sched` sorts commands by time. `atexit` runs them at the end of the program, the last registered first. In `argparse` you write `sub.set_defaults(func=build)` and then `args.func(args)`: the command line picks the command, and `main()` does not know which.",
+          "In frameworks it is the same. A Celery task is a name plus arguments as JSON, and `.delay()` puts it in the queue. An Alembic migration has `upgrade()` and `downgrade()`, execute and undo for a database. Qt has `QUndoCommand` with `redo()` and `undo()`, and a ready `QUndoStack`. Django’s `manage.py` finds a class called `Command` by the file name. And the *tool call* of a language model is a command too: the model sends a name and arguments, your program decides whether to run it."],
+      c: ["key","Function plus arguments, run by somebody else, later: whenever you see that, it is a command."], on: ["user"], o: {"mem":{"l":"In your toolbox","c":["loop.call_later(5, save)","handle.cancel()","the command never runs"],"hl":[2]}},
+      f: [["user","mem","good","handle.cancel()"]], note: "parser.set_defaults(func=build) … args.func(args)", m: ["loop.call_later(5, save)","handle.cancel()","the command never runs"] },
+    { tag: "INTERVIEW", n: "Near neighbours", h: "How is it different from Strategy and events?", 
+      p: ["In code a Strategy and a Command look alike: an object with one method. The question they answer is different. A **Strategy** says *how* something is done; the caller needs the result now and hands over the data: `sorter.sort(items)`. A **Command** says *what* shall be done, with the data already inside, and the caller does not care about the result or the time. Strategies are swapped, commands are collected. An **event** is different again: “OrderPlaced” is a fact in the past tense, and nobody can refuse it, while `PlaceOrder` is a wish and may be turned down.",
+          "When not to use it? When the button just has to call a function, and no undo, no queue and no log is in sight. Then `button.on_click = save` is the whole solution. Seven classes for seven calls are a typical case of too much pattern. A good answer in an interview names the trigger: “I need it as soon as a request has to live longer than its call.” Then tell them about undo, about double delivery, and about what cannot be undone."],
+      c: ["key","Strategy: how. Command: what, with the data inside. Event: what has already happened."], on: ["cmd"], o: {"mem":{"l":"Near neighbours","c":["“the request must live longer than the call”","undo, queue, log, retry","Command"],"hl":[2]}},
+      f: [["cmd","mem","good","undo, queue, log, retry"]], note: "PlaceOrder (a wish, may fail) → OrderPlaced (a fact)", m: ["“the request must live longer than the call”","undo, queue, log, retry","Command"],
+      table: [["Pattern","Says","Tense"],["Strategy","how to do it","now"],["Command","what to do","future"],["Event","what happened","past"],["Memento","how it was","past state"]] },
+    { tag: "RECAP", n: "The pile", h: "What do you take along?", 
+      p: ["Without undo: a function with bound arguments. With undo: a small class that copies the old value inside `execute()`, two stacks, and a limit. Groups run forwards and are undone backwards, and if one fails, the finished ones are taken back. Across processes: frozen data with an id, a handler per type, and no second effect at the second delivery. What has left your program cannot be undone, only made good.",
+          "Mia’s paragraph is back. Now she wants to go further: she would like to *write* commands, in a small input line, something like `repeat 3 delete word`. So the program has to read a text, understand how its parts belong together, and carry it out. That is a language, if only a tiny one, and the next pattern shows how little is needed for it: Interpreter."],
+      c: ["key","A request that must live longer than its call becomes an object."], on: ["hist"], o: {"mem":{"l":"The pile","c":["undo","queue","log: one idea for all three"],"hl":[2]}},
+      f: [["hist","mem","good","queue"]], note: "run → undo pile → redo pile → a new command clears redo", m: ["undo","queue","log: one idea for all three"],
+      table: [["Need","Take"],["call it later","partial, closure"],["undo","class with execute and undo"],["send away","frozen dataclass + handler + id"],["outside world","compensation"]] },
+  ],
+  code: { title: 'PYTHON', name: "editor.py", src: `from collections import deque
+
+class Document:                              # the receiver knows nothing of commands
+    def __init__(self): self.text = ""
+    def insert(self, pos, s): self.text = self.text[:pos] + s + self.text[pos:]
+    def delete(self, pos, n): self.text = self.text[:pos] + self.text[pos + n:]
+
+class Insert:
+    def __init__(self, doc, pos, s): self.doc, self.pos, self.s = doc, pos, s
+    def execute(self): self.doc.insert(self.pos, self.s)
+    def undo(self): self.doc.delete(self.pos, len(self.s))
+    def merge(self, other):                  # typed directly behind it? then one step
+        if isinstance(other, Insert) and other.pos == self.pos + len(self.s):
+            self.s += other.s
+            return True
+        return False
+
+class Delete:
+    def __init__(self, doc, pos, n): self.doc, self.pos, self.n = doc, pos, n
+    def execute(self):
+        self.removed = self.doc.text[self.pos:self.pos + self.n]    # before it is gone
+        self.doc.delete(self.pos, self.n)
+    def undo(self): self.doc.insert(self.pos, self.removed)
+    def merge(self, other): return False
+
+class Editor:                                # the invoker
+    def __init__(self):
+        self.undos, self.redos = deque(maxlen=100), []
+    def run(self, cmd):
+        cmd.execute()
+        self.redos.clear()                   # another past: the undone ones do not fit
+        if not (self.undos and self.undos[-1].merge(cmd)):
+            self.undos.append(cmd)
+    def undo(self):
+        if self.undos:
+            cmd = self.undos.pop(); cmd.undo(); self.redos.append(cmd)
+    def redo(self):
+        if self.redos:
+            cmd = self.redos.pop(); cmd.execute(); self.undos.append(cmd)
+
+doc, ed = Document(), Editor()
+def show(label): print(f"{label:13} {doc.text!r:16} undo {len(ed.undos)}, redo {len(ed.redos)}")
+
+for i, ch in enumerate("Hello world"):
+    ed.run(Insert(doc, i, ch))
+show("typed")
+ed.run(Delete(doc, 5, 6)); show("delete")
+ed.undo(); show("Ctrl+Z")
+ed.undo(); show("Ctrl+Z")
+ed.redo(); show("Ctrl+Y")
+ed.run(Insert(doc, 0, "> ")); show("something new")
+ed.redo(); show("Ctrl+Y: none")`, out: `typed         'Hello world'    undo 1, redo 0
+delete        'Hello'          undo 2, redo 0
+Ctrl+Z        'Hello world'    undo 1, redo 1
+Ctrl+Z        ''               undo 0, redo 2
+Ctrl+Y        'Hello world'    undo 1, redo 1
+something new '> Hello world'  undo 2, redo 0
+Ctrl+Y: none  '> Hello world'  undo 2, redo 0
+` },
+  codes: [{ title: 'PYTHON', name: "macro.py", src: `from contextlib import ExitStack
+from functools import partial
+
+class Do:
+    """Two functions make a command with undo."""
+    def __init__(self, do, undo): self.execute, self.undo = do, undo
+
+class Macro:
+    def __init__(self, *cmds): self.cmds = cmds
+    def execute(self):
+        done = []
+        try:
+            for c in self.cmds:
+                c.execute()
+                done.append(c)
+        except Exception:
+            for c in reversed(done):         # backwards, then report the error
+                c.undo()
+            raise
+    def undo(self):
+        for c in reversed(self.cmds): c.undo()
+
+def fail(): raise RuntimeError("card refused")
+say = lambda text: partial(print, "  ", text)
+flight = Do(say("book flight"), say("cancel flight"))
+hotel = Do(say("book hotel"), say("cancel hotel"))
+card = Do(fail, say("refund"))
+
+print("all goes well, then undo:")
+trip = Macro(flight, hotel)
+trip.execute(); trip.undo()
+
+print("the third step fails:")
+try:
+    Macro(trip, card).execute()              # a macro inside a macro
+except RuntimeError as e:
+    print("   raised again:", e)
+
+print("the same with ExitStack:")
+def book(pay):
+    with ExitStack() as stack:
+        flight.execute(); stack.callback(flight.undo)
+        hotel.execute(); stack.callback(hotel.undo)
+        pay()
+        stack.pop_all()                      # all well: forget the opposites
+try:
+    book(fail)
+except RuntimeError as e:
+    print("   raised again:", e)
+book(say("card charged"))
+
+users = ["ada", "bob", "cy"]
+late = [lambda: u for u in users]
+bound = [partial(str, u) for u in users]
+print("lambda in a loop:", [job() for job in late])
+print("partial         :", [job() for job in bound])`, out: `all goes well, then undo:
+   book flight
+   book hotel
+   cancel hotel
+   cancel flight
+the third step fails:
+   book flight
+   book hotel
+   cancel hotel
+   cancel flight
+   raised again: card refused
+the same with ExitStack:
+   book flight
+   book hotel
+   cancel hotel
+   cancel flight
+   raised again: card refused
+   book flight
+   book hotel
+   card charged
+lambda in a loop: ['cy', 'cy', 'cy']
+partial         : ['ada', 'bob', 'cy']
+` }, { title: 'PYTHON', name: "bus.py", src: `import json
+from dataclasses import asdict, dataclass
+
+@dataclass(frozen=True)
+class Deposit:
+    command_id: str
+    account: str
+    amount: int
+
+@dataclass(frozen=True)
+class Close:
+    command_id: str
+    account: str
+    reason: str = "no reason given"          # a later field needs a default
+
+class Bus:
+    def __init__(self): self.handlers, self.names, self.done = {}, {}, {}
+    def handles(self, cmd_type):
+        def deco(fn):
+            self.handlers[cmd_type] = fn
+            self.names[cmd_type.__name__] = cmd_type
+            return fn
+        return deco
+    def dispatch(self, cmd):
+        if cmd.command_id in self.done:
+            return f"{self.done[cmd.command_id]} (again, nothing done)"
+        result = self.handlers[type(cmd)](cmd)
+        self.done[cmd.command_id] = result   # with a database: same transaction as the effect
+        return result
+    def receive(self, text):                 # a message from a queue
+        msg = json.loads(text)
+        if msg["type"] not in self.names:    # an allow-list, never globals()[name]
+            return f"refused: unknown command {msg['type']}"
+        try:
+            return self.dispatch(self.names[msg["type"]](**msg["data"]))
+        except TypeError:
+            return f"refused: wrong fields for {msg['type']}"
+
+def pack(cmd): return json.dumps({"type": type(cmd).__name__, "data": asdict(cmd)})
+
+bus, balance = Bus(), {"ada": 0}
+
+@bus.handles(Deposit)
+def deposit(cmd):
+    balance[cmd.account] += cmd.amount
+    return f"{cmd.account} has {balance[cmd.account]}"
+
+@bus.handles(Close)
+def close(cmd): return f"{cmd.account} closed: {cmd.reason}"
+
+message = pack(Deposit("c-1", "ada", 50))
+print(message)
+print(bus.receive(message))
+print(bus.receive(message))                  # the queue delivers it again
+print(bus.receive(pack(Deposit("c-2", "ada", 5))))
+print(bus.receive('{"type": "Close", "data": {"command_id": "c-3", "account": "bob"}}'))
+print(bus.receive('{"type": "eval", "data": {}}'))
+print(bus.receive('{"type": "Deposit", "data": {"account": "ada"}}'))
+print("balance:", balance)`, out: `{"type": "Deposit", "data": {"command_id": "c-1", "account": "ada", "amount": 50}}
+ada has 50
+ada has 50 (again, nothing done)
+ada has 55
+bob closed: no reason given
+refused: unknown command eval
+refused: wrong fields for Deposit
+balance: {'ada': 55}
+` }],
+  quiz: [["Where does a Delete command copy the text it needs for undo?",["In __init__","In execute(), directly before deleting","In undo()"],1,"Between building and running, the document may have changed."],["Mia undoes two steps and types a new letter. What happens to the redo pile?",["It stays","It is emptied","It is appended to undo"],1,"The undone commands refer to a text that no longer exists."],["A queue delivers the same Deposit twice. What protects the balance?",["A faster worker","An id that is stored together with the effect","A lock in the queue"],1,"The second delivery finds the id and does nothing."]],
+  cheat: ["Command = a request as an object: `execute()`, mostly `undo()`, arguments inside.","Copy the old value in `execute()`, directly before it is destroyed.","Undo pile and redo pile; a new command clears redo; `deque(maxlen=…)` limits it.","No undo needed: `partial(fn, arg)` or a closure; no bare lambda in a loop.","Macro: forwards to do, backwards to undo; on an error take back what is done, then raise. `ExitStack` does it too.","Message: frozen dataclass with ids, a handler per type, an allow-list of names.","At least once: store the command id in the same transaction as the effect.","Outside your program there is no undo, only compensation; the irreversible step comes last."],
+}),
+/* == end dp-command == */
 };
