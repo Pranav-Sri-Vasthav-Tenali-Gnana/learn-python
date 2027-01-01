@@ -1,91 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == parameters == */
-'parameters': lesson({
-  learn: ['Use all five parameter kinds and their order', 'Design APIs with positional-only (/) and keyword-only (*) parameters', 'Explain how arguments bind to parameters', 'Avoid the mutable-default trap and know why it exists', 'Forward arguments with *args/**kwargs correctly', 'Inspect signatures with inspect.signature'],
-  met: ['Kinds', 'Binding', 'Defaults'],
-  boxes: [['pos', 'Positional-only', 'flag', 'before /'], ['por', 'Positional-or-keyword', 'route', 'the default kind'], ['va', '*args', 'layers', 'extra positionals → tuple'], ['kw', 'Keyword-only', 'key', 'after * or *args'], ['vk', '**kwargs', 'grid', 'extra keywords → dict']],
-  extra: { sig: { k: 'chips', x: 500, y: 330, w: 860, l: 'def f(a, b, /, c, d=1, *args, e, f=2, **kwargs)', c: ['a, b: positional-only', 'c, d: positional or keyword', 'args: tuple', 'e, f: keyword-only', 'kwargs: dict'] } },
-  steps: [
-    { tag: 'SETUP', n: 'Five kinds', h: 'Python has five kinds of parameters',
-      p: ['A function signature can contain, in this order: **positional-only** parameters (before `/`), **positional-or-keyword** parameters (the usual kind), a **var-positional** `*args`, **keyword-only** parameters (after `*` or `*args`), and a **var-keyword** `**kwargs`. Each kind has defaults rules and binding rules, and choosing the right kind is API design.',
-        'The diagram shows a signature using all five. You will rarely use all at once, but senior code uses `/` and `*` deliberately: to keep parameter names private, or to force callers to name boolean flags.'],
-      c: ['key', 'Order: positional-only, /, positional-or-keyword, *args (or *), keyword-only, **kwargs.'], on: ['pos', 'por', 'va', 'kw', 'vk'], note: 'def f(a, b, /, c, d=1, *args, e, f=2, **kwargs): ...', m: ['5', '—', '—'] },
-    { tag: 'THEORY', n: 'Binding', h: 'Theory: how arguments bind to parameters',
-      p: ['At call time Python binds arguments in a fixed procedure: (1) positional arguments fill positional parameters left to right; extras go into `*args` (or raise TypeError if there is none). (2) Keyword arguments fill parameters by name (positional-or-keyword and keyword-only); unknown names go to `**kwargs` (or raise TypeError). (3) Binding the same parameter twice raises “got multiple values for argument”. (4) Missing parameters take their default or raise “missing required argument”.',
-        '`inspect.signature(f).bind(*args, **kwargs)` performs exactly this binding without calling the function and returns `BoundArguments`: a great tool for decorators that need to know which value went to which parameter (validation, caching keys, logging). You will use it in module “Decorators Inside Out”.'],
-      c: ['tip', 'inspect.signature(f).bind(*a, **k) shows exactly how a call binds, without calling f.'], on: ['por'], note: 'inspect.signature(f).bind(1, 2, 3, e=4).arguments → {"a": 1, "b": 2, "c": 3, "e": 4}', m: ['5', 'rules', '—'] },
-    { tag: 'CONCEPT', n: 'Positional-only', h: 'Positional-only parameters (/)',
-      p: ['Parameters before `/` (Python 3.8+, PEP 570) cannot be passed by name. Why want that? **Freedom to rename**: callers cannot depend on the name, so you can change it later without breaking anyone. **No clashes with **kwargs**: `def update(self, other=(), /, **kwargs)` lets callers pass a key literally called `other` in kwargs. **Matching built-ins**: `len(obj=[1])` fails because many built-ins are positional-only.',
-        'Use it for parameters whose names carry no meaning to callers (`x`, `obj`, `value`) and in library code with a stability promise.'],
-      c: ['tip', 'Use / for parameters whose names are implementation details, so you can rename them freely.'], on: ['pos'], note: 'def distance(p, q, /): ...   distance(p=a, q=b)  →  TypeError', m: ['5', 'rules', '—'] },
-    { tag: 'CONCEPT', n: 'Keyword-only', h: 'Keyword-only parameters (*)',
-      p: ['Parameters after `*` (or after `*args`) must be passed by name. They make call sites readable and safe: `connect(host, port, *, timeout=5, retries=3)` forces `connect("db", 3306, timeout=10)` instead of the cryptic `connect("db", 3306, 10, 3)`. They are especially valuable for **boolean flags**: `sort(items, reverse=True)` is clear, `sort(items, True)` is not.',
-        'Keyword-only parameters may be required (no default) even after optional ones: `def f(a=1, *, b)` is legal. They are also how you add new options to a function without breaking existing positional calls.'],
-      c: ['key', 'Make flags and options keyword-only: call sites become self-documenting and extensible.'], on: ['kw'], note: 'def connect(host, port, *, timeout=5, retries=3): ...   connect("db", 3306, 10)  →  TypeError', m: ['5', 'rules', '—'] },
-    { tag: 'CONCEPT', n: '*args/**kwargs', h: '*args and **kwargs, and unpacking at call sites',
-      p: ['In a signature, `*args` collects extra positional arguments into a **tuple** and `**kwargs` collects extra keyword arguments into a **dict**. At a call site the same symbols **unpack**: `f(*seq)` spreads a sequence into positional arguments, `f(**mapping)` spreads a dict into keyword arguments. Multiple unpackings are allowed: `f(*a, *b, **c, **d)`.',
-        'The forwarding idiom `def wrapper(*args, **kwargs): return fn(*args, **kwargs)` passes every call through unchanged, which is the foundation of decorators (module “Decorators Inside Out”). The names are convention only; `*items`, `**options` are fine and often clearer.'],
-      c: ['tip', 'Signature: * and ** collect. Call site: * and ** unpack. Together they forward any call.'], on: ['va', 'vk'], note: 'def wrapper(*args, **kwargs): return fn(*args, **kwargs)   ·   f(*[1, 2], **{"e": 3})', m: ['5', 'rules', '—'] },
-    { tag: 'THEORY', n: 'Defaults evaluated once', h: 'Theory: default values are evaluated once',
-      p: ['A default value expression runs **once, when the `def` statement executes**, and the resulting object is stored in `f.__defaults__` (and `f.__kwdefaults__` for keyword-only). Every call that omits the argument receives **that same object**. For immutable defaults this is invisible. For mutable ones (`[]`, `{}`, `set()`) it means state leaks between calls.',
-        'This is a deliberate design (it makes defaults cheap and allows memoisation tricks), not a bug, but it bites everyone once. Run the “Mutable default trap” in the Visualizer: both calls point to one list object owned by the function.'],
-      c: ['warn', 'Defaults are created once at def time and shared by all calls. Never use a mutable default.'], bad: ['por'], note: 'def add(item, items=[]): ...   add.__defaults__ → ([“a”, “b”],) after two calls', m: ['5', 'rules', 'shared!'] },
-    { tag: 'SOLUTION', n: 'None sentinel', h: 'The fix: None (or a private sentinel)',
-      p: ['Standard fix: default to `None` and create the object inside: `def add(item, items=None): if items is None: items = []`. Use `is None`, not truthiness (`items = items or []` would replace a caller’s **empty** list with a new one, silently dropping their object).',
-        'When `None` is itself a meaningful value, use a private **sentinel**: `_MISSING = object()` then `def get(key, default=_MISSING): ... if default is _MISSING: raise KeyError(key)`. This is how `dict.pop` distinguishes “no default given” from “default is None”.'],
-      c: ['tip', 'Default to None and test `is None`. If None is meaningful, use a private sentinel object.'], on: ['por'], note: '_MISSING = object()\ndef get(key, default=_MISSING): ...  if default is _MISSING: raise KeyError(key)', m: ['5', 'rules', 'fixed'] },
-    { tag: 'CONCEPT', n: 'Signatures', h: 'Introspecting signatures',
-      p: ['`inspect.signature(f)` returns a `Signature` with `Parameter` objects exposing `.kind` (POSITIONAL_ONLY, POSITIONAL_OR_KEYWORD, VAR_POSITIONAL, KEYWORD_ONLY, VAR_KEYWORD), `.default` (or `Parameter.empty`) and `.annotation`. Frameworks use this heavily: **FastAPI** reads your handler’s signature and annotations to decide what comes from the path, query and body; **pytest** reads parameter names to inject fixtures.',
-        'Knowing this demystifies “magic”: FastAPI’s dependency injection is signature inspection plus calling functions with the bound values. `functools.wraps` copies `__wrapped__`, and `inspect.signature` follows it, which is why a well-written decorator keeps the original signature visible to these frameworks.'],
-      c: ['key', 'FastAPI and pytest are built on inspect.signature: parameter names, kinds, defaults and annotations.'], on: ['pos', 'por', 'kw'], note: '[(p.name, p.kind.name) for p in inspect.signature(f).parameters.values()]', m: ['5', 'inspect', 'fixed'] },
-    { tag: 'CASE', n: 'API design', h: 'Case: designing a good function signature',
-      p: ['Bad: `def send(to, subject, body, html, cc, bcc, retry, timeout)`: eight positionals, callers write `send(a, "Hi", text, False, None, None, 3, 10)` and nobody can read it. Better: `def send(to, subject, body, /, *, html=False, cc=(), bcc=(), retries=3, timeout=10.0)`. Required data first (positional), options as keyword-only with safe immutable defaults (tuples, not lists).',
-        'For many related options, group them: a `@dataclass(frozen=True) class SendOptions` passed as one keyword-only argument. Reviewers at strong companies look for exactly these choices.'],
-      c: ['tip', 'Required data positional, options keyword-only with immutable defaults; group many options in a dataclass.'], on: ['pos', 'kw'], note: 'def send(to, subject, body, /, *, html=False, cc=(), bcc=(), retries=3, timeout=10.0): ...', m: ['5', 'inspect', 'designed'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: parameters',
-      table: [['Kind', 'Syntax', 'Use for'], ['Positional-only', 'before /', 'names that are implementation details'], ['Positional-or-keyword', 'plain', 'normal required data'], ['*args', '*name', 'variable number of items, forwarding'], ['Keyword-only', 'after * / *args', 'flags and options'], ['**kwargs', '**name', 'forwarding, open-ended options'], ['Defaults', 'evaluated once', 'never mutable; None or sentinel']],
-      c: ['tip', 'Next: scope and closures.'], on: ['pos', 'por', 'va', 'kw', 'vk'], note: 'Signatures are API design.', m: ['5', 'inspect', 'designed'] },
-  ],
-  code: { title: 'PYTHON', src: `import inspect
-
-def f(a, b, /, c, d=1, *args, e, f=2, **kwargs):
-    return a, b, c, d, args, e, f, kwargs
-
-print(f(1, 2, 3, 4, 5, 6, e=7, g=8))
-sig = inspect.signature(f)
-print([(p.name, p.kind.name) for p in sig.parameters.values()])
-print(sig.bind(1, 2, 3, e=4).arguments)
-
-try:
-    f(a=1, b=2, c=3, e=4)
-except TypeError as err:
-    print("TypeError:", err)
-
-def add(item, items=[]):
-    items.append(item)
-    return items
-add("a"); add("b")
-print(add.__defaults__)            # (['a', 'b'],): the shared default
-
-_MISSING = object()
-def get(d, key, default=_MISSING):
-    if key in d:
-        return d[key]
-    if default is _MISSING:
-        raise KeyError(key)
-    return default
-print(get({}, "x", None))
-
-def connect(host, port, *, timeout=5, retries=3):
-    return f"{host}:{port} timeout={timeout} retries={retries}"
-print(connect("db", 3306, timeout=10))` },
-  quiz: [
-    ['In def f(a, /, b, *, c), how must c be passed?', ['Positionally', 'By keyword', 'Either'], 1, 'After * is keyword-only.'],
-    ['When is a default value evaluated?', ['On every call', 'Once, when def runs', 'When first used'], 1, 'Stored in __defaults__.'],
-    ['Why is items = items or [] a subtle bug?', ['Syntax error', 'Replaces a caller’s empty list with a new one', 'Slower'], 1, 'Use is None.'],
-  ] }),
-/* == end parameters == */
 /* == scope-closures == */
 'scope-closures': lesson({
   learn: ['Apply the LEGB rule', 'Explain why assignment makes a name local (UnboundLocalError)', 'Use global and nonlocal correctly', 'Explain how closures capture variables in cells', 'Fix the late-binding closure bug', 'Use closures as lightweight objects'],
@@ -252,4 +166,194 @@ print(reduce(mul, [1, 2, 3, 4], 1))` },
     ['total_ordering requires…', ['All six methods', '__eq__ and one of < <= > >=', 'Nothing'], 1, 'It derives the rest.'],
   ] }),
 /* == end functools == */
+/* == parameters == */
+'parameters': lesson({
+  min: 34,
+  learn: ["Use all five kinds of parameters and know their order","Design signatures with positional-only (`/`) and keyword-only (`*`) parameters","Explain how arguments are bound to parameters","Avoid the trap of the mutable default, and know why it exists","Forward arguments with `*args` and `**kwargs` without hiding mistakes","Read signatures with `inspect.signature`, as FastAPI and pytest do"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["pos","Positional-only","flag","before /"],["por","Normal","route","by position or by name"],["va","*args","layers","more positions → tuple"],["kw","Keyword-only","key","after * or *args"],["vk","**kwargs","grid","more keywords → dict"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Five kinds", h: "How many kinds of parameters are there?", 
+      p: ["Five, and they stand in this order: **positional-only** parameters (before `/`), **positional-or-keyword** parameters (the usual kind), a **var-positional** `*args`, **keyword-only** parameters (after `*` or `*args`), and a **var-keyword** `**kwargs`. Each kind has its own rule for how a caller may fill it. So a signature is more than a list of names: it decides which calls are possible, and which you have to support for ever.",
+          "The running example of this lesson is a function `connect(host, port, …)` that gets more and more options over the years. You will rarely need all five kinds at once, but experienced people use `/` and `*` on purpose: to keep the name of a parameter private, or to force callers to name a flag. At the end you will read any signature of the standard library and know why it looks as it does."],
+      c: ["key","The order: positional-only, `/`, normal, `*args` (or `*`), keyword-only, `**kwargs`."], on: ["por"], o: {"mem":{"l":"Five kinds","c":["def f(a, b, /, c, *args, e, **kw)","f(1, 2, 3, 4, e=5, g=6)","args = (4,), kw = {\"g\": 6}"],"hl":[2]}},
+      f: [["por","mem","good","f(1, 2, 3, 4, e=5, g=6)"]], note: "def f(a, b, /, c, d=1, *args, e, f=2, **kwargs): ...", m: ["def f(a, b, /, c, *args, e, **kw)","f(1, 2, 3, 4, e=5, g=6)","args = (4,), kw = {\"g\": 6}"] },
+    { tag: "THEORY", n: "Binding", h: "How do arguments find their parameters?", 
+      p: ["At call time Python binds arguments in a fixed procedure: (1) positional arguments fill positional parameters left to right; extras go into `*args` (or raise TypeError if there is none). (2) Keyword arguments fill parameters by name (positional-or-keyword and keyword-only); unknown names go to `**kwargs` (or raise TypeError). (3) Binding the same parameter twice raises “got multiple values for argument”. (4) Missing parameters take their default or raise “missing required argument”.",
+          "`inspect.signature(f).bind(*args, **kwargs)` performs exactly this binding without calling the function, and returns a `BoundArguments` object. `.apply_defaults()` fills in what the caller left out. That is a great tool for decorators that need to know which value went to which parameter: for validation, for cache keys, for a log. The error messages name the rule that was broken: “missing 1 required positional argument”, “got multiple values for argument 'a'”, “got an unexpected keyword argument 'timout'”."],
+      c: ["key","Positions first, then names, then defaults. `inspect.signature(f).bind(…)` shows the result without a call."], on: ["por"], o: {"mem":{"l":"Binding","c":["f(1, 2, 3, e=4)","positions → names → defaults","a=1, b=2, c=3, d=1, e=4, f=2"],"hl":[2]}},
+      f: [["por","mem","good","positions → names → defaults"]], note: "inspect.signature(f).bind(1, 2, 3, e=4).arguments → {\"a\": 1, \"b\": 2, \"c\": 3, \"e\": 4}", m: ["f(1, 2, 3, e=4)","positions → names → defaults","a=1, b=2, c=3, d=1, e=4, f=2"] },
+    { tag: "CONCEPT", n: "Positional-only", h: "Why would you forbid a name?", v: "Python 3.8", 
+      p: ["Parameters before `/` (Python 3.8+, PEP 570) cannot be passed by name. Why want that? **Freedom to rename**: callers cannot depend on the name, so you can change it later without breaking anyone. **No clashes with **kwargs**: `def update(self, other=(), /, **kwargs)` lets callers pass a key literally called `other` in kwargs. **Matching built-ins**: `len(obj=[1])` fails because many built-ins are positional-only.",
+          "Use it for parameters whose names mean nothing to the caller, such as `x`, `obj` or `value`, and in libraries that promise stability. Without `/`, every parameter name is part of your public interface from the first day, whether you wanted it or not: somebody somewhere writes `distance(p=a, q=b)`, and renaming `p` to `start` breaks that call. In `help()` and in the documentation you can now read the sign: everything to the left of the slash is given by position."],
+      c: ["key","Use `/` for parameters whose names are your own business, so you can rename them freely."], on: ["pos"], o: {"mem":{"l":"Positional-only","c":["def distance(p, q, /)","distance(p=a, q=b)","TypeError: passed as keyword arguments"],"hl":[2]}},
+      f: [["pos","mem","good","distance(p=a, q=b)"]], note: "def distance(p, q, /): ...   distance(p=a, q=b)  →  TypeError", m: ["def distance(p, q, /)","distance(p=a, q=b)","TypeError: passed as keyword arguments"] },
+    { tag: "CONCEPT", n: "Keyword-only", h: "Why would you demand a name?", 
+      p: ["Parameters after `*` (or after `*args`) must be passed by name. They make call sites readable and safe: `connect(host, port, *, timeout=5, retries=3)` forces `connect(\"db\", 3306, timeout=10)` instead of the cryptic `connect(\"db\", 3306, 10, 3)`. They are especially valuable for **boolean flags**: `sort(items, reverse=True)` is clear, `sort(items, True)` is not. Six months later you will still know what `True` meant.",
+          "A keyword-only parameter may be required even if it stands after optional ones: `def f(a=1, *, b)` is legal, since the order does not matter for names. And it is the way to add options later: nobody can have used the new one by position, so no existing call changes its meaning. That is why the standard library puts nearly every new parameter behind the star. The bare `*` itself takes nothing, it only draws the line."],
+      c: ["key","Make flags and options keyword-only: calls explain themselves, and the function can grow."], on: ["kw"], o: {"mem":{"l":"Keyword-only","c":["connect(\"db\", 3306, 10)","timeout stands behind the star","TypeError: name it, timeout=10"],"hl":[2]}},
+      f: [["kw","mem","good","timeout stands behind the star"]], note: "def connect(host, port, *, timeout=5, retries=3): ...   connect(\"db\", 3306, 10)  →  TypeError", m: ["connect(\"db\", 3306, 10)","timeout stands behind the star","TypeError: name it, timeout=10"] },
+    { tag: "CONCEPT", n: "*args/**kwargs", h: "What do the stars do, and where?", 
+      p: ["In a signature, `*args` collects extra positional arguments into a **tuple** and `**kwargs` collects extra keyword arguments into a **dict**. At a call site the same symbols **unpack**: `f(*seq)` spreads a sequence into positional arguments, `f(**mapping)` spreads a dict into keyword arguments. Multiple unpackings are allowed: `f(*a, *b, **c, **d)`. So the same sign does opposite things in the two places.",
+          "The idiom `def wrapper(*args, **kwargs): return fn(*args, **kwargs)` hands on every call unchanged; decorators are built on it. Details that come up in interviews: `args` is always a new tuple, `kwargs` always a new dict, so changing `kwargs` in the function does not touch the caller’s dict. The order of the keywords is kept. The same key twice, `f(**{\"a\": 1}, a=2)`, is a TypeError and not “the last one wins”, and the keys must be strings. The names are only a convention: `*paths` and `**options` often say more."],
+      c: ["key","In the signature, stars collect. In the call, they spread. Together they forward any call."], on: ["va"], o: {"mem":{"l":"*args/**kwargs","c":["f(*[1, 2], **{\"c\": 3})","spread at the call","the same as f(1, 2, c=3)"],"hl":[2]}},
+      f: [["va","mem","good","spread at the call"]], note: "def wrapper(*args, **kwargs): return fn(*args, **kwargs)   ·   f(*[1, 2], **{\"e\": 3})", m: ["f(*[1, 2], **{\"c\": 3})","spread at the call","the same as f(1, 2, c=3)"] },
+    { tag: "PROBLEM", n: "Swallowed errors", h: "What does **kwargs hide?", 
+      p: ["A function with `**kwargs` accepts everything, also nonsense. `connect(\"db\", 3306, timout=30)`, with a letter missing, raises no error if `connect` collects its options in `**options`. The typing mistake lands silently in the dict, the default of 5 seconds stays, and somebody looks for the reason in the network for two days. With a parameter `timeout` that is written out, Python itself says: `got an unexpected keyword argument 'timout'. Did you mean 'timeout'?`.",
+          "So write the parameters you know, and use `**kwargs` only where you really hand them on. Then the *last* function in the chain must have a fixed signature, and it finds the mistake. If you have to accept open options, check them: `unknown = options.keys() - ALLOWED` and a TypeError with the names. The second price is invisible: editors cannot complete, `help()` shows `(**kwargs)`, and the next colleague has to read three files to learn what is allowed."],
+      c: ["warn","`**kwargs` turns a typing mistake into silence. Write out what you know, check what you collect."], bad: ["vk"], o: {"mem":{"l":"Swallowed errors","c":["connect(\"db\", 3306, timout=30)","lands in **options","no error, and the timeout is still 5"],"hl":[2]}},
+      f: [["vk","mem","bad","lands in **options"]], note: "if unknown := options.keys() - ALLOWED: raise TypeError(f\"unknown option: {sorted(unknown)}\")", m: ["connect(\"db\", 3306, timout=30)","lands in **options","no error, and the timeout is still 5"] },
+    { tag: "THEORY", n: "Defaults once", h: "When is a default value created?", 
+      p: ["A default expression runs **once, when the `def` statement is executed**, and the resulting object is kept in `f.__defaults__` (and `f.__kwdefaults__` for keyword-only parameters). Every call that leaves out the argument gets **that same object**. With immutable defaults nobody notices. With `[]`, `{}` or `set()`, the changes of one call are still there in the next one: the list belongs to the function, not to the call.",
+          "This is deliberate. It makes calls cheap, and it gives defaults the values from the place of the definition; that is why `lambda i=i: i` can hold on to a loop value. But the same rule bites in another place too: `def log(message, when=datetime.now())` stamps every message with the time at which the module was imported. A function call in a default is suspicious in general. Linters know both patterns (ruff B006 and B008)."],
+      c: ["warn","A default is created once, at `def`, and shared by all calls. No mutable default, and no “now”."], bad: ["por"], o: {"mem":{"l":"Defaults once","c":["def add(item, items=[])","add(\"a\"); add(\"b\")","add.__defaults__ is ([\"a\", \"b\"],)"],"hl":[2]}},
+      f: [["por","mem","bad","add(\"a\"); add(\"b\")"]], note: "def add(item, items=[]): ...   add.__defaults__ → ([\"a\", \"b\"],) after two calls", m: ["def add(item, items=[])","add(\"a\"); add(\"b\")","add.__defaults__ is ([\"a\", \"b\"],)"] },
+    { tag: "SOLUTION", n: "None as default", h: "How do you get a fresh list each time?", 
+      p: ["Take `None` as the default and create the object inside: `def add(item, items=None):` and then `if items is None: items = []`. Ask with `is None`, not with `items = items or []`. The short form also replaces an **empty** list the caller passed on purpose; your function then fills a list of its own, and the caller waits in vain for the entries. If you only read the value, an immutable default is even simpler: `tags=()`.",
+          "If `None` itself is a meaningful value, take a private sentinel, `_MISSING = object()`, and ask `if default is _MISSING`. In this way `dict.pop(key)` tells “no default given” from “the default is None”. Python 3.15 has the built-in `sentinel(\"MISSING\")` for it, with a readable repr in `help()`; you met it in the lesson “Names, Objects & References”. In a dataclass the same problem is solved by `field(default_factory=list)`, and a plain `[]` is refused there."],
+      c: ["key","Default None, then `if items is None: items = []`. If None has a meaning, use a sentinel."], on: ["por"], o: {"mem":{"l":"None as default","c":["add(\"a\", mine) with mine = []","items or [] makes a new list","mine stays empty: use `is None`"],"hl":[2]}},
+      f: [["por","mem","good","items or [] makes a new list"]], note: "_MISSING = object() · def get(key, default=_MISSING): ...  if default is _MISSING: raise KeyError(key)", m: ["add(\"a\", mine) with mine = []","items or [] makes a new list","mine stays empty: use `is None`"] },
+    { tag: "CONCEPT", n: "Signatures", h: "How does FastAPI know my parameters?", 
+      p: ["`inspect.signature(f)` returns a `Signature` with `Parameter` objects exposing `.kind` (POSITIONAL_ONLY, POSITIONAL_OR_KEYWORD, VAR_POSITIONAL, KEYWORD_ONLY, VAR_KEYWORD), `.default` (or `Parameter.empty`) and `.annotation`. Frameworks use this heavily: **FastAPI** reads your handler’s signature and annotations to decide what comes from the path, query and body; **pytest** reads parameter names to inject fixtures. Neither of them needs any registration of the parameters by hand.",
+          "So the “magic” of these frameworks is reading a signature and calling a function with fitting values. You can do the same in ten lines: look up each parameter name in a dict of known objects, and call. A decorator must not destroy this information. `functools.wraps` sets `__wrapped__`, and `inspect.signature` follows it to the original function; without it FastAPI sees only `(*args, **kwargs)` and asks the client for query parameters called `args` and `kwargs`."],
+      c: ["key","pytest and FastAPI live from `inspect.signature`: names, kinds, defaults and annotations."], on: ["pos"], o: {"mem":{"l":"Signatures","c":["def test_login(client, user)","signature → names → fixtures","test_login(client=…, user=…)"],"hl":[2]}},
+      f: [["pos","mem","good","signature → names → fixtures"]], note: "[(p.name, p.kind.name) for p in inspect.signature(f).parameters.values()]", m: ["def test_login(client, user)","signature → names → fixtures","test_login(client=…, user=…)"] },
+    { tag: "VERSION", n: "Typed kwargs", h: "Can a type checker see through **kwargs?", v: "Python 3.12", 
+      p: ["For a long time the only possible annotation was `**kwargs: int`, and it means: *every* value is an int. For options of different types that is useless. Since Python 3.12 (PEP 692) you may describe the dict: `class Options(TypedDict, total=False): timeout: float; retries: int`, and then `def connect(host: str, **options: Unpack[Options])`. Now mypy and Pyright find the wrong name and the wrong type at each call, and the editor completes the options.",
+          "This is the clean solution when several functions hand on the same options, for example `get`, `post` and `put` of an HTTP client: one TypedDict, used three times. At run time nothing is checked, as with every annotation. For wrappers that pass on *all* parameters of another function there is a different tool, `ParamSpec`: `def timed(fn: Callable[P, R]) -> Callable[P, R]`. Both have a lesson of their own in the module “Advanced Typing”."],
+      c: ["key","`**options: Unpack[Options]` with a TypedDict: names and types of the keywords are known to the checker."], on: ["vk"], o: {"mem":{"l":"Typed kwargs","c":["connect(\"db\", timout=3)","the checker compares with Options","error in the editor, before any test"],"hl":[2]}},
+      f: [["vk","mem","good","the checker compares with Options"]], note: "def connect(host: str, **options: Unpack[Options]) -> Conn: ...", m: ["connect(\"db\", timout=3)","the checker compares with Options","error in the editor, before any test"] },
+    { tag: "CASE", n: "API design", h: "What does a good signature look like?", 
+      p: ["Here is a bad one: `def send(to, subject, body, html, cc, bcc, retry, timeout)`. Eight positions, and a call looks like `send(a, \"Hi\", text, False, None, None, 3, 10)`. Nobody can read it, and nobody notices when two values have changed places. Better: `def send(to, subject, body, /, *, html=False, cc=(), bcc=(), retries=3, timeout=10.0)`. What is always needed stands in front; everything else has a name, a safe default, and tuples instead of lists.",
+          "When do the options become too many? If several functions take the same five, put them into an object: `@dataclass(frozen=True) class SendOptions`, and hand over one. And look at boolean flags: if `html=True` makes the function do something quite different, two functions are better, `send_text` and `send_html`. Required data in front, options by name, no flag that splits the function in two: with these three rules you answer most design questions about signatures."],
+      c: ["key","Required data by position, options by name with immutable defaults. Many shared options become a dataclass."], on: ["pos"], o: {"mem":{"l":"API design","c":["send(a, \"Hi\", text, False, None, None, 3, 10)","options behind the star","send(a, \"Hi\", text, retries=3, timeout=10)"],"hl":[2]}},
+      f: [["pos","mem","good","options behind the star"]], note: "def send(to, subject, body, /, *, html=False, cc=(), bcc=(), retries=3, timeout=10.0): ...", m: ["send(a, \"Hi\", text, False, None, None, 3, 10)","options behind the star","send(a, \"Hi\", text, retries=3, timeout=10)"] },
+    { tag: "TRADE-OFF", n: "Changing it later", h: "Which changes break the callers?", 
+      p: ["A signature that others use is a contract. Harmless: a new keyword-only parameter with a default, and a new positional one with a default **at the end**. Harmful: inserting a parameter in the middle (positions move, often without any error), renaming a parameter that is not positional-only, making an optional one required, and changing a default. The last one is treacherous, because no call fails, it only behaves differently from Tuesday on.",
+          "If you must rename, accept both for a while: the new name as a normal parameter, the old one with a sentinel default, and a `DeprecationWarning` when somebody uses it. To make a positional parameter keyword-only, let it still be taken from `*args` for one version, with a warning. Methods have one more rule: an override must accept every call the parent accepts, so it may add optional parameters but not remove or rename any. A type checker tells you when it does not."],
+      c: ["key","Adding by name with a default is safe. Moving, renaming and new defaults break callers, some of them silently."], on: ["kw"], o: {"mem":{"l":"Changing it later","c":["def f(a, b) becomes f(a, x, b)","f(1, 2) still runs","but 2 now lands in x"],"hl":[2]}},
+      f: [["kw","mem","good","f(1, 2) still runs"]], note: "warnings.warn(\"use timeout=\", DeprecationWarning, stacklevel=2)", m: ["def f(a, b) becomes f(a, x, b)","f(1, 2) still runs","but 2 now lands in x"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["Arguments are bound in three rounds: positions from left to right, then names, then defaults. `/` takes away the name, `*` takes away the position, and both are decisions about what you promise to your callers. In a signature the stars collect, in a call they spread. Defaults are created once at `def`, so they have to be immutable; where you need a fresh object, take None or a sentinel and create it inside. Write options out instead of hiding them in `**kwargs`.",
+          "So `connect(host, port, /, *, timeout=5, retries=3)` is no decoration: it can be renamed, extended and read, and a typing mistake is an error at once. Good signatures are also the base of everything that reads them, from pytest to FastAPI to your own decorators. What is still open is the inside of a function: where does it look for a name that is neither a parameter nor assigned in it, and how can an inner function remember values? That is the next lesson."],
+      c: ["key","Signatures are API design: decide for each parameter whether its name and its position are public."], on: ["por"], o: {"mem":{"l":"Recap","c":["a new function","required in front, options by name, no mutable default","calls that read well and can grow"],"hl":[2]}},
+      f: [["por","mem","good","required in front, options by name, no mutable default"]], note: "def connect(host, port, /, *, timeout=5, retries=3): ...", m: ["a new function","required in front, options by name, no mutable default","calls that read well and can grow"],
+      table: [["Kind","Syntax","Use for"],["Positional-only","before /","names that are implementation details"],["Positional-or-keyword","plain","normal required data"],["*args","*name","variable number of items, forwarding"],["Keyword-only","after * / *args","flags and options"],["**kwargs","**name","forwarding, open-ended options"],["Defaults","evaluated once","never mutable; None or sentinel"]] },
+  ],
+  code: { title: 'PYTHON', name: "binding.py", src: `import inspect
+
+def f(a, b, /, c, d=1, *args, e, f=2, **kwargs):
+    return a, b, c, d, args, e, f, kwargs
+
+print(f(1, 2, 3, 4, 5, 6, e=7, g=8))
+signature = inspect.signature(f)
+for p in signature.parameters.values():
+    print(f"   {p.name:7}{p.kind.name}")
+bound = signature.bind(1, 2, 3, e=4)
+bound.apply_defaults()
+print(bound.arguments)
+
+def connect(host, port, /, *, timeout=5, retries=3):
+    return f"{host}:{port} timeout={timeout} retries={retries}"
+
+print(connect("db", 3306, timeout=10))
+for call in ('connect("db", 3306, 10)', 'connect(host="db", port=3306)', 'connect("db")', 'connect("db", 1, timout=3)'):
+    try:
+        eval(call)
+    except TypeError as e:
+        print(f"{call:32} {str(e).split('. Did')[0]}")
+
+original = {"timeout": 1}
+def change(**options): options["timeout"] = 99      # a new dict, not the caller's
+change(**original)
+print("caller's dict:", original)`, out: `(1, 2, 3, 4, (5, 6), 7, 2, {'g': 8})
+   a      POSITIONAL_ONLY
+   b      POSITIONAL_ONLY
+   c      POSITIONAL_OR_KEYWORD
+   d      POSITIONAL_OR_KEYWORD
+   args   VAR_POSITIONAL
+   e      KEYWORD_ONLY
+   f      KEYWORD_ONLY
+   kwargs VAR_KEYWORD
+{'a': 1, 'b': 2, 'c': 3, 'd': 1, 'args': (), 'e': 4, 'f': 2, 'kwargs': {}}
+db:3306 timeout=10 retries=3
+connect("db", 3306, 10)          connect() takes 2 positional arguments but 3 were given
+connect(host="db", port=3306)    connect() got some positional-only arguments passed as keyword arguments: 'host, port'
+connect("db")                    connect() missing 1 required positional argument: 'port'
+connect("db", 1, timout=3)       connect() got an unexpected keyword argument 'timout'
+caller's dict: {'timeout': 1}
+` },
+  codes: [{ title: 'PYTHON', name: "defaults.py", src: `def add(item, items=[]):                 # the trap
+    items.append(item)
+    return items
+add("a")
+add("b")
+print("shared default:", add.__defaults__)
+
+def add_or(item, items=None):
+    items = items or []                  # the second trap: an empty list is false, too
+    items.append(item)
+    return items
+def add_ok(item, items=None):
+    if items is None:
+        items = []
+    items.append(item)
+    return items
+mine, yours = [], []
+add_or("a", mine)
+add_ok("a", yours)
+print("with or:", mine, "| with is None:", yours, "| fresh:", add_ok("x"), add_ok("y"))
+
+ALLOWED = {"timeout", "retries"}
+def loose(host, **options):              # accepts every typing mistake
+    return options.get("timeout", 5)
+def strict(host, **options):
+    if unknown := options.keys() - ALLOWED:
+        raise TypeError(f"unknown option: {sorted(unknown)}")
+    return options.get("timeout", 5)
+print("loose:", loose("db", timout=30))
+try:
+    strict("db", timout=30)
+except TypeError as e:
+    print("strict:", e)`, out: `shared default: (['a', 'b'],)
+with or: [] | with is None: ['a'] | fresh: ['x'] ['y']
+loose: 5
+strict: unknown option: ['timout']
+` }, { title: 'PYTHON', name: "mini_pytest.py", src: `# What pytest and FastAPI do with a signature, in a few lines
+import inspect
+
+FIXTURES = {}
+def fixture(fn):
+    FIXTURES[fn.__name__] = fn
+    return fn
+
+def call(fn, depth=0):
+    """Calls fn and fills each parameter with the fixture of the same name."""
+    values = {name: call(FIXTURES[name], depth + 1) for name in inspect.signature(fn).parameters}
+    print("  " * depth + f"{fn.__name__}({', '.join(values)})")
+    return fn(**values)
+
+@fixture
+def database():
+    return {"asha": "admin"}
+
+@fixture
+def user(database):
+    return database["asha"]
+
+def test_user_is_admin(user, database):
+    assert user == "admin" and len(database) == 1
+    return "passed"
+
+print(call(test_user_is_admin))`, out: `    database()
+  user(database)
+  database()
+test_user_is_admin(user, database)
+passed
+` }],
+  quiz: [["In def f(a, /, b, *, c), how must c be passed?",["Positionally","By keyword","Either way"],1,"Everything after the star is keyword-only."],["When is a default value evaluated?",["On every call","When it is first used","Once, when def runs"],2,"It is stored in __defaults__ and shared by all calls."],["Why is items = items or [] a subtle bug?",["It is a syntax error","It replaces an empty list of the caller by a new one","It is slower"],1,"An empty list is false. Ask with is None."]],
+  cheat: ["Order: `def f(pos_only, /, normal, *args, kw_only, **kwargs)`.","`/`: no names to the left, so you can rename them. `*`: names required to the right, so you can add more.","Binding: positions → names → defaults. Look at it with `inspect.signature(f).bind(…)`.","Signature: `*` and `**` collect (new tuple, new dict). Call: they spread.","Defaults are created once at `def`: never `[]`, `{}` or `datetime.now()`.","Fresh object: `items=None`, then `if items is None: items = []` (not `or`).","`**kwargs` hides typing mistakes: write options out, or check `options.keys() - ALLOWED`.","Safe change: a new keyword-only parameter with a default. Not safe: insert, rename, change a default."],
+}),
+/* == end parameters == */
 };

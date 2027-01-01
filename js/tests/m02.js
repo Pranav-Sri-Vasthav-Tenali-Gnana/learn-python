@@ -1,161 +1,26 @@
 export default {
-/* == parameters == */
-'parameters': [
-  ['m', 'In `def f(a, b, /, c, *, d)`, which parameters are positional-only?', ['a, b', 'c', 'd', 'a, b, c'], 0, 'Everything before / is positional-only.'],
-  ['m', 'In `def f(a, b, /, c, *, d)`, which must be passed by keyword?', ['a', 'c', 'd', 'b'], 2, 'Everything after * (or *args) is keyword-only.'],
-  ['m', 'When are default argument values evaluated?', ['On every call', 'Once, when the def statement executes', 'Lazily on first use', 'At import of the caller'], 1, 'Defaults are stored in __defaults__ / __kwdefaults__.'],
-  ['m', 'What type is `args` in `def f(*args)`?', ['list', 'tuple', 'generator', 'dict'], 1, 'Extra positional arguments are collected into a tuple.'],
-  ['m', 'What type is `kwargs` in `def f(**kwargs)`?', ['dict', 'list of tuples', 'OrderedDict only', 'mappingproxy'], 0, 'A new dict, preserving keyword order (3.6+).'],
-  ['m', 'Why use positional-only parameters?', ['Speed', 'Freedom to rename parameters without breaking callers, and allowing names in **kwargs', 'They are required for C functions only', 'Type checking'], 1, 'Names are not part of the API; e.g. dict(**kwargs) style signatures.'],
-  ['m', 'What does `f(*[1, 2], **{"c": 3})` do?', ['Passes a list and a dict', 'Unpacks to f(1, 2, c=3)', 'Error', 'Passes 2 arguments'], 1, 'Unpacking at the call site.'],
-  ['m', 'Which signature correctly avoids the mutable default bug?', ['def f(x=[])', 'def f(x=None): x = [] if x is None else x', 'def f(x=list)', 'def f(x=())'], 1, 'None sentinel; build a fresh list per call. (A tuple default is also safe if you do not mutate it.)'],
-  ['m', 'When is `None` an inappropriate sentinel?', ['Never', 'When None is itself a meaningful value callers may pass', 'When the parameter is a list', 'For keyword-only parameters'], 1, 'Then use a private sentinel: _MISSING = object().'],
-  ['m', 'What error does `def f(a=1, b):` produce?', ['None', 'SyntaxError: non-default argument follows default argument', 'TypeError at call', 'NameError'], 1, 'Positional parameters with defaults must come last (keyword-only params are exempt).'],
-  ['m', 'Is `def f(*, a=1, b):` valid?', ['No', 'Yes: keyword-only parameters can be required after defaulted ones', 'Only in 3.12', 'Only with /'], 1, 'Keyword-only parameters have no ordering restriction.'],
-  ['m', 'What does `f(1, a=2)` raise for `def f(a)`?', ['Nothing', 'TypeError: got multiple values for argument a', 'SyntaxError', 'ValueError'], 1, 'a is bound positionally and by keyword.'],
-  ['m', 'How do you forward all arguments to another function unchanged?', ['g(args, kwargs)', 'g(*args, **kwargs)', 'g(**args, *kwargs)', 'g(locals())'], 1, 'The standard wrapper pattern.'],
-  ['m', 'Where are keyword-only defaults stored?', ['__defaults__', '__kwdefaults__', '__annotations__', '__dict__'], 1, '__defaults__ holds positional defaults only.'],
-  ['m', 'Which call is valid for `def f(a, /, b)`?', ['f(a=1, b=2)', 'f(1, b=2)', 'f(b=2, 1)', 'f()'], 1, 'a cannot be given by keyword; positional args cannot follow keywords.'],
-  ['m', 'What is the benefit of keyword-only boolean flags (`def save(obj, *, overwrite=False)`)?', ['Speed', 'Call sites become self-documenting: save(x, overwrite=True) instead of save(x, True)', 'Type safety at runtime', 'Less memory'], 1, 'Avoids mystery booleans.'],
-  ['m', 'What does `inspect.signature(f).bind(*args, **kwargs)` do?', ['Calls f', 'Maps arguments to parameters with real binding rules, raising TypeError if invalid', 'Returns defaults', 'Compiles f'], 1, 'Useful in decorators and validation.'],
-  ['m', 'Can `**kwargs` receive a key that matches a positional-only parameter name?', ['No, never', 'Yes: def f(a, /, **kw): f(1, a=2) gives kw == {"a": 2}', 'Only for strings', 'SyntaxError'], 1, 'That is one reason positional-only exists.'],
-  ['m', 'What happens to an argument annotated `x: int` but passed "3"?', ['TypeError', 'It is accepted; annotations are not enforced', 'Converted to 3', 'Warning'], 1, 'Annotations are metadata.'],
-  ['m', 'Default values like `def f(when=datetime.now())` …', ['give the current time on each call', 'freeze the time at definition', 'are invalid', 'are lazy'], 1, 'Evaluated once; use None and compute inside.'],
-  ['o', `def f(x, acc=[]):
-    acc.append(x)
-    return acc
-print(f(1), f(2), f(3, []))`, ["[1] [2] [3]", "[1, 2] [1, 2] [3]", "[1] [1, 2] [3]", "[1, 2, 3] [1, 2, 3] [3]"], 1, 'f(1) and f(2) return the same shared list (printed after both calls).'],
-  ['o', `def f(a, b=2, *args, c, d=4, **kw):
-    return a, b, args, c, d, kw
-print(f(1, 9, 8, 7, c=3, e=5))`, ["(1, 9, (8, 7), 3, 4, {'e': 5})", "(1, 2, (9, 8, 7), 3, 4, {'e': 5})", "(1, 9, [8, 7], 3, 4, {'e': 5})", "TypeError"], 0, 'Positional fill a, b, then the rest go to args.'],
-  ['o', `def f(a, /, **kw):
-    return a, kw
-print(f(1, a=2))`, ["(1, {'a': 2})", "TypeError", "(2, {})", "(1, {})"], 0, 'a is positional-only, so the keyword a goes to **kw.'],
-  ['o', `def f(*, x):
-    return x
-try:
-    f(1)
-except TypeError:
-    print("TypeError")
-print(f(x=1))`, ["1\n1", "TypeError\n1", "TypeError", "1"], 1, 'x is keyword-only.'],
-  ['o', `def f(a, b):
-    return a - b
-args = {"b": 1, "a": 10}
-print(f(**args), f(*args.values()))`, ["9 -9", "9 9", "-9 9", "9 TypeError"], 0, '** binds by name (a=10, b=1); *values() passes 1, 10 positionally in insertion order.'],
-  ['o', `def f(x=[]):
-    x.append(1)
-    return len(x)
-f(); f()
-print(f.__defaults__)`, ["([],)", "([1, 1],)", "([1],)", "None"], 1, 'The default list lives in __defaults__ and accumulates.'],
-  ['o', `def f(a, *args, **kwargs):
-    print(a, args, kwargs)
-f(*range(3), **dict(z=1))`, ["0 (1, 2) {'z': 1}", "(0, 1, 2) () {'z': 1}", "0 [1, 2] {'z': 1}", "TypeError"], 0, 'Unpacking range then dict.'],
-  ['o', `_MISSING = object()
-def get(d, k, default=_MISSING):
-    if k in d:
-        return d[k]
-    if default is _MISSING:
-        return "raise"
-    return default
-print(get({}, "x"), get({}, "x", None))`, ["raise raise", "raise None", "None None", "None raise"], 1, 'A sentinel distinguishes “not given” from None.'],
-  ['o', `def f(a, b=1, *, c=2):
-    pass
-print(f.__defaults__, f.__kwdefaults__)`, ["(1,) {'c': 2}", "(1, 2) None", "{'b': 1, 'c': 2} None", "(1,) (2,)"], 0, 'Positional defaults vs keyword-only defaults.'],
-  ['o', `def f(**kw):
-    return list(kw)
-print(f(z=1, a=2, m=3))`, ["['a', 'm', 'z']", "['z', 'a', 'm']", "['m', 'a', 'z']", "{'z', 'a', 'm'}"], 1, 'kwargs preserve call order.'],
-  ['o', `def total(*nums, start=0):
-    return start + sum(nums)
-print(total(1, 2, 3), total(start=10), total(1, start=5))`, ["6 10 6", "6 0 6", "16 10 6", "6 10 5"], 0, 'start is keyword-only after *nums.'],
-  ['o', `def f(a, b):
-    return a, b
-print(f(b=1, a=2), f(*(3,), b=4))`, ["(2, 1) (3, 4)", "(1, 2) (3, 4)", "(2, 1) (4, 3)", "TypeError"], 0, 'Keywords bind by name.'],
-  ['t', 'List all parameter kinds in Python’s order and explain what each is for.', 'Order: positional-only (before `/`), positional-or-keyword, `*args` (extra positionals as a tuple) or a bare `*`, keyword-only, `**kwargs` (extra keywords as a dict).\nPositional-only keeps parameter names out of the public API (rename freely; allows the same names in **kwargs; matches C builtins like len). Positional-or-keyword is the flexible default. *args supports variadic calls. Keyword-only forces explicit, self-documenting call sites for options and flags. **kwargs accepts arbitrary options, useful for forwarding in wrappers and for extensible APIs.'],
-  ['t', 'Explain the mutable default argument bug, why it happens, and two fixes.', 'Default values are evaluated once when `def` runs and stored on the function (`__defaults__`). A mutable default such as `[]` or `{}` is therefore shared by every call that does not pass the argument, so mutations accumulate across calls.\nFixes: (1) use `None` and create a fresh object inside (`if items is None: items = []`); (2) use an immutable default (a tuple) when you only read it; (3) a private sentinel object when None is meaningful. Linters (ruff B006) flag the pattern.'],
-  ['t', 'When would you design an API with keyword-only arguments?', 'For optional settings and flags whose meaning is unclear positionally (`connect(host, *, timeout=5, retries=3, verify=True)`), for parameters likely to grow over time (adding new keyword-only options never breaks existing positional calls), and to prevent argument-order mistakes for parameters of the same type.\nIt also lets you reorder or add parameters later. The cost is slightly more typing at call sites, which is usually a readability win.'],
-  ['t', 'How does argument binding work when a call has both positional and keyword arguments?', 'Python fills parameters left to right from positional arguments; extra positionals go to *args or raise TypeError. Then each keyword argument binds to the parameter with that name (positional-only names excluded), going to **kwargs if no such parameter exists, or raising TypeError if there is no **kwargs. A parameter bound twice raises “multiple values”. Remaining parameters take defaults; missing required ones raise TypeError.\n`inspect.signature(f).bind(...)` reproduces exactly this algorithm without calling the function.'],
-  ['t', 'What is the difference between *args/**kwargs in a definition and * / ** at a call site?', 'In a definition they collect: extra positional arguments into a tuple, extra keyword arguments into a dict. At a call site they unpack: `f(*seq)` spreads an iterable into positional arguments and `f(**mapping)` spreads a mapping into keyword arguments (keys must be strings).\nTogether they enable perfect forwarding in wrappers: `def wrapper(*args, **kwargs): return fn(*args, **kwargs)`. Since 3.5 multiple unpackings are allowed in one call: `f(*a, *b, **c, **d)`.'],
-  ['t', 'Why might a library author use a sentinel object instead of None for a default?', 'When None is a legitimate value the caller may want to pass (e.g. “set this field to null”, or `dict.get(k, default)` where the default could be None), you need a way to detect “argument not provided at all”. A unique `_MISSING = object()` (or an Enum member for better typing and repr) can never be passed accidentally.\nCompare with `is`, give it a clear repr for docs, and in typed code use a single-member Enum so the type checker can narrow `param is MISSING`.'],
-  ['t', 'How do default values interact with closures and late binding in loops?', 'Because defaults are evaluated at definition time, `lambda i=i: i` captures the current loop value, while a bare `lambda: i` looks up i when called (late binding). This makes default parameters a classic tool to freeze values in callbacks created in loops.\nThe trade-off: it exposes an extra parameter that callers could override accidentally. `functools.partial(fn, i)` is a cleaner alternative when the callback should not accept that argument.'],
-  ['t', 'How would you evolve a function signature without breaking callers?', 'Add new parameters as keyword-only with defaults; never insert new positional parameters before existing ones. To rename a parameter, accept the old name temporarily via **kwargs (or a decorator) with a DeprecationWarning, or make it positional-only if names should never have been public.\nTo remove a parameter, deprecate first. Keep return types compatible. Tests that call with keywords and positionally catch accidental breaks; type checkers catch call sites inside your codebase.'],
-  ['t', 'What are the performance and readability trade-offs of **kwargs-heavy APIs?', '**kwargs makes APIs flexible and forwarding easy, but hides the real parameters: IDEs cannot complete them, typos are silently accepted unless you validate keys, type checkers cannot check values (unless you use `Unpack[TypedDict]`, PEP 692), and documentation must list options separately.\nPrefer explicit keyword-only parameters for known options, and reserve **kwargs for genuine forwarding (wrappers, subclass constructors) or open-ended metadata. Always reject unknown keys in validation-sensitive APIs.'],
-  ['t', 'Explain what `def f(a, b, /)` means for a function like `len` or `math.pow`, and why builtins work this way.', 'Parameters before `/` can only be passed positionally, so `len(obj=x)` is invalid. Many builtins implemented in C historically had no parameter names visible to Python, and PEP 570 (3.8) made the same semantics expressible in Python.\nBenefits: names are not part of the contract (can change), calls are marginally faster, and it avoids collisions with **kwargs (e.g. `dict.update(self, other=(), /, **kwargs)` must accept a keyword called other).'],
-  ['c', 'Fix the defaults', 'Rewrite `log_event(name, tags=[], when=time.time())` so each call gets fresh tags and the current time; `tags` and `when` become keyword-only. Return `(name, tags, when)`.', `import time
-
-def log_event(name, tags=[], when=time.time()):
-    tags.append(name)
-    return name, tags, when`, `import time, inspect
-a = log_event("a")
-time.sleep(0.01)
-b = log_event("b")
-assert a[1] == ["a"] and b[1] == ["b"], (a, b)
-assert b[2] > a[2]
-mine = []
-assert log_event("c", tags=mine)[1] is mine and mine == ["c"]
-assert inspect.signature(log_event).parameters["tags"].kind.name == "KEYWORD_ONLY"`, `import time
-
-def log_event(name, *, tags=None, when=None):
-    if tags is None:
-        tags = []
-    if when is None:
-        when = time.time()
-    tags.append(name)
-    return name, tags, when`],
-  ['c', 'A flexible API with strict options', 'Write `connect(host, port=5432, /, *, timeout=5.0, retries=3, **options)` that returns a dict of all settings, but raises `TypeError("unknown option: X")` for any key in options not in `{"ssl", "user"}`. `host` and `port` must be positional-only.', `def connect(host, port=5432, timeout=5.0, retries=3, **options):
-    return dict(host=host, port=port, timeout=timeout, retries=retries, **options)`, `assert connect("db") == {"host": "db", "port": 5432, "timeout": 5.0, "retries": 3}
-assert connect("db", 1, timeout=1, ssl=True)["ssl"] is True
-for bad in [lambda: connect(host="db"), lambda: connect("db", 1, 2), lambda: connect("db", sll=True)]:
-    try:
-        bad(); raise AssertionError("should raise TypeError")
-    except TypeError as e:
-        pass
-try:
-    connect("db", colour=1)
-except TypeError as e:
-    assert "colour" in str(e)`, `def connect(host, port=5432, /, *, timeout=5.0, retries=3, **options):
-    allowed = {"ssl", "user"}
-    for key in options:
-        if key not in allowed:
-            raise TypeError("unknown option: " + key)
-    return dict(host=host, port=port, timeout=timeout, retries=retries, **options)`],
-  ['c', 'Bind and describe a call', 'Write `describe_call(fn, *args, **kwargs)` returning a dict of parameter name → value after applying defaults (do not call fn). Invalid calls must raise TypeError exactly as a real call would.', `def describe_call(fn, *args, **kwargs):
-    return dict(zip(fn.__code__.co_varnames, args))`, `def transfer(src, dst, /, amount, *, currency="INR", **meta): pass
-assert describe_call(transfer, "a", "b", 5) == {"src": "a", "dst": "b", "amount": 5, "currency": "INR", "meta": {}}
-assert describe_call(transfer, "a", "b", amount=1, note="x")["meta"] == {"note": "x"}
-try:
-    describe_call(transfer, "a", dst="b", amount=1)
-    raise AssertionError("dst is positional-only")
-except TypeError:
-    pass`, `import inspect
-
-def describe_call(fn, *args, **kwargs):
-    bound = inspect.signature(fn).bind(*args, **kwargs)
-    bound.apply_defaults()
-    return dict(bound.arguments)`],
-],
-/* == end parameters == */
 /* == scope-closures == */
 'scope-closures': [
   ['m', 'What does LEGB stand for?', ['Local, Enclosing, Global, Built-in', 'Local, External, Global, Base', 'Lambda, Enclosing, Global, Built-in', 'Local, Enclosing, Generic, Built-in'], 0, 'The lookup order for names in functions.'],
-  ['m', 'When does Python decide that a name is local to a function?', ['At runtime when assigned', 'At compile time: any assignment in the body makes it local everywhere in that function', 'When declared with var', 'Never'], 1, 'Hence UnboundLocalError.'],
-  ['m', 'What does `nonlocal x` do?', ['Makes x global', 'Binds assignments to x in the nearest enclosing function scope', 'Creates a new local', 'Deletes x'], 1, 'Needed to rebind a closure variable.'],
-  ['m', 'What is a closure?', ['A function with no arguments', 'A function together with references to variables from enclosing scopes that it uses', 'A finished generator', 'A class method'], 1, 'Captured variables live in cell objects.'],
-  ['m', 'Where are captured variables stored?', ['In __defaults__', 'In cell objects, reachable via fn.__closure__', 'In globals', 'In the code object constants'], 1, 'cell.cell_contents gives the value.'],
-  ['m', 'Why do lambdas created in a loop all see the last loop value?', ['A bug in CPython', 'Closures capture variables, not values, and look them up at call time', 'Lambdas copy globals', 'The GIL'], 1, 'Late binding.'],
-  ['m', 'Which scope does a class body create for methods defined inside it?', ['An enclosing scope', 'Not an enclosing scope: methods cannot see class-body names directly', 'Global scope', 'Built-in scope'], 1, 'Use self.x or ClassName.x.'],
-  ['m', 'Do comprehensions have their own scope in Python 3?', ['No', 'Yes: the loop variable does not leak', 'Only list comprehensions', 'Only generator expressions'], 1, 'PEP 709 inlined them in 3.12 but kept scoping semantics.'],
-  ['m', 'What does `global x` inside a function do?', ['Reads x only', 'Makes assignments to x affect the module-level name', 'Imports x', 'Makes x constant'], 1, 'Use sparingly; prefer returning values.'],
-  ['m', 'Is mutating a global list inside a function allowed without `global`?', ['No', 'Yes, because mutation is not rebinding', 'Only for dicts', 'Only with nonlocal'], 1, 'Only assignment to the name needs the declaration.'],
-  ['m', 'How long does a closure variable live?', ['Until the outer function returns', 'As long as any inner function referencing its cell is alive', 'Until garbage collection runs', 'Forever'], 1, 'Cells keep it alive.'],
-  ['m', 'Where does `except E as e` leave the name e after the block?', ['Bound to the exception', 'Deleted', 'Set to None', 'Global'], 1, 'Prevents reference cycles through tracebacks.'],
-  ['m', 'What does the walrus operator in a comprehension bind to?', ['The comprehension scope', 'The enclosing function (or module) scope', 'A global always', 'Nothing'], 1, 'PEP 572 special rule.'],
-  ['m', 'Which is a good use of closures?', ['Replacing all classes', 'Small stateful callables: counters, configured callbacks, decorators', 'Global configuration', 'Database connections'], 1, 'For larger state prefer a class.'],
-  ['m', 'Two closures created by the same outer call share…', ['Nothing', 'The same cells for shared variables', 'Copies of variables', 'Only globals'], 1, 'They see each other’s nonlocal updates.'],
-  ['m', 'What does `locals()` return inside a function?', ['A live writable view', 'A snapshot dict; writing to it does not change local variables (3.13 makes this well defined)', 'globals()', 'The closure cells'], 1, 'PEP 667 clarified the semantics.'],
-  ['m', 'Built-in names like `len` can be shadowed by…', ['Nothing', 'A global or local variable with the same name', 'Only imports', 'Only classes'], 1, 'Avoid naming variables list, id, type, input.'],
-  ['m', '`functools.partial(f, 1)` vs `lambda x: f(1, x)` regarding binding?', ['Both late-bind', 'partial evaluates and stores 1 immediately', 'lambda stores 1 immediately', 'They are identical objects'], 1, 'partial captures values, not variables.'],
+  ['m', 'When does Python decide that a name is local to a function?', ['At runtime when assigned', 'When declared with var', 'Never', 'At compile time: any assignment in the body makes it local everywhere in that function'], 3, 'Hence UnboundLocalError.'],
+  ['m', 'What does `nonlocal x` do?', ['Makes x global', 'Creates a new local', 'Binds assignments to x in the nearest enclosing function scope', 'Deletes x'], 2, 'Needed to rebind a closure variable.'],
+  ['m', 'What is a closure?', ['A function with no arguments', 'A finished generator', 'A class method', 'A function together with references to variables from enclosing scopes that it uses'], 3, 'Captured variables live in cell objects.'],
+  ['m', 'Where are captured variables stored?', ['In __defaults__', 'In globals', 'In cell objects, reachable via fn.__closure__', 'In the code object constants'], 2, 'cell.cell_contents gives the value.'],
+  ['m', 'Why do lambdas created in a loop all see the last loop value?', ['A bug in CPython', 'Lambdas copy globals', 'The GIL', 'Closures capture variables, not values, and look them up at call time'], 3, 'Late binding.'],
+  ['m', 'Which scope does a class body create for methods defined inside it?', ['An enclosing scope', 'Global scope', 'Not an enclosing scope: methods cannot see class-body names directly', 'Built-in scope'], 2, 'Use self.x or ClassName.x.'],
+  ['m', 'Do comprehensions have their own scope in Python 3?', ['No', 'Only list comprehensions', 'Only generator expressions', 'Yes: the loop variable does not leak'], 3, 'PEP 709 inlined them in 3.12 but kept scoping semantics.'],
+  ['m', 'What does `global x` inside a function do?', ['Makes assignments to x affect the module-level name', 'Reads x only', 'Imports x', 'Makes x constant'], 0, 'Use sparingly; prefer returning values.'],
+  ['m', 'Is mutating a global list inside a function allowed without `global`?', ['No', 'Only for dicts', 'Yes, because mutation is not rebinding', 'Only with nonlocal'], 2, 'Only assignment to the name needs the declaration.'],
+  ['m', 'How long does a closure variable live?', ['Until the outer function returns', 'Until garbage collection runs', 'Forever', 'As long as any inner function referencing its cell is alive'], 3, 'Cells keep it alive.'],
+  ['m', 'Where does `except E as e` leave the name e after the block?', ['Deleted', 'Bound to the exception', 'Set to None', 'Global'], 0, 'Prevents reference cycles through tracebacks.'],
+  ['m', 'What does the walrus operator in a comprehension bind to?', ['The comprehension scope', 'A global always', 'The enclosing function (or module) scope', 'Nothing'], 2, 'PEP 572 special rule.'],
+  ['m', 'Which is a good use of closures?', ['Replacing all classes', 'Global configuration', 'Database connections', 'Small stateful callables: counters, configured callbacks, decorators'], 3, 'For larger state prefer a class.'],
+  ['m', 'Two closures created by the same outer call share…', ['The same cells for shared variables', 'Nothing', 'Copies of variables', 'Only globals'], 0, 'They see each other’s nonlocal updates.'],
+  ['m', 'What does `locals()` return inside a function?', ['A live writable view', 'globals()', 'A snapshot dict; writing to it does not change local variables (3.13 makes this well defined)', 'The closure cells'], 2, 'PEP 667 clarified the semantics.'],
+  ['m', 'Built-in names like `len` can be shadowed by…', ['Nothing', 'Only imports', 'Only classes', 'A global or local variable with the same name'], 3, 'Avoid naming variables list, id, type, input.'],
+  ['m', '`functools.partial(f, 1)` vs `lambda x: f(1, x)` regarding binding?', ['partial evaluates and stores 1 immediately', 'Both late-bind', 'lambda stores 1 immediately', 'They are identical objects'], 0, 'partial captures values, not variables.'],
   ['m', 'Which statement creates a new scope?', ['if', 'for', 'def / lambda / class / comprehension', 'with'], 2, 'Blocks like if/for/with/try do not create scopes.'],
-  ['m', 'A variable assigned inside a for loop in a function is visible after the loop?', ['No', 'Yes, loops do not create scopes', 'Only with nonlocal', 'Only the last value is deleted'], 1, 'The loop variable keeps its last value.'],
+  ['m', 'A variable assigned inside a for loop in a function is visible after the loop?', ['No', 'Only with nonlocal', 'Yes, loops do not create scopes', 'Only the last value is deleted'], 2, 'The loop variable keeps its last value.'],
   ['o', `fs = [lambda: i for i in range(3)]
 gs = [lambda i=i: i for i in range(3)]
 print([f() for f in fs], [g() for g in gs])`, ["[0, 1, 2] [0, 1, 2]", "[2, 2, 2] [0, 1, 2]", "[2, 2, 2] [2, 2, 2]", "[0, 1, 2] [2, 2, 2]"], 1, 'Late binding vs default-argument binding.'],
@@ -295,24 +160,24 @@ assert sq.cache == {(3,): 9, (4,): 16} and sq.hits == 1`, `def memoize(fn):
 /* == end scope-closures == */
 /* == functools == */
 'functools': [
-  ['m', 'What does `functools.lru_cache(maxsize=128)` do when full?', ['Raises', 'Evicts the least recently used entry', 'Clears everything', 'Grows'], 1, 'Bounded LRU memoisation.'],
-  ['m', 'What is `functools.cache` (3.9+)?', ['A disk cache', 'lru_cache(maxsize=None): unbounded memoisation', 'A TTL cache', 'A per-instance cache'], 1, 'Unbounded: beware memory growth.'],
-  ['m', 'Requirements for lru_cache arguments?', ['Must be ints', 'Must be hashable', 'Must be immutable classes only', 'None'], 1, 'They form the cache key.'],
-  ['m', 'What does `functools.partial(pow, exp=2)` produce?', ['A new function object copy', 'A partial object that calls pow with exp=2 plus given args', 'A lambda', 'A bound method'], 1, 'It stores func, args and keywords.'],
-  ['m', 'What does `functools.reduce(f, [a, b, c], init)` compute?', ['f(a, b, c)', 'f(f(f(init, a), b), c)', 'map then sum', '[f(a), f(b), f(c)]'], 1, 'Left fold.'],
-  ['m', 'What does `functools.singledispatch` dispatch on?', ['Return type', 'The type of the first argument', 'All argument types', 'Keyword names'], 1, 'Use singledispatchmethod for methods (dispatch on the arg after self).'],
-  ['m', 'What does `@functools.total_ordering` require?', ['__lt__ only', '__eq__ and one of __lt__, __le__, __gt__, __ge__', 'All six', '__hash__'], 1, 'It fills in the rest.'],
-  ['m', 'What does `functools.wraps(fn)` set that enables inspect.unwrap?', ['__name__', '__wrapped__', '__call__', '__code__'], 1, 'Also copies name, doc, qualname, module, annotations, dict.'],
-  ['m', 'What is `cache_info()` on an lru_cache-decorated function?', ['The cached values', 'hits, misses, maxsize, currsize', 'The source', 'A timing report'], 1, 'Use cache_clear() to empty it.'],
-  ['m', 'Why is lru_cache on an instance method risky?', ['It does not work', 'self is part of the key, keeping instances alive (leak) and sharing one cache across instances', 'It is slow', 'It breaks inheritance'], 1, 'Use cached_property or a per-instance cache.'],
-  ['m', '`functools.cached_property` …', ['recomputes each access', 'computes once per instance and stores the value in the instance __dict__', 'is a data descriptor', 'is thread-safe by locking (3.12+)'], 1, 'Non-data descriptor; since 3.12 it no longer locks.'],
-  ['m', 'Which is true about first-class functions?', ['Functions cannot be stored in dicts', 'Functions are objects: passed, returned, stored, given attributes', 'Only lambdas are first-class', 'Methods are not objects'], 1, 'Enables decorators, callbacks, strategies.'],
-  ['m', 'What does `operator.itemgetter("a", "b")` return when called on a dict?', ['A dict', 'A tuple (d["a"], d["b"])', 'A list', 'The first value'], 1, 'Handy as a sort key.'],
+  ['m', 'What does `functools.lru_cache(maxsize=128)` do when full?', ['Raises', 'Clears everything', 'Evicts the least recently used entry', 'Grows'], 2, 'Bounded LRU memoisation.'],
+  ['m', 'What is `functools.cache` (3.9+)?', ['A disk cache', 'A TTL cache', 'A per-instance cache', 'lru_cache(maxsize=None): unbounded memoisation'], 3, 'Unbounded: beware memory growth.'],
+  ['m', 'Requirements for lru_cache arguments?', ['Must be ints', 'Must be immutable classes only', 'Must be hashable', 'None'], 2, 'They form the cache key.'],
+  ['m', 'What does `functools.partial(pow, exp=2)` produce?', ['A new function object copy', 'A lambda', 'A bound method', 'A partial object that calls pow with exp=2 plus given args'], 3, 'It stores func, args and keywords.'],
+  ['m', 'What does `functools.reduce(f, [a, b, c], init)` compute?', ['f(a, b, c)', 'map then sum', 'f(f(f(init, a), b), c)', '[f(a), f(b), f(c)]'], 2, 'Left fold.'],
+  ['m', 'What does `functools.singledispatch` dispatch on?', ['Return type', 'All argument types', 'Keyword names', 'The type of the first argument'], 3, 'Use singledispatchmethod for methods (dispatch on the arg after self).'],
+  ['m', 'What does `@functools.total_ordering` require?', ['__lt__ only', 'All six', '__eq__ and one of __lt__, __le__, __gt__, __ge__', '__hash__'], 2, 'It fills in the rest.'],
+  ['m', 'What does `functools.wraps(fn)` set that enables inspect.unwrap?', ['__name__', '__call__', '__code__', '__wrapped__'], 3, 'Also copies name, doc, qualname, module, annotations, dict.'],
+  ['m', 'What is `cache_info()` on an lru_cache-decorated function?', ['The cached values', 'The source', 'hits, misses, maxsize, currsize', 'A timing report'], 2, 'Use cache_clear() to empty it.'],
+  ['m', 'Why is lru_cache on an instance method risky?', ['It does not work', 'It is slow', 'It breaks inheritance', 'self is part of the key, keeping instances alive (leak) and sharing one cache across instances'], 3, 'Use cached_property or a per-instance cache.'],
+  ['m', '`functools.cached_property` …', ['recomputes each access', 'is a data descriptor', 'computes once per instance and stores the value in the instance __dict__', 'is thread-safe by locking (3.12+)'], 2, 'Non-data descriptor; since 3.12 it no longer locks.'],
+  ['m', 'Which is true about first-class functions?', ['Functions cannot be stored in dicts', 'Only lambdas are first-class', 'Methods are not objects', 'Functions are objects: passed, returned, stored, given attributes'], 3, 'Enables decorators, callbacks, strategies.'],
+  ['m', 'What does `operator.itemgetter("a", "b")` return when called on a dict?', ['A dict', 'A list', 'A tuple (d["a"], d["b"])', 'The first value'], 2, 'Handy as a sort key.'],
   ['m', 'Main difference between `map(f, xs)` and `[f(x) for x in xs]`?', ['None', 'map returns a lazy iterator', 'map is always faster', 'comprehensions are lazy'], 1, 'In Python 3 map is lazy.'],
   ['m', 'What is a higher-order function?', ['A function with many args', 'A function that takes or returns functions', 'A recursive function', 'A builtin'], 1, 'sorted(key=...), map, decorators.'],
   ['m', '`lru_cache(typed=True)` means…', ['Type hints are enforced', '1 and 1.0 are cached separately', 'Only typed args cached', 'Thread-safe'], 1, 'Distinguishes argument types in keys.'],
   ['m', 'Which tool registers implementations for different types with a decorator?', ['@overload', '@singledispatch with @f.register', '@total_ordering', '@partial'], 1, 'typing.overload is static-only.'],
-  ['m', 'What does `functools.partialmethod` help with?', ['Partial application in classes, binding self correctly', 'Static methods', 'Caching', 'Properties'], 0, 'partial on methods would not bind self.'],
+  ['m', 'What does `functools.partialmethod` help with?', ['Static methods', 'Caching', 'Properties', 'Partial application in classes, binding self correctly'], 3, 'partial on methods would not bind self.'],
   ['m', 'Is lru_cache thread-safe?', ['No, corrupts', 'Its internal structure is thread-safe, but the function may run more than once for the same key concurrently', 'Yes and computes once', 'Only with typed=True'], 1, 'No single-flight guarantee.'],
   ['m', 'What is `functools.reduce` usually better replaced by?', ['Nothing', 'Built-ins like sum, max, any, math.prod or a loop for readability', 'map', 'filter'], 1, 'Guido moved reduce out of builtins for readability reasons.'],
   ['o', `from functools import lru_cache
@@ -491,4 +356,143 @@ def pipeline(*steps):
     return run`],
 ],
 /* == end functools == */
+/* == parameters == */
+'parameters': [
+  ["m", "In `def f(a, b, /, c, *, d)`, which parameters are positional-only?", ["a, b","c","d","a, b, c"], 0, "Everything before / is positional-only."],
+  ["m", "In `def f(a, b, /, c, *, d)`, which must be passed by keyword?", ["a","c","d","b"], 2, "Everything after * (or *args) is keyword-only."],
+  ["m", "When are default argument values evaluated?", ["On every call","Lazily on first use","At import of the caller","Once, when the def statement executes"], 3, "Defaults are stored in __defaults__ / __kwdefaults__."],
+  ["m", "What type is `args` in `def f(*args)`?", ["list","generator","dict","tuple"], 3, "Extra positional arguments are collected into a tuple."],
+  ["m", "What happens to the caller’s dict `d` when `f(**d)` is called and f changes its `kwargs`?", ["d is changed as well","d is emptied by the call","Nothing: kwargs is always a new dict","It raises RuntimeError"], 2, "The call spreads d into single keywords, and the function collects them in a dict of its own."],
+  ["m", "Why use positional-only parameters?", ["Speed","They are required for C functions only","Type checking","Freedom to rename parameters without breaking callers, and allowing names in **kwargs"], 3, "Names are not part of the API; e.g. dict(**kwargs) style signatures."],
+  ["m", "What does `f(*[1, 2], **{\"c\": 3})` do?", ["Passes a list and a dict","Error","Unpacks to f(1, 2, c=3)","Passes 2 arguments"], 2, "Unpacking at the call site."],
+  ["m", "Which signature correctly avoids the mutable default bug?", ["def f(x=[])","def f(x=list)","def f(x=())","def f(x=None): x = [] if x is None else x"], 3, "None sentinel; build a fresh list per call. (A tuple default is also safe if you do not mutate it.)"],
+  ["m", "When is `None` an inappropriate sentinel?", ["Never","When the parameter is a list","When None is itself a meaningful value callers may pass","For keyword-only parameters"], 2, "Then use a private sentinel: _MISSING = object()."],
+  ["m", "What error does `def f(a=1, b):` produce?", ["None","TypeError at call","NameError","SyntaxError: parameter without a default follows parameter with a default"], 3, "Positional parameters with defaults must come last (keyword-only params are exempt)."],
+  ["m", "Is `def f(*, a=1, b):` valid?", ["No","Only in 3.12","Yes: keyword-only parameters can be required after defaulted ones","Only with /"], 2, "Keyword-only parameters have no ordering restriction."],
+  ["m", "What does `f(1, a=2)` raise for `def f(a)`?", ["Nothing","SyntaxError","ValueError","TypeError: got multiple values for argument a"], 3, "a is bound positionally and by keyword."],
+  ["m", "`def connect(host, **options)` is called with `timout=30` (a typing mistake). What happens?", ["TypeError: unexpected keyword argument","Python corrects the name to timeout","No error: the wrong name lands in options and the default timeout stays","SyntaxError at compile time"], 2, "Only a parameter that is written out lets Python find the mistake. Otherwise check the names yourself."],
+  ["m", "Where are keyword-only defaults stored?", ["__defaults__","__annotations__","__dict__","__kwdefaults__"], 3, "__defaults__ holds positional defaults only."],
+  ["m", "Which call is valid for `def f(a, /, b)`?", ["f(1, b=2)","f(a=1, b=2)","f(b=2, 1)","f()"], 0, "a cannot be given by keyword; positional args cannot follow keywords."],
+  ["m", "What is the benefit of keyword-only boolean flags (`def save(obj, *, overwrite=False)`)?", ["Speed","Type safety at runtime","Call sites become self-documenting: save(x, overwrite=True) instead of save(x, True)","Less memory"], 2, "Avoids mystery booleans."],
+  ["m", "What does `inspect.signature(f).bind(*args, **kwargs)` do?", ["Calls f","Returns defaults","Compiles f","Maps arguments to parameters with real binding rules, raising TypeError if invalid"], 3, "Useful in decorators and validation."],
+  ["m", "Can `**kwargs` receive a key that matches a positional-only parameter name?", ["No, never","Yes: def f(a, /, **kw): f(1, a=2) gives kw == {\"a\": 2}","Only for strings","SyntaxError"], 1, "That is one reason positional-only exists."],
+  ["m", "What does `**options: Unpack[Options]` with a TypedDict give you (PEP 692, Python 3.12)?", ["A check of names and types at run time","Faster calls","A type checker that knows the allowed keywords and their types","Default values for missing options"], 2, "It is an annotation: mypy and Pyright use it, the running program does not."],
+  ["m", "Default values like `def f(when=datetime.now())` …", ["give the current time on each call","freeze the time at definition","are invalid","are lazy"], 1, "Evaluated once; use None and compute inside."],
+  ["o", `def f(x, acc=[]):
+    acc.append(x)
+    return acc
+print(f(1), f(2), f(3, []))`, ["[1] [2] [3]","[1, 2] [1, 2] [3]","[1] [1, 2] [3]","[1, 2, 3] [1, 2, 3] [3]"], 1, "f(1) and f(2) return the same shared list (printed after both calls)."],
+  ["o", `def f(a, b=2, *args, c, d=4, **kw):
+    return a, b, args, c, d, kw
+print(f(1, 9, 8, 7, c=3, e=5))`, ["(1, 9, (8, 7), 3, 4, {'e': 5})","(1, 2, (9, 8, 7), 3, 4, {'e': 5})","(1, 9, [8, 7], 3, 4, {'e': 5})","TypeError"], 0, "Positional fill a, b, then the rest go to args."],
+  ["o", `def f(a, /, **kw):
+    return a, kw
+print(f(1, a=2))`, ["(1, {'a': 2})","TypeError","(2, {})","(1, {})"], 0, "a is positional-only, so the keyword a goes to **kw."],
+  ["o", `def f(*, x):
+    return x
+try:
+    f(1)
+except TypeError:
+    print("TypeError", end=" ")
+print(f(x=1))`, ["1 1","TypeError 1","TypeError","1"], 1, "x is keyword-only, so the call by position is refused."],
+  ["o", `def f(a, b):
+    return a - b
+args = {"b": 1, "a": 10}
+print(f(**args), f(*args.values()))`, ["9 -9","9 9","-9 9","9 TypeError"], 0, "** binds by name (a=10, b=1); *values() passes 1, 10 positionally in insertion order."],
+  ["o", `def f(x=[]):
+    x.append(1)
+    return len(x)
+f(); f()
+print(f.__defaults__)`, ["([],)","([1, 1],)","([1],)","None"], 1, "The default list lives in __defaults__ and accumulates."],
+  ["o", `def f(a, *args, **kwargs):
+    print(a, args, kwargs)
+f(*range(3), **dict(z=1))`, ["0 (1, 2) {'z': 1}","(0, 1, 2) () {'z': 1}","0 [1, 2] {'z': 1}","TypeError"], 0, "Unpacking range then dict."],
+  ["o", `_MISSING = object()
+def get(d, k, default=_MISSING):
+    if k in d:
+        return d[k]
+    if default is _MISSING:
+        return "raise"
+    return default
+print(get({}, "x"), get({}, "x", None))`, ["raise raise","raise None","None None","None raise"], 1, "A sentinel distinguishes “not given” from None."],
+  ["o", `def f(a, b=1, *, c=2):
+    pass
+print(f.__defaults__, f.__kwdefaults__)`, ["(1,) {'c': 2}","(1, 2) None","{'b': 1, 'c': 2} None","(1,) (2,)"], 0, "Positional defaults vs keyword-only defaults."],
+  ["o", `def f(**kw):
+    return list(kw)
+print(f(z=1, a=2, m=3))`, ["['a', 'm', 'z']","['z', 'a', 'm']","['m', 'a', 'z']","{'z', 'a', 'm'}"], 1, "kwargs preserve call order."],
+  ["o", `def total(*nums, start=0):
+    return start + sum(nums)
+print(total(1, 2, 3), total(start=10), total(1, start=5))`, ["6 10 6","6 0 6","16 10 6","6 10 5"], 0, "start is keyword-only after *nums."],
+  ["o", `def add(item, items=None):
+    items = items or []
+    items.append(item)
+    return items
+mine = []
+result = add("a", mine)
+print(mine, result)`, ["['a'] ['a']","[] ['a']","[] []","['a'] []"], 1, "An empty list is false, so `or` replaces the caller’s list by a new one. Ask with `is None`."],
+  ["t", "List all parameter kinds in Python’s order and explain what each is for.", "Order: positional-only (before `/`), positional-or-keyword, `*args` (extra positionals as a tuple) or a bare `*`, keyword-only, `**kwargs` (extra keywords as a dict). Positional-only keeps parameter names out of the public API (rename freely; allows the same names in **kwargs; matches C builtins like len). Positional-or-keyword is the flexible default. *args supports variadic calls. Keyword-only forces explicit, self-documenting call sites for options and flags. **kwargs accepts arbitrary options, useful for forwarding in wrappers and for extensible APIs."],
+  ["t", "Explain the mutable default argument bug, why it happens, and two fixes.", "Default values are evaluated once when `def` runs and stored on the function (`__defaults__`). A mutable default such as `[]` or `{}` is therefore shared by every call that does not pass the argument, so mutations accumulate across calls. Fixes: (1) use `None` and create a fresh object inside (`if items is None: items = []`); (2) use an immutable default (a tuple) when you only read it; (3) a private sentinel object when None is meaningful. Linters (ruff B006) flag the pattern."],
+  ["t", "When would you design an API with keyword-only arguments?", "For optional settings and flags whose meaning is unclear positionally (`connect(host, *, timeout=5, retries=3, verify=True)`), for parameters likely to grow over time (adding new keyword-only options never breaks existing positional calls), and to prevent argument-order mistakes for parameters of the same type. It also lets you reorder or add parameters later. The cost is slightly more typing at call sites, which is usually a readability win."],
+  ["t", "How does argument binding work when a call has both positional and keyword arguments?", "Python fills parameters left to right from positional arguments; extra positionals go to *args or raise TypeError. Then each keyword argument binds to the parameter with that name (positional-only names excluded), going to **kwargs if no such parameter exists, or raising TypeError if there is no **kwargs. A parameter bound twice raises “multiple values”. Remaining parameters take defaults; missing required ones raise TypeError. `inspect.signature(f).bind(...)` reproduces exactly this algorithm without calling the function."],
+  ["t", "What is the difference between *args/**kwargs in a definition and * / ** at a call site?", "In a definition they collect: extra positional arguments into a tuple, extra keyword arguments into a dict. At a call site they unpack: `f(*seq)` spreads an iterable into positional arguments and `f(**mapping)` spreads a mapping into keyword arguments (keys must be strings). Together they enable perfect forwarding in wrappers: `def wrapper(*args, **kwargs): return fn(*args, **kwargs)`. Since 3.5 multiple unpackings are allowed in one call: `f(*a, *b, **c, **d)`."],
+  ["t", "Why might a library author use a sentinel object instead of None for a default?", "When None is a legitimate value the caller may want to pass (e.g. “set this field to null”, or `dict.get(k, default)` where the default could be None), you need a way to detect “argument not provided at all”. A unique `_MISSING = object()` (or an Enum member for better typing and repr) can never be passed accidentally. Compare with `is`, give it a clear repr for docs, and in typed code use a single-member Enum so the type checker can narrow `param is MISSING`."],
+  ["t", "How do default values interact with closures and late binding in loops?", "Because defaults are evaluated at definition time, `lambda i=i: i` captures the current loop value, while a bare `lambda: i` looks up i when called (late binding). This makes default parameters a classic tool to freeze values in callbacks created in loops. The trade-off: it exposes an extra parameter that callers could override accidentally. `functools.partial(fn, i)` is a cleaner alternative when the callback should not accept that argument."],
+  ["t", "How would you evolve a function signature without breaking callers?", "Add new parameters as keyword-only with defaults; never insert new positional parameters before existing ones. To rename a parameter, accept the old name temporarily via **kwargs (or a decorator) with a DeprecationWarning, or make it positional-only if names should never have been public. To remove a parameter, deprecate first. Keep return types compatible. Tests that call with keywords and positionally catch accidental breaks; type checkers catch call sites inside your codebase."],
+  ["t", "What are the performance and readability trade-offs of **kwargs-heavy APIs?", "**kwargs makes APIs flexible and forwarding easy, but hides the real parameters: IDEs cannot complete them, typos are silently accepted unless you validate keys, type checkers cannot check values (unless you use `Unpack[TypedDict]`, PEP 692), and documentation must list options separately. Prefer explicit keyword-only parameters for known options, and reserve **kwargs for genuine forwarding (wrappers, subclass constructors) or open-ended metadata. Always reject unknown keys in validation-sensitive APIs."],
+  ["t", "Explain what `def f(a, b, /)` means for a function like `len` or `math.pow`, and why builtins work this way.", "Parameters before `/` can only be passed positionally, so `len(obj=x)` is invalid. Many builtins implemented in C historically had no parameter names visible to Python, and PEP 570 (3.8) made the same semantics expressible in Python. Benefits: names are not part of the contract (can change), calls are marginally faster, and it avoids collisions with **kwargs (e.g. `dict.update(self, other=(), /, **kwargs)` must accept a keyword called other)."],
+  ["c", "Fix the defaults", "Rewrite `log_event(name, tags=[], when=time.time())` so each call gets fresh tags and the current time; `tags` and `when` become keyword-only. Return `(name, tags, when)`.", `import time
+
+def log_event(name, tags=[], when=time.time()):
+    tags.append(name)
+    return name, tags, when`, `import time, inspect
+a = log_event("a")
+time.sleep(0.01)
+b = log_event("b")
+assert a[1] == ["a"] and b[1] == ["b"], (a, b)
+assert b[2] > a[2]
+mine = []
+assert log_event("c", tags=mine)[1] is mine and mine == ["c"]
+assert inspect.signature(log_event).parameters["tags"].kind.name == "KEYWORD_ONLY"`, `import time
+
+def log_event(name, *, tags=None, when=None):
+    if tags is None:
+        tags = []
+    if when is None:
+        when = time.time()
+    tags.append(name)
+    return name, tags, when`],
+  ["c", "A flexible API with strict options", "Write `connect(host, port=5432, /, *, timeout=5.0, retries=3, **options)` that returns a dict of all settings, but raises `TypeError(\"unknown option: X\")` for any key in options not in `{\"ssl\", \"user\"}`. `host` and `port` must be positional-only.", `def connect(host, port=5432, timeout=5.0, retries=3, **options):
+    return dict(host=host, port=port, timeout=timeout, retries=retries, **options)`, `assert connect("db") == {"host": "db", "port": 5432, "timeout": 5.0, "retries": 3}
+assert connect("db", 1, timeout=1, ssl=True)["ssl"] is True
+for bad in [lambda: connect(host="db"), lambda: connect("db", 1, 2), lambda: connect("db", sll=True)]:
+    try:
+        bad(); raise AssertionError("should raise TypeError")
+    except TypeError as e:
+        pass
+try:
+    connect("db", colour=1)
+except TypeError as e:
+    assert "colour" in str(e)`, `def connect(host, port=5432, /, *, timeout=5.0, retries=3, **options):
+    allowed = {"ssl", "user"}
+    for key in options:
+        if key not in allowed:
+            raise TypeError("unknown option: " + key)
+    return dict(host=host, port=port, timeout=timeout, retries=retries, **options)`],
+  ["c", "Bind and describe a call", "Write `describe_call(fn, *args, **kwargs)` returning a dict of parameter name → value after applying defaults (do not call fn). Invalid calls must raise TypeError exactly as a real call would.", `def describe_call(fn, *args, **kwargs):
+    return dict(zip(fn.__code__.co_varnames, args))`, `def transfer(src, dst, /, amount, *, currency="INR", **meta): pass
+assert describe_call(transfer, "a", "b", 5) == {"src": "a", "dst": "b", "amount": 5, "currency": "INR", "meta": {}}
+assert describe_call(transfer, "a", "b", amount=1, note="x")["meta"] == {"note": "x"}
+try:
+    describe_call(transfer, "a", dst="b", amount=1)
+    raise AssertionError("dst is positional-only")
+except TypeError:
+    pass`, `import inspect
+
+def describe_call(fn, *args, **kwargs):
+    bound = inspect.signature(fn).bind(*args, **kwargs)
+    bound.apply_defaults()
+    return dict(bound.arguments)`],
+],
+/* == end parameters == */
 };
