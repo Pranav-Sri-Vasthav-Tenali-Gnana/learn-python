@@ -1,153 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == build-lru-cache == */
-'build-lru-cache': lesson({
-  learn: ['Design an O(1) LRU cache with a hash map and a doubly linked list', 'Implement it with sentinels, then with OrderedDict, and compare', 'Make it thread-safe and add TTL expiry and statistics', 'Write it as a decorator compatible with functools.lru_cache’s API', 'Design token-bucket and sliding-window rate limiters', 'Analyse complexity, memory and concurrency trade-offs and test them'],
-  met: ['Get', 'Put', 'Evict'],
-  boxes: [['map', 'Hash map', 'key', 'key → node'], ['dll', 'Doubly linked list', 'route', 'MRU ↔ LRU'], ['head', 'Head sentinel', 'flag', 'most recent'], ['tail', 'Tail sentinel', 'flag', 'least recent'], ['rl', 'Rate limiter', 'clock', 'token bucket']],
-  extra: { ops: { k: 'chips', x: 500, y: 330, w: 860, l: 'OPERATIONS (ALL O(1))', c: ['get: map lookup → move node to front', 'put: insert at front', 'over capacity: drop node before tail', 'delete: unlink via prev/next'] } },
-  steps: [
-    { tag: 'SETUP', n: 'The task', h: 'The task: a fixed-size cache that evicts the least recently used',
-      p: ['"Design an LRU cache with `get(key)` and `put(key, value)`, both O(1), with a fixed capacity; when full, evict the least recently used entry." It is one of the most common senior interview questions because it combines data-structure design, edge cases, and follow-ups about concurrency, TTLs and real-world use (`functools.lru_cache`, CPU caches, CDN and database buffer pools all use LRU or variants).',
-        'Clarify first, as you would in an interview: does `get` count as a use (yes), does `put` on an existing key update and refresh it (yes), what does `get` return on a miss (None or raise), is capacity ≥ 1, do we need thread safety, are values large (memory), do entries expire. Then state the target: hash map for O(1) lookup, plus an ordering structure with O(1) move-to-front and remove-oldest.'],
-      c: ['key', 'Clarify semantics first; then O(1) get/put needs a hash map plus an O(1)-reorderable list.'], on: ['map', 'dll'], note: 'cache = LRU(2); put(a); put(b); get(a); put(c)  → evicts b', m: ['spec', 'spec', 'spec'] },
-    { tag: 'CONCEPT', n: 'Why two structures', h: 'Why a dict alone or a list alone fails',
-      p: ['A **dict** gives O(1) lookup but no notion of recency we can update cheaply (insertion order is kept, but moving an item to the end means delete + reinsert, which is actually fine in CPython… and is exactly how the OrderedDict-free solution works; in a language-agnostic interview you show the linked list). A **list** of keys ordered by recency makes "move to front" O(n) because you must find and remove the key. A **heap** of timestamps gives O(log n) and stale entries.',
-        'The classic solution: a **doubly linked list** of nodes ordered from most to least recently used (O(1) unlink and insert given a node), and a **hash map from key to node** (O(1) to find the node to move). Each node stores key and value; the key is needed during eviction to delete the map entry.'],
-      c: ['key', 'map: key → node for O(1) find; doubly linked list for O(1) unlink/insert; nodes store the key for eviction.'], on: ['map', 'dll'], f: [['map', 'dll', 'good', 'points to']], note: 'map = {key: Node(key, value, prev, next)}\nhead ⇄ [mru] ⇄ ... ⇄ [lru] ⇄ tail', m: ['O(1)', 'O(1)', 'O(1)'] },
-    { tag: 'SOLUTION', n: 'Sentinels', h: 'Implementation with sentinel nodes',
-      p: ['Use two **sentinel** nodes, `head` and `tail`, that are always present: `head.next` is the most recent real node and `tail.prev` the least recent. Sentinels remove all the "is the list empty / is this the first node" special cases. Helpers: `_unlink(node)`: `node.prev.next = node.next; node.next.prev = node.prev`; `_push_front(node)`: insert between `head` and `head.next`.',
-        '`get(key)`: `node = self.map.get(key)`; on miss return the default; otherwise `_unlink(node); _push_front(node); return node.value`. `put(key, value)`: if present, update value and move to front; else create a node, add to map and front; if `len(map) > capacity`, take `lru = tail.prev`, unlink it, and `del map[lru.key]`. Use `__slots__` on the node class for memory (millions of nodes).'],
-      c: ['tip', 'Sentinels eliminate empty/first/last special cases; _unlink and _push_front are the only list operations needed.'], on: ['head', 'tail', 'dll', 'map'], o: { ops: { hl: [0, 1, 2, 3] } }, f: [['head', 'dll', 'good', 'next'], ['dll', 'tail', 'good', 'prev']], note: 'def _unlink(n): n.prev.next, n.next.prev = n.next, n.prev\ndef _push_front(n): n.prev, n.next = head, head.next; head.next.prev = n; head.next = n', m: ['O(1)', 'O(1)', 'tail.prev'] },
-    { tag: 'SOLUTION', n: 'OrderedDict', h: 'The Pythonic version: OrderedDict',
-      p: ['`collections.OrderedDict` is itself a dict plus a doubly linked list (in C), and it exposes exactly the operations we need: `move_to_end(key)` (O(1)) and `popitem(last=False)` (pop the oldest, O(1)). The whole cache: `get`: `if key not in self.d: return default; self.d.move_to_end(key); return self.d[key]`. `put`: `self.d[key] = value; self.d.move_to_end(key); if len(self.d) > self.cap: self.d.popitem(last=False)`.',
-        'In an interview, write the linked-list version if asked to "implement from scratch", then mention OrderedDict as what you would ship, and `functools.lru_cache` for memoising functions. Since 3.7 a plain dict could also work (`pop` + reinsert moves a key to the end, and `next(iter(d))` gives the oldest), but OrderedDict states the intent and has the dedicated methods.'],
-      c: ['tip', 'Ship OrderedDict (move_to_end + popitem(last=False)); explain the linked list when asked to build from scratch.'], on: ['map', 'dll'], note: 'self.d.move_to_end(key)          # mark as most recent\nself.d.popitem(last=False)         # evict least recent', m: ['O(1)', 'O(1)', 'popitem'] },
-    { tag: 'CONCEPT', n: 'Thread safety', h: 'Follow-up: thread safety',
-      p: ['Under concurrency, `get` is a read-modify-write (lookup, then reorder): two threads interleaving `_unlink`/`_push_front` corrupt the pointers, producing lost nodes or infinite loops. Wrap `get` and `put` in one `threading.Lock` (`with self._lock:`). Keep the critical section tiny: compute values **outside** the lock, which raises the "thundering herd" question: if ten threads miss the same key at once, all ten compute it.',
-        'Solutions: per-key locks or a "pending computation" map of futures (the first thread computes; others wait on its future), which is how robust memoisation libraries behave. `functools.lru_cache` is thread-safe for its internal structure but may call the function multiple times concurrently for the same key; document that, or add single-flight logic.'],
-      c: ['warn', 'One lock around get/put; compute outside the lock; add single-flight (futures per key) to avoid duplicate work on misses.'], on: ['map', 'dll'], bad: ['head'], note: 'with self._lock:\n    node = self.map.get(key)\n    if node: self._unlink(node); self._push_front(node)', m: ['O(1)+lock', 'O(1)+lock', 'safe'] },
-    { tag: 'CONCEPT', n: 'TTL & stats', h: 'Follow-up: TTL expiry, stats and the decorator API',
-      p: ['TTL: store `expires_at = clock() + ttl` in each node; in `get`, if expired, remove the node and treat it as a miss (**lazy expiry**). Optionally run a periodic sweep from the tail, or keep a heap of expiry times for proactive cleanup. Inject the clock (`time.monotonic` by default) so tests can advance time without sleeping. Track `hits`, `misses`, `evictions` and expose `cache_info()` like `functools.lru_cache`.',
-        'As a decorator: `def lru(maxsize=128, ttl=None): def deco(fn): cache = LRU(maxsize, ttl); @wraps(fn) def wrapper(*args, **kwargs): key = (args, tuple(sorted(kwargs.items()))) ...`. Mention the subtle points: keys must be hashable (lists as arguments fail), keyword order should not matter, a sentinel object distinguishes "cached None" from "missing", and `wrapper.cache_clear()` is part of the API.'],
-      c: ['tip', 'Lazy TTL checks on get + optional sweeps; inject the clock; sentinel for cached None; cache_info/cache_clear like lru_cache.'], on: ['map'], note: '_MISSING = object()\nvalue = cache.get(key, _MISSING)\nif value is _MISSING: value = fn(*args, **kwargs); cache.put(key, value)', m: ['O(1)', 'O(1)', 'LRU + TTL'] },
-    { tag: 'SETUP', n: 'Rate limiter', h: 'Second build: a rate limiter',
-      p: ['"Limit each user to N requests per period." Common algorithms: **fixed window** (count per calendar minute; simple but allows 2N bursts at window edges), **sliding window log** (store timestamps of each request; exact but O(N) memory per user), **sliding window counter** (weighted blend of current and previous window counts; cheap and close), and **token bucket** (tokens refill at rate r up to capacity b; each request takes one; allows bursts up to b while enforcing the average rate). Leaky bucket is the queue-shaped cousin.',
-        'Token bucket is the usual answer: O(1) time and memory per key, intuitive parameters (rate and burst), used by AWS API Gateway, Stripe and NGINX. Implement it **lazily**: no background refill thread; on each request compute tokens added since the last request.'],
-      c: ['key', 'Token bucket: O(1) per key, rate + burst, lazy refill on each request. Fixed windows allow edge bursts.'], on: ['rl'], note: 'tokens = min(capacity, tokens + (now - last) * rate)\nif tokens >= 1: tokens -= 1; allow  else: reject (retry after (1 - tokens) / rate)', m: ['—', '—', 'tokens'] },
-    { tag: 'SOLUTION', n: 'Token bucket', h: 'Implementing the token bucket',
-      p: ['`class TokenBucket: def __init__(self, rate, capacity, clock=time.monotonic)`: state `tokens = capacity`, `last = clock()`. `def allow(self, cost=1) -> bool`: `now = clock(); self.tokens = min(capacity, self.tokens + (now - self.last) * rate); self.last = now; if self.tokens >= cost: self.tokens -= cost; return True; return False`. Add `retry_after()` returning `(cost - tokens) / rate` for HTTP `Retry-After` headers. Use `time.monotonic` (never wall time, which can jump).',
-        'Per-user limits: a dict `user → TokenBucket`, which itself needs **eviction** (an LRU of buckets, or dropping buckets that are full and idle) or it grows forever: the two builds of this lesson combine. Across multiple servers, state must be shared: Redis with an atomic Lua script implementing the same arithmetic, or a gateway that does it for you.'],
-      c: ['tip', 'Lazy refill with a monotonic clock; per-key buckets in an LRU; Redis + Lua for multi-server limits.'], on: ['rl', 'map'], f: [['map', 'rl', 'good', 'per user']], note: 'limits = LRU(100_000)   # user_id → TokenBucket, idle users evicted', m: ['O(1)', 'O(1)', 'bounded'] },
-    { tag: 'CASE', n: 'Testing', h: 'Testing the builds',
-      p: ['LRU tests: capacity 1 and 2 edge cases; `get` refreshes recency (put a, put b, get a, put c → b evicted); `put` on an existing key updates and refreshes without eviction; cached `None` is distinguished from a miss; TTL expiry with a fake clock; stats counts; and a **randomised differential test**: run thousands of random operations against your LRU and a simple reference model (an OrderedDict implementation) and assert identical results. That last test catches pointer bugs instantly.',
-        'Rate limiter tests: a fake clock that you advance manually; burst up to capacity allowed then rejected; after advancing `1/rate` seconds exactly one more request passes; tokens never exceed capacity after long idle; fractional costs. Concurrency: hammer `allow()` from several threads and assert the total allowed never exceeds capacity + elapsed × rate.'],
-      c: ['key', 'Differential testing against a simple model + fake clocks make these builds trustworthy.'], on: ['map', 'dll', 'rl'], note: 'for _ in range(10_000): op = random.choice(ops); assert mine(op) == reference(op)', m: ['tested', 'tested', 'tested'] },
-    { tag: 'TRADE-OFF', n: 'Variants', h: 'Trade-off: LRU vs alternatives',
-      p: ['LRU is simple and good for recency-heavy workloads, but a single large scan (reading every row once) **flushes** the cache of useful items. Alternatives: **LFU** (evict least frequently used; resists scans, adapts slowly), **2Q/ARC/SLRU** (segment new vs proven entries), **W-TinyLFU** (used by Caffeine in Java; excellent hit rates), and **random eviction** (surprisingly decent, no bookkeeping). Redis offers `allkeys-lru`, `allkeys-lfu` and approximations based on sampling.',
-        'Also discuss memory: each Python node costs ~100+ bytes with slots, plus the dict entry; for millions of small entries, a size-bounded cache by **bytes** (track `sys.getsizeof` or value lengths) may be more appropriate than by count. Knowing these variants is what turns a correct answer into a senior one.'],
-      c: ['key', 'LRU is scan-sensitive; LFU/ARC/TinyLFU handle scans better. Bound by bytes when value sizes vary.'], on: ['map', 'dll'], note: 'scan of 1M cold keys through LRU(10k) → every hot key evicted', m: ['variants', 'variants', 'policy'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: LRU cache and rate limiter',
-      table: [['Piece', 'Design'], ['LRU structure', 'dict key → node + doubly linked list with sentinels'], ['Python version', 'OrderedDict.move_to_end / popitem(last=False)'], ['Concurrency', 'one lock; compute outside; single-flight'], ['TTL', 'lazy expiry with injected monotonic clock'], ['Rate limiting', 'token bucket, lazy refill, Retry-After'], ['Scale-out', 'Redis + Lua; bucket map bounded by LRU'], ['Testing', 'differential tests, fake clocks']],
-      c: ['tip', 'Next: build an event-driven plugin system.'], on: ['map', 'dll', 'head', 'tail', 'rl'], note: 'Correct, O(1), bounded, tested.', m: ['O(1)', 'O(1)', 'O(1)'] },
-  ],
-  code: { title: 'PYTHON', src: `import random, time
-from collections import OrderedDict
-
-class Node:
-    __slots__ = ("key", "value", "prev", "next")
-    def __init__(self, key=None, value=None):
-        self.key, self.value, self.prev, self.next = key, value, None, None
-
-class LRU:
-    def __init__(self, capacity):
-        assert capacity >= 1
-        self.cap, self.map = capacity, {}
-        self.head, self.tail = Node(), Node()
-        self.head.next, self.tail.prev = self.tail, self.head
-        self.hits = self.misses = self.evictions = 0
-    def _unlink(self, n):
-        n.prev.next, n.next.prev = n.next, n.prev
-    def _push_front(self, n):
-        n.prev, n.next = self.head, self.head.next
-        self.head.next.prev = n
-        self.head.next = n
-    def get(self, key, default=None):
-        n = self.map.get(key)
-        if n is None:
-            self.misses += 1
-            return default
-        self.hits += 1
-        self._unlink(n); self._push_front(n)
-        return n.value
-    def put(self, key, value):
-        n = self.map.get(key)
-        if n:
-            n.value = value
-            self._unlink(n); self._push_front(n)
-            return
-        n = self.map[key] = Node(key, value)
-        self._push_front(n)
-        if len(self.map) > self.cap:
-            lru = self.tail.prev
-            self._unlink(lru)
-            del self.map[lru.key]
-            self.evictions += 1
-    def keys(self):
-        out, n = [], self.head.next
-        while n is not self.tail:
-            out.append(n.key); n = n.next
-        return out
-
-class RefLRU:                                  # reference model for differential testing
-    def __init__(self, cap): self.cap, self.d = cap, OrderedDict()
-    def get(self, k, default=None):
-        if k not in self.d: return default
-        self.d.move_to_end(k); return self.d[k]
-    def put(self, k, v):
-        self.d[k] = v; self.d.move_to_end(k)
-        if len(self.d) > self.cap: self.d.popitem(last=False)
-
-c = LRU(2)
-c.put("a", 1); c.put("b", 2); c.get("a"); c.put("c", 3)
-print("order MRU→LRU:", c.keys(), "b evicted:", c.get("b") is None)
-
-random.seed(1)
-mine, ref = LRU(3), RefLRU(3)
-for _ in range(6):                     # use 10_000 locally; kept small for the visualizer
-    k = random.choice("abcde")
-    if random.random() < 0.5:
-        assert mine.get(k) == ref.get(k)
-    else:
-        v = random.randint(0, 9); mine.put(k, v); ref.put(k, v)
-print("differential test passed; hits/misses/evictions:", mine.hits, mine.misses, mine.evictions)
-
-class TokenBucket:
-    def __init__(self, rate, capacity, clock=time.monotonic):
-        self.rate, self.cap, self.clock = rate, capacity, clock
-        self.tokens, self.last = capacity, clock()
-    def allow(self, cost=1):
-        now = self.clock()
-        self.tokens = min(self.cap, self.tokens + (now - self.last) * self.rate)
-        self.last = now
-        if self.tokens >= cost:
-            self.tokens -= cost
-            return True
-        return False
-    def retry_after(self, cost=1):
-        return max(0.0, (cost - self.tokens) / self.rate)
-
-now = [0.0]
-tb = TokenBucket(rate=2, capacity=3, clock=lambda: now[0])
-print("burst:", [tb.allow() for _ in range(4)], "retry after %.2fs" % tb.retry_after())
-now[0] += 0.5
-print("after 0.5s:", tb.allow(), tb.allow())` },
-  quiz: [
-    ['Why does the LRU node store its key?', ['For hashing', 'To delete the map entry when the node is evicted', 'For printing'], 1, 'Eviction starts from the list, so it needs the key.'],
-    ['OrderedDict operations that make LRU trivial?', ['sort() and pop()', 'move_to_end() and popitem(last=False)', 'insert() and remove()'], 1, 'Both are O(1).'],
-    ['Token bucket refill is best done…', ['by a background thread every ms', 'lazily on each request from elapsed time', 'once per minute'], 1, 'O(1), no threads, exact.'],
-  ] }),
-/* == end build-lru-cache == */
 /* == build-plugin-system == */
 'build-plugin-system': lesson({
   learn: ['Design an event-driven plugin architecture with clear contracts', 'Define plugin interfaces with Protocol and typed events', 'Register plugins via decorators, __init_subclass__ and entry points', 'Dispatch events with priorities, filtering and error isolation', 'Support sync and async handlers, and plugin lifecycle hooks', 'Test plugins in isolation and reason about versioning and security'],
@@ -507,4 +359,318 @@ in the object: {} → {'n': 1} | in the class: 0
   cheat: ["Defaults are made once at `def`. Outer variables are looked up at the call: `lambda i=i: i`.","`[[0] * 2] * 3` and `dict.fromkeys(keys, [])`: one list, several references. Cure: a comprehension.","`is` only for None and sentinels. Small ints are shared: up to 256, from 3.15 up to 1024.","`nan != nan`, but `nan in [nan]`. `1`, `1.0` and `True` are the same key.","An assignment makes a name local everywhere in the function. A class body is no outer scope.","`return` in `finally` wins. Behind `except … as e` the name e is gone.","`t[0] += [2]`: changed and TypeError. `a == b in c` means `a == b and b in c`.","Reading goes from the object to the class, writing into the object. `super()`: next in the MRO."],
 }),
 /* == end tricky-outputs == */
+/* == build-lru-cache == */
+'build-lru-cache': lesson({
+  min: 36,
+  learn: ["Design an O(1) LRU cache with a hash map and a doubly linked list","Implement it with sentinels, then with OrderedDict, and compare","Make it thread-safe and add TTL expiry and statistics","Write it as a decorator compatible with functools.lru_cache’s API","Design token-bucket and sliding-window rate limiters","Analyse complexity, memory and concurrency trade-offs and test them"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["map","Hash map","key","key → node"],["dll","Doubly linked list","route","MRU ↔ LRU"],["head","Head sentinel","flag","most recent"],["tail","Tail sentinel","flag","least recent"],["rl","Rate limiter","clock","token bucket"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The task", h: "Two places, and a third one comes. Who has to go?", 
+      p: ["“Design an LRU cache with `get(key)` and `put(key, value)`, both O(1), with a fixed capacity; when full, evict the least recently used entry.” It is one of the most common senior interview questions because it combines data-structure design, edge cases, and follow-ups about concurrency, TTLs and real-world use (`functools.lru_cache`, CPU caches, CDN and database buffer pools all use LRU or variants).",
+          "Clarify first, as you would in an interview: does `get` count as a use (yes), does `put` on an existing key update and refresh it (yes), what does `get` return on a miss (None or raise), is capacity ≥ 1, do we need thread safety, are values large (memory), do entries expire. Then state the target: hash map for O(1) lookup, plus an ordering structure with O(1) move-to-front and remove-oldest."],
+      c: ["key","Ask first: does reading count as use, what comes back if nothing is there, may values be None? Then aim at O(1) for both."], on: ["map"], o: {"mem":{"l":"The task","c":["LRU(2): put a, put b","get a","put c → b has to go, not a"],"hl":[2]}},
+      f: [["map","mem","good","get a"]], note: "c = LRU(2); c.put(\"a\", 1); c.put(\"b\", 2); c.get(\"a\"); c.put(\"c\", 3)      # b is evicted", m: ["LRU(2): put a, put b","get a","put c → b has to go, not a"] },
+    { tag: "THEORY", n: "Why two structures", h: "Why is one dict not enough?", 
+      p: ["A **dict** gives O(1) lookup but no notion of recency we can update cheaply (insertion order is kept, but moving an item to the end means delete + reinsert, which is actually fine in CPython… and is exactly how the OrderedDict-free solution works; in a language-agnostic interview you show the linked list). A **list** of keys ordered by recency makes “move to front” O(n) because you must find and remove the key. A **heap** of timestamps gives O(log n) and stale entries.",
+          "The classic solution: a **doubly linked list** of nodes ordered from most to least recently used (O(1) unlink and insert given a node), and a **hash map from key to node** (O(1) to find the node to move). Each node stores key and value; the key is needed during eviction to delete the map entry."],
+      c: ["key","The dict finds the node, the linked list knows the order. Each alone is missing what the other one can do."], on: ["map"], o: {"mem":{"l":"Why two structures","c":["get(\"a\")","the dict gives the node, without searching","two arrows changed, and a is at the front"],"hl":[2]}},
+      f: [["map","mem","good","the dict gives the node, without searching"]], note: "map = {key: node}          head ⇄ newest ⇄ … ⇄ oldest ⇄ tail", m: ["get(\"a\")","the dict gives the node, without searching","two arrows changed, and a is at the front"] },
+    { tag: "SOLUTION", n: "Sentinels", h: "How do you get rid of all the special cases?", 
+      p: ["Use two **sentinel** nodes, `head` and `tail`, that are always present: `head.next` is the most recent real node and `tail.prev` the least recent. Sentinels remove all the “is the list empty / is this the first node” special cases. Helpers: `_unlink(node)`: `node.prev.next = node.next; node.next.prev = node.prev`; `_push_front(node)`: insert between `head` and `head.next`. With them every real node has two neighbours, always.",
+          "`get(key)`: `node = self.map.get(key)`; on miss return the default; otherwise `_unlink(node); _push_front(node); return node.value`. `put(key, value)`: if present, update value and move to front; else create a node, add to map and front; if `len(map) > capacity`, take `lru = tail.prev`, unlink it, and `del map[lru.key]`. Use `__slots__` on the node class for memory (millions of nodes)."],
+      c: ["key","Two nodes that are always there, and two helpers: take out, and put in front. Everything else is made of these."], on: ["head"], o: {"mem":{"l":"Sentinels","c":["put(\"c\", 3) and it is full","old = tail.prev","unlink(old), and del map[old.key]"],"hl":[2]}},
+      f: [["head","mem","good","old = tail.prev"]], note: "def _unlink(self, n): n.prev.next, n.next.prev = n.next, n.prev", m: ["put(\"c\", 3) and it is full","old = tail.prev","unlink(old), and del map[old.key]"] },
+    { tag: "SOLUTION", n: "OrderedDict", h: "And how would you write it at work?", 
+      p: ["`collections.OrderedDict` is itself a dict plus a doubly linked list (in C), and it exposes exactly the operations we need: `move_to_end(key)` (O(1)) and `popitem(last=False)` (pop the oldest, O(1)). The whole cache: `get`: `if key not in self.d: return default; self.d.move_to_end(key); return self.d[key]`. `put`: `self.d[key] = value; self.d.move_to_end(key); if len(self.d) > self.cap: self.d.popitem(last=False)`. That is the whole class, in ten lines.",
+          "In an interview, write the linked-list version if asked to “implement from scratch”, then mention OrderedDict as what you would ship, and `functools.lru_cache` for memoising functions. Since 3.7 a plain dict could also work (`pop` + reinsert moves a key to the end, and `next(iter(d))` gives the oldest), but OrderedDict states the intent and has the dedicated methods."],
+      c: ["key","`move_to_end(key)` when used, `popitem(last=False)` when it is full. Take this, and be able to build the other."], on: ["dll"], o: {"mem":{"l":"OrderedDict","c":["self.d[key] = value","self.d.move_to_end(key)","too long? self.d.popitem(last=False)"],"hl":[2]}},
+      f: [["dll","mem","good","self.d.move_to_end(key)"]], note: "if len(self.d) > self.capacity: self.d.popitem(last=False)      # the oldest one", m: ["self.d[key] = value","self.d.move_to_end(key)","too long? self.d.popitem(last=False)"] },
+    { tag: "CONCEPT", n: "Thread safety", h: "What happens with two threads at once?", 
+      p: ["Under concurrency, `get` is a read-modify-write (lookup, then reorder): two threads interleaving `_unlink`/`_push_front` corrupt the pointers, producing lost nodes or infinite loops. Wrap `get` and `put` in one `threading.Lock` (`with self._lock:`). Keep the critical section tiny: compute values **outside** the lock, which raises the “thundering herd” question: if ten threads miss the same key at once, all ten compute it.",
+          "Solutions: per-key locks or a “pending computation” map of futures (the first thread computes; others wait on its future), which is how robust memoisation libraries behave. `functools.lru_cache` is thread-safe for its internal structure but may call the function multiple times concurrently for the same key; document that, or add single-flight logic. The next step shows how this works."],
+      c: ["warn","Even `get` changes something, namely the order. So both need the lock, but the slow calculation stays outside."], bad: ["dll"], o: {"mem":{"l":"Thread safety","c":["thread 1 unlinks a","thread 2 unlinks a’s neighbour","arrows point to nodes that are no longer there"],"hl":[2]}},
+      f: [["dll","mem","bad","thread 2 unlinks a’s neighbour"]], note: "with self._lock:  value = self.d.get(key, MISSING)          # calculate outside", m: ["thread 1 unlinks a","thread 2 unlinks a’s neighbour","arrows point to nodes that are no longer there"] },
+    { tag: "SOLUTION", n: "Single flight", h: "Ten threads want the same thing. Who fetches it?", 
+      p: ["One of them. The others wait for **its** result. For this you need a second dict, in which stands what is being worked on right now: `key → Future`. Under the lock you look: is the value there? Then return it. Is somebody working on it? Then take their Future. Neither? Then put in a Future of your own, and you are the one who works. Outside the lock the chosen one calculates, and sets the result on the Future. All the others stand at `future.result()` and get it.",
+          "Two details decide whether it holds. If the calculation **fails**, the exception belongs in the Future, so that nobody waits for ever, and the entry must be removed, so that the next caller may try again. And the order at the end is: first put the value into the cache, **then** remove the Future, both under the same lock. Otherwise there is a tiny gap in which somebody finds neither, and calculates again. With asyncio it is the same idea with `asyncio.Future`, only without a lock."],
+      c: ["key","The first one puts in a Future and calculates, the others wait for it. Errors go into the Future too, and the entry goes away afterwards."], on: ["map"], o: {"mem":{"l":"Single flight","c":["10 threads, key \"de\"","1 calculates, 9 wait for its Future","one query instead of ten"],"hl":[2]}},
+      f: [["map","mem","good","1 calculates, 9 wait for its Future"]], note: "if key in self.pending: mine = False; f = self.pending[key]      else: mine = True; f = self.pending[key] = Future()", m: ["10 threads, key \"de\"","1 calculates, 9 wait for its Future","one query instead of ten"] },
+    { tag: "CONCEPT", n: "TTL & stats", h: "How long is a value valid?", 
+      p: ["TTL: store `expires_at = clock() + ttl` in each node; in `get`, if expired, remove the node and treat it as a miss (**lazy expiry**). Optionally run a periodic sweep from the tail, or keep a heap of expiry times for proactive cleanup. Inject the clock (`time.monotonic` by default) so tests can advance time without sleeping. Track `hits`, `misses`, `evictions` and expose `cache_info()` like `functools.lru_cache`.",
+          "As a decorator: `def lru(maxsize=128, ttl=None): def deco(fn): cache = LRU(maxsize, ttl); @wraps(fn) def wrapper(*args, **kwargs): key = (args, tuple(sorted(kwargs.items()))) ...`. Mention the subtle points: keys must be hashable (lists as arguments fail), keyword order should not matter, a sentinel object distinguishes “cached None” from “missing”, and `wrapper.cache_clear()` is part of the API. Whoever uses your decorator expects the same as from the one in the standard library."],
+      c: ["key","Note the time of expiry and look at it when reading. Hand in the clock. And a sentinel tells “None” from “not there”."], on: ["map"], o: {"mem":{"l":"TTL & stats","c":["stored at 0 with ttl=10","get at 5: there; get at 10: expired","removed, and counted as a miss"],"hl":[2]}},
+      f: [["map","mem","good","get at 5: there; get at 10: expired"]], note: "value = cache.get(key, MISSING)          if value is MISSING: value = fn(*args)", m: ["stored at 0 with ttl=10","get at 5: there; get at 10: expired","removed, and counted as a miss"] },
+    { tag: "PROBLEM", n: "lru_cache traps", h: "Just put @lru_cache on it?", 
+      p: ["For a pure function with few different arguments this is exactly right. In three cases it takes its revenge. On a **method** `self` becomes part of the key: the cache holds every object on which it was called, and with `maxsize=None` for ever. Your object is never freed, although nobody needs it any more. Better is `functools.cached_property` for a value without arguments, or a cache that belongs to the object and dies with it.",
+          "Second: what comes out is **the same object** each time. If a function returns a list and somebody appends to it, the cache has changed for everybody. So return tuples or copies. Third: `lru_cache` knows **no expiry**. An exchange rate from this morning stays until the process ends, and each process has its own. And `f(1, 2)` and `f(a=1, b=2)` are two entries, for the key is made of the call as it was written. `cache_info()` shows you whether the cache brings anything at all: with few hits it only costs memory."],
+      c: ["warn","Not on methods, not with results that can be changed, not for values that grow old. And look at `cache_info()`."], bad: ["map"], o: {"mem":{"l":"lru_cache traps","c":["@lru_cache on def total(self)","del cart","the cache still holds cart"],"hl":[2]}},
+      f: [["map","mem","bad","del cart"]], note: "@functools.cached_property  def total(self): ...      # lives and dies with the object", m: ["@lru_cache on def total(self)","del cart","the cache still holds cart"] },
+    { tag: "PROBLEM", n: "Rate limiter", h: "100 per minute. What can be difficult about that?", 
+      p: ["“Limit each user to N requests per period.” Common algorithms: **fixed window** (count per calendar minute; simple but allows 2N bursts at window edges), **sliding window log** (store timestamps of each request; exact but O(N) memory per user), **sliding window counter** (weighted blend of current and previous window counts; cheap and close), and **token bucket** (tokens refill at rate r up to capacity b; each request takes one; allows bursts up to b while enforcing the average rate). Leaky bucket is the queue-shaped cousin.",
+          "Token bucket is the usual answer: O(1) time and memory per key, intuitive parameters (rate and burst), used by AWS API Gateway, Stripe and NGINX. Implement it **lazily**: no background refill thread; on each request compute tokens added since the last request. You only calculate, when somebody asks, how much would have been refilled by now."],
+      c: ["key","A fixed window lets through twice as much at its edge. Token bucket: a rate, a reserve, two numbers per user."], on: ["rl"], o: {"mem":{"l":"Rate limiter","c":["100 at 11:59:59","the window ends, the counter is at 0","another 100 at 12:00:00"],"hl":[2]}},
+      f: [["rl","mem","good","the window ends, the counter is at 0"]], note: "tokens = min(capacity, tokens + (now - last) * rate)", m: ["100 at 11:59:59","the window ends, the counter is at 0","another 100 at 12:00:00"] },
+    { tag: "SOLUTION", n: "Token bucket", h: "How do you build it without a second thread?", 
+      p: ["`class TokenBucket: def __init__(self, rate, capacity, clock=time.monotonic)`: state `tokens = capacity`, `last = clock()`. `def allow(self, cost=1) -> bool`: `now = clock(); self.tokens = min(capacity, self.tokens + (now - self.last) * rate); self.last = now; if self.tokens >= cost: self.tokens -= cost; return True; return False`. Add `retry_after()` returning `(cost - tokens) / rate` for HTTP `Retry-After` headers. Use `time.monotonic` (never wall time, which can jump).",
+          "Per-user limits: a dict `user → TokenBucket`, which itself needs **eviction** (an LRU of buckets, or dropping buckets that are full and idle) or it grows forever: the two builds of this lesson combine. Across multiple servers, state must be shared: Redis with an atomic Lua script implementing the same arithmetic, or a gateway that does it for you."],
+      c: ["key","Refill when asked: elapsed time × rate, at most up to the brim. `time.monotonic`, and the buckets themselves live in an LRU."], on: ["rl"], o: {"mem":{"l":"Token bucket","c":["0 tokens, rate 2 per second","asked again after 0.5 s","one token, one request"],"hl":[2]}},
+      f: [["rl","mem","good","asked again after 0.5 s"]], note: "retry_after = (cost - tokens) / rate      # for the header Retry-After", m: ["0 tokens, rate 2 per second","asked again after 0.5 s","one token, one request"] },
+    { tag: "CASE", n: "Testing", h: "How do you know that no arrow is wrong?", 
+      p: ["LRU tests: capacity 1 and 2 edge cases; `get` refreshes recency (put a, put b, get a, put c → b evicted); `put` on an existing key updates and refreshes without eviction; cached `None` is distinguished from a miss; TTL expiry with a fake clock; stats counts; and a **randomised differential test**: run thousands of random operations against your LRU and a simple reference model (an OrderedDict implementation) and assert identical results. That last test catches pointer bugs instantly.",
+          "Rate limiter tests: a fake clock that you advance manually; burst up to capacity allowed then rejected; after advancing `1/rate` seconds exactly one more request passes; tokens never exceed capacity after long idle; fractional costs. Concurrency: hammer `allow()` from several threads and assert the total allowed never exceeds capacity + elapsed × rate. A limit is a promise, and this is the test for it."],
+      c: ["key","Ten thousand random operations against a simple model that is surely right. And a clock that you turn yourself."], on: ["dll"], o: {"mem":{"l":"Testing","c":["random: get(\"c\")","mine: 7, model: 7","after each step also compare the order"],"hl":[2]}},
+      f: [["dll","mem","good","mine: 7, model: 7"]], note: "assert mine.keys() == list(reversed(model.d))", m: ["random: get(\"c\")","mine: 7, model: 7","after each step also compare the order"] },
+    { tag: "TRADE-OFF", n: "Variants", h: "When is LRU the wrong choice?", 
+      p: ["LRU is simple and good for recency-heavy workloads, but a single large scan (reading every row once) **flushes** the cache of useful items. Alternatives: **LFU** (evict least frequently used; resists scans, adapts slowly), **2Q/ARC/SLRU** (segment new vs proven entries), **W-TinyLFU** (used by Caffeine in Java; excellent hit rates), and **random eviction** (surprisingly decent, no bookkeeping). Redis offers `allkeys-lru`, `allkeys-lfu` and approximations based on sampling.",
+          "Also discuss memory: each Python node costs ~100+ bytes with slots, plus the dict entry; for millions of small entries, a size-bounded cache by **bytes** (track `sys.getsizeof` or value lengths) may be more appropriate than by count. Knowing these variants is what turns a correct answer into a senior one. But first measure the hit rate, for a better algorithm is only worth it if that is the problem."],
+      c: ["key","Somebody reads everything once, and LRU has forgotten all that is useful. LFU and its relatives withstand this. Large values: count bytes."], on: ["map"], o: {"mem":{"l":"Variants","c":["100 favourites in the cache","a report reads 10,000 rows once","all the favourites are gone"],"hl":[2]}},
+      f: [["map","mem","good","a report reads 10,000 rows once"]], note: "Redis: allkeys-lru, allkeys-lfu          Caffeine: W-TinyLFU", m: ["100 favourites in the cache","a report reads 10,000 rows once","all the favourites are gone"] },
+    { tag: "INTERVIEW", n: "In the interview", h: "Forty minutes. How do you divide them?", 
+      p: ["Five minutes for **questions**: does reading count, what about None, how many threads, do entries expire? Write the answers down where the other person can see them. Three minutes for the **idea**: a dict finds, a list knows the order, O(1) each. Draw the list with its two sentinels and play through one eviction. Only then write: first the node, then the two helpers, then `get`, then `put`. If you have `_unlink` and `_push_front` right, the rest is short.",
+          "Then **test it aloud**, with capacity 2 and the example from the task. Say what you would test otherwise: capacity 1, the same key twice, None as a value. After that come the follow-up questions, and you already know them: threads, expiry, several servers, what if somebody reads everything once. Mention `OrderedDict` and `lru_cache` of your own accord. Nobody wants a linked list of your own in production, but everybody wants to see that you could build one."],
+      c: ["key","Ask, draw, two helpers, get, put, play it through aloud. And say that at work you would take `OrderedDict`."], on: ["map"], o: {"mem":{"l":"In the interview","c":["5 min questions, 3 min drawing","15 min writing","the rest: testing and follow-up questions"],"hl":[2]}},
+      f: [["map","mem","good","15 min writing"]], note: "“At work I would take OrderedDict. Shall I show you how it works inside?”", m: ["5 min questions, 3 min drawing","15 min writing","the rest: testing and follow-up questions"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["Two structures together can do what neither can do alone: the dict finds, the list puts in order. Two sentinels remove the special cases, and two small helpers do all the work. In Python this combination comes ready-made as `OrderedDict`. Around it lie the questions that matter in practice: a lock, but not during the calculation; one that fetches while the others wait; a time of expiry with a clock that can be turned.",
+          "The rate limiter follows the same spirit. Do not let a thread run that refills something all the time, but calculate at the moment when somebody asks. Two numbers per user are enough, and the users themselves live in an LRU, so that memory has a limit. And for both the same test is the best one: many random steps, compared with something simple that is surely right. Last comes the plugin system, in which everything comes together."],
+      c: ["key","A dict to find, a list for the order, a limit for the memory. Calculate when asked, and compare with a simple model."], on: ["map"], o: {"mem":{"l":"Recap","c":["get, put","O(1) each","never more than capacity entries"],"hl":[2]}},
+      f: [["map","mem","good","O(1) each"]], note: "Correct, O(1), bounded, tested.", m: ["get, put","O(1) each","never more than capacity entries"],
+      table: [["Piece","Design"],["LRU structure","dict key → node + doubly linked list with sentinels"],["Python version","OrderedDict.move_to_end / popitem(last=False)"],["Concurrency","one lock; compute outside; single-flight"],["TTL","lazy expiry with injected monotonic clock"],["Rate limiting","token bucket, lazy refill, Retry-After"],["Scale-out","Redis + Lua; bucket map bounded by LRU"],["Testing","differential tests, fake clocks"],["lru_cache traps","methods, changeable results, no expiry"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `import random
+from collections import OrderedDict
+
+class Node:
+    __slots__ = ("key", "value", "prev", "next")
+    def __init__(self, key=None, value=None): self.key, self.value, self.prev, self.next = key, value, None, None
+
+class LRU:
+    def __init__(self, capacity):
+        if capacity < 1: raise ValueError("capacity must be at least 1")
+        self.capacity, self.map = capacity, {}
+        self.head, self.tail = Node(), Node()               # always there
+        self.head.next, self.tail.prev = self.tail, self.head
+        self.hits = self.misses = self.evictions = 0
+    def _unlink(self, n): n.prev.next, n.next.prev = n.next, n.prev
+    def _push_front(self, n):
+        n.prev, n.next = self.head, self.head.next
+        self.head.next.prev = n
+        self.head.next = n
+    def get(self, key, default=None):
+        n = self.map.get(key)
+        if n is None: self.misses += 1; return default
+        self.hits += 1
+        self._unlink(n); self._push_front(n)
+        return n.value
+    def put(self, key, value):
+        n = self.map.get(key)
+        if n is not None:
+            n.value = value; self._unlink(n)
+        else:
+            n = self.map[key] = Node(key, value)
+        self._push_front(n)
+        if len(self.map) > self.capacity:
+            old = self.tail.prev
+            self._unlink(old); del self.map[old.key]        # this is why the node knows its key
+            self.evictions += 1
+    def keys(self):
+        out, n = [], self.head.next
+        while n is not self.tail: out.append(n.key); n = n.next
+        return out
+
+class Simple:                                              # the version for work, and the model for the test
+    def __init__(self, capacity): self.capacity, self.d = capacity, OrderedDict()
+    def get(self, key, default=None):
+        if key not in self.d: return default
+        self.d.move_to_end(key); return self.d[key]
+    def put(self, key, value):
+        self.d[key] = value; self.d.move_to_end(key)
+        if len(self.d) > self.capacity: self.d.popitem(last=False)
+
+c = LRU(2)
+for step in ("put a", "put b", "get a", "put c", "get b"):
+    what, key = step.split()
+    result = c.put(key, key.upper()) if what == "put" else c.get(key)
+    print(f"{step}   newest first: {c.keys()}" + (f"   → {result}" if what == "get" else ""))
+print("hits, misses, evictions:", c.hits, c.misses, c.evictions)
+
+rng, mine, model = random.Random(1), LRU(3), Simple(3)
+for _ in range(5000):
+    key = rng.choice("abcdef")
+    if rng.random() < 0.5: assert mine.get(key) == model.get(key)
+    else: value = rng.randint(0, 9); mine.put(key, value); model.put(key, value)
+    assert mine.keys() == list(reversed(model.d))           # the order as well, after each step
+print("5000 random steps, both the same")
+hot = Simple(100)
+for k in range(100): hot.put(k, "favourite")
+for k in range(1000, 11000): hot.put(k, "read once")        # a report reads everything
+print("favourites left after the scan:", sum(k in hot.d for k in range(100)))`, out: `put a   newest first: ['a']
+put b   newest first: ['b', 'a']
+get a   newest first: ['a', 'b']   → A
+put c   newest first: ['c', 'a']
+get b   newest first: ['c', 'a']   → None
+hits, misses, evictions: 1 1 1
+5000 random steps, both the same
+favourites left after the scan: 0
+` },
+  codes: [{ title: 'PYTHON', name: "cached.py", src: `import functools, gc, time, weakref
+from collections import OrderedDict
+
+MISSING = object()
+def cached(maxsize=128, ttl=10, clock=time.monotonic):
+    def deco(fn):
+        store, stats = OrderedDict(), {"hits": 0, "misses": 0}
+        @functools.wraps(fn)
+        def wrapper(*args, **kwargs):
+            key = (args, tuple(sorted(kwargs.items())))      # the order of the keywords does not matter
+            value, until = store.get(key, (MISSING, 0))
+            if value is not MISSING and clock() < until:
+                stats["hits"] += 1; store.move_to_end(key)
+                return value
+            stats["misses"] += 1
+            value = fn(*args, **kwargs)
+            store[key] = value, clock() + ttl; store.move_to_end(key)
+            if len(store) > maxsize: store.popitem(last=False)
+            return value
+        wrapper.info = lambda: dict(stats)
+        wrapper.clear = store.clear
+        return wrapper
+    return deco
+
+now = [0]
+@cached(maxsize=2, ttl=10, clock=lambda: now[0])
+def find(name, country="de"):
+    calls.append(name)
+    return None if name == "nobody" else f"{name}/{country}"
+calls = []
+find("ada"); find("nobody"); find("nobody"); find("ada")
+print("called:", calls, find.info(), "- None is kept as well")
+now[0] = 10; find("ada")
+print("after 10 seconds:", calls)
+
+class Cart:                                                # trap 1: self is part of the key
+    def __init__(self, prices): self.prices = prices
+    @functools.lru_cache(maxsize=None)
+    def total(self): return sum(self.prices)
+    @functools.cached_property
+    def quick_total(self): return sum(self.prices)
+def still_alive(use):
+    cart = Cart([1, 2]); use(cart); ref = weakref.ref(cart)
+    del cart; gc.collect()
+    return ref() is not None
+print("still alive with lru_cache:", still_alive(lambda c: c.total()), "| with cached_property:", still_alive(lambda c: c.quick_total))
+@functools.lru_cache
+def names(): return ["ada"]                                # trap 2: always the same list
+names().append("oops"); print("changed for everybody:", names())
+@functools.lru_cache
+def add(a, b): return a + b                                # trap 3: another way of writing, another entry
+add(1, 2); add(a=1, b=2); add(1, 2); print(add.cache_info())`, out: `called: ['ada', 'nobody'] {'hits': 2, 'misses': 2} - None is kept as well
+after 10 seconds: ['ada', 'nobody', 'ada']
+still alive with lru_cache: True | with cached_property: False
+changed for everybody: ['ada', 'oops']
+CacheInfo(hits=1, misses=2, maxsize=128, currsize=2)
+` }, { title: 'PYTHON', name: "limiter.py", src: `from collections import OrderedDict
+
+class TokenBucket:
+    def __init__(self, rate, capacity, clock):
+        self.rate, self.capacity, self.clock = rate, capacity, clock
+        self.tokens, self.last = capacity, clock()
+    def allow(self, cost=1):
+        now = self.clock()
+        self.tokens = min(self.capacity, self.tokens + (now - self.last) * self.rate)   # refill when asked
+        self.last = now
+        if self.tokens < cost: return False
+        self.tokens -= cost
+        return True
+    def retry_after(self, cost=1): return max(0.0, (cost - self.tokens) / self.rate)
+
+class FixedWindow:
+    def __init__(self, limit, size, clock): self.limit, self.size, self.clock, self.window, self.n = limit, size, clock, None, 0
+    def allow(self):
+        w = self.clock() // self.size
+        if w != self.window: self.window, self.n = w, 0
+        self.n += 1
+        return self.n <= self.limit
+
+now = [0.0]
+def clock(): return now[0]
+b = TokenBucket(rate=2, capacity=3, clock=clock)
+print("burst:", [b.allow() for _ in range(4)], "try again in", b.retry_after(), "s")
+now[0] = 0.5; print("after 0.5 s:", b.allow(), b.allow())
+now[0] = 3600.0; print("after an hour:", sum(b.allow() for _ in range(10)), "- never more than the bucket holds")
+
+def through(limiter, times):
+    n = 0
+    for t in times: now[0] = t; n += limiter.allow()
+    return n
+edge = [59.0 + i / 100 for i in range(200)]                 # 200 requests within two seconds, around the full minute
+now[0] = 0.0; print("fixed window, 100 per minute:", through(FixedWindow(100, 60, clock), edge))
+now[0] = 0.0; print("token bucket, 100 per minute:", through(TokenBucket(100 / 60, 100, clock), edge))
+
+class PerUser:                                             # the buckets live in an LRU
+    def __init__(self, users, **settings): self.users, self.settings, self.d = users, settings, OrderedDict()
+    def allow(self, user):
+        bucket = self.d.pop(user, None) or TokenBucket(**self.settings)
+        self.d[user] = bucket                              # at the end again: the most recent
+        if len(self.d) > self.users: self.d.popitem(last=False)
+        return bucket.allow()
+limits = PerUser(1000, rate=1, capacity=2, clock=clock)
+print("ada:", [limits.allow("ada") for _ in range(3)], "bob:", limits.allow("bob"))
+for i in range(5000): limits.allow(f"bot{i}")
+print("buckets in memory:", len(limits.d))`, out: `burst: [True, True, True, False] try again in 0.5 s
+after 0.5 s: True False
+after an hour: 3 - never more than the bucket holds
+fixed window, 100 per minute: 200
+token bucket, 100 per minute: 103
+ada: [True, True, False] bob: True
+buckets in memory: 1000
+` }, { title: 'PYTHON', name: "single_flight.py", local: "needs real threads", src: `import threading, time
+from concurrent.futures import Future, ThreadPoolExecutor
+
+class Cache:
+    def __init__(self, load): self.load, self.lock, self.values, self.pending = load, threading.Lock(), {}, {}
+    def get(self, key):
+        with self.lock:                                    # short: only look and enter
+            if key in self.values: return self.values[key]
+            mine = key not in self.pending
+            future = self.pending.setdefault(key, Future())
+        if not mine: return future.result()                # somebody is already fetching it
+        try: value = self.load(key)                        # slow, and outside the lock
+        except BaseException as e:
+            with self.lock: del self.pending[key]          # the next one may try again
+            future.set_exception(e); raise
+        with self.lock: self.values[key] = value; del self.pending[key]
+        future.set_result(value)
+        return value
+
+calls = []
+def load(key):
+    calls.append(key); time.sleep(0.2)
+    if key == "broken": raise ConnectionError("database away")
+    return key.upper()
+
+def ask(get, key, n=10):
+    calls.clear(); start = threading.Barrier(n)
+    def one(_):
+        start.wait()                                       # all at the same moment
+        try: return get(key)
+        except ConnectionError as e: return str(e)
+    with ThreadPoolExecutor(n) as pool: results = list(pool.map(one, range(n)))
+    return len(calls), set(results)
+
+print("without:", ask(load, "de"))
+cache = Cache(load)
+print("single flight:", ask(cache.get, "de"))
+print("once more:", ask(cache.get, "de"))
+print("an error reaches everybody:", ask(cache.get, "broken"), "| left over:", cache.pending)`, out: `without: (10, {'DE'})
+single flight: (1, {'DE'})
+once more: (0, {'DE'})
+an error reaches everybody: (1, {'database away'}) | left over: {}
+` }],
+  quiz: [["Why does the LRU node store its key?",["For hashing","To delete the map entry when the node is evicted","For printing"],1,"Eviction starts from the list, so it needs the key."],["OrderedDict operations that make LRU trivial?",["sort() and pop()","move_to_end() and popitem(last=False)","insert() and remove()"],1,"Both are O(1)."],["Token bucket refill is best done…",["by a background thread every ms","lazily on each request from elapsed time","once per minute"],1,"O(1), no threads, exact."]],
+  cheat: ["LRU = dict (key → node) + doubly linked list with two sentinels. `get` and `put` in O(1).","`get`: take out, put in front. `put`: the same, and if too many: `tail.prev` goes, also from the dict.","At work: `OrderedDict`, `move_to_end(key)`, `popitem(last=False)`. For functions `functools.lru_cache`.","Lock around `get` **and** `put`, the slow calculation outside. Ten at once: one fetches, nine wait for its Future.","Expiry: note the time, check when reading, hand in the clock. `MISSING = object()` because of None.","`lru_cache`: not on methods, not for changeable results, no expiry. Check `cache_info()`.","Token bucket: `tokens = min(cap, tokens + (now - last) * rate)`. `retry_after = (cost - tokens) / rate`.","Test: thousands of random steps against a simple model. LRU is weak against “read everything once”."],
+}),
+/* == end build-lru-cache == */
 };
