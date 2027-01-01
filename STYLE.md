@@ -70,6 +70,23 @@ print(a)`, ['[1]', '[1, 2]', '[2]', 'TypeError'], 1, '+= changes the shared list
 - The browser has no threads or subprocesses: mark such tasks `local`.
 - Last step: `node tools/balance.mjs js/tests/<module>.js` (spreads answer positions).
 
+## Guided projects (`js/projects/<id>.js`, engine `js/projects.js`; models: `p1-expenses`, `p2-task-api`)
+- Catalogue: `js/projects/index.js`; `ready: true` only after all project checks below pass. Progress: localStorage `dunder:proj:<id>`.
+- Project: `{ min, ref, lib, env?, commands?, brief, met: [4 labels], files: {'src/app/x.py': src, 'tests/…', 'pyproject.toml'}, steps }`, 40–60 steps, more than half of them tasks.
+  `files` is the finished program with its own pytest suite; tasks reuse it (`given: [names]`, `solution: files[…]`, starter = `hole(file, from, to, text)`: the file with one part cut out),
+  so one source is shown, tested and shipped. Write and test it as a real folder first, then put it into the project file once.
+- Step: `{ ph, n, h, p, tag?, table?, code?, c?, learn?, m?, task? }`. `n` is unique and names the scene. `m` stays until a later step changes it.
+- Task `{ k, q, learn, hint, answer }`: `mcq` {opts, ans, why: {index of a wrong option: text}} · `multi` · `num` {ans or calc, tol, unit} · `order` {items} · `text` ·
+  `code` {code: {at, starter, tests, solution, given, lib?, local?}}. `at` is the file the reader writes. Options are shuffled by the page; the right one must not be the longest by far.
+- Hidden tests are ordinary Python after `js/pybundle.js` CHECKS: `check(ok, what)`, `same(got, want, what)`, `fails(ExceptionClass, lambda: …, what)`. They import the reader's file,
+  and the program ends with “ALL n TESTS PASSED”. Without `lib`/`local` it runs in the browser; otherwise the reader runs `check_task.py` and pastes its output. The starter must run and fail.
+- Shown code: `{ name?, src | file, out?, given?, lib?, norun?, title? }` (a program, started as demo.py) or a terminal block `{ run: ['spend add 450 food', 'pytest -q'], extra?: {file: text}, given?, env?, out }`:
+  each command is really started as `python -m <word>` in a fresh folder with the project (`commands` in the project renames a word); durations and the folder are replaced by “…”.
+  Write `out: '@OUT'`, let `--fill` insert the real output, then read the text around it again. What needs Docker, uv or a network is `norun`, and the text says so.
+- `F` sources are `String.raw`: no backtick and no `${` inside. Links: `['b', lessonId]` here, `['h', course, id]` in the hub, `['x', title, https url, source]`.
+- Scenes: `js/plays/<id>.js`, `export default { '<id>': { '<step n>': sc(layout, beats) } }` with the short notation of `js/plays/sc.js` (explained at its top; no “, ” inside an operation) or `play(r => …)`.
+  Every step has one, 4+ beats; a task's scene shows the problem and **ends on a question**, never on the answer.
+
 ## Verify (print only failures)
 ```
 node tools/gen-course.mjs             # syllabus → index; checks ids, numbering, hub links
@@ -78,6 +95,11 @@ node tools/checktests.mjs <ids>       # 45 = 20/12/10/3, options, explanations, 
 node tools/verify-python.mjs <ids>    # runs lesson code, o answers, c starter and solution on CPython
 node tools/checkplays.mjs <modules>   # scenes: step names, captions, overlaps, text width
 node tools/serve.mjs 5181             # local preview
+node tools/checkprojects.mjs <project id>             # steps, tasks, links, files, unfilled outputs
+node tools/checkplays.mjs <project id>                # the scenes of a project
+node tools/verify-projects.mjs <project id> --lib=drafts/venv-web/Scripts/python.exe [--fill] [--step N] [--print]   # everything on real Python 3.14
+#   browser console: w = await import('/tools/walkprojects.js'); await w.walk('<project id>') visits every step, unsolved and solved; await w.codes('<project id>') runs its programs in Pyodide
+#   browser console: (await import('/tools/sheet.js')).project('<project id>', 0, 16, 1) contact sheet of a project
 #   browser console: (await import("/tools/sheet.js")).sheet("m19", "dict-internals", 0, 9, .6) shows nine scenes at once
 #   browser console: (await import('/tools/walkplays.js')).walk(['m19']) draws every beat with the real fonts; no ids = all
 ```

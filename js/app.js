@@ -7,6 +7,7 @@ import { renderPlayground } from './playground.js';
 import { renderViz } from './viz.js';
 import { pyhl } from './pyhl.js';
 import { renderTest } from './test.js';
+import { renderProjects, leaveProjects } from './projects.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const view = $('#view'), side = $('#side');
@@ -286,7 +287,7 @@ function showHome() {
     <div class="hero"><div><div class="crumb">INTERACTIVE COURSE · ${MODULES.length} MODULES · ${LESSONS.length} LESSONS · ${OPEN.length} READY</div>
       <h1>Python in depth<br><em>one dunder at a time.</em></h1>
       <p>Python at the level a four-year engineer is expected to know it: the data model, functions and closures, decorators inside out, generators, context managers, OOP and all 23 GoF design patterns, descriptors and metaclasses, the GIL and asyncio, CPython internals, typing, packaging and testing. Every lesson is an animated step-by-step story with real code you can run in the in-browser Python playground.</p>
-      <div class="cta"><a class="btn primary" href="#/${nextL.id}/1">${done ? 'Continue' : 'Start learning'}: ${esc(nextL.t)} →</a><a class="btn" href="#/cheatsheets">Cheatsheets</a></div></div>
+      <div class="cta"><a class="btn primary" href="#/${nextL.id}/1">${done ? 'Continue' : 'Start learning'}: ${esc(nextL.t)} →</a><a class="btn" href="#/projects">Guided projects</a><a class="btn" href="#/cheatsheets">Cheatsheets</a></div></div>
       <div class="stats"><div><b>${OPEN.length}<small> / ${LESSONS.length}</small></b><small>lessons ready</small></div><div><b>${done}</b><small>completed</small></div><div><b>${MODULES.length}</b><small>modules</small></div></div></div>
     ${[...new Set(MODULES.map(m => m.g))].map(g => `<div class="section-title">${esc(g.toUpperCase())}</div>
     <div class="grid">${MODULES.map((m, i) => m.g !== g ? '' : `<div class="card mcard"><div class="hd"><span class="num">MODULE ${String(i + 1).padStart(2, '0')}</span><span class="badge" style="border-color:${m.c};color:${m.c}">${m.lv}</span></div>
@@ -365,11 +366,13 @@ document.addEventListener('keydown', e => {
 /* ---------- router ---------- */
 function route() {
   const parts = location.hash.replace(/^#\/?/, '').split('/');
-  const tab = ['playground', 'visualize', 'cheatsheets', 'test'].includes(parts[0]) ? parts[0] : 'learn';
+  const tab = ['playground', 'visualize', 'cheatsheets', 'test', 'projects'].includes(parts[0]) ? parts[0] : 'learn';
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
   side.classList.remove('open');
   if (!(curL && curL.id === parts[0])) view.scrollTop = 0; // new page: start at the top (lesson step changes keep their place)
-  if (parts[0] === 'playground') { curL = null; renderSide(null); renderPlayground(view, parts[1]); }
+  if (parts[0] !== 'projects') leaveProjects();
+  if (parts[0] === 'projects') { player?.stop(); curL = null; renderProjects(view, parts, { md }); }
+  else if (parts[0] === 'playground') { curL = null; renderSide(null); renderPlayground(view, parts[1]); }
   else if (parts[0] === 'visualize') { curL = null; renderSide(null); renderViz(view); }
   else if (parts[0] === 'cheatsheets') showCheats(parts[1]);
   else if (parts[0] === 'test') { curL = null; renderTest(view, parts[1], { md, renderSide }).then(() => { view.scrollTop = 0; }); }

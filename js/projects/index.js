@@ -1,0 +1,25 @@
+// Guided projects catalogue, in build order. Content lives in js/projects/<id>.js (format: STYLE.md → Guided projects).
+// ready: true once the project is written and checked (tools/checkprojects.mjs + tools/verify-projects.mjs).
+export const PROJECTS = [
+  { id: 'p1-expenses', kind: 'P1', t: 'Expense Tracker CLI', lv: 'Beginner → Intermediate', c: '#fbbf24', ready: true,
+    d: 'Turn a messy list of expenses into a command line tool you would really use: exact money, SQLite, reports, CSV import, tests, and a package that installs with one command.',
+    covers: 'Typer · dataclasses · SQLite · migrations · repository · pytest · pyproject.toml · uv' },
+  { id: 'p2-task-api', kind: 'P2', t: 'Task API', lv: 'Intermediate', c: '#2dd4bf', ready: false,
+    d: 'A task service for several users behind HTTP: async database access, versioned schema, logins with tokens, precise errors, tests, and a container image.',
+    covers: 'FastAPI · Pydantic · SQLAlchemy async · Alembic · JWT · Argon2 · pytest · Docker' },
+  { id: 'p3-django-shop', kind: 'P3', t: 'Django Shop', lv: 'Intermediate → Advanced', c: '#60a5fa', ready: false,
+    d: 'Catalogue, cart, orders and an admin for the staff, with an API beside the pages.',
+    covers: 'Django · admin · transactions · DRF · Celery mails' },
+  { id: 'p4-crawler', kind: 'P4', t: 'Asynchronous Crawler & Job Queue', lv: 'Advanced', c: '#a78bfa', ready: false,
+    d: 'Fetch thousands of pages politely, and survive the ones that fail.',
+    covers: 'asyncio · back pressure · Redis · retries · metrics' },
+  { id: 'p5-data-pipeline', kind: 'P5', t: 'Data Pipeline & Dashboard', lv: 'Advanced', c: '#f472b6', ready: false,
+    d: 'Scheduled loads, checks on the data, and a page that shows the numbers.',
+    covers: 'Polars · DuckDB · scheduled loads · data quality · Streamlit' },
+  { id: 'p6-rag-assistant', kind: 'P6', t: 'RAG Assistant', lv: 'Advanced', c: '#4ade80', ready: false,
+    d: 'Answer questions from your own documents, with sources, and offer the search as tools.',
+    covers: 'Ingestion · pgvector · tools · MCP server · evals' },
+  { id: 'p7-platform', kind: 'P7', t: 'Capstone: Multi-Tenant Platform', lv: 'Expert', c: '#fb923c', ready: false,
+    d: 'One platform for many customers, from the first module to running it.',
+    covers: 'Modular monolith · events · realtime · AI feature · Kubernetes · observability' },
+];

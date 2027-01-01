@@ -2,9 +2,11 @@
 //   node tools/checkplays.mjs [module ids...]     (no ids = everything)
 // Hand-made scenes (js/plays): step names exist, node ids exist, nothing outside the canvas or overlapping, text fits,
 // (a node with over: 1 is meant to lie on others: water in a basin, a disc on its peg; two texts on each other are reported all the same), flows and tokens only between visible boxes (a token may start or end at a box hidden in the same beat), captions present and short.
+// Guided projects: every step of a ready project (or one named on the command line) has a scene; a task's scene ends on a question.
 // Automatic ones (js/play.js autoPlay): every other step gets at least two beats.
 import { MODULES, files, PLAYS } from '../js/course.js';
 import { fold, autoPlay } from '../js/play.js';
+import { PROJECTS } from '../js/projects/index.js';
 import { size, ICONS } from '../js/scene.js';
 const want = process.argv.slice(2), out = new Set(), seen = new Set();
 let made = 0, auto = 0, scenes = 0, beats = 0;
@@ -59,6 +61,17 @@ for (const m of MODULES) {
       if (fr.length < 2) out.add(`${id} step ${i + 1}: nothing moves`);
     });
   }
+}
+for (const { id, ready } of PROJECTS) {
+  if (want.length ? !want.includes(id) : !ready) continue;
+  const P = (await import(`../js/projects/${id}.js`)).default, plays = (await import(`../js/plays/${id}.js`)).default[id];
+  for (const n in plays) if (!P.steps.some(s => s.n === n)) out.add(`${id}: no step called “${n}”`);
+  P.steps.forEach((s, i) => {
+    const own = plays[s.n]; if (!own) return out.add(`${id} step ${i + 1} “${s.n}”: no scene`);
+    made++; checkScene(`${id} ${i + 1} “${s.n}”`, own);
+    if (s.task && !/\?/.test(own.frames.at(-1).cap)) out.add(`${id} ${i + 1} “${s.n}”: a task's scene ends on a question`);
+    if (own.frames.length < 4) out.add(`${id} ${i + 1} “${s.n}”: only ${own.frames.length} beats`);
+  });
 }
 for (const p of out) console.log(p);
 console.log(`checkplays: ${made} steps with hand-made scenes (${scenes} scenes, ${beats} beats), ${auto} automatic, ${out.size} problems`);
