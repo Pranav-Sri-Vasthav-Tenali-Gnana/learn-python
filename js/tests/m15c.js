@@ -1,245 +1,5 @@
 // Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part C (behavioural 1-6).
 export default {
-/* == dp-memento == */
-'dp-memento': [
-  ['m', 'What is the intent of Memento?', ['Copy objects to create new ones', 'Share state', 'Capture and restore an object’s state without breaking encapsulation', 'Undo by inverse operations'], 2, 'Snapshot now, restore later.'],
-  ['m', 'Who may look inside a memento?', ['The caretaker', 'Anyone', 'The client', 'Only the originator'], 3, 'Caretakers only store it.'],
-  ['m', 'Which participant creates mementos?', ['Caretaker', 'Client', 'Originator', 'Memento'], 2, 'save() returns a snapshot.'],
-  ['m', 'What does the caretaker do?', ['Modifies mementos', 'Creates mementos', 'Deletes the originator', 'Stores mementos and hands them back for restore, never inspecting them'], 3, 'History, save slots, checkpoints.'],
-  ['m', 'Why store tuple(self._shapes) instead of self._shapes?', ['Speed', 'JSON needs tuples', 'So later edits to the live list cannot change the snapshot', 'Python requires it'], 2, 'Snapshots must not drift.'],
-  ['m', 'Python enforces memento opacity by…', ['private keyword', 'metaclasses only', 'it cannot be done at all', 'convention and design: private class, underscored fields, tokens or closures'], 3, 'No access modifiers.'],
-  ['m', 'Full snapshots cost…', ['nothing', 'only CPU', 'memory and time proportional to the state per snapshot', 'only disk'], 2, 'Consider diffs or structural sharing.'],
-  ['m', 'Structural sharing makes snapshots cheap because…', ['it compresses data', 'it uses threads', 'it skips copying everything', 'immutable versions share unchanged parts'], 3, 'Persistent data structures.'],
-  ['m', 'Why include a schema version in persisted mementos?', ['Size', 'Speed', 'So old checkpoints can be migrated after fields change', 'Security'], 2, 'Data outlives code.'],
-  ['m', 'Why never unpickle untrusted checkpoints?', ['It is slow', 'It loses data', 'It needs threads', 'pickle.loads can execute arbitrary code'], 3, 'Only load from trusted storage.'],
-  ['m', 'How do you bound an undo history?', ['Global list', 'A set', 'collections.deque(maxlen=n)', 'A dict'], 2, 'Oldest snapshots drop off.'],
-  ['m', 'What should never be part of a memento?', ['Plain data', 'Numbers', 'Strings', 'Live resources such as locks, sockets, open files and listeners'], 3, 'Restore resources freshly.'],
-  ['m', 'Memento-based undo vs Command inverse undo?', ['Same', 'Memento restores previous state (simple, memory-heavy); Command applies an inverse operation (compact, must be correct)', 'Command stores snapshots always', 'Memento cannot undo'], 1, 'They also combine.'],
-  ['m', 'Memento vs Prototype?', ['Same', 'Memento restores the same originator; Prototype creates a new live object', 'Prototype restores', 'Memento creates new objects'], 1, 'Restore vs create.'],
-  ['m', 'SQL SAVEPOINT and ROLLBACK TO SAVEPOINT are…', ['Observers', 'Mementos for a transaction', 'Visitors', 'Flyweights'], 1, 'Partial rollback.'],
-  ['m', 'PyTorch model.state_dict() is…', ['a proxy', 'a memento of the model’s parameters', 'a builder', 'a visitor'], 1, 'load_state_dict restores it.'],
-  ['m', 'LangGraph checkpointers save agent state after each step to enable…', ['faster tokens', 'resume, time travel and human-in-the-loop review', 'GPU usage', 'nothing'], 1, 'Mementos for agents.'],
-  ['m', 'random.getstate()/setstate() let you…', ['seed randomly', 'snapshot and restore a generator to replay the same sequence', 'speed up random', 'share generators'], 1, 'A stdlib memento.'],
-  ['m', 'A memento that shares a mutable list with the originator…', ['is fine', 'changes along with the originator, so it is not a snapshot', 'raises', 'is frozen'], 1, 'Copy deeply enough.'],
-  ['m', 'Restoring a memento into a reconfigured originator should…', ['always succeed', 'be validated to avoid invalid combinations', 'be forbidden', 'delete the memento'], 1, 'Validate in restore.'],
-  ['o', `from dataclasses import dataclass
-@dataclass(frozen=True)
-class Snap:
-    items: tuple
-class Ed:
-    def __init__(self): self.items = []
-    def save(self): return Snap(tuple(self.items))
-    def restore(self, s): self.items = list(s.items)
-e = Ed(); e.items.append("a")
-s = e.save()
-e.items.append("b")
-e.restore(s)
-print(e.items, s.items)`, ["['a'] ('a',)", "['a', 'b'] ('a', 'b')", "['a'] ('a', 'b')", "[] ()"], 0, 'Restore returns to the snapshot.'],
-  ['o', `class Ed:
-    def __init__(self): self.items = []
-    def save(self): return {"items": self.items}
-e = Ed(); e.items.append("a")
-snap = e.save()
-e.items.append("b")
-print(snap["items"])`, ["['a', 'b']", "['a']", "[]", "KeyError"], 0, 'A shallow snapshot drifts with the live list.'],
-  ['o', `from collections import deque
-hist = deque(maxlen=2)
-for v in ("v1", "v2", "v3"):
-    hist.append(v)
-print(hist.pop(), hist.pop(), len(hist))`, ["v3 v2 0", "v1 v2 0", "v3 v1 0", "IndexError"], 0, 'Bounded history keeps the latest two.'],
-  ['o', `import random
-st = random.getstate()
-a = [random.randint(1, 100) for _ in range(3)]
-random.setstate(st)
-b = [random.randint(1, 100) for _ in range(3)]
-print(a == b)`, ["True", "False", "None", "TypeError"], 0, 'Restoring the state replays the sequence.'],
-  ['o', `import json
-state = {"version": 1, "shapes": [["circle", 2]], "zoom": 1.5}
-loaded = json.loads(json.dumps(state))
-print(loaded["version"], loaded["shapes"][0], type(loaded["shapes"][0]).__name__)`, ["1 ['circle', 2] list", "1 ('circle', 2) tuple", "1 circle list", "TypeError"], 0, 'JSON turns tuples into lists: convert back on restore.'],
-  ['o', `class Counter:
-    def __init__(self): self._n = 0
-    def inc(self): self._n += 1
-    def save(self):
-        n = self._n
-        return lambda: setattr(self, "_n", n)
-c = Counter(); c.inc()
-restore = c.save()
-c.inc(); c.inc()
-restore()
-print(c._n)`, ["1", "3", "0", "TypeError"], 0, 'A closure as an opaque memento.'],
-  ['o', `import copy
-state = {"cart": [{"sku": "a", "qty": 1}]}
-snap = copy.deepcopy(state)
-state["cart"][0]["qty"] = 5
-print(snap["cart"][0]["qty"], state["cart"][0]["qty"])`, ["1 5", "5 5", "1 1", "KeyError"], 0, 'Deep copies make independent snapshots of nested state.'],
-  ['o', `class Doc:
-    def __init__(self): self.text = ""
-    def save(self): return self.text
-    def restore(self, m): self.text = m
-d, undo = Doc(), []
-for w in ("a", "b", "c"):
-    undo.append(d.save()); d.text += w
-d.restore(undo.pop()); d.restore(undo.pop())
-print(repr(d.text), len(undo))`, ["'a' 1", "'ab' 2", "'' 0", "'abc' 3"], 0, 'Snapshots taken before each change.'],
-  ['o', `class Job:
-    def __init__(self): self.done = []
-    def step(self, i): self.done.append(i)
-    def checkpoint(self): return tuple(self.done)
-    @classmethod
-    def resume(cls, cp):
-        j = cls(); j.done = list(cp); return j
-j = Job()
-for i in range(3): j.step(i)
-cp = j.checkpoint()
-j2 = Job.resume(cp)
-j2.step(3)
-print(j.done, j2.done)`, ["[0, 1, 2] [0, 1, 2, 3]", "[0, 1, 2, 3] [0, 1, 2, 3]", "[] [3]", "TypeError"], 0, 'Resume from a checkpoint without touching the original.'],
-  ['o', `from dataclasses import dataclass, FrozenInstanceError
-@dataclass(frozen=True)
-class M:
-    _state: tuple
-m = M((1, 2))
-try:
-    m._state = (9,)
-except FrozenInstanceError:
-    print("immutable", m._state)`, ["immutable (1, 2)", "(9,)", "immutable (9,)", "None"], 0, 'Frozen mementos cannot be modified by caretakers.'],
-  ['o', `def migrate(cp):
-    if cp.get("version", 1) == 1:
-        cp = {"version": 2, "items": cp["shapes"], "zoom": cp.get("zoom", 1.0)}
-    return cp
-print(migrate({"version": 1, "shapes": ["c"]}))`, ["{'version': 2, 'items': ['c'], 'zoom': 1.0}", "{'version': 1, 'shapes': ['c']}", "{'version': 2, 'items': ['c']}", "KeyError"], 0, 'Versioned checkpoints can be migrated.'],
-  ['o', `class Editor:
-    def __init__(self): self._t, self._snaps, self._next = "", {}, 0
-    def type(self, s): self._t += s
-    def save(self):
-        self._next += 1
-        self._snaps[self._next] = self._t
-        return self._next
-    def restore(self, token): self._t = self._snaps[token]
-e = Editor(); e.type("hi")
-tok = e.save()
-e.type(" there")
-e.restore(tok)
-print(e._t, tok)`, ["hi 1", "hi there 1", "hi 0", "KeyError"], 0, 'The caretaker holds only an opaque token.'],
-  ['t', 'Explain the Memento pattern and its participants.', 'Memento captures and externalises an object’s internal state so it can be restored later, without violating encapsulation. Participants: Originator (the object whose state matters; creates a memento of its current state with save() and restores from one with restore()), Memento (stores the state, ideally immutable and opaque to everyone except the originator) and Caretaker (keeps mementos, such as an undo stack or checkpoints, but never inspects or modifies them).'],
-  ['t', 'How do you keep mementos opaque in Python?', 'Python has no access modifiers, so opacity comes from design and convention: a module-private memento class (_EditorMemento) with underscored fields and no useful public API, frozen dataclasses so caretakers cannot modify them, returning an opaque token (an id) while the originator keeps the real snapshots, or returning a closure that restores state when called. Type hints referencing an opaque Memento type communicate intent to tools.'],
-  ['t', 'Compare full snapshots, incremental mementos and structural sharing.', 'Full snapshots deep-copy the state each time: simple and robust, but memory and time grow with state size. Incremental mementos store only the diff from the previous state: small, but restoring may require replaying several diffs and diffs must be computed correctly. Immutable state with structural sharing (tuples, frozen dataclasses, persistent data structures) makes each snapshot nearly free because new versions share unchanged parts with old ones.'],
-  ['t', 'How do Memento and Command work together for undo?', 'Command undo applies an inverse operation, which is compact but requires a correct inverse for every command. Memento undo restores the state captured before the operation, which is simple and always correct but uses memory. Combined, a command takes a memento of the originator in execute() before changing it and restores that memento in undo(), which is often the easiest way to make complex commands undoable.'],
-  ['t', 'What must you consider when persisting mementos as checkpoints?', 'Serialise plain data (JSON or a defined format) and include a schema version so old checkpoints can be migrated when the originator changes; validate on load. Never unpickle data from untrusted sources because pickle can execute code. Exclude live resources (connections, locks, file handles) and recreate them on restore. Bound retention (how many checkpoints, how long), and consider encryption for sensitive state.'],
-  ['t', 'Give real-world examples of Memento.', 'Database savepoints (SAVEPOINT/ROLLBACK TO, Django transaction.savepoint, SQLAlchemy begin_nested); PyTorch state_dict/load_state_dict and training checkpoints; LangGraph checkpointers enabling resume, time travel and human review of agent runs; editors’ undo stacks; browser history state objects; game save files; form drafts saved in local storage; random.getstate/setstate.'],
-  ['t', 'What are the pitfalls of Memento?', 'Shallow snapshots that share mutable objects with the live originator; caretakers that read memento internals and recouple to them; unbounded histories consuming memory; restoring partial state after new fields were added; snapshotting live resources; restoring into an originator whose configuration no longer matches; and unpickling untrusted checkpoints.'],
-  ['t', 'Compare Memento with Prototype.', 'Both copy state. A prototype’s copy becomes a new, independent live object of the same kind, used to create objects cheaply. A memento is a frozen snapshot used only to restore the same originator to an earlier state; it is not meant to be used as an object in its own right, and its contents are private to the originator.'],
-  ['t', 'How would you implement resumable long-running jobs with Memento?', 'The job (originator) exposes checkpoint() returning a versioned, serialisable snapshot of its progress (processed ids, cursors, partial aggregates) and a classmethod resume(checkpoint) that validates and rebuilds the job. A runner (caretaker) persists checkpoints every N items or seconds to durable storage. On restart it loads the latest checkpoint and resumes; steps after the checkpoint must be idempotent because they may run twice.'],
-  ['t', 'Why must the caretaker never modify a memento?', 'The caretaker’s role is only to store and return snapshots. If it changes their contents it can create states the originator never produced, breaking invariants and making restore results unpredictable, and it recouples the caretaker to the originator’s internals. Immutable mementos (frozen dataclasses with immutable contents) make modification impossible.'],
-  ['c', 'Editor with opaque mementos and bounded history', 'Write `Editor` with private `_text` and `_cursor`, methods `type(s)` (appends and moves the cursor to the end), `move(pos)`, `save()` returning an immutable memento (frozen dataclass), `restore(m)`; and `History(limit)` caretaker with `backup(editor)` and `undo(editor)` (no-op when empty) keeping at most `limit` mementos.', `class Editor:
-    def __init__(self): self._text, self._cursor = "", 0
-    def type(self, s): self._text += s
-    def move(self, pos): self._cursor = pos
-    def save(self): return self
-    def restore(self, m): pass
-
-class History:
-    def __init__(self, limit): self.items = []
-    def backup(self, editor): self.items.append(editor.save())
-    def undo(self, editor): pass`, `e, h = Editor(), History(limit=2)
-h.backup(e); e.type("ab")
-h.backup(e); e.type("cd"); e.move(1)
-h.backup(e); e.type("ef")
-assert (e._text, e._cursor) == ("abcdef", 6)
-h.undo(e); assert (e._text, e._cursor) == ("abcd", 1)
-h.undo(e); assert (e._text, e._cursor) == ("ab", 2)
-h.undo(e); assert (e._text, e._cursor) == ("ab", 2)
-m = e.save()
-try:
-    m.text = "x"; raise AssertionError
-except Exception as err:
-    assert type(err).__name__ == "FrozenInstanceError"`, `from collections import deque
-from dataclasses import dataclass
-
-@dataclass(frozen=True)
-class _EditorMemento:
-    _text: str
-    _cursor: int
-
-class Editor:
-    def __init__(self): self._text, self._cursor = "", 0
-    def type(self, s):
-        self._text += s
-        self._cursor = len(self._text)
-    def move(self, pos): self._cursor = pos
-    def save(self): return _EditorMemento(self._text, self._cursor)
-    def restore(self, m): self._text, self._cursor = m._text, m._cursor
-
-class History:
-    def __init__(self, limit): self._items = deque(maxlen=limit)
-    def backup(self, editor): self._items.append(editor.save())
-    def undo(self, editor):
-        if self._items:
-            editor.restore(self._items.pop())`],
-  ['c', 'Snapshot that does not drift', 'Write `Cart` with `items` (list of dicts with "sku" and "qty"), `add(sku, qty)`, `set_qty(sku, qty)`, `snapshot()` returning a memento that later mutations cannot change, and `restore(m)` that restores an independent copy (mutating the cart after restore must not change the memento either).', `class Cart:
-    def __init__(self): self.items = []
-    def add(self, sku, qty): self.items.append({"sku": sku, "qty": qty})
-    def set_qty(self, sku, qty):
-        for i in self.items:
-            if i["sku"] == sku: i["qty"] = qty
-    def snapshot(self): return self.items
-    def restore(self, m): self.items = m`, `c = Cart(); c.add("a", 1)
-m = c.snapshot()
-c.set_qty("a", 9); c.add("b", 2)
-c.restore(m)
-assert c.items == [{"sku": "a", "qty": 1}]
-c.set_qty("a", 7)
-c.restore(m)
-assert c.items == [{"sku": "a", "qty": 1}]`, `import copy
-
-class Cart:
-    def __init__(self): self.items = []
-    def add(self, sku, qty): self.items.append({"sku": sku, "qty": qty})
-    def set_qty(self, sku, qty):
-        for i in self.items:
-            if i["sku"] == sku: i["qty"] = qty
-    def snapshot(self): return copy.deepcopy(self.items)
-    def restore(self, m): self.items = copy.deepcopy(m)`],
-  ['c', 'Versioned JSON checkpoints', 'Write `Job` with `processed` (list of ints) and `cursor` (int). `checkpoint()` returns a JSON string `{"version": 2, "processed": [...], "cursor": n}`. Classmethod `resume(text)` accepts version 2, and also version 1 checkpoints of the form `{"version": 1, "done": [...]}` (cursor = len(done)); other versions raise ValueError.', `import json
-
-class Job:
-    def __init__(self): self.processed, self.cursor = [], 0
-    def checkpoint(self): return json.dumps({"processed": self.processed})
-    @classmethod
-    def resume(cls, text):
-        j = cls()
-        j.processed = json.loads(text)["processed"]
-        return j`, `import json
-j = Job(); j.processed, j.cursor = [1, 2, 3], 3
-cp = j.checkpoint()
-assert json.loads(cp) == {"version": 2, "processed": [1, 2, 3], "cursor": 3}
-r = Job.resume(cp)
-assert (r.processed, r.cursor) == ([1, 2, 3], 3) and r is not j
-old = Job.resume(json.dumps({"version": 1, "done": [7, 8]}))
-assert (old.processed, old.cursor) == ([7, 8], 2)
-try:
-    Job.resume(json.dumps({"version": 9})); raise AssertionError
-except ValueError:
-    pass`, `import json
-
-class Job:
-    def __init__(self): self.processed, self.cursor = [], 0
-    def checkpoint(self):
-        return json.dumps({"version": 2, "processed": self.processed, "cursor": self.cursor})
-    @classmethod
-    def resume(cls, text):
-        data = json.loads(text)
-        j = cls()
-        if data.get("version") == 2:
-            j.processed, j.cursor = list(data["processed"]), data["cursor"]
-        elif data.get("version") == 1:
-            j.processed = list(data["done"]); j.cursor = len(j.processed)
-        else:
-            raise ValueError(f"unsupported checkpoint version {data.get('version')}")
-        return j`],
-],
-/* == end dp-memento == */
 /* == dp-chain-of-responsibility == */
 'dp-chain-of-responsibility': [
   ["m", "What is the intent of Chain of Responsibility?", ["Notify every object","Undo requests","Convert interfaces","Give several objects a chance to handle a request by passing it along a chain"], 3, "The sender is separated from the receiver: it knows the head of the row, not who will answer."],
@@ -1600,4 +1360,240 @@ assert o2.log == ["do:reserve", "undo:reserve"]`, `class Orchestrator:
         return "ok"`],
 ],
 /* == end dp-mediator == */
+/* == dp-memento == */
+'dp-memento': [
+  ["m", "What is the intent of Memento?", ["Copy objects to create new ones","Share state","Undo by inverse operations","Capture and restore an object’s state without breaking encapsulation"], 3, "One moment is kept and brought back, and nobody else sees what is inside."],
+  ["m", "Who may look inside a memento?", ["The caretaker","Only the originator","Anyone","The client"], 1, "It writes the state and reads it again; all others only pass it on."],
+  ["m", "Which participant creates mementos?", ["Caretaker","Originator","Client","Memento"], 1, "Only the object itself knows which fields make up its state."],
+  ["m", "What does the caretaker do?", ["Modifies mementos","Creates mementos","Deletes the originator","Stores mementos and hands them back for restore, never inspecting them"], 3, "It can keep the mementos of anything, because it never opens one."],
+  ["m", "Why store tuple(self._shapes) instead of self._shapes?", ["Speed","JSON needs tuples","So later edits to the live list cannot change the snapshot","Python requires it"], 2, "Two owners of one list would both see every later change."],
+  ["m", "Python enforces memento opacity by…", ["private keyword","metaclasses only","it cannot be done at all","convention and design: private class, underscored fields, tokens or closures"], 3, "An underscore is an agreement; a token or a closure shows nothing at all."],
+  ["m", "Full snapshots cost…", ["nothing","memory and time proportional to the state per snapshot","only CPU","only disk"], 1, "Limit the pile, store differences, or share immutable parts."],
+  ["m", "Structural sharing makes snapshots cheap because…", ["it compresses data","it uses threads","immutable versions share unchanged parts","it skips copying everything"], 2, "What nobody can change may be referred to by many versions."],
+  ["m", "Why include a schema version in persisted mementos?", ["Size","Speed","So old checkpoints can be migrated after fields change","Security"], 2, "A file from today will be read by the program of next year."],
+  ["m", "Why never unpickle untrusted checkpoints?", ["It is slow","pickle.loads can execute arbitrary code","It loses data","It needs threads"], 1, "Loading is the attack: pickle calls the functions that the file names."],
+  ["m", "How do you bound an undo history?", ["Global list","A set","collections.deque(maxlen=n)","A dict"], 2, "A full deque drops the oldest entry by itself."],
+  ["m", "What should never be part of a memento?", ["Plain data","Live resources such as locks, sockets, open files and listeners","Numbers","Strings"], 1, "They are connections to the world, not values. Open them anew."],
+  ["m", "Memento-based undo vs Command inverse undo?", ["Same","Command stores snapshots always","Memento restores previous state (simple, memory-heavy); Command applies an inverse operation (compact, must be correct)","Memento cannot undo"], 2, "The snapshot needs no opposite, the inverse needs little memory."],
+  ["m", "Memento vs Prototype?", ["Same","Prototype restores","Memento creates new objects","Memento restores the same originator; Prototype creates a new live object"], 3, "A prototype is meant to be a second working object."],
+  ["m", "SQL SAVEPOINT and ROLLBACK TO SAVEPOINT are…", ["Observers","Mementos for a transaction","Visitors","Flyweights"], 1, "The database keeps a point within the transaction to go back to."],
+  ["m", "PyTorch model.state_dict() is…", ["a proxy","a memento of the model’s parameters","a builder","a visitor"], 1, "It takes the weights out without the network around them."],
+  ["m", "A job saves its position only after doing the work. What can happen after a crash?", ["Work is lost for ever","The checkpoint is always broken","The steps since the last checkpoint are done twice","Nothing is ever repeated"], 2, "Saving first would lose steps instead. So work first, and make a repetition harmless."],
+  ["m", "random.getstate()/setstate() let you…", ["seed randomly","snapshot and restore a generator to replay the same sequence","speed up random","share generators"], 1, "The tuple need not be understood, only given back."],
+  ["m", "A memento that shares a mutable list with the originator…", ["is fine","raises","changes along with the originator, so it is not a snapshot","is frozen"], 2, "Copy on saving and on restoring, or use immutable values."],
+  ["m", "`save()` copies the list, `restore()` takes the list out of the memento without copying. When does it fail?", ["At once, on saving","Never","Only with tuples","When the same memento is loaded a second time"], 3, "After the first loading hero and memento share the list, so playing on changes the saved game."],
+  ["o", `from dataclasses import dataclass
+@dataclass(frozen=True)
+class Snap:
+    items: tuple
+class Ed:
+    def __init__(self): self.items = []
+    def save(self): return Snap(tuple(self.items))
+    def restore(self, s): self.items = list(s.items)
+e = Ed(); e.items.append("a")
+s = e.save()
+e.items.append("b")
+e.restore(s)
+print(e.items, s.items)`, ["['a', 'b'] ('a', 'b')","['a'] ('a', 'b')","[] ()","['a'] ('a',)"], 3, "The tuple in the snapshot does not see the later append."],
+  ["o", `class Ed:
+    def __init__(self): self.items = []
+    def save(self): return {"items": self.items}
+e = Ed(); e.items.append("a")
+snap = e.save()
+e.items.append("b")
+print(snap["items"])`, ["['a', 'b']","['a']","[]","KeyError"], 0, "A shallow snapshot drifts with the live list."],
+  ["o", `from dataclasses import dataclass, replace
+@dataclass(frozen=True)
+class Room:
+    n: int
+    door: str = "closed"
+old = tuple(Room(n) for n in range(3))
+new = old[:1] + (replace(old[1], door="open"),) + old[2:]
+print(old[1].door, new[1].door, old[0] is new[0], old[1] is new[1])`, ["open open True True","closed open False False","closed closed True True","closed open True False"], 3, "Only the changed room is new. The others are shared, and that is safe because they are immutable."],
+  ["o", `import random
+st = random.getstate()
+a = [random.randint(1, 100) for _ in range(3)]
+random.setstate(st)
+b = [random.randint(1, 100) for _ in range(3)]
+print(a == b)`, ["True","False","None","TypeError"], 0, "The same state gives the same sequence of numbers."],
+  ["o", `import json
+state = {"version": 1, "shapes": [["circle", 2]], "zoom": 1.5}
+loaded = json.loads(json.dumps(state))
+print(loaded["version"], loaded["shapes"][0], type(loaded["shapes"][0]).__name__)`, ["1 ['circle', 2] list","1 ('circle', 2) tuple","1 circle list","TypeError"], 0, "JSON turns tuples into lists: convert back on restore."],
+  ["o", `from contextvars import ContextVar
+user = ContextVar("user", default="nobody")
+a = user.set("lea")
+b = user.set("ben")
+user.reset(b)
+x = user.get()
+user.reset(a)
+print(x, user.get())`, ["lea nobody","ben lea","nobody nobody","lea lea"], 0, "Each token is a memento of what was there before its set()."],
+  ["o", `import copy
+state = {"cart": [{"sku": "a", "qty": 1}]}
+snap = copy.deepcopy(state)
+state["cart"][0]["qty"] = 5
+print(snap["cart"][0]["qty"], state["cart"][0]["qty"])`, ["5 5","1 1","KeyError","1 5"], 3, "Deep copies make independent snapshots of nested state."],
+  ["o", `class Doc:
+    def __init__(self): self.text = ""
+    def save(self): return self.text
+    def restore(self, m): self.text = m
+d, undo = Doc(), []
+for w in ("a", "b", "c"):
+    undo.append(d.save()); d.text += w
+d.restore(undo.pop()); d.restore(undo.pop())
+print(repr(d.text), len(undo))`, ["'a' 1","'ab' 2","'' 0","'abc' 3"], 0, "Snapshots taken before each change."],
+  ["o", `class Job:
+    def __init__(self): self.done = []
+    def step(self, i): self.done.append(i)
+    def checkpoint(self): return tuple(self.done)
+    @classmethod
+    def resume(cls, cp):
+        j = cls(); j.done = list(cp); return j
+j = Job()
+for i in range(3): j.step(i)
+cp = j.checkpoint()
+j2 = Job.resume(cp)
+j2.step(3)
+print(j.done, j2.done)`, ["[0, 1, 2] [0, 1, 2, 3]","[0, 1, 2, 3] [0, 1, 2, 3]","[] [3]","TypeError"], 0, "Resume from a checkpoint without touching the original."],
+  ["o", `from dataclasses import dataclass, FrozenInstanceError
+@dataclass(frozen=True)
+class M:
+    _state: tuple
+m = M((1, 2))
+try:
+    m._state = (9,)
+except FrozenInstanceError:
+    print("immutable", m._state)`, ["immutable (1, 2)","(9,)","immutable (9,)","None"], 0, "frozen=True refuses every assignment to a field."],
+  ["o", `def migrate(cp):
+    if cp.get("version", 1) == 1:
+        cp = {"version": 2, "items": cp["shapes"], "zoom": cp.get("zoom", 1.0)}
+    return cp
+print(migrate({"version": 1, "shapes": ["c"]}))`, ["{'version': 2, 'items': ['c'], 'zoom': 1.0}","{'version': 1, 'shapes': ['c']}","{'version': 2, 'items': ['c']}","KeyError"], 0, "Versioned checkpoints can be migrated."],
+  ["o", `class Hero:
+    def __init__(self): self.hp, self.log = 5, open
+    def __getstate__(self): return {"hp": self.hp}
+    def __setstate__(self, s): self.hp, self.log = s["hp"], "new"
+import copy
+h = Hero()
+c = copy.copy(h)
+h.hp = 1
+print(c.hp, c.log, h.hp)`, ["1 new 1","5 None 1","5 new 1","TypeError"], 2, "copy uses __getstate__ and __setstate__ too: they decide what goes in and what is made anew."],
+  ["t", "Explain the Memento pattern and its participants.", "Memento captures and externalises an object’s internal state so it can be restored later, without violating encapsulation. Participants: Originator (the object whose state matters; creates a memento of its current state with save() and restores from one with restore()), Memento (stores the state, ideally immutable and opaque to everyone except the originator) and Caretaker (keeps mementos, such as an undo stack or checkpoints, but never inspects or modifies them)."],
+  ["t", "How do you keep mementos opaque in Python?", "Python has no access modifiers, so opacity comes from design and convention: a module-private memento class (_EditorMemento) with underscored fields and no useful public API, frozen dataclasses so caretakers cannot modify them, returning an opaque token (an id) while the originator keeps the real snapshots, or returning a closure that restores state when called. Type hints referencing an opaque Memento type communicate intent to tools."],
+  ["t", "Compare full snapshots, incremental mementos and structural sharing.", "Full snapshots deep-copy the state each time: simple and robust, but memory and time grow with state size. Incremental mementos store only the diff from the previous state: small, but restoring may require replaying several diffs and diffs must be computed correctly. Immutable state with structural sharing (tuples, frozen dataclasses, persistent data structures) makes each snapshot nearly free because new versions share unchanged parts with old ones."],
+  ["t", "How do Memento and Command work together for undo?", "Command undo applies an inverse operation, which is compact but requires a correct inverse for every command. Memento undo restores the state captured before the operation, which is simple and always correct but uses memory. Combined, a command takes a memento of the originator in execute() before changing it and restores that memento in undo(), which is often the easiest way to make complex commands undoable."],
+  ["t", "What must you consider when persisting mementos as checkpoints?", "Serialise plain data (JSON or a defined format) and include a schema version so old checkpoints can be migrated when the originator changes; validate on load. Never unpickle data from untrusted sources because pickle can execute code. Exclude live resources (connections, locks, file handles) and recreate them on restore. Bound retention (how many checkpoints, how long), and consider encryption for sensitive state."],
+  ["t", "How do you write a checkpoint to disk so that neither a crash nor a new program version destroys it?", "Turn the state into plain data, a dict of numbers, texts and lists, and write it as JSON with a version number. Write into a temporary file beside the old one and then rename it with os.replace, which happens completely or not at all, so there is always one whole file; call os.fsync first if a power cut matters. When loading, a small function takes old versions up step by step and refuses unknown ones. Do not use pickle for files that others can touch, since loading runs their code and ties the file to your class names."],
+  ["t", "What are the pitfalls of Memento?", "Shallow snapshots that share mutable objects with the live originator; caretakers that read memento internals and recouple to them; unbounded histories consuming memory; restoring partial state after new fields were added; snapshotting live resources; restoring into an originator whose configuration no longer matches; and unpickling untrusted checkpoints."],
+  ["t", "Compare Memento with Prototype.", "Both copy state. A prototype’s copy becomes a new, independent live object of the same kind, used to create objects cheaply. A memento is a frozen snapshot used only to restore the same originator to an earlier state; it is not meant to be used as an object in its own right, and its contents are private to the originator."],
+  ["t", "How would you implement resumable long-running jobs with Memento?", "The job (originator) exposes checkpoint() returning a versioned, serialisable snapshot of its progress (processed ids, cursors, partial aggregates) and a classmethod resume(checkpoint) that validates and rebuilds the job. A runner (caretaker) persists checkpoints every N items or seconds to durable storage. On restart it loads the latest checkpoint and resumes; steps after the checkpoint must be idempotent because they may run twice."],
+  ["t", "Compare keeping states, keeping actions and keeping events as ways to get back to the past.", "States (Memento): always right and simple, since no opposite is needed, but each one costs memory unless immutable parts are shared. Actions (Command): small, but each action must know its opposite, and sorting or blurring has none. Events (event sourcing): the whole history is kept and the present state comes from replaying it, which allows new questions later but takes time and needs versions for old events. In practice they are combined: events plus a snapshot every few thousand, or commands that store a memento when there is no opposite."],
+  ["c", "Editor with opaque mementos and bounded history", "Write `Editor` with private `_text` and `_cursor`, methods `type(s)` (appends and moves the cursor to the end), `move(pos)`, `save()` returning an immutable memento (frozen dataclass), `restore(m)`; and `History(limit)` caretaker with `backup(editor)` and `undo(editor)` (no-op when empty) keeping at most `limit` mementos.", `class Editor:
+    def __init__(self): self._text, self._cursor = "", 0
+    def type(self, s): self._text += s
+    def move(self, pos): self._cursor = pos
+    def save(self): return self
+    def restore(self, m): pass
+
+class History:
+    def __init__(self, limit): self.items = []
+    def backup(self, editor): self.items.append(editor.save())
+    def undo(self, editor): pass`, `e, h = Editor(), History(limit=2)
+h.backup(e); e.type("ab")
+h.backup(e); e.type("cd"); e.move(1)
+h.backup(e); e.type("ef")
+assert (e._text, e._cursor) == ("abcdef", 6)
+h.undo(e); assert (e._text, e._cursor) == ("abcd", 1)
+h.undo(e); assert (e._text, e._cursor) == ("ab", 2)
+h.undo(e); assert (e._text, e._cursor) == ("ab", 2)
+m = e.save()
+try:
+    m.text = "x"; raise AssertionError
+except Exception as err:
+    assert type(err).__name__ == "FrozenInstanceError"`, `from collections import deque
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class _EditorMemento:
+    _text: str
+    _cursor: int
+
+class Editor:
+    def __init__(self): self._text, self._cursor = "", 0
+    def type(self, s):
+        self._text += s
+        self._cursor = len(self._text)
+    def move(self, pos): self._cursor = pos
+    def save(self): return _EditorMemento(self._text, self._cursor)
+    def restore(self, m): self._text, self._cursor = m._text, m._cursor
+
+class History:
+    def __init__(self, limit): self._items = deque(maxlen=limit)
+    def backup(self, editor): self._items.append(editor.save())
+    def undo(self, editor):
+        if self._items:
+            editor.restore(self._items.pop())`],
+  ["c", "Snapshot that does not drift", "Write `Cart` with `items` (list of dicts with \"sku\" and \"qty\"), `add(sku, qty)`, `set_qty(sku, qty)`, `snapshot()` returning a memento that later mutations cannot change, and `restore(m)` that restores an independent copy (mutating the cart after restore must not change the memento either).", `class Cart:
+    def __init__(self): self.items = []
+    def add(self, sku, qty): self.items.append({"sku": sku, "qty": qty})
+    def set_qty(self, sku, qty):
+        for i in self.items:
+            if i["sku"] == sku: i["qty"] = qty
+    def snapshot(self): return self.items
+    def restore(self, m): self.items = m`, `c = Cart(); c.add("a", 1)
+m = c.snapshot()
+c.set_qty("a", 9); c.add("b", 2)
+c.restore(m)
+assert c.items == [{"sku": "a", "qty": 1}]
+c.set_qty("a", 7)
+c.restore(m)
+assert c.items == [{"sku": "a", "qty": 1}]`, `import copy
+
+class Cart:
+    def __init__(self): self.items = []
+    def add(self, sku, qty): self.items.append({"sku": sku, "qty": qty})
+    def set_qty(self, sku, qty):
+        for i in self.items:
+            if i["sku"] == sku: i["qty"] = qty
+    def snapshot(self): return copy.deepcopy(self.items)
+    def restore(self, m): self.items = copy.deepcopy(m)`],
+  ["c", "Versioned JSON checkpoints", "Write `Job` with `processed` (list of ints) and `cursor` (int). `checkpoint()` returns a JSON string `{\"version\": 2, \"processed\": [...], \"cursor\": n}`. Classmethod `resume(text)` accepts version 2, and also version 1 checkpoints of the form `{\"version\": 1, \"done\": [...]}` (cursor = len(done)); other versions raise ValueError.", `import json
+
+class Job:
+    def __init__(self): self.processed, self.cursor = [], 0
+    def checkpoint(self): return json.dumps({"processed": self.processed})
+    @classmethod
+    def resume(cls, text):
+        j = cls()
+        j.processed = json.loads(text)["processed"]
+        return j`, `import json
+j = Job(); j.processed, j.cursor = [1, 2, 3], 3
+cp = j.checkpoint()
+assert json.loads(cp) == {"version": 2, "processed": [1, 2, 3], "cursor": 3}
+r = Job.resume(cp)
+assert (r.processed, r.cursor) == ([1, 2, 3], 3) and r is not j
+old = Job.resume(json.dumps({"version": 1, "done": [7, 8]}))
+assert (old.processed, old.cursor) == ([7, 8], 2)
+try:
+    Job.resume(json.dumps({"version": 9})); raise AssertionError
+except ValueError:
+    pass`, `import json
+
+class Job:
+    def __init__(self): self.processed, self.cursor = [], 0
+    def checkpoint(self):
+        return json.dumps({"version": 2, "processed": self.processed, "cursor": self.cursor})
+    @classmethod
+    def resume(cls, text):
+        data = json.loads(text)
+        j = cls()
+        if data.get("version") == 2:
+            j.processed, j.cursor = list(data["processed"]), data["cursor"]
+        elif data.get("version") == 1:
+            j.processed = list(data["done"]); j.cursor = len(j.processed)
+        else:
+            raise ValueError(f"unsupported checkpoint version {data.get('version')}")
+        return j`],
+],
+/* == end dp-memento == */
 };

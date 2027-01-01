@@ -1,127 +1,6 @@
 import { lesson } from '../mk.js';
 // Module “Complete Design Patterns” "Complete Design Patterns", part C: behavioural patterns 1-6.
 export default {
-/* == dp-memento == */
-'dp-memento': lesson({
-  learn: ['Recognise the undo/snapshot problem and why exposing internals is bad', 'Name the participants: Originator, Memento, Caretaker', 'Implement opaque, immutable mementos and a bounded history', 'Choose between full snapshots, diffs and structural sharing', 'Persist mementos safely (versioning, no unpickling untrusted data)', 'Recognise mementos in savepoints, checkpoints and state_dict'],
-  met: ['Encapsulation', 'Memory', 'Restore'],
-  boxes: [['client', 'Client', 'user', 'save / undo'], ['originator', 'Originator', 'doc', 'has the state'], ['memento', 'Memento', 'lock', 'opaque snapshot'], ['caretaker', 'Caretaker', 'clock', 'history'], ['state', 'Internal state', 'chip', 'private fields']],
-  steps: [
-    { tag: 'PROBLEM', n: 'Undo', h: 'Problem: saving state without breaking encapsulation',
-      p: ['A drawing editor needs undo, a form needs “restore draft”, a long job needs checkpoints, a game needs save slots. The obvious solution is for some history object to read the editor’s fields (`editor._shapes`, `editor._selection`, `editor._zoom`) and write them back later. Now that history object depends on every private field; adding a field silently breaks undo; and anyone with access can corrupt the editor’s state.',
-        'Copying the whole object from outside (`deepcopy(editor)`) also copies things that must not be restored, such as open files, listeners and caches.'],
-      c: ['warn', 'Outside code that reads and writes private fields to implement undo couples itself to every internal detail.'], bad: ['caretaker', 'state'], f: [['caretaker', 'state', 'bad', 'reads _shapes, _zoom…']], note: 'history.append((editor._shapes[:], editor._zoom))   # knows internals, breaks on refactor', m: ['broken', '—', 'fragile'] },
-    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: capture and restore state without exposing it',
-      p: ['Memento, without violating encapsulation, **captures and externalises an object’s internal state** so the object can be **restored** to it later. The object itself (the **originator**) creates the snapshot (`save()` returns a memento) and restores from it (`restore(memento)`). Everyone else just **holds** mementos without looking inside.',
-        'Because only the originator reads and writes its own state, refactoring its fields changes only `save` and `restore`.'],
-      c: ['key', 'The originator makes and consumes snapshots; everyone else treats them as opaque tokens.'], on: ['originator', 'memento'], f: [['originator', 'memento', 'good', 'save()'], ['memento', 'originator', 'acc', 'restore()']], note: 'snap = editor.save()     # opaque\n...\neditor.restore(snap)', m: ['kept', 'per snapshot', 'exact'] },
-    { tag: 'CONCEPT', n: 'Participants', h: 'Participants and collaborations',
-      p: ['**Originator**: the object whose state matters; creates a memento of its current state and uses one to restore. **Memento**: stores the originator’s state; ideally immutable and opaque to everyone but the originator (GoF: a *wide* interface for the originator, a *narrow* one for others). **Caretaker**: keeps mementos (an undo stack, save slots, checkpoints) but **never** inspects or modifies their contents.',
-        'Collaboration: before a change, the caretaker asks the originator for a memento and stores it; to undo, it passes the memento back to the originator.'],
-      c: ['tip', 'Caretaker stores and returns mementos but never looks inside them.'], on: ['client', 'originator', 'memento', 'caretaker'], f: [['caretaker', 'originator', 'acc', 'save()'], ['originator', 'memento', 'good', 'creates'], ['memento', 'caretaker', 'good', 'stored']], note: 'history.push(editor.save()); editor.add_shape(...); editor.restore(history.pop())', m: ['kept', 'per snapshot', 'exact'] },
-    { tag: 'SOLUTION', n: 'Classic', h: 'Classic implementation',
-      p: ['`Editor` has private `_shapes` (a list of tuples) and `_zoom`. `save()` returns `EditorMemento(shapes=tuple(self._shapes), zoom=self._zoom)`, a frozen dataclass with **immutable** contents (tuples, not lists) so later edits cannot change the snapshot. `restore(m)` rebuilds the private fields from it. `History` (caretaker) keeps a `deque(maxlen=50)` of mementos.',
-        'The Build-it tab draws shapes, snapshots before each change, undoes twice, and shows the snapshots stayed unchanged.'],
-      c: ['tip', 'Frozen dataclass with immutable contents (tuples) = a snapshot that cannot drift.'], on: ['originator', 'memento', 'caretaker'], note: 'def save(self): return EditorMemento(tuple(self._shapes), self._zoom)\ndef restore(self, m): self._shapes, self._zoom = list(m.shapes), m.zoom', m: ['kept', 'per snapshot', 'exact'] },
-    { tag: 'THEORY', n: 'Opaque in Python', h: 'Theory: keeping mementos opaque in Python',
-      p: ['Python has no access modifiers, so opacity is a **convention** backed by design: name fields with a leading underscore, make the memento class **private to the module** (`_EditorMemento`), expose no public attributes, or return a **token** (an id or an object with no useful attributes) while the originator keeps the real snapshots in a private dict. A closure (`def save(self): state = ...; return lambda: self._load(state)`) is another opaque form.',
-        'The goal is that caretakers **cannot** depend on the contents by accident; type hints (`-> Memento` where `Memento` is an opaque class) communicate it to tools.'],
-      c: ['tip', 'Opacity by design: private class, underscored fields, or a token/closure the caretaker cannot interpret.'], on: ['memento'], note: 'class _Snapshot:            # module-private\n    __slots__ = ("_shapes", "_zoom")', m: ['kept', 'per snapshot', 'exact'] },
-    { tag: 'THEORY', n: 'Copy strategy', h: 'Theory: full snapshots, diffs and structural sharing',
-      p: ['**Full snapshots** (deep copy of the state) are simple and robust but cost memory and time proportional to the state size per snapshot. **Incremental mementos** store only the **diff** from the previous state (smaller, but restoring may replay several diffs). **Immutable state with structural sharing** (tuples, frozensets, persistent data structures) makes snapshots nearly free: a new version shares unchanged parts with the old one.',
-        'Always copy **deeply enough**: a memento holding a reference to a list that the originator keeps mutating is not a snapshot at all.'],
-      c: ['warn', 'A memento that shares mutable objects with the live originator changes along with it: copy or use immutable data.'], on: ['memento', 'state'], note: 'Memento(shapes=self._shapes)        # BUG: same list object\nMemento(shapes=tuple(self._shapes)) # snapshot', m: ['kept', 'choose', 'exact'] },
-    { tag: 'SOLUTION', n: 'Persistence', h: 'Persisted mementos: checkpoints and versions',
-      p: ['Mementos can be **serialised** for crash recovery and resumable jobs: JSON for plain data, or a custom format. Include a **schema version** so an old checkpoint can be migrated after the originator’s fields change. **Never unpickle untrusted data**: `pickle.loads` can execute arbitrary code, so pickled mementos must only come from storage you control.',
-        'Bound history (`deque(maxlen=n)`), expire old checkpoints, and exclude resources (connections, file handles, listeners) from snapshots; restore them freshly.'],
-      c: ['warn', 'Version persisted mementos; never unpickle untrusted bytes; bound history; exclude live resources.'], on: ['caretaker', 'memento'], note: '{"version": 2, "shapes": [...], "zoom": 1.5}   →  migrate_v1_to_v2() when loading old checkpoints', m: ['kept', 'bounded', 'exact'] },
-    { tag: 'THEORY', n: 'Consequences', h: 'Consequences',
-      p: ['Gains: **encapsulation preserved** (only the originator knows its state), the originator is **simplified** (it does not manage history itself), and undo/redo, “restore draft”, checkpoints and transactions become straightforward.',
-        'Costs: **memory** and copying time for large states or frequent snapshots; caretakers must manage **lifetimes** (when to discard); and in languages like Python, opacity is only by convention.'],
-      c: ['tip', 'Clean encapsulated undo; pay in memory unless state is immutable or diffs are used.'], on: ['memento', 'caretaker'], note: 'gain: encapsulation, simpler originator, undo/checkpoints   ·   cost: memory, copy time, lifetime management', m: ['kept', 'cost', 'exact'] },
-    { tag: 'CASE', n: 'Memento vs Command', h: 'Memento versus Command for undo',
-      p: ['Two ways to undo: **Command** stores how to **reverse** an operation (delete what was inserted): compact, but every command must implement a correct inverse. **Memento** stores the **state before** the operation: simple and always correct, but larger. They combine: a command can hold a memento taken before it executed and restore it in `undo()`, which is the easiest way to make complex commands undoable.',
-        'Memento versus **Prototype**: both copy state, but a prototype’s copy becomes a new live object, while a memento is a frozen snapshot used only to restore the same originator.'],
-      c: ['key', 'Command undo = inverse operation; Memento undo = restore the previous state; combine them for complex commands.'], on: ['memento'], table: [['Approach', 'Stores', 'Trade-off'], ['Command inverse', 'how to reverse', 'compact; must be correct per command'], ['Memento', 'state before', 'simple; uses memory'], ['Command + Memento', 'snapshot inside the command', 'simple and per-operation']], note: 'class Edit(Command):\n    def execute(self): self.before = self.doc.save(); ...\n    def undo(self): self.doc.restore(self.before)', m: ['kept', 'per snapshot', 'compare'] },
-    { tag: 'TRADE-OFF', n: 'Pitfalls', h: 'Pitfalls',
-      p: ['**Shallow snapshots** that change with the originator. **Caretakers reading memento internals** (coupling returns). **Unbounded history** (memory leak). **Restoring partial state** (forgetting a field added later). **Snapshotting resources** (locks, sockets). **Unpickling untrusted checkpoints**.',
-        'Also: restoring a memento into a **different** originator instance, or after the originator was reconfigured, can produce invalid combinations; validate in `restore`.'],
-      c: ['warn', 'Deep-enough copies, opaque contents, bounded history, all fields, no resources, no untrusted pickle.'], bad: ['caretaker'], note: 'history = []           # grows forever in a long editing session → deque(maxlen=100)', m: ['kept', 'careful', 'exact'] },
-    { tag: 'CASE', n: 'Real uses', h: 'Memento in real code',
-      p: ['**Databases**: `SAVEPOINT` and `ROLLBACK TO SAVEPOINT` (Django `transaction.savepoint()`, SQLAlchemy `begin_nested()`). **Machine learning**: PyTorch `model.state_dict()` / `optimizer.state_dict()` and `load_state_dict()` are mementos; training checkpoints let jobs resume. **LangGraph checkpointers** save agent state after every step for resume, time travel and human-in-the-loop review.',
-        'Editors’ undo stacks, browser `history.pushState` state objects, game save files, form drafts in localStorage, and `random.getstate()`/`setstate()` (snapshotting a random generator) are all mementos.'],
-      c: ['tip', 'SAVEPOINT, state_dict(), LangGraph checkpoints, random.getstate(): mementos everywhere.'], on: ['memento', 'caretaker'], note: 'state = random.getstate(); a = random.random(); random.setstate(state); b = random.random(); a == b → True', m: ['kept', 'per snapshot', 'common'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: Memento',
-      table: [['Aspect', 'Summary'], ['Intent', 'capture and restore state without breaking encapsulation'], ['Participants', 'Originator, Memento, Caretaker'], ['Python', 'frozen dataclass of immutable data; private class or token for opacity'], ['Strategies', 'full snapshot, diffs, structural sharing'], ['Watch', 'shallow copies, unbounded history, untrusted pickle, versioning'], ['Seen in', 'SAVEPOINT, state_dict, LangGraph checkpoints, random.getstate']],
-      c: ['tip', 'Next: Observer.'], on: ['client', 'originator', 'memento', 'caretaker', 'state'], note: 'snapshot now, restore later, never peek', m: ['kept', 'per snapshot', 'exact'] },
-  ],
-  code: { title: 'PYTHON', src: `import json, random
-from collections import deque
-from dataclasses import dataclass
-
-@dataclass(frozen=True)
-class _EditorMemento:                       # module-private, immutable contents
-    _shapes: tuple
-    _zoom: float
-
-class Editor:                               # Originator
-    def __init__(self):
-        self._shapes, self._zoom = [], 1.0
-    def add(self, shape): self._shapes.append(shape)
-    def zoom(self, z): self._zoom = z
-    def save(self):
-        return _EditorMemento(tuple(self._shapes), self._zoom)
-    def restore(self, m):
-        self._shapes, self._zoom = list(m._shapes), m._zoom
-    def __repr__(self): return f"Editor(shapes={self._shapes}, zoom={self._zoom})"
-    # persistence with a schema version
-    def to_json(self): return json.dumps({"version": 1, "shapes": self._shapes, "zoom": self._zoom})
-    @classmethod
-    def from_json(cls, text):
-        data = json.loads(text)
-        if data.get("version") != 1:
-            raise ValueError("unknown checkpoint version")
-        e = cls(); e._shapes, e._zoom = [tuple(s) for s in data["shapes"]], data["zoom"]
-        return e
-
-class History:                              # Caretaker: stores, never inspects
-    def __init__(self, limit=50): self._undo = deque(maxlen=limit)
-    def backup(self, originator): self._undo.append(originator.save())
-    def undo(self, originator):
-        if self._undo:
-            originator.restore(self._undo.pop())
-
-ed, hist = Editor(), History()
-hist.backup(ed); ed.add(("circle", 10))
-hist.backup(ed); ed.add(("square", 4))
-hist.backup(ed); ed.zoom(2.0)
-print("now     :", ed)
-hist.undo(ed); print("undo 1  :", ed)
-hist.undo(ed); print("undo 2  :", ed)
-
-# the shallow-snapshot bug
-class BadEditor(Editor):
-    def save(self): return _EditorMemento(self._shapes, self._zoom)   # shares the list!
-bad = BadEditor()
-snap = bad.save()
-bad.add(("line", 1))
-print("bad snapshot changed with the editor:", snap._shapes)
-
-# persisted checkpoint round trip
-cp = ed.to_json()
-print("checkpoint:", cp, "| restored:", Editor.from_json(cp))
-
-# a memento in the standard library
-state = random.getstate()
-a = random.random()
-random.setstate(state)
-print("random.getstate() memento restores the sequence:", a == random.random())` },
-  quiz: [
-    ['Who may look inside a memento?', ['The caretaker', 'Only the originator', 'Anyone'], 1, 'Caretakers only store it.'],
-    ['Why store tuple(self._shapes) instead of self._shapes?', ['Speed', 'So later edits to the live list cannot change the snapshot', 'JSON needs tuples'], 1, 'Snapshots must not drift.'],
-    ['Which is a memento in ML frameworks?', ['model.state_dict()', 'model.forward()', 'torch.cuda'], 0, 'Save and load_state_dict to restore.'],
-  ] }),
-/* == end dp-memento == */
 /* == dp-chain-of-responsibility == */
 'dp-chain-of-responsibility': lesson({
   min: 36,
@@ -1545,4 +1424,262 @@ group reports: bell broken
   cheat: ["Parts report what happened; the mediator decides what follows.","n · (n − 1) connections become n.","Python: give a part a callback, `Button(on_press=self.start_film)`.","Keep facts and calculate everything in one `sync()`: the order of events no longer matters.","Echo: report only real changes, `if value == self.value: return`.","Many senders: `asyncio.Queue` and one task that owns the state.","Too big? Cut by conversation; rules within a part stay in the part.","Facade: one way. Observer or bus: nobody decides. Orchestration: a mediator between services."],
 }),
 /* == end dp-mediator == */
+/* == dp-memento == */
+'dp-memento': lesson({
+  min: 38,
+  learn: ["Save and restore a state without exposing it","Make a snapshot that really stays as it was","Keep undo by snapshots small with shared immutable data","Decide what belongs into a snapshot and what never does","Write checkpoints to disk: version, atomic, without pickle","Resume a long job after a crash"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["hero","The hero","user","knows her own state"],["memo","The snapshot","lock","sealed and frozen"],["keep","The keeper","layers","stores, never looks"],["disk","The disk","db","survives the night"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Before the dragon", h: "How do you get this moment back?", 
+      p: ["Lea stands before the dragon’s cave. Her hero has 80 health points, a rope, three potions and a strange counter that no player knows about: how often she has lied to the blacksmith. Lea presses “save”, goes in, and is ash ten seconds later. “Load”, and everything is as before: 80 points, three potions, the lies. How does the program do that? It needs a copy of everything that matters, at this one moment, and a way back into the living hero.",
+          "It sounds like `copy`, and partly it is. But two questions make a pattern out of it. Who may look into this copy? The save menu should list and keep the saved games, but it has no business with the lies counter. And what must *not* go into it? The window, the music and the connection to the server belong to the hero’s program, but nobody can save them. The pattern for this is called **Memento**, a keepsake."],
+      c: ["key","Keep one moment, and come back to it, without showing anybody what is inside."], on: ["hero"], o: {"mem":{"l":"Before the dragon","c":["80 points, 3 potions, 2 lies","save, dragon, load","80 points, 3 potions, 2 lies"],"hl":[2]}},
+      f: [["hero","mem","good","save, dragon, load"]], note: "saved = hero.save() … hero.restore(saved)", m: ["80 points, 3 potions, 2 lies","save, dragon, load","80 points, 3 potions, 2 lies"] },
+    { tag: "PROBLEM", n: "The curious menu", h: "What is wrong with reading the fields?", 
+      p: ["The first version stands in the save menu: `slot = (hero.health, hero._potions, hero._lies)`, and for loading the same backwards. Now the menu knows the hero’s insides, down to the private ones. Next month the hero gets a shield. Whoever builds it does not think of the menu, and so loaded heroes have no shield, or one from the future: it is simply not reset. No error appears. Players report “strange things after loading”, and it takes a week to find.",
+          "Worse, each saver does it again. Undo in the level editor, the automatic save, the replay, the test: four places that list the fields, and each list is different. The knowledge “what is my state?” belongs to *one* object only, the one that has it. So turn it round: do not read the hero from outside, but ask her: “give me your state, I don’t want to know what is in it”."],
+      c: ["warn","Who copies private fields from outside forgets the next new field, and gets no error."], bad: ["keep"], o: {"mem":{"l":"The curious menu","c":["a field _shield is added","the menu saves only the old three","after loading the shield is from the future"],"hl":[2]}},
+      f: [["keep","mem","bad","the menu saves only the old three"]], note: "slot = (hero.health, hero._potions, hero._lies)   # in the menu!", m: ["a field _shield is added","the menu saves only the old three","after loading the shield is from the future"] },
+    { tag: "CONCEPT", n: "A sealed envelope", h: "Who may do what?", 
+      p: ["The pattern has three roles. The **Originator** is the hero: she alone can write her state into an envelope, `save()`, and she alone can read it again, `restore(envelope)`. The **Memento** is the envelope, closed and never changed. The **Caretaker** is the save menu: it keeps envelopes, sorts them, throws old ones away and hands one back, but it never opens one. So it can keep the envelopes of anything, of a hero, a text or a room.",
+          "What may be written on the outside? A date, a name, “before the dragon”, perhaps a small picture: what the keeper needs for its list. All the rest stays inside. The gain shows itself when the shield arrives: one class changes, in one place, where `save` and `restore` stand one below the other. Menu, undo and replay do not notice. You can test it in one line: save, change everything, restore, compare."],
+      c: ["key","The hero writes and reads, the envelope is frozen, the keeper keeps and never opens."], on: ["memo"], o: {"mem":{"l":"A sealed envelope","c":["menu.slots.append(hero.save())","later hero.restore(menu.slots[0])","the menu knows no field"],"hl":[2]}},
+      f: [["memo","mem","good","later hero.restore(menu.slots[0])"]], note: "Originator.save() → Memento → Caretaker … → Originator.restore(memento)", m: ["menu.slots.append(hero.save())","later hero.restore(menu.slots[0])","the menu knows no field"], hub: [["java","dp-memento"]] },
+    { tag: "SOLUTION", n: "Frozen", h: "How do you write it in Python?", 
+      p: ["A small class with `@dataclass(frozen=True)` is made for it: `Saved(health, potions, lies)`. Frozen means that nobody can assign to a field by mistake, and you get a readable `repr` and comparison by content as a present. Name it `_Saved`, with an underscore: a sign to others that only the hero should use it. `save()` builds one, `restore()` takes the values out. For a hero with only simple values that is already everything, ten lines.",
+          "When there are many fields, listing them twice gets boring and dangerous. Then put the state into an object of its own *from the beginning*: the hero has `self._state`, a frozen dataclass, and each change replaces it, `self._state = replace(self._state, health=70)`. Now `save()` is `return self._state` and `restore()` is `self._state = saved`. No field can be forgotten, because there is no list of fields any more. Since Python 3.13 `copy.replace()` does this for named tuples and dates as well."],
+      c: ["key","Best of all: the whole state is one frozen object. Saving is then handing out a reference."], on: ["memo"], o: {"mem":{"l":"Frozen","c":["12 fields","self._state = replace(self._state, health=70)","save() is one line and forgets nothing"],"hl":[2]}},
+      f: [["memo","mem","good","self._state = replace(self._state, health=70)"]], note: "def save(self): return self._state", m: ["12 fields","self._state = replace(self._state, health=70)","save() is one line and forgets nothing"] },
+    { tag: "PROBLEM", n: "The photo that moves", h: "Why has the saved game changed?", 
+      p: ["`frozen=True` freezes the *fields*, not what they refer to. If `save()` writes the hero’s list into the envelope, `_Saved(self._potions)`, both hold the **same list**. Lea drinks a potion, and it is missing in the saved game as well. The photo moves along. Nobody notices this on saving, only on loading, and then the good state is already gone. The simplest cure: put a `tuple(self._potions)` into the envelope, and on restoring make a `list(…)` of it again.",
+          "The second copy is forgotten most often. If `restore` takes over the list from the envelope without copying, the *first* loading works, and the second one is broken, for now the hero changes the envelope. For things within things you need `copy.deepcopy`. But look at what it reaches: a hero with a reference to the world copies the whole world, and a lock or an open file ends with a `TypeError`. Immutable values all the way down are the better way: what nobody can change need not be copied."],
+      c: ["warn","Frozen does not go deep. Copy when saving *and* when restoring, or use immutable values all the way."], bad: ["memo"], o: {"mem":{"l":"The photo that moves","c":["_Saved(self._potions), then potions.pop()","one list, two owners","the saved game loses a potion too"],"hl":[2]}},
+      f: [["memo","mem","bad","one list, two owners"]], note: "save: tuple(self._potions)   restore: list(saved.potions)", m: ["_Saved(self._potions), then potions.pop()","one list, two owners","the saved game loses a potion too"] },
+    { tag: "THEORY", n: "How tight is the seal?", h: "Can Python really keep it secret?", 
+      p: ["No. Python has no private fields, and whoever wants to can read `saved._lies`. In Java or C++ an inner class can lock them; the book builds a good part of the pattern upon that. With us it is an **agreement**, and mostly that is enough, since it is about honest mistakes and not about burglars. If you would like it tighter, give out something in which there is simply nothing to see.",
+          "First way, a **number**: the hero keeps the states herself in a dictionary and gives out only a token, “number 7”. The keeper holds a number and can do nothing with it but hand it back. Then somebody has to say when number 7 may be thrown away. Second way, a **function**: `save()` returns a closure that restores the state when called, `back = hero.save(); …; back()`. Shorter than that it cannot be, and it is how many undo functions work. But such a function can neither be compared nor stored on disk."],
+      c: ["key","An underscore is an agreement. A token or a closure shows nothing at all."], on: ["keep"], o: {"mem":{"l":"How tight is the seal?","c":["back = hero.save()","dragon","back() restores, and nobody saw a field"],"hl":[2]}},
+      f: [["keep","mem","good","dragon"]], note: "def save(self): s = self._state; return lambda: setattr(self, \"_state\", s)", m: ["back = hero.save()","dragon","back() restores, and nobody saw a field"],
+      table: [["Form","Keeper sees","Can go to disk"],["frozen dataclass","fields with underscore","yes"],["number (token)","a number","no, the states are in the object"],["closure","nothing","no"]] },
+    { tag: "SOLUTION", n: "Undo by photo", h: "How do you build undo from it?", 
+      p: ["In the lesson on Command each step knew its opposite. With snapshots you do not need an opposite: **before** each change put `editor.save()` onto a pile, and Ctrl+Z takes the top one and restores it. That works for *every* action, also for those that are yet to be invented, and it cannot be wrong. For redo you save the present state onto a second pile, before you go back. A new action clears that second pile, as always.",
+          "Both patterns go together well. A command `Sharpen` has no opposite, so in `execute()` it takes a memento, and in `undo()` it gives it back. So the editor has one pile of commands, and each command decides for itself whether it reverses or restores. Take the photo **before** the change, and put it onto the pile only when the change has succeeded, or else Ctrl+Z will undo something that never happened. And a limit belongs on the pile: `deque(maxlen=50)`."],
+      c: ["key","Save before the change, then restore. It needs no opposite and works for everything."], on: ["keep"], o: {"mem":{"l":"Undo by photo","c":["sharpen() has no opposite","memento before it","undo = restore(memento)"],"hl":[2]}},
+      f: [["keep","mem","good","memento before it"]], note: "before = ed.save(); action(); undo.append(before); redo.clear()", m: ["sharpen() has no opposite","memento before it","undo = restore(memento)"] },
+    { tag: "THEORY", n: "Fifty photos, one picture", h: "Is that not far too much memory?", 
+      p: ["Fifty copies of a picture of 30 MB would be 1.5 GB. Three remedies. **Less often**: save every tenth step completely, and in between only the commands; for undo go to the last full state and repeat from there. **Only the difference**: keep the piece of the picture that was changed. And the most elegant one, **sharing**: if the state is made of immutable pieces, then the new state needs to replace only what has changed, and refers to the old pieces for the rest.",
+          "Look at a world of 100 rooms, each a frozen object, in a tuple. Lea opens a door in room 7. The new world is a new tuple with 99 old rooms and one new one. Fifty saved games have fifty tuples, but the rooms are in memory only once. That is safe only because nobody can change them. Git works like this: each commit is a complete photo of all the files, and unchanged files are simply referred to. Text editors, React and functional languages use the same idea."],
+      c: ["key","Immutable pieces may be shared: a snapshot then costs only what has changed."], on: ["memo"], o: {"mem":{"l":"Fifty photos, one picture","c":["100 rooms, 50 snapshots, one change each","50 tuples + 149 rooms, not 5,000","the rest is shared"],"hl":[2]}},
+      f: [["memo","mem","good","50 tuples + 149 rooms, not 5,000"]], note: "new = world[:7] + (replace(world[7], door=\"open\"),) + world[8:]", m: ["100 rooms, 50 snapshots, one change each","50 tuples + 149 rooms, not 5,000","the rest is shared"] },
+    { tag: "CONCEPT", n: "What goes in?", h: "Which fields belong into the envelope?", 
+      p: ["Go through the fields and ask of each: does it describe the **state**, or is it a tool? In: health, potions, position, the lies, also the state of the random generator, if the next throw of the dice should be the same after loading. Out: everything that can be **calculated** from the rest, such as the total weight; save it and it may contradict the rest one day. Out as well: files, sockets, locks, threads, windows, callbacks of others. These are not values, they are connections to the world.",
+          "For `copy` and `pickle` Python has a place for this decision: `__getstate__` says what goes in, and `__setstate__` builds the object up again and opens anew what was left out. Define it if your objects are copied by others. And after restoring, something must happen that is easily forgotten: what depends on the state must learn of it. The health bar still shows zero, because nobody told it that Lea is alive again. That leads straight on to the next pattern."],
+      c: ["key","In: what cannot be found out otherwise. Out: what can be calculated, and every live connection."], on: ["hero"], o: {"mem":{"l":"What goes in?","c":["health, potions, seed","weight, file, lock","the first three go in, the others stay out"],"hl":[2]}},
+      f: [["hero","mem","good","weight, file, lock"]], note: "def __getstate__(self): d = self.__dict__.copy(); del d[\"_lock\"]; return d", m: ["health, potions, seed","weight, file, lock","the first three go in, the others stay out"] },
+    { tag: "SOLUTION", n: "Through the night", h: "How does a snapshot get safely to disk?", 
+      p: ["For the way to the disk turn the envelope into plain data: a dictionary of numbers, texts and lists, and then JSON. Two things must be in it from the first day. A **version number**, `\"version\": 2`, since in half a year somebody will load a saved game from today, with a program that has other fields. Then a small function takes old versions up to the new one, step by step: 1 to 2, 2 to 3. Without a number you have to guess from the missing fields what you have in front of you.",
+          "Second, write it **atomically**. If the computer crashes in the middle of writing, half a file remains, and the old one is overwritten already: both gone. So write into a *new* file beside it, `save.tmp`, and then rename it with `os.replace()`. Renaming happens completely or not at all, so there is always a whole file, the old one or the new one. If you want to be quite sure against a power cut, call `os.fsync` before the renaming. Remember: JSON makes lists of tuples and texts of number keys."],
+      c: ["key","Plain data with a version number, into a new file, then `os.replace`."], on: ["disk"], o: {"mem":{"l":"Through the night","c":["crash while writing save.tmp","save.json is still the old one","nothing is lost"],"hl":[2]}},
+      f: [["disk","mem","good","save.json is still the old one"]], note: "tmp.write_text(json.dumps(data)); os.replace(tmp, path)", m: ["crash while writing save.tmp","save.json is still the old one","nothing is lost"] },
+    { tag: "PROBLEM", n: "The poisoned save", h: "Why not simply pickle?", 
+      p: ["`pickle.dumps(hero)` writes any object in one line, with everything in it. For a cache that only your own program touches, that is acceptable. For saved games which players **exchange** it is a gift to attackers. While loading, pickle calls functions that are named in the file, and the file decides which ones. A class with `__reduce__` returning `(os.system, (\"…\",))` is enough, and “load game” runs foreign code. There is no safe setting and no check beforehand: loading *is* the attack.",
+          "There is a second reason, quite without attackers. Pickle stores the **names** of your classes and modules and the inner fields. Rename `Hero` to `Player`, or move it to another file, and all old saves are unreadable. Your private insides have become a file format, without your ever having decided that. JSON, or a table in SQLite, forces you to say what goes in, and that is exactly the decision from the step before. If others could change the file and it matters, sign it with HMAC."],
+      c: ["warn","Never load a pickle from others: it runs their code. And it ties your saves to class names."], bad: ["disk"], o: {"mem":{"l":"The poisoned save","c":["a save from the forum","pickle.loads(data)","foreign code runs before you see anything"],"hl":[2]}},
+      f: [["disk","mem","bad","pickle.loads(data)"]], note: "json.loads(text)   # data, never code", m: ["a save from the forum","pickle.loads(data)","foreign code runs before you see anything"] },
+    { tag: "CASE", n: "The seven-hour job", h: "How does a program survive its own crash?", 
+      p: ["A script works through 2 million invoices, and after six of seven hours the network goes down. Without a memento you begin again. With one you save every 1,000 invoices **how far you are**: the position, the sums so far, the list of failures. At the start the program looks whether there is a checkpoint, and goes on from there. Here originator and caretaker live in two different runs, perhaps on two computers, but the pattern is the same one.",
+          "The delicate point is the order. First do the work, then save: after a crash the last part is done **twice**. First save, then do the work: the last part is **never** done. Choose the first and make the steps repeatable, as we learned with the queues, by an id per invoice. If the result goes into a database, write the result and the position in the same transaction; then there is no gap at all. And save neither after each line, which costs more than the work, nor once an hour."],
+      c: ["key","Save the position, go on from there. Work first, then save, and make repeating harmless."], on: ["disk"], o: {"mem":{"l":"The seven-hour job","c":["crash at invoice 1,700, checkpoint at 1,000","start again at 1,000","700 done twice, none lost"],"hl":[2]}},
+      f: [["disk","mem","good","start again at 1,000"]], note: "state = load() or start; for … : work(); if n % 1000 == 0: save(state)", m: ["crash at invoice 1,700, checkpoint at 1,000","start again at 1,000","700 done twice, none lost"] },
+    { tag: "CASE", n: "Keepsakes in Python", h: "Where do you meet it ready-made?", 
+      p: ["`random.getstate()` gives you a big tuple that you need not understand, and `setstate()` brings the generator back: a textbook memento. `contextvars` has a particularly beautiful one: `token = user.set(\"lea\")` returns an opaque **token**, and `user.reset(token)` restores what was before. Since Python 3.14 you can use the token directly in a `with`. Databases have `SAVEPOINT before_dragon` and `ROLLBACK TO before_dragon`, a snapshot within a transaction.",
+          "In machine learning `model.state_dict()` takes the weights out without the network, and `load_state_dict()` puts them back, with a message if the shape does not fit. Frameworks for AI agents, such as LangGraph, save a checkpoint after each step; so a person can look at it, go back three steps and try another way. Virtual machines, `git stash`, the “restore tabs” of your browser: once you know the three roles, you see who saves, who keeps, and what is missing."],
+      c: ["key","getstate, a contextvars token, SAVEPOINT, state_dict: take it, keep it, give it back."], on: ["memo"], o: {"mem":{"l":"Keepsakes in Python","c":["token = user.set(\"lea\")","…","user.reset(token): as it was"],"hl":[2]}},
+      f: [["memo","mem","good","…"]], note: "with user.set(\"lea\"): …   # since Python 3.14", m: ["token = user.set(\"lea\")","…","user.reset(token): as it was"] },
+    { tag: "INTERVIEW", n: "Or the story", h: "Is there another way to the past?", 
+      p: ["Instead of states you can keep the **events**: “potion drunk”, “door opened”. The present state then comes from playing all of them from the beginning. That is called *event sourcing*. You gain the whole history and can ask questions later that nobody had thought of. You pay with the calculating, and that is why such systems store a snapshot every few thousand events. So the two complement each other: the story for the why, the photo for the speed.",
+          "In an interview the neighbours are asked for. **Command**: keeps what was done, and its opposite; small, but each needs its own undo. **Prototype**: copies an object to get a *second* one; a memento is meant for the *same* object and is no working hero. When not to use it: if the object is immutable anyway, keep the object itself, for every old version is its own memento. And if three simple fields are to be reset, `reset()` is enough. Name the price without being asked: memory, and the forgotten deep copy."],
+      c: ["key","Memento: how it was. Command: what was done. Prototype: a second one. Events: the whole story."], on: ["keep"], o: {"mem":{"l":"Or the story","c":["an immutable object","each old version still exists","keep the reference, no memento class"],"hl":[2]}},
+      f: [["keep","mem","good","each old version still exists"]], note: "state = replay(snapshot, events_after_snapshot)", m: ["an immutable object","each old version still exists","keep the reference, no memento class"],
+      table: [["Keep …","Good","Price"],["state (Memento)","always right, simple","memory"],["action (Command)","small","an opposite for each"],["events","the whole history","replay, versions"]], hub: [["sys","cdc-event-sourcing"]] },
+    { tag: "RECAP", n: "Alive again", h: "What do you take along?", 
+      p: ["Only the object itself writes and reads its state. The envelope is frozen and immutable right down to the bottom, the keeper stores and never opens. Best of all, hold the whole state as one frozen object, so that saving is a reference and unchanged parts are shared. Out of it stays whatever can be calculated or is a live connection. To disk it goes as plain data with a version, written atomically, and never as pickle from others.",
+          "Lea loads the game, stands in front of the cave again, and this time takes the rope. On loading, the health bar, the music and the quest list had to learn that everything is different now. At first the hero called all three of them. Then came the map and the achievements, and the hero’s class knew half of the game. She would rather only say “I have changed”, and whoever is interested may listen. That is the next pattern, and it is probably the most used of them all: Observer."],
+      c: ["key","Save, keep, restore: three roles, and only one of them may look."], on: ["hero"], o: {"mem":{"l":"Alive again","c":["save","dragon","restore: 80 points, 3 potions, 2 lies"],"hl":[2]}},
+      f: [["hero","mem","good","dragon"]], note: "one frozen state · shared pieces · version · os.replace", m: ["save","dragon","restore: 80 points, 3 potions, 2 lies"],
+      table: [["Trap","Remedy"],["the photo moves","tuples, copy both ways"],["too much memory","limit, share immutable parts"],["old files","version number and migration"],["half a file","write beside it, then os.replace"]] },
+  ],
+  code: { title: 'PYTHON', name: "hero.py", src: `from collections import deque
+from dataclasses import dataclass, replace
+
+@dataclass(frozen=True)
+class _State:                                # the whole state is ONE frozen object
+    health: int = 100
+    potions: tuple = ("red", "red", "blue")
+    lies: int = 0
+
+class Hero:                                  # the originator
+    def __init__(self): self._state = _State()
+    def _change(self, **values): self._state = replace(self._state, **values)
+    def hurt(self, n): self._change(health=max(0, self._state.health - n))
+    def drink(self): self._change(potions=self._state.potions[1:], health=self._state.health + 10)
+    def lie(self): self._change(lies=self._state.lies + 1)
+    def save(self): return self._state       # no list of fields, so none can be forgotten
+    def restore(self, saved): self._state = saved
+    def __str__(self): return f"{self._state.health} health, {len(self._state.potions)} potions, {self._state.lies} lies"
+
+class Undo:                                  # the caretaker: works for anything with save and restore
+    def __init__(self, thing, limit=50):
+        self.thing, self.back, self.forth = thing, deque(maxlen=limit), []
+    def do(self, action, *args):
+        before = self.thing.save()
+        action(*args)                        # if this raises, nothing is put on the pile
+        self.back.append(before); self.forth.clear()
+    def undo(self):
+        if self.back: self.forth.append(self.thing.save()); self.thing.restore(self.back.pop())
+    def redo(self):
+        if self.forth: self.back.append(self.thing.save()); self.thing.restore(self.forth.pop())
+
+lea = Hero()
+lea.hurt(20); lea.lie(); lea.lie()
+slot = lea.save()
+print("before the cave :", lea)
+lea.drink(); lea.hurt(500)
+print("the dragon      :", lea)
+lea.restore(slot)
+print("loaded          :", lea)
+
+u = Undo(lea)
+u.do(lea.drink); u.do(lea.hurt, 30)
+print("two steps       :", lea)
+u.undo(); print("undo            :", lea)
+u.undo(); print("undo            :", lea)
+u.redo(); print("redo            :", lea)
+
+# a snapshot costs only what has changed: the rooms are shared
+@dataclass(frozen=True)
+class Room: number: int; door: str = "closed"
+world = tuple(Room(n) for n in range(100))
+saves = [world]
+for n in range(49):
+    world = world[:n] + (replace(world[n], door="open"),) + world[n + 1:]
+    saves.append(world)
+print(len(saves), "saves,", sum(map(len, saves)), "places,", len({id(r) for w in saves for r in w}), "rooms in memory")`, out: `before the cave : 80 health, 3 potions, 2 lies
+the dragon      : 0 health, 2 potions, 2 lies
+loaded          : 80 health, 3 potions, 2 lies
+two steps       : 60 health, 2 potions, 2 lies
+undo            : 90 health, 2 potions, 2 lies
+undo            : 80 health, 3 potions, 2 lies
+redo            : 90 health, 2 potions, 2 lies
+50 saves, 5000 places, 149 rooms in memory
+` },
+  codes: [{ title: 'PYTHON', name: "photo_that_moves.py", src: `import contextvars, copy, random, threading
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Saved: potions: list
+
+class Careless:
+    def __init__(self): self.potions = ["red", "blue"]
+    def save(self): return Saved(self.potions)                 # the same list
+    def restore(self, s): self.potions = s.potions
+class HalfCareful(Careless):
+    def save(self): return Saved(list(self.potions))           # copied here, but not in restore
+class Careful(Careless):
+    def save(self): return Saved(tuple(self.potions))
+    def restore(self, s): self.potions = list(s.potions)
+
+for cls in (Careless, HalfCareful, Careful):
+    hero, seen = cls(), []
+    slot = hero.save()
+    for _ in range(2):                                         # load the same game twice
+        hero.potions.pop()
+        hero.restore(slot)
+        seen.append(len(hero.potions))
+    print(f"{cls.__name__:12} potions after loading: {seen}")
+
+class WithLock:
+    """__getstate__ decides what goes into a copy; __setstate__ makes the rest anew."""
+    def __init__(self): self.health, self._lock = 80, threading.Lock()
+    def __getstate__(self): return {"health": self.health}
+    def __setstate__(self, state): self.__dict__ |= state; self._lock = threading.Lock()
+try: copy.deepcopy(threading.Lock())
+except TypeError: print("a lock cannot be copied")
+a = WithLock(); b = copy.deepcopy(a)
+print("copied hero:", b.health, "| a lock of its own:", a._lock is not b._lock)
+
+# mementos in the standard library
+state = random.getstate()
+first = [random.randint(1, 6) for _ in range(5)]
+random.setstate(state)
+print("the same dice again:", first == [random.randint(1, 6) for _ in range(5)])
+user = contextvars.ContextVar("user", default="nobody")
+token = user.set("lea")
+print(user.get(), end=" -> ")
+user.reset(token)
+print(user.get())`, out: `Careless     potions after loading: [1, 0]
+HalfCareful  potions after loading: [2, 1]
+Careful      potions after loading: [2, 2]
+a lock cannot be copied
+copied hero: 80 | a lock of its own: True
+the same dice again: True
+lea -> nobody
+` }, { title: 'PYTHON', name: "checkpoint.py", src: `import json, os, pickle, tempfile
+from pathlib import Path
+
+def upgrade(data):                           # step by step to the newest version
+    if data["version"] == 1:                 # version 1 had only "done", a list of numbers
+        data = {"version": 2, "position": len(data["done"]), "total": sum(data["done"])}
+    if data["version"] != 2:
+        raise ValueError(f"unknown version {data['version']}")
+    return data
+
+def save(path, position, total):
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"version": 2, "position": position, "total": total}))
+    os.replace(tmp, path)                    # completely or not at all
+
+def load(path):
+    if not path.exists(): return 0, 0
+    data = upgrade(json.loads(path.read_text()))
+    return data["position"], data["total"]
+
+worked = []
+def run(path, invoices, every=1000, crash_at=None):
+    position, total = load(path)
+    print(f"  starting at {position}")
+    for i in range(position, len(invoices)):
+        if i == crash_at: raise ConnectionError(f"network gone at {i}")
+        worked.append(i)
+        total += invoices[i]
+        if (i + 1) % every == 0: save(path, i + 1, total)
+    return total
+
+invoices = [n % 7 for n in range(5000)]
+with tempfile.TemporaryDirectory() as folder:
+    path = Path(folder, "job.json")
+    try: run(path, invoices, crash_at=1700)
+    except ConnectionError as e: print(" ", e)
+    total = run(path, invoices)
+    print("right total:", total == sum(invoices), "| done twice:", len(worked) - len(invoices))
+
+print("old file:", upgrade({"version": 1, "done": [3, 4, 5]}))
+
+class Poison:                                # what a foreign "saved game" can contain
+    def __reduce__(self): return print, ("  this ran while loading!",)
+print("pickle.loads:")
+pickle.loads(pickle.dumps(Poison()))`, out: `  starting at 0
+  network gone at 1700
+  starting at 1000
+right total: True | done twice: 700
+old file: {'version': 2, 'position': 3, 'total': 12}
+pickle.loads:
+  this ran while loading!
+` }],
+  quiz: [["`_Saved(self._potions)` is a frozen dataclass, `_potions` a list. Is the saved game safe?",["Yes, frozen protects it","No, both hold the same list","Only on Python 3.13"],1,"Frozen protects the fields, not the objects behind them. Save a tuple."],["What is the caretaker allowed to do with a memento?",["Keep it and give it back","Change single fields","Show all the fields"],0,"Only the originator reads and writes its content."],["Why `os.replace` after writing a temporary file?",["It is faster","There is always one complete file, the old or the new","It compresses"],1,"A crash while writing destroys only the temporary file."]],
+  cheat: ["Originator: `save()` and `restore()`. Memento: frozen. Caretaker: keeps, never opens.","Best form: the whole state is one frozen object, changed with `replace()`.","Frozen is not deep: tuples, or copy on saving *and* on restoring.","Undo: save before each change; `deque(maxlen=…)`; no opposite needed.","Immutable pieces are shared, so a snapshot costs only what has changed.","Leave out what can be calculated, and files, locks, sockets.","Disk: JSON + version + temporary file + `os.replace`; never unpickle foreign data.","Checkpoint: work first, then save; repeated steps must be harmless."],
+}),
+/* == end dp-memento == */
 };
