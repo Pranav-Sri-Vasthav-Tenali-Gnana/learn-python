@@ -1,282 +1,6 @@
 import { lesson } from '../mk.js';
 // Module “Complete Design Patterns” "Complete Design Patterns", part B: the 7 structural patterns.
 export default {
-/* == dp-decorator == */
-'dp-decorator': lesson({
-  learn: ['Recognise subclass explosion for optional, combinable features', 'Name the participants: Component, ConcreteComponent, Decorator, ConcreteDecorator', 'Implement stackable object decorators and reason about order', 'Distinguish the Decorator pattern from Python’s @decorator syntax', 'Forward unknown attributes and keep identity/metadata issues in mind', 'Recognise decorators in io, middleware stacks and functools'],
-  met: ['Classes', 'Combinations', 'Identity'],
-  boxes: [['client', 'Client', 'user', 'uses Component'], ['component', 'Component', 'layers', 'interface'], ['concrete', 'ConcreteComponent', 'doc', 'core object'], ['decorator', 'Decorator', 'shield', 'wraps a Component'], ['cdec', 'ConcreteDecorators', 'sparkle', 'compress / encrypt / log']],
-  steps: [
-    { tag: 'PROBLEM', n: 'Explosion', h: 'Problem: optional features multiply subclasses',
-      p: ['A `FileDataSource` writes and reads data. Some callers want compression, some encryption, some both, some also logging or checksums. With subclasses you need `CompressedFile`, `EncryptedFile`, `CompressedEncryptedFile`, `LoggedCompressedEncryptedFile`... **2ⁿ** combinations for n features, and the same features can not be reused for a `DatabaseDataSource`.',
-        'Inheritance also fixes the combination at definition time; you cannot decide at run time (from configuration) whether a particular source should be encrypted.'],
-      c: ['warn', 'n optional features via inheritance → up to 2ⁿ subclasses, fixed at definition time.'], bad: ['concrete'], note: 'class LoggedCompressedEncryptedS3DataSource(...)   # one class per combination', m: ['2ⁿ', 'static', '—'] },
-    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: attach responsibilities dynamically by wrapping',
-      p: ['Decorator attaches additional responsibilities to an object **dynamically**, as a flexible alternative to subclassing. A decorator **implements the same interface** as the object it wraps and **holds** that object; each method does extra work before and/or after **delegating**. Because decorators are components too, they can wrap each other: `Logging(Encryption(Compression(FileDataSource("f"))))`.',
-        'n features now need **n** decorator classes, and any combination is built at run time.'],
-      c: ['key', 'Same interface + holds a component + extra work around delegation = stackable features at run time.'], on: ['decorator', 'component'], f: [['decorator', 'concrete', 'good', 'delegates']], note: 'source = Compression(Encryption(FileDataSource("data.bin")))\nsource.write(b"...")   # outer layer runs first on write', m: ['n', 'runtime', 'wrapped'] },
-    { tag: 'CONCEPT', n: 'Participants', h: 'Participants and collaborations',
-      p: ['**Component**: the interface (`write`, `read`). **ConcreteComponent**: the core object (`FileDataSource`). **Decorator**: holds a Component (`self._wrapped`) and forwards by default. **ConcreteDecorator**: overrides methods to add behaviour (`CompressionDecorator` compresses in `write` and decompresses in `read`).',
-        'Collaboration: the client talks to the outermost decorator; each layer does its part and calls the next; the call reaches the concrete component and results travel back out through the layers in reverse order (like an onion).'],
-      c: ['tip', 'Calls go in through every layer to the core, results come back out in reverse: an onion.'], on: ['client', 'component', 'concrete', 'decorator', 'cdec'], f: [['client', 'cdec', 'acc', 'write()'], ['cdec', 'decorator', 'good', 'super/inner'], ['decorator', 'concrete', 'good', 'write()']], note: 'write: Encrypt(Compress(data)) → file   ·   read: file → Decompress(Decrypt(bytes))', m: ['n', 'runtime', 'wrapped'] },
-    { tag: 'SOLUTION', n: 'Classic', h: 'Classic implementation',
-      p: ['`DataSource` (ABC) declares `write(data)` and `read()`. `FileDataSource` stores bytes (in memory for the demo). `DataSourceDecorator.__init__(self, wrapped)` stores the component and forwards both methods. `CompressionDecorator.write` does `self._wrapped.write(zlib.compress(data))`; its `read` decompresses. `EncryptionDecorator` XORs bytes with a key (a stand-in for real encryption).',
-        'The Build-it tab writes through `Compression(Encryption(file))`: on `write` the **outermost** layer runs first, so the data is compressed, then encrypted, then stored; `read` unwinds in reverse and returns the original.'],
-      c: ['tip', 'A base Decorator that forwards everything keeps concrete decorators small: override only what you change.'], on: ['decorator', 'cdec'], f: [['cdec', 'concrete', 'good', 'transformed data']], note: 'class CompressionDecorator(DataSourceDecorator):\n    def write(self, data): self._wrapped.write(zlib.compress(data))\n    def read(self): return zlib.decompress(self._wrapped.read())', m: ['n', 'runtime', 'wrapped'] },
-    { tag: 'THEORY', n: 'Order', h: 'Theory: order matters',
-      p: ['Decorators compose like functions, and composition is not commutative. Compressing then encrypting is good (plaintext compresses well); encrypting then compressing tries to compress ciphertext, which looks random and does not shrink. With object decorators the **outermost** layer sees the data **first** on `write`, so compress-then-encrypt is `Compression(Encryption(file))`, and `Encryption(Compression(file))` is the wrong order. With middleware, `Auth(RateLimit(handler))` rate-limits only authenticated calls, while `RateLimit(Auth(handler))` also protects the auth check from brute force.',
-        'Write down the intended order and test it: a common production bug is a caching decorator placed **outside** an authorisation decorator, serving one user’s cached response to another.'],
-      c: ['warn', 'Wrapping order changes behaviour: compress before encrypt; never cache outside authorisation.'], on: ['cdec'], bad: [], note: 'cache(auth(view))   → may serve user A’s response to user B\nauth(cache(view))   → checks permission first', m: ['n', 'order!', 'wrapped'] },
-    { tag: 'CONCEPT', n: 'Pattern vs @', h: 'The Decorator pattern versus Python’s @decorator syntax',
-      p: ['Python’s `@decorator` syntax is just `func = decorator(func)` at definition time (module “Decorators Inside Out”). It usually wraps **functions** (or classes) and returns a new callable with extra behaviour: `@functools.cache`, `@retry`, `@login_required`. That is the Decorator pattern applied to callables: same “interface” (callable with the same signature), extra behaviour, stackable, order-sensitive.',
-        'The **pattern** is broader: it wraps **objects at run time**, chosen by configuration, as in `io` streams. The syntax is narrower: it decorates **definitions**, once, at import time. Same idea, different binding time.'],
-      c: ['key', '@syntax = Decorator pattern on functions at definition time; the pattern also wraps objects at run time.'], on: ['decorator'], note: '@retry(times=3)\n@log_calls\ndef fetch(url): ...      # fetch = retry(times=3)(log_calls(fetch))', m: ['n', 'def-time', 'wrapped'] },
-    { tag: 'SOLUTION', n: 'Pythonic', h: 'Pythonic object decorators: forward the rest',
-      p: ['Real interfaces have many methods, and a decorator that changes one should not hand-write forwarders for twenty. Implement `__getattr__(self, name): return getattr(self._wrapped, name)` to forward everything not defined on the decorator. Remember that **special methods** (`__len__`, `__iter__`, `__enter__`) bypass `__getattr__` and must be defined explicitly.',
-        'For function decorators, always use `functools.wraps` so the wrapper keeps `__name__`, `__doc__`, `__wrapped__` and the signature for introspection and tools.'],
-      c: ['tip', '__getattr__ forwards ordinary attributes; define dunders explicitly; use functools.wraps for function decorators.'], on: ['decorator'], note: 'class Timing:\n    def __init__(self, inner): self._inner = inner\n    def read(self): t = time.perf_counter(); r = self._inner.read(); ...; return r\n    def __getattr__(self, name): return getattr(self._inner, name)', m: ['n', 'runtime', 'forwarded'] },
-    { tag: 'THEORY', n: 'Consequences', h: 'Consequences',
-      p: ['Gains: **open/closed** (new behaviour without changing the component), **single responsibility** (each decorator does one thing), **run-time composition** (build the stack from configuration), and avoidance of feature-laden base classes.',
-        'Costs: many small objects that look alike, harder debugging (deep stacks of wrappers), **identity**: the decorated object is not the original (`decorated is original` is False, `isinstance(decorated, FileDataSource)` is False), and removing a specific layer from the middle of a stack is awkward.'],
-      c: ['warn', 'A decorated object is a different object: identity and isinstance checks against the concrete class fail.'], on: ['cdec'], note: 'isinstance(Encryption(Compression(f)), FileDataSource)  → False   (check against the interface)', m: ['n', 'runtime', 'new identity'] },
-    { tag: 'TRADE-OFF', n: 'Pitfalls', h: 'Pitfalls',
-      p: ['**Forgetting to forward** a method (silently using a base implementation), **wrong order**, **state in decorators** (a caching decorator holding unbounded memory, or per-instance state shared across users), **breaking equality and hashing** (two decorators around the same object compare unequal), and **leaking the wrapped object** so callers bypass the decorators.',
-        'For function decorators: losing metadata without `functools.wraps`, decorating methods with decorators that do not handle `self`, and stacking decorators that each consume arguments differently.'],
-      c: ['warn', 'Forward everything, mind order, bound caches, keep the inner object private, and always use functools.wraps.'], bad: ['decorator'], note: '@functools.lru_cache(maxsize=None)   # unbounded: a memory leak on a long-running server', m: ['n', 'careful', 'new identity'] },
-    { tag: 'CASE', n: 'Real uses', h: 'Decorator in real code',
-      p: ['**io**: `open("f", "rb")` returns a `BufferedReader` wrapping a `FileIO`; text mode adds a `TextIOWrapper` on top; `gzip.GzipFile(fileobj=...)` wraps any file object. These are object decorators sharing a file-like interface. **Middleware** in Django, Starlette, WSGI and ASGI wraps the application callable: each layer adds sessions, auth, CORS, compression, timing.',
-        '**functools** `cache`, `lru_cache`, `wraps`; `contextlib.contextmanager`; `@property`, `@staticmethod`; `unittest.mock.patch`; Flask route decorators; retry libraries such as tenacity: all apply the pattern to callables.'],
-      c: ['tip', 'open() returns stacked io decorators; middleware stacks are decorators around the app callable.'], on: ['cdec', 'concrete'], note: 'f = open("data.txt")\ntype(f), type(f.buffer), type(f.buffer.raw)   # TextIOWrapper → BufferedReader → FileIO', m: ['n', 'runtime', 'wrapped'] },
-    { tag: 'CASE', n: 'Compare', h: 'Decorator versus Proxy, Adapter, Composite and Strategy',
-      p: ['**Proxy**: same interface but **controls access** to a subject it usually creates or manages (lazy loading, permissions); a decorator is given its component by the client and adds features, often stacked. **Adapter**: changes the interface. **Composite**: many children and aggregation; a decorator is a degenerate composite with one child. **Strategy** changes an object’s **guts** (the algorithm inside); Decorator changes its **skin** (behaviour around it). **Chain of Responsibility** looks like stacked decorators but any link may stop the request.',
-        'Middleware is technically a chain of decorators that may short-circuit (return a 401 without calling the inner app), which is why it is described with both names.'],
-      c: ['key', 'Decorator = skin (around), Strategy = guts (inside), Proxy = access control, Adapter = new interface.'], on: ['decorator'], table: [['Pattern', 'Wraps', 'Purpose'], ['Decorator', 'one component, same interface', 'add behaviour, stackable'], ['Proxy', 'one subject, same interface', 'control access/lifecycle'], ['Adapter', 'one adaptee', 'change interface'], ['Composite', 'many children', 'aggregate'], ['Strategy', 'nothing (is held)', 'swap algorithm inside']], note: 'skin → Decorator · guts → Strategy', m: ['n', 'runtime', 'compare'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: Decorator',
-      table: [['Aspect', 'Summary'], ['Intent', 'attach responsibilities dynamically; alternative to subclassing'], ['Participants', 'Component, ConcreteComponent, Decorator, ConcreteDecorator'], ['Key facts', 'same interface, holds one component, order matters'], ['Python', '@syntax for callables; __getattr__ forwarding + explicit dunders for objects; functools.wraps'], ['Costs', 'identity/isinstance, debugging deep stacks'], ['Seen in', 'io streams, middleware, functools.cache, tenacity']],
-      c: ['tip', 'Next: Facade.'], on: ['client', 'component', 'concrete', 'decorator', 'cdec'], note: 'wrap, delegate, add', m: ['n', 'runtime', 'wrapped'] },
-  ],
-  code: { title: 'PYTHON', src: `import functools, random, time, zlib
-from abc import ABC, abstractmethod
-
-class DataSource(ABC):
-    @abstractmethod
-    def write(self, data: bytes): ...
-    @abstractmethod
-    def read(self) -> bytes: ...
-
-class MemoryDataSource(DataSource):          # ConcreteComponent
-    def __init__(self, name):
-        self.name, self._stored = name, b""
-    def write(self, data): self._stored = data
-    def read(self): return self._stored
-    def describe(self): return f"memory:{self.name}"
-
-class DataSourceDecorator(DataSource):       # base Decorator: forwards
-    def __init__(self, wrapped: DataSource):
-        self._wrapped = wrapped
-    def write(self, data): self._wrapped.write(data)
-    def read(self): return self._wrapped.read()
-    def __getattr__(self, name):            # forward everything else
-        return getattr(self._wrapped, name)
-
-class Compression(DataSourceDecorator):
-    def write(self, data): super().write(zlib.compress(data))
-    def read(self): return zlib.decompress(super().read())
-
-class Encryption(DataSourceDecorator):        # keystream XOR: a stand-in for real crypto
-    SEED = 42
-    def _xor(self, data):
-        rnd = random.Random(self.SEED)            # same keystream for write and read
-        return bytes(b ^ rnd.randrange(256) for b in data)
-    def write(self, data): super().write(self._xor(data))
-    def read(self): return self._xor(super().read())
-
-core = MemoryDataSource("orders")
-source = Compression(Encryption(core))        # outer runs first on write: compress, then encrypt
-payload = b"order,total\\n" * 4
-source.write(payload)
-print("plain bytes:", len(payload), "| stored bytes:", len(core.read()))
-print("round trip ok:", source.read() == payload)
-print("forwarded method:", source.describe())
-print("isinstance(source, MemoryDataSource):", isinstance(source, MemoryDataSource))
-
-# order matters: compressing ciphertext barely helps
-wrong = Encryption(Compression(MemoryDataSource("x")))
-wrong.write(payload)
-print("encrypt-then-compress stored:", len(wrong._wrapped._wrapped.read()))
-
-# the same pattern applied to functions with @ syntax
-def timed(fn):
-    @functools.wraps(fn)
-    def wrapper(*args, **kwargs):
-        t0 = time.perf_counter()
-        try:
-            return fn(*args, **kwargs)
-        finally:
-            print(f"  {fn.__name__} took {(time.perf_counter() - t0) * 1000:.2f} ms")
-    return wrapper
-
-def retry(times):
-    def deco(fn):
-        @functools.wraps(fn)
-        def wrapper(*args, **kwargs):
-            for attempt in range(1, times + 1):
-                try:
-                    return fn(*args, **kwargs)
-                except ConnectionError as e:
-                    print(f"  attempt {attempt} failed: {e}")
-            raise ConnectionError("gave up")
-        return wrapper
-    return deco
-
-calls = {"n": 0}
-@timed
-@retry(times=3)
-def fetch(url):
-    calls["n"] += 1
-    if calls["n"] < 3:
-        raise ConnectionError("timeout")
-    return f"200 OK {url}"
-
-print(fetch("/orders"), "| name kept:", fetch.__name__)` },
-  quiz: [
-    ['What does a decorator share with the object it wraps?', ['Nothing', 'The same interface', 'Its class'], 1, 'That is what makes it stackable.'],
-    ['Compress and encrypt: which order?', ['Encrypt then compress', 'Compress then encrypt', 'Order never matters'], 1, 'Ciphertext does not compress.'],
-    ['@decorator syntax is equivalent to…', ['func = decorator(func) at definition time', 'subclassing func', 'calling decorator on every call'], 0, 'It runs once, at definition.'],
-  ] }),
-/* == end dp-decorator == */
-/* == dp-facade == */
-'dp-facade': lesson({
-  learn: ['Recognise clients that orchestrate a complex subsystem themselves', 'Name the participants: Facade, subsystem classes, Client', 'Implement a facade that orchestrates without owning business rules', 'Use several focused facades instead of one god object', 'Relate Facade to service layers, modules and __all__', 'Spot facades in requests, subprocess.run, shutil and SDKs'],
-  met: ['Client effort', 'Coupling', 'Hidden power'],
-  boxes: [['client', 'Client', 'user', 'one call'], ['facade', 'Facade', 'grid', 'place_order()'], ['inv', 'Inventory', 'db', 'reserve()'], ['pay', 'Payments', 'dollar', 'charge()'], ['ship', 'Shipping', 'route', 'book()']],
-  steps: [
-    { tag: 'PROBLEM', n: 'Orchestration', h: 'Problem: every client orchestrates the whole subsystem',
-      p: ['Placing an order touches inventory (reserve stock), pricing (compute totals and tax), payments (charge, maybe 3-D Secure), shipping (book a courier) and notifications (email the receipt), in the right order, with compensation when a later step fails. If the web view, the mobile API, the admin panel and a CLI each do this themselves, the sequence is duplicated four times and diverges.',
-        'Each client also depends on five subsystem APIs, so a change in the shipping API breaks four callers.'],
-      c: ['warn', 'Clients that orchestrate a subsystem directly duplicate the sequence and depend on every part.'], bad: ['client'], f: [['client', 'inv', 'bad', 'reserve'], ['client', 'pay', 'bad', 'charge'], ['client', 'ship', 'bad', 'book']], note: 'view: inventory.reserve(); pricing.total(); payments.charge(); shipping.book(); mailer.send()\napi:  ...the same five calls again', m: ['high', 'tight', 'all exposed'] },
-    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: one simple interface over a subsystem',
-      p: ['Facade provides a **unified, higher-level interface** to a set of interfaces in a subsystem, making the subsystem easier to use. `OrderFacade.place_order(cart, payment_method, address)` does the five steps in the right order and returns a result; clients call one method.',
-        'A facade does **not** forbid direct access: advanced clients can still use the subsystem classes when they need features the facade does not expose. It is a convenience and a decoupling layer, not a wall.'],
-      c: ['key', 'Facade = a simple front door to a complex subsystem; the subsystem remains available for power users.'], on: ['facade'], f: [['client', 'facade', 'good', 'place_order()']], note: 'result = orders.place_order(cart, card, address)', m: ['low', 'loose', 'optional'] },
-    { tag: 'CONCEPT', n: 'Participants', h: 'Participants and collaborations',
-      p: ['**Facade**: knows which subsystem classes are responsible for a request and delegates to them. **Subsystem classes** (`Inventory`, `Payments`, `Shipping`): implement the real functionality, know nothing about the facade, and can be used directly. **Client**: talks to the facade.',
-        'Collaboration: the facade translates one high-level request into a sequence of subsystem calls, possibly passing results from one to the next and handling failures (releasing reserved stock if the payment fails).'],
-      c: ['tip', 'Subsystems do not know the facade exists; the facade only coordinates them.'], on: ['client', 'facade', 'inv', 'pay', 'ship'], f: [['facade', 'inv', 'good', '1 reserve'], ['facade', 'pay', 'good', '2 charge'], ['facade', 'ship', 'good', '3 book']], note: 'reserve → charge → book → notify   (release stock if charge fails)', m: ['low', 'loose', 'optional'] },
-    { tag: 'SOLUTION', n: 'Classic', h: 'Classic implementation',
-      p: ['`OrderFacade.__init__(self, inventory, payments, shipping, mailer)` receives the subsystem objects (injected, so tests can pass fakes). `place_order()` reserves stock, charges, books shipping, sends the email, and returns an `OrderResult`. If charging fails it calls `inventory.release(reservation)` and returns or raises a clean domain error.',
-        'The Build-it tab runs a successful order and a declined one, showing the facade compensating by releasing the reservation.'],
-      c: ['tip', 'Inject subsystems into the facade; put compensation (undo earlier steps) in the facade.'], on: ['facade', 'inv', 'pay'], f: [['facade', 'pay', 'bad', 'declined'], ['facade', 'inv', 'good', 'release()']], note: 'try:\n    charge = self.payments.charge(total, card)\nexcept PaymentError:\n    self.inventory.release(res); raise OrderFailed("payment declined")', m: ['low', 'loose', 'optional'] },
-    { tag: 'CONCEPT', n: 'Focused facades', h: 'Several focused facades, not one god object',
-      p: ['A facade that keeps growing (`place_order`, `refund`, `export_reports`, `sync_crm`, `rotate_keys`...) becomes a **god object** that changes for every reason. Split by use case or audience: `CheckoutFacade`, `RefundFacade`, `ReportingFacade`. Facades can also be **layered**: a high-level facade built on lower-level ones.',
-        'Facades are a good place to define **transaction boundaries** and to translate subsystem exceptions into one clean error type for clients.'],
-      c: ['warn', 'One facade per use case or audience; a facade that knows everything becomes a god object.'], on: ['facade'], bad: [], note: 'CheckoutFacade · RefundFacade · ReportingFacade   (not ShopManager with 60 methods)', m: ['low', 'loose', 'optional'] },
-    { tag: 'SOLUTION', n: 'Pythonic', h: 'Pythonic facades: modules, functions and __all__',
-      p: ['In Python a facade is often a **module** or a **function**, not a class. A package’s `__init__.py` re-exports a small public API (`from .client import Client`; `__all__ = [...]`) and hides dozens of internal modules: users import `mylib.fetch`, not `mylib._transport.pool.HTTPConnectionPool`.',
-        'Top-level convenience functions are facades: `requests.get(url)` creates a `Session`, builds and prepares a request, sends it through adapters and connection pools, and closes the session. `json.dumps(obj)` hides `JSONEncoder`; `subprocess.run([...])` hides `Popen`, pipes, waiting and error checking.'],
-      c: ['key', 'A package’s __init__ + __all__, and functions like requests.get or subprocess.run, are Pythonic facades.'], on: ['facade'], note: 'subprocess.run(["git", "status"], capture_output=True, text=True, check=True)   # facade over Popen', m: ['low', 'loose', 'optional'] },
-    { tag: 'THEORY', n: 'Service layer', h: 'Facade and the application service layer',
-      p: ['In layered and domain-driven architectures, the **application service** (service layer) plays the facade role: controllers, CLIs and message consumers call `OrderService.place_order(...)`, which coordinates repositories, domain objects and external gateways inside a transaction. This keeps HTTP handlers thin and reuses one use-case implementation across every entry point.',
-        'Rule: facades and services **orchestrate**; **business rules** live in domain objects (a `Cart` knows how to compute its total). If the facade starts computing discounts and validating stock levels itself, logic is drifting out of the domain.'],
-      c: ['tip', 'Service layer = facade over the domain for each use case; it orchestrates, the domain decides.'], on: ['facade', 'inv', 'pay', 'ship'], note: 'view → OrderService.place_order() → repository, Cart (rules), PaymentGateway', m: ['low', 'loose', 'optional'] },
-    { tag: 'THEORY', n: 'Consequences', h: 'Consequences',
-      p: ['Gains: **simpler clients** and a shorter learning curve, **weak coupling** between clients and subsystem internals (subsystems can be refactored behind the facade), a natural **layering** point, and one place for orchestration, transactions and error translation.',
-        'Costs: the facade can **hide useful power** (callers needing an advanced option must bypass it), can become a **god object**, and adds a layer. Keep facades thin and let power users reach the subsystem.'],
-      c: ['tip', 'Simpler and decoupled clients; keep the facade thin and the subsystem reachable.'], on: ['facade'], note: 'gain: simplicity, decoupling, layering   ·   cost: hidden power, god object risk', m: ['low', 'loose', 'optional'] },
-    { tag: 'TRADE-OFF', n: 'Pitfalls', h: 'Pitfalls',
-      p: ['**God facade** with every feature; **business logic in the facade**; **leaky facade** that returns subsystem objects so clients become coupled anyway; **inconsistent bypassing** where half the code uses the facade and half calls subsystems, so invariants (always release stock) are enforced only sometimes.',
-        'Also avoid facades that are mere pass-throughs (`def charge(self, *a): return self.payments.charge(*a)`): they add a layer without simplifying anything.'],
-      c: ['warn', 'No god facades, no business rules inside, no leaking subsystem types, no pure pass-through methods.'], bad: ['facade'], note: 'def charge(self, *args): return self._payments.charge(*args)   # adds a layer, simplifies nothing', m: ['low', 'careful', 'optional'] },
-    { tag: 'CASE', n: 'Real uses', h: 'Facade in real code',
-      p: ['Standard library: `subprocess.run` over `Popen`; `shutil.copytree`/`rmtree`/`make_archive` over `os` and `zipfile`/`tarfile`; `json.dumps`/`loads` over encoder/decoder classes; `logging.basicConfig` over handlers and formatters; `urllib.request.urlopen` over openers and handlers; `pathlib.Path` over `os.path`, `os` and `glob` functions.',
-        'Libraries: `requests.get`, boto3’s `resource` API over the low-level `client`, Django’s `send_mail` over the email backend machinery, pandas `read_csv` over parsers. In AI apps, a `RagPipeline.answer(question)` facade hides retriever, reranker, prompt assembly and model calls.'],
-      c: ['tip', 'requests.get, subprocess.run, shutil, basicConfig, send_mail, read_csv: facades you use daily.'], on: ['facade'], note: 'pd.read_csv("orders.csv")   # facade over tokenizers, type inference, parsers, I/O', m: ['low', 'loose', 'common'] },
-    { tag: 'CASE', n: 'Compare', h: 'Facade versus Adapter, Mediator and Abstract Factory',
-      p: ['**Adapter** makes **one** existing interface match an existing target; **Facade** defines a **new, simpler** interface over **many** objects. **Mediator** also centralises coordination, but colleagues **know** the mediator and talk **through** it in both directions; with a Facade, subsystems do not know it exists and communication is one-way (client → facade → subsystem).',
-        '**Abstract Factory** can be used with a facade to create subsystem objects in a platform-independent way. Facades are often single instances created at the composition root.'],
-      c: ['key', 'Facade: one-way, subsystems unaware. Mediator: colleagues talk through it both ways. Adapter: one interface made to fit.'], on: ['facade'], table: [['Pattern', 'Scope', 'Direction'], ['Facade', 'many subsystem objects', 'one-way, subsystems unaware'], ['Mediator', 'peer colleagues', 'two-way, colleagues know it'], ['Adapter', 'one adaptee', 'convert interface']], note: 'simplify many → Facade · coordinate peers → Mediator · fit one → Adapter', m: ['low', 'loose', 'compare'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: Facade',
-      table: [['Aspect', 'Summary'], ['Intent', 'a simplified, unified interface to a subsystem'], ['Participants', 'Facade, subsystem classes, Client'], ['Does', 'orchestration, compensation, error translation, transaction boundary'], ['Does not', 'own business rules or forbid direct access'], ['Pythonic', 'package __init__ + __all__, convenience functions'], ['Seen in', 'requests.get, subprocess.run, shutil, send_mail, read_csv']],
-      c: ['tip', 'Next: Flyweight.'], on: ['client', 'facade', 'inv', 'pay', 'ship'], note: 'one front door; the rooms are still there', m: ['low', 'loose', 'optional'] },
-  ],
-  code: { title: 'PYTHON', src: `from dataclasses import dataclass
-
-# ---- subsystem classes (know nothing about the facade)
-class OutOfStock(Exception): pass
-class PaymentError(Exception): pass
-
-class Inventory:
-    def __init__(self, stock): self.stock, self.reserved = dict(stock), {}
-    def reserve(self, sku, qty):
-        if self.stock.get(sku, 0) < qty:
-            raise OutOfStock(sku)
-        self.stock[sku] -= qty
-        rid = f"res-{len(self.reserved) + 1}"
-        self.reserved[rid] = (sku, qty)
-        return rid
-    def release(self, rid):
-        sku, qty = self.reserved.pop(rid)
-        self.stock[sku] += qty
-
-class Payments:
-    def charge(self, amount, card):
-        if card.endswith("0000"):
-            raise PaymentError("card declined")
-        return f"ch_{card[-4:]}_{amount}"
-
-class Shipping:
-    def book(self, address): return f"parcel to {address}"
-
-class Mailer:
-    def __init__(self): self.outbox = []
-    def send(self, to, text): self.outbox.append((to, text))
-
-# ---- the facade: one call, right order, compensation, clean errors
-class OrderFailed(Exception): pass
-
-@dataclass
-class OrderResult:
-    charge_id: str
-    parcel: str
-
-class CheckoutFacade:
-    PRICES = {"book": 300, "pen": 20}
-    def __init__(self, inventory, payments, shipping, mailer):
-        self.inventory, self.payments = inventory, payments
-        self.shipping, self.mailer = shipping, mailer
-    def place_order(self, sku, qty, card, address, email):
-        try:
-            rid = self.inventory.reserve(sku, qty)
-        except OutOfStock:
-            raise OrderFailed(f"{sku} is out of stock") from None
-        try:
-            charge = self.payments.charge(self.PRICES[sku] * qty, card)
-        except PaymentError as e:
-            self.inventory.release(rid)          # compensate step 1
-            raise OrderFailed(f"payment failed: {e}") from e
-        parcel = self.shipping.book(address)
-        self.mailer.send(email, f"Thanks! {qty} x {sku}")
-        return OrderResult(charge, parcel)
-
-inv, mail = Inventory({"book": 5, "pen": 1}), Mailer()
-shop = CheckoutFacade(inv, Payments(), Shipping(), mail)
-
-print(shop.place_order("book", 2, "4242424242424242", "Pune", "ada@example.com"))
-try:
-    shop.place_order("book", 1, "4000000000000000", "Pune", "bob@example.com")
-except OrderFailed as e:
-    print("failed:", e, "| stock after release:", inv.stock["book"])
-try:
-    shop.place_order("pen", 3, "4242424242424242", "Pune", "x@example.com")
-except OrderFailed as e:
-    print("failed:", e)
-print("emails sent:", mail.outbox)` },
-  quiz: [
-    ['What does a Facade add?', ['A new, simpler interface over a subsystem', 'A matching interface for one class', 'Access control'], 0, 'Simplify many.'],
-    ['Where should business rules live?', ['In the facade', 'In domain objects; the facade orchestrates', 'In the client'], 1, 'Keep facades thin.'],
-    ['Facade vs Mediator?', ['Same', 'Subsystems do not know a facade; colleagues talk through a mediator', 'Mediator is one-way'], 1, 'Direction and awareness differ.'],
-  ] }),
-/* == end dp-facade == */
 /* == dp-flyweight == */
 'dp-flyweight': lesson({
   learn: ['Recognise memory blow-ups from millions of similar objects', 'Split state into intrinsic (shared) and extrinsic (per use)', 'Implement a flyweight factory with a cache and immutable flyweights', 'Use Python’s own flyweights: small ints, interning, enums, __slots__', 'Measure the saving and know the CPU/complexity cost', 'Recognise Flyweight in pandas categoricals, tokenizers and renderers'],
@@ -1154,4 +878,425 @@ a list inside itself: [[...]]
   cheat: ["Leaf and group have the same method. The leaf does it, the group passes it on and combines.","`def count(self): return sum(m.count() for m in self.members)`","Empty group: `sum` 0, `max(…, default=…)`, and `all([])` is `True`.","`add()` belongs only on the group (safe form).","Walk: `yield from m.people()`. Deep: `todo = [root]`, `pop()`, `+= reversed(…)`.","No circles: check in `add()`. In two places it is no tree: `seen` set, count by key.","New sorts of node: methods. New operations: dataclasses and `match`.","Library: `TestSuite`, `ExceptionGroup`, `Element`, `ast`. Decorator has one child, Composite many."],
 }),
 /* == end dp-composite == */
+/* == dp-decorator == */
+'dp-decorator': lesson({
+  min: 36,
+  learn: ["Add optional abilities as shells instead of subclasses","Follow a call through several shells, in and back out","Choose the order on purpose: retry, log, cache, permission","See @ as the same idea, applied when a function is defined","Avoid the traps: lost names, generators and async, self-calls, endless caches","Recognise the pattern in io, middleware and functools"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["client","Client","user","calls send()"],["component","Interface","layers","what all of them can do"],["concrete","Core","bell","does the real work"],["decorator","Shell","shield","same interface, holds one"],["cdec","Stack","grid","log, retry, encrypt"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Three wishes", h: "Log it, repeat it, encrypt it. Where does that go?", 
+      p: ["`Person.send(text)` sends a message. Now there are three wishes: note each message in a log, try again after an error, encrypt the confidential ones. Not for everybody, though. The night shift wants repeating, the lawyers want encryption, and the auditors want all three. With subclasses you write `LoggedPerson`, `RetryPerson`, `LoggedRetryPerson` … three wishes make **eight** combinations, four make sixteen, and for `Group` the whole thing starts anew.",
+          "The other way is switches: `Person(log=True, retry=3, encrypt=False)`. Then there is a single class, and its `send` is a tangle of five `if`s, in which everybody who wants something new has to work. And who tests the sixteen cases? The three wishes have nothing to do with a person at all. They concern what happens **around** sending, before it, after it, and when it fails."],
+      c: ["warn","Optional abilities as subclasses give 2ⁿ classes, and as switches one class that everybody has to open."], bad: ["concrete"], o: {"mem":{"l":"Three wishes","c":["log · retry · encrypt","subclasses: 8 · switches: one tangle","and for Group again"],"hl":[2]}},
+      f: [["concrete","mem","bad","subclasses: 8 · switches: one tangle"]], note: "class LoggedRetryEncryptedPerson(...)   # one of eight", m: ["log · retry · encrypt","subclasses: 8 · switches: one tangle","and for Group again"] },
+    { tag: "SOLUTION", n: "A shell", h: "What has the same shape and adds a little?", 
+      p: ["An object that *is* a receiver and *holds* a receiver. `Logged(ada)` has the method `send`, notes the text, and calls `ada.send`. Whoever gets it cannot see a difference and does not have to. And since a shell is a receiver itself, another one fits around it: `Logged(Retry(ada))`. Three wishes are three small classes, and the combinations arise where you need them, by nesting, even from a settings file while the program is running.",
+          "Every shell has one job and can be tested alone with a fake inside. `Person` remains as it was on the first day. The shells also work around a `Group` and around a channel, as they only need `send`. The book calls this **Decorator**. Compare it with a present: paper around it, a ribbon around that, and one more bag. Each layer knows only what lies directly inside, and the present knows nothing of it."],
+      c: ["key","The same interface outside and inside. One ability per shell, and the combination is made by nesting."], on: ["decorator"], o: {"mem":{"l":"A shell","c":["Logged(Retry(Encrypted(ada)))","every shell has send()","3 classes, 8 combinations"],"hl":[2]}},
+      f: [["decorator","mem","good","every shell has send()"]], note: "class Logged: def send(self, text): log.append(text); return self.inner.send(text)", m: ["Logged(Retry(Encrypted(ada)))","every shell has send()","3 classes, 8 combinations"], hub: [["java","dp-decorator"]] },
+    { tag: "THEORY", n: "In and back out", h: "What can a shell do with a call?", 
+      p: ["Four things. **Before**: look at the arguments or change them, such as encrypting the text. **After**: look at the result or change it, such as measuring the time. **Around**: a `try` about the inner call, to catch an error and call again. And **instead**: not to call inside at all, because the answer is already known or not allowed. The call runs from the outside inwards, arrives at the core, and the results come back the other way round.",
+          "From this follows something that is often confused. In `A(B(core))` the *before* part of A is the first to run, and its *after* part is the last. So when writing, encryption comes after compression, and when reading decryption comes before decompression, without your having to do anything for it. A shell must **return** the result of the inner call. The forgotten `return` is the most frequent fault of all: everything runs, and the caller gets `None`."],
+      c: ["key","Before, after, around, or instead. Inwards from the outside, back in reverse, and never forget the return."], on: ["cdec"], o: {"mem":{"l":"In and back out","c":["A(B(core)).send(x)","A before → B before → core → B after → A after","the first in is the last out"],"hl":[2]}},
+      f: [["cdec","mem","good","A before → B before → core → B after → A after"]], note: "def send(self, text): … ; result = self.inner.send(text); … ; return result", m: ["A(B(core)).send(x)","A before → B before → core → B after → A after","the first in is the last out"] },
+    { tag: "THEORY", n: "Order is meaning", h: "Log outside or retry outside?", 
+      p: ["Take a receiver that fails twice and then works. `Logged(Retry(ada))` writes **one** line: from outside there was one sending, and it succeeded. `Retry(Logged(ada))` writes **three** lines, one for each attempt. Neither is wrong. In the first you see what the customer experienced, in the second what the provider did. The two words changed places, and the log tells another story. So the order is not a question of taste, it is a statement.",
+          "There is a good way to decide: read the stack from outside as a sentence. “Log the repeated sending.” “Repeat the logged sending.” It also helps with time limits. `Timeout(Retry(x))` means five seconds *altogether*, `Retry(Timeout(x))` five seconds *for each attempt*, and with three attempts that is fifteen. Write the meaning as a comment beside the stack, and a test that fails if somebody exchanges the two. Without it a tidy colleague will do so some day."],
+      c: ["key","Read the stack as a sentence from outside. Exchange two shells, and it says something else."], on: ["cdec"], o: {"mem":{"l":"Order is meaning","c":["fails twice, then works","Logged(Retry) · Retry(Logged)","1 line · 3 lines"],"hl":[2]}},
+      f: [["cdec","mem","good","Logged(Retry) · Retry(Logged)"]], note: "Timeout(Retry(x))  # 5 s in all        Retry(Timeout(x))  # 5 s per attempt", m: ["fails twice, then works","Logged(Retry) · Retry(Logged)","1 line · 3 lines"] },
+    { tag: "PROBLEM", n: "The expensive order", h: "How does one customer see the invoice of another?", 
+      p: ["By a cache that lies outside the permission check. `Cached(Allowed(invoices))`: Ada asks for invoice 7, she may see it, and the cache remembers the answer. Then Bo asks for invoice 7. The cache knows the answer and gives it back, and the question “may he?” lies **inside**, so nobody asks it. No error, no log, and every test with a single user is green. The other way round, `Allowed(Cached(invoices))`, each request is checked first.",
+          "If the answer itself depends on the person, then even that is not enough, and the person must be part of the key of the cache. The same attention is needed for a second pair: first compress, then encrypt. Encrypted data looks like chance, and there is nothing left to compress; the other order costs computing time and saves nothing. Whenever a shell can answer **instead** of the inner one, ask what it has just skipped."],
+      c: ["warn","A cache skips everything that lies inside it. So the permission check has to lie outside."], bad: ["cdec"], o: {"mem":{"l":"The expensive order","c":["Cached(Allowed(x))","Ada asks, then Bo","Bo gets Ada's answer, unchecked"],"hl":[2]}},
+      f: [["cdec","mem","bad","Ada asks, then Bo"]], note: "Allowed(Cached(x))   # checked first, each time", m: ["Cached(Allowed(x))","Ada asks, then Bo","Bo gets Ada's answer, unchecked"] },
+    { tag: "THEORY", n: "The sign @", h: "Is `@retry` the same pattern?", 
+      p: ["Yes, with functions instead of objects and at another moment. `@retry` above `def fetch` means no more than `fetch = retry(fetch)`, right after the definition. The interface is “can be called with these arguments”, the shell is a function that holds another one, and several are stacked: the one nearest to `def` lies innermost. So everything about order is true here as well, with `@logged` above `@retry` as the outer one.",
+          "The difference is the **time**. The sign works when the file is read, once, and for everybody. You cannot have `fetch` with and without repetition, and a test gets the decorated one. With objects you decide when you put them together, in `main()` or from the settings, for each one separately. So use `@` for what always belongs to a function, such as a route or a fixture. For things that depend on the environment, wrap objects, or call the decorator yourself: `safe_fetch = retry(fetch)`."],
+      c: ["key","@d means f = d(f) at definition. For choices at run time wrap objects, or call d(f) yourself."], on: ["decorator"], o: {"mem":{"l":"The sign @","c":["@logged @retry def fetch()","fetch = logged(retry(fetch))","fixed when the file is read"],"hl":[2]}},
+      f: [["decorator","mem","good","fetch = logged(retry(fetch))"]], note: "safe_fetch = retry(times=3)(fetch)   # both exist side by side", m: ["@logged @retry def fetch()","fetch = logged(retry(fetch))","fixed when the file is read"] },
+    { tag: "SOLUTION", n: "Written properly", h: "What does a good function decorator look like?", 
+      p: ["Three layers, if it has arguments of its own: `retry(times)` returns `deco`, `deco(fn)` returns `wrapper`, and `wrapper(*args, **kwargs)` does the work. `functools.wraps(fn)` copies name, docstring and annotations on to the wrapper and keeps the original in `__wrapped__`. Without it every function in the traceback and in the documentation is called `wrapper`, and frameworks that read the signature, such as pytest or FastAPI, find nothing useful.",
+          "Two more habits. Catch precisely: a `retry` with `except Exception` also repeats a typing error three times, and hides it. And only repeat what may be repeated, since a payment after a lost answer would otherwise be made twice. For the type checker there is `ParamSpec`: `def retry[**P, R](fn: Callable[P, R]) -> Callable[P, R]` says that the shell takes exactly the same arguments. That is the sentence “same interface”, written in types."],
+      c: ["key","wraps, *args and **kwargs, the return, and a narrow except. In types: Callable[P, R] in and out."], on: ["decorator"], o: {"mem":{"l":"Written properly","c":["retry(3) → deco(fn) → wrapper(*args)","functools.wraps(fn)","name, docs and signature remain"],"hl":[2]}},
+      f: [["decorator","mem","good","functools.wraps(fn)"]], note: "def retry[**P, R](fn: Callable[P, R]) -> Callable[P, R]: …", m: ["retry(3) → deco(fn) → wrapper(*args)","functools.wraps(fn)","name, docs and signature remain"] },
+    { tag: "PROBLEM", n: "It measures nothing", h: "Why does `@timed` say 0.00 ms for a slow function?", 
+      p: ["Because the function has not started yet. If `fn` contains a `yield`, then `fn()` only creates a generator and returns at once. If it is `async def`, you get a coroutine, and it also runs only later, with `await`. The shell has measured the *creation*. With `@retry` it is worse: the error comes when the caller is already iterating or waiting, long after the `try` has been left. The decorator is there, and protects nothing. Nobody notices until the first bad day.",
+          "So a decorator for coroutines needs a wrapper that is `async def` itself and writes `await fn(…)` inside. For generators it has to contain `yield from fn(…)`. If one should do for both, look when decorating: `inspect.iscoroutinefunction(fn)` and `inspect.isgeneratorfunction(fn)`, and return the matching wrapper. Libraries such as tenacity do exactly this. For your own, it is fair to raise a `TypeError` for the sort you do not support, for that is noticed on the first day."],
+      c: ["warn","Calling an async or generator function only creates it. The shell has to await or yield from inside the try."], bad: ["decorator"], o: {"mem":{"l":"It measures nothing","c":["@timed on a generator","fn() returns at once","0 ms, and the work comes later"],"hl":[2]}},
+      f: [["decorator","mem","bad","fn() returns at once"]], note: "async def wrapper(*a, **k): try: return await fn(*a, **k) …", m: ["@timed on a generator","fn() returns at once","0 ms, and the work comes later"] },
+    { tag: "PROBLEM", n: "The core knows nothing", h: "Why was this call not logged?", 
+      p: ["`Logged(mailer)` notes every `send`. But `mailer.send_all(texts)` writes nothing, though it calls `send` for each text. The reason is the word `self`. Inside the core `self` is the core, not the shell, and it cannot know that somebody has wrapped it. Its own calls go directly to its own methods, past all the shells. With a subclass it would be different, since there `self` is the whole object; this is a real difference between wrapping and inheriting.",
+          "The same lies behind two other surprises. `isinstance(Logged(ada), Person)` is `False`, and `Logged(ada) == ada` as well, so a receiver wrapped and unwrapped is in a set twice. And whoever still holds the naked `ada` goes past the shell with every call. So wrap in *one* place, in `main()`, and give out only the wrapped one. For the self-calls, move `send_all` out of the core, so that it calls through the shell."],
+      c: ["warn","Calls within the core go past the shells, as self is the core. Identity and isinstance do not go through either."], bad: ["concrete"], o: {"mem":{"l":"The core knows nothing","c":["Logged(mailer).send_all(3 texts)","self.send inside the core","0 lines in the log"],"hl":[2]}},
+      f: [["concrete","mem","bad","self.send inside the core"]], note: "def send_all(self, texts): for t in texts: self.send(t)   # self = core", m: ["Logged(mailer).send_all(3 texts)","self.send inside the core","0 lines in the log"] },
+    { tag: "TRADE-OFF", n: "Thirty methods, seven shells", h: "When does it get too much?", 
+      p: ["If the interface is large, each shell has to pass on thirty methods in order to change one. `__getattr__` takes this work off you, with the limits that you know from Adapter: special methods do not go through. Here one more is added. **Setting** an attribute does not go through at all: `shell.name = \"x\"` writes on the shell, and the core keeps its old name. A small interface is the better answer. With one or two methods the pattern is a joy, with thirty it is a burden.",
+          "And with seven shells a traceback has seven more levels, in which nothing of interest happens. Ask whether it has to be a shell. A fixed order that everybody needs in the same way is simply a function with seven lines: check, look in the cache, call, log. Something the core must decide itself, a price rule for instance, belongs inside as a parameter. Shells pay if the parts are really combined *differently*, or if you may not touch the core."],
+      c: ["key","A small interface, few shells, really different combinations. Otherwise a plain function is easier to read."], on: ["decorator"], o: {"mem":{"l":"Thirty methods, seven shells","c":["always the same seven shells","one function with seven lines","easier to read and to debug"],"hl":[2]}},
+      f: [["decorator","mem","good","one function with seven lines"]], note: "shell.name = \"x\"   # lands on the shell, not on the core", m: ["always the same seven shells","one function with seven lines","easier to read and to debug"] },
+    { tag: "PROBLEM", n: "A memory in the shell", h: "What does `@cache` above a method hold on to?", 
+      p: ["Everything. `functools.cache` has no limit, and with a key from outside, such as a customer number, it grows until the server runs out of memory. So use `lru_cache(maxsize=…)`. Above a **method** there is a second effect: `self` is part of the key. So the cache, which hangs on the class, holds every object that ever called the method, and none of them is ever cleared away. For a value that belongs to one object, `functools.cached_property` is the right tool, since it stores it in the object itself.",
+          "And arguments must be hashable, or a `TypeError` comes. The result, on the other hand, is **shared**. If the function returns a list and a caller appends something to it, then from now on everybody gets the longer list. The same goes for a shell around an object: whatever it remembers is common to all who use it. Counters and time windows are often meant that way, but user data never is."],
+      c: ["warn","cache without a limit grows for ever, above a method it keeps every self alive, and results are shared."], bad: ["cdec"], o: {"mem":{"l":"A memory in the shell","c":["@cache def total(self)","the key contains self","no order is ever cleared away"],"hl":[2]}},
+      f: [["cdec","mem","bad","the key contains self"]], note: "@functools.cached_property def total(self): …   # stored in the object", m: ["@cache def total(self)","the key contains self","no order is ever cleared away"] },
+    { tag: "CASE", n: "Three layers in open()", h: "What do you get from `open(\"a.txt\")`?", 
+      p: ["Three objects inside each other. Innermost is a `FileIO`, which asks the operating system for bytes. Around it a `BufferedReader` that fetches 8 KB or more at a time, so that not every small `read` becomes a system call. Around this a `TextIOWrapper` that makes text from bytes. `f.buffer` and `f.buffer.raw` lead you inwards. Since buffer and raw stream share methods such as `read`, this is the pattern from the book; the outermost one changes bytes to text, and so it is an Adapter too. In real programs the patterns touch.",
+          "The gain is the combination. `gzip.open(path, \"rt\")` puts a `GzipFile` in between, and `csv.reader` on top notices nothing. A progress bar for an upload is a shell with one method: `read(n)` calls the inner one, adds the length, and returns the data. You hand it to a library that has never heard of progress bars, and it works, since it asks for `read` and nothing else."],
+      c: ["key","open() returns shells: FileIO, BufferedReader, TextIOWrapper. Your own fits in if it can read()."], on: ["concrete"], o: {"mem":{"l":"Three layers in open()","c":["TextIOWrapper(BufferedReader(FileIO))","f.buffer.raw","text ← blocks ← bytes"],"hl":[2]}},
+      f: [["concrete","mem","good","f.buffer.raw"]], note: "class Progress: def read(self, n=-1): data = self.inner.read(n); self.done += len(data); return data", m: ["TextIOWrapper(BufferedReader(FileIO))","f.buffer.raw","text ← blocks ← bytes"] },
+    { tag: "CASE", n: "Around the whole app", h: "What is middleware?", 
+      p: ["The pattern around a whole web application. The application is something you can call: a request goes in, a response comes out. Middleware takes an application and returns one: session, permission, compression, time measurement, error page. In Django you write the list `MIDDLEWARE`, and the first is the outermost. With Starlette and FastAPI, `add_middleware` puts each new one *outside* the earlier ones, so the one added last sees the request first. That is an old source of mistakes when moving from one to the other.",
+          "Here “instead” becomes the normal case. If nobody is logged in, the layer answers with 401, and the application is not called at all. For this reason some call it *Chain of Responsibility*. Both are right: built like a decorator, with the right to end the chain. And note who must be outermost: whatever must also see the errors of the others, that is the error page, the trace number and the measurement. What lies outside it is not caught."],
+      c: ["key","Middleware = a shell around the app. It may answer itself. What must see all errors lies outermost."], on: ["cdec"], o: {"mem":{"l":"Around the whole app","c":["request → time → errors → permission → app","401 without calling the app","back out the same way"],"hl":[2]}},
+      f: [["cdec","mem","good","401 without calling the app"]], note: "def middleware(app): def wrapped(req): … return app(req) …; return wrapped", m: ["request → time → errors → permission → app","401 without calling the app","back out the same way"] },
+    { tag: "INTERVIEW", n: "Skin or guts", h: "How do you explain it, and compared with what?", 
+      p: ["Start with the sentence “the same interface outside and inside, and one ability added”, and draw three boxes inside each other. Then clear up the double meaning, since they wait for it: the pattern wraps objects at run time, the sign `@` wraps functions at definition, and it is the same idea. Then the order, with the example of cache and permission. That is what shows experience, as everybody knows the definition.",
+          "The comparisons. **Proxy** has the same picture, but it decides *whether and when* the real object is used, and it often creates it itself; a decorator gets it and adds something. **Strategy** exchanges the guts, Decorator the skin: if the core has to know about it, it is a strategy. **Composite** has many children, Decorator one. **Inheritance** fixes the combination when writing. And if you are asked for disadvantages: identity, self-calls, long tracebacks, and that one layer cannot easily be taken out of the middle."],
+      c: ["key","Same interface, one ability. Then the order with cache and permission, and the honest disadvantages."], on: ["client"], o: {"mem":{"l":"Skin or guts","c":["“Decorator or Proxy?”","adds something · decides about access","same picture, other purpose"],"hl":[2]}},
+      f: [["client","mem","good","adds something · decides about access"]], note: "skin: Decorator · guts: Strategy · door: Proxy · many: Composite", m: ["“Decorator or Proxy?”","adds something · decides about access","same picture, other purpose"],
+      table: [["Pattern","Holds","Purpose"],["Decorator","one, handed in","add an ability, stackable"],["Proxy","one, often created by itself","decide about access"],["Strategy","a rule that the core calls","exchange the inside"],["Composite","many","pass on and combine"],["Subclass","nothing","fixed when writing"]] },
+    { tag: "RECAP", n: "In short", h: "What do you take with you?", 
+      p: ["A shell has the interface of what it holds, adds one ability, and passes on the rest. Three wishes are three classes, or three functions with `@`. Read the stack as a sentence, as its order decides what is logged, how often is tried, and who sees whose data. And remember that the core knows nothing of its shells: its own calls go past them.",
+          "The notification system can do everything now: kinds, channels, groups, shells. For a new colleague it looks like this: choose a kind, build a channel, wrap it in three shells in the right order, resolve the group, collect the errors. Five classes and eleven lines to say “disk full”. All parts are good, and together they are too much for somebody who only wants to send a warning. What is missing is a door, one function that knows the way for the normal case."],
+      c: ["key","One ability per shell, the order on purpose, and nobody inside knows about it."], on: ["component"], o: {"mem":{"l":"In short","c":["Logged(Retry(Encrypted(ada)))","the same send() everywhere","wishes combined freely"],"hl":[2]}},
+      f: [["component","mem","good","the same send() everywhere"]], note: "before · after · around · instead", m: ["Logged(Retry(Encrypted(ada)))","the same send() everywhere","wishes combined freely"],
+      table: [["Aspect","Answer"],["Structure","same interface, holds exactly one"],["Order","read from outside as a sentence; permission outside the cache"],["@","f = d(f), at definition, with functools.wraps"],["Traps","no return, async and generators, self-calls, endless cache"],["Seen in","open(), middleware, functools, tenacity"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `import functools, inspect
+
+class Person:
+    def __init__(self, name, fails=0): self.name, self.fails, self.inbox = name, fails, []
+    def send(self, text):
+        if self.fails: self.fails -= 1; raise ConnectionError("no answer")
+        self.inbox.append(text); return "ok"
+    def send_all(self, texts): return [self.send(t) for t in texts]     # self is the core
+
+class Shell:                                              # passes everything on
+    def __init__(self, inner): self.inner = inner
+    def send(self, text): return self.inner.send(text)
+    def __getattr__(self, name):
+        if name == "inner": raise AttributeError(name)
+        return getattr(self.inner, name)
+class Logged(Shell):
+    def __init__(self, inner, lines): super().__init__(inner); self.lines = lines
+    def send(self, text):
+        try: result = super().send(text)
+        except ConnectionError as e: self.lines.append(f"failed: {e}"); raise
+        self.lines.append(f"sent: {text}"); return result
+class Retry(Shell):
+    def __init__(self, inner, times=3): super().__init__(inner); self.times = times
+    def send(self, text):
+        for attempt in range(1, self.times + 1):
+            try: return super().send(text)
+            except ConnectionError:
+                if attempt == self.times: raise
+class Secret(Shell):                                      # a toy, not real encryption
+    def send(self, text): return super().send(text[::-1])
+
+# ---- the order tells a different story
+a, b = [], []
+print(Logged(Retry(Person("Ada", fails=2)), a).send("disk full"), a)
+print(Retry(Logged(Person("Ada", fails=2), b)).send("disk full"), b)
+c = []; ada = Person("Ada"); Logged(Secret(ada), c).send("abc"); print("log:", c, "· arrived:", ada.inbox)
+
+# ---- the core knows nothing of its shell
+lines = []; shell = Logged(ada, lines); shell.send_all(["1", "2"])
+print("lines after send_all:", lines, "·", isinstance(shell, Person), shell == ada)
+shell.name = "Zoe"; print("shell:", shell.name, "· core:", ada.name)
+
+# ---- a cache outside the permission check
+class Invoices:
+    def get(self, user, n): return f"invoice {n}"
+class Allowed:
+    def __init__(self, inner): self.inner = inner
+    def get(self, user, n): return self.inner.get(user, n) if user == "ada" else "403"
+class Cached:
+    def __init__(self, inner): self.inner, self.known = inner, {}
+    def get(self, user, n):
+        if n not in self.known: self.known[n] = self.inner.get(user, n)
+        return self.known[n]
+for stack in (Cached(Allowed(Invoices())), Allowed(Cached(Invoices()))):
+    print(type(stack).__name__, "outside:", stack.get("ada", 7), "·", stack.get("bo", 7))
+
+# ---- the same with @, and the trap with generators
+def traced(log):
+    def deco(fn):
+        if inspect.isgeneratorfunction(fn):
+            @functools.wraps(fn)
+            def wrapper(*args, **kw):
+                log.append("start")
+                try: return (yield from fn(*args, **kw))
+                finally: log.append("end")
+        else:
+            @functools.wraps(fn)
+            def wrapper(*args, **kw):
+                log.append("start")
+                try: return fn(*args, **kw)
+                finally: log.append("end")
+        return wrapper
+    return deco
+def naive(fn):
+    def wrapper(*args, **kw):
+        log.append("start"); result = fn(*args, **kw); log.append("end"); return result
+    return wrapper
+def rows():
+    """All rows."""
+    log.append("work"); yield 1
+log = []; list(naive(rows)()); print("naive: ", log, naive(rows).__name__)
+log = []; good = traced(log)(rows); list(good()); print("proper:", log, good.__name__, good.__wrapped__ is rows)`, out: `ok ['sent: disk full']
+ok ['failed: no answer', 'failed: no answer', 'sent: disk full']
+log: ['sent: abc'] · arrived: ['cba']
+lines after send_all: [] · False False
+shell: Zoe · core: Ada
+Cached outside: invoice 7 · invoice 7
+Allowed outside: invoice 7 · 403
+naive:  ['start', 'end', 'work'] wrapper
+proper: ['start', 'work', 'end'] rows True
+` },
+  codes: [{ title: 'PYTHON', name: "layers.py", src: `# Shells in io, middleware, and what a cache holds on to
+import functools, gc, gzip, io, tempfile, os, weakref
+
+with tempfile.TemporaryDirectory() as d:
+    path = os.path.join(d, "a.txt")
+    with open(path, "w", encoding="utf-8") as f: f.write("hi\\n")
+    with open(path, encoding="utf-8") as f: print(" → ".join(type(x).__name__ for x in (f, f.buffer, f.buffer.raw)))
+
+class Progress:
+    def __init__(self, inner): self.inner, self.done = inner, 0
+    def read(self, n=-1): data = self.inner.read(n); self.done += len(data); return data
+packed = io.BytesIO(gzip.compress(b"order,total\\n" * 1000)); p = Progress(packed)
+text = gzip.GzipFile(fileobj=p).read()                    # gzip has never heard of progress bars
+print("read through the shell:", p.done == len(packed.getvalue()), "· unpacked:", len(text))
+
+def errors(app):
+    def wrapped(req):
+        try: return app(req)
+        except Exception as e: return f"500 {type(e).__name__}"
+    return wrapped
+def login(app): return lambda req: app(req) if "user" in req else "401"
+calls = []
+def app(req): calls.append(req["user"]); return f"200 {10 // req.get('n', 1)}"
+stack = errors(login(app))
+print(stack({}), "·", stack({"user": "ada", "n": 2}), "·", stack({"user": "bo", "n": 0}), "· the app was called for", calls)
+
+class Order:
+    @functools.cache
+    def total(self): return 1
+    @functools.cached_property
+    def tax(self): return 2
+def survives(use):
+    o = Order(); use(o); ref = weakref.ref(o); del o; gc.collect(); return ref() is not None
+print("kept alive by @cache:", survives(lambda o: o.total()), "· by cached_property:", survives(lambda o: o.tax))
+@functools.cache
+def names(): return ["Ada"]
+names().append("oops"); print("a shared result:", names())`, out: `TextIOWrapper → BufferedReader → FileIO
+read through the shell: True · unpacked: 12000
+401 · 200 5 · 500 ZeroDivisionError · the app was called for ['ada', 'bo']
+kept alive by @cache: True · by cached_property: False
+a shared result: ['Ada', 'oops']
+` }],
+  quiz: [["A receiver fails twice and then works. How many lines does `Retry(Logged(x))` write?",["One","Three","None"],1,"The log lies inside and sees every attempt."],["Where must the permission check be, seen from the cache?",["Inside","Outside","It does not matter"],1,"A cache skips everything that lies inside it."],["`@timed` above a generator function shows 0 ms. Why?",["The clock is not precise enough","Calling it only creates the generator; the work comes later","Generators are always fast"],1,"The wrapper has to contain yield from."]],
+  cheat: ["Shell = same interface + holds exactly one + one ability more.","Before, after, around, instead. Always `return` the inner result.","Order as a sentence: `Logged(Retry(x))` 1 line, `Retry(Logged(x))` one per attempt.","Permission outside the cache. Compress first, then encrypt.","`@d` is `f = d(f)` at definition. Use `functools.wraps`, `*args, **kwargs`, a narrow `except`.","async: `await` inside the wrapper. Generators: `yield from`. Otherwise it protects nothing.","Self-calls of the core go past the shell; `isinstance` and `==` do not see through.","`@cache` above a method keeps every `self` alive: `cached_property`. Results are shared."],
+}),
+/* == end dp-decorator == */
+/* == dp-facade == */
+'dp-facade': lesson({
+  min: 33,
+  learn: ["Give the normal case one simple call, and leave the parts reachable","Build the door as a function, a class or a package with __all__","Clean up when a step in the middle fails, and order the steps for it","Keep foreign types and errors from coming out at the door","Notice when a door turns into an object that can do everything","Judge the doors of the library: what they hide, and what that costs"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["client","Client","user","wants one thing"],["facade","Facade","key","warn(to, text)"],["inv","Kinds and groups","bell","what, and for whom"],["pay","Channels","route","mail, SMS, chat"],["ship","Shells","shield","retry, log"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Eleven lines", h: "What must everybody know to say “disk full”?", 
+      p: ["The notification system is finished, and it is good: kinds, channels, groups, shells. Now somebody in the storage team wants to send a warning. They need an SMS channel and a mail channel, a `Fallback` from both, `Retry` around it and `Logged` around that, in this order; they have to look up the group, go through its people without duplicates, and collect errors. Eleven lines, and they copy them from another file. By now they stand in seven places.",
+          "In one of them, `Retry` is missing. In another the order is wrong, and the log is silent about failures. Nobody has made a stupid mistake. Each of the seven had to know five classes and how they belong together, although they wanted only one thing. And if the SMS provider changes its constructor, seven files change. Good parts alone do not make a good tool; it is like being handed an engine when you wanted to drive."],
+      c: ["warn","If everybody has to put the parts together themselves, the recipe is copied, and with it the mistakes."], bad: ["client"], o: {"mem":{"l":"Eleven lines","c":["7 callers × 5 classes","11 copied lines each","in one of them Retry is missing"],"hl":[2]}},
+      f: [["client","mem","bad","11 copied lines each"]], note: "ch = Logged(Retry(Fallback(Sms(key), Mail(host))), log); for p in unique(groups[\"ops\"]): …", m: ["7 callers × 5 classes","11 copied lines each","in one of them Retry is missing"] },
+    { tag: "SOLUTION", n: "A door", h: "What does the normal case look like?", 
+      p: ["`warn(\"ops\", \"disk full\")`. One function, in the language of the one who calls it. Behind it stand the eleven lines, once, in the right order, written by somebody who knows the parts. This is **Facade**, and it is probably the simplest of all the patterns: a simple entrance to a complicated inside. It has no structure that one would have to draw. The book shows a class; in Python a function is usually enough.",
+          "What makes it valuable is the **direction**. The callers know the door, and the door knows the parts. But the parts know nothing of the door; `Retry` does not notice whether it is used by `warn` or by a test. So you can rebuild everything behind the door, another provider, a new order, a queue, and the seven places stay as they are. And there is a place now for the question “how is this done correctly here?”. The answer is the code of the function."],
+      c: ["key","One call in the caller's words, and the recipe stands behind it, once. The parts know nothing of the door."], on: ["facade"], o: {"mem":{"l":"A door","c":["warn(\"ops\", \"disk full\")","the eleven lines, once","kinds, channels, shells, groups"],"hl":[2]}},
+      f: [["facade","mem","good","the eleven lines, once"]], note: "def warn(to, text): for p in people(to): _alarm.send(p, \"WARNING \" + text)", m: ["warn(\"ops\", \"disk full\")","the eleven lines, once","kinds, channels, shells, groups"], hub: [["java","dp-facade"]] },
+    { tag: "CONCEPT", n: "A door, not a wall", h: "And if somebody needs something special?", 
+      p: ["Then they go past it. The auditors need encrypted mail without SMS, a case which occurs once in the company. They take the parts and build it themselves, and that is all right, since a facade does not lock anything up. It makes the frequent easy and leaves the rare **possible**. The typical mistake is to pull each special case into the door, until it is as complicated as what lies behind it.",
+          "Good libraries have several floors. `subprocess.run([\"git\", \"status\"])` is the top one and is enough nearly always. Underneath is `Popen`, if you want to read while the program is running. Both are documented, and you can go down one floor without leaving the building. Plan it like this from the beginning: the door for ninety per cent, the parts well named and reachable for the rest. Then nobody has to persuade you to add a parameter, and nobody copies your code either."],
+      c: ["key","The frequent case easy, the rare case possible. Do not pull every special case into the door."], on: ["facade"], o: {"mem":{"l":"A door, not a wall","c":["90 %: warn(…) · 10 %: the parts","both documented","nobody needs a 15th parameter"],"hl":[2]}},
+      f: [["facade","mem","good","both documented"]], note: "subprocess.run(…)  →  subprocess.Popen(…)  →  os.posix_spawn(…)", m: ["90 %: warn(…) · 10 %: the parts","both documented","nobody needs a 15th parameter"] },
+    { tag: "THEORY", n: "What may be asked", h: "Which parameters does a good door have?", 
+      p: ["The ones that the **caller** can decide. Who shall get it, and what is the text: only they know that. How many attempts, which provider, how long to wait: that they do not know, and if you ask them they will guess. So such things get a good default inside or come from the settings. For each parameter ask: “Could the person who calls this give a sensible answer?” If not, it does not belong in the signature.",
+          "Then the wishes come. `warn(…, retries=5)`, `warn(…, channel=\"mail\")`, `warn(…, silent=True, log=False, dry_run=True)`. Each is small, and after two years there are fourteen. A parameter that changes *what* the function does, mostly a `bool`, is usually a second function in disguise; `remind(…)` beside `warn(…)` is clearer than `warn(…, urgent=False)`. And make them keyword-only with `*`, so that you may add and reorder later without breaking anybody."],
+      c: ["key","Ask only what the caller can know. A flag that changes the meaning is a second function."], on: ["facade"], o: {"mem":{"l":"What may be asked","c":["warn(to, text)","retries? provider? timeout?","a default inside, or the settings"],"hl":[2]}},
+      f: [["facade","mem","good","retries? provider? timeout?"]], note: "def warn(to, text, *, link=None): …      def remind(to, text): …", m: ["warn(to, text)","retries? provider? timeout?","a default inside, or the settings"] },
+    { tag: "SOLUTION", n: "A package as a door", h: "How does Python build facades without a class?", 
+      p: ["With a package. Inside there are `_channels.py`, `_shells.py`, `_groups.py`, and in the `__init__.py` stand two lines: `from ._api import warn, remind` and `__all__ = [\"warn\", \"remind\"]`. Whoever writes `from notify import warn` does not see how many files there are. You may split them, rename them, merge them, and as long as the names in `__init__` remain, nobody notices. The underscore in the file names says: at your own risk.",
+          "This works for the reader as well, who opens `__init__.py` and sees in ten lines what the package can do. Two things to mind. Everything imported there is loaded by **everybody**, so a heavy library for the rare case makes each start slow; import it in the function, or in a module-level `__getattr__`. And your own inner modules should import each other directly, `from ._channels import Sms`, and not through the front door, or else you get a circular import."],
+      c: ["key","__init__.py with a few names and __all__ is the door. Inner files have an underscore and may change."], on: ["facade"], o: {"mem":{"l":"A package as a door","c":["from notify import warn","notify/__init__.py","_channels, _shells, _groups"],"hl":[2]}},
+      f: [["facade","mem","good","notify/__init__.py"]], note: "from ._api import warn, remind; __all__ = [\"warn\", \"remind\"]", m: ["from notify import warn","notify/__init__.py","_channels, _shells, _groups"] },
+    { tag: "THEORY", n: "Who brings the parts?", h: "Where does `warn` get its channel from?", 
+      p: ["There are two good answers, and they can be combined. A class `Notifier(channel, groups)` gets the parts **handed in**; `main()` builds it once, and a test passes a fake channel. This is the clean way, and the class has one method per wish. But for a little script it is tiresome to build an object first. So many libraries put a ready object beside it and offer its methods as functions of the module.",
+          "That is how `random` does it. `random.random()` and `random.choice()` belong to a hidden object of the class `random.Random`, and whoever needs an independent sequence creates their own. `logging.info` uses the root logger in the same way. It is comfortable, and it is a singleton with all you know about that: everybody shares its state, and `random.seed(1)` somewhere changes the numbers everywhere. So offer the function for convenience and the class for everything serious, and let the function be one line that calls the class."],
+      c: ["key","A class with parts handed in, and at most a thin function beside it with a ready default object."], on: ["pay"], o: {"mem":{"l":"Who brings the parts?","c":["Notifier(channel, groups).warn(…)","warn = _default.warn","tests use the class"],"hl":[2]}},
+      f: [["pay","mem","good","warn = _default.warn"]], note: "random.choice  is a method of a hidden random.Random()", m: ["Notifier(channel, groups).warn(…)","warn = _default.warn","tests use the class"] },
+    { tag: "PROBLEM", n: "In the middle", h: "What if step three of five fails?", 
+      p: ["Look at another door, `place_order`. It reserves the goods, charges the card, books the parcel, and sends a mail. Now the card is refused. The goods are still reserved, and for a customer who has paid nothing, they lie blocked in the store. When each caller did the steps alone, nobody had thought of this. The door is the right place for it, because it is the only one that knows what has already happened: it must **undo** the steps before.",
+          "Inside one database a transaction does this for you, and all or nothing takes place. But a card provider and a parcel service do not take part in your transaction. There you need a counter-step for every step, in reverse order: release, refund, cancel. In Python `contextlib.ExitStack` fits well. After each successful step you push its counter-step; if an error comes, they run from the last to the first, and at the end `pop_all()` says “all is well, forget them”."],
+      c: ["warn","The door knows what has already happened. So undoing, in reverse order, is its job."], bad: ["facade"], o: {"mem":{"l":"In the middle","c":["reserve ✓ · charge ✗","release the reservation","OrderFailed, and the store is right"],"hl":[2]}},
+      f: [["facade","mem","bad","release the reservation"]], note: "with ExitStack() as undo: …; undo.callback(stock.release, rid); …; undo.pop_all()", m: ["reserve ✓ · charge ✗","release the reservation","OrderFailed, and the store is right"] },
+    { tag: "THEORY", n: "Cannot be undone", h: "And what if there is no way back?", 
+      p: ["A mail that has been sent stays sent. So the order of the steps is no accident. First come the checks that change nothing, then what is easy to undo, then what is hard to undo, and last what cannot be undone. Reserve, charge, book, mail. If the mail fails at the end, the order is valid nevertheless, and you do not cancel it for that; the error is noted, and the mail is tried again later. Not every failure is a reason to go back.",
+          "One case remains that no `except` catches: the computer goes down between charging and booking. Then nobody runs the counter-steps. For this you write down **before** each step what you are about to do, in the same database as the order, and a second process looks for orders that have got stuck. It is called an *outbox* or a *saga* and has lessons of its own. Here it is enough that you can name the limit: a door in one process can clean up after errors, but not after its own death."],
+      c: ["key","First check, then the reversible, last the irreversible. After a crash only what was written down helps."], on: ["ship"], o: {"mem":{"l":"Cannot be undone","c":["check → reserve → charge → book → mail","easy to undo … impossible","a failing mail does not cancel the order"],"hl":[2]}},
+      f: [["ship","mem","good","easy to undo … impossible"]], note: "except MailError: later.append(mail)   # the order is valid all the same", m: ["check → reserve → charge → book → mail","easy to undo … impossible","a failing mail does not cancel the order"] },
+    { tag: "PROBLEM", n: "What comes out", h: "Why do the callers still depend on the SMS library?", 
+      p: ["Because `warn` returns its answer object. The door looks simple, but somebody writes `warn(…).provider_response.status_code`, and the library you wanted to hide is in the middle of the storage team's code. The same happens with errors: if `twilio.TwilioError` comes out, then the callers must import it in order to catch it. So a facade has to translate at its border, like an adapter. Results are your own small types, such as `Report(sent=5, failed=[\"Bo\"])`, and errors are your own too.",
+          "Decide as well what an error *is*. If four of five people have been reached, should `warn` raise? With an exception the caller knows nothing of the four, without one they perhaps overlook the one. A result with both, and an exception only if **nobody** was reached, is a good answer. And it must be in the docstring, for this is precisely the sort of thing that no caller can guess from outside."],
+      c: ["warn","Foreign result objects and foreign errors that come out at the door bring the coupling back."], bad: ["client"], o: {"mem":{"l":"What comes out","c":["returns the response of the SMS library","Report(sent, failed)","callers know your words only"],"hl":[2]}},
+      f: [["client","mem","bad","Report(sent, failed)"]], note: "@dataclass class Report: sent: int; failed: list[str]", m: ["returns the response of the SMS library","Report(sent, failed)","callers know your words only"] },
+    { tag: "TRADE-OFF", n: "The door that can do everything", h: "How does `ShopManager` come about?", 
+      p: ["One method at a time. The door was a success, so refunds were added, then the monthly report, the newsletter, the import. After three years there are sixty methods and a constructor with eighteen parts, and every test must build all eighteen. Everybody changes the same file, and it is the place where all merge conflicts happen. Such a thing is called a *god object*, and it began as a facade.",
+          "The remedy is to build doors by **wish**, not by system: `Checkout`, `Refunds`, `Reports`, each with one to three methods and only the parts that it needs. You see the right cut at the constructor, for if two methods use completely different parts, they do not belong together. Watch for the second decay too: rules. “From 50 euros on delivery is free” does not belong in the door but in the order, or else it holds only for those who come through this one. The door **conducts**, it does not play."],
+      c: ["warn","Cut doors by what somebody wants to do. Eighteen parts in the constructor are several doors in one."], bad: ["facade"], o: {"mem":{"l":"The door that can do everything","c":["ShopManager: 60 methods, 18 parts","Checkout · Refunds · Reports","2–4 parts each"],"hl":[2]}},
+      f: [["facade","mem","bad","Checkout · Refunds · Reports"]], note: "class Checkout: def __init__(self, stock, payments, parcels): …", m: ["ShopManager: 60 methods, 18 parts","Checkout · Refunds · Reports","2–4 parts each"] },
+    { tag: "PROBLEM", n: "Two ways in", h: "What if half of the program goes past it?", 
+      p: ["Earlier it said that the door is not a wall. That is true as long as it only makes things **easier**. But `place_order` also guarantees something: no charge without a reservation, a counter-step for everything. If the import job calls `payments.charge()` directly, since that is shorter, this does not hold any more, and nobody sees it. Then you have a rule that is valid sometimes, and that is worse than none, since everybody relies on it.",
+          "So distinguish. A door for *convenience* may be passed by. A door that *protects* something must be the only one. Python cannot forbid it, but you can make it visible: a leading underscore on the inner modules, no export, and a check in the pipeline that refuses an import of `shop._payments` from outside; tools such as import-linter do this, and a test with `ast` of ten lines does too. And ask the one who goes past it why. Often the door lacks something that many need."],
+      c: ["warn","If the door guarantees something, there may be no second entrance. Check the imports automatically."], bad: ["inv"], o: {"mem":{"l":"Two ways in","c":["place_order() · payments.charge() directly","the guarantee holds only sometimes","close the side door"],"hl":[2]}},
+      f: [["inv","mem","bad","the guarantee holds only sometimes"]], note: "# test: nobody outside shop/ imports shop._payments", m: ["place_order() · payments.charge() directly","the guarantee holds only sometimes","close the side door"] },
+    { tag: "CASE", n: "Doors of the library", h: "What do `requests.get` and friends hide?", 
+      p: ["`subprocess.run` starts, waits, collects the output, and cleans up, even when the time is over. `shutil.copytree` walks, creates, copies. `json.dumps` keeps a ready encoder and uses it if you have no special wishes. `textwrap.fill` builds a `TextWrapper`, and `asyncio.run` creates a loop, runs, cancels what is left, and closes it. With each of them you can see the two floors: the function for one line, and the class for everything more.",
+          "Every door also hides something that may **cost** you. `requests.get` opens a session at each call and throws it away again, with the connection in it. A hundred calls to the same server are a hundred handshakes; with `requests.Session()` it is one. `pandas.read_csv` guesses the types of the columns, and it guesses post codes as numbers, without their leading zero. So use the doors gladly, and when something is slow or odd, know which floor lies underneath."],
+      c: ["key","run, copytree, dumps, fill, asyncio.run: a function above, a class below. Know what the door hides."], on: ["pay"], o: {"mem":{"l":"Doors of the library","c":["requests.get() × 100","100 sessions, 100 handshakes","Session(): one connection"],"hl":[2]}},
+      f: [["pay","mem","good","100 sessions, 100 handshakes"]], note: "with requests.Session() as s: for u in urls: s.get(u)", m: ["requests.get() × 100","100 sessions, 100 handshakes","Session(): one connection"] },
+    { tag: "CASE", n: "Web, command, night job", h: "Who else calls `place_order`?", 
+      p: ["The web page, an administrator at the command line, and a job that works off orders at night. If the steps stand in the web route, the other two cannot use them, or they copy them. So there is a layer with one function per thing that the program can do, often called *service layer* or *use cases*. The route reads the request, calls `place_order(…)`, and makes a response of the result, and these are five lines. The other two do the same with their input and their output.",
+          "This layer is a row of facades, and it is the natural place for what holds *per wish*: where the transaction begins and ends, who is allowed to do it, and what is noted in the log. Keep it free of everything that comes from outside, no `request` and no `HTTPException` in it. You recognise whether it has succeeded by a simple test: can you place an order in the Python prompt, without a server? If so, every test is easy as well."],
+      c: ["key","One function per thing the program can do. Web, command line and jobs are thin and call the same one."], on: ["client"], o: {"mem":{"l":"Web, command, night job","c":["route · command · job","place_order(…)","one transaction, one set of rules"],"hl":[2]}},
+      f: [["client","mem","good","place_order(…)"]], note: "def route(req): r = place_order(**parse(req)); return to_json(r)", m: ["route · command · job","place_order(…)","one transaction, one set of rules"] },
+    { tag: "INTERVIEW", n: "Simple, not stupid", h: "What do they want to hear about Facade?", 
+      p: ["Since the pattern is so simple, they ask about the edges. “What is the difference from **Adapter**?” Adapter fits something into an interface that *is there already*, while Facade invents a new and simpler one. “From **Mediator**?” There the parts know the one in the middle and talk to each other through it; a facade is unknown to its parts, and the calls go in one direction only. “From **Proxy**?” That has the same interface as the one object behind it.",
+          "Then give an example with substance: “`place_order` was in three places, in one of them the refund was missing. We made one function of it, with counter-steps and our own errors.” And name the dangers by yourself: that it grows to an object that can do everything, that rules move in, that foreign types come out, and that a method which only passes its arguments on makes nothing simpler. If a door does not save the caller any knowledge, leave it out."],
+      c: ["key","Facade: new and simpler, one direction, parts unaware. And the danger is growth."], on: ["facade"], o: {"mem":{"l":"Simple, not stupid","c":["Adapter? Mediator? Proxy?","existing interface · both directions · same interface","Facade: new, one-way, many parts"],"hl":[2]}},
+      f: [["facade","mem","good","existing interface · both directions · same interface"]], note: "a method that only passes on its arguments is no door", m: ["Adapter? Mediator? Proxy?","existing interface · both directions · same interface","Facade: new, one-way, many parts"],
+      table: [["Pattern","Interface","Who knows whom"],["Facade","new, simpler, for many parts","the door knows the parts, not the reverse"],["Adapter","an existing one is fulfilled","the adapter knows one part"],["Mediator","messages between parts","the parts know the one in the middle"],["Proxy","the same as the one object","the proxy knows the object"]] },
+    { tag: "RECAP", n: "In short", h: "What do you take with you?", 
+      p: ["A facade takes knowledge off the caller. It asks only what they can know, does the steps in the right order, cleans up when one fails, and gives back your own types. Behind it everything stays reachable and may be rebuilt. In Python it is a function or a package with a short `__init__`. Cut doors by wishes, keep the rules in the objects behind, and do not let it grow to eighteen parts.",
+          "`warn` is now used everywhere, and on the first of the month also the command “a receipt for all”. That makes a million messages, held in memory until they are sent. Each one contains its receiver, and also its template, its sender, its logo and its footer, a few kilobytes that are the same a million times. The program is correct, and it needs four gigabytes. How much of an object really belongs to it alone? This is what the next pattern asks."],
+      c: ["key","One wish, one call, in the caller's words. Everything else is the door's job."], on: ["client"], o: {"mem":{"l":"In short","c":["seven places","one call each","the recipe stands once"],"hl":[2]}},
+      f: [["client","mem","good","one call each"]], note: "order of steps · undo · own types · own errors", m: ["seven places","one call each","the recipe stands once"],
+      table: [["Question","Answer"],["Parameters?","only what the caller can know"],["A step fails?","counter-steps in reverse, the irreversible last"],["What comes out?","your own types and errors"],["May it be passed by?","yes for convenience, no if it guarantees something"],["How large?","per wish, with 2–4 parts"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `from dataclasses import dataclass, field
+
+# ---- the parts: good, and too many for somebody who only wants to warn
+class Sms:
+    down = {"Bo", "Zed"}
+    def deliver(self, to, text):
+        if to in self.down: raise OSError("no network")
+        return f"sms {to}"
+class Mail:
+    def deliver(self, to, text):
+        if to == "Zed": raise OSError("no address")
+        return f"mail {to}"
+class Fallback:
+    def __init__(self, *channels): self.channels = channels
+    def deliver(self, to, text):
+        for c in self.channels:
+            try: return c.deliver(to, text)
+            except OSError as e: last = e
+        raise last
+GROUPS = {"ops": ["Ada", "Bo", "night", "Zed"], "night": ["Cem", "Ada"], "ghosts": ["Zed"]}
+
+# ---- the door: own words, own result, own error
+class NobodyReached(Exception): pass
+@dataclass
+class Report: sent: int = 0; failed: list = field(default_factory=list)
+
+class Notifier:
+    def __init__(self, channel, groups): self._channel, self._groups = channel, groups
+    def _people(self, to, seen):
+        if to not in self._groups: seen.setdefault(to)
+        else:
+            for m in self._groups[to]: self._people(m, seen)
+        return seen
+    def warn(self, to, text):
+        """Warn a person or a group. Raises NobodyReached only if not a single one was reached."""
+        report = Report()
+        for person in self._people(to, {}):
+            try: self._channel.deliver(person, "WARNING " + text); report.sent += 1
+            except OSError: report.failed.append(person)
+        if not report.sent: raise NobodyReached(to)
+        return report
+warn = Notifier(Fallback(Sms(), Mail()), GROUPS).warn     # the comfortable form, one line
+
+print(warn("ops", "disk full"))
+try: warn("ghosts", "disk full")
+except NobodyReached as e: print("NobodyReached:", e)
+class Fake:
+    def __init__(self): self.sent = []
+    def deliver(self, to, text): self.sent.append((to, text))
+fake = Fake(); Notifier(fake, {"all": ["Ada", "Bo"]}).warn("all", "test"); print(fake.sent)`, out: `Report(sent=3, failed=['Zed'])
+NobodyReached: ghosts
+[('Ada', 'WARNING test'), ('Bo', 'WARNING test')]
+` },
+  codes: [{ title: 'PYTHON', name: "order.py", src: `# Steps, counter-steps in reverse order, and the irreversible one last
+from contextlib import ExitStack
+import json, random, textwrap
+
+class Refused(Exception): pass
+class OrderFailed(Exception): pass
+class Part:
+    def __init__(self, log, fails=()): self.log, self.fails = log, fails
+    def do(self, step):
+        if step in self.fails: raise Refused(step)
+        self.log.append(step)
+    def undo(self, step): self.log.append("undo " + step)
+
+def place_order(parts, later):
+    try:
+        with ExitStack() as undo:
+            for step in ("reserve", "charge", "book"):
+                parts.do(step); undo.callback(parts.undo, step)
+            undo.pop_all()                                # all is well: forget the counter-steps
+    except Refused as e: raise OrderFailed(f"{e} was refused") from e
+    try: parts.do("mail")
+    except Refused: later.append("mail")                  # the order is valid all the same
+    return "ordered"
+
+for fails in ((), ("charge",), ("book",), ("mail",)):
+    log, later = [], []
+    try: result = place_order(Part(log, fails), later)
+    except OrderFailed as e: result = f"OrderFailed: {e}"
+    print(result, log, "later:", later)
+
+# ---- doors of the library, and the floor below
+print("random.random belongs to a", type(random.random.__self__).__name__)
+mine = random.Random(1); random.seed(1); print("own sequence, same seed:", mine.random() == random.random())
+print(textwrap.fill("a b c d", 3).splitlines() == textwrap.TextWrapper(width=3).wrap("a b c d"))
+print(json.dumps([1]) == json.JSONEncoder().encode([1]))`, out: `ordered ['reserve', 'charge', 'book', 'mail'] later: []
+OrderFailed: charge was refused ['reserve', 'undo reserve'] later: []
+OrderFailed: book was refused ['reserve', 'charge', 'undo charge', 'undo reserve'] later: []
+ordered ['reserve', 'charge', 'book'] later: ['mail']
+random.random belongs to a Random
+own sequence, same seed: True
+True
+True
+` }, { title: 'PYTHON', name: "side_door.py", src: `# A test that finds imports past the door
+import ast
+FILES = {"shop/_api.py": "from shop._payments import charge",
+         "jobs/night.py": "import csv\\nfrom shop._payments import charge",
+         "web/route.py": "from shop import place_order"}
+def past_the_door(path, source):
+    if path.startswith("shop/"): return                   # inside the house everybody may
+    for node in ast.walk(ast.parse(source)):
+        names = [node.module or ""] if isinstance(node, ast.ImportFrom) else [a.name for a in node.names] if isinstance(node, ast.Import) else []
+        for name in names:
+            if name.startswith("shop._"): yield f"{path}:{node.lineno} {name}"
+print([hit for path, source in FILES.items() for hit in past_the_door(path, source)])`, out: `['jobs/night.py:2 shop._payments']
+` }],
+  quiz: [["Which parameter does NOT belong in `warn(to, text, …)`?",["Who shall get it","What the text is","How many seconds to wait between two attempts"],2,"The caller cannot sensibly decide that. It needs a good default."],["Reserve, charge, book, mail: why does the mail come last?",["It is the slowest","It cannot be undone","It is the least important"],1,"First what is easy to undo, last what cannot be undone."],["`requests.get` in a loop of 100 calls to one server is slow. Why?",["The function is written in Python","Each call opens a new session and a new connection","It waits between the calls"],1,"Use requests.Session() for that."]],
+  cheat: ["Facade: a new, simple entrance to several parts. The parts know nothing of it.","Parameters: only what the caller can know. A `bool` that changes the meaning is a second function.","Python: a function, or a package with a short `__init__.py`, `__all__` and `_inner` files.","Parts are handed in to the class, and at most a thin function with a default object beside it (`random`).","A step fails: counter-steps in reverse (`ExitStack`, `pop_all()`). The irreversible one last.","Out come your own types and errors, never those of the library.","Cut by wish (`Checkout`, `Refunds`). 60 methods and 18 parts = god object. No business rules inside.","Passing by is fine for convenience, but not if the door guarantees something."],
+}),
+/* == end dp-facade == */
 };

@@ -1,541 +1,5 @@
 // Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part B (structural).
 export default {
-/* == dp-decorator == */
-'dp-decorator': [
-  ['m', 'What is the intent of Decorator?', ['Convert interfaces', 'Control access', 'Attach responsibilities dynamically by wrapping, as an alternative to subclassing', 'Share state'], 2, 'Stackable features at run time.'],
-  ['m', 'What does a decorator share with the object it wraps?', ['Its class', 'Its identity', 'Nothing', 'The same interface'], 3, 'That makes it stackable.'],
-  ['m', 'n optional features via inheritance can require up to…', ['n classes', 'n² classes', '2ⁿ classes', '1 class'], 2, 'Every combination.'],
-  ['m', 'With decorators, n features need about…', ['2ⁿ classes', 'one god class', 'n² classes', 'n decorator classes'], 3, 'Combined at run time.'],
-  ['m', 'In Compression(Encryption(file)), which runs first on write?', ['Encryption', 'The file', 'Compression (the outermost)', 'They run in parallel'], 2, 'The outer layer sees the data first on write.'],
-  ['m', 'Which order is right for compress and encrypt?', ['Encrypt then compress', 'Order never matters', 'Only encrypt', 'Compress then encrypt'], 3, 'Ciphertext does not compress.'],
-  ['m', 'Why place authorisation outside (before) a cache decorator?', ['Speed', 'Python requires it', 'Otherwise a cached response for one user may be served to another', 'It does not matter'], 2, 'Order is a security decision.'],
-  ['m', '@decorator syntax is equivalent to…', ['subclassing', 'calling decorator on every call', 'a metaclass', 'func = decorator(func) at definition time'], 3, 'Runs once at definition.'],
-  ['m', 'Why use functools.wraps in function decorators?', ['Speed', 'To enable caching', 'To keep __name__, __doc__, __wrapped__ and signature metadata', 'To make it thread-safe'], 2, 'Introspection and tools rely on it.'],
-  ['m', 'Which special methods are forwarded by __getattr__?', ['All', 'Only __len__', 'Only __iter__', 'None: dunders are looked up on the type'], 3, 'Define them explicitly.'],
-  ['m', 'isinstance(Compression(file), FileDataSource) is…', ['True', 'an error', 'False: the decorated object is a different object', 'random'], 2, 'Check against the interface.'],
-  ['m', 'Which is a cost of the Decorator pattern?', ['Fewer classes', 'No run-time flexibility', 'It violates open/closed', 'Many small look-alike objects and harder debugging of deep stacks'], 3, 'Identity and debugging costs.'],
-  ['m', 'open("f") in text mode returns…', ['a FileIO', 'a TextIOWrapper wrapping a BufferedReader wrapping a FileIO', 'a str', 'a socket'], 1, 'Stacked io decorators.'],
-  ['m', 'Django/Starlette middleware is best described as…', ['Singletons', 'decorators around the application callable (that may short-circuit)', 'visitors', 'prototypes'], 1, 'Each layer wraps the next.'],
-  ['m', 'Decorator vs Proxy?', ['Same', 'Decorator adds stackable behaviour and is given its component; Proxy controls access and often manages the subject', 'Proxy changes the interface', 'Decorator creates the subject'], 1, 'Enhance vs control.'],
-  ['m', 'Decorator vs Strategy?', ['Same', 'Decorator changes the skin (around); Strategy changes the guts (inside)', 'Strategy wraps', 'Decorator swaps algorithms'], 1, 'GoF’s skin vs guts.'],
-  ['m', 'functools.lru_cache(maxsize=None) on a long-running server risks…', ['stale code', 'unbounded memory growth', 'deadlocks', 'nothing'], 1, 'Bound your caches.'],
-  ['m', 'A base Decorator class that forwards everything helps because…', ['it is faster', 'concrete decorators override only what they change', 'Python requires it', 'it avoids interfaces'], 1, 'Less boilerplate.'],
-  ['m', 'A decorator that stores per-user state shared by all requests is…', ['fine', 'a data-leak risk', 'required', 'thread-safe'], 1, 'State in decorators needs care.'],
-  ['m', 'Removing one layer from the middle of a decorator stack is…', ['trivial', 'awkward: you must rebuild the stack', 'impossible', 'automatic'], 1, 'A known limitation.'],
-  ['o', `def bold(f):
-    return lambda: "<b>" + f() + "</b>"
-def italic(f):
-    return lambda: "<i>" + f() + "</i>"
-@bold
-@italic
-def text(): return "hi"
-print(text())`, ["<b><i>hi</i></b>", "<i><b>hi</b></i>", "hi", "<b>hi</b>"], 0, 'The decorator nearest the function is applied first, so bold is outermost.'],
-  ['o', `import functools
-def deco(f):
-    @functools.wraps(f)
-    def w(*a): return f(*a)
-    return w
-@deco
-def greet():
-    "Say hi"
-print(greet.__name__, greet.__doc__)`, ["greet Say hi", "w None", "deco None", "greet None"], 0, 'wraps copies metadata.'],
-  ['o', `def deco(f):
-    def w(*a): return f(*a)
-    return w
-@deco
-def greet(): pass
-print(greet.__name__)`, ["w", "greet", "deco", "None"], 0, 'Without wraps, metadata is lost.'],
-  ['o', `class Src:
-    def __init__(self): self.v = ""
-    def write(self, d): self.v = d
-    def read(self): return self.v
-class Rev:
-    def __init__(self, s): self.s = s
-    def write(self, d): self.s.write(d[::-1])
-    def read(self): return self.s.read()[::-1]
-class Up:
-    def __init__(self, s): self.s = s
-    def write(self, d): self.s.write(d.upper())
-    def read(self): return self.s.read()
-core = Src()
-x = Up(Rev(core))
-x.write("abc")
-print(core.v, x.read())`, ["CBA ABC", "cba abc", "ABC ABC", "CBA CBA"], 0, 'Outer Up runs first on write, then Rev; read unwinds.'],
-  ['o', `import zlib
-data = b"abc" * 50
-print(len(data), len(zlib.compress(data)) < 30)`, ["150 True", "150 False", "50 True", "TypeError"], 0, 'Repetitive plaintext compresses well.'],
-  ['o', `class Inner:
-    def a(self): return "a"
-    def b(self): return "b"
-class Loud:
-    def __init__(self, i): self._i = i
-    def a(self): return self._i.a().upper()
-    def __getattr__(self, n): return getattr(self._i, n)
-x = Loud(Inner())
-print(x.a(), x.b(), isinstance(x, Inner))`, ["A b False", "A B True", "a b False", "A b True"], 0, 'Forwarding works; identity and type differ.'],
-  ['o', `import functools
-calls = []
-@functools.lru_cache(maxsize=2)
-def sq(n):
-    calls.append(n)
-    return n * n
-sq(1); sq(2); sq(1); sq(3); sq(2)
-print(calls)`, ["[1, 2, 3, 2]", "[1, 2, 3]", "[1, 2, 1, 3, 2]", "[1, 2]"], 0, 'LRU of size 2 evicted 2 when 3 arrived (1 was used more recently).'],
-  ['o', `def retry(times):
-    def deco(f):
-        def w():
-            for i in range(times):
-                try:
-                    return f()
-                except ValueError:
-                    pass
-            return "gave up"
-        return w
-    return deco
-n = {"c": 0}
-@retry(3)
-def flaky():
-    n["c"] += 1
-    raise ValueError
-print(flaky(), n["c"])`, ["gave up 3", "gave up 1", "None 3", "ValueError"], 0, 'A decorator factory with arguments.'],
-  ['o', `def log(f):
-    def w(*a):
-        print("call", f.__name__)
-        return f(*a)
-    return w
-class A:
-    @log
-    def m(self, x): return x * 2
-print(A().m(4))`, ["call m\n8", "8", "call w\n8", "TypeError"], 0, 'Function decorators work on methods because self is just the first argument.'],
-  ['o', `import io
-f = io.TextIOWrapper(io.BufferedReader(io.BytesIO(b"hi\\n")), encoding="utf-8")
-print(repr(f.readline()), type(f.buffer).__name__)`, ["'hi\\n' BufferedReader", "b'hi\\n' BytesIO", "'hi' TextIOWrapper", "TypeError"], 0, 'Stacked stream decorators.'],
-  ['o', `def middleware(app):
-    def wrapped(req):
-        if not req.get("user"):
-            return "401"
-        return app(req)
-    return wrapped
-app = middleware(lambda req: "200 " + req["user"])
-print(app({}), app({"user": "ada"}))`, ["401 200 ada", "200 401", "401 401", "KeyError"], 0, 'Middleware wraps the app and may short-circuit.'],
-  ['o', `class Counter:
-    def __init__(self, inner): self.inner, self.n = inner, 0
-    def __call__(self, *a):
-        self.n += 1
-        return self.inner(*a)
-c = Counter(len)
-c("abc"); c([1])
-print(c.n, c("xy"))`, ["2 2", "3 2", "2 3", "TypeError"], 0, 'A class-based decorator for a callable (the second value is evaluated after n is read).'],
-  ['t', 'Explain the Decorator pattern and its participants.', 'Decorator attaches additional responsibilities to an object dynamically by wrapping it in another object with the same interface, as a flexible alternative to subclassing. Participants: Component (interface), ConcreteComponent (core object), Decorator (holds a Component and forwards by default) and ConcreteDecorator (adds behaviour before/after delegating). Because decorators are components, they stack, so n features need n classes and any combination is built at run time.'],
-  ['t', 'How does Python’s @decorator syntax relate to the Decorator pattern?', '@decorator is syntax for func = decorator(func) at definition time. Function decorators return a new callable with the same calling convention plus extra behaviour (caching, retries, logging, authorisation), and they stack and are order-sensitive: that is the Decorator pattern applied to callables. The pattern is broader: it wraps objects at run time, chosen by configuration (io streams, middleware). Same idea, different binding time.'],
-  ['t', 'Why does the order of decorators matter? Give two examples.', 'Decorators compose like functions, which is not commutative. Compression and encryption: you must compress before encrypting because ciphertext looks random and does not compress; with object decorators the outermost layer handles data first on write, so Compression(Encryption(file)) is correct. Caching and authorisation: a cache outside the auth check can serve one user’s cached response to another, so authorisation must run before the cache.'],
-  ['t', 'How do you write object decorators for large interfaces in Python?', 'Hold the wrapped object, override only the methods whose behaviour changes, and forward everything else with __getattr__(self, name): return getattr(self._inner, name), which is only called for missing attributes. Define special methods explicitly (__len__, __iter__, __enter__/__exit__, operators) because they bypass __getattr__. A base decorator class that forwards the full interface keeps concrete decorators small.'],
-  ['t', 'What are the costs and pitfalls of Decorator?', 'A decorated object is a different object: identity and isinstance checks against the concrete class fail. Deep stacks are harder to debug and to read in tracebacks. Removing a layer from the middle requires rebuilding the stack. Pitfalls: forgetting to forward methods, wrong ordering, stateful decorators leaking data or memory (unbounded caches), breaking equality/hashing, losing metadata without functools.wraps, and leaking the inner object so callers bypass the decorators.'],
-  ['t', 'Give real-world examples of Decorator in Python.', 'The io stack: open() returns TextIOWrapper over BufferedReader over FileIO; gzip.GzipFile wraps any file object. Middleware in Django, Starlette/FastAPI, WSGI and ASGI wraps the application callable. Function decorators: functools.cache/lru_cache/wraps, contextlib.contextmanager, property/staticmethod/classmethod, unittest.mock.patch, Flask route decorators, tenacity retry, login_required.'],
-  ['t', 'Compare Decorator, Proxy and Adapter.', 'All three wrap one object. Decorator keeps the interface and adds behaviour; the client builds the stack and decorators are designed to be combined. Proxy keeps the interface and controls access (lazy loading, permissions, caching, remoting), usually creating or managing the subject itself. Adapter changes the interface to one the client already expects. Choose the name by intent: enhance, control or convert.'],
-  ['t', 'Compare Decorator and Strategy.', 'Decorator changes an object’s skin: behaviour is added around the object by wrapping it, and the object is unaware. Strategy changes its guts: the object delegates part of its own algorithm to a pluggable strategy object it knows about. Use Decorator when behaviour must be layered and combined transparently; use Strategy when the object itself should vary how it performs a task.'],
-  ['t', 'Why is middleware described as both Decorator and Chain of Responsibility?', 'Each middleware wraps the next application callable with the same interface and adds behaviour before and after it (Decorator), and the layers are stacked in a configured order. But any layer may short-circuit and return a response without calling the inner app (an auth check returning 401), which is the defining feature of a Chain of Responsibility pipeline.'],
-  ['t', 'How would you add caching to a repository class without changing it?', 'Write a CachingRepository decorator implementing the same Repository interface, holding the real repository and a bounded cache (TTL + max size). get(id) checks the cache, otherwise delegates and stores the result; save()/delete() delegate and invalidate affected keys. Forward other methods. Wire it at the composition root: repo = CachingRepository(SqlRepository(session), ttl=60). Tests cover hits, misses and invalidation.'],
-  ['c', 'Stackable data-source decorators', 'Write `MemorySource` (`write(data: bytes)`, `read()`), a base `SourceDecorator(inner)` that forwards both, `Compress` (zlib) and `Base64` (base64.b64encode / b64decode) decorators. `Compress(Base64(core))` must store base64 of compressed bytes in `core`; reading through any stack returns the original data. Also forward any other attribute (e.g. `name`) via __getattr__.', `class MemorySource:
-    def __init__(self, name): self.name, self.data = name, b""
-    def write(self, data): self.data = data
-    def read(self): return self.data
-
-class Compress:
-    def __init__(self, inner): self.inner = inner
-    def write(self, data): self.inner.write(data)
-    def read(self): return self.inner.read()`, `import base64, zlib
-core = MemorySource("orders")
-src = Compress(Base64(core))
-payload = b"row,1\\n" * 30
-src.write(payload)
-assert core.data == base64.b64encode(zlib.compress(payload))
-assert src.read() == payload
-assert src.name == "orders"
-other = Base64(Compress(MemorySource("x")))
-other.write(b"hello")
-assert other.read() == b"hello"`, `import base64, zlib
-
-class MemorySource:
-    def __init__(self, name): self.name, self.data = name, b""
-    def write(self, data): self.data = data
-    def read(self): return self.data
-
-class SourceDecorator:
-    def __init__(self, inner): self._inner = inner
-    def write(self, data): self._inner.write(data)
-    def read(self): return self._inner.read()
-    def __getattr__(self, name): return getattr(self._inner, name)
-
-class Compress(SourceDecorator):
-    def write(self, data): super().write(zlib.compress(data))
-    def read(self): return zlib.decompress(super().read())
-
-class Base64(SourceDecorator):
-    def write(self, data): super().write(base64.b64encode(data))
-    def read(self): return base64.b64decode(super().read())`],
-  ['c', 'Retry decorator factory with wraps', 'Write `retry(times, exceptions=(Exception,))` returning a decorator that calls the function up to `times` times total, retrying only on the given exception types, re-raising the last one when all attempts fail. Record attempt numbers in the wrapper attribute `attempts` (a list, reset on each call). Use functools.wraps.', `def retry(times, exceptions=(Exception,)):
-    def deco(fn):
-        def wrapper(*args, **kwargs):
-            return fn(*args, **kwargs)
-        return wrapper
-    return deco`, `state = {"n": 0}
-@retry(3, exceptions=(ConnectionError,))
-def fetch(url):
-    "Fetch a URL."
-    state["n"] += 1
-    if state["n"] < 3:
-        raise ConnectionError("down")
-    return "ok " + url
-assert fetch("/a") == "ok /a" and fetch.attempts == [1, 2, 3]
-assert fetch.__name__ == "fetch" and fetch.__doc__ == "Fetch a URL."
-@retry(2, exceptions=(ConnectionError,))
-def bad():
-    raise ValueError("not retried")
-try:
-    bad(); raise AssertionError
-except ValueError:
-    assert bad.attempts == [1]
-@retry(2)
-def always():
-    raise ConnectionError("x")
-try:
-    always(); raise AssertionError
-except ConnectionError:
-    assert always.attempts == [1, 2]`, `import functools
-
-def retry(times, exceptions=(Exception,)):
-    def deco(fn):
-        @functools.wraps(fn)
-        def wrapper(*args, **kwargs):
-            wrapper.attempts = []
-            last = None
-            for n in range(1, times + 1):
-                wrapper.attempts.append(n)
-                try:
-                    return fn(*args, **kwargs)
-                except exceptions as e:
-                    last = e
-            raise last
-        wrapper.attempts = []
-        return wrapper
-    return deco`],
-  ['c', 'Caching repository decorator with invalidation', 'Given `Repo` with `get(id)` and `save(id, value)` (counts calls to `get` in `.gets`), write `CachingRepo(inner)` that caches `get` results, delegates `save` and invalidates that id, and forwards other attributes. Repeated gets of the same id must hit the inner repo once until it is saved again.', `class Repo:
-    def __init__(self): self.rows, self.gets = {}, 0
-    def get(self, id):
-        self.gets += 1
-        return self.rows.get(id)
-    def save(self, id, value): self.rows[id] = value
-    def count(self): return len(self.rows)
-
-class CachingRepo:
-    def __init__(self, inner): self.inner = inner
-    def get(self, id): return self.inner.get(id)
-    def save(self, id, value): self.inner.save(id, value)`, `inner = Repo()
-repo = CachingRepo(inner)
-repo.save(1, "a")
-assert repo.get(1) == "a" and repo.get(1) == "a" and inner.gets == 1
-repo.save(1, "b")
-assert repo.get(1) == "b" and inner.gets == 2
-assert repo.count() == 1
-assert repo.get(2) is None and repo.get(2) is None and inner.gets == 3`, `class Repo:
-    def __init__(self): self.rows, self.gets = {}, 0
-    def get(self, id):
-        self.gets += 1
-        return self.rows.get(id)
-    def save(self, id, value): self.rows[id] = value
-    def count(self): return len(self.rows)
-
-_MISS = object()
-
-class CachingRepo:
-    def __init__(self, inner):
-        self._inner, self._cache = inner, {}
-    def get(self, id):
-        hit = self._cache.get(id, _MISS)
-        if hit is _MISS:
-            hit = self._cache[id] = self._inner.get(id)
-        return hit
-    def save(self, id, value):
-        self._inner.save(id, value)
-        self._cache.pop(id, None)
-    def __getattr__(self, name):
-        return getattr(self._inner, name)`],
-],
-/* == end dp-decorator == */
-/* == dp-facade == */
-'dp-facade': [
-  ['m', 'What is the intent of Facade?', ['Convert one interface', 'Control access to one object', 'Provide a unified, simpler interface to a subsystem', 'Notify dependents'], 2, 'A front door.'],
-  ['m', 'Does a facade forbid direct access to subsystem classes?', ['Yes', 'Only in Python', 'Only with __all__', 'No, power users may still use them'], 3, 'Convenience, not a wall.'],
-  ['m', 'Do subsystem classes know about the facade?', ['Yes', 'Only the first one', 'No', 'Always through callbacks'], 2, 'One-way dependency.'],
-  ['m', 'What should a facade contain?', ['Business rules', 'UI code', 'Database schemas', 'Orchestration, compensation and error translation'], 3, 'Coordinate, do not compute domain rules.'],
-  ['m', 'A facade with 60 unrelated methods is…', ['ideal', 'required', 'a god object; split by use case', 'a mediator'], 2, 'Focused facades.'],
-  ['m', 'Which is a Pythonic facade?', ['A metaclass', 'A global variable', 'A generator', 'A package __init__.py re-exporting a small public API with __all__'], 3, 'Hide internal modules.'],
-  ['m', 'subprocess.run is a facade over…', ['threads', 'sockets', 'Popen, pipes, waiting and error checking', 'os.path'], 2, 'One call instead of many.'],
-  ['m', 'requests.get hides…', ['nothing', 'only JSON parsing', 'DNS only', 'Session creation, request preparation, adapters, pooling and cleanup'], 3, 'A facade function.'],
-  ['m', 'The application service layer in DDD plays which role?', ['Proxy', 'Visitor', 'Facade over the domain per use case', 'Flyweight'], 2, 'Controllers stay thin.'],
-  ['m', 'A facade method that only forwards arguments unchanged…', ['simplifies a lot', 'is required', 'is a decorator', 'adds a layer without simplifying anything'], 3, 'Avoid pure pass-throughs.'],
-  ['m', 'If payment fails after stock was reserved, the facade should…', ['ignore it', 'retry forever', 'compensate: release the reservation and raise a clean error', 'crash'], 2, 'Orchestration includes compensation.'],
-  ['m', 'Facade vs Adapter?', ['Same', 'Facade: new simpler interface over many; Adapter: make one interface match a target', 'Adapter simplifies many', 'Facade converts one'], 1, 'Simplify vs convert.'],
-  ['m', 'Facade vs Mediator?', ['Same', 'Facade is one-way and subsystems are unaware; colleagues know a mediator and talk through it', 'Mediator is one-way', 'Facade is two-way'], 1, 'Direction and awareness.'],
-  ['m', 'Inject subsystem objects into a facade because…', ['it is faster', 'tests can pass fakes and wiring stays at the composition root', 'Python requires it', 'it avoids classes'], 1, 'Testability.'],
-  ['m', 'A leaky facade…', ['hides everything', 'returns subsystem objects so clients become coupled anyway', 'is a proxy', 'is a builder'], 1, 'Return your own types.'],
-  ['m', 'Which is a cost of Facade?', ['Tighter coupling', 'It may hide useful power and can grow into a god object', 'More client code', 'No layering'], 1, 'Keep it thin.'],
-  ['m', 'pandas.read_csv is a facade over…', ['matplotlib', 'threads only', 'sqlite', 'parsers, type inference and I/O'], 3, 'One call, much machinery.'],
-  ['m', 'Where are transaction boundaries often placed?', ['In leaf functions', 'In the facade/application service method', 'In models only', 'In templates'], 1, 'One use case, one transaction.'],
-  ['m', 'boto3 resource API vs client API illustrates…', ['Flyweight', 'a higher-level facade over a low-level client', 'Memento', 'Interpreter'], 1, 'Two levels of abstraction.'],
-  ['m', 'Half the code uses the facade and half calls subsystems directly. Risk?', ['None', 'Invariants enforced by the facade (e.g. compensation) apply only sometimes', 'Faster code', 'Better tests'], 1, 'Inconsistent bypassing.'],
-  ['o', `class Inv:
-    def reserve(self): return "reserved"
-class Pay:
-    def charge(self): return "charged"
-class Ship:
-    def book(self): return "booked"
-class Shop:
-    def __init__(self): self.i, self.p, self.s = Inv(), Pay(), Ship()
-    def order(self): return [self.i.reserve(), self.p.charge(), self.s.book()]
-print(Shop().order())`, ["['reserved', 'charged', 'booked']", "['booked', 'charged', 'reserved']", "reserved", "AttributeError"], 0, 'One call orchestrates the subsystem.'],
-  ['o', `class Inv:
-    def __init__(self): self.stock = 1
-    def reserve(self): self.stock -= 1
-    def release(self): self.stock += 1
-class Declined(Exception): pass
-class Pay:
-    def charge(self): raise Declined("card")
-class Shop:
-    def __init__(self): self.inv, self.pay = Inv(), Pay()
-    def order(self):
-        self.inv.reserve()
-        try:
-            self.pay.charge()
-        except Declined:
-            self.inv.release()
-            return "failed"
-s = Shop()
-print(s.order(), s.inv.stock)`, ["failed 1", "failed 0", "None 1", "Declined"], 0, 'Compensation restores the stock.'],
-  ['o', `import textwrap
-print(textwrap.fill("one two three four", width=9))`, ["one two\nthree\nfour", "one two three four", "one\ntwo\nthree\nfour", "TypeError"], 0, 'textwrap.fill is a facade over the TextWrapper class.'],
-  ['o', `import json
-print(json.dumps({"b": 1, "a": [1, 2]}, sort_keys=True))`, ['{"a": [1, 2], "b": 1}', '{"b": 1, "a": [1, 2]}', "{'a': [1, 2], 'b': 1}", "TypeError"], 0, 'json.dumps hides JSONEncoder.'],
-  ['o', `import shutil, tempfile, os
-d = tempfile.mkdtemp()
-os.makedirs(os.path.join(d, "a", "b"))
-open(os.path.join(d, "a", "b", "f.txt"), "w").close()
-shutil.rmtree(os.path.join(d, "a"))
-print(os.path.exists(os.path.join(d, "a")))`, ["False", "True", "OSError", "None"], 0, 'shutil hides recursive os operations.'],
-  ['o', `class Facade:
-    def __init__(self, a, b): self.a, self.b = a, b
-    def run(self, x): return self.b(self.a(x))
-f = Facade(str.strip, str.title)
-print(f.run("  hello world "))`, ["Hello World", "hello world", "  Hello World ", "TypeError"], 0, 'Composing subsystem steps behind one method.'],
-  ['o', `class OrderFailed(Exception): pass
-class OutOfStock(Exception): pass
-def reserve(): raise OutOfStock("book")
-def place():
-    try:
-        reserve()
-    except OutOfStock as e:
-        raise OrderFailed(f"{e} is out of stock") from None
-try:
-    place()
-except OrderFailed as e:
-    print(e, e.__cause__)`, ["book is out of stock None", "book is out of stock book", "OutOfStock", "None"], 0, 'Translated to one clean error type.'],
-  ['o', `import logging, io
-buf = io.StringIO()
-logging.basicConfig(stream=buf, level=logging.INFO, format="%(levelname)s %(message)s", force=True)
-logging.info("ready")
-print(buf.getvalue().strip())`, ["INFO ready", "ready", "INFO:root:ready", ""], 0, 'basicConfig is a facade over handlers and formatters.'],
-  ['o', `from pathlib import Path
-p = Path("/data/reports/2026/summary.csv")
-print(p.suffix, p.stem, p.parent.name)`, [".csv summary 2026", "csv summary reports", ".csv summary.csv 2026", "AttributeError"], 0, 'pathlib is a friendly facade over path operations.'],
-  ['o', `class Checkout:
-    def __init__(self, log): self.log = log
-    def place(self):
-        for step in ("reserve", "charge", "ship", "email"):
-            self.log.append(step)
-        return len(self.log)
-log = []
-print(Checkout(log).place(), log[-1])`, ["4 email", "1 reserve", "4 reserve", "0 None"], 0, 'Clients see one call; the sequence is hidden.'],
-  ['o', `__all__ = ["public"]
-def public(): return "ok"
-def _helper(): return "hidden"
-print(public(), [n for n in __all__])`, ["ok ['public']", "ok ['public', '_helper']", "hidden ['public']", "NameError"], 0, '__all__ defines the public surface of a module.'],
-  ['o', `class RagPipeline:
-    def __init__(self, retrieve, generate): self.retrieve, self.generate = retrieve, generate
-    def answer(self, q):
-        docs = self.retrieve(q)
-        return self.generate(q, docs)
-p = RagPipeline(lambda q: ["doc1", "doc2"], lambda q, d: f"{q} -> {len(d)} docs")
-print(p.answer("why?"))`, ["why? -> 2 docs", "why? -> doc1", "2 docs", "TypeError"], 0, 'A facade over retrieval and generation.'],
-  ['t', 'Explain the Facade pattern and its participants.', 'Facade provides a unified, higher-level interface to a set of interfaces in a subsystem, making it easier to use. Participants: Facade (knows which subsystem classes handle a request and delegates to them, orchestrating the sequence), subsystem classes (implement the functionality, know nothing about the facade and remain usable directly), and Client (talks to the facade). Example: CheckoutFacade.place_order reserves stock, charges, books shipping and sends the receipt.'],
-  ['t', 'What belongs in a facade and what does not?', 'A facade should orchestrate the call sequence, pass results between steps, handle compensation when a later step fails (release reserved stock), translate subsystem exceptions into a clean error type, and often define the transaction boundary. It should not contain business rules (prices, discounts, eligibility), which belong in domain objects, should not leak subsystem types to clients, and should not be a pure pass-through layer.'],
-  ['t', 'How do you keep a facade from becoming a god object?', 'Create one facade per use case or audience (CheckoutFacade, RefundFacade, ReportingFacade) rather than a single ShopManager; layer facades (a high-level facade built on lower-level ones); keep orchestration thin and push logic into the domain; and let power users access subsystems directly instead of adding every advanced option to the facade.'],
-  ['t', 'Give examples of facades in Python and its ecosystem.', 'subprocess.run over Popen; shutil.copytree, rmtree and make_archive over os and archive modules; json.dumps/loads over encoder/decoder classes; logging.basicConfig over handlers and formatters; urllib.request.urlopen over openers; pathlib.Path over os.path/os/glob functions; requests.get over Session, adapters and pools; boto3 resources over clients; Django send_mail; pandas read_csv; a package’s __init__.py with __all__.'],
-  ['t', 'How does Facade relate to an application service layer?', 'In layered/DDD architectures, an application service is a facade over the domain for one use case: controllers, CLIs and consumers call OrderService.place_order(...), which loads aggregates through repositories, invokes domain methods, calls gateways and commits a transaction. This keeps entry points thin and reuses one implementation of each use case, while business rules stay in the domain model.'],
-  ['t', 'Compare Facade with Adapter and Mediator.', 'Adapter makes one existing interface match a target interface clients already use. Facade defines a new, simpler interface over many subsystem objects. Mediator coordinates peer objects that know the mediator and communicate through it in both directions, adding cooperative behaviour; with a Facade, subsystems are unaware of it and communication is one-way from client to subsystem.'],
-  ['t', 'What are the consequences of Facade?', 'Benefits: simpler clients and a shorter learning curve, weak coupling between clients and subsystem internals so subsystems can be refactored behind it, a natural layering point, and one place for orchestration, transactions and error translation. Costs: it may hide useful functionality, it can grow into a god object, and it adds a layer that must be justified by real simplification.'],
-  ['t', 'How would you design a facade for a RAG question-answering pipeline?', 'RagPipeline.answer(question, user) hides the subsystem: query rewriting, retrieval from a vector store, optional reranking, permission filtering per user, prompt assembly within a token budget, the LLM call, citation extraction and logging. Inject each component (retriever, reranker, prompt builder, model client) so they can be swapped or faked, translate component failures into clear errors, and expose advanced components directly for evaluation scripts.'],
-  ['t', 'Why should a facade translate exceptions?', 'Clients should handle one coherent set of errors from the facade (OrderFailed with a reason) instead of knowing every subsystem’s exception types, which would couple them to the internals again. Translating with raise OrderFailed(...) from e keeps the original cause for debugging while presenting a stable interface.'],
-  ['t', 'When is a facade unnecessary?', 'When the subsystem is already simple, when clients genuinely need fine-grained control over each component, or when the facade would only forward calls one-to-one without simplifying, adding orchestration or translating errors. In those cases it is just an extra layer to maintain.'],
-  ['c', 'Checkout facade with compensation', 'Given `Inventory` (reserve raises OutOfStock; release), `Payments` (charge raises PaymentError for cards ending "0000"), `Shipping.book(address)` and `Mailer.send(to, text)`, write `CheckoutFacade(inventory, payments, shipping, mailer)` with `place_order(sku, qty, card, address, email)` returning `(charge_id, parcel)`. Translate OutOfStock and PaymentError into `OrderFailed`, and release the reservation if payment fails. Only send email on success.', `class OutOfStock(Exception): pass
-class PaymentError(Exception): pass
-class OrderFailed(Exception): pass
-
-class Inventory:
-    def __init__(self, stock): self.stock = dict(stock)
-    def reserve(self, sku, qty):
-        if self.stock.get(sku, 0) < qty: raise OutOfStock(sku)
-        self.stock[sku] -= qty
-        return (sku, qty)
-    def release(self, res):
-        self.stock[res[0]] += res[1]
-
-class Payments:
-    def charge(self, amount, card):
-        if card.endswith("0000"): raise PaymentError("declined")
-        return "ch_" + card[-4:]
-
-class Shipping:
-    def book(self, address): return "parcel:" + address
-
-class Mailer:
-    def __init__(self): self.sent = []
-    def send(self, to, text): self.sent.append(to)
-
-class CheckoutFacade:
-    def __init__(self, inventory, payments, shipping, mailer):
-        self.inventory, self.payments, self.shipping, self.mailer = inventory, payments, shipping, mailer
-    def place_order(self, sku, qty, card, address, email):
-        self.inventory.reserve(sku, qty)
-        return self.payments.charge(qty, card), self.shipping.book(address)`, `inv, mail = Inventory({"book": 2}), Mailer()
-shop = CheckoutFacade(inv, Payments(), Shipping(), mail)
-assert shop.place_order("book", 1, "4242", "Pune", "a@x") == ("ch_4242", "parcel:Pune")
-try:
-    shop.place_order("book", 1, "40000000", "Pune", "b@x")
-    raise AssertionError
-except OrderFailed:
-    assert inv.stock["book"] == 1
-try:
-    shop.place_order("book", 5, "4242", "Pune", "c@x")
-    raise AssertionError
-except OrderFailed:
-    pass
-assert mail.sent == ["a@x"]`, `class OutOfStock(Exception): pass
-class PaymentError(Exception): pass
-class OrderFailed(Exception): pass
-
-class Inventory:
-    def __init__(self, stock): self.stock = dict(stock)
-    def reserve(self, sku, qty):
-        if self.stock.get(sku, 0) < qty: raise OutOfStock(sku)
-        self.stock[sku] -= qty
-        return (sku, qty)
-    def release(self, res):
-        self.stock[res[0]] += res[1]
-
-class Payments:
-    def charge(self, amount, card):
-        if card.endswith("0000"): raise PaymentError("declined")
-        return "ch_" + card[-4:]
-
-class Shipping:
-    def book(self, address): return "parcel:" + address
-
-class Mailer:
-    def __init__(self): self.sent = []
-    def send(self, to, text): self.sent.append(to)
-
-class CheckoutFacade:
-    def __init__(self, inventory, payments, shipping, mailer):
-        self.inventory, self.payments, self.shipping, self.mailer = inventory, payments, shipping, mailer
-    def place_order(self, sku, qty, card, address, email):
-        try:
-            res = self.inventory.reserve(sku, qty)
-        except OutOfStock as e:
-            raise OrderFailed(f"out of stock: {e}") from e
-        try:
-            charge = self.payments.charge(qty, card)
-        except PaymentError as e:
-            self.inventory.release(res)
-            raise OrderFailed(f"payment failed: {e}") from e
-        parcel = self.shipping.book(address)
-        self.mailer.send(email, f"thanks for {sku}")
-        return charge, parcel`],
-  ['c', 'Facade function over several steps', 'Write `normalise_report(text)` that hides three helpers: `_lines(text)` (non-empty stripped lines), `_parse(line)` ("name: value" → (name.lower(), int(value))) and `_summarise(pairs)` (dict of name → total, sorted by name). It returns the summary dict. Invalid lines (no colon or non-int value) raise `ReportError` mentioning the line number (1-based among non-empty lines).', `class ReportError(Exception): pass
-
-def normalise_report(text):
-    result = {}
-    for line in text.split("\\n"):
-        name, value = line.split(":")
-        result[name] = value
-    return result`, `assert normalise_report("A: 1\\n\\nb: 2\\n a : 3 ") == {"a": 4, "b": 2}
-assert list(normalise_report("z: 1\\ny: 1")) == ["y", "z"]
-try:
-    normalise_report("a: 1\\nbad line")
-    raise AssertionError
-except ReportError as e:
-    assert "2" in str(e)
-try:
-    normalise_report("a: x")
-    raise AssertionError
-except ReportError as e:
-    assert "1" in str(e)`, `class ReportError(Exception): pass
-
-def _lines(text):
-    return [l.strip() for l in text.split("\\n") if l.strip()]
-
-def _parse(line):
-    name, value = line.split(":", 1)
-    return name.strip().lower(), int(value.strip())
-
-def _summarise(pairs):
-    out = {}
-    for name, value in pairs:
-        out[name] = out.get(name, 0) + value
-    return dict(sorted(out.items()))
-
-def normalise_report(text):
-    pairs = []
-    for n, line in enumerate(_lines(text), 1):
-        try:
-            pairs.append(_parse(line))
-        except ValueError:
-            raise ReportError(f"invalid line {n}: {line!r}") from None
-    return _summarise(pairs)`],
-  ['c', 'Focused facades instead of a god object', 'Split the starter’s `ShopManager` into `CheckoutFacade(cart)` with `total()` (sum of price × qty) and `checkout()` (returns "paid N" with the total, then clears the cart) and `ReportingFacade(orders)` with `revenue()` (sum of totals) and `best_seller()` (sku with the highest total qty across orders; None if empty). Carts are lists of (sku, price, qty); orders are lists of carts.', `class ShopManager:
-    def __init__(self, cart, orders):
-        self.cart, self.orders = cart, orders
-    def everything(self):
-        return None`, `cart = [("book", 300, 2), ("pen", 20, 5)]
-c = CheckoutFacade(cart)
-assert c.total() == 700
-assert c.checkout() == "paid 700" and cart == []
-orders = [[("book", 300, 1)], [("pen", 20, 10), ("book", 300, 2)]]
-r = ReportingFacade(orders)
-assert r.revenue() == 1100
-assert r.best_seller() == "pen"
-assert ReportingFacade([]).best_seller() is None`, `from collections import Counter
-
-class CheckoutFacade:
-    def __init__(self, cart): self.cart = cart
-    def total(self): return sum(price * qty for _, price, qty in self.cart)
-    def checkout(self):
-        t = self.total()
-        self.cart.clear()
-        return f"paid {t}"
-
-class ReportingFacade:
-    def __init__(self, orders): self.orders = orders
-    def revenue(self):
-        return sum(price * qty for order in self.orders for _, price, qty in order)
-    def best_seller(self):
-        counts = Counter()
-        for order in self.orders:
-            for sku, _, qty in order:
-                counts[sku] += qty
-        return counts.most_common(1)[0][0] if counts else None`],
-],
-/* == end dp-facade == */
 /* == dp-flyweight == */
 'dp-flyweight': [
   ['m', 'What is the intent of Flyweight?', ['One instance', 'Copy objects', 'Use sharing to support large numbers of fine-grained objects efficiently', 'Convert interfaces'], 2, 'Memory through sharing.'],
@@ -1719,4 +1183,533 @@ def bfs(root):
         q.extend(n.children)`],
 ],
 /* == end dp-composite == */
+/* == dp-decorator == */
+'dp-decorator': [
+  ["m", "What is the intent of Decorator?", ["Convert interfaces","Control access","Share state","Attach responsibilities dynamically by wrapping, as an alternative to subclassing"], 3, "Stackable features at run time."],
+  ["m", "What does a decorator share with the object it wraps?", ["The same interface","Its class","Its identity","Nothing"], 0, "That makes it stackable."],
+  ["m", "Three optional abilities as subclasses: how many combinations can be needed?", ["3","6","8","9"], 2, "Each ability is there or not: 2ⁿ, so 2 · 2 · 2."],
+  ["m", "With decorators, n features need about…", ["2ⁿ classes","n decorator classes","one god class","n² classes"], 1, "Combined at run time."],
+  ["m", "In Compression(Encryption(file)), which runs first on write?", ["Compression (the outermost)","Encryption","The file","They run in parallel"], 0, "The outer layer sees the data first on write."],
+  ["m", "Which order is right for compress and encrypt?", ["Encrypt then compress","Compress then encrypt","Order never matters","Only encrypt"], 1, "Ciphertext does not compress."],
+  ["m", "Why place authorisation outside (before) a cache decorator?", ["Speed","Python requires it","It does not matter","Otherwise a cached response for one user may be served to another"], 3, "Order is a security decision."],
+  ["m", "@decorator syntax is equivalent to…", ["subclassing","calling decorator on every call","func = decorator(func) at definition time","a metaclass"], 2, "Runs once at definition."],
+  ["m", "Why use functools.wraps in function decorators?", ["Speed","To keep __name__, __doc__, __wrapped__ and signature metadata","To enable caching","To make it thread-safe"], 1, "Introspection and tools rely on it."],
+  ["m", "Which special methods are forwarded by __getattr__?", ["All","Only __len__","Only __iter__","None: dunders are looked up on the type"], 3, "Define them explicitly."],
+  ["m", "isinstance(Compression(file), FileDataSource) is…", ["True","an error","False: the decorated object is a different object","random"], 2, "Check against the interface."],
+  ["m", "Which is a cost of the Decorator pattern?", ["Many small look-alike objects and harder debugging of deep stacks","Fewer classes","No run-time flexibility","It violates open/closed"], 0, "Identity and debugging costs."],
+  ["m", "open(\"f\") in text mode returns…", ["a FileIO","a str","a TextIOWrapper wrapping a BufferedReader wrapping a FileIO","a socket"], 2, "Stacked io decorators."],
+  ["m", "Django/Starlette middleware is best described as…", ["decorators around the application callable (that may short-circuit)","Singletons","visitors","prototypes"], 0, "Each layer wraps the next."],
+  ["m", "What distinguishes Decorator from Proxy?", ["Nothing at all, both names mean the same","Decorator adds an ability to an object it is given; Proxy decides about the access and often creates the object itself","Proxy changes the interface, Decorator does not","Decorator creates the inner object, Proxy never does"], 1, "The picture is the same, the purpose is another."],
+  ["m", "What distinguishes Decorator from Strategy?", ["Strategy wraps, Decorator is called from inside","Decorator needs inheritance, Strategy does not","There is no difference in Python","Decorator changes the skin, from outside; Strategy changes the guts, and the core calls it"], 3, "If the core has to know about it, it is a strategy."],
+  ["m", "What does `@functools.cache` above a method hold on to?", ["The results and every `self` that has ever called it","Only the results","Nothing, it is emptied with each object","Only the last object"], 0, "self is part of the key, and the cache hangs on the class. Use cached_property."],
+  ["m", "`Logged(mailer)` notes each `send`. The core has `send_all`, which calls `self.send` three times. How many lines does `Logged(mailer).send_all(...)` write?", ["Three","One","It raises an AttributeError","None"], 3, "Inside the core self is the core, so its own calls go past the shell."],
+  ["m", "A decorator that stores per-user state shared by all requests is…", ["fine","required","a data-leak risk","thread-safe"], 2, "State in decorators needs care."],
+  ["m", "`@timed` above an `async def` always reports about 0 ms. Why?", ["Coroutines are not measurable","Calling it only creates the coroutine; the wrapper must be async itself and await inside","The event loop stops the clock","functools.wraps is missing"], 1, "The work starts only with await, when the wrapper has already returned."],
+  ["o", `def bold(f):
+    return lambda: "<b>" + f() + "</b>"
+def italic(f):
+    return lambda: "<i>" + f() + "</i>"
+@bold
+@italic
+def text(): return "hi"
+print(text())`, ["<i><b>hi</b></i>","hi","<b><i>hi</i></b>","<b>hi</b>"], 2, "The decorator nearest the function is applied first, so bold is outermost."],
+  ["o", `import functools
+def deco(f):
+    @functools.wraps(f)
+    def w(*a): return f(*a)
+    return w
+@deco
+def greet():
+    "Say hi"
+print(greet.__name__, greet.__doc__)`, ["greet Say hi","w None","deco None","greet None"], 0, "wraps copies metadata."],
+  ["o", `def deco(f):
+    def w(*a): return f(*a)
+    return w
+@deco
+def greet(): pass
+print(greet.__name__)`, ["greet","w","deco","None"], 1, "Without wraps, metadata is lost."],
+  ["o", `class Src:
+    def __init__(self): self.v = ""
+    def write(self, d): self.v = d
+    def read(self): return self.v
+class Rev:
+    def __init__(self, s): self.s = s
+    def write(self, d): self.s.write(d[::-1])
+    def read(self): return self.s.read()[::-1]
+class Up:
+    def __init__(self, s): self.s = s
+    def write(self, d): self.s.write(d.upper())
+    def read(self): return self.s.read()
+core = Src()
+x = Up(Rev(core))
+x.write("abc")
+print(core.v, x.read())`, ["cba abc","ABC ABC","CBA CBA","CBA ABC"], 3, "Outer Up runs first on write, then Rev; read unwinds."],
+  ["o", `import zlib
+data = b"abc" * 50
+print(len(data), len(zlib.compress(data)) < 30)`, ["150 False","50 True","TypeError","150 True"], 3, "Repetitive plaintext compresses well."],
+  ["o", `class Inner:
+    def a(self): return "a"
+    def b(self): return "b"
+class Loud:
+    def __init__(self, i): self._i = i
+    def a(self): return self._i.a().upper()
+    def __getattr__(self, n): return getattr(self._i, n)
+x = Loud(Inner())
+print(x.a(), x.b(), isinstance(x, Inner))`, ["A b False","A B True","a b False","A b True"], 0, "Forwarding works; identity and type differ."],
+  ["o", `import functools
+calls = []
+@functools.lru_cache(maxsize=2)
+def sq(n):
+    calls.append(n)
+    return n * n
+sq(1); sq(2); sq(1); sq(3); sq(2)
+print(calls)`, ["[1, 2, 3]","[1, 2, 1, 3, 2]","[1, 2, 3, 2]","[1, 2]"], 2, "LRU of size 2 evicted 2 when 3 arrived (1 was used more recently)."],
+  ["o", `class Core:
+    def a(self): return "a"
+    def both(self): return self.a() + self.a()
+class Loud:
+    def __init__(self, i): self._i = i
+    def a(self): return self._i.a().upper()
+    def __getattr__(self, n): return getattr(self._i, n)
+x = Loud(Core())
+print(x.a(), x.both())`, ["A AA","A aa","a aa","AttributeError"], 1, "both() runs in the core, where self.a() is the a() of the core."],
+  ["o", `def log(f):
+    def w(*a):
+        print("call", f.__name__, end=" ")
+        return f(*a)
+    return w
+class A:
+    @log
+    def m(self, x): return x * 2
+print(A().m(4))`, ["8","call m 8","call w 8","TypeError"], 1, "Function decorators work on methods because self is just the first argument."],
+  ["o", `import io
+f = io.TextIOWrapper(io.BufferedReader(io.BytesIO(b"hi\\n")), encoding="utf-8")
+print(repr(f.readline()), type(f.buffer).__name__)`, ["'hi\\n' BufferedReader","b'hi\\n' BytesIO","'hi' TextIOWrapper","TypeError"], 0, "Stacked stream decorators."],
+  ["o", `def middleware(app):
+    def wrapped(req):
+        if not req.get("user"):
+            return "401"
+        return app(req)
+    return wrapped
+app = middleware(lambda req: "200 " + req["user"])
+print(app({}), app({"user": "ada"}))`, ["200 401","401 401","401 200 ada","KeyError"], 2, "Middleware wraps the app and may short-circuit."],
+  ["o", `class Counter:
+    def __init__(self, inner): self.inner, self.n = inner, 0
+    def __call__(self, *a):
+        self.n += 1
+        return self.inner(*a)
+c = Counter(len)
+c("abc"); c([1])
+print(c.n, c("xy"))`, ["3 2","2 3","TypeError","2 2"], 3, "A class-based decorator for a callable (the second value is evaluated after n is read)."],
+  ["t", "Explain the Decorator pattern and its participants.", "Decorator attaches additional responsibilities to an object dynamically by wrapping it in another object with the same interface, as a flexible alternative to subclassing. Participants: Component (interface), ConcreteComponent (core object), Decorator (holds a Component and forwards by default) and ConcreteDecorator (adds behaviour before/after delegating). Because decorators are components, they stack, so n features need n classes and any combination is built at run time."],
+  ["t", "How does Python’s @decorator syntax relate to the Decorator pattern?", "@decorator is syntax for func = decorator(func) at definition time. Function decorators return a new callable with the same calling convention plus extra behaviour (caching, retries, logging, authorisation), and they stack and are order-sensitive: that is the Decorator pattern applied to callables. The pattern is broader: it wraps objects at run time, chosen by configuration (io streams, middleware). Same idea, different binding time."],
+  ["t", "Why does the order of decorators matter? Give two examples.", "Decorators compose like functions, which is not commutative. Compression and encryption: you must compress before encrypting because ciphertext looks random and does not compress; with object decorators the outermost layer handles data first on write, so Compression(Encryption(file)) is correct. Caching and authorisation: a cache outside the auth check can serve one user’s cached response to another, so authorisation must run before the cache."],
+  ["t", "How do you write object decorators for large interfaces in Python?", "Hold the wrapped object, override only the methods whose behaviour changes, and forward everything else with __getattr__(self, name): return getattr(self._inner, name), which is only called for missing attributes. Define special methods explicitly (__len__, __iter__, __enter__/__exit__, operators) because they bypass __getattr__. A base decorator class that forwards the full interface keeps concrete decorators small."],
+  ["t", "What are the costs and pitfalls of Decorator?", "A decorated object is a different object: identity and isinstance checks against the concrete class fail. Deep stacks are harder to debug and to read in tracebacks. Removing a layer from the middle requires rebuilding the stack. Pitfalls: forgetting to forward methods, wrong ordering, stateful decorators leaking data or memory (unbounded caches), breaking equality/hashing, losing metadata without functools.wraps, and leaking the inner object so callers bypass the decorators."],
+  ["t", "Give real-world examples of Decorator in Python.", "The io stack: open() returns TextIOWrapper over BufferedReader over FileIO; gzip.GzipFile wraps any file object. Middleware in Django, Starlette/FastAPI, WSGI and ASGI wraps the application callable. Function decorators: functools.cache/lru_cache/wraps, contextlib.contextmanager, property/staticmethod/classmethod, unittest.mock.patch, Flask route decorators, tenacity retry, login_required."],
+  ["t", "Compare Decorator, Proxy and Adapter.", "All three wrap one object. Decorator keeps the interface and adds behaviour; the client builds the stack and decorators are designed to be combined. Proxy keeps the interface and controls access (lazy loading, permissions, caching, remoting), usually creating or managing the subject itself. Adapter changes the interface to one the client already expects. Choose the name by intent: enhance, control or convert."],
+  ["t", "Compare Decorator and Strategy.", "Decorator changes an object’s skin: behaviour is added around the object by wrapping it, and the object is unaware. Strategy changes its guts: the object delegates part of its own algorithm to a pluggable strategy object it knows about. Use Decorator when behaviour must be layered and combined transparently; use Strategy when the object itself should vary how it performs a task."],
+  ["t", "Why is middleware described as both Decorator and Chain of Responsibility?", "Each middleware wraps the next application callable with the same interface and adds behaviour before and after it (Decorator), and the layers are stacked in a configured order. But any layer may short-circuit and return a response without calling the inner app (an auth check returning 401), which is the defining feature of a Chain of Responsibility pipeline."],
+  ["t", "How would you add caching to a repository class without changing it?", "Write a CachingRepository decorator implementing the same Repository interface, holding the real repository and a bounded cache (TTL + max size). get(id) checks the cache, otherwise delegates and stores the result; save()/delete() delegate and invalidate affected keys. Forward other methods. Wire it at the composition root: repo = CachingRepository(SqlRepository(session), ttl=60). Tests cover hits, misses and invalidation."],
+  ["c", "Stackable data-source decorators", "Write `MemorySource` (`write(data: bytes)`, `read()`), a base `SourceDecorator(inner)` that forwards both, `Compress` (zlib) and `Base64` (base64.b64encode / b64decode) decorators. `Compress(Base64(core))` must store base64 of compressed bytes in `core`; reading through any stack returns the original data. Also forward any other attribute (e.g. `name`) via __getattr__.", `class MemorySource:
+    def __init__(self, name): self.name, self.data = name, b""
+    def write(self, data): self.data = data
+    def read(self): return self.data
+
+class Compress:
+    def __init__(self, inner): self.inner = inner
+    def write(self, data): self.inner.write(data)
+    def read(self): return self.inner.read()`, `import base64, zlib
+core = MemorySource("orders")
+src = Compress(Base64(core))
+payload = b"row,1\\n" * 30
+src.write(payload)
+assert core.data == base64.b64encode(zlib.compress(payload))
+assert src.read() == payload
+assert src.name == "orders"
+other = Base64(Compress(MemorySource("x")))
+other.write(b"hello")
+assert other.read() == b"hello"`, `import base64, zlib
+
+class MemorySource:
+    def __init__(self, name): self.name, self.data = name, b""
+    def write(self, data): self.data = data
+    def read(self): return self.data
+
+class SourceDecorator:
+    def __init__(self, inner): self._inner = inner
+    def write(self, data): self._inner.write(data)
+    def read(self): return self._inner.read()
+    def __getattr__(self, name): return getattr(self._inner, name)
+
+class Compress(SourceDecorator):
+    def write(self, data): super().write(zlib.compress(data))
+    def read(self): return zlib.decompress(super().read())
+
+class Base64(SourceDecorator):
+    def write(self, data): super().write(base64.b64encode(data))
+    def read(self): return base64.b64decode(super().read())`],
+  ["c", "Retry decorator factory with wraps", "Write `retry(times, exceptions=(Exception,))` returning a decorator that calls the function up to `times` times total, retrying only on the given exception types, re-raising the last one when all attempts fail. Record attempt numbers in the wrapper attribute `attempts` (a list, reset on each call). Use functools.wraps.", `def retry(times, exceptions=(Exception,)):
+    def deco(fn):
+        def wrapper(*args, **kwargs):
+            return fn(*args, **kwargs)
+        return wrapper
+    return deco`, `state = {"n": 0}
+@retry(3, exceptions=(ConnectionError,))
+def fetch(url):
+    "Fetch a URL."
+    state["n"] += 1
+    if state["n"] < 3:
+        raise ConnectionError("down")
+    return "ok " + url
+assert fetch("/a") == "ok /a" and fetch.attempts == [1, 2, 3]
+assert fetch.__name__ == "fetch" and fetch.__doc__ == "Fetch a URL."
+@retry(2, exceptions=(ConnectionError,))
+def bad():
+    raise ValueError("not retried")
+try:
+    bad(); raise AssertionError
+except ValueError:
+    assert bad.attempts == [1]
+@retry(2)
+def always():
+    raise ConnectionError("x")
+try:
+    always(); raise AssertionError
+except ConnectionError:
+    assert always.attempts == [1, 2]`, `import functools
+
+def retry(times, exceptions=(Exception,)):
+    def deco(fn):
+        @functools.wraps(fn)
+        def wrapper(*args, **kwargs):
+            wrapper.attempts = []
+            last = None
+            for n in range(1, times + 1):
+                wrapper.attempts.append(n)
+                try:
+                    return fn(*args, **kwargs)
+                except exceptions as e:
+                    last = e
+            raise last
+        wrapper.attempts = []
+        return wrapper
+    return deco`],
+  ["c", "Caching repository decorator with invalidation", "Given `Repo` with `get(id)` and `save(id, value)` (counts calls to `get` in `.gets`), write `CachingRepo(inner)` that caches `get` results, delegates `save` and invalidates that id, and forwards other attributes. Repeated gets of the same id must hit the inner repo once until it is saved again.", `class Repo:
+    def __init__(self): self.rows, self.gets = {}, 0
+    def get(self, id):
+        self.gets += 1
+        return self.rows.get(id)
+    def save(self, id, value): self.rows[id] = value
+    def count(self): return len(self.rows)
+
+class CachingRepo:
+    def __init__(self, inner): self.inner = inner
+    def get(self, id): return self.inner.get(id)
+    def save(self, id, value): self.inner.save(id, value)`, `inner = Repo()
+repo = CachingRepo(inner)
+repo.save(1, "a")
+assert repo.get(1) == "a" and repo.get(1) == "a" and inner.gets == 1
+repo.save(1, "b")
+assert repo.get(1) == "b" and inner.gets == 2
+assert repo.count() == 1
+assert repo.get(2) is None and repo.get(2) is None and inner.gets == 3`, `class Repo:
+    def __init__(self): self.rows, self.gets = {}, 0
+    def get(self, id):
+        self.gets += 1
+        return self.rows.get(id)
+    def save(self, id, value): self.rows[id] = value
+    def count(self): return len(self.rows)
+
+_MISS = object()
+
+class CachingRepo:
+    def __init__(self, inner):
+        self._inner, self._cache = inner, {}
+    def get(self, id):
+        hit = self._cache.get(id, _MISS)
+        if hit is _MISS:
+            hit = self._cache[id] = self._inner.get(id)
+        return hit
+    def save(self, id, value):
+        self._inner.save(id, value)
+        self._cache.pop(id, None)
+    def __getattr__(self, name):
+        return getattr(self._inner, name)`],
+],
+/* == end dp-decorator == */
+/* == dp-facade == */
+'dp-facade': [
+  ["m", "What is the intent of Facade?", ["Convert one interface into another that a client expects","Control the access to one object","Inform other objects about changes","Offer a new, simpler interface to a group of parts"], 3, "A front door for the normal case; the parts stay reachable."],
+  ["m", "Does a facade forbid direct access to subsystem classes?", ["No, power users may still use them","Yes","Only in Python","Only with __all__"], 0, "Convenience, not a wall."],
+  ["m", "Do the parts behind a facade know about it?", ["Yes, they register with it","Only the first one","No, the dependency goes in one direction only","Yes, through callbacks"], 2, "That is why the inside can be rebuilt without touching the callers, and the other way round."],
+  ["m", "What should a facade contain?", ["Business rules","Orchestration, compensation and error translation","UI code","Database schemas"], 1, "Coordinate, do not compute domain rules."],
+  ["m", "A facade has grown to 60 unrelated methods and 18 parts in the constructor. What now?", ["Split it by what somebody wants to do, each with only the parts it needs","That is the aim of the pattern","Turn it into a singleton","Make all the methods static"], 0, "Several small doors instead of one object that can do everything."],
+  ["m", "Which is a Pythonic facade?", ["A metaclass","A package __init__.py re-exporting a small public API with __all__","A global variable","A generator"], 1, "Hide internal modules."],
+  ["m", "subprocess.run is a facade over…", ["threads","sockets","os.path","Popen, pipes, waiting and error checking"], 3, "One call instead of many."],
+  ["m", "A loop calls `requests.get` 100 times on the same server and is slow. What does this door hide?", ["It converts every answer to JSON","It waits one second between the calls","Each call opens a new session with a new connection and throws it away","It asks the DNS server only once"], 2, "One floor lower, requests.Session keeps the connection open."],
+  ["m", "The application service layer in DDD plays which role?", ["Proxy","Facade over the domain per use case","Visitor","Flyweight"], 1, "Controllers stay thin."],
+  ["m", "A facade method that only forwards arguments unchanged…", ["simplifies a lot","is required","is a decorator","adds a layer without simplifying anything"], 3, "Avoid pure pass-throughs."],
+  ["m", "If payment fails after stock was reserved, the facade should…", ["ignore it","retry forever","compensate: release the reservation and raise a clean error","crash"], 2, "Orchestration includes compensation."],
+  ["m", "Facade vs Adapter?", ["Facade: new simpler interface over many; Adapter: make one interface match a target","Same","Adapter simplifies many","Facade converts one"], 0, "Simplify vs convert."],
+  ["m", "Facade vs Mediator?", ["Same","Mediator is one-way","Facade is one-way and subsystems are unaware; colleagues know a mediator and talk through it","Facade is two-way"], 2, "Direction and awareness."],
+  ["m", "Why are the parts handed in to a facade class?", ["Tests can pass fakes, and the real parts are chosen in one place","Because that is faster","Python requires it for classes with methods","So that the parts get to know the facade"], 0, "For small scripts a thin function with a default object can stand beside it."],
+  ["m", "A leaky facade…", ["hides everything","returns subsystem objects so clients become coupled anyway","is a proxy","is a builder"], 1, "Return your own types."],
+  ["m", "Reserve, charge, book, send a mail: why does the mail come last?", ["It is the slowest step","Mail servers work only at night","The order of the steps does not matter","It cannot be undone, and its failure does not make the order invalid"], 3, "First what is easy to undo, last what has no way back."],
+  ["m", "pandas.read_csv is a facade over…", ["parsers, type inference and I/O","matplotlib","threads only","sqlite"], 0, "One call, much machinery."],
+  ["m", "Where are transaction boundaries often placed?", ["In leaf functions","In models only","In templates","In the facade/application service method"], 3, "One use case, one transaction."],
+  ["m", "boto3 resource API vs client API illustrates…", ["Flyweight","Memento","a higher-level facade over a low-level client","Interpreter"], 2, "Two levels of abstraction."],
+  ["m", "Half the code uses the facade and half calls subsystems directly. Risk?", ["None","Invariants enforced by the facade (e.g. compensation) apply only sometimes","Faster code","Better tests"], 1, "Inconsistent bypassing."],
+  ["o", `class Inv:
+    def reserve(self): return "reserved"
+class Pay:
+    def charge(self): return "charged"
+class Ship:
+    def book(self): return "booked"
+class Shop:
+    def __init__(self): self.i, self.p, self.s = Inv(), Pay(), Ship()
+    def order(self): return [self.i.reserve(), self.p.charge(), self.s.book()]
+print(Shop().order())`, ["['booked', 'charged', 'reserved']","reserved","['reserved', 'charged', 'booked']","AttributeError"], 2, "One call orchestrates the subsystem."],
+  ["o", `class Inv:
+    def __init__(self): self.stock = 1
+    def reserve(self): self.stock -= 1
+    def release(self): self.stock += 1
+class Declined(Exception): pass
+class Pay:
+    def charge(self): raise Declined("card")
+class Shop:
+    def __init__(self): self.inv, self.pay = Inv(), Pay()
+    def order(self):
+        self.inv.reserve()
+        try:
+            self.pay.charge()
+        except Declined:
+            self.inv.release()
+            return "failed"
+s = Shop()
+print(s.order(), s.inv.stock)`, ["failed 1","failed 0","None 1","Declined"], 0, "Compensation restores the stock."],
+  ["o", `import textwrap
+print(textwrap.fill("one two three four", width=9).split("\\n"))`, ["['one two three', 'four']","['one two', 'three', 'four']","['one', 'two', 'three', 'four']","['one two t', 'hree four']"], 1, "fill is a door to the class TextWrapper. “three four” would need ten characters."],
+  ["o", `import json
+print(json.dumps({"b": 1, "a": [1, 2]}, sort_keys=True))`, ["{\"b\": 1, \"a\": [1, 2]}","{'a': [1, 2], 'b': 1}","TypeError","{\"a\": [1, 2], \"b\": 1}"], 3, "json.dumps hides JSONEncoder."],
+  ["o", `import shutil, tempfile, os
+d = tempfile.mkdtemp()
+os.makedirs(os.path.join(d, "a", "b"))
+open(os.path.join(d, "a", "b", "f.txt"), "w").close()
+shutil.rmtree(os.path.join(d, "a"))
+print(os.path.exists(os.path.join(d, "a")))`, ["True","OSError","None","False"], 3, "shutil hides recursive os operations."],
+  ["o", `class Facade:
+    def __init__(self, a, b): self.a, self.b = a, b
+    def run(self, x): return self.b(self.a(x))
+f = Facade(str.strip, str.title)
+print(f.run("  hello world "))`, ["Hello World","hello world","  Hello World ","TypeError"], 0, "Composing subsystem steps behind one method."],
+  ["o", `class OrderFailed(Exception): pass
+class OutOfStock(Exception): pass
+def reserve(): raise OutOfStock("book")
+def place():
+    try:
+        reserve()
+    except OutOfStock as e:
+        raise OrderFailed(f"{e} is out of stock") from None
+try:
+    place()
+except OrderFailed as e:
+    print(e, e.__cause__)`, ["book is out of stock book","OutOfStock","book is out of stock None","None"], 2, "Translated to one clean error type."],
+  ["o", `import logging, io
+buf = io.StringIO()
+logging.basicConfig(stream=buf, level=logging.INFO, format="%(levelname)s %(message)s", force=True)
+logging.info("ready")
+print(buf.getvalue().strip())`, ["ready","INFO ready","INFO:root:ready",""], 1, "basicConfig is a facade over handlers and formatters."],
+  ["o", `from pathlib import Path
+p = Path("/data/reports/2026/summary.csv")
+print(p.suffix, p.stem, p.parent.name)`, ["csv summary reports",".csv summary 2026",".csv summary.csv 2026","AttributeError"], 1, "pathlib is a friendly facade over path operations."],
+  ["o", `from contextlib import ExitStack
+log = []
+try:
+    with ExitStack() as undo:
+        for step in ("reserve", "charge"):
+            log.append(step); undo.callback(log.append, "undo " + step)
+        raise OSError
+except OSError:
+    print(log[2:])`, ["['undo charge', 'undo reserve']","['undo reserve', 'undo charge']","[]","['undo charge']"], 0, "The counter-steps run in reverse order, as with nested with blocks."],
+  ["o", `__all__ = ["public"]
+def public(): return "ok"
+def _helper(): return "hidden"
+print(public(), [n for n in __all__])`, ["ok ['public', '_helper']","hidden ['public']","ok ['public']","NameError"], 2, "__all__ defines the public surface of a module."],
+  ["o", `class RagPipeline:
+    def __init__(self, retrieve, generate): self.retrieve, self.generate = retrieve, generate
+    def answer(self, q):
+        docs = self.retrieve(q)
+        return self.generate(q, docs)
+p = RagPipeline(lambda q: ["doc1", "doc2"], lambda q, d: f"{q} -> {len(d)} docs")
+print(p.answer("why?"))`, ["why? -> doc1","2 docs","TypeError","why? -> 2 docs"], 3, "A facade over retrieval and generation."],
+  ["t", "Explain the Facade pattern and its participants.", "Facade provides a unified, higher-level interface to a set of interfaces in a subsystem, making it easier to use. Participants: Facade (knows which subsystem classes handle a request and delegates to them, orchestrating the sequence), subsystem classes (implement the functionality, know nothing about the facade and remain usable directly), and Client (talks to the facade). Example: CheckoutFacade.place_order reserves stock, charges, books shipping and sends the receipt."],
+  ["t", "What belongs in a facade and what does not?", "A facade should orchestrate the call sequence, pass results between steps, handle compensation when a later step fails (release reserved stock), translate subsystem exceptions into a clean error type, and often define the transaction boundary. It should not contain business rules (prices, discounts, eligibility), which belong in domain objects, should not leak subsystem types to clients, and should not be a pure pass-through layer."],
+  ["t", "How do you keep a facade from becoming a god object?", "Create one facade per use case or audience (CheckoutFacade, RefundFacade, ReportingFacade) rather than a single ShopManager; layer facades (a high-level facade built on lower-level ones); keep orchestration thin and push logic into the domain; and let power users access subsystems directly instead of adding every advanced option to the facade."],
+  ["t", "Give examples of facades in Python and its ecosystem.", "subprocess.run over Popen; shutil.copytree, rmtree and make_archive over os and archive modules; json.dumps/loads over encoder/decoder classes; logging.basicConfig over handlers and formatters; urllib.request.urlopen over openers; pathlib.Path over os.path/os/glob functions; requests.get over Session, adapters and pools; boto3 resources over clients; Django send_mail; pandas read_csv; a package’s __init__.py with __all__."],
+  ["t", "How does Facade relate to an application service layer?", "In layered/DDD architectures, an application service is a facade over the domain for one use case: controllers, CLIs and consumers call OrderService.place_order(...), which loads aggregates through repositories, invokes domain methods, calls gateways and commits a transaction. This keeps entry points thin and reuses one implementation of each use case, while business rules stay in the domain model."],
+  ["t", "Compare Facade with Adapter and Mediator.", "Adapter makes one existing interface match a target interface clients already use. Facade defines a new, simpler interface over many subsystem objects. Mediator coordinates peer objects that know the mediator and communicate through it in both directions, adding cooperative behaviour; with a Facade, subsystems are unaware of it and communication is one-way from client to subsystem."],
+  ["t", "What are the consequences of Facade?", "Benefits: simpler clients and a shorter learning curve, weak coupling between clients and subsystem internals so subsystems can be refactored behind it, a natural layering point, and one place for orchestration, transactions and error translation. Costs: it may hide useful functionality, it can grow into a god object, and it adds a layer that must be justified by real simplification."],
+  ["t", "How would you design a facade for a RAG question-answering pipeline?", "RagPipeline.answer(question, user) hides the subsystem: query rewriting, retrieval from a vector store, optional reranking, permission filtering per user, prompt assembly within a token budget, the LLM call, citation extraction and logging. Inject each component (retriever, reranker, prompt builder, model client) so they can be swapped or faked, translate component failures into clear errors, and expose advanced components directly for evaluation scripts."],
+  ["t", "Why should a facade translate exceptions?", "Clients should handle one coherent set of errors from the facade (OrderFailed with a reason) instead of knowing every subsystem’s exception types, which would couple them to the internals again. Translating with raise OrderFailed(...) from e keeps the original cause for debugging while presenting a stable interface."],
+  ["t", "When is a facade unnecessary?", "When the subsystem is already simple, when clients genuinely need fine-grained control over each component, or when the facade would only forward calls one-to-one without simplifying, adding orchestration or translating errors. In those cases it is just an extra layer to maintain."],
+  ["c", "Checkout facade with compensation", "Given `Inventory` (reserve raises OutOfStock; release), `Payments` (charge raises PaymentError for cards ending \"0000\"), `Shipping.book(address)` and `Mailer.send(to, text)`, write `CheckoutFacade(inventory, payments, shipping, mailer)` with `place_order(sku, qty, card, address, email)` returning `(charge_id, parcel)`. Translate OutOfStock and PaymentError into `OrderFailed`, and release the reservation if payment fails. Only send email on success.", `class OutOfStock(Exception): pass
+class PaymentError(Exception): pass
+class OrderFailed(Exception): pass
+
+class Inventory:
+    def __init__(self, stock): self.stock = dict(stock)
+    def reserve(self, sku, qty):
+        if self.stock.get(sku, 0) < qty: raise OutOfStock(sku)
+        self.stock[sku] -= qty
+        return (sku, qty)
+    def release(self, res):
+        self.stock[res[0]] += res[1]
+
+class Payments:
+    def charge(self, amount, card):
+        if card.endswith("0000"): raise PaymentError("declined")
+        return "ch_" + card[-4:]
+
+class Shipping:
+    def book(self, address): return "parcel:" + address
+
+class Mailer:
+    def __init__(self): self.sent = []
+    def send(self, to, text): self.sent.append(to)
+
+class CheckoutFacade:
+    def __init__(self, inventory, payments, shipping, mailer):
+        self.inventory, self.payments, self.shipping, self.mailer = inventory, payments, shipping, mailer
+    def place_order(self, sku, qty, card, address, email):
+        self.inventory.reserve(sku, qty)
+        return self.payments.charge(qty, card), self.shipping.book(address)`, `inv, mail = Inventory({"book": 2}), Mailer()
+shop = CheckoutFacade(inv, Payments(), Shipping(), mail)
+assert shop.place_order("book", 1, "4242", "Pune", "a@x") == ("ch_4242", "parcel:Pune")
+try:
+    shop.place_order("book", 1, "40000000", "Pune", "b@x")
+    raise AssertionError
+except OrderFailed:
+    assert inv.stock["book"] == 1
+try:
+    shop.place_order("book", 5, "4242", "Pune", "c@x")
+    raise AssertionError
+except OrderFailed:
+    pass
+assert mail.sent == ["a@x"]`, `class OutOfStock(Exception): pass
+class PaymentError(Exception): pass
+class OrderFailed(Exception): pass
+
+class Inventory:
+    def __init__(self, stock): self.stock = dict(stock)
+    def reserve(self, sku, qty):
+        if self.stock.get(sku, 0) < qty: raise OutOfStock(sku)
+        self.stock[sku] -= qty
+        return (sku, qty)
+    def release(self, res):
+        self.stock[res[0]] += res[1]
+
+class Payments:
+    def charge(self, amount, card):
+        if card.endswith("0000"): raise PaymentError("declined")
+        return "ch_" + card[-4:]
+
+class Shipping:
+    def book(self, address): return "parcel:" + address
+
+class Mailer:
+    def __init__(self): self.sent = []
+    def send(self, to, text): self.sent.append(to)
+
+class CheckoutFacade:
+    def __init__(self, inventory, payments, shipping, mailer):
+        self.inventory, self.payments, self.shipping, self.mailer = inventory, payments, shipping, mailer
+    def place_order(self, sku, qty, card, address, email):
+        try:
+            res = self.inventory.reserve(sku, qty)
+        except OutOfStock as e:
+            raise OrderFailed(f"out of stock: {e}") from e
+        try:
+            charge = self.payments.charge(qty, card)
+        except PaymentError as e:
+            self.inventory.release(res)
+            raise OrderFailed(f"payment failed: {e}") from e
+        parcel = self.shipping.book(address)
+        self.mailer.send(email, f"thanks for {sku}")
+        return charge, parcel`],
+  ["c", "Facade function over several steps", "Write `normalise_report(text)` that hides three helpers: `_lines(text)` (non-empty stripped lines), `_parse(line)` (\"name: value\" → (name.lower(), int(value))) and `_summarise(pairs)` (dict of name → total, sorted by name). It returns the summary dict. Invalid lines (no colon or non-int value) raise `ReportError` mentioning the line number (1-based among non-empty lines).", `class ReportError(Exception): pass
+
+def normalise_report(text):
+    result = {}
+    for line in text.split("\\n"):
+        name, value = line.split(":")
+        result[name] = value
+    return result`, `assert normalise_report("A: 1\\n\\nb: 2\\n a : 3 ") == {"a": 4, "b": 2}
+assert list(normalise_report("z: 1\\ny: 1")) == ["y", "z"]
+try:
+    normalise_report("a: 1\\nbad line")
+    raise AssertionError
+except ReportError as e:
+    assert "2" in str(e)
+try:
+    normalise_report("a: x")
+    raise AssertionError
+except ReportError as e:
+    assert "1" in str(e)`, `class ReportError(Exception): pass
+
+def _lines(text):
+    return [l.strip() for l in text.split("\\n") if l.strip()]
+
+def _parse(line):
+    name, value = line.split(":", 1)
+    return name.strip().lower(), int(value.strip())
+
+def _summarise(pairs):
+    out = {}
+    for name, value in pairs:
+        out[name] = out.get(name, 0) + value
+    return dict(sorted(out.items()))
+
+def normalise_report(text):
+    pairs = []
+    for n, line in enumerate(_lines(text), 1):
+        try:
+            pairs.append(_parse(line))
+        except ValueError:
+            raise ReportError(f"invalid line {n}: {line!r}") from None
+    return _summarise(pairs)`],
+  ["c", "Focused facades instead of a god object", "Split the starter’s `ShopManager` into `CheckoutFacade(cart)` with `total()` (sum of price × qty) and `checkout()` (returns \"paid N\" with the total, then clears the cart) and `ReportingFacade(orders)` with `revenue()` (sum of totals) and `best_seller()` (sku with the highest total qty across orders; None if empty). Carts are lists of (sku, price, qty); orders are lists of carts.", `class ShopManager:
+    def __init__(self, cart, orders):
+        self.cart, self.orders = cart, orders
+    def everything(self):
+        return None`, `cart = [("book", 300, 2), ("pen", 20, 5)]
+c = CheckoutFacade(cart)
+assert c.total() == 700
+assert c.checkout() == "paid 700" and cart == []
+orders = [[("book", 300, 1)], [("pen", 20, 10), ("book", 300, 2)]]
+r = ReportingFacade(orders)
+assert r.revenue() == 1100
+assert r.best_seller() == "pen"
+assert ReportingFacade([]).best_seller() is None`, `from collections import Counter
+
+class CheckoutFacade:
+    def __init__(self, cart): self.cart = cart
+    def total(self): return sum(price * qty for _, price, qty in self.cart)
+    def checkout(self):
+        t = self.total()
+        self.cart.clear()
+        return f"paid {t}"
+
+class ReportingFacade:
+    def __init__(self, orders): self.orders = orders
+    def revenue(self):
+        return sum(price * qty for order in self.orders for _, price, qty in order)
+    def best_seller(self):
+        counts = Counter()
+        for order in self.orders:
+            for sku, _, qty in order:
+                counts[sku] += qty
+        return counts.most_common(1)[0][0] if counts else None`],
+],
+/* == end dp-facade == */
 };
