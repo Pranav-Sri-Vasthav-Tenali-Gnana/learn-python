@@ -545,226 +545,6 @@ def pay_once(rows, order_id):
     return "paid" if ok else "conflict"`],
 ],
 /* == end dp-state == */
-/* == dp-strategy == */
-'dp-strategy': [
-  ["m", "What is the intent of Strategy?", ["Fix an algorithm’s skeleton","Define a family of interchangeable algorithms behind one interface","Change behaviour by state","Snapshot state"], 1, "Several ways for one job, all called alike, and one of them is handed in."],
-  ["m", "Who usually chooses the strategy?", ["The strategy itself","The previous strategy","The garbage collector","The client or configuration"], 3, "A state changes by itself, a strategy is picked from outside."],
-  ["m", "What smell does Strategy remove?", ["Deep nesting","Large classes","A growing if/elif switch over algorithm names","Global variables"], 2, "The same question in many places becomes one choice in one place."],
-  ["m", "Simplest Pythonic one-method strategy?", ["A metaclass","A function (or functools.partial)","A singleton","A generator"], 1, "Functions are objects, so they can be handed over as they are."],
-  ["m", "When is a class strategy better than a function?", ["Never","When the strategy has state, several methods or needs a name/docs","Always","Only for speed"], 1, "Visible settings or several methods justify a class."],
-  ["m", "sorted(items, key=...) is an example of…", ["Strategy","Observer","Memento","Flyweight"], 0, "sorted() keeps its way of sorting and asks you only: by what?"],
-  ["m", "A registry dict of strategies turns selection into…", ["code","data (config, tenant, A/B bucket)","inheritance","a singleton"], 1, "The last if becomes a lookup, and the keys are an allow list."],
-  ["m", "Strategy vs Template Method?", ["Same","Template Method is run-time only","Strategy swaps the whole algorithm by composition at run time; Template Method varies steps by inheritance","Strategy uses inheritance"], 2, "One is handed in while running, the other is fixed when the class is written."],
-  ["m", "Strategy vs State?", ["Same","Strategies switch themselves","States are chosen by config","States switch themselves and know successors; strategies are chosen by clients and independent"], 3, "Ask who changes it: the thing itself or the caller."],
-  ["m", "A “fat data contract” means…", ["strategies get exactly what they need","strategies return dicts","strategies receive the whole context and reach into anything","strategies are frozen"], 2, "Hand over a small frozen contract, or it will depend on everything."],
-  ["m", "Strategies wrapping other strategies (FreeOver(fallback=...)) is…", ["impossible","Singleton","Decorator applied to strategies","Visitor"], 2, "The same signature inside and outside makes it possible."],
-  ["m", "Which Django feature uses strategies?", ["Authentication backends and password hashers","URLconf","Templates only","Migrations"], 0, "The settings list them, and each can be replaced."],
-  ["m", "scikit-learn solver=\"lbfgs\" selects…", ["a dataset","an optimisation strategy","a singleton","a metric only"], 1, "The name selects one of several ways to find the optimum."],
-  ["m", "tenacity’s wait=wait_exponential() is…", ["a retry strategy object","an observer","a memento","a facade"], 0, "Waiting and stopping are handed in as separate pieces."],
-  ["m", "Which is a cost of Strategy?", ["More conditionals","No testability","Clients must know strategies exist; extra objects for trivial algorithms","No run-time swap"], 2, "Whoever reads way(trip) must look up who handed it in."],
-  ["m", "Sharing a stateful strategy across requests can…", ["speed things up safely","leak per-user state between users","raise","freeze it"], 1, "The register holds one object for all requests at the same time."],
-  ["m", "Deterministic A/B assignment usually hashes…", ["the time","the user id","a random number per request","the strategy name"], 1, "random would change at each click, and hash() of a text at each start."],
-  ["m", "Which principle does Strategy serve most directly?", ["Open/closed","YAGNI","Law of Demeter","DRY only"], 0, "A new way is a new function; the checkout stays as it is."],
-  ["m", "RAG chunking (fixed size, by heading, semantic) behind one interface is…", ["Singleton","Memento","Interpreter","Strategy"], 3, "All of them take a text and return pieces."],
-  ["m", "Decorator vs Strategy (GoF metaphor)?", ["Same","Decorator changes the skin; Strategy changes the guts","Strategy changes the skin","Both change the skin"], 1, "A decorator keeps the thing and adds something around it."],
-  ["o", `from decimal import Decimal
-class Flat:
-    def cost(self, kg): return Decimal(50)
-class ByWeight:
-    def __init__(self, per): self.per = Decimal(per)
-    def cost(self, kg): return self.per * kg
-class Checkout:
-    def __init__(self, s): self.s = s
-    def total(self, sub, kg): return sub + self.s.cost(kg)
-print(Checkout(Flat()).total(100, 2), Checkout(ByWeight(8)).total(100, 2))`, ["150 150","116 116","TypeError","150 116"], 3, "The checkout is the same, only the way differs."],
-  ["o", `words = ["pear", "Fig", "banana"]
-print(sorted(words), sorted(words, key=str.lower), sorted(words, key=len))`, ["['banana', 'Fig', 'pear'] ['Fig', 'banana', 'pear'] ['Fig', 'pear', 'banana']","['pear', 'Fig', 'banana'] ['banana', 'Fig', 'pear'] ['Fig', 'pear', 'banana']","TypeError","['Fig', 'banana', 'pear'] ['banana', 'Fig', 'pear'] ['Fig', 'pear', 'banana']"], 3, "Uppercase sorts before lowercase by default; key changes the strategy."],
-  ["o", `import functools
-def by_distance(order, per_km, km): return per_km * km + order
-ship = functools.partial(by_distance, per_km=2, km=10)
-print(ship(5))`, ["25","15","20","TypeError"], 0, "A configured strategy via partial."],
-  ["o", `S = {"flat": lambda kg: 50, "weight": lambda kg: 20 + 8 * kg}
-def cost(kind, kg):
-    try:
-        return S[kind](kg)
-    except KeyError:
-        raise ValueError(f"unknown {kind!r}; known: {sorted(S)}") from None
-try:
-    print(cost("weight", 2), cost("drone", 1))
-except ValueError as e:
-    print(e)`, ["36 None","36","unknown 'drone'; known: ['flat', 'weight']","KeyError"], 2, "The print fails before printing because the second call raises."],
-  ["o", `class FreeOver:
-    def __init__(self, t, fallback): self.t, self.f = t, fallback
-    def cost(self, sub): return 0 if sub >= self.t else self.f.cost(sub)
-class Flat:
-    def cost(self, sub): return 50
-s = FreeOver(999, Flat())
-print(s.cost(500), s.cost(1000))`, ["0 50","50 50","50 0","0 0"], 2, "The outer rule asks the inner one only below the limit."],
-  ["o", `class C:
-    def __init__(self, s): self.s = s
-    def run(self, x): return self.s(x)
-c = C(abs)
-first = c.run(-3)
-c.s = str
-print(first, repr(c.run(-3)))`, ["3 -3","-3 '3'","TypeError","3 '-3'"], 3, "The way can be exchanged while the program is running."],
-  ["o", `class NotPossible(Exception): pass
-def bicycle(km):
-    if km > 10: raise NotPossible
-    return 2 * km
-def parcel(km): return 9
-def first_possible(*ways):
-    def run(km):
-        for w in ways:
-            try: return w(km)
-            except NotPossible: continue
-        raise NotPossible
-    return run
-way = first_possible(bicycle, parcel)
-print([way(km) for km in (3, 10, 11)])`, ["[6, 9, 9]","[6, 20, 22]","[6, 20, 9]","NotPossible"], 2, "At 11 km the bicycle refuses, and the next way answers."],
-  ["o", `import json, datetime
-def default(o):
-    if isinstance(o, datetime.date): return o.isoformat()
-    raise TypeError(type(o))
-print(json.dumps({"d": datetime.date(2026, 11, 30)}, default=default))`, ["{\"d\": 2026-11-30}","TypeError","{\"d\": \"datetime.date(2026, 11, 30)\"}","{\"d\": \"2026-11-30\"}"], 3, "default= is a serialisation strategy."],
-  ["o", `import zlib
-def bucket(user_id, variants=("A", "B")):
-    return variants[zlib.crc32(user_id.encode()) % len(variants)]
-print(bucket("ada") == bucket("ada"), sorted({bucket(f"u{i}") for i in range(50)}))`, ["True ['A', 'B']","False ['A', 'B']","True ['A']","TypeError"], 0, "crc32 gives the same number for the same text on every computer."],
-  ["o", `from typing import Protocol
-class Pricing(Protocol):
-    def price(self, base: float) -> float: ...
-class Normal:
-    def price(self, base): return base
-class Sale:
-    def __init__(self, pct): self.pct = pct
-    def price(self, base): return round(base * (1 - self.pct), 2)
-def checkout(p: Pricing, items): return sum(p.price(b) for b in items)
-print(checkout(Normal(), [10, 20]), checkout(Sale(0.25), [10, 20]))`, ["30 30","22.5 22.5","TypeError","30 22.5"], 3, "Both fit the protocol without inheriting from it."],
-  ["o", `import re
-print(re.sub(r"\\d+", lambda m: str(int(m.group()) * 2), "a1 b20 c3"))`, ["a2 b40 c6","a1 b20 c3","a11 b2020 c33","TypeError"], 0, "A replacement strategy function."],
-  ["o", `class Ctx:
-    def __init__(self, strategy=None): self.strategy = strategy or (lambda xs: sorted(xs))
-    def run(self, xs): return self.strategy(xs)
-print(Ctx().run([3, 1, 2]), Ctx(lambda xs: sorted(xs, reverse=True)).run([3, 1, 2]))`, ["[1, 2, 3] [3, 2, 1]","[3, 1, 2] [3, 2, 1]","[1, 2, 3] [1, 2, 3]","TypeError"], 0, "The parameter has a sensible default."],
-  ["t", "Explain the Strategy pattern and its participants.", "Strategy defines a family of algorithms, encapsulates each one, and makes them interchangeable so the algorithm varies independently from the clients that use it. Participants: Strategy (common interface), ConcreteStrategy (one algorithm each), Context (holds a strategy and delegates the varying part of its work to it, passing the data it needs) and Client (selects the strategy and configures the context). It replaces growing if/elif switches over algorithm names."],
-  ["t", "How do you write a strategy in Python, and when does a class pay?", "Mostly as a plain function: the context takes a callable and calls it, as sorted does with key=. What remains from the interface is the agreed signature, written as type Delivery = Callable[[Trip], Decimal]. Settings go in beforehand with functools.partial or a closure. A class pays when one wants to see and compare the settings, so a frozen dataclass with __call__, or when there are several methods, described by a Protocol. A dictionary from name to callable chooses by text; unknown names give an error that lists the known ones."],
-  ["t", "Compare Strategy with State and Template Method.", "Strategy: the client or configuration chooses an algorithm; strategies are independent and the context does not switch them itself; implemented by composition at run time. State: the object’s own states switch the current state as the lifecycle progresses and know their successors. Template Method: inheritance fixes an algorithm’s skeleton and subclasses override some steps at definition time; Strategy swaps the whole algorithm (or one step) through composition."],
-  ["t", "What are the consequences of Strategy?", "Benefits: conditionals disappear, new algorithms are added without editing the context (open/closed), each algorithm is testable in isolation, strategies can be swapped at run time, and composition replaces a subclass per variant. Costs: clients must know the available strategies to choose one, the context may compute data some strategies ignore, and trivial algorithms gain extra objects; two stable branches are fine as an if."],
-  ["t", "How do you decide what data a strategy receives?", "Pass exactly the inputs the algorithm needs as arguments (order subtotal, weight, destination) and keep the interface consistent across strategies. Passing the whole context lets strategies reach into anything and creates hidden coupling; if many strategies need different subsets, consider a small immutable input object (dataclass) built by the context. If one strategy needs extra data, reconsider the interface rather than special-casing callers."],
-  ["t", "Give real-world examples of Strategy in Python.", "key= in sorted/min/max and itertools.groupby; json.dumps(default=...); re.sub with a replacement function; hashlib.new(name); compression choices in zipfile; Django authentication backends and password hashers; DRF permission and throttle classes; scikit-learn solver=/criterion= parameters; tenacity wait and stop strategies; RAG chunking and retrieval strategies; LLM routing strategies by cost, latency or quality."],
-  ["t", "How would you introduce a new pricing strategy without risk?", "Since both have the same signature, first let the new one run in the shadow: the old one decides, the new one is calculated too, its differences and errors are only logged. Then give it to a small steady share, chosen by crc32(user) % 100, so that each customer always gets the same one; random would change at each click, and hash() of a text changes with each start of Python. Raise the share step by step, store the name of the strategy with each order so the results can be compared, and keep the old one until you are sure."],
-  ["t", "How can strategies be composed?", "A strategy can wrap another one with the same interface, decorator-style: FreeOver(threshold, fallback=ByWeight(...)), Capped(max, inner=...), Express(multiplier, inner=...). Each rule stays tiny and combinations are configured as data rather than new classes. A list of strategies tried in order until one applies combines Strategy with Chain of Responsibility."],
-  ["t", "Why can stateful strategies be dangerous in web applications?", "Strategy instances are often created once and shared across requests and threads. If a strategy caches per-user results or keeps mutable state, data can leak between users and race conditions appear. Keep shared strategies stateless (inputs in, result out), create stateful ones per request, or protect and key their state properly."],
-  ["t", "When is Strategy overkill?", "When there is a single algorithm with no realistic second variant, or two simple branches that are unlikely to grow; an if-statement is clearer. Introduce Strategy when the number of variants grows, when variants are selected by configuration or data, when they need independent testing, or when the same switch appears in several places."],
-  ["c", "Shipping strategies with a registry", "Write strategies with `cost(order)` where order is a dict with \"subtotal\" and \"kg\": `FlatRate(amount)`, `ByWeight(base, per_kg)`, and `FreeOver(threshold, fallback)`. Write `Checkout(strategy).total(order)` and `strategy_for(name)` returning a NEW strategy from the registry names \"flat\" (50), \"weight\" (20, 8) and \"promo\" (free over 500, else flat 50); unknown names raise ValueError listing known names.", `class FlatRate:
-    def __init__(self, amount): self.amount = amount
-    def cost(self, order): return self.amount
-
-class Checkout:
-    def __init__(self, strategy): self.strategy = strategy
-    def total(self, order):
-        if order["kg"] > 1:
-            return order["subtotal"] + 20 + 8 * order["kg"]
-        return order["subtotal"] + 50`, `o = {"subtotal": 400, "kg": 3}
-assert Checkout(FlatRate(50)).total(o) == 450
-assert Checkout(ByWeight(20, 8)).total(o) == 444
-assert Checkout(FreeOver(300, FlatRate(50))).total(o) == 400
-assert Checkout(strategy_for("promo")).total(o) == 450
-assert Checkout(strategy_for("promo")).total({"subtotal": 600, "kg": 1}) == 600
-assert strategy_for("flat") is not strategy_for("flat")
-try:
-    strategy_for("drone"); raise AssertionError
-except ValueError as e:
-    assert "flat" in str(e) and "weight" in str(e) and "promo" in str(e)`, `class FlatRate:
-    def __init__(self, amount): self.amount = amount
-    def cost(self, order): return self.amount
-
-class ByWeight:
-    def __init__(self, base, per_kg): self.base, self.per_kg = base, per_kg
-    def cost(self, order): return self.base + self.per_kg * order["kg"]
-
-class FreeOver:
-    def __init__(self, threshold, fallback): self.threshold, self.fallback = threshold, fallback
-    def cost(self, order):
-        return 0 if order["subtotal"] >= self.threshold else self.fallback.cost(order)
-
-class Checkout:
-    def __init__(self, strategy): self.strategy = strategy
-    def total(self, order): return order["subtotal"] + self.strategy.cost(order)
-
-REGISTRY = {
-    "flat": lambda: FlatRate(50),
-    "weight": lambda: ByWeight(20, 8),
-    "promo": lambda: FreeOver(500, FlatRate(50)),
-}
-
-def strategy_for(name):
-    try:
-        return REGISTRY[name]()
-    except KeyError:
-        raise ValueError(f"unknown {name!r}; known: {sorted(REGISTRY)}") from None`],
-  ["c", "Function strategies for text normalisation", "Write `normalise(text, *steps)` applying each step function in order. Provide strategies `strip_spaces` (collapse runs of whitespace to one space and strip), `lower`, and `make_replace(mapping)` returning a function replacing every key with its value. Unknown step types (non-callables) raise TypeError.", `def normalise(text, *steps):
-    return text.lower()
-
-def strip_spaces(t): return t
-def lower(t): return t.lower()
-def make_replace(mapping): return lambda t: t`, `assert normalise("  Hello   World ", strip_spaces, lower) == "hello world"
-fix = make_replace({"colour": "color", "&": "and"})
-assert normalise("Colour & Light", lower, fix) == "color and light"
-assert normalise("A  B", lower) == "a  b"
-assert normalise("x") == "x"
-try:
-    normalise("x", "lower"); raise AssertionError
-except TypeError:
-    pass`, `import re
-
-def normalise(text, *steps):
-    for step in steps:
-        if not callable(step):
-            raise TypeError(f"step {step!r} is not callable")
-        text = step(text)
-    return text
-
-def strip_spaces(t): return re.sub(r"\\s+", " ", t).strip()
-def lower(t): return t.lower()
-def make_replace(mapping):
-    def replace(t):
-        for k, v in mapping.items():
-            t = t.replace(k, v)
-        return t
-    return replace`],
-  ["c", "Deterministic A/B strategy selection", "Write `choose(user_id, strategies)` where strategies is a dict name → callable; it picks a name deterministically using `zlib.crc32(user_id.encode()) % len(names)` over the SORTED names and returns `(name, strategy)`. Write `rank(user_id, items, strategies)` returning `(name, strategy(items))`. With strategies \"popular\" (sort by \"views\" descending) and \"recent\" (sort by \"ts\" descending), each user must always get the same variant.", `import zlib
-
-def choose(user_id, strategies):
-    import random
-    name = random.choice(list(strategies))
-    return name, strategies[name]
-
-def rank(user_id, items, strategies):
-    name, s = choose(user_id, strategies)
-    return name, s(items)`, `import zlib
-S = {"recent": lambda xs: sorted(xs, key=lambda x: -x["ts"]),
-     "popular": lambda xs: sorted(xs, key=lambda x: -x["views"])}
-items = [{"id": 1, "views": 5, "ts": 3}, {"id": 2, "views": 9, "ts": 1}, {"id": 3, "views": 1, "ts": 7}]
-for u in ("ada", "bo", "cy", "dan"):
-    n1, _ = choose(u, S); n2, _ = choose(u, S)
-    assert n1 == n2
-    expected = sorted(S)[zlib.crc32(u.encode()) % 2]
-    assert n1 == expected
-name, ranked = rank("ada", items, S)
-assert [x["id"] for x in ranked] == ([2, 1, 3] if name == "popular" else [3, 1, 2])
-assert {choose(f"user{i}", S)[0] for i in range(40)} == {"popular", "recent"}`, `import zlib
-
-def choose(user_id, strategies):
-    names = sorted(strategies)
-    name = names[zlib.crc32(user_id.encode()) % len(names)]
-    return name, strategies[name]
-
-def rank(user_id, items, strategies):
-    name, strategy = choose(user_id, strategies)
-    return name, strategy(items)`],
-],
-/* == end dp-strategy == */
 /* == dp-visitor == */
 'dp-visitor': [
   ["m", "What is the intent of Visitor?", ["Traverse without exposing representation","Share state","Define new operations on an object structure without changing element classes","Undo operations"], 2, "Each question gets a place of its own, and the things stay as they are."],
@@ -1324,4 +1104,224 @@ class JsonJob(ReportJob):
         return json.loads(raw)`],
 ],
 /* == end dp-template-method == */
+/* == dp-strategy == */
+'dp-strategy': [
+  ["m", "What is the intent of Strategy?", ["Fix an algorithm’s skeleton","Define a family of interchangeable algorithms behind one interface","Change behaviour by state","Snapshot state"], 1, "Several ways for one job, all called alike, and one of them is handed in."],
+  ["m", "Who usually chooses the strategy?", ["The strategy itself","The previous strategy","The garbage collector","The client or configuration"], 3, "A state changes by itself, a strategy is picked from outside."],
+  ["m", "What smell does Strategy remove?", ["Deep nesting","Large classes","A growing if/elif switch over algorithm names","Global variables"], 2, "The same question in many places becomes one choice in one place."],
+  ["m", "Simplest Pythonic one-method strategy?", ["A metaclass","A function (or functools.partial)","A singleton","A generator"], 1, "Functions are objects, so they can be handed over as they are."],
+  ["m", "When is a class strategy better than a function?", ["Never","When the strategy has state, several methods or needs a name/docs","Always","Only for speed"], 1, "Visible settings or several methods justify a class."],
+  ["m", "sorted(items, key=...) is an example of…", ["Strategy","Observer","Memento","Flyweight"], 0, "sorted() keeps its way of sorting and asks you only: by what?"],
+  ["m", "A registry dict of strategies turns selection into…", ["code","data (config, tenant, A/B bucket)","inheritance","a singleton"], 1, "The last if becomes a lookup, and the keys are an allow list."],
+  ["m", "Strategy vs Template Method?", ["Same","Template Method is run-time only","Strategy swaps the whole algorithm by composition at run time; Template Method varies steps by inheritance","Strategy uses inheritance"], 2, "One is handed in while running, the other is fixed when the class is written."],
+  ["m", "Strategy vs State?", ["Same","Strategies switch themselves","States are chosen by config","States switch themselves and know successors; strategies are chosen by clients and independent"], 3, "Ask who changes it: the thing itself or the caller."],
+  ["m", "A “fat data contract” means…", ["strategies get exactly what they need","strategies return dicts","strategies receive the whole context and reach into anything","strategies are frozen"], 2, "Hand over a small frozen contract, or it will depend on everything."],
+  ["m", "Strategies wrapping other strategies (FreeOver(fallback=...)) is…", ["impossible","Singleton","Decorator applied to strategies","Visitor"], 2, "The same signature inside and outside makes it possible."],
+  ["m", "Which Django feature uses strategies?", ["Authentication backends and password hashers","URLconf","Templates only","Migrations"], 0, "The settings list them, and each can be replaced."],
+  ["m", "scikit-learn solver=\"lbfgs\" selects…", ["a dataset","an optimisation strategy","a singleton","a metric only"], 1, "The name selects one of several ways to find the optimum."],
+  ["m", "tenacity’s wait=wait_exponential() is…", ["a retry strategy object","an observer","a memento","a facade"], 0, "Waiting and stopping are handed in as separate pieces."],
+  ["m", "Which is a cost of Strategy?", ["More conditionals","No testability","Clients must know strategies exist; extra objects for trivial algorithms","No run-time swap"], 2, "Whoever reads way(trip) must look up who handed it in."],
+  ["m", "Sharing a stateful strategy across requests can…", ["speed things up safely","leak per-user state between users","raise","freeze it"], 1, "The register holds one object for all requests at the same time."],
+  ["m", "Deterministic A/B assignment usually hashes…", ["the time","the user id","a random number per request","the strategy name"], 1, "random would change at each click, and hash() of a text at each start."],
+  ["m", "Which principle does Strategy serve most directly?", ["Open/closed","YAGNI","Law of Demeter","DRY only"], 0, "A new way is a new function; the checkout stays as it is."],
+  ["m", "RAG chunking (fixed size, by heading, semantic) behind one interface is…", ["Singleton","Memento","Interpreter","Strategy"], 3, "All of them take a text and return pieces."],
+  ["m", "Decorator vs Strategy (GoF metaphor)?", ["Same","Decorator changes the skin; Strategy changes the guts","Strategy changes the skin","Both change the skin"], 1, "A decorator keeps the thing and adds something around it."],
+  ["o", `from decimal import Decimal
+class Flat:
+    def cost(self, kg): return Decimal(50)
+class ByWeight:
+    def __init__(self, per): self.per = Decimal(per)
+    def cost(self, kg): return self.per * kg
+class Checkout:
+    def __init__(self, s): self.s = s
+    def total(self, sub, kg): return sub + self.s.cost(kg)
+print(Checkout(Flat()).total(100, 2), Checkout(ByWeight(8)).total(100, 2))`, ["150 150","116 116","TypeError","150 116"], 3, "The checkout is the same, only the way differs."],
+  ["o", `words = ["pear", "Fig", "banana"]
+print(sorted(words), sorted(words, key=str.lower), sorted(words, key=len))`, ["['banana', 'Fig', 'pear'] ['Fig', 'banana', 'pear'] ['Fig', 'pear', 'banana']","['pear', 'Fig', 'banana'] ['banana', 'Fig', 'pear'] ['Fig', 'pear', 'banana']","TypeError","['Fig', 'banana', 'pear'] ['banana', 'Fig', 'pear'] ['Fig', 'pear', 'banana']"], 3, "Uppercase sorts before lowercase by default; key changes the strategy."],
+  ["o", `import functools
+def by_distance(order, per_km, km): return per_km * km + order
+ship = functools.partial(by_distance, per_km=2, km=10)
+print(ship(5))`, ["25","15","20","TypeError"], 0, "A configured strategy via partial."],
+  ["o", `S = {"flat": lambda kg: 50, "weight": lambda kg: 20 + 8 * kg}
+def cost(kind, kg):
+    try:
+        return S[kind](kg)
+    except KeyError:
+        raise ValueError(f"unknown {kind!r}; known: {sorted(S)}") from None
+try:
+    print(cost("weight", 2), cost("drone", 1))
+except ValueError as e:
+    print(e)`, ["36 None","36","unknown 'drone'; known: ['flat', 'weight']","KeyError"], 2, "The print fails before printing because the second call raises."],
+  ["o", `class FreeOver:
+    def __init__(self, t, fallback): self.t, self.f = t, fallback
+    def cost(self, sub): return 0 if sub >= self.t else self.f.cost(sub)
+class Flat:
+    def cost(self, sub): return 50
+s = FreeOver(999, Flat())
+print(s.cost(500), s.cost(1000))`, ["0 50","50 50","50 0","0 0"], 2, "The outer rule asks the inner one only below the limit."],
+  ["o", `class C:
+    def __init__(self, s): self.s = s
+    def run(self, x): return self.s(x)
+c = C(abs)
+first = c.run(-3)
+c.s = str
+print(first, repr(c.run(-3)))`, ["3 -3","-3 '3'","TypeError","3 '-3'"], 3, "The way can be exchanged while the program is running."],
+  ["o", `class NotPossible(Exception): pass
+def bicycle(km):
+    if km > 10: raise NotPossible
+    return 2 * km
+def parcel(km): return 9
+def first_possible(*ways):
+    def run(km):
+        for w in ways:
+            try: return w(km)
+            except NotPossible: continue
+        raise NotPossible
+    return run
+way = first_possible(bicycle, parcel)
+print([way(km) for km in (3, 10, 11)])`, ["[6, 9, 9]","[6, 20, 22]","[6, 20, 9]","NotPossible"], 2, "At 11 km the bicycle refuses, and the next way answers."],
+  ["o", `import json, datetime
+def default(o):
+    if isinstance(o, datetime.date): return o.isoformat()
+    raise TypeError(type(o))
+print(json.dumps({"d": datetime.date(2026, 11, 30)}, default=default))`, ["{\"d\": 2026-11-30}","TypeError","{\"d\": \"datetime.date(2026, 11, 30)\"}","{\"d\": \"2026-11-30\"}"], 3, "default= is a serialisation strategy."],
+  ["o", `import zlib
+def bucket(user_id, variants=("A", "B")):
+    return variants[zlib.crc32(user_id.encode()) % len(variants)]
+print(bucket("ada") == bucket("ada"), sorted({bucket(f"u{i}") for i in range(50)}))`, ["True ['A', 'B']","False ['A', 'B']","True ['A']","TypeError"], 0, "crc32 gives the same number for the same text on every computer."],
+  ["o", `from typing import Protocol
+class Pricing(Protocol):
+    def price(self, base: float) -> float: ...
+class Normal:
+    def price(self, base): return base
+class Sale:
+    def __init__(self, pct): self.pct = pct
+    def price(self, base): return round(base * (1 - self.pct), 2)
+def checkout(p: Pricing, items): return sum(p.price(b) for b in items)
+print(checkout(Normal(), [10, 20]), checkout(Sale(0.25), [10, 20]))`, ["30 30","22.5 22.5","TypeError","30 22.5"], 3, "Both fit the protocol without inheriting from it."],
+  ["o", `import re
+print(re.sub(r"\\d+", lambda m: str(int(m.group()) * 2), "a1 b20 c3"))`, ["a2 b40 c6","a1 b20 c3","a11 b2020 c33","TypeError"], 0, "A replacement strategy function."],
+  ["o", `class Ctx:
+    def __init__(self, strategy=None): self.strategy = strategy or (lambda xs: sorted(xs))
+    def run(self, xs): return self.strategy(xs)
+print(Ctx().run([3, 1, 2]), Ctx(lambda xs: sorted(xs, reverse=True)).run([3, 1, 2]))`, ["[1, 2, 3] [3, 2, 1]","[3, 1, 2] [3, 2, 1]","[1, 2, 3] [1, 2, 3]","TypeError"], 0, "The parameter has a sensible default."],
+  ["t", "Explain the Strategy pattern and its participants.", "Strategy defines a family of algorithms, encapsulates each one, and makes them interchangeable so the algorithm varies independently from the clients that use it. Participants: Strategy (common interface), ConcreteStrategy (one algorithm each), Context (holds a strategy and delegates the varying part of its work to it, passing the data it needs) and Client (selects the strategy and configures the context). It replaces growing if/elif switches over algorithm names."],
+  ["t", "How do you write a strategy in Python, and when does a class pay?", "Mostly as a plain function: the context takes a callable and calls it, as sorted does with key=. What remains from the interface is the agreed signature, written as type Delivery = Callable[[Trip], Decimal]. Settings go in beforehand with functools.partial or a closure. A class pays when one wants to see and compare the settings, so a frozen dataclass with __call__, or when there are several methods, described by a Protocol. A dictionary from name to callable chooses by text; unknown names give an error that lists the known ones."],
+  ["t", "Compare Strategy with State and Template Method.", "Strategy: the client or configuration chooses an algorithm; strategies are independent and the context does not switch them itself; implemented by composition at run time. State: the object’s own states switch the current state as the lifecycle progresses and know their successors. Template Method: inheritance fixes an algorithm’s skeleton and subclasses override some steps at definition time; Strategy swaps the whole algorithm (or one step) through composition."],
+  ["t", "What are the consequences of Strategy?", "Benefits: conditionals disappear, new algorithms are added without editing the context (open/closed), each algorithm is testable in isolation, strategies can be swapped at run time, and composition replaces a subclass per variant. Costs: clients must know the available strategies to choose one, the context may compute data some strategies ignore, and trivial algorithms gain extra objects; two stable branches are fine as an if."],
+  ["t", "How do you decide what data a strategy receives?", "Pass exactly the inputs the algorithm needs as arguments (order subtotal, weight, destination) and keep the interface consistent across strategies. Passing the whole context lets strategies reach into anything and creates hidden coupling; if many strategies need different subsets, consider a small immutable input object (dataclass) built by the context. If one strategy needs extra data, reconsider the interface rather than special-casing callers."],
+  ["t", "Give real-world examples of Strategy in Python.", "key= in sorted/min/max and itertools.groupby; json.dumps(default=...); re.sub with a replacement function; hashlib.new(name); compression choices in zipfile; Django authentication backends and password hashers; DRF permission and throttle classes; scikit-learn solver=/criterion= parameters; tenacity wait and stop strategies; RAG chunking and retrieval strategies; LLM routing strategies by cost, latency or quality."],
+  ["t", "How would you introduce a new pricing strategy without risk?", "Since both have the same signature, first let the new one run in the shadow: the old one decides, the new one is calculated too, its differences and errors are only logged. Then give it to a small steady share, chosen by crc32(user) % 100, so that each customer always gets the same one; random would change at each click, and hash() of a text changes with each start of Python. Raise the share step by step, store the name of the strategy with each order so the results can be compared, and keep the old one until you are sure."],
+  ["t", "How can strategies be composed?", "A strategy can wrap another one with the same interface, decorator-style: FreeOver(threshold, fallback=ByWeight(...)), Capped(max, inner=...), Express(multiplier, inner=...). Each rule stays tiny and combinations are configured as data rather than new classes. A list of strategies tried in order until one applies combines Strategy with Chain of Responsibility."],
+  ["t", "Why can stateful strategies be dangerous in web applications?", "Strategy instances are often created once and shared across requests and threads. If a strategy caches per-user results or keeps mutable state, data can leak between users and race conditions appear. Keep shared strategies stateless (inputs in, result out), create stateful ones per request, or protect and key their state properly."],
+  ["t", "When is Strategy overkill?", "When there is a single algorithm with no realistic second variant, or two simple branches that are unlikely to grow; an if-statement is clearer. Introduce Strategy when the number of variants grows, when variants are selected by configuration or data, when they need independent testing, or when the same switch appears in several places."],
+  ["c", "Shipping strategies with a registry", "Write strategies with `cost(order)` where order is a dict with \"subtotal\" and \"kg\": `FlatRate(amount)`, `ByWeight(base, per_kg)`, and `FreeOver(threshold, fallback)`. Write `Checkout(strategy).total(order)` and `strategy_for(name)` returning a NEW strategy from the registry names \"flat\" (50), \"weight\" (20, 8) and \"promo\" (free over 500, else flat 50); unknown names raise ValueError listing known names.", `class FlatRate:
+    def __init__(self, amount): self.amount = amount
+    def cost(self, order): return self.amount
+
+class Checkout:
+    def __init__(self, strategy): self.strategy = strategy
+    def total(self, order):
+        if order["kg"] > 1:
+            return order["subtotal"] + 20 + 8 * order["kg"]
+        return order["subtotal"] + 50`, `o = {"subtotal": 400, "kg": 3}
+assert Checkout(FlatRate(50)).total(o) == 450
+assert Checkout(ByWeight(20, 8)).total(o) == 444
+assert Checkout(FreeOver(300, FlatRate(50))).total(o) == 400
+assert Checkout(strategy_for("promo")).total(o) == 450
+assert Checkout(strategy_for("promo")).total({"subtotal": 600, "kg": 1}) == 600
+assert strategy_for("flat") is not strategy_for("flat")
+try:
+    strategy_for("drone"); raise AssertionError
+except ValueError as e:
+    assert "flat" in str(e) and "weight" in str(e) and "promo" in str(e)`, `class FlatRate:
+    def __init__(self, amount): self.amount = amount
+    def cost(self, order): return self.amount
+
+class ByWeight:
+    def __init__(self, base, per_kg): self.base, self.per_kg = base, per_kg
+    def cost(self, order): return self.base + self.per_kg * order["kg"]
+
+class FreeOver:
+    def __init__(self, threshold, fallback): self.threshold, self.fallback = threshold, fallback
+    def cost(self, order):
+        return 0 if order["subtotal"] >= self.threshold else self.fallback.cost(order)
+
+class Checkout:
+    def __init__(self, strategy): self.strategy = strategy
+    def total(self, order): return order["subtotal"] + self.strategy.cost(order)
+
+REGISTRY = {
+    "flat": lambda: FlatRate(50),
+    "weight": lambda: ByWeight(20, 8),
+    "promo": lambda: FreeOver(500, FlatRate(50)),
+}
+
+def strategy_for(name):
+    try:
+        return REGISTRY[name]()
+    except KeyError:
+        raise ValueError(f"unknown {name!r}; known: {sorted(REGISTRY)}") from None`],
+  ["c", "Function strategies for text normalisation", "Write `normalise(text, *steps)` applying each step function in order. Provide strategies `strip_spaces` (collapse runs of whitespace to one space and strip), `lower`, and `make_replace(mapping)` returning a function replacing every key with its value. Unknown step types (non-callables) raise TypeError.", `def normalise(text, *steps):
+    return text.lower()
+
+def strip_spaces(t): return t
+def lower(t): return t.lower()
+def make_replace(mapping): return lambda t: t`, `assert normalise("  Hello   World ", strip_spaces, lower) == "hello world"
+fix = make_replace({"colour": "color", "&": "and"})
+assert normalise("Colour & Light", lower, fix) == "color and light"
+assert normalise("A  B", lower) == "a  b"
+assert normalise("x") == "x"
+try:
+    normalise("x", "lower"); raise AssertionError
+except TypeError:
+    pass`, `import re
+
+def normalise(text, *steps):
+    for step in steps:
+        if not callable(step):
+            raise TypeError(f"step {step!r} is not callable")
+        text = step(text)
+    return text
+
+def strip_spaces(t): return re.sub(r"\\s+", " ", t).strip()
+def lower(t): return t.lower()
+def make_replace(mapping):
+    def replace(t):
+        for k, v in mapping.items():
+            t = t.replace(k, v)
+        return t
+    return replace`],
+  ["c", "Deterministic A/B strategy selection", "Write `choose(user_id, strategies)` where strategies is a dict name → callable; it picks a name deterministically using `zlib.crc32(user_id.encode()) % len(names)` over the SORTED names and returns `(name, strategy)`. Write `rank(user_id, items, strategies)` returning `(name, strategy(items))`. With strategies \"popular\" (sort by \"views\" descending) and \"recent\" (sort by \"ts\" descending), each user must always get the same variant.", `import zlib
+
+def choose(user_id, strategies):
+    import random
+    name = random.choice(list(strategies))
+    return name, strategies[name]
+
+def rank(user_id, items, strategies):
+    name, s = choose(user_id, strategies)
+    return name, s(items)`, `import zlib
+S = {"recent": lambda xs: sorted(xs, key=lambda x: -x["ts"]),
+     "popular": lambda xs: sorted(xs, key=lambda x: -x["views"])}
+items = [{"id": 1, "views": 5, "ts": 3}, {"id": 2, "views": 9, "ts": 1}, {"id": 3, "views": 1, "ts": 7}]
+for u in ("ada", "bo", "cy", "dan"):
+    n1, _ = choose(u, S); n2, _ = choose(u, S)
+    assert n1 == n2
+    expected = sorted(S)[zlib.crc32(u.encode()) % 2]
+    assert n1 == expected
+name, ranked = rank("ada", items, S)
+assert [x["id"] for x in ranked] == ([2, 1, 3] if name == "popular" else [3, 1, 2])
+assert {choose(f"user{i}", S)[0] for i in range(40)} == {"popular", "recent"}`, `import zlib
+
+def choose(user_id, strategies):
+    names = sorted(strategies)
+    name = names[zlib.crc32(user_id.encode()) % len(names)]
+    return name, strategies[name]
+
+def rank(user_id, items, strategies):
+    name, strategy = choose(user_id, strategies)
+    return name, strategy(items)`],
+],
+/* == end dp-strategy == */
 };

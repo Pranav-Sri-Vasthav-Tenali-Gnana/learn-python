@@ -503,216 +503,6 @@ the database refuses an unknown state
   cheat: ["One `status` with an Enum instead of several flags.","Draw it, then the table states × events: every empty field is a question.","Table: `{(state, event): next}`; missing means forbidden. The best beginning.","Classes: a base that forbids everything, states override what is allowed; no data in shared states.","Dataclasses + `match`: each state carries exactly its own data.","Guard looks; change and save; the deed comes last.","Two servers: `UPDATE … WHERE status = 'pending'`, then `rowcount`.","Explosion: two machines and one guard. Store names, keep a history."],
 }),
 /* == end dp-state == */
-/* == dp-strategy == */
-'dp-strategy': lesson({
-  min: 37,
-  learn: ["See a strategy in a growing if/elif","Write one as a plain function","Give it exactly the data it needs","Choose it by name, and safely","Put strategies together like building blocks","Switch to a new one without fear"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["cust","The customer","user","chooses the way"],["shop","The checkout","inbox","needs a price"],["ways","The ways","layers","bicycle, parcel, pick up"],["reg","The register","list","name → function"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "By bicycle, perhaps?", h: "What stays, and what may be exchanged?", 
-      p: ["At the end of each order Amara’s shop asks: “How should it come?” Ravi brings it by bicycle, 2 euros per kilometre. By parcel it is 4 euros and another 50 cents per kilo. Or you fetch it yourself, and that costs nothing. What the checkout does is the same each time: add up the goods, add the delivery, show the sum. Only *how* the delivery is calculated changes, and it is the customer who decides.",
-          "In the lesson on State the order changed its behaviour by itself, because something had happened to it. Here nothing happens: somebody picks one of several ways that are all good for the same purpose. Put each way into a piece of its own, let all of them be called in the same manner, and hand the chosen one in. That is **Strategy**. In Python it is so small that you have used it since your second week, whenever you wrote `sorted(words, key=len)`."],
-      c: ["key","One job, several ways to do it. The way is handed in from outside."], on: ["cust"], o: {"mem":{"l":"By bicycle, perhaps?","c":["goods 20 €","+ bicycle(3 km) = 6 €","+ pick up = 0 €"],"hl":[2]}},
-      f: [["cust","mem","good","+ bicycle(3 km) = 6 €"]], note: "total(goods, delivery=bicycle)     sorted(words, key=len)", m: ["goods 20 €","+ bicycle(3 km) = 6 €","+ pick up = 0 €"] },
-    { tag: "PROBLEM", n: "The staircase", h: "What is bad about an elif?", 
-      p: ["`if way == \"bicycle\": … elif way == \"parcel\": … elif way == \"pickup\": …`. Three branches are no problem at all. But then the same staircase appears in a second place, where the delivery *time* is shown, and in a third one, where the label is printed. Then the night courier is added. Two of the three staircases are extended, the third is forgotten, and at night the label printer falls into an `else` that was meant for parcels.",
-          "There are two more signs. The checkout has to be tested with all the ways, although its own work is only an addition. And each way drags its special things into the same function: the bicycle needs the weather, the parcel a table of countries, and after a year the function has twelve parameters, of which each branch uses three. The branch itself is not the evil. The evil is that *one* decision is made in many places, and that things which have nothing to do with each other live together."],
-      c: ["warn","The same `if way ==` in the second place: one of them will be forgotten."], bad: ["shop"], o: {"mem":{"l":"The staircase","c":["night courier added","price: yes, time: yes, label: forgotten","label “parcel” at midnight"],"hl":[2]}},
-      f: [["shop","mem","bad","price: yes, time: yes, label: forgotten"]], note: "if way == \"bicycle\": … elif way == \"parcel\": … else: …", m: ["night courier added","price: yes, time: yes, label: forgotten","label “parcel” at midnight"] },
-    { tag: "SOLUTION", n: "Just a function", h: "What is the smallest strategy?", 
-      p: ["The book needs an interface `DeliveryStrategy`, three classes with a method `cost`, and a *context* that holds one of them. That was necessary in languages where a function could not be handed over. In Python the strategy **is** a function: `def bicycle(order): return 2 * order.km`. The checkout takes it as a parameter and calls it. No interface, no class, no inheritance. To test the checkout you hand in `lambda order: 5`.",
-          "One thing remains from the interface, and it is the important one: all the ways must be **callable in the same manner**, with the same arguments, and return the same kind of thing. Write this down as a type: `type Delivery = Callable[[Order], Decimal]`. A type checker then reports the way that returns text instead of a number. And note the brackets: you hand over `bicycle`, not `bicycle(order)`, which would be a finished price and no longer a way to calculate one."],
-      c: ["key","A strategy with one method is a function. What counts is that all have the same signature."], on: ["ways"], o: {"mem":{"l":"Just a function","c":["def bicycle(order): return 2 * order.km","total(order, bicycle)","the checkout knows only “something callable”"],"hl":[2]}},
-      f: [["ways","mem","good","total(order, bicycle)"]], note: "type Delivery = Callable[[Order], Decimal]", m: ["def bicycle(order): return 2 * order.km","total(order, bicycle)","the checkout knows only “something callable”"], hub: [["java","dp-strategy"]] },
-    { tag: "CONCEPT", n: "A way with settings", h: "Where does “2 euros per kilometre” come from?", 
-      p: ["In winter Ravi takes 2.50. So the function needs a number that does not come from the order. An additional parameter in the call does not work, since the checkout calls all of them alike. So the setting has to be *in* the strategy before it is handed over. Three ways: `partial(per_km, rate=Decimal(\"2.50\"))`; a function that returns a function; or a small frozen dataclass with `__call__`.",
-          "Which one? `partial` is the shortest. The inner function is good when some calculating is to be done once beforehand. And the dataclass wins as soon as somebody *looks* at the thing: it prints as `PerKm(rate=Decimal('2.50'))`, can be compared, can be a key in a dictionary, and can have a second method, `label()`. That is the moment when a class pays: with settings that one wants to see, or with more than one method. Not before."],
-      c: ["key","Settings belong into the strategy, not into the call: `partial`, closure or dataclass."], on: ["ways"], o: {"mem":{"l":"A way with settings","c":["PerKm(2) and PerKm(2.50)","the same kind, two settings","both are called alike: way(order)"],"hl":[2]}},
-      f: [["ways","mem","good","the same kind, two settings"]], note: "winter = PerKm(rate=Decimal(\"2.50\"))", m: ["PerKm(2) and PerKm(2.50)","the same kind, two settings","both are called alike: way(order)"],
-      table: [["Form","Good when","Prints as"],["function","no settings","<function bicycle at …>"],["partial","one or two settings","functools.partial(…)"],["dataclass + __call__","visible settings, more methods","PerKm(rate=…)"]] },
-    { tag: "PROBLEM", n: "What does it get to see?", h: "The whole basket, or three numbers?", 
-      p: ["What do you hand to a strategy? The convenient answer is: everything, the whole `Order` with the customer, the payment and the database connection. Then any strategy can do anything. Soon one of them reads the birthday, for a discount, and another one *changes* the order. From now on you cannot try out a way without building half a shop, and nobody sees from outside what it really depends on.",
-          "The opposite goes wrong too: hand over only `km`, and the parcel, which needs the weight, does not fit. So ask: what does *every* sensible way for this job need, perhaps next year’s as well? Put it into a small frozen object, `Trip(km, kg, country)`, and nothing else. It is the contract between the two sides. If a single way needs something special, such as the weather, then that belongs into its settings, and not into the contract for all."],
-      c: ["warn","Hand over the whole world, and the strategy will use the whole world."], bad: ["shop"], o: {"mem":{"l":"What does it get to see?","c":["way(order, db, user)","reads the birthday, changes the order","way(Trip(km=3, kg=2)): testable in one line"],"hl":[2]}},
-      f: [["shop","mem","bad","reads the birthday, changes the order"]], note: "@dataclass(frozen=True) class Trip: km: int; kg: int; country: str", m: ["way(order, db, user)","reads the birthday, changes the order","way(Trip(km=3, kg=2)): testable in one line"] },
-    { tag: "SOLUTION", n: "Name on the door", h: "How does a text become a way?", 
-      p: ["From the web page comes a text: `\"bicycle\"`. So somewhere a text must become a function, and this is the *one* place where the decision may be made: a dictionary, `WAYS = {\"bicycle\": bicycle, \"parcel\": parcel}`. The staircase has turned into data. The page can list the keys as buttons, a test can run over all the values, and the night courier is one new line. A decorator `@way(\"night\")` can enter it right beside the function.",
-          "Look up with care. An unknown name should give an error that lists the known ones, and not quietly fall back to parcel. And never make the name into a function directly, with `globals()[name]` or `getattr(module, name)`, when it comes from outside: then a stranger chooses which of your functions is called. The dictionary is an **allow list** at the same time. If it is to be extended by installed packages, `importlib.metadata.entry_points` does the same thing across packages."],
-      c: ["key","One dictionary from name to function: decision, list of buttons and allow list in one."], on: ["reg"], o: {"mem":{"l":"Name on the door","c":["\"bicycle\" from the page","WAYS[\"bicycle\"]","\"os.remove\": unknown way, known are …"],"hl":[2]}},
-      f: [["reg","mem","good","WAYS[\"bicycle\"]"]], note: "@way(\"night\")\\ndef night(trip): return 12", m: ["\"bicycle\" from the page","WAYS[\"bicycle\"]","\"os.remove\": unknown way, known are …"] },
-    { tag: "SOLUTION", n: "Building blocks", h: "Can strategies contain strategies?", 
-      p: ["“From 50 euros on, delivery is free.” Is this a fourth way? No, it is a rule *around* any way: `free_over(50, bicycle)`. It takes a strategy and returns one, and since it has the same signature, the checkout notices nothing. In the same way `cheapest(bicycle, parcel)` calls several and takes the smallest price, and `first_possible(bicycle, parcel)` takes the next one if the first says “too far”.",
-          "So a handful of small pieces makes many rules, without a class for `FreeOver50CheapestOfBicycleAndParcel`. You know both ideas: a wrapper with the same signature is a *Decorator*, and a group that looks like a single one is a *Composite*. It works only because all the pieces keep the same contract, and because “I cannot do it” is a part of this contract. Agree on it: an exception `NotPossible`, or `None`. But not `0`, for that is a price, and a very tempting one."],
-      c: ["key","The same signature inside and outside: then rules can be plugged together."], on: ["ways"], o: {"mem":{"l":"Building blocks","c":["free_over(50, cheapest(bicycle, parcel))","goods 20: 5 €","goods 60: 0 €"],"hl":[2]}},
-      f: [["ways","mem","good","goods 20: 5 €"]], note: "def cheapest(*ways): return lambda trip: min(w(trip) for w in ways)", m: ["free_over(50, cheapest(bicycle, parcel))","goods 20: 5 €","goods 60: 0 €"] },
-    { tag: "PROBLEM", n: "The strategy with a memory", h: "Who used it before me?", 
-      p: ["Somebody wants to save work and lets the parcel strategy remember its last result: `self.last = price`. In the dictionary there is **one** object for the whole server, though. Two customers, two threads: Mia calculates, Tom calculates, Mia reads `last`, and sees Tom’s price. It is the same trap as with the shared state object in the last lesson: the thing was made once and is used by everybody.",
-          "So strategies in a register hold only *settings*, and never anything about a single request. `frozen=True` lets Python watch over it. If a way really needs a memory, such as “take turns between three couriers”, then decide on purpose: either make a new object per request, so that the register holds the *class* and not an object, or protect the shared counter with a lock. And a cache belongs around the strategy, with the trip as the key, and not inside it."],
-      c: ["warn","What stands in a register is used by everybody at the same time. No memory of single requests."], bad: ["reg"], o: {"mem":{"l":"The strategy with a memory","c":["PARCEL.last = 5, then 9","one object, two customers","Mia pays Tom’s price"],"hl":[2]}},
-      f: [["reg","mem","bad","one object, two customers"]], note: "@dataclass(frozen=True) class Parcel: …   # settings only", m: ["PARCEL.last = 5, then 9","one object, two customers","Mia pays Tom’s price"] },
-    { tag: "CASE", n: "A new way, carefully", h: "How do you find out whether the new one is better?", 
-      p: ["Ravi has worked out a new formula: price by time instead of distance. Is it better? Since both are strategies, you can let them run **side by side**. First in the shadow: the old one decides, the new one is calculated as well, and only the difference is written down. If the new one crashes, nobody notices it. Then give it to five percent of the customers, and then to all. The checkout stays as it is the whole time.",
-          "For the five percent the choice must be **steady**: Mia should not see another price each time she loads the page. So do not use `random`, and not `hash(name)` either, for the latter is different in each run of Python. Take `zlib.crc32(name.encode()) % 100`: the same number for the same customer, today and tomorrow, on every server. Store with each order which strategy was used. Otherwise nobody will be able to say afterwards which one brought more."],
-      c: ["key","Shadow, then a small steady group, then everyone. The checkout does not change."], on: ["cust"], o: {"mem":{"l":"A new way, carefully","c":["crc32(\"mia\") % 100 = always the same","< 5: new formula","otherwise: the old one"],"hl":[2]}},
-      f: [["cust","mem","good","< 5: new formula"]], note: "way = new if crc32(user.encode()) % 100 < 5 else old", m: ["crc32(\"mia\") % 100 = always the same","< 5: new formula","otherwise: the old one"] },
-    { tag: "CASE", n: "You do it every day", h: "Where does Python ask for a strategy?", 
-      p: ["`sorted(words, key=str.casefold)` asks: by what? `json.dumps(x, default=f)` asks: and what shall I do with things I do not know? `re.sub(pattern, f, text)` lets a function calculate each replacement. `defaultdict(list)` takes the way to make a missing value, `max(…, key=…)` and `itertools.groupby` the way to compare. `concurrent.futures` has the same `submit` for threads, processes and interpreters: one line changes *how* the work is done.",
-          "In the libraries: password hashers and login backends in Django are lists of strategies in the settings, and when somebody logs in with an old hash, the strategy of then is used and the one of today stored. In `tenacity` you put `wait_exponential()` and `stop_after_attempt(5)` together. scikit-learn calls it `solver=\"lbfgs\"`. And an AI program exchanges the way texts are cut up, searched and ranked, which is why one should keep these three as functions from the beginning."],
-      c: ["key","`key=`, `default=`, `default_factory`: each parameter that wants a function asks for a strategy."], on: ["ways"], o: {"mem":{"l":"You do it every day","c":["sorted(words)","Fig, banana, pear","key=str.casefold: banana, Fig, pear"],"hl":[2]}},
-      f: [["ways","mem","good","Fig, banana, pear"]], note: "with InterpreterPoolExecutor() as ex: …   # since 3.14, same submit()", m: ["sorted(words)","Fig, banana, pear","key=str.casefold: banana, Fig, pear"], hub: [["ai","planning-patterns"]] },
-    { tag: "TRADE-OFF", n: "Three ways that never change", h: "When is the staircase right?", 
-      p: ["A strategy costs something as well: somebody reading `way(trip)` does not see what happens there. They must search for who handed it in. With an `elif` all of it stands in one place, and two branches that have not changed for three years are better off there. So do not build it on suspicion. A good sign is the **third** branch, or the second place with the same question, or the wish to let somebody else, a customer or a setting, decide.",
-          "Watch the other end, too. If the strategies begin to need more and more parameters that only one of them uses, then they are not ways for the same job. And if each way must do *five* things, price, time, label, tracking and cancelling, then a function no longer carries it. Then it is an object with five methods, described by a `Protocol`, and the question of how many such families there are leads you back to the Abstract Factory."],
-      c: ["key","Two stable branches: `if`. A third one, a second place or a choice from outside: Strategy."], on: ["shop"], o: {"mem":{"l":"Three ways that never change","c":["if member: … else: …","two branches, one place","leave it as it is"],"hl":[2]}},
-      f: [["shop","mem","good","two branches, one place"]], note: "class Delivery(Protocol): def cost(…); def label(…); def track(…)", m: ["if member: … else: …","two branches, one place","leave it as it is"] },
-    { tag: "INTERVIEW", n: "Name the differences", h: "State, Template Method, Decorator, Command?", 
-      p: ["**State** looks the same in the drawing, but changes by itself and knows its successors; a strategy is chosen from outside and knows nothing of the others. **Decorator** puts something *around*, the strategy is *what is inside*. **Command** holds *what* is to be done, with all its data, for later; a strategy says *how*, and gets its data on being called. **Template Method** solves the same task with inheritance: there only single steps are exchanged, and the choice is made when the class is written.",
-          "A good answer begins with Python: “Mostly I hand over a function. I take a class when there are settings one wants to see, or several methods.” Then give an example that everybody knows, `key=`, and say what it is *for*: a new way without touching the checkout, each way testable on its own. And name the price without being asked: one more indirection, and the client must know that there is a choice. Whoever draws three classes for three one-line formulas has missed the point."],
-      c: ["key","How = Strategy. What is allowed now = State. What, later = Command. Around it = Decorator."], on: ["reg"], o: {"mem":{"l":"Name the differences","c":["sorted(key=…)","“hand over a function”","a class only for settings or several methods"],"hl":[2]}},
-      f: [["reg","mem","good","“hand over a function”"]], note: "total(trip, way=bicycle)", m: ["sorted(key=…)","“hand over a function”","a class only for settings or several methods"],
-      table: [["Pattern","Who chooses?","What changes?"],["Strategy","the caller, at run time","the whole way"],["State","the thing itself","what is allowed"],["Template Method","the class, when written","single steps"]] },
-    { tag: "RECAP", n: "It comes by bicycle", h: "What do you take along?", 
-      p: ["Take the exchangeable part out, give all ways the same signature, and hand one in. Mostly it is a function; settings go in with `partial` or a frozen dataclass. Give it a small contract instead of the whole order. One dictionary turns the name into the way, and it is an allow list as well. Same signature inside and outside: then the ways can be plugged together. And shared strategies have no memory.",
-          "Mia takes the bicycle, 6 euros, and Ravi rings at her door at ten. In the bakery another thing is striking meanwhile. All breads are made in the same order: mix, rest, shape, bake, cool. Nobody may skip the resting, and nobody may forget to turn off the oven. Only *single steps* are different for rye and for wheat. To exchange the whole way each time would be too much, for then everyone could forget the oven. Here the frame must stay fixed, and only gaps in it are open: **Template Method**."],
-      c: ["key","Hand over the way. Keep the rest."], on: ["cust"], o: {"mem":{"l":"It comes by bicycle","c":["trip → way(trip) → price","any way with the same signature","checkout unchanged"],"hl":[2]}},
-      f: [["cust","mem","good","any way with the same signature"]], note: "function · partial · register · wrap · shadow", m: ["trip → way(trip) → price","any way with the same signature","checkout unchanged"],
-      table: [["Trap","Remedy"],["gets the whole world","a small frozen contract"],["memory in the register","settings only, frozen=True"],["unknown name","an error that lists the known ones"],["a new price at each click","crc32, not random or hash"]] },
-  ],
-  code: { title: 'PYTHON', name: "delivery.py", src: `from collections.abc import Callable
-from dataclasses import dataclass
-from decimal import Decimal as D
-
-@dataclass(frozen=True)
-class Trip: km: int; kg: int; goods: D        # the contract: this and nothing else
-type Delivery = Callable[[Trip], D]
-class NotPossible(Exception): pass
-
-WAYS: dict[str, Delivery] = {}                # the one place where a name becomes a way
-def way(name):
-    def enter(f): WAYS[name] = f; return f
-    return enter
-
-@way("pickup")
-def pickup(trip): return D(0)
-@way("parcel")
-def parcel(trip): return D(4) + D("0.5") * trip.kg
-@dataclass(frozen=True)
-class PerKm:                                  # a way with settings that one can see
-    rate: D
-    limit: int = 10
-    def __call__(self, trip):
-        if trip.km > self.limit: raise NotPossible(f"{trip.km} km is too far")
-        return self.rate * trip.km
-bicycle = way("bicycle")(PerKm(D(2)))
-
-# building blocks: a strategy in, a strategy out
-def free_over(limit, inner): return lambda trip: D(0) if trip.goods >= limit else inner(trip)
-def cheapest(*ways):
-    def choose(trip):
-        prices = []
-        for w in ways:
-            try: prices.append(w(trip))
-            except NotPossible: pass
-        if not prices: raise NotPossible("no way at all")
-        return min(prices)
-    return choose
-WAYS["clever"] = free_over(50, cheapest(bicycle, parcel))
-
-def total(trip, name):                        # the checkout knows none of them
-    if name not in WAYS: raise ValueError(f"unknown way {name!r}, known: {', '.join(sorted(WAYS))}")
-    return trip.goods + WAYS[name](trip)
-
-near, far, big = Trip(2, 2, D(20)), Trip(30, 2, D(20)), Trip(30, 9, D(60))
-for name in WAYS:
-    row = []
-    for trip in (near, far, big):
-        try: row.append(str(total(trip, name)))
-        except NotPossible as e: row.append(str(e))
-    print(f"{name:8}", " | ".join(row))
-try: total(near, "os.remove")
-except ValueError as e: print(e)
-print(bicycle, "| in winter:", PerKm(D("2.50"))(near))
-print("the checkout alone:", total.__code__.co_names)`, out: `pickup   20 | 20 | 60
-parcel   25.0 | 25.0 | 68.5
-bicycle  24 | 30 km is too far | 30 km is too far
-clever   24 | 25.0 | 60
-unknown way 'os.remove', known: bicycle, clever, parcel, pickup
-PerKm(rate=Decimal('2'), limit=10) | in winter: 5.00
-the checkout alone: ('WAYS', 'ValueError', 'join', 'sorted', 'goods')
-` },
-  codes: [{ title: 'PYTHON', name: "careful_switch.py", src: `import zlib
-from collections import Counter
-
-def old(km): return 2 * km
-def new(km): return 3 + km if km < 20 else 1 // 0        # the new formula still has a bug
-
-differences = []
-def shadow(live, candidate):
-    """The old one decides; the new one only runs along and is written down."""
-    def run(km):
-        price = live(km)
-        try:
-            if (other := candidate(km)) != price: differences.append((km, price, other))
-        except Exception as e: differences.append((km, price, type(e).__name__))
-        return price
-    return run
-price = shadow(old, new)
-print("customers pay:", [price(km) for km in (1, 3, 5, 25)])
-print("written down :", differences)
-
-def steady(user, percent): return zlib.crc32(user.encode()) % 100 < percent
-def choose(user, percent): return "new" if steady(user, percent) else "old"
-users = [f"user{i}" for i in range(10_000)]
-print("same answer each time:", all(choose(u, 5) == choose(u, 5) for u in users))
-share = Counter(choose(u, 5) for u in users)["new"] / len(users)
-print("about five percent   :", 0.04 < share < 0.06)
-five, twenty = {u for u in users if steady(u, 5)}, {u for u in users if steady(u, 20)}
-print("whoever is in stays in:", five <= twenty)
-
-class Parcel:                                 # the trap: a memory in a shared strategy
-    def cost(self, kg): self.last = 4 + kg; return self.last
-SHARED = Parcel()
-SHARED.cost(1)                                # Mia
-SHARED.cost(9)                                # Tom, before Mia’s page is drawn
-print("Mia sees", SHARED.last, "instead of 5")`, out: `customers pay: [2, 6, 10, 50]
-written down : [(1, 2, 4), (5, 10, 8), (25, 50, 'ZeroDivisionError')]
-same answer each time: True
-about five percent   : True
-whoever is in stays in: True
-Mia sees 13 instead of 5
-` }, { title: 'PYTHON', name: "in_the_library.py", src: `import json, re
-from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor
-from datetime import date
-from functools import partial
-
-words = ["pear", "Fig", "banana"]
-for name, key in {"default": None, "casefold": str.casefold, "length": len, "last letter": lambda w: w[-1]}.items():
-    print(f"{name:12}", sorted(words, key=key))
-print(json.dumps({"day": date(2026, 11, 30), "tags": {"b", "a"}},
-                 default=lambda x: sorted(x) if isinstance(x, set) else x.isoformat()))
-print(re.sub(r"\\d+", lambda m: str(int(m[0]) * 2), "2 rye, 15 rolls"))
-groups = defaultdict(list)                    # the way to make a missing value
-for w in words: groups[len(w)].append(w)
-print(dict(groups))
-def per_km(rate, km): return rate * km
-winter = partial(per_km, 2.5)
-with ThreadPoolExecutor(2) as ex:             # the same submit/map for threads, processes, interpreters
-    print(list(ex.map(winter, [1, 2, 3])))`, out: `default      ['Fig', 'banana', 'pear']
-casefold     ['banana', 'Fig', 'pear']
-length       ['Fig', 'pear', 'banana']
-last letter  ['banana', 'Fig', 'pear']
-{"day": "2026-11-30", "tags": ["a", "b"]}
-4 rye, 30 rolls
-{4: ['pear'], 3: ['Fig'], 6: ['banana']}
-[2.5, 5.0, 7.5]
-` }],
-  quiz: [["What is the smallest strategy in Python?",["An abstract class with one method","A function with an agreed signature","A dictionary"],1,"Functions are objects: hand one over and call it."],["Why not `globals()[name]` for a name from the web page?",["It is slow","A stranger could choose any of your functions","It finds only classes"],1,"A dictionary of your own is an allow list."],["5 % of the customers should get the new formula, always the same ones. How?",["`random.random() < 0.05`","`hash(user) % 100 < 5`","`crc32(user.encode()) % 100 < 5`"],2,"`hash()` of a text differs in each run of Python, and random differs at each click."]],
-  cheat: ["One job, several ways, one signature; the way is handed in.","Smallest form: a function. `partial` or a frozen dataclass for settings.","Contract: a small frozen object, never the whole world.","Register: `dict[str, Callable]`; an unknown name lists the known ones.","Blocks: `free_over(50, cheapest(a, b))`: same signature inside and outside.","Shared strategies have settings, but no memory.","New formula: shadow, a steady share with `crc32`, then everyone.","Two stable branches: leave the `if`."],
-}),
-/* == end dp-strategy == */
 /* == dp-visitor == */
 'dp-visitor': lesson({
   min: 40,
@@ -1223,4 +1013,212 @@ errors: 1 | AttributeError: 'Forgetful' object has no attribute 'db'
   cheat: ["Frame: one method for callers, with the order and `try/finally`.","Must: `@abstractmethod`. May: an empty hook with a harmless default.","Never demand `super()`: do the work in the frame, then call an empty hook.","`@final` and `@override` are for the type checker only.","Fragile: the order of calls is a promise; write it down and test it.","One or two gaps: a function with functions. Only the edge fixed: `with`.","Two independent axes: hand one in, or the classes multiply.","Ask of each framework: what do I fill in, and what do I call?"],
 }),
 /* == end dp-template-method == */
+/* == dp-strategy == */
+'dp-strategy': lesson({
+  min: 37,
+  learn: ["See a strategy in a growing if/elif","Write one as a plain function","Give it exactly the data it needs","Choose it by name, and safely","Put strategies together like building blocks","Switch to a new one without fear"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["cust","The customer","user","chooses the way"],["shop","The checkout","inbox","needs a price"],["ways","The ways","layers","bicycle, parcel, pick up"],["reg","The register","list","name → function"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "By bicycle, perhaps?", h: "What stays, and what may be exchanged?", 
+      p: ["At the end of each order Amara’s shop asks: “How should it come?” Ravi brings it by bicycle, 2 euros per kilometre. By parcel it is 4 euros and another 50 cents per kilo. Or you fetch it yourself, and that costs nothing. What the checkout does is the same each time: add up the goods, add the delivery, show the sum. Only *how* the delivery is calculated changes, and it is the customer who decides.",
+          "In the lesson on State the order changed its behaviour by itself, because something had happened to it. Here nothing happens: somebody picks one of several ways that are all good for the same purpose. Put each way into a piece of its own, let all of them be called in the same manner, and hand the chosen one in. That is **Strategy**. In Python it is so small that you have used it since your second week, whenever you wrote `sorted(words, key=len)`."],
+      c: ["key","One job, several ways to do it. The way is handed in from outside."], on: ["cust"], o: {"mem":{"l":"By bicycle, perhaps?","c":["goods 20 €","+ bicycle(3 km) = 6 €","+ pick up = 0 €"],"hl":[2]}},
+      f: [["cust","mem","good","+ bicycle(3 km) = 6 €"]], note: "total(goods, delivery=bicycle)     sorted(words, key=len)", m: ["goods 20 €","+ bicycle(3 km) = 6 €","+ pick up = 0 €"] },
+    { tag: "PROBLEM", n: "The staircase", h: "What is bad about an elif?", 
+      p: ["`if way == \"bicycle\": … elif way == \"parcel\": … elif way == \"pickup\": …`. Three branches are no problem at all. But then the same staircase appears in a second place, where the delivery *time* is shown, and in a third one, where the label is printed. Then the night courier is added. Two of the three staircases are extended, the third is forgotten, and at night the label printer falls into an `else` that was meant for parcels.",
+          "There are two more signs. The checkout has to be tested with all the ways, although its own work is only an addition. And each way drags its special things into the same function: the bicycle needs the weather, the parcel a table of countries, and after a year the function has twelve parameters, of which each branch uses three. The branch itself is not the evil. The evil is that *one* decision is made in many places, and that things which have nothing to do with each other live together."],
+      c: ["warn","The same `if way ==` in the second place: one of them will be forgotten."], bad: ["shop"], o: {"mem":{"l":"The staircase","c":["night courier added","price: yes, time: yes, label: forgotten","label “parcel” at midnight"],"hl":[2]}},
+      f: [["shop","mem","bad","price: yes, time: yes, label: forgotten"]], note: "if way == \"bicycle\": … elif way == \"parcel\": … else: …", m: ["night courier added","price: yes, time: yes, label: forgotten","label “parcel” at midnight"] },
+    { tag: "SOLUTION", n: "Just a function", h: "What is the smallest strategy?", 
+      p: ["The book needs an interface `DeliveryStrategy`, three classes with a method `cost`, and a *context* that holds one of them. That was necessary in languages where a function could not be handed over. In Python the strategy **is** a function: `def bicycle(order): return 2 * order.km`. The checkout takes it as a parameter and calls it. No interface, no class, no inheritance. To test the checkout you hand in `lambda order: 5`.",
+          "One thing remains from the interface, and it is the important one: all the ways must be **callable in the same manner**, with the same arguments, and return the same kind of thing. Write this down as a type: `type Delivery = Callable[[Order], Decimal]`. A type checker then reports the way that returns text instead of a number. And note the brackets: you hand over `bicycle`, not `bicycle(order)`, which would be a finished price and no longer a way to calculate one."],
+      c: ["key","A strategy with one method is a function. What counts is that all have the same signature."], on: ["ways"], o: {"mem":{"l":"Just a function","c":["def bicycle(order): return 2 * order.km","total(order, bicycle)","the checkout knows only “something callable”"],"hl":[2]}},
+      f: [["ways","mem","good","total(order, bicycle)"]], note: "type Delivery = Callable[[Order], Decimal]", m: ["def bicycle(order): return 2 * order.km","total(order, bicycle)","the checkout knows only “something callable”"], hub: [["java","dp-strategy"]] },
+    { tag: "CONCEPT", n: "A way with settings", h: "Where does “2 euros per kilometre” come from?", 
+      p: ["In winter Ravi takes 2.50. So the function needs a number that does not come from the order. An additional parameter in the call does not work, since the checkout calls all of them alike. So the setting has to be *in* the strategy before it is handed over. Three ways: `partial(per_km, rate=Decimal(\"2.50\"))`; a function that returns a function; or a small frozen dataclass with `__call__`.",
+          "Which one? `partial` is the shortest. The inner function is good when some calculating is to be done once beforehand. And the dataclass wins as soon as somebody *looks* at the thing: it prints as `PerKm(rate=Decimal('2.50'))`, can be compared, can be a key in a dictionary, and can have a second method, `label()`. That is the moment when a class pays: with settings that one wants to see, or with more than one method. Not before."],
+      c: ["key","Settings belong into the strategy, not into the call: `partial`, closure or dataclass."], on: ["ways"], o: {"mem":{"l":"A way with settings","c":["PerKm(2) and PerKm(2.50)","the same kind, two settings","both are called alike: way(order)"],"hl":[2]}},
+      f: [["ways","mem","good","the same kind, two settings"]], note: "winter = PerKm(rate=Decimal(\"2.50\"))", m: ["PerKm(2) and PerKm(2.50)","the same kind, two settings","both are called alike: way(order)"],
+      table: [["Form","Good when","Prints as"],["function","no settings","<function bicycle at …>"],["partial","one or two settings","functools.partial(…)"],["dataclass + __call__","visible settings, more methods","PerKm(rate=…)"]] },
+    { tag: "PROBLEM", n: "What does it get to see?", h: "The whole basket, or three numbers?", 
+      p: ["What do you hand to a strategy? The convenient answer is: everything, the whole `Order` with the customer, the payment and the database connection. Then any strategy can do anything. Soon one of them reads the birthday, for a discount, and another one *changes* the order. From now on you cannot try out a way without building half a shop, and nobody sees from outside what it really depends on.",
+          "The opposite goes wrong too: hand over only `km`, and the parcel, which needs the weight, does not fit. So ask: what does *every* sensible way for this job need, perhaps next year’s as well? Put it into a small frozen object, `Trip(km, kg, country)`, and nothing else. It is the contract between the two sides. If a single way needs something special, such as the weather, then that belongs into its settings, and not into the contract for all."],
+      c: ["warn","Hand over the whole world, and the strategy will use the whole world."], bad: ["shop"], o: {"mem":{"l":"What does it get to see?","c":["way(order, db, user)","reads the birthday, changes the order","way(Trip(km=3, kg=2)): testable in one line"],"hl":[2]}},
+      f: [["shop","mem","bad","reads the birthday, changes the order"]], note: "@dataclass(frozen=True) class Trip: km: int; kg: int; country: str", m: ["way(order, db, user)","reads the birthday, changes the order","way(Trip(km=3, kg=2)): testable in one line"] },
+    { tag: "SOLUTION", n: "Name on the door", h: "How does a text become a way?", 
+      p: ["From the web page comes a text: `\"bicycle\"`. So somewhere a text must become a function, and this is the *one* place where the decision may be made: a dictionary, `WAYS = {\"bicycle\": bicycle, \"parcel\": parcel}`. The staircase has turned into data. The page can list the keys as buttons, a test can run over all the values, and the night courier is one new line. A decorator `@way(\"night\")` can enter it right beside the function.",
+          "Look up with care. An unknown name should give an error that lists the known ones, and not quietly fall back to parcel. And never make the name into a function directly, with `globals()[name]` or `getattr(module, name)`, when it comes from outside: then a stranger chooses which of your functions is called. The dictionary is an **allow list** at the same time. If it is to be extended by installed packages, `importlib.metadata.entry_points` does the same thing across packages."],
+      c: ["key","One dictionary from name to function: decision, list of buttons and allow list in one."], on: ["reg"], o: {"mem":{"l":"Name on the door","c":["\"bicycle\" from the page","WAYS[\"bicycle\"]","\"os.remove\": unknown way, known are …"],"hl":[2]}},
+      f: [["reg","mem","good","WAYS[\"bicycle\"]"]], note: "@way(\"night\")\\ndef night(trip): return 12", m: ["\"bicycle\" from the page","WAYS[\"bicycle\"]","\"os.remove\": unknown way, known are …"] },
+    { tag: "SOLUTION", n: "Building blocks", h: "Can strategies contain strategies?", 
+      p: ["“From 50 euros on, delivery is free.” Is this a fourth way? No, it is a rule *around* any way: `free_over(50, bicycle)`. It takes a strategy and returns one, and since it has the same signature, the checkout notices nothing. In the same way `cheapest(bicycle, parcel)` calls several and takes the smallest price, and `first_possible(bicycle, parcel)` takes the next one if the first says “too far”.",
+          "So a handful of small pieces makes many rules, without a class for `FreeOver50CheapestOfBicycleAndParcel`. You know both ideas: a wrapper with the same signature is a *Decorator*, and a group that looks like a single one is a *Composite*. It works only because all the pieces keep the same contract, and because “I cannot do it” is a part of this contract. Agree on it: an exception `NotPossible`, or `None`. But not `0`, for that is a price, and a very tempting one."],
+      c: ["key","The same signature inside and outside: then rules can be plugged together."], on: ["ways"], o: {"mem":{"l":"Building blocks","c":["free_over(50, cheapest(bicycle, parcel))","goods 20: 5 €","goods 60: 0 €"],"hl":[2]}},
+      f: [["ways","mem","good","goods 20: 5 €"]], note: "def cheapest(*ways): return lambda trip: min(w(trip) for w in ways)", m: ["free_over(50, cheapest(bicycle, parcel))","goods 20: 5 €","goods 60: 0 €"] },
+    { tag: "PROBLEM", n: "The strategy with a memory", h: "Who used it before me?", 
+      p: ["Somebody wants to save work and lets the parcel strategy remember its last result: `self.last = price`. In the dictionary there is **one** object for the whole server, though. Two customers, two threads: Mia calculates, Tom calculates, Mia reads `last`, and sees Tom’s price. It is the same trap as with the shared state object in the last lesson: the thing was made once and is used by everybody.",
+          "So strategies in a register hold only *settings*, and never anything about a single request. `frozen=True` lets Python watch over it. If a way really needs a memory, such as “take turns between three couriers”, then decide on purpose: either make a new object per request, so that the register holds the *class* and not an object, or protect the shared counter with a lock. And a cache belongs around the strategy, with the trip as the key, and not inside it."],
+      c: ["warn","What stands in a register is used by everybody at the same time. No memory of single requests."], bad: ["reg"], o: {"mem":{"l":"The strategy with a memory","c":["PARCEL.last = 5, then 9","one object, two customers","Mia pays Tom’s price"],"hl":[2]}},
+      f: [["reg","mem","bad","one object, two customers"]], note: "@dataclass(frozen=True) class Parcel: …   # settings only", m: ["PARCEL.last = 5, then 9","one object, two customers","Mia pays Tom’s price"] },
+    { tag: "CASE", n: "A new way, carefully", h: "How do you find out whether the new one is better?", 
+      p: ["Ravi has worked out a new formula: price by time instead of distance. Is it better? Since both are strategies, you can let them run **side by side**. First in the shadow: the old one decides, the new one is calculated as well, and only the difference is written down. If the new one crashes, nobody notices it. Then give it to five percent of the customers, and then to all. The checkout stays as it is the whole time.",
+          "For the five percent the choice must be **steady**: Mia should not see another price each time she loads the page. So do not use `random`, and not `hash(name)` either, for the latter is different in each run of Python. Take `zlib.crc32(name.encode()) % 100`: the same number for the same customer, today and tomorrow, on every server. Store with each order which strategy was used. Otherwise nobody will be able to say afterwards which one brought more."],
+      c: ["key","Shadow, then a small steady group, then everyone. The checkout does not change."], on: ["cust"], o: {"mem":{"l":"A new way, carefully","c":["crc32(\"mia\") % 100 = always the same","< 5: new formula","otherwise: the old one"],"hl":[2]}},
+      f: [["cust","mem","good","< 5: new formula"]], note: "way = new if crc32(user.encode()) % 100 < 5 else old", m: ["crc32(\"mia\") % 100 = always the same","< 5: new formula","otherwise: the old one"] },
+    { tag: "CASE", n: "You do it every day", h: "Where does Python ask for a strategy?", 
+      p: ["`sorted(words, key=str.casefold)` asks: by what? `json.dumps(x, default=f)` asks: and what shall I do with things I do not know? `re.sub(pattern, f, text)` lets a function calculate each replacement. `defaultdict(list)` takes the way to make a missing value, `max(…, key=…)` and `itertools.groupby` the way to compare. `concurrent.futures` has the same `submit` for threads, processes and interpreters: one line changes *how* the work is done.",
+          "In the libraries: password hashers and login backends in Django are lists of strategies in the settings, and when somebody logs in with an old hash, the strategy of then is used and the one of today stored. In `tenacity` you put `wait_exponential()` and `stop_after_attempt(5)` together. scikit-learn calls it `solver=\"lbfgs\"`. And an AI program exchanges the way texts are cut up, searched and ranked, which is why one should keep these three as functions from the beginning."],
+      c: ["key","`key=`, `default=`, `default_factory`: each parameter that wants a function asks for a strategy."], on: ["ways"], o: {"mem":{"l":"You do it every day","c":["sorted(words)","Fig, banana, pear","key=str.casefold: banana, Fig, pear"],"hl":[2]}},
+      f: [["ways","mem","good","Fig, banana, pear"]], note: "with InterpreterPoolExecutor() as ex: …   # since 3.14, same submit()", m: ["sorted(words)","Fig, banana, pear","key=str.casefold: banana, Fig, pear"], hub: [["ai","planning-patterns"]] },
+    { tag: "TRADE-OFF", n: "Three ways that never change", h: "When is the staircase right?", 
+      p: ["A strategy costs something as well: somebody reading `way(trip)` does not see what happens there. They must search for who handed it in. With an `elif` all of it stands in one place, and two branches that have not changed for three years are better off there. So do not build it on suspicion. A good sign is the **third** branch, or the second place with the same question, or the wish to let somebody else, a customer or a setting, decide.",
+          "Watch the other end, too. If the strategies begin to need more and more parameters that only one of them uses, then they are not ways for the same job. And if each way must do *five* things, price, time, label, tracking and cancelling, then a function no longer carries it. Then it is an object with five methods, described by a `Protocol`, and the question of how many such families there are leads you back to the Abstract Factory."],
+      c: ["key","Two stable branches: `if`. A third one, a second place or a choice from outside: Strategy."], on: ["shop"], o: {"mem":{"l":"Three ways that never change","c":["if member: … else: …","two branches, one place","leave it as it is"],"hl":[2]}},
+      f: [["shop","mem","good","two branches, one place"]], note: "class Delivery(Protocol): def cost(…); def label(…); def track(…)", m: ["if member: … else: …","two branches, one place","leave it as it is"] },
+    { tag: "INTERVIEW", n: "Name the differences", h: "State, Template Method, Decorator, Command?", 
+      p: ["**State** looks the same in the drawing, but changes by itself and knows its successors; a strategy is chosen from outside and knows nothing of the others. **Decorator** puts something *around*, the strategy is *what is inside*. **Command** holds *what* is to be done, with all its data, for later; a strategy says *how*, and gets its data on being called. **Template Method** solves the same task with inheritance: there only single steps are exchanged, and the choice is made when the class is written.",
+          "A good answer begins with Python: “Mostly I hand over a function. I take a class when there are settings one wants to see, or several methods.” Then give an example that everybody knows, `key=`, and say what it is *for*: a new way without touching the checkout, each way testable on its own. And name the price without being asked: one more indirection, and the client must know that there is a choice. Whoever draws three classes for three one-line formulas has missed the point."],
+      c: ["key","How = Strategy. What is allowed now = State. What, later = Command. Around it = Decorator."], on: ["reg"], o: {"mem":{"l":"Name the differences","c":["sorted(key=…)","“hand over a function”","a class only for settings or several methods"],"hl":[2]}},
+      f: [["reg","mem","good","“hand over a function”"]], note: "total(trip, way=bicycle)", m: ["sorted(key=…)","“hand over a function”","a class only for settings or several methods"],
+      table: [["Pattern","Who chooses?","What changes?"],["Strategy","the caller, at run time","the whole way"],["State","the thing itself","what is allowed"],["Template Method","the class, when written","single steps"]] },
+    { tag: "RECAP", n: "It comes by bicycle", h: "What do you take along?", 
+      p: ["Take the exchangeable part out, give all ways the same signature, and hand one in. Mostly it is a function; settings go in with `partial` or a frozen dataclass. Give it a small contract instead of the whole order. One dictionary turns the name into the way, and it is an allow list as well. Same signature inside and outside: then the ways can be plugged together. And shared strategies have no memory.",
+          "Mia takes the bicycle, 6 euros, and Ravi rings at her door at ten. In the bakery another thing is striking meanwhile. All breads are made in the same order: mix, rest, shape, bake, cool. Nobody may skip the resting, and nobody may forget to turn off the oven. Only *single steps* are different for rye and for wheat. To exchange the whole way each time would be too much, for then everyone could forget the oven. Here the frame must stay fixed, and only gaps in it are open: **Template Method**."],
+      c: ["key","Hand over the way. Keep the rest."], on: ["cust"], o: {"mem":{"l":"It comes by bicycle","c":["trip → way(trip) → price","any way with the same signature","checkout unchanged"],"hl":[2]}},
+      f: [["cust","mem","good","any way with the same signature"]], note: "function · partial · register · wrap · shadow", m: ["trip → way(trip) → price","any way with the same signature","checkout unchanged"],
+      table: [["Trap","Remedy"],["gets the whole world","a small frozen contract"],["memory in the register","settings only, frozen=True"],["unknown name","an error that lists the known ones"],["a new price at each click","crc32, not random or hash"]] },
+  ],
+  code: { title: 'PYTHON', name: "delivery.py", src: `from collections.abc import Callable
+from dataclasses import dataclass
+from decimal import Decimal as D
+
+@dataclass(frozen=True)
+class Trip: km: int; kg: int; goods: D        # the contract: this and nothing else
+type Delivery = Callable[[Trip], D]
+class NotPossible(Exception): pass
+
+WAYS: dict[str, Delivery] = {}                # the one place where a name becomes a way
+def way(name):
+    def enter(f): WAYS[name] = f; return f
+    return enter
+
+@way("pickup")
+def pickup(trip): return D(0)
+@way("parcel")
+def parcel(trip): return D(4) + D("0.5") * trip.kg
+@dataclass(frozen=True)
+class PerKm:                                  # a way with settings that one can see
+    rate: D
+    limit: int = 10
+    def __call__(self, trip):
+        if trip.km > self.limit: raise NotPossible(f"{trip.km} km is too far")
+        return self.rate * trip.km
+bicycle = way("bicycle")(PerKm(D(2)))
+
+# building blocks: a strategy in, a strategy out
+def free_over(limit, inner): return lambda trip: D(0) if trip.goods >= limit else inner(trip)
+def cheapest(*ways):
+    def choose(trip):
+        prices = []
+        for w in ways:
+            try: prices.append(w(trip))
+            except NotPossible: pass
+        if not prices: raise NotPossible("no way at all")
+        return min(prices)
+    return choose
+WAYS["clever"] = free_over(50, cheapest(bicycle, parcel))
+
+def total(trip, name):                        # the checkout knows none of them
+    if name not in WAYS: raise ValueError(f"unknown way {name!r}, known: {', '.join(sorted(WAYS))}")
+    return trip.goods + WAYS[name](trip)
+
+near, far, big = Trip(2, 2, D(20)), Trip(30, 2, D(20)), Trip(30, 9, D(60))
+for name in WAYS:
+    row = []
+    for trip in (near, far, big):
+        try: row.append(str(total(trip, name)))
+        except NotPossible as e: row.append(str(e))
+    print(f"{name:8}", " | ".join(row))
+try: total(near, "os.remove")
+except ValueError as e: print(e)
+print(bicycle, "| in winter:", PerKm(D("2.50"))(near))
+print("the checkout alone:", total.__code__.co_names)`, out: `pickup   20 | 20 | 60
+parcel   25.0 | 25.0 | 68.5
+bicycle  24 | 30 km is too far | 30 km is too far
+clever   24 | 25.0 | 60
+unknown way 'os.remove', known: bicycle, clever, parcel, pickup
+PerKm(rate=Decimal('2'), limit=10) | in winter: 5.00
+the checkout alone: ('WAYS', 'ValueError', 'join', 'sorted', 'goods')
+` },
+  codes: [{ title: 'PYTHON', name: "careful_switch.py", src: `import zlib
+from collections import Counter
+
+def old(km): return 2 * km
+def new(km): return 3 + km if km < 20 else 1 // 0        # the new formula still has a bug
+
+differences = []
+def shadow(live, candidate):
+    """The old one decides; the new one only runs along and is written down."""
+    def run(km):
+        price = live(km)
+        try:
+            if (other := candidate(km)) != price: differences.append((km, price, other))
+        except Exception as e: differences.append((km, price, type(e).__name__))
+        return price
+    return run
+price = shadow(old, new)
+print("customers pay:", [price(km) for km in (1, 3, 5, 25)])
+print("written down :", differences)
+
+def steady(user, percent): return zlib.crc32(user.encode()) % 100 < percent
+def choose(user, percent): return "new" if steady(user, percent) else "old"
+users = [f"user{i}" for i in range(10_000)]
+print("same answer each time:", all(choose(u, 5) == choose(u, 5) for u in users))
+share = Counter(choose(u, 5) for u in users)["new"] / len(users)
+print("about five percent   :", 0.04 < share < 0.06)
+five, twenty = {u for u in users if steady(u, 5)}, {u for u in users if steady(u, 20)}
+print("whoever is in stays in:", five <= twenty)
+
+class Parcel:                                 # the trap: a memory in a shared strategy
+    def cost(self, kg): self.last = 4 + kg; return self.last
+SHARED = Parcel()
+SHARED.cost(1)                                # Mia
+SHARED.cost(9)                                # Tom, before Mia’s page is drawn
+print("Mia sees", SHARED.last, "instead of 5")`, out: `customers pay: [2, 6, 10, 50]
+written down : [(1, 2, 4), (5, 10, 8), (25, 50, 'ZeroDivisionError')]
+same answer each time: True
+about five percent   : True
+whoever is in stays in: True
+Mia sees 13 instead of 5
+` }, { title: 'PYTHON', name: "in_the_library.py", src: `import json, re
+from collections import defaultdict
+from datetime import date
+from functools import partial
+
+words = ["pear", "Fig", "banana"]
+for name, key in {"default": None, "casefold": str.casefold, "length": len, "last letter": lambda w: w[-1]}.items():
+    print(f"{name:12}", sorted(words, key=key))
+print(json.dumps({"day": date(2026, 11, 30), "tags": {"b", "a"}},
+                 default=lambda x: sorted(x) if isinstance(x, set) else x.isoformat()))
+print(re.sub(r"\\d+", lambda m: str(int(m[0]) * 2), "2 rye, 15 rolls"))
+groups = defaultdict(list)                    # the way to make a missing value
+for w in words: groups[len(w)].append(w)
+print(dict(groups))
+def per_km(rate, km): return rate * km
+winter = partial(per_km, 2.5)
+print(list(map(winter, [1, 2, 3])))           # an executor has the same map: only how the work is done changes`, out: `default      ['Fig', 'banana', 'pear']
+casefold     ['banana', 'Fig', 'pear']
+length       ['Fig', 'pear', 'banana']
+last letter  ['banana', 'Fig', 'pear']
+{"day": "2026-11-30", "tags": ["a", "b"]}
+4 rye, 30 rolls
+{4: ['pear'], 3: ['Fig'], 6: ['banana']}
+[2.5, 5.0, 7.5]
+` }],
+  quiz: [["What is the smallest strategy in Python?",["An abstract class with one method","A function with an agreed signature","A dictionary"],1,"Functions are objects: hand one over and call it."],["Why not `globals()[name]` for a name from the web page?",["It is slow","A stranger could choose any of your functions","It finds only classes"],1,"A dictionary of your own is an allow list."],["5 % of the customers should get the new formula, always the same ones. How?",["`random.random() < 0.05`","`hash(user) % 100 < 5`","`crc32(user.encode()) % 100 < 5`"],2,"`hash()` of a text differs in each run of Python, and random differs at each click."]],
+  cheat: ["One job, several ways, one signature; the way is handed in.","Smallest form: a function. `partial` or a frozen dataclass for settings.","Contract: a small frozen object, never the whole world.","Register: `dict[str, Callable]`; an unknown name lists the known ones.","Blocks: `free_over(50, cheapest(a, b))`: same signature inside and outside.","Shared strategies have settings, but no memory.","New formula: shadow, a steady share with `crc32`, then everyone.","Two stable branches: leave the `if`."],
+}),
+/* == end dp-strategy == */
 };
