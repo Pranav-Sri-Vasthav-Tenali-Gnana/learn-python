@@ -1,145 +1,6 @@
 import { lesson } from '../mk.js';
 // Module “Complete Design Patterns” "Complete Design Patterns", part D: behavioural patterns 7-11.
 export default {
-/* == dp-observer == */
-'dp-observer': lesson({
-  learn: ['Recognise hard-wired notifications and polling', 'Name the participants: Subject, Observer, ConcreteSubject, ConcreteObserver', 'Implement attach/detach/notify with push and pull models', 'Write Pythonic observers: callables, event buses, weak references', 'Handle failures, ordering, re-entrancy and slow observers', 'Recognise Observer in signals, callbacks, logging and pub/sub systems'],
-  met: ['Coupling', 'Fan-out', 'Leak risk'],
-  boxes: [['subject', 'Subject', 'bolt', 'attach / notify'], ['observer', 'Observer', 'eye', 'update(event)'], ['o1', 'EmailSender', 'chat', 'observer'], ['o2', 'Analytics', 'chart', 'observer'], ['event', 'Event', 'doc', 'payload']],
-  steps: [
-    { tag: 'PROBLEM', n: 'Hard-wired', h: 'Problem: one change must reach many interested parties',
-      p: ['When an order is paid, an email must go out, analytics must record revenue, inventory must update, and a webhook must fire. Writing `email.send(...); analytics.track(...); inventory.commit(...); webhooks.fire(...)` inside `Order.mark_paid()` couples the core domain to four unrelated modules, and adding a fifth (loyalty points) means editing the order class again. The alternative, every interested module **polling** orders for changes, wastes work and adds delay.',
-        'The order should announce “I was paid” and not care who listens.'],
-      c: ['warn', 'Calling every interested module directly couples the subject to all of them; polling wastes work and adds latency.'], bad: ['subject'], f: [['subject', 'o1', 'bad', 'email.send()'], ['subject', 'o2', 'bad', 'analytics.track()']], note: 'def mark_paid(self):\n    self.status = "paid"; email.send(...); analytics.track(...); inventory.commit(...)   # grows forever', m: ['tight', 'hard-coded', '—'] },
-    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: a one-to-many dependency with automatic notification',
-      p: ['Observer defines a **one-to-many** dependency between objects so that when one object (the **subject**) changes state, all its dependents (**observers**) are **notified** and updated automatically. Observers **subscribe** (attach) and **unsubscribe** (detach) at run time; the subject only knows that it has a list of things with an `update` method.',
-        'This is the basis of event-driven programming: GUIs, signals, reactive streams, webhooks and pub/sub messaging.'],
-      c: ['key', 'Subject keeps a list of observers and notifies them all; observers subscribe and unsubscribe at run time.'], on: ['subject', 'observer'], f: [['subject', 'o1', 'good', 'notify'], ['subject', 'o2', 'good', 'notify']], note: 'order.subscribe(email_sender); order.subscribe(analytics)\norder.mark_paid()   # both notified', m: ['loose', 'dynamic', 'manage'] },
-    { tag: 'CONCEPT', n: 'Participants', h: 'Participants and collaborations',
-      p: ['**Subject**: knows its observers and provides `attach`, `detach`, `notify`. **Observer**: the update interface. **ConcreteSubject**: holds the state observers care about and calls `notify` when it changes. **ConcreteObserver**: reacts (sends an email, records metrics), possibly querying the subject for details.',
-        'Collaboration: the subject changes, calls `notify()`, which calls `update()` on each observer in turn. Observers must not assume an order, and the subject must not assume what observers do.'],
-      c: ['tip', 'The subject depends only on the Observer interface; observers must not rely on notification order.'], on: ['subject', 'observer', 'o1', 'o2', 'event'], f: [['subject', 'event', 'acc', 'creates'], ['event', 'o1', 'good', 'update(e)'], ['event', 'o2', 'good', 'update(e)']], note: 'for obs in list(self._observers): obs.update(event)', m: ['loose', 'dynamic', 'manage'] },
-    { tag: 'SOLUTION', n: 'Classic', h: 'Classic implementation',
-      p: ['`Subject` keeps `self._observers = []`; `attach(o)` appends (ignoring duplicates), `detach(o)` removes, `notify(event)` iterates over a **copy** of the list (so observers may detach during notification) and calls `o.update(event)`. `Order(Subject).mark_paid()` changes its status and calls `self.notify(OrderPaid(order_id, amount))`. `EmailSender` and `Analytics` implement `update`.',
-        'The Build-it tab attaches three observers, pays an order, detaches one, pays another, and shows a failing observer not stopping the others.'],
-      c: ['tip', 'Iterate over a copy of the observer list so observers can unsubscribe while being notified.'], on: ['subject', 'o1', 'o2'], note: 'def notify(self, event):\n    for obs in list(self._observers):\n        obs.update(event)', m: ['loose', 'dynamic', 'manage'] },
-    { tag: 'THEORY', n: 'Push vs pull', h: 'Theory: push and pull models',
-      p: ['**Push**: the subject sends everything observers might need in the event (`OrderPaid(order_id, amount, currency, customer_email)`). Observers stay independent of the subject’s API, events can be serialised and queued, but the subject must guess what observers need. **Pull**: the subject sends a minimal notice (“I changed”, maybe itself) and observers query it for what they need. Flexible, but observers become coupled to the subject’s interface and may read a state that has already changed again.',
-        'Modern systems mostly **push immutable event objects** (frozen dataclasses), which also makes them easy to log, test and send across processes.'],
-      c: ['key', 'Push immutable event objects with the data observers need; pull couples observers to the subject.'], on: ['event'], note: '@dataclass(frozen=True)\nclass OrderPaid:\n    order_id: str\n    amount: Decimal\n    email: str', m: ['loose', 'dynamic', 'manage'] },
-    { tag: 'SOLUTION', n: 'Pythonic', h: 'Pythonic observers: callables and event buses',
-      p: ['An observer does not need a class: any **callable** works (`order.subscribe(send_receipt)`). A generic **event bus** maps event types (or names) to lists of handlers: `bus.subscribe(OrderPaid, send_receipt)` and `bus.publish(OrderPaid(...))`. A decorator makes registration declarative: `@bus.on(OrderPaid)`. The domain object only calls `bus.publish`.',
-        'Handlers keyed by **event type** give typing and discoverability; handlers keyed by **strings** (“order.paid”) are flexible but typo-prone.'],
-      c: ['key', 'Observers as callables; an event bus keyed by event type; @bus.on(EventType) for registration.'], on: ['subject', 'observer'], note: '@bus.on(OrderPaid)\ndef send_receipt(e: OrderPaid): ...\nbus.publish(OrderPaid("o-1", Decimal("99"), "ada@example.com"))', m: ['loose', 'dynamic', 'manage'] },
-    { tag: 'THEORY', n: 'Lapsed listeners', h: 'Theory: memory leaks and weak references',
-      p: ['A subject’s observer list holds **strong references**. An observer that is no longer used elsewhere (a closed window, a finished request handler) stays alive because the subject still references it, and keeps receiving events: the **lapsed listener** problem, a classic memory leak. Bound methods make it worse: `subject.attach(self.on_change)` keeps `self` alive.',
-        'Fixes: always **detach** (context managers or `try/finally` around subscriptions), or store observers weakly: `weakref.WeakSet` for objects, `weakref.WeakMethod` for bound methods (dead entries disappear automatically). Django signals use weak references by default (`weak=True`).'],
-      c: ['warn', 'Subjects keep observers alive: detach explicitly, or hold them with WeakSet/WeakMethod.'], on: ['observer'], bad: ['subject'], note: 'self._observers = weakref.WeakSet()\nref = weakref.WeakMethod(obj.on_change)   # for bound methods', m: ['loose', 'dynamic', 'use weakrefs'] },
-    { tag: 'THEORY', n: 'Failures & cascades', h: 'Theory: failures, ordering, re-entrancy and slow observers',
-      p: ['**Failures**: if observer 2 raises, observers 3..n never run and the exception reaches the subject’s caller. Catch and log per observer (or collect errors) unless failure must abort the operation. **Ordering**: do not depend on it; if you must, make it explicit (priorities). **Re-entrancy/cascades**: an observer that changes the subject triggers another notification during the first; guard or queue events. **Slow observers** (sending email) block the subject: offload to a task queue, a thread pool or `asyncio` tasks.',
-        '**Transactions**: notifying inside a database transaction that later rolls back sends emails about orders that never existed; publish after commit (Django `transaction.on_commit`).'],
-      c: ['warn', 'Isolate observer failures, never rely on order, avoid cascades, offload slow work, publish after commit.'], on: ['subject'], bad: ['o2'], note: 'transaction.on_commit(lambda: bus.publish(OrderPaid(...)))', m: ['loose', 'dynamic', 'manage'] },
-    { tag: 'THEORY', n: 'Consequences', h: 'Consequences',
-      p: ['Gains: **loose coupling** (subject knows only an interface), **open/closed** (new reactions without touching the subject), **broadcast** communication, and dynamic subscription.',
-        'Costs: **unexpected updates** (a harmless-looking change triggers expensive cascades), **hard-to-follow control flow** (who reacts to this?), memory leaks from lapsed listeners, and error-handling and ordering questions. Good tooling (listing subscribers, logging events) is essential in large systems.'],
-      c: ['tip', 'Decoupled broadcast; pay with implicit control flow. Log events and make subscriptions discoverable.'], on: ['subject', 'observer'], note: 'gain: loose coupling, OCP, broadcast   ·   cost: implicit flow, cascades, leaks, error handling', m: ['loose', 'dynamic', 'manage'] },
-    { tag: 'CASE', n: 'Real uses', h: 'Observer in real code',
-      p: ['**Django signals** (`post_save`, `request_finished`), **SQLAlchemy events**, **logging** (a logger notifies its handlers), **asyncio** `Future.add_done_callback`, `concurrent.futures` callbacks, tkinter/Qt signals and slots, `watchdog` file-system observers, property observers in traitlets/Pydantic validators.',
-        'At system scale: webhooks, Kafka/RabbitMQ pub/sub, Redis pub/sub, WebSocket broadcasts, and **LangChain callback handlers** (`on_llm_start`, `on_tool_end`) used for tracing and streaming.'],
-      c: ['tip', 'Signals, ORM events, done-callbacks, GUI signals, webhooks, pub/sub, LangChain callbacks.'], on: ['subject', 'o1', 'o2'], note: '@receiver(post_save, sender=Order)\ndef on_order_saved(sender, instance, created, **kw): ...', m: ['loose', 'dynamic', 'common'] },
-    { tag: 'CASE', n: 'Compare', h: 'Observer versus pub/sub, Mediator and event sourcing',
-      p: ['Classic **Observer**: the subject holds its observers directly. **Publish/subscribe**: a **broker** (event bus, message queue) sits between publishers and subscribers, so neither knows the other; it adds topics, persistence, delivery guarantees and cross-process delivery. **Mediator**: colleagues talk through a coordinator that decides what to do; observers decide for themselves.',
-        '**Event sourcing** stores the events themselves as the source of truth, and projections are observers that build read models. **Command** expresses intent (“PlaceOrder”, may be rejected); events express facts (“OrderPlaced”).'],
-      c: ['key', 'Observer: subject holds observers. Pub/sub: a broker decouples both sides. Mediator: a coordinator decides.'], on: ['subject'], table: [['Pattern', 'Coupling', 'Decides reactions'], ['Observer', 'subject knows observer interface', 'each observer'], ['Pub/sub', 'both know only the broker/topic', 'each subscriber'], ['Mediator', 'colleagues know mediator', 'the mediator'], ['Chain', 'links know next', 'first capable link']], note: 'facts fan out → Observer / pub-sub', m: ['loose', 'dynamic', 'compare'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: Observer',
-      table: [['Aspect', 'Summary'], ['Intent', 'one-to-many dependency; notify dependents on change'], ['Participants', 'Subject, Observer, ConcreteSubject, ConcreteObserver'], ['Model', 'push immutable events'], ['Pythonic', 'callables, event bus by type, @bus.on'], ['Watch', 'lapsed listeners (weakrefs), failures, order, cascades, slow work, publish after commit'], ['Seen in', 'Django signals, done-callbacks, logging, webhooks, pub/sub']],
-      c: ['tip', 'Next: State.'], on: ['subject', 'observer', 'o1', 'o2', 'event'], note: 'announce facts; let listeners decide', m: ['loose', 'dynamic', 'manage'] },
-  ],
-  code: { title: 'PYTHON', src: `import weakref
-from collections import defaultdict
-from dataclasses import dataclass
-from decimal import Decimal
-
-@dataclass(frozen=True)
-class OrderPaid:                              # push model: immutable event
-    order_id: str
-    amount: Decimal
-
-class Subject:
-    def __init__(self): self._observers = []
-    def attach(self, obs):
-        if obs not in self._observers:
-            self._observers.append(obs)
-    def detach(self, obs): self._observers.remove(obs)
-    def notify(self, event):
-        for obs in list(self._observers):       # copy: observers may detach
-            try:
-                obs.update(event)
-            except Exception as e:              # one failure must not stop the rest
-                print(f"  observer {type(obs).__name__} failed: {e}")
-
-class Order(Subject):
-    def __init__(self, order_id):
-        super().__init__()
-        self.order_id, self.status = order_id, "new"
-    def mark_paid(self, amount):
-        self.status = "paid"
-        self.notify(OrderPaid(self.order_id, amount))
-
-class EmailSender:
-    def update(self, e): print(f"  email: receipt for {e.order_id} ({e.amount})")
-class Analytics:
-    def __init__(self): self.revenue = Decimal(0)
-    def update(self, e): self.revenue += e.amount
-class Flaky:
-    def update(self, e): raise RuntimeError("webhook timeout")
-
-email, stats = EmailSender(), Analytics()
-o1 = Order("o-1")
-for obs in (email, Flaky(), stats):
-    o1.attach(obs)
-o1.mark_paid(Decimal("99.50"))
-o1.detach(email)
-o1.mark_paid(Decimal("10.00"))
-print("revenue tracked:", stats.revenue)
-
-# ---- Pythonic event bus keyed by event type
-class Bus:
-    def __init__(self): self._handlers = defaultdict(list)
-    def on(self, event_type):
-        def deco(fn):
-            self._handlers[event_type].append(fn)
-            return fn
-        return deco
-    def publish(self, event):
-        for fn in list(self._handlers[type(event)]):
-            fn(event)
-
-bus = Bus()
-@bus.on(OrderPaid)
-def loyalty_points(e): print(f"  +{int(e.amount)} points for {e.order_id}")
-@bus.on(OrderPaid)
-def audit(e): print(f"  audit: {e}")
-bus.publish(OrderPaid("o-2", Decimal("42")))
-
-# ---- weak observers avoid lapsed listeners
-class WeakSubject:
-    def __init__(self): self._observers = weakref.WeakSet()
-    def attach(self, obs): self._observers.add(obs)
-    def count(self): return len(self._observers)
-
-ws = WeakSubject()
-temp = EmailSender()
-ws.attach(temp)
-print("observers before del:", ws.count())
-del temp
-print("observers after del :", ws.count())` },
-  quiz: [
-    ['Why iterate over a copy of the observer list in notify()?', ['Speed', 'So observers can detach during notification safely', 'Thread safety guarantee'], 1, 'Mutating while iterating is unsafe.'],
-    ['What is the lapsed listener problem?', ['Slow observers', 'Subjects keep unused observers alive (memory leak) and still notify them', 'Missing events'], 1, 'Detach or use weak references.'],
-    ['Observer vs pub/sub?', ['Same', 'Pub/sub puts a broker between publishers and subscribers', 'Pub/sub has no subscribers'], 1, 'Broker decoupling.'],
-  ] }),
-/* == end dp-observer == */
 /* == dp-state == */
 'dp-state': lesson({
   learn: ['Recognise status-based if/elif chains repeated across methods', 'Name the participants: Context, State, ConcreteState', 'Implement state objects that perform transitions', 'Use table-driven state machines with enums and guards', 'Persist state safely and handle concurrent transitions', 'Contrast State with Strategy and recognise it in workflows and protocols'],
@@ -667,4 +528,272 @@ print("calls found by ast.NodeVisitor:", cc.calls)` },
     ['How does ast.NodeVisitor pick a method?', ['By overloading', 'By looking up visit_<NodeClassName>, else generic_visit', 'By isinstance chains'], 1, 'Name-based dispatch.'],
   ] }),
 /* == end dp-visitor == */
+/* == dp-observer == */
+'dp-observer': lesson({
+  min: 40,
+  learn: ["Tell many listeners without knowing them","Choose what an event carries","Survive listeners that leave, fail or are slow","Avoid leaks with weak references, and know their trap","Publish events only when they are really true","Tell Observer, pub/sub and Mediator apart"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["bake","The baker","bell","has something to tell"],["list","The list","list","who wants to know"],["ears","The listeners","user","each reacts alone"],["late","The queue","inbox","for slow reactions"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Is it ready yet?", h: "Who should call whom?", 
+      p: ["On Saturday morning Amara’s bread comes out of the oven at some time between eight and nine. Her neighbours know that, and so they telephone: at 8:00, at 8:05, at 8:10. “Is it ready yet?” Twenty people call eight times each, and 159 of the 160 calls are for nothing. Amara hardly gets to bake. Asking again and again like this is called *polling*, and programs do it too: a loop, a `sleep(5)`, a look, and mostly nothing new.",
+          "One Saturday she turns it round and hangs a list beside the door: “Write down your number, and I will call *you*.” Now there is exactly one call per person, at exactly the right moment, and until then silence. In the lesson on Memento Lea’s hero had the same wish: to say “I have changed”, without knowing who is interested. The pattern behind both is called **Observer**, and you have probably used it a hundred times under the names event, signal, hook or callback."],
+      c: ["key","Do not ask again and again. Leave your number, and you will be called."], on: ["bake"], o: {"mem":{"l":"Is it ready yet?","c":["20 neighbours, 8 calls each","160 calls, 159 for nothing","a list: 20 calls, all at the right time"],"hl":[2]}},
+      f: [["bake","mem","good","160 calls, 159 for nothing"]], note: "ready.connect(come_and_buy)   …   ready.send(\"rye\")", m: ["20 neighbours, 8 calls each","160 calls, 159 for nothing","a list: 20 calls, all at the right time"] },
+    { tag: "PROBLEM", n: "The baker who knows them all", h: "What is wrong with simply calling?", 
+      p: ["The first program is honest and simple. In `finish_baking()` stands: `self.sign.light_up()`, `self.shop.update_shelf(bread)`, `self.mail.send_to_regulars(bread)`. It works. Then the café wants to know as well, then the statistics, then the app. Each time somebody opens the class `Oven`, which ought to understand nothing but heat and time, and adds a line. In the end the oven imports the mail program.",
+          "See what follows. You cannot test the oven without a mail server. If mailing fails, the bread is stuck in the oven, for the lines after it are not run. And two teams change the same file for reasons that have nothing to do with baking. The direction of knowledge is wrong: the café needs the bread, and so the café should know the oven, not the other way round. The oven only has to offer a place where one can enter oneself."],
+      c: ["warn","If the source knows its listeners, then each new listener changes the source."], bad: ["bake"], o: {"mem":{"l":"The baker who knows them all","c":["café, statistics, app","three changes in class Oven","the oven imports the mail program"],"hl":[2]}},
+      f: [["bake","mem","bad","three changes in class Oven"]], note: "self.sign.light_up(); self.shop.update(); self.mail.send()   # in the oven!", m: ["café, statistics, app","three changes in class Oven","the oven imports the mail program"] },
+    { tag: "SOLUTION", n: "A list of functions", h: "How little is enough?", 
+      p: ["In the book there is a `Subject` with `attach`, `detach` and `notify`, and an interface `Observer` with a method `update`. Each listener is a class that inherits from it. In Python a function is an object already, so the list may simply contain **functions**, and “notify” means: call them all. What is left is a small class `Signal` with `connect`, `disconnect` and `send`, about ten lines long.",
+          "The oven *has* such a signal, `self.ready = Signal()`, and does not inherit from it. This is better than the base class of the book for a simple reason: an oven can have several signals, `ready`, `too_hot`, `door_open`, and everyone enters only where they want to. A method with its object fits into the list just as well, `oven.ready.connect(cafe.on_bread)`. And let `connect` return a function that removes the entry again; then nobody has to remember what exactly they entered."],
+      c: ["key","A list of functions, and one line that calls them all: that is the pattern."], on: ["list"], o: {"mem":{"l":"A list of functions","c":["oven.ready.connect(cafe.on_bread)","the oven knows only “something callable”","a test enters list.append"],"hl":[2]}},
+      f: [["list","mem","good","the oven knows only “something callable”"]], note: "for listener in list(self._listeners): listener(event)", m: ["oven.ready.connect(cafe.on_bread)","the oven knows only “something callable”","a test enters list.append"], hub: [["java","dp-observer"]] },
+    { tag: "CONCEPT", n: "What does the call say?", h: "“Something happened” or “six loaves of rye”?", 
+      p: ["There are two ways. **Pull**: the call says only “look!”, hands over the oven, and each listener fetches what it needs: `def on_ready(oven): oven.last_bread`. So the listeners must know the oven’s insides again. And there is a nastier trap: if somebody looks a moment later, the oven is already baking the next bread, and they read a value that does not belong to this message. **Push**: the call brings everything along.",
+          "So mostly use push, with a small frozen object: `BreadReady(kind=\"rye\", loaves=6, at=…)`. It describes a **fact** in the past tense, and it stays true whenever it is read. Frozen matters, because all listeners get the same object; if the first one could change it, the second would read something wrong. New fields may be added without breaking anybody. And do not put too much in: what only *one* listener needs, the listener should look up itself."],
+      c: ["key","Send a small frozen fact with all it takes to understand it."], on: ["bake"], o: {"mem":{"l":"What does the call say?","c":["“look!” + late reading","the oven already has the wheat bread in it","BreadReady(\"rye\", 6) stays true"],"hl":[2]}},
+      f: [["bake","mem","good","the oven already has the wheat bread in it"]], note: "@dataclass(frozen=True) class BreadReady: kind: str; loaves: int", m: ["“look!” + late reading","the oven already has the wheat bread in it","BreadReady(\"rye\", 6) stays true"],
+      table: [["Form","Good","Danger"],["pull: on_ready(oven)","always the newest state","read too late, knows the insides"],["push: BreadReady(\"rye\", 6)","stays true, easy to test","too many fields"]] },
+    { tag: "PROBLEM", n: "Crossed out while calling", h: "What if somebody leaves during the round?", 
+      p: ["Old Mr. Lind wants to come only once. So his function removes itself from the list as soon as it is called. And then a strange thing happens: the *next* person on the list gets no call. The reason is in the lesson on Iterator: the loop remembers a position. If entry 0 disappears while the loop is at 0, all the others move forward by one, and the loop goes on at 1, where now the third person stands. No error appears, somebody is just left without bread.",
+          "The remedy is four letters long: go through a **copy**, `for f in list(self._listeners)`. What is changed during the round counts only from the next round on. One consequence you should know: somebody who was removed by another listener in this same round may still get a call. Mostly that is harmless. With several threads put a lock around entering and copying, but **never** around the calls themselves: a listener that enters somebody would wait for itself forever."],
+      c: ["warn","Without a copy, whoever leaves during the round makes the next one miss the call."], bad: ["list"], o: {"mem":{"l":"Crossed out while calling","c":["[lind, mia, tom], lind removes himself","the loop goes on at index 1","mia is skipped"],"hl":[2]}},
+      f: [["list","mem","bad","the loop goes on at index 1"]], note: "for f in list(self._listeners): f(event)", m: ["[lind, mia, tom], lind removes himself","the loop goes on at index 1","mia is skipped"] },
+    { tag: "PROBLEM", n: "One of them falls", h: "May one listener stop the others?", 
+      p: ["Third on the list is the statistics program, and its disk is full. It raises an exception. Without any precaution that one climbs up through `send()`, and the numbers four to twenty hear nothing. Worse still, it arrives in the **oven**, which stops in the middle of its work, because a statistic could not be written. The source suffers from the faults of somebody it does not even know.",
+          "So catch errors **for each listener on its own**, log them with the name of the listener, and go on. But do not swallow them: an empty `except: pass` means that the statistics have been dead for three weeks and nobody knows. Three ways are usual. Log and go on. Collect the errors and return them, as Django does with `send_robust()`. Or raise them all together at the end in an `ExceptionGroup`. Which one is right, decide by this question: is the work of the source still valid if this listener fails?"],
+      c: ["key","One `try` per listener: log it, go on, and never stay silent."], bad: ["ears"], o: {"mem":{"l":"One of them falls","c":["20 listeners, number 3 raises","without try: 17 hear nothing and the oven stops","with try: 19 called, 1 error logged"],"hl":[2]}},
+      f: [["ears","mem","bad","without try: 17 hear nothing and the oven stops"]], note: "try: f(event)\\nexcept Exception: log.exception(\"%r failed\", f)", m: ["20 listeners, number 3 raises","without try: 17 hear nothing and the oven stops","with try: 19 called, 1 error logged"] },
+    { tag: "PROBLEM", n: "Called after moving away", h: "Why does the memory grow?", 
+      p: ["Mia moves to another town, but her number is still on the list. In a program it looks like this: you open a window, it enters itself with the oven, you close the window. But the oven’s list refers to the method, the method to the window, the window to its pictures. So nothing of it can be freed, and each closed window goes on reacting in the background. This is the famous **lapsed listener** problem, one of the most frequent leaks in programs that run for a long time.",
+          "First remedy: whoever enters also leaves, in `close()`, or even better with `with oven.ready.connected(f):`. Second: the list holds only **weak references**, which do not keep an object alive. But here lies a trap. `weakref.ref(window.on_ready)` is dead *at once*, since each `window.on_ready` makes a new small method object that nobody else holds. For this there is `weakref.WeakMethod`. And a `lambda` in a weak list disappears straight away too."],
+      c: ["warn","The list keeps its listeners alive. Leave it, or use `WeakMethod`, but never a weak lambda."], bad: ["list"], o: {"mem":{"l":"Called after moving away","c":["window closed","oven → list → method → window → pictures","50 closed windows still react"],"hl":[2]}},
+      f: [["list","mem","bad","oven → list → method → window → pictures"]], note: "weakref.ref(w.on_ready)() is None     weakref.WeakMethod(w.on_ready)() works", m: ["window closed","oven → list → method → window → pictures","50 closed windows still react"] },
+    { tag: "THEORY", n: "The echo and the order", h: "What if a reaction causes the next event?", 
+      p: ["The shop hears “bread ready”, lowers the price, this sends “price changed”, and the oven listens to that and bakes more. So events cause events, and sometimes they come back: a *cascade*. Within `send()` a second `send()` then runs, and some listeners hear the second message **before** the first. Simple remedy: send only if something has *really* changed. Stronger: put new events into a queue, and work them off one after another when the present round is over.",
+          "And the order? Listeners are called in the order of entering, but nobody should rely on it. It changes with the next import, and no one sees in the code that it mattered. If the shelf must be filled before the customers are told, then these are not two listeners, but one process with two steps, and you write it as such: one listener that does both, or two events, `BreadReady` and then `ShelfFilled`."],
+      c: ["key","Listeners are independent. If the order matters, it is one process, not two listeners."], on: ["ears"], o: {"mem":{"l":"The echo and the order","c":["ready → price → ready → …","the second message overtakes the first","a queue: one round after another"],"hl":[2]}},
+      f: [["ears","mem","good","the second message overtakes the first"]], note: "self.queue.append(event); if not self.running: self.drain()", m: ["ready → price → ready → …","the second message overtakes the first","a queue: one round after another"] },
+    { tag: "SOLUTION", n: "The slow neighbour", h: "Who waits when somebody talks for long?", 
+      p: ["Mrs. Roth likes to talk for twenty minutes. Amara stands with the telephone in her hand, the others wait, and the next bread burns. For `send()` is an ordinary loop: it is finished when the **last** listener is finished. A mail that takes two seconds makes the oven two seconds slower, and it does so for everyone. Observer decouples *knowledge*, not *time*. This is often confused.",
+          "So whatever is slow only takes a note and works later. The listener puts the event into a `queue.Queue`, or hands it to a thread pool with `executor.submit`, and returns at once. With asyncio it starts a task, but keep a reference to it, or it may vanish before it is finished. If the message must also survive a crash, then you need a real message queue outside the program. And decide what happens if the notes come faster than they are worked off: a limit belongs on each queue."],
+      c: ["key","Calling is waiting. Slow listeners only put the event into a queue."], on: ["late"], o: {"mem":{"l":"The slow neighbour","c":["mail takes 2 s inside send()","the oven stands still for 2 s","put(event): back at once"],"hl":[2]}},
+      f: [["late","mem","good","the oven stands still for 2 s"]], note: "oven.ready.connect(jobs.put)   # the worker does the rest", m: ["mail takes 2 s inside send()","the oven stands still for 2 s","put(event): back at once"], hub: [["kafka","event-driven"]] },
+    { tag: "SOLUTION", n: "The notice board", h: "Must you know the oven at all?", 
+      p: ["In a large program it is a nuisance that the café must first get hold of the oven object. So a **bus** is hung in the middle, a notice board for the whole house: the oven says `bus.publish(BreadReady(\"rye\", 6))`, the café says `@bus.on(BreadReady)`. Neither knows the other, both know only the *kind of event*. Underneath is a dictionary from type to list. Use the class as a key and not a text like `\"bread.ready\"`: a slip in writing is then a `NameError` and not a silence.",
+          "The price is that you can no longer see what happens. The line `publish` shows nobody who reacts, and a debugger jumps into a loop. So three customs: all events in one file, all registrations in one place at the start instead of scattered in imports, and a log line per event with its listeners. If a decorator registers the function, its module must really have been *imported*; a listener in a forgotten file simply never hears anything."],
+      c: ["key","A dictionary from event type to listeners. Both sides know only the event."], on: ["list"], o: {"mem":{"l":"The notice board","c":["bus.publish(BreadReady(\"rye\", 6))","listeners[BreadReady] → café, shelf","nobody holds the oven"],"hl":[2]}},
+      f: [["list","mem","good","listeners[BreadReady] → café, shelf"]], note: "@bus.on(BreadReady)\\ndef cafe(event): …", m: ["bus.publish(BreadReady(\"rye\", 6))","listeners[BreadReady] → café, shelf","nobody holds the oven"], hub: [["java","events"]] },
+    { tag: "CASE", n: "Told too soon", h: "When is a fact a fact?", 
+      p: ["The web shop saves an order and sends `OrderPlaced` straight away. The mail goes out: “Thank you!” A moment later the database refuses the transaction, and everything is rolled back. The customer holds a confirmation for an order that does not exist. Or the reverse: a worker gets the event so quickly that it looks for the order *before* the transaction has been finished, and finds nothing. That is a favourite error, since it happens only under load.",
+          "So collect events during the transaction and publish them **after** the commit; on a rollback throw them away. Django has `transaction.on_commit(f)` for it, SQLAlchemy the event `after_commit`. One gap remains: if the program crashes between the commit and the sending, the message is lost. If that must not be, write the event into a table *in the same transaction*, and let another process send it from there. This is the **outbox**, and then one has to reckon with double messages."],
+      c: ["key","First commit, then tell. If it must never get lost: outbox."], on: ["bake"], o: {"mem":{"l":"Told too soon","c":["save, send, rollback","the customer has a mail, but no order","collect, commit, send"],"hl":[2]}},
+      f: [["bake","mem","good","the customer has a mail, but no order"]], note: "transaction.on_commit(lambda: bus.publish(OrderPlaced(order.id)))", m: ["save, send, rollback","the customer has a mail, but no order","collect, commit, send"], hub: [["kafka","outbox"]] },
+    { tag: "CODE", n: "A field that reports itself", h: "Can an attribute be a source?", 
+      p: ["`oven.temperature = 230`, and the display changes by itself. A `property` with a setter can do that: it compares old and new, stores, and calls the listeners. If you want this for five fields, write a **descriptor** instead: a class with `__get__`, `__set__` and `__set_name__`, which you then use as `temperature = Observable()`. The descriptor belongs to the class, so each object must have its own list of listeners, or all ovens would report to all displays.",
+          "The comparison `if old == new: return` is not a small matter: it stops echoes, and it saves work. And note what you will *not* notice: `oven.breads.append(\"rye\")` is no assignment. The list changes inside, and the setter never runs. So either use immutable values and assign new ones, or a list class that reports for itself. Frameworks for user interfaces, from Qt to React, are built around exactly this question: how do I learn that something has changed?"],
+      c: ["key","The setter compares, stores and reports. A change *inside* a list goes unnoticed."], on: ["bake"], o: {"mem":{"l":"A field that reports itself","c":["oven.temperature = 230","200 → 230, listeners called","oven.breads.append(…): silence"],"hl":[2]}},
+      f: [["bake","mem","good","200 → 230, listeners called"]], note: "temperature = Observable()", m: ["oven.temperature = 230","200 → 230, listeners called","oven.breads.append(…): silence"] },
+    { tag: "CASE", n: "Everywhere in Python", h: "Where are you a listener already?", 
+      p: ["`logging` is a pure Observer: a logger has a list of **handlers**, and each record goes to all of them, to the file, the screen, the alarm. `future.add_done_callback(f)` calls you when a result is there. If such a callback raises an error, `concurrent.futures` logs it and goes on, just as we recommended. `atexit.register` waits for the end of the program, `signal.signal` for Ctrl+C, and `sys.addaudithook` hears of opened files and connections.",
+          "In Django the *signals* `post_save` and `request_finished` are famous. They hold their listeners **weakly**, which is why a local function there sometimes vanishes: `weak=False` helps. `send()` lets errors through, `send_robust()` collects them. In Qt there are signals and slots, in the browser `addEventListener`, and LangChain offers callbacks for each step of a model. If you read such an interface, ask three things: who holds me, who catches my errors, and who waits for me?"],
+      c: ["key","Ask each framework: who holds me, who catches my errors, who waits for me?"], on: ["ears"], o: {"mem":{"l":"Everywhere in Python","c":["log.info(\"paid\")","logger → file, screen, alarm","three handlers, one call"],"hl":[2]}},
+      f: [["ears","mem","good","logger → file, screen, alarm"]], note: "future.add_done_callback(print)", m: ["log.info(\"paid\")","logger → file, screen, alarm","three handlers, one call"] },
+    { tag: "INTERVIEW", n: "Three that send", h: "Observer, pub/sub or Mediator?", 
+      p: ["**Observer**: the source itself keeps the list and calls directly, in the same program, at once. **Publish/subscribe**: a third party stands between them, a broker such as Redis or Kafka; neither side knows the other, they may run on different computers and at different times, and messages can arrive twice or late. **Mediator**: there is somebody in the middle too, but this one *decides* what happens. With Observer each listener decides for itself.",
+          "People like to ask about the difference between an **event** and a **command** as well. An event reports a fact, `BreadReady`; it has any number of receivers, perhaps none, and nobody can refuse it. A command wants something, `BakeBread`; it has exactly one receiver, and it can fail. When should you do without? If there is just one listener, and always the same: call it. If you need an answer: call it. If the order matters: write the process down. A plain call can be found with “go to definition”, an event cannot."],
+      c: ["key","One fixed receiver, or an answer needed? Then a plain call is better than an event."], on: ["list"], o: {"mem":{"l":"Three that send","c":["BreadReady: a fact, 0 to n receivers","BakeBread: a wish, exactly 1","an answer needed: plain call"],"hl":[2]}},
+      f: [["list","mem","good","BakeBread: a wish, exactly 1"]], note: "self.shop.update(bread)   # perfectly fine for one listener", m: ["BreadReady: a fact, 0 to n receivers","BakeBread: a wish, exactly 1","an answer needed: plain call"],
+      table: [["Pattern","Who decides?","Where?"],["Observer","each listener","same program, at once"],["Pub/sub","each subscriber","via a broker, later, perhaps twice"],["Mediator","the middle","same program"]], hub: [["sys","lld-pubsub"]] },
+    { tag: "RECAP", n: "One ring each", h: "What do you take along?", 
+      p: ["The source keeps a list of functions and calls them all with a small frozen fact. It goes through a copy, catches errors for each listener, and knows none of them. Whoever enters also leaves again, or is held weakly. Whoever is slow only puts the event into a queue. What is true only after the commit is told only after the commit. And if there is one listener, always the same one, then it is a call and not an event.",
+          "At nine the bread is ready, and everybody gets one ring. At half past nine all of it is sold. Now somebody comes in and says: “One loaf, please.” At eight Amara would have said: “Not yet”. At nine: “Here you are”. Now she says: “Tomorrow again”. The same question, three answers, depending on what *state* the bakery is in. Anyone who writes that with `if` ends up with the same `if` in every method. How to do it better is shown by the next pattern: State."],
+      c: ["key","A list of functions and a fact: the source knows nobody, and everybody hears it."], on: ["bake"], o: {"mem":{"l":"One ring each","c":["8:00 “not yet”","9:00 “here you are”","9:30 “tomorrow again”: one question, three states"],"hl":[2]}},
+      f: [["bake","mem","good","9:00 “here you are”"]], note: "connect · send(fact) · copy · try each · leave again", m: ["8:00 “not yet”","9:00 “here you are”","9:30 “tomorrow again”: one question, three states"],
+      table: [["Trap","Remedy"],["the next one is skipped","go through a copy"],["one error stops all","try per listener, log"],["memory grows","disconnect, WeakMethod"],["told too soon","after the commit, outbox"]] },
+  ],
+  code: { title: 'PYTHON', name: "bakery.py", src: `from contextlib import contextmanager
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class BreadReady: kind: str; loaves: int       # a small fact, and nobody can change it
+
+class Signal:
+    def __init__(self): self._listeners = []
+    def connect(self, f):
+        self._listeners.append(f)
+        return lambda: self.disconnect(f)      # the way out again
+    def disconnect(self, f):
+        if f in self._listeners: self._listeners.remove(f)
+    @contextmanager
+    def connected(self, f):
+        leave = self.connect(f)
+        try: yield
+        finally: leave()
+    def send(self, event):
+        errors = []
+        for f in list(self._listeners):        # a copy: somebody may leave during the round
+            try: f(event)
+            except Exception as e: errors.append((getattr(f, "__name__", repr(f)), e))
+        return errors                          # the source goes on, but nothing is swallowed
+
+class Oven:                                    # knows heat and time, and not one listener
+    def __init__(self): self.ready = Signal()
+    def bake(self, kind, loaves): return self.ready.send(BreadReady(kind, loaves))
+
+class Cafe:
+    def __init__(self): self.stock = 0
+    def on_bread(self, e): self.stock += e.loaves
+
+oven, cafe, heard = Oven(), Cafe(), []
+def lind(e): heard.append("lind"); leave_lind()          # wants to come only once
+def statistics(e): raise OSError("disk full")
+leave_lind = oven.ready.connect(lind)
+oven.ready.connect(statistics)
+oven.ready.connect(cafe.on_bread)
+oven.ready.connect(lambda e: heard.append(e.kind))
+for kind in ("rye", "wheat"):
+    print("errors:", oven.bake(kind, 6))
+print("heard :", heard, "| café has", cafe.stock)
+
+with oven.ready.connected(print):
+    oven.bake("oat", 2)
+oven.bake("corn", 1)                           # print has left again
+
+# the same round without a copy: the one after Lind is skipped
+got, people = [], []
+def once(e): got.append("lind"); people.remove(once)
+people += [once, lambda e: got.append("mia"), lambda e: got.append("tom")]
+for f in people: f("rye")
+print("without a copy:", got)`, out: `errors: [('statistics', OSError('disk full'))]
+errors: [('statistics', OSError('disk full'))]
+heard : ['lind', 'rye', 'wheat'] | café has 12
+BreadReady(kind='oat', loaves=2)
+without a copy: ['lind', 'tom']
+` },
+  codes: [{ title: 'PYTHON', name: "weak_and_echo.py", src: `import weakref
+from collections import deque
+
+class Window:
+    def __init__(self, name): self.name = name
+    def on_ready(self, e): print("  ", self.name, "shows", e)
+
+strong = []
+w = Window("window 1"); gone = weakref.ref(w)
+strong.append(w.on_ready)
+del w
+print("closed, but still in memory:", gone() is not None)
+strong[0]("rye")                               # and it still reacts
+
+class WeakSignal:
+    def __init__(self): self._refs = []
+    def connect(self, f):
+        self._refs.append(weakref.WeakMethod(f) if hasattr(f, "__self__") else weakref.ref(f))
+    def send(self, e):
+        alive = [(r, f) for r in self._refs if (f := r()) is not None]
+        self._refs = [r for r, _ in alive]     # forget those who are gone
+        for _, f in alive: f(e)
+        return len(alive)
+s, w2 = WeakSignal(), Window("window 2")
+s.connect(w2.on_ready)
+s.connect(lambda e: print("never heard"))      # nobody else holds this lambda
+print("listeners:", s.send("rye"))
+del w2
+print("after closing:", s.send("wheat"))
+w3 = Window("w3")
+print("plain ref to a method is dead at once:", weakref.ref(w3.on_ready)() is None)
+
+class Bus:                                     # events caused by events wait for their turn
+    def __init__(self, queued): self.queued, self.f, self.todo, self.running = queued, [], deque(), False
+    def send(self, e):
+        if not self.queued: return [f(e) for f in list(self.f)]
+        self.todo.append(e)
+        if self.running: return
+        self.running = True
+        try:
+            while self.todo:
+                event = self.todo.popleft()
+                for f in list(self.f): f(event)
+        finally: self.running = False
+for queued in (False, True):
+    bus, log = Bus(queued), []
+    bus.f = [lambda e: bus.send("price down") if e == "ready" else None, log.append]
+    bus.send("ready")
+    print("queued:" if queued else "nested:", log)`, out: `closed, but still in memory: True
+   window 1 shows rye
+   window 2 shows rye
+listeners: 1
+after closing: 0
+plain ref to a method is dead at once: True
+nested: ['price down', 'ready']
+queued: ['ready', 'price down']
+` }, { title: 'PYTHON', name: "shop_events.py", src: `from collections import defaultdict
+from contextlib import contextmanager
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class OrderPlaced: order: int
+@dataclass(frozen=True)
+class OrderPaid: order: int
+
+class Bus:
+    def __init__(self): self._on, self._waiting = defaultdict(list), None
+    def on(self, kind):
+        def register(f): self._on[kind].append(f); return f
+        return register
+    def publish(self, event):
+        if self._waiting is not None: self._waiting.append(event); return
+        for f in list(self._on[type(event)]): f(event)
+    @contextmanager
+    def transaction(self):                     # one thread, no nesting: enough to show the idea
+        self._waiting = []
+        try: yield
+        except BaseException: self._waiting = None; raise          # rolled back: nobody hears it
+        events, self._waiting = self._waiting, None
+        for e in events: self.publish(e)
+
+bus = Bus()
+@bus.on(OrderPlaced)
+def mail(e): print("  mail: thank you for order", e.order)
+@bus.on(OrderPlaced)
+def kitchen(e): print("  kitchen: bake for order", e.order)
+
+with bus.transaction():
+    bus.publish(OrderPlaced(1)); print("saved, not yet committed")
+try:
+    with bus.transaction():
+        bus.publish(OrderPlaced(2)); raise RuntimeError("card refused")
+except RuntimeError as e: print("rolled back:", e)
+bus.publish(OrderPaid(1))                      # nobody listens: no error at all
+
+class Observable:                              # a field that reports its changes
+    def __set_name__(self, owner, name): self.name = name
+    def __get__(self, obj, owner=None): return self if obj is None else obj.__dict__.get(self.name)
+    def __set__(self, obj, new):
+        old = obj.__dict__.get(self.name)
+        if old == new: return                  # no change, no message, no echo
+        obj.__dict__[self.name] = new
+        for f in list(obj.__dict__.get("watchers", ())): f(self.name, old, new)
+class Oven:
+    temperature = Observable()
+    breads = Observable()
+    def __init__(self): self.watchers, self.temperature, self.breads = [], 200, []
+a, b = Oven(), Oven()
+a.watchers.append(lambda name, old, new: print(f"{name}: {old} -> {new}"))
+a.temperature = 230; a.temperature = 230; b.temperature = 90
+a.breads.append("rye")                         # inside the list: silence
+a.breads = a.breads + ["oat"]`, out: `saved, not yet committed
+  mail: thank you for order 1
+  kitchen: bake for order 1
+rolled back: card refused
+temperature: 200 -> 230
+breads: ['rye'] -> ['rye', 'oat']
+` }],
+  quiz: [["A listener removes itself from the list during `send()`. What happens without a copy?",["A RuntimeError","The next listener is skipped","Nothing at all"],1,"The list moves up, the loop’s position does not."],["A listener needs two seconds to send a mail. What does `send()` do?",["It waits two seconds","It goes on at once","It skips the listener"],0,"Observer separates knowledge, not time. Put slow work into a queue."],["When should `OrderPlaced` be published?",["Before saving","During the transaction","After the commit"],2,"Before the commit it may still be rolled back, and then it was never true."]],
+  cheat: ["Source: a list of functions. `connect(f)`, `send(event)`; `connect` returns the way out.","Event: small, frozen, past tense, with all it takes to understand it.","Round: over a copy, `try` per listener, log every error.","Leak: the list keeps listeners alive. Disconnect, or `WeakMethod`; never a weak lambda.","Slow: `connect(queue.put)`. Events from events: a queue, and only real changes.","Bus: `dict[type, list]`, all registrations in one place.","Publish after the commit; must not get lost: outbox.","One fixed listener or an answer needed: a plain call."],
+}),
+/* == end dp-observer == */
 };
