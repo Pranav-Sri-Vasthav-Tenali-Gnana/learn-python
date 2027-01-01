@@ -1,117 +1,6 @@
 import { lesson } from '../mk.js';
 // Module “Complete Design Patterns” "Complete Design Patterns", part B: the 7 structural patterns.
 export default {
-/* == dp-bridge == */
-'dp-bridge': lesson({
-  learn: ['Recognise the class explosion caused by two dimensions of variation', 'Name the participants: Abstraction, RefinedAbstraction, Implementor, ConcreteImplementor', 'Implement Bridge with composition and switch implementations at run time', 'Explain how Bridge differs from Strategy and Adapter', 'Design the implementor interface (and avoid lowest-common-denominator traps)', 'Recognise Bridge in logging, matplotlib backends and DB drivers'],
-  met: ['Classes', 'Independence', 'Runtime swap'],
-  boxes: [['client', 'Client', 'user', 'uses abstraction'], ['abs', 'Abstraction', 'layers', 'Notification'], ['refined', 'RefinedAbstraction', 'flag', 'Urgent / Digest'], ['impl', 'Implementor', 'route', 'Channel interface'], ['cimpl', 'ConcreteImplementor', 'chat', 'Email / SMS / Slack']],
-  steps: [
-    { tag: 'PROBLEM', n: 'Explosion', h: 'Problem: two dimensions multiply into a class explosion',
-      p: ['Notifications come in kinds (plain, urgent, digest) and are sent through channels (email, SMS, Slack). Modelling both with inheritance gives `UrgentEmailNotification`, `UrgentSmsNotification`, `DigestSlackNotification`... **3 × 3 = 9** classes, and adding WhatsApp adds three more. The same happens with shapes × renderers, documents × exporters, or remote controls × devices.',
-        'The root cause: inheritance can express only **one** axis of variation cleanly. Forcing two axes into one hierarchy multiplies classes and duplicates code.'],
-      c: ['warn', 'Two independent axes in one inheritance tree → m × n classes and duplicated code.'], bad: ['refined', 'cimpl'], note: 'UrgentEmail, UrgentSms, UrgentSlack, DigestEmail, DigestSms, DigestSlack, ...   (m × n)', m: ['m × n', 'none', 'no'] },
-    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: decouple an abstraction from its implementation',
-      p: ['Bridge splits the design into **two hierarchies** joined by composition: the **abstraction** (what the client works with: kinds of notification) holds a reference to an **implementor** (how the low-level work is done: channels). Each side is extended independently, so you need **m + n** classes instead of m × n.',
-        '“Implementation” here does not mean “subclass that implements an interface”; it means the **platform-specific, low-level** half the abstraction delegates to. The reference between them is the bridge.'],
-      c: ['key', 'Abstraction holds an implementor; each side grows independently: m + n classes instead of m × n.'], on: ['abs', 'impl'], f: [['abs', 'impl', 'good', 'bridge (has-a)']], note: 'Notification(channel=Slack())   ·   UrgentNotification(channel=Sms())', m: ['m + n', 'high', 'yes'] },
-    { tag: 'CONCEPT', n: 'Participants', h: 'Participants and collaborations',
-      p: ['**Abstraction**: defines the high-level interface and holds an Implementor (`Notification.send(text)`). **RefinedAbstraction**: extends it with variants (`UrgentNotification` adds a prefix and retries, `Digest` batches). **Implementor**: the low-level interface (`Channel.deliver(recipient, body)`), usually primitive operations. **ConcreteImplementor**: `EmailChannel`, `SmsChannel`, `SlackChannel`.',
-        'Collaboration: the client calls the abstraction; the abstraction builds its higher-level behaviour out of the implementor’s **primitive** operations. Abstraction methods are typically composed from several implementor calls.'],
-      c: ['tip', 'Implementor = primitive low-level operations; Abstraction = higher-level behaviour built from them.'], on: ['client', 'abs', 'refined', 'impl', 'cimpl'], f: [['client', 'refined', 'acc', 'send()'], ['refined', 'impl', 'good', 'deliver()'], ['cimpl', 'impl', 'dim', 'implements']], note: 'class UrgentNotification(Notification):\n    def send(self, to, text): self.channel.deliver(to, "[URGENT] " + text)', m: ['m + n', 'high', 'yes'] },
-    { tag: 'SOLUTION', n: 'Classic', h: 'Classic implementation',
-      p: ['`Channel` is an ABC (or Protocol) with `deliver(recipient, body) -> str`. `Notification.__init__(self, channel)` stores it; `send()` formats and calls `self.channel.deliver()`. `UrgentNotification` and `DigestNotification` override `send()`/add methods, still delegating delivery. The Build-it tab combines 3 kinds with 3 channels using **6 classes**, prints all 9 combinations, then adds a channel with **one** new class.',
-        'Because the channel is just an attribute, it can be **swapped at run time** (fallback from SMS to email when the SMS provider is down) without touching notification classes.'],
-      c: ['tip', 'Channel is injected and swappable at run time: failover, A/B tests, per-tenant configuration.'], on: ['abs', 'cimpl'], f: [['refined', 'cimpl', 'good', 'delegates']], note: 'note = UrgentNotification(SmsChannel())\nnote.channel = EmailChannel()   # swap the implementation at run time', m: ['m + n', 'high', 'yes'] },
-    { tag: 'THEORY', n: 'Designing the split', h: 'Theory: designing the implementor interface',
-      p: ['The hard part of Bridge is choosing the implementor interface. It should be **primitive** (a few low-level operations every platform can do) so new implementors are easy, while abstractions compose them into richer behaviour. If the implementor interface mirrors the abstraction one-to-one, you just moved the explosion.',
-        'Beware the **lowest common denominator**: if only Slack supports threads, a `reply_in_thread()` primitive forces every channel to fake it. Options: capability flags (`supports_threads`), optional sub-interfaces checked with `isinstance(channel, Threaded)`, or keeping that feature in a Slack-specific abstraction.'],
-      c: ['warn', 'Keep the implementor interface primitive; handle platform-specific features with capabilities, not fake implementations.'], on: ['impl'], bad: [], note: 'class Channel(Protocol):\n    def deliver(self, to: str, body: str) -> str: ...\nclass Threaded(Protocol):\n    def reply(self, thread_id: str, body: str) -> str: ...', m: ['m + n', 'high', 'yes'] },
-    { tag: 'SOLUTION', n: 'Pythonic', h: 'Pythonic Bridge',
-      p: ['In Python the implementor is often a **Protocol** (structural, so third-party clients fit without inheriting) or even a single **callable** (`deliver=send_email`). The abstraction receives it through the constructor (dependency injection), and a small factory or configuration maps names to implementors at the composition root.',
-        'Dataclasses keep the abstraction short: `@dataclass class Notification: channel: Channel; prefix: str = ""`. Refined abstractions can also be built by composition instead of subclassing (an urgent notification is a notification with a prefix and a retry policy).'],
-      c: ['key', 'Implementor as a Protocol or callable, injected via the constructor; refined abstractions can be configurations.'], on: ['abs', 'impl'], note: '@dataclass\nclass Notification:\n    channel: Channel\n    prefix: str = ""\n    def send(self, to, text): return self.channel.deliver(to, self.prefix + text)', m: ['m + n', 'high', 'yes'] },
-    { tag: 'CASE', n: 'Bridge vs Strategy', h: 'Bridge versus Strategy (same shape, different intent)',
-      p: ['Structurally Bridge and Strategy look identical: an object holding another object behind an interface. The difference is **intent and scope**. **Strategy** swaps **one algorithm** inside a context (how to compute a price). **Bridge** separates **two whole hierarchies** that each grow (kinds of notification and channels), designed up front so both evolve independently, and the implementor usually provides several primitive operations rather than one algorithm.',
-        'Bridge versus **Adapter**: Bridge is designed **before** the parts exist; Adapter is applied **after**, to fit an existing class. A concrete implementor can, of course, be an adapter around a vendor SDK.'],
-      c: ['key', 'Strategy swaps one algorithm; Bridge splits two growing hierarchies. Adapter is after-the-fact, Bridge up-front.'], on: ['abs', 'impl'], table: [['Pattern', 'Holds', 'Purpose'], ['Strategy', 'one algorithm', 'choose how a task is done'], ['Bridge', 'a platform implementor', 'two hierarchies vary independently'], ['Adapter', 'an incompatible object', 'make it fit (after the fact)']], note: 'structure is the same; the reason for the split differs', m: ['m + n', 'high', 'compare'] },
-    { tag: 'THEORY', n: 'Consequences', h: 'Consequences',
-      p: ['Gains: **m + n instead of m × n** classes; abstraction and implementation extend **independently** (open/closed on both axes); implementation details are **hidden** from clients; implementations can be **switched at run time**; and single responsibility (high-level logic versus platform details).',
-        'Costs: more up-front design and indirection; a poorly chosen split is hard to change later; overkill when there is really only one dimension of variation.'],
-      c: ['tip', 'Use Bridge when two axes genuinely vary; with one axis, plain composition or Strategy is enough.'], on: ['abs', 'impl'], note: 'gain: m + n, independent growth, runtime swap   ·   cost: up-front design, indirection', m: ['m + n', 'high', 'yes'] },
-    { tag: 'TRADE-OFF', n: 'Pitfalls', h: 'Pitfalls',
-      p: ['**Premature bridges**: splitting into two hierarchies when only one exists yet. **Leaky implementor interface**: abstractions calling `isinstance(self.channel, SlackChannel)` defeats the bridge. **Chatty interfaces**: an implementor with 20 methods each abstraction must coordinate is harder than the explosion it replaced.',
-        '**Lifecycle confusion**: who creates and closes the implementor (connections, clients)? Usually the composition root; abstractions should not close shared implementors.'],
-      c: ['warn', 'No premature splits, no isinstance on implementors, keep the implementor interface small, clarify ownership.'], bad: ['refined'], note: 'if isinstance(self.channel, SlackChannel): ...   # the bridge just collapsed', m: ['m + n', 'careful', 'yes'] },
-    { tag: 'CASE', n: 'Real uses', h: 'Bridge in real code',
-      p: ['**logging** is a clean Bridge: `Logger` (the abstraction clients use: `info`, `warning`, hierarchy, levels) holds **Handlers** (implementors: `StreamHandler`, `FileHandler`, `SysLogHandler`, `HTTPHandler`), and both sides grow independently; Formatters are a further split. **matplotlib**: `Figure`/`Axes` (abstraction) draw through a backend canvas (Agg, SVG, PDF, Qt) chosen at run time.',
-        '**SQLAlchemy** `Engine`/`Session` (abstraction) over dialect + DB-API driver (implementor). **io**: `BufferedReader` over any raw stream (`FileIO`, socket). Device drivers, GUI toolkits over native widgets, and storage layers over filesystems are classic bridges.'],
-      c: ['tip', 'Logger × Handler, Figure × backend, Engine × driver: Bridge in the libraries you already use.'], on: ['abs', 'cimpl'], note: 'log = logging.getLogger("app"); log.addHandler(logging.StreamHandler()); log.addHandler(logging.FileHandler("app.log"))', m: ['m + n', 'high', 'yes'] },
-    { tag: 'CASE', n: 'Combine', h: 'Combining Bridge with other patterns',
-      p: ['An **Abstract Factory** can create matching abstraction–implementor pairs for an environment. A **Builder** can assemble an abstraction with its implementor. Concrete implementors around third-party SDKs are **Adapters**. In hexagonal architecture, ports are the implementor interfaces and adapters are the concrete implementors, which is Bridge at architecture scale.',
-        'Recognising this lets you describe a design precisely: “notifications bridge to channels; each channel is an adapter over a provider SDK; the factory picks channels per tenant”.'],
-      c: ['tip', 'Factories create the pairs, adapters implement the implementors, ports-and-adapters is Bridge at system scale.'], on: ['impl', 'cimpl'], note: 'abstraction ──bridge──> implementor (= adapter over vendor SDK)', m: ['m + n', 'high', 'yes'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: Bridge',
-      table: [['Aspect', 'Summary'], ['Intent', 'decouple abstraction from implementation so both vary independently'], ['Participants', 'Abstraction, RefinedAbstraction, Implementor, ConcreteImplementor'], ['Key win', 'm + n classes instead of m × n; runtime swap'], ['Design', 'primitive implementor interface; capabilities for extras'], ['Vs Strategy', 'two growing hierarchies vs one algorithm'], ['Seen in', 'Logger × Handler, matplotlib backends, Engine × driver']],
-      c: ['tip', 'Next: Composite.'], on: ['client', 'abs', 'refined', 'impl', 'cimpl'], note: 'what (abstraction) ──has-a──> how (implementor)', m: ['m + n', 'high', 'yes'] },
-  ],
-  code: { title: 'PYTHON', src: `from abc import ABC, abstractmethod
-
-# ---- Implementor hierarchy (the "how")
-class Channel(ABC):
-    @abstractmethod
-    def deliver(self, to: str, body: str) -> str: ...
-
-class EmailChannel(Channel):
-    def deliver(self, to, body): return f"email to {to}: {body}"
-class SmsChannel(Channel):
-    def deliver(self, to, body): return f"sms to {to}: {body[:20]}"
-class SlackChannel(Channel):
-    def deliver(self, to, body): return f"slack #{to}: {body}"
-
-# ---- Abstraction hierarchy (the "what")
-class Notification:
-    def __init__(self, channel: Channel):
-        self.channel = channel                  # the bridge
-    def send(self, to, text):
-        return self.channel.deliver(to, text)
-
-class UrgentNotification(Notification):
-    def send(self, to, text):
-        return self.channel.deliver(to, "[URGENT] " + text.upper())
-
-class DigestNotification(Notification):
-    def __init__(self, channel):
-        super().__init__(channel)
-        self.items = []
-    def add(self, text): self.items.append(text)
-    def send(self, to, text=""):
-        body = "; ".join(self.items) or "nothing new"
-        return self.channel.deliver(to, f"digest ({len(self.items)}): {body}")
-
-# 3 kinds x 3 channels with only 6 classes
-for kind in (Notification, UrgentNotification, DigestNotification):
-    for channel in (EmailChannel(), SmsChannel(), SlackChannel()):
-        n = kind(channel)
-        if isinstance(n, DigestNotification):
-            n.add("2 new orders")
-        print(n.send("ops", "disk almost full"))
-
-# a new channel = ONE new class, works with every kind
-class WhatsAppChannel(Channel):
-    def deliver(self, to, body): return f"whatsapp {to}: {body}"
-print(UrgentNotification(WhatsAppChannel()).send("+91-9", "server down"))
-
-# swap the implementation at run time (failover)
-alert = UrgentNotification(SmsChannel())
-alert.channel = EmailChannel()
-print(alert.send("oncall@example.com", "sms provider down, using email"))` },
-  quiz: [
-    ['Bridge replaces m × n subclasses with…', ['one class', 'm + n classes joined by composition', 'm × n functions'], 1, 'Two hierarchies, one bridge.'],
-    ['Bridge vs Adapter?', ['Same thing', 'Bridge is designed up front; Adapter fits existing classes after the fact', 'Adapter uses inheritance only'], 1, 'Up-front vs retrofit.'],
-    ['Which stdlib design is a Bridge?', ['Logger holding Handlers', 'list.sort', 'range'], 0, 'Logger (abstraction) × Handler (implementor).'],
-  ] }),
-/* == end dp-bridge == */
 /* == dp-composite == */
 'dp-composite': lesson({
   learn: ['Recognise part–whole hierarchies and isinstance-heavy tree code', 'Name the participants: Component, Leaf, Composite, Client', 'Implement Composite with recursive operations and generators', 'Choose between transparent and safe child-management interfaces', 'Handle parent links, cycles, recursion limits and cached aggregates', 'Recognise Composite in ast, ElementTree, UI trees and sklearn pipelines'],
@@ -988,4 +877,191 @@ Forgetful → ['the result is not a number of a payment', 'foreign error Runtime
   cheat: ["Target = the interface your code wants. Adaptee = the foreign class. The adapter knows both.","Convert, call, convert back, translate errors: `raise Mine(str(e)) from e`.","Units: `Decimal`, never `int(float * 100)`; yen has no cents; unknown states raise.","Forms: none (duck typing), a function (`cmp_to_key`, `partial`), a holding object, rarely inheritance.","`__getattr__` forwards ordinary names only. `len`, `[]`, `for`, `with` must be written out.","No business rules inside, and no imitated abilities. Split the target instead.","`TextIOWrapper.close()` closes the stream below, `detach()` separates them.","Adapter fits · Facade simplifies · Decorator adds · Proxy controls · Bridge separates."],
 }),
 /* == end dp-adapter == */
+/* == dp-bridge == */
+'dp-bridge': lesson({
+  min: 32,
+  learn: ["See two questions hidden in one class tree, by the names of its classes","Cut them apart: one side holds the other","Find the small operations on which the upper side is built","Handle differences such as length limits without asking for the class","Recognise the cut in logging, matplotlib, SQLAlchemy and io","Tell Bridge from Strategy and Adapter, and leave it out if there is one axis"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["client","Client","user","sends a message"],["abs","Notification","bell","what is said"],["refined","Kinds","flag","receipt, reminder, warning"],["impl","Channel","route","deliver(to, text)"],["cimpl","Ways","chat","mail, SMS, chat"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Nine boxes", h: "How did it come to `UrgentSmsWarning`?", 
+      p: ["It began harmlessly. The shop sent receipts by mail, so there was `MailReceipt`. Then customers wanted them as an SMS: `SmsReceipt`, a copy with two lines changed. Then reminders were added, and for each way of sending one. Then warnings. Now there are three kinds and three ways, and **nine** classes stand in a table with three rows and three columns. Each was a sensible small step, and nobody has ever decided on the table.",
+          "Today WhatsApp is to be added. That is not one class but three, one for each kind. Tomorrow comes a monthly statement, and that makes four. Worse than the number is the copying: the rule that a warning is repeated after five minutes stands in each of the three warning classes, and in one of them it says ten, because somebody has corrected only two. The classes are not wrong one by one. The cut is missing between them."],
+      c: ["warn","If two independent things live in one class tree, every new one on this side costs a class for each on that side."], bad: ["refined"], o: {"mem":{"l":"Nine boxes","c":["3 kinds × 3 ways","9 classes","with WhatsApp 12"],"hl":[2]}},
+      f: [["refined","mem","bad","9 classes"]], note: "class MailReceipt … class SmsReceipt … class ChatReceipt … class MailReminder …", m: ["3 kinds × 3 ways","9 classes","with WhatsApp 12"] },
+    { tag: "THEORY", n: "One tree, one question", h: "Why does inheritance not manage that?", 
+      p: ["A class tree can answer **one** question at each branch: what kind is it? If you branch by kind first, then the way of sending appears below every kind, each time anew. If you branch by way first, the kinds are repeated. Turn it as you like, one of the two questions is always asked several times. A common base class helps only one direction, since an `SmsReceipt` has something in common with the `SmsWarning` *and* with the `MailReceipt`.",
+          "Several base classes seem to be the way out: `class SmsReceipt(Receipt, Sms)`. Then the code is written once, yet the nine classes remain, if only with an empty body. And the decision stands fixed in the class; a finished object cannot change from SMS to mail. You can recognise the situation by the **names**. If a class name consists of two nouns, and each of them appears in several other names, then two questions are mixed."],
+      c: ["key","A class tree answers one question. The sign for two: names made of two parts that occur in every combination."], on: ["refined"], o: {"mem":{"l":"One tree, one question","c":["branch by kind, or branch by way","the other question is repeated below","same code several times"],"hl":[2]}},
+      f: [["refined","mem","good","the other question is repeated below"]], note: "Sms·Receipt  Sms·Warning  Mail·Receipt  Mail·Warning   # two nouns, all combinations", m: ["branch by kind, or branch by way","the other question is repeated below","same code several times"] },
+    { tag: "SOLUTION", n: "The cut", h: "What does it look like when they are separated?", 
+      p: ["You make two small families. One knows **what** is said: `Receipt`, `Reminder`, `Warning`. The other knows **how** it gets there: `Mail`, `Sms`, `Chat`, each with one method `deliver(to, text)`. And the first *holds* one of the second, `self.channel`. This one attribute is the bridge. `Warning(Sms())` is created when it is needed, and nobody has to write a class for the combination.",
+          "Now count again: three plus three are six, and WhatsApp is **one** new class that immediately works with all kinds, those included that will be written next year. The rule about the five minutes stands in `Warning`, once. The address format of the SMS provider stands in `Sms`, once. In the book the two sides are called *abstraction* and *implementor*. Here they are kinds and ways, and with your own words you will find the place in your own program more easily."],
+      c: ["key","Two families, one attribute between them: m + n classes instead of m × n."], on: ["abs"], o: {"mem":{"l":"The cut","c":["Receipt, Reminder, Warning","self.channel","Mail, Sms, Chat"],"hl":[2]}},
+      f: [["abs","mem","good","self.channel"]], note: "Warning(Sms()).send(\"+91-98…\", \"disk almost full\")", m: ["Receipt, Reminder, Warning","self.channel","Mail, Sms, Chat"], hub: [["java","dp-bridge"]] },
+    { tag: "THEORY", n: "A misleading word", h: "What does “implementation” mean here?", 
+      p: ["The book says that Bridge separates an *abstraction* from its *implementation*. Most people think of an abstract class and its subclass at that, and then they do not understand the pattern any more. That is not what is meant. The abstraction is the **upper half** of a job, the part that the caller deals with. The implementation is the **lower half**, which does the work on a certain platform. Both halves may have an abstract base class and subclasses of their own.",
+          "Picture a remote control and a television. The remote control has buttons for people: louder, next channel, mute. The television has switches for devices: set volume to 12. There are simple and clever remote controls, and there are televisions, radios and projectors. Any of these works with any of those, as long as the plug between them stays the same. Nobody would call the television a “subclass” of the remote control, and nobody builds a remote control for each model."],
+      c: ["key","Abstraction = the upper half, for the caller. Implementation = the lower half, for the platform. Not class and subclass."], on: ["impl"], o: {"mem":{"l":"A misleading word","c":["remote control: louder, mute","set_volume(n)","television, radio, projector"],"hl":[2]}},
+      f: [["impl","mem","good","set_volume(n)"]], note: "remote.mute()  →  device.set_volume(0)", m: ["remote control: louder, mute","set_volume(n)","television, radio, projector"] },
+    { tag: "SOLUTION", n: "Small steps below", h: "Which methods belong on the lower side?", 
+      p: ["As few and as simple ones as possible, things that every platform can really do. Everything clever sits above and is composed of them. Look at `Warning.send`: it writes “WARNING” in front, calls `deliver`, and if nobody confirms, calls it again. `Digest` collects twenty messages and calls `deliver` once in the evening. Neither channel knows anything of repeating or collecting, and both abilities work with each channel at once.",
+          "The counter-example is a channel with the methods `send_receipt`, `send_reminder` and `send_warning`. Then the kinds have moved down, every channel has to know them all, and you have your table back, only turned by ninety degrees. A test question helps: if I add a new **kind**, do I have to touch a channel? If I add a new **way**, do I have to touch a kind? Twice no, and the cut is in the right place."],
+      c: ["key","Below: few primitive operations. Above: behaviour composed of them. A new kind must not touch a channel."], on: ["impl"], o: {"mem":{"l":"Small steps below","c":["Digest: collect 20, send once","deliver(to, text)","no channel knows about collecting"],"hl":[2]}},
+      f: [["impl","mem","good","deliver(to, text)"]], note: "def send(self, to, text): self.channel.deliver(to, \"WARNING \" + text)", m: ["Digest: collect 20, send once","deliver(to, text)","no channel knows about collecting"] },
+    { tag: "PROBLEM", n: "160 characters", h: "What if the ways are not equally good?", 
+      p: ["An SMS holds 160 characters, and only 70 as soon as an emoji is in it. A mail holds as much as you like, and the chat can reply in a thread. The first temptation is in `Receipt`: `if isinstance(self.channel, Sms): text = short(text)`. With that the bridge is broken, since the upper side now knows the lower classes, and WhatsApp would need the next `if`. The second temptation is the smallest common size: everything gets 70 characters, the mail too.",
+          "Let the channel **describe itself** instead. It has an attribute `limit`, 160 or `None`, and the receipt chooses its long or its short version by it. Nobody asks who you are, only what you can do. For rare abilities, such as the thread, there is a second small protocol, `Threaded`, and a kind that needs it demands it in its constructor. Be sparing with this: if each kind asks for five properties, the cut is probably in the wrong place."],
+      c: ["warn","Do not ask “are you an SMS?” but “how long may it be?”. Otherwise every new way opens the upper side again."], bad: ["cimpl"], o: {"mem":{"l":"160 characters","c":["isinstance(channel, Sms)","channel.limit","a new channel brings its own number"],"hl":[2]}},
+      f: [["cimpl","mem","bad","channel.limit"]], note: "text = self.long if self.channel.limit is None else self.short[:self.channel.limit]", m: ["isinstance(channel, Sms)","channel.limit","a new channel brings its own number"] },
+    { tag: "SOLUTION", n: "Classes or values", h: "Does each side need a class tree?", 
+      p: ["No. In Python the smaller side is often a function or a few values. If a channel has only the one operation `deliver`, then it *is* a function, and `Warning(send_sms)` is enough. If the kinds differ only in the prefix, the number of attempts and the waiting time, then they are not classes either but three rows: `Kind(prefix=\"WARNING \", tries=3, wait=300)` as a frozen dataclass. A new kind is then a line, and perhaps even one in a settings file.",
+          "This does not weaken the idea. The bridge is the *separation*, and not the number of `class` statements. Make a class out of it when behaviour is added, something that is not a number: `Digest` must remember messages, so it needs state and a method. Both may stand side by side. Begin with values and functions, and change one of them when it demands more; the calls do not change through that."],
+      c: ["key","A channel with one operation is a function, and kinds that differ in numbers are rows. The separation counts."], on: ["refined"], o: {"mem":{"l":"Classes or values","c":["Kind(\"WARNING \", tries=3)","notify(kind, deliver, to, text)","no class tree at all"],"hl":[2]}},
+      f: [["refined","mem","good","notify(kind, deliver, to, text)"]], note: "WARNING = Kind(prefix=\"WARNING \", tries=3, wait=300)", m: ["Kind(\"WARNING \", tries=3)","notify(kind, deliver, to, text)","no class tree at all"] },
+    { tag: "SOLUTION", n: "Swap while running", h: "The SMS provider is down. And now?", 
+      p: ["Since the way is an attribute and not a base class, it can change while the program runs. An alarm that does not get through by SMS goes by mail. You could put `self.channel = mail` into the warning, but then it would have to know about the plan B. It is nicer to have a channel for this: `Fallback([sms, mail])` has `deliver` like any other, tries the first, and with an error the next.",
+          "Look at what has happened there. A channel that consists of channels, and the upper side notices nothing. In the same way there can be one that sends to *all* of them, or one that only writes into a list, for the tests. This is the practical profit of the cut, often more important than the number of classes: each side can be extended, wrapped and replaced without the other. Only mind that one channel object may serve many messages at once; it should remember nothing about a single one."],
+      c: ["key","The lower side is exchangeable at run time, and a channel may itself consist of channels."], on: ["cimpl"], o: {"mem":{"l":"Swap while running","c":["Warning(Fallback([sms, mail]))","sms fails → mail","the warning notices nothing"],"hl":[2]}},
+      f: [["cimpl","mem","good","sms fails → mail"]], note: "for c in self.channels: try: return c.deliver(to, text) except OSError as e: errors.append(e)", m: ["Warning(Fallback([sms, mail]))","sms fails → mail","the warning notices nothing"] },
+    { tag: "CASE", n: "logging, looked at closely", h: "Where have you used this for years?", 
+      p: ["In `logging`. Your code talks to a **Logger**: `log.warning(\"…\")`, with names, levels, and a hierarchy. Where the line goes, the logger does not know. It holds a list of **Handlers**: to the screen, into a file that is changed daily, to a server, into a queue. Both sides have grown independently for twenty years. Libraries bring new handlers, for which no logger was ever changed, and your `log.warning` stays as it is when the operations people move the logs somewhere else.",
+          "There is even a second cut. What a line looks like is decided by neither of them but by the **Formatter**, which the handler holds: plain text on the screen, JSON for the server. So three questions have got three small families: what is important, where does it go, what does it look like? Imagine it as a tree, `JsonFileDebugLogger` and its relatives. That is a good answer if somebody asks for an example in the library."],
+      c: ["key","Logger × Handler × Formatter: three questions, three families, all combinations without one class for it."], on: ["abs"], o: {"mem":{"l":"logging, looked at closely","c":["log.warning(\"disk 91 %\")","StreamHandler + text · FileHandler + JSON","one call, two outputs"],"hl":[2]}},
+      f: [["abs","mem","good","StreamHandler + text · FileHandler + JSON"]], note: "handler.setFormatter(JsonFormatter()); log.addHandler(handler)", m: ["log.warning(\"disk 91 %\")","StreamHandler + text · FileHandler + JSON","one call, two outputs"] },
+    { tag: "CASE", n: "Drawing and storing", h: "Who else has made this cut?", 
+      p: ["**matplotlib**: you build a figure from axes, lines and labels, and below there is a *backend* that can only draw simple things, a path, a text, an image. `savefig(\"a.png\")` and `savefig(\"a.svg\")` draw the same figure with two different ones. That is “small steps below” in its purest form, since a histogram is unknown to the backend. **SQLAlchemy** has the same: you write a query above, and a *dialect* for PostgreSQL or SQLite turns it into text and knows the driver.",
+          "In the standard library it is **io**. `BufferedReader` can do `readline`, `peek`, and reading ahead, and it holds a *raw* stream that can hardly do more than “fill these bytes”. Whether that is a file, a socket, or something of your own, buffering works with each of them. So if you write a new kind of raw stream, with five lines and `readinto`, you get lines, iteration and text on top for nothing. Here the bridge saves not only classes, it gives you abilities."],
+      c: ["key","matplotlib × backend, SQLAlchemy × dialect, BufferedReader × raw stream: rich above, simple below."], on: ["impl"], o: {"mem":{"l":"Drawing and storing","c":["a raw stream with readinto()","io.BufferedReader(raw)","readline, peek, iteration"],"hl":[2]}},
+      f: [["impl","mem","good","io.BufferedReader(raw)"]], note: "class Zeros(io.RawIOBase): def readinto(self, b): …", m: ["a raw stream with readinto()","io.BufferedReader(raw)","readline, peek, iteration"] },
+    { tag: "PROBLEM", n: "Cut in the wrong place", h: "How do you notice that it is not right?", 
+      p: ["By the fact that changes always go **through both sides**. You want to send pictures: a new method in `Notification`, a new parameter in `deliver`, and a change in all the channels. Once is normal. If it is so with every second change, then the two sides are not independent, and the boundary only makes work. Maybe “text” was the wrong thing to hand over, and a small `Message` with text, title and attachments would have been the right one.",
+          "The second sign is the growing interface. At first `deliver`, then `deliver_urgent`, `deliver_with_button`, each for one kind. The third are questions after the class. It helps to draw the two families as a table once more and to look at a cell. Does “reminder by chat” need something that is neither in reminder nor in chat? If many cells need their own text, then it really is a table, and a dict with pairs as keys is more honest than two families."],
+      c: ["warn","If nearly every change goes through both sides, or many combinations are special cases, the cut is wrong."], bad: ["impl"], o: {"mem":{"l":"Cut in the wrong place","c":["add pictures","Notification, deliver(), 4 channels","six files for one wish"],"hl":[2]}},
+      f: [["impl","mem","bad","Notification, deliver(), 4 channels"]], note: "SPECIAL = {(\"reminder\", \"chat\"): …}   # if cells really differ, say so", m: ["add pictures","Notification, deliver(), 4 channels","six files for one wish"] },
+    { tag: "TRADE-OFF", n: "Only one axis", h: "When is the cut not worth it?", 
+      p: ["If there is only one way of sending and nobody has asked for another, then `channel` is a parameter with a single possible value. You pay for it at once: two files instead of one, a jump more when reading, an interface that has been guessed. And the guess is usually wrong, since it was made from a single example. The second channel then wants something that the first did not show you, and the finished bridge is rebuilt after all.",
+          "So wait for the second one on *both* sides. Two kinds and one way: an ordinary function with a parameter. One kind and three ways: a parameter with a function, and this is called Strategy. Two and two, and each side will grow: now the cut pays, and it takes an hour, because you have real examples on the table. The book calls Bridge a decision made in advance; with today's tests and tools it can be made when it becomes due."],
+      c: ["key","Cut when both sides have at least two and are growing. One axis is a parameter, and no pattern."], on: ["abs"], o: {"mem":{"l":"Only one axis","c":["kinds: 1, ways: 3","pass a function","Strategy is enough"],"hl":[2]}},
+      f: [["abs","mem","good","pass a function"]], note: "1 × 1 nothing · 1 × n a parameter · m × n, both growing: a bridge", m: ["kinds: 1, ways: 3","pass a function","Strategy is enough"] },
+    { tag: "INTERVIEW", n: "Versus Strategy", h: "“Isn't that the same as Strategy?”", 
+      p: ["In the picture, yes: an object holds another one behind an interface. Say this quietly, and then the difference. **Strategy** exchanges *one algorithm* in an object that otherwise stays as it is: the discount rule of an order. **Bridge** divides a whole task into *two families*, and both have several members and grow. With Strategy the context is one class; with Bridge there is a family on the upper side too, and the lower one offers basic operations, not a finished answer.",
+          "**Adapter** has the same picture once more, but another moment: two finished things do not fit, and you mend it. Bridge is a plan, Adapter a repair. They often stand together, as the channel `Sms` is an adapter for the library of a provider. Then comes “an example, please”, and now you have `logging`. Show the count as well, m times n against m plus n, and say when you would *not* do it. That is what separates a learnt answer from an understood one."],
+      c: ["key","Strategy: one algorithm varies. Bridge: two families vary. Adapter: afterwards, so that it fits."], on: ["abs"], o: {"mem":{"l":"Versus Strategy","c":["“Same as Strategy?”","the same picture, a different reason","one algorithm, or two families"],"hl":[2]}},
+      f: [["abs","mem","good","the same picture, a different reason"]], note: "Order(discount=…)  ·  Warning(Sms())  ·  Sms wraps VendorSdk", m: ["“Same as Strategy?”","the same picture, a different reason","one algorithm, or two families"],
+      table: [["Pattern","What varies","When"],["Strategy","one algorithm in one object","chosen by the caller"],["Bridge","two families, independent of each other","planned, when both grow"],["Adapter","nothing, something has to fit","afterwards"],["Abstract Factory","which parts belong together","at the start of the program"]] },
+    { tag: "RECAP", n: "In short", h: "What do you take with you?", 
+      p: ["Two questions, two families, one attribute between them. You recognise the situation by names made of two nouns, and the right cut by the fact that a new kind touches no channel and a new channel no kind. Below are simple operations, above is the cleverness. Differences are asked for as properties and not as classes. And as long as one side has just one member, you leave it.",
+          "The warning now goes out by any way, by `Fallback` too. Then the head of operations comes: “Please send it to the whole team.” The team consists of Ada, Bo, and the night shift, which is a group itself and contains another group. Suddenly the receiver is sometimes one person and sometimes a whole tree, and `send` should not have to care. That one thing may consist of many of the same kind has just been hinted at by the channel made of channels. The next pattern does it properly."],
+      c: ["key","Cut where two things vary independently. Simple operations below, and no question after the class."], on: ["client"], o: {"mem":{"l":"In short","c":["what is said","self.channel","how it gets there"],"hl":[2]}},
+      f: [["client","mem","good","self.channel"]], note: "m × n → m + n", m: ["what is said","self.channel","how it gets there"],
+      table: [["Question","Answer"],["Sign","class names made of two nouns, in all combinations"],["Structure","the upper side holds the lower one"],["Lower side","few, simple operations that all can do"],["Differences","limit, small extra protocols, never isinstance"],["Examples","Logger × Handler × Formatter, Figure × backend, BufferedReader × raw"],["Not if","only one side varies"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `from dataclasses import dataclass, field
+
+# ---- the lower side: HOW it gets there. One simple operation, and a property
+class Mail:
+    limit = None
+    def deliver(self, to, text): return f"mail → {to}: {text}"
+class Sms:
+    limit = 30                                            # really 160; short, so that you see it
+    def deliver(self, to, text): return f"sms  → {to}: {text}"
+class Broken:
+    limit = 30
+    def deliver(self, to, text): raise OSError("provider is down")
+
+# ---- the upper side: WHAT is said
+@dataclass
+class Notification:
+    channel: object                                       # this attribute is the bridge
+    def fit(self, text):
+        n = self.channel.limit                            # not: isinstance(self.channel, Sms)
+        return text if n is None or len(text) <= n else text[:n - 1] + "…"
+    def send(self, to, text): return self.channel.deliver(to, self.fit(text))
+class Warning_(Notification):
+    def send(self, to, text): return super().send(to, "WARNING " + text)
+@dataclass
+class Digest(Notification):
+    items: list = field(default_factory=list)
+    def add(self, text): self.items.append(text)
+    def send(self, to, text="today"): return super().send(to, f"{text}: {len(self.items)} news, " + "; ".join(self.items))
+
+for kind in (Notification, Warning_, Digest):
+    for channel in (Mail(), Sms()):
+        n = kind(channel)
+        if kind is Digest: n.add("2 orders"); n.add("1 complaint")
+        print(n.send("ops", "today" if kind is Digest else "disk 91 % full on server db-2"))
+
+# ---- a new way is ONE class and works with every kind
+class Chat:
+    limit = None
+    def deliver(self, to, text): return f"chat → #{to}: {text}"
+print(Warning_(Chat()).send("ops", "disk full"))
+
+# ---- a channel made of channels: the warning notices nothing
+class Fallback:
+    def __init__(self, *channels): self.channels = channels; self.limit = min((c.limit for c in channels if c.limit), default=None)
+    def deliver(self, to, text):
+        errors = []
+        for c in self.channels:
+            try: return c.deliver(to, text)
+            except OSError as e: errors.append(e)
+        raise ExceptionGroup("no channel works", errors)
+print(Warning_(Fallback(Broken(), Mail())).send("ops", "disk full"))
+try: Warning_(Fallback(Broken(), Broken())).send("ops", "disk full")
+except* OSError as group: print(len(group.exceptions), "errors:", group.exceptions[0])
+
+# ---- the same without a class tree: rows and a function
+@dataclass(frozen=True)
+class Kind: prefix: str = ""; tries: int = 1
+def notify(kind, deliver, to, text):
+    for attempt in range(1, kind.tries + 1):
+        if deliver(to, kind.prefix + text): return attempt
+answers = iter([False, False, True])
+print("confirmed at attempt", notify(Kind("WARNING ", tries=3), lambda to, text: next(answers), "ops", "disk full"))`, out: `mail → ops: disk 91 % full on server db-2
+sms  → ops: disk 91 % full on server db-2
+mail → ops: WARNING disk 91 % full on server db-2
+sms  → ops: WARNING disk 91 % full on ser…
+mail → ops: today: 2 news, 2 orders; 1 complaint
+sms  → ops: today: 2 news, 2 orders; 1 co…
+chat → #ops: WARNING disk full
+mail → ops: WARNING disk full
+2 errors: provider is down
+confirmed at attempt 3
+` },
+  codes: [{ title: 'PYTHON', name: "in_the_library.py", src: `# The same cut in logging and in io
+import io, json, logging
+
+class JsonFormatter(logging.Formatter):
+    def format(self, record): return json.dumps({"level": record.levelname, "msg": record.getMessage()})
+
+screen, file = io.StringIO(), io.StringIO()               # stand-ins for a terminal and a file
+log = logging.getLogger("shop.bridge"); log.setLevel(logging.INFO); log.propagate = False
+plain, as_json = logging.StreamHandler(screen), logging.StreamHandler(file)
+plain.setFormatter(logging.Formatter("%(levelname)s %(message)s")); as_json.setFormatter(JsonFormatter()); as_json.setLevel(logging.WARNING)
+log.handlers = [plain, as_json]
+log.info("started"); log.warning("disk %d %%", 91)        # the code knows neither target nor form
+print("screen:", screen.getvalue().splitlines()); print("file:  ", file.getvalue().splitlines())
+
+class Countdown(io.RawIOBase):                            # the lower side: it can only fill bytes
+    def __init__(self, n): self.n, self.calls = n, 0
+    def readable(self): return True
+    def readinto(self, b):
+        self.calls += 1
+        if not self.n: return 0
+        line = f"{self.n}\\n".encode(); self.n -= 1; b[:len(line)] = line
+        return len(line)
+raw = Countdown(4)
+rich = io.BufferedReader(raw)                             # the upper side: lines, peek, iteration
+print(rich.readline(), rich.peek(1)[:1], [line.decode().strip() for line in rich], "· raw was asked", raw.calls, "times")
+print(io.TextIOWrapper(io.BufferedReader(Countdown(2))).read().split())`, out: `screen: ['INFO started', 'WARNING disk 91 %']
+file:   ['{"level": "WARNING", "msg": "disk 91 %"}']
+b'4\\n' b'3' ['3', '2', '1'] · raw was asked 5 times
+['2', '1']
+` }],
+  quiz: [["There are 4 kinds of message and 5 ways of sending. How many classes does Bridge need?",["20","About 9","5"],1,"m + n instead of m × n."],["An SMS may only be 160 characters long. What does the upper side do?",["isinstance(channel, Sms)","It asks channel.limit","It shortens everything for everybody"],1,"Ask for the property, not for the class."],["Which part of `logging` is the lower side of the bridge?",["The Logger","The Handler","The level"],1,"The logger holds handlers, and these know where it goes."]],
+  cheat: ["Sign: class names made of two nouns, in all combinations (`SmsReceipt`, `MailReceipt`, `SmsWarning` …).","Cut: the upper side (what) holds the lower side (how): m + n instead of m × n.","“Implementation” = the lower half of the work, not a subclass.","Below: few simple operations. Above: behaviour composed of them.","Differences: `channel.limit` or a small extra protocol, never `isinstance`.","The lower side can be swapped while running, and a channel may consist of channels (`Fallback`).","Library: Logger × Handler × Formatter, `BufferedReader` × raw, matplotlib backends, SQLAlchemy dialects.","One axis only: a parameter (Strategy). Made to fit afterwards: Adapter."],
+}),
+/* == end dp-bridge == */
 };

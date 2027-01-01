@@ -94,6 +94,85 @@ const adShort = play(r => {
   r.grid('g', [['MailReceipt', 'SmsReceipt', 'ChatReceipt'], ['MailReminder', 'SmsReminder', 'ChatReminder'], ['MailWarning', 'SmsWarning', 'ChatWarning']], 300, 310, { w: 150, h: 40 }); r.beat('And this? Nothing has the wrong shape here.'); r.tag('h', '3 kinds × 3 ways = 9 classes', 500, 460, 'bad'); r.beat('Two things have grown into one. That needs a cut in advance.', null, BAD);
 });
 
+/* ---------- dp-bridge ---------- */
+const brNine = play(r => {
+  const K = ['Receipt', 'Reminder', 'Warning'], W = ['Mail', 'Sms', 'Chat']; cell(r, 'c00', 'MailReceipt', 250, 110, 160, 'acc2'); r.beat('It began with one class.');
+  W.forEach((w, j) => { if (j) cell(r, 'c0' + j, w + 'Receipt', 250 + j * 190, 110, 160, ''); }); r.beat('Customers wanted other ways: a copy for each.'); [1, 2].forEach(i => W.forEach((w, j) => cell(r, 'c' + i + j, w + K[i], 250 + j * 190, 110 + i * 80, 160, ''))); r.beat('More kinds: again one for each way. Nine classes, and nobody decided it.');
+  [0, 1, 2].forEach(i => cell(r, 'n' + i, 'Wa' + K[i], 820, 110 + i * 80, 160, 'bad')); r.beat('WhatsApp is not one class but three.', null, BAD);
+  r.hot('c20', 'bad'); r.hot('c21', 'bad'); r.hot('c22', 'bad'); r.tag('t', 'repeat after 5 min · 5 min · 10 min', 440, 340, 'bad'); r.beat('And the rule for warnings exists three times, once wrongly.', null, BAD);
+});
+const brTree = play(r => {
+  cell(r, 'a', 'Message', 250, 60, 130, 'acc2'); ['Receipt', 'Warning'].forEach((t, i) => { cell(r, 'k' + i, t, 140 + i * 220, 150, 120, ''); r.edge('k' + i, 'a', 'line'); ['Mail', 'Sms'].forEach((w, j) => { cell(r, 'l' + i + j, w, 90 + i * 220 + j * 100, 240, 85, 'bad'); r.edge('l' + i + j, 'k' + i, 'line'); }); }); r.beat('Branch by kind first: the ways are repeated below.');
+  cell(r, 'b', 'Message', 740, 60, 130, 'acc2'); ['Mail', 'Sms'].forEach((t, i) => { cell(r, 'm' + i, t, 630 + i * 220, 150, 120, ''); r.edge('m' + i, 'b', 'line'); ['Receipt', 'Warning'].forEach((w, j) => { cell(r, 'n' + i + j, w, 580 + i * 220 + j * 100, 240, 92, 'bad'); r.edge('n' + i + j, 'm' + i, 'line'); }); }); r.beat('Branch by way first: now the kinds are repeated.', null, BAD);
+  cell(r, 'c', 'class SmsReceipt(Receipt, Sms): pass', 300, 340, 340, 'hot'); r.beat('Two base classes save the code, but not the nine classes.');
+  cell(r, 's', 'Sms · Receipt', 740, 340, 170, 'bad'); r.tag('t', 'two nouns, each found in other names too', 740, 400, 'hot'); r.beat('The sign: names of two parts, in all combinations.');
+});
+const brCut = play(r => {
+  ['Receipt', 'Reminder', 'Warning'].forEach((t, i) => cell(r, 'k' + i, t, 200, 90 + i * 80, 140, 'acc2')); r.beat('One family knows what is said.'); ['Mail', 'Sms', 'Chat'].forEach((t, i) => cell(r, 'w' + i, t, 780, 90 + i * 80, 120, 'hot')); r.beat('The other knows how it gets there.');
+  cell(r, 'b', 'self.channel', 490, 170, 150, 'good'); [0, 1, 2].forEach(i => { r.edge('k' + i, 'b', 'line>'); r.edge('b', 'w' + i, 'line>'); }); r.beat('Between them there is one attribute. That is the bridge.');
+  r.go('k2', 'b', ''); r.go('b', 'w1', ''); r.beat('Warning(Sms()): the combination needs no class.'); cell(r, 'w3', 'WhatsApp', 780, 330, 120, 'good'); r.edge('b', 'w3', 'ok>'); r.beat('A new way is one class and works with all kinds.'); r.tag('t', '3 × 4 = 12   →   3 + 4 = 7', 400, 400, 'good'); r.beat('Plus instead of times.');
+});
+const brWord = play(r => {
+  cell(r, 'x', 'abstract class', 200, 80, 170, 'dim'); cell(r, 'y', 'its subclass', 200, 170, 170, 'dim'); r.edge('y', 'x', 'line>'); r.tag('no', 'this is not what is meant', 200, 230, 'bad'); r.beat('“Abstraction and implementation”: most people think of this.', null, BAD);
+  cell(r, 'u', 'remote control', 680, 80, 170, 'acc2'); cell(r, 'l', 'television', 680, 230, 170, 'hot'); r.edge('u', 'l', 'ok>', 'set_volume(n)'); r.beat('It means the upper and the lower half of a job.');
+  cell(r, 'u1', 'simple', 530, 330, 110, ''); cell(r, 'u2', 'with voice', 660, 330, 120, ''); r.tag('ut', 'remote controls', 400, 330, 'dim'); r.beat('There are several of the upper half …'); ['television', 'radio', 'projector'].forEach((t, i) => cell(r, 'd' + i, t, 530 + i * 135, 400, 122, '')); r.tag('dt', 'devices', 400, 400, 'dim'); r.beat('… and several of the lower half.');
+  r.go('u', 'l', 'mute → 0'); r.hot('l', 'good'); r.beat('Any of these works with any of those: the plug stays the same.');
+});
+const brSmall = play(r => {
+  cell(r, 'w', 'Warning: prefix, repeat', 220, 90, 230, 'acc2'); cell(r, 'd', 'Digest: collect 20', 220, 200, 230, 'acc2'); cell(r, 'o', 'deliver(to, text)', 560, 145, 180, 'good'); ['Mail', 'Sms'].forEach((t, i) => { cell(r, 'c' + i, t, 850, 90 + i * 110, 110, 'hot'); r.edge('o', 'c' + i, 'line>'); }); r.edge('w', 'o', 'line>'); r.edge('d', 'o', 'line>'); r.beat('Below there is one simple operation. The cleverness is above.');
+  r.go('w', 'o', '1st'); r.go('w', 'o', '2nd'); r.beat('Repeating is the same call twice. No channel knows of it.'); r.go('d', 'o', 'one for 20'); r.beat('Collecting is one call for twenty. It works everywhere at once.');
+  obj(r, 'b', 'a channel like this', [['send_receipt', '●'], ['send_reminder', '●'], ['send_warning', '●']], 250, 290, 250, 'bad'); r.beat('If the kinds move down, the table is back, turned by ninety degrees.', null, BAD);
+  cell(r, 'q1', 'new kind: touch a channel?', 700, 310, 260, ''); cell(r, 'q2', 'new channel: touch a kind?', 700, 370, 260, ''); ['q1', 'q2'].forEach((q, i) => cell(r, 'a' + i, 'no', 890, 310 + i * 60, 60, 'good')); r.beat('The test: twice no, and the cut is right.');
+});
+const brLimit = play(r => {
+  const B = bars(r, 'b', [['SMS + emoji', 25, '70', 'bad'], ['SMS', 55, '160', 'hot'], ['mail', 230, 'no limit', 'good']], 300, { x: 130, step: 130, w: 90 }); [0, 1, 2].forEach(i => B.put(i)); r.beat('The ways are not equally good.');
+  cell(r, 'r', 'Receipt', 560, 80, 120, 'acc2'); cell(r, 'i', 'isinstance(channel, Sms)?', 780, 160, 250, 'bad'); r.go('r', 'i', '', 'bad'); r.beat('If the receipt asks for the class, the bridge is broken.', null, BAD);
+  r.set('i', { v: 'channel.limit?', s: 'good' }); cell(r, 's', 'short text', 660, 260, 130, ''); cell(r, 'l', 'long text', 860, 260, 130, ''); r.go('i', 's', '160'); r.go('i', 'l', 'None'); r.beat('It asks for the property. The channel describes itself.');
+  cell(r, 'n', 'WhatsApp: limit = 4096', 760, 350, 230, 'good'); r.go('n', 'i', ''); r.beat('A new channel brings its number along. Receipt is not touched.'); cell(r, 't', 'Threaded: reply(thread, text)', 250, 400, 280, 'hot'); r.beat('A rare ability gets a small protocol of its own.');
+});
+const brValues = play(r => {
+  cell(r, 'c', 'class Sms: def deliver(…)', 210, 80, 250, ''); cell(r, 'f', 'send_sms', 560, 80, 130, 'good'); r.go('c', 'f', 'one method'); r.beat('A channel with a single operation is simply a function.');
+  r.code(20, 150, 440, 'RECEIPT  = Kind("",         1,   0)\nREMINDER = Kind("Reminder ", 1,   0)\nWARNING  = Kind("WARNING ",  3, 300)'); r.beat('Kinds that differ only in numbers are rows, not classes.', 2); cell(r, 'n', 'notify(WARNING, send_sms, to, text)', 720, 200, 330, 'hot'); r.go('code', 'n', ''); r.go('f', 'n', ''); r.beat('The cut is the same, without any class tree.');
+  obj(r, 'd', 'Digest', [['items', '[…]'], ['add()', '●'], ['send()', '●']], 250, 320, 180, 'acc2'); r.tag('t', 'state and behaviour: now a class', 560, 370, 'good'); r.beat('If more than numbers is needed, one of them becomes a class.');
+});
+const brSwap = play(r => {
+  cell(r, 'w', 'Warning', 130, 160, 120, 'acc2'); cell(r, 's', 'Sms', 460, 90, 110, 'hot'); r.edge('w', 's', 'line>'); r.go('w', 's', ''); r.hot('s', 'bad'); r.beat('The provider is down. The warning does not arrive.', null, BAD);
+  r.cut('w', 's'); r.del('s'); box(r, 'F', 520, 160, 240, 190, GREEN, 'Fallback.deliver()', 'good'); inn(r, 'f1', '1. Sms', 520, 130, 140, 'bad'); inn(r, 'f2', '2. Mail', 520, 200, 140, 'good'); r.edge('w', 'F_t', 'line>'); r.beat('A channel that consists of channels.'); r.go('w', 'f1', '', 'bad'); r.go('f1', 'f2', ''); cell(r, 'o', 'arrived', 830, 200, 120, 'good'); r.go('f2', 'o', ''); r.beat('The first fails, the second delivers. Warning notices nothing.');
+  ['Everywhere: to all', 'Recorder: into a list', 'Mail · Sms · Chat'].forEach((t, i) => { cell(r, 'x' + i, t, 200 + i * 290, 340, 230, ''); }); r.beat('All of these have deliver(), so all of them fit.'); r.tag('t', 'one channel serves many messages: it remembers nothing about a single one', 500, 420, 'hot'); r.beat('One thing to mind: it is shared.');
+});
+const brLogging = play(r => {
+  cell(r, 'c', 'log.warning("disk 91 %")', 180, 80, 240, 'acc2'); cell(r, 'l', 'Logger shop.db', 180, 190, 170, 'hot'); r.edge('c', 'l', 'line>'); r.beat('The logger decides what is important: names and levels.');
+  ['StreamHandler', 'FileHandler', 'QueueHandler'].forEach((t, i) => { cell(r, 'h' + i, t, 500, 90 + i * 100, 160, 'good'); r.edge('l', 'h' + i, 'ok>'); }); r.beat('Handlers decide where it goes. The logger holds a list of them.');
+  ['plain text', 'JSON', 'JSON'].forEach((t, i) => { cell(r, 'f' + i, t, 780, 90 + i * 100, 130, ''); r.edge('h' + i, 'f' + i, 'line>'); }); r.beat('Formatters decide what it looks like: a second cut.');
+  r.go('c', 'l', ''); ['h0', 'h1', 'h2'].forEach(h => r.go('l', h, '')); r.beat('One call in your code, three outputs in three forms.'); cell(r, 'x', 'JsonFileDebugLogger', 300, 400, 220, 'bad'); r.tag('t', 'this is what it would be as a tree', 640, 400, 'dim'); r.beat('Without the cuts there would be classes like this one.', null, BAD);
+});
+const brDraw = play(r => {
+  [['Figure, axes, histogram', 'path · text · image', 'Agg · SVG · PDF'], ['query objects', 'text of the query', 'PostgreSQL · SQLite'], ['readline, peek, for …', 'readinto(bytes)', 'file · socket · yours']].forEach(([a, b, c], i) => { const y = 80 + i * 80; cell(r, 'a' + i, a, 180, y, 240, 'acc2'); cell(r, 'b' + i, b, 490, y, 200, 'good'); cell(r, 'c' + i, c, 800, y, 220, 'hot'); r.edge('a' + i, 'b' + i, 'line'); r.edge('b' + i, 'c' + i, 'line'); r.beat(['matplotlib: rich above, and below only simple drawing.', 'SQLAlchemy: a query above, a dialect below.', 'io: BufferedReader above, a raw stream below.'][i]); });
+  cell(r, 'r', 'class Countdown(RawIOBase): readinto()', 300, 350, 350, ''); r.beat('You write one small method …'); ['readline', 'peek', 'for line in', 'text'].forEach((t, i) => { cell(r, 'g' + i, t, 580 + i * 112, 350, 104, 'good'); }); r.go('r', 'g0', ''); r.beat('… and get all of this on top for nothing.');
+});
+const brWrong = play(r => {
+  cell(r, 'w', '“please send pictures”', 170, 60, 220, 'hot'); cell(r, 'n', 'Notification', 200, 160, 150, 'bad'); cell(r, 'd', 'deliver()', 440, 160, 130, 'bad'); ['Mail', 'Sms', 'Chat', 'WhatsApp'].forEach((t, i) => { cell(r, 'c' + i, t, 740, 70 + i * 60, 120, 'bad'); r.edge('d', 'c' + i, 'line>'); }); r.edge('n', 'd', 'line>'); r.go('w', 'n', '', 'bad'); r.beat('One wish, and both sides have to change.', null, BAD);
+  r.set('d', { v: 'deliver(Message)', s: 'good' }); r.beat('Maybe the wrong thing is handed over: a Message instead of a text.');
+  r.tag('s1', 'deliver_urgent, deliver_with_button … one method per kind', 300, 300, 'bad'); r.beat('Second sign: the interface grows with every kind.', null, BAD); r.tag('s2', 'isinstance(self.channel, …)', 300, 340, 'bad'); r.beat('Third sign: questions after the class.', null, BAD);
+  r.grid('g', [['', '●', '●'], ['●', '●', ''], ['●', '', '●']], 640, 330, { w: 80, h: 36 }); r.beat('If many cells need something special, it really is a table. Say so.');
+});
+const brOne = play(r => {
+  [['1 kind × 1 way', 'nothing', 'Nobody has asked for more: leave it.', ''], ['3 kinds × 1 way', 'a parameter', 'An ordinary function with a parameter.', ''], ['1 kind × 3 ways', 'pass a function', 'One thing varies: that is Strategy.', 'hot'], ['2 × 2, and both grow', 'the cut', 'Now it pays, and you have real examples.', 'good']].forEach(([a, b, c, s], i) => { const y = 80 + i * 75; cell(r, 'a' + i, a, 260, y, 220, 'acc2'); cell(r, 'b' + i, b, 650, y, 190, s); r.go('a' + i, 'b' + i, ''); r.beat(c); });
+  cell(r, 'x', 'guessed from one example', 300, 400, 250, 'bad'); cell(r, 'y', 'rebuilt at the second', 660, 400, 220, 'bad'); r.go('x', 'y', '', 'bad'); r.beat('An interface made too early is usually the wrong one.', null, BAD);
+});
+const brVersus = play(r => {
+  cell(r, 'a', 'Order', 150, 90, 110, 'acc2'); cell(r, 'a2', 'discount', 420, 90, 130, 'hot'); r.edge('a', 'a2', 'line>'); r.tag('t1', 'Strategy: one algorithm', 760, 90, 'dim'); r.beat('One object holds another: here a single rule varies.');
+  ['Receipt', 'Warning'].forEach((t, i) => { cell(r, 'b' + i, t, 150, 190 + i * 55, 110, 'acc2'); }); ['Mail', 'Sms'].forEach((t, i) => { cell(r, 'c' + i, t, 420, 190 + i * 55, 110, 'hot'); }); [0, 1].forEach(i => [0, 1].forEach(j => r.edge('b' + i, 'c' + j, 'line'))); r.tag('t2', 'Bridge: two families, both grow', 760, 215, 'dim'); r.beat('The same picture, with a family on each side.');
+  cell(r, 'd', 'Sms', 150, 350, 110, 'acc2'); cell(r, 'e', 'VendorSdk', 420, 350, 130, 'hot'); r.edge('d', 'e', 'line>'); r.tag('t3', 'Adapter: afterwards, so that it fits', 760, 350, 'dim'); r.beat('And once more: here two finished things have to fit.');
+  r.tag('t', 'same picture · different reason', 500, 430, 'hot'); r.beat('Say quietly that it looks the same, and then why it is not.');
+});
+const brShort = play(r => {
+  cell(r, 'k', 'what is said', 220, 90, 170, 'acc2'); cell(r, 'b', 'self.channel', 500, 90, 150, 'good'); cell(r, 'w', 'how it gets there', 780, 90, 190, 'hot'); r.edge('k', 'b', 'line>'); r.edge('b', 'w', 'line>'); r.beat('Two questions, two families, one attribute.');
+  cell(r, 's', 'send("the whole team")', 180, 250, 230, 'acc2'); cell(r, 't', 'team', 480, 210, 100, 'hot'); cell(r, 'p1', 'Ada', 440, 330, 90, 'good'); cell(r, 'p2', 'Bo', 550, 330, 90, 'good'); cell(r, 'n', 'night shift', 700, 250, 130, 'hot'); r.edge('t', 'p1', 'line>'); r.edge('t', 'p2', 'line>'); r.edge('t', 'n', 'line>'); r.beat('Now the receiver is a group …');
+  cell(r, 'g', 'standby', 840, 340, 110, 'hot'); r.edge('n', 'g', 'line>'); r.go('s', 't', ''); r.beat('… which contains a group, which contains a group.'); r.tag('t2', 'send() should not have to care', 500, 420, 'hot'); r.beat('One thing that may consist of many of its kind: the next pattern.');
+});
+
 export default {
   'dp-adapter': { "The wrong plug": adPlug, "Your words first": adWords, "The wrapper object": adObject, "Money and units": adUnits, "Foreign errors": adErrors, "One function": adFunction, "Forward the rest": adForward, "By inheritance": adInherit, "Nothing to adapt": adNothing, "The shape of data": adData, "It cannot do that": adMissing, "In the library": adLibrary, "Is it still right?": adTests, "Five wrappers": adFive, "In short": adShort },
+  'dp-bridge': { "Nine boxes": brNine, "One tree, one question": brTree, "The cut": brCut, "A misleading word": brWord, "Small steps below": brSmall, "160 characters": brLimit, "Classes or values": brValues, "Swap while running": brSwap, "logging, looked at closely": brLogging, "Drawing and storing": brDraw, "Cut in the wrong place": brWrong, "Only one axis": brOne, "Versus Strategy": brVersus, "In short": brShort },
 };

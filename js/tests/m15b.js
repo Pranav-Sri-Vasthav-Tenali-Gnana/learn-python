@@ -1,239 +1,5 @@
 // Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part B (structural).
 export default {
-/* == dp-bridge == */
-'dp-bridge': [
-  ['m', 'What is the intent of Bridge?', ['Convert interfaces', 'Share state', 'Notify observers', 'Decouple an abstraction from its implementation so both can vary independently'], 3, 'Two hierarchies joined by composition.'],
-  ['m', 'Modelling 3 notification kinds × 3 channels with inheritance needs up to…', ['3 classes', '6 classes', '9 classes', '1 class'], 2, 'm × n.'],
-  ['m', 'With Bridge, the same design needs about…', ['9 classes', '1 class', '18 classes', 'm + n = 6 classes'], 3, 'Each axis grows independently.'],
-  ['m', 'In Bridge, the “implementation” means…', ['any subclass', 'the client', 'the low-level, platform-specific half the abstraction delegates to', 'the tests'], 2, 'E.g. channels, renderers, drivers.'],
-  ['m', 'Which participant holds the reference that forms the bridge?', ['ConcreteImplementor', 'Client', 'Product', 'Abstraction'], 3, 'Abstraction has-an Implementor.'],
-  ['m', 'A good implementor interface is…', ['identical to the abstraction’s', 'as large as possible', 'small and primitive, composed by abstractions into richer behaviour', 'empty'], 2, 'Otherwise the explosion just moves.'],
-  ['m', 'How should a feature only Slack supports be handled?', ['Add it to Channel and fake it elsewhere', 'isinstance(channel, SlackChannel) in abstractions', 'Drop Slack', 'Capability flags or an optional sub-interface'], 3, 'Avoid lowest-common-denominator traps.'],
-  ['m', 'Bridge vs Strategy?', ['Different structure', 'Same structure; Bridge splits two growing hierarchies, Strategy swaps one algorithm', 'Strategy uses inheritance', 'Bridge uses globals'], 1, 'Intent differs.'],
-  ['m', 'Bridge vs Adapter?', ['Same', 'Bridge is designed up front; Adapter retrofits an existing class', 'Adapter is designed up front', 'Bridge changes interfaces'], 1, 'Before vs after.'],
-  ['m', 'Which stdlib design is a Bridge?', ['list.sort', 'json.dumps', 'Logger (abstraction) holding Handlers (implementors)', 'range'], 2, 'Both sides grow independently.'],
-  ['m', 'matplotlib Figure drawing through Agg/SVG/PDF canvases is…', ['Observer', 'Bridge', 'Memento', 'Singleton'], 1, 'Backends are implementors.'],
-  ['m', 'Can a Bridge implementation be swapped at run time?', ['No', 'Yes, it is just an attribute', 'Only with metaclasses', 'Only before __init__'], 1, 'Failover, A/B tests.'],
-  ['m', 'What is a sign the bridge has collapsed?', ['Many implementors', 'Abstractions checking isinstance(self.channel, SlackChannel)', 'Using Protocols', 'Injecting implementors'], 1, 'Coupled to concrete implementors again.'],
-  ['m', 'Who should usually own the implementor’s lifecycle (connections)?', ['Each abstraction', 'The composition root', 'The implementor itself only', 'Nobody'], 1, 'Abstractions should not close shared implementors.'],
-  ['m', 'Ports and adapters (hexagonal architecture) relates to Bridge because…', ['it uses inheritance', 'ports are implementor interfaces and adapters are concrete implementors', 'it is the same as Facade', 'it avoids interfaces'], 1, 'Bridge at system scale.'],
-  ['m', 'Which is NOT a good reason to introduce Bridge?', ['Two independent axes of variation', 'Runtime switching of implementations', 'A single implementation with no second axis in sight', 'Avoiding m × n classes'], 2, 'Premature split.'],
-  ['m', 'Refined abstractions in Python can also be…', ['metaclasses', 'global functions only', 'impossible', 'configurations of one class (prefix, retry policy) via composition'], 3, 'Not every variant needs a subclass.'],
-  ['m', 'io.BufferedReader over a raw stream is an example of…', ['Singleton', 'Prototype', 'Bridge (buffering abstraction over any raw implementation)', 'Interpreter'], 2, 'Raw streams are implementors.'],
-  ['m', 'Abstract Factory can help Bridge by…', ['replacing it', 'creating matching abstraction–implementor pairs for an environment', 'removing interfaces', 'adding observers'], 1, 'Patterns combine.'],
-  ['m', 'Bridge mainly serves which principles?', ['Only Liskov', 'YAGNI', 'DRY only', 'Open/closed on both axes and single responsibility'], 3, 'High-level vs platform details.'],
-  ['o', `class Email:
-    def deliver(self, to, body): return f"email {to}: {body}"
-class Sms:
-    def deliver(self, to, body): return f"sms {to}: {body}"
-class Note:
-    def __init__(self, ch): self.ch = ch
-    def send(self, to, t): return self.ch.deliver(to, t)
-class Urgent(Note):
-    def send(self, to, t): return self.ch.deliver(to, "!" + t.upper())
-print(Urgent(Sms()).send("ops", "down"))`, ["sms ops: !DOWN", "email ops: !DOWN", "sms ops: down", "AttributeError"], 0, 'Refined abstraction + concrete implementor.'],
-  ['o', `kinds = ["Note", "Urgent", "Digest"]
-channels = ["Email", "Sms", "Slack", "WhatsApp"]
-print(len(kinds) * len(channels), len(kinds) + len(channels))`, ["12 7", "7 12", "12 12", "7 7"], 0, 'Inheritance vs bridge class counts.'],
-  ['o', `class A:
-    def deliver(self, t): return "A:" + t
-class B:
-    def deliver(self, t): return "B:" + t
-class N:
-    def __init__(self, ch): self.ch = ch
-    def send(self, t): return self.ch.deliver(t)
-n = N(A())
-first = n.send("x")
-n.ch = B()
-print(first, n.send("x"))`, ["A:x B:x", "A:x A:x", "B:x B:x", "AttributeError"], 0, 'Runtime swap of the implementor.'],
-  ['o', `import logging, io
-buf = io.StringIO()
-log = logging.getLogger("bridge-demo")
-log.setLevel(logging.INFO)
-log.addHandler(logging.StreamHandler(buf))
-log.propagate = False
-log.info("hello")
-print(buf.getvalue().strip())`, ["hello", "INFO:bridge-demo:hello", "", "None"], 0, 'Logger delegates output to its handler.'],
-  ['o', `from dataclasses import dataclass
-@dataclass
-class Note:
-    deliver: object
-    prefix: str = ""
-    def send(self, t): return self.deliver(self.prefix + t)
-print(Note(str.upper, "re: ").send("hi"))`, ["RE: HI", "re: hi", "re: HI", "TypeError"], 0, 'Implementor as a callable.'],
-  ['o', `class Shape:
-    def __init__(self, r): self.r = r
-class Circle(Shape):
-    def draw(self): return self.r.circle(2)
-class Svg:
-    def circle(self, n): return f"<circle r={n}>"
-class Ascii:
-    def circle(self, n): return "o" * n
-print(Circle(Svg()).draw(), Circle(Ascii()).draw())`, ["<circle r=2> oo", "<circle r=2> o", "oo <circle r=2>", "AttributeError"], 0, 'Shapes × renderers.'],
-  ['o', `from typing import Protocol
-class Channel(Protocol):
-    def deliver(self, to: str, body: str) -> str: ...
-class Threaded(Protocol):
-    def reply(self, thread: str, body: str) -> str: ...
-class Slack:
-    def deliver(self, to, body): return "slack"
-    def reply(self, thread, body): return "thread " + thread
-s = Slack()
-print(hasattr(s, "reply"), s.reply("t1", "x"))`, ["True thread t1", "False thread t1", "True slack", "TypeError"], 0, 'Optional capability modelled separately.'],
-  ['o', `class Digest:
-    def __init__(self, ch): self.ch, self.items = ch, []
-    def add(self, t): self.items.append(t)
-    def send(self): return self.ch(f"{len(self.items)}: " + "; ".join(self.items))
-d = Digest(lambda b: "mail<" + b + ">")
-d.add("a"); d.add("b")
-print(d.send())`, ["mail<2: a; b>", "mail<a; b>", "2: a; b", "TypeError"], 0, 'Higher-level behaviour built from a primitive.'],
-  ['o', `class Remote:
-    def __init__(self, device): self.device = device
-    def toggle(self):
-        self.device.on = not self.device.on
-        return self.device.on
-class TV:
-    on = False
-class Radio:
-    on = True
-print(Remote(TV()).toggle(), Remote(Radio()).toggle())`, ["True False", "False True", "True True", "AttributeError"], 0, 'The classic remote × device bridge.'],
-  ['o', `class Base:
-    def __init__(self, impl): self.impl = impl
-    def op(self): return "[" + self.impl() + "]"
-class Loud(Base):
-    def op(self): return super().op().upper()
-print(Loud(lambda: "quiet").op())`, ["[QUIET]", "[quiet]", "QUIET", "TypeError"], 0, 'Refinements reuse the base abstraction.'],
-  ['o', `import io
-raw = io.BytesIO(b"line1\\nline2\\n")
-buf = io.BufferedReader(raw)
-print(buf.readline(), type(buf.raw).__name__)`, ["b'line1\\n' BytesIO", "line1 BytesIO", "b'line1' BufferedReader", "TypeError"], 0, 'Buffering abstraction over a raw implementation.'],
-  ['o', `class N:
-    def __init__(self, ch): self.ch = ch
-    def send(self, t):
-        if type(self.ch).__name__ == "Slack":
-            return "special"
-        return self.ch.deliver(t)
-class Slack:
-    def deliver(self, t): return t
-print(N(Slack()).send("x"))`, ["special", "x", "Slack", "None"], 0, 'A type check on the implementor: the bridge has collapsed.'],
-  ['t', 'Explain Bridge with a concrete example.', 'Bridge splits a design into two hierarchies joined by composition: an abstraction (what clients use) and an implementor (the low-level, platform-specific work). Example: notifications come in kinds (plain, urgent, digest) and are delivered over channels (email, SMS, Slack). Notification holds a Channel; UrgentNotification and DigestNotification refine the abstraction; EmailChannel, SmsChannel and SlackChannel implement Channel.deliver. Instead of 3 × 3 subclasses you write 3 + 3 classes, add a channel or a kind independently, and can swap the channel at run time.'],
-  ['t', 'How do you design a good implementor interface?', 'Make it a small set of primitive operations that every implementation can perform honestly (deliver(recipient, body)), and let abstractions compose them into richer behaviour (retries, formatting, batching). If the implementor mirrors the abstraction one-to-one, the explosion simply moves. Handle features only some implementations support with capability flags or optional sub-interfaces rather than forcing every implementor to fake them.'],
-  ['t', 'Bridge and Strategy have the same structure. How do they differ?', 'Strategy encapsulates one interchangeable algorithm inside a context, chosen by the client, to vary how one task is done. Bridge separates two whole hierarchies that both grow over time (abstractions and implementations) and is designed up front; the implementor typically offers several primitive operations, and both sides are extended independently. The structural similarity is real; the intent and scope differ.'],
-  ['t', 'Give real-world examples of Bridge.', 'Python logging: Logger (level filtering, hierarchy, propagation) delegates output to Handlers (StreamHandler, FileHandler, SysLogHandler, HTTPHandler), and both sides grow independently; Formatters are another split. matplotlib: Figure/Axes draw through a backend canvas (Agg, SVG, PDF, Qt). SQLAlchemy Engine/Session over dialects and DB-API drivers. io.BufferedReader over any raw stream. Device drivers and GUI toolkits over native widgets.'],
-  ['t', 'What are the consequences of Bridge?', 'Benefits: m + n classes instead of m × n; abstractions and implementations extend independently (open/closed on both axes); implementation details are hidden from clients; implementations can be switched at run time; single responsibility between high-level logic and platform details. Costs: more up-front design and indirection, the risk of a badly chosen split that is hard to change later, and overkill when there is only one axis of variation.'],
-  ['t', 'How does Bridge relate to hexagonal (ports and adapters) architecture?', 'In hexagonal architecture the domain defines ports (interfaces for persistence, messaging, external services) and infrastructure provides adapters implementing them. The domain/application logic is the abstraction side, ports are the implementor interface, and adapters are concrete implementors, often wrapping vendor SDKs. It is Bridge applied at system scale, with dependency inversion pointing towards the domain.'],
-  ['t', 'What pitfalls should you avoid when using Bridge?', 'Introducing it before a second axis of variation exists; implementor interfaces that are too large or that mirror the abstraction; abstractions doing isinstance checks on concrete implementors (the bridge collapses); lowest-common-denominator interfaces with fake implementations; and unclear ownership of implementor lifecycles such as shared connections closed by one abstraction.'],
-  ['t', 'Why is Python’s logging module considered a good Bridge?', 'Application code uses one abstraction, Logger, with levels, names, hierarchy and propagation. Where and how records are emitted is delegated to Handler implementations, which can be added, removed or replaced through configuration without touching logging calls. New handlers (cloud logging, Slack) and new logger behaviours evolve independently, which is exactly the Bridge intent.'],
-  ['t', 'How would you implement Bridge idiomatically in Python?', 'Define the implementor as a typing.Protocol (or a single callable for one-operation implementors), inject it through the abstraction’s constructor, and select implementations by configuration at the composition root (a dict from names to implementor classes). Keep abstractions small, possibly dataclasses, and model refinements by composition (a prefix, a retry policy) where subclassing is unnecessary.'],
-  ['t', 'When would you combine Bridge with Abstract Factory or Adapter?', 'An Abstract Factory can create compatible abstraction–implementor pairs for an environment (for example a per-tenant notification setup). Concrete implementors frequently are Adapters over third-party SDKs (an SmsChannel adapting a Twilio client). The combination lets you describe a design precisely: notifications bridge to channels, each channel adapts a provider, and a factory selects channels per tenant.'],
-  ['c', 'Notifications × channels with a runtime swap', 'Write implementors `EmailChannel` and `SmsChannel` with `deliver(to, body)` returning `"email:to:body"` and `"sms:to:body"` (SMS truncates body to 10 chars). Write `Notification(channel)` with `send(to, text)`, and `UrgentNotification` that sends `"URGENT " + text.upper()`. A channel can be replaced by assigning `.channel`.', `class EmailChannel:
-    def deliver(self, to, body): return "email:" + to + ":" + body
-
-class Notification:
-    def send(self, to, text):
-        return EmailChannel().deliver(to, text)`, `assert Notification(EmailChannel()).send("ada", "hi") == "email:ada:hi"
-assert Notification(SmsChannel()).send("bob", "0123456789abc") == "sms:bob:0123456789"
-u = UrgentNotification(SmsChannel())
-assert u.send("ops", "db") == "sms:ops:URGENT DB"
-u.channel = EmailChannel()
-assert u.send("ops", "disk full") == "email:ops:URGENT DISK FULL"`, `class EmailChannel:
-    def deliver(self, to, body): return f"email:{to}:{body}"
-
-class SmsChannel:
-    def deliver(self, to, body): return f"sms:{to}:{body[:10]}"
-
-class Notification:
-    def __init__(self, channel):
-        self.channel = channel
-    def send(self, to, text):
-        return self.channel.deliver(to, text)
-
-class UrgentNotification(Notification):
-    def send(self, to, text):
-        return self.channel.deliver(to, "URGENT " + text.upper())`],
-  ['c', 'Shapes × renderers', 'Write renderers `SvgRenderer` (`circle(r)` → `"<circle r=R/>"`, `rect(w, h)` → `"<rect w=W h=H/>"`) and `TextRenderer` (`circle(r)` → `"circle(R)"`, `rect(w, h)` → `"rect(WxH)"`). Write shapes `Circle(renderer, r)` and `Rect(renderer, w, h)` with `draw()`, and `Group(renderer, shapes)` whose draw joins children with " ". Return the class count needed: function `class_count(shapes, renderers)` returns shapes + renderers.', `class SvgRenderer:
-    def circle(self, r): return f"<circle r={r}/>"
-
-class Circle:
-    def __init__(self, renderer, r):
-        self.r = r
-    def draw(self):
-        return SvgRenderer().circle(self.r)
-
-def class_count(shapes, renderers):
-    return shapes * renderers`, `t, s = TextRenderer(), SvgRenderer()
-assert Circle(t, 2).draw() == "circle(2)"
-assert Rect(s, 3, 4).draw() == "<rect w=3 h=4/>"
-assert Group(t, [Circle(t, 1), Rect(t, 2, 5)]).draw() == "circle(1) rect(2x5)"
-assert class_count(3, 4) == 7`, `class SvgRenderer:
-    def circle(self, r): return f"<circle r={r}/>"
-    def rect(self, w, h): return f"<rect w={w} h={h}/>"
-
-class TextRenderer:
-    def circle(self, r): return f"circle({r})"
-    def rect(self, w, h): return f"rect({w}x{h})"
-
-class Shape:
-    def __init__(self, renderer):
-        self.renderer = renderer
-
-class Circle(Shape):
-    def __init__(self, renderer, r):
-        super().__init__(renderer); self.r = r
-    def draw(self): return self.renderer.circle(self.r)
-
-class Rect(Shape):
-    def __init__(self, renderer, w, h):
-        super().__init__(renderer); self.w, self.h = w, h
-    def draw(self): return self.renderer.rect(self.w, self.h)
-
-class Group(Shape):
-    def __init__(self, renderer, shapes):
-        super().__init__(renderer); self.shapes = shapes
-    def draw(self): return " ".join(s.draw() for s in self.shapes)
-
-def class_count(shapes, renderers):
-    return shapes + renderers`],
-  ['c', 'Capability-aware bridge', 'Define `Channel` and `Threaded` as `@runtime_checkable` Protocols (`deliver(to, body)` and `reply(thread_id, body)`). Write `SlackChannel` (supports both; reply returns `"slack-thread:ID:body"`, deliver returns `"slack:to:body"`) and `EmailChannel` (deliver only, `"email:to:body"`). Write `Conversation(channel).respond(to, body, thread_id=None)` that replies in thread when a thread id is given AND the channel is `Threaded`, otherwise delivers.', `class SlackChannel:
-    def deliver(self, to, body): return f"slack:{to}:{body}"
-
-class EmailChannel:
-    def deliver(self, to, body): return f"email:{to}:{body}"
-
-class Conversation:
-    def __init__(self, channel): self.channel = channel
-    def respond(self, to, body, thread_id=None):
-        if type(self.channel).__name__ == "SlackChannel":
-            return self.channel.reply(thread_id, body)
-        return self.channel.deliver(to, body)`, `s, e = SlackChannel(), EmailChannel()
-assert isinstance(s, Threaded) and not isinstance(e, Threaded) and isinstance(e, Channel)
-assert Conversation(s).respond("dev", "ok", thread_id="T1") == "slack-thread:T1:ok"
-assert Conversation(s).respond("dev", "ok") == "slack:dev:ok"
-assert Conversation(e).respond("ada", "hi", thread_id="T1") == "email:ada:hi"`, `from typing import Protocol, runtime_checkable
-
-@runtime_checkable
-class Channel(Protocol):
-    def deliver(self, to: str, body: str) -> str: ...
-
-@runtime_checkable
-class Threaded(Protocol):
-    def reply(self, thread_id: str, body: str) -> str: ...
-
-class SlackChannel:
-    def deliver(self, to, body): return f"slack:{to}:{body}"
-    def reply(self, thread_id, body): return f"slack-thread:{thread_id}:{body}"
-
-class EmailChannel:
-    def deliver(self, to, body): return f"email:{to}:{body}"
-
-class Conversation:
-    def __init__(self, channel): self.channel = channel
-    def respond(self, to, body, thread_id=None):
-        if thread_id is not None and isinstance(self.channel, Threaded):
-            return self.channel.reply(thread_id, body)
-        return self.channel.deliver(to, body)`],
-],
-/* == end dp-bridge == */
 /* == dp-composite == */
 'dp-composite': [
   ['m', 'What is the intent of Composite?', ['Add behaviour by wrapping', 'Share state', 'Compose objects into trees and treat individual objects and compositions uniformly', 'Convert interfaces'], 2, 'Part–whole hierarchies.'],
@@ -1712,4 +1478,242 @@ def to_vendor(order):
     return {"orderId": order.id, "amountCents": int(order.total * 100), "state": OUT[order.status]}`],
 ],
 /* == end dp-adapter == */
+/* == dp-bridge == */
+'dp-bridge': [
+  ["m", "What is the intent of Bridge?", ["Convert interfaces","Share state","Decouple an abstraction from its implementation so both can vary independently","Notify observers"], 2, "Two hierarchies joined by composition."],
+  ["m", "Modelling 3 kinds of message × 3 ways of sending with inheritance needs up to…", ["9 classes","3 classes","6 classes","1 class"], 0, "One for each combination: m × n."],
+  ["m", "With Bridge, the same design needs about…", ["9 classes","m + n = 6 classes","1 class","18 classes"], 1, "Each axis grows independently."],
+  ["m", "In Bridge, the “implementation” means…", ["any subclass","the client","the tests","the low-level, platform-specific half the abstraction delegates to"], 3, "E.g. channels, renderers, drivers."],
+  ["m", "Which participant holds the reference that forms the bridge?", ["Abstraction","ConcreteImplementor","Client","Product"], 0, "Abstraction has-an Implementor."],
+  ["m", "A good implementor interface is…", ["identical to the abstraction’s","small and primitive, composed by abstractions into richer behaviour","as large as possible","empty"], 1, "Otherwise the explosion just moves."],
+  ["m", "How should a feature only Slack supports be handled?", ["Add it to Channel and fake it elsewhere","isinstance(channel, SlackChannel) in abstractions","Drop Slack","Capability flags or an optional sub-interface"], 3, "Avoid lowest-common-denominator traps."],
+  ["m", "What is the difference between Bridge and Strategy?", ["Their structure is completely different","Strategy needs inheritance, Bridge does not","Same structure: Bridge splits two growing families, Strategy swaps one algorithm","Bridge works only for user interfaces"], 2, "The picture is the same, the reason is another."],
+  ["m", "What is the difference between Bridge and Adapter?", ["Bridge separates two sides in advance; Adapter makes finished parts fit afterwards","There is none","Adapter is planned, Bridge is a repair","Adapter works without composition"], 0, "A plan against a repair."],
+  ["m", "Which stdlib design is a Bridge?", ["list.sort","json.dumps","Logger (abstraction) holding Handlers (implementors)","range"], 2, "Both sides grow independently."],
+  ["m", "matplotlib Figure drawing through Agg/SVG/PDF canvases is…", ["Observer","Bridge","Memento","Singleton"], 1, "Backends are implementors."],
+  ["m", "Can a Bridge implementation be swapped at run time?", ["No","Only with metaclasses","Only before __init__","Yes, it is just an attribute"], 3, "Failover, A/B tests."],
+  ["m", "What is a sign the bridge has collapsed?", ["Many implementors","Abstractions checking isinstance(self.channel, SlackChannel)","Using Protocols","Injecting implementors"], 1, "Coupled to concrete implementors again."],
+  ["m", "Who should usually own the implementor’s lifecycle (connections)?", ["The composition root","Each abstraction","The implementor itself only","Nobody"], 0, "Abstractions should not close shared implementors."],
+  ["m", "Ports and adapters (hexagonal architecture) relates to Bridge because…", ["it uses inheritance","it is the same as Facade","it avoids interfaces","ports are implementor interfaces and adapters are concrete implementors"], 3, "Bridge at system scale."],
+  ["m", "Which is NOT a good reason to introduce Bridge?", ["Two independent things that both vary","Switching the lower side at run time","One way of sending, and no second one in sight","Avoiding m × n classes"], 2, "An interface guessed from a single example is usually wrong."],
+  ["m", "Three kinds of message differ only in prefix, number of tries and waiting time. What is the simplest form in Python?", ["Three classes with an abstract base class","Three metaclasses","Three values of one frozen dataclass","Three copies of the send function"], 2, "Not every variant needs a class. The separation is what counts."],
+  ["m", "io.BufferedReader over a raw stream is an example of…", ["Bridge (buffering abstraction over any raw implementation)","Singleton","Prototype","Interpreter"], 0, "Raw streams are implementors."],
+  ["m", "An SMS holds 160 characters, a mail any number. How does the upper side find out?", ["With isinstance(channel, Sms)","It shortens every text to 160","It tries, and catches the error","It asks the channel for its limit"], 3, "Ask for a property and not for the class, so a new channel needs no change above."],
+  ["m", "Bridge mainly serves which principles?", ["Only Liskov","Open/closed on both axes and single responsibility","YAGNI","DRY only"], 1, "High-level vs platform details."],
+  ["o", `class Email:
+    def deliver(self, to, body): return f"email {to}: {body}"
+class Sms:
+    def deliver(self, to, body): return f"sms {to}: {body}"
+class Note:
+    def __init__(self, ch): self.ch = ch
+    def send(self, to, t): return self.ch.deliver(to, t)
+class Urgent(Note):
+    def send(self, to, t): return self.ch.deliver(to, "!" + t.upper())
+print(Urgent(Sms()).send("ops", "down"))`, ["email ops: !DOWN","sms ops: down","AttributeError","sms ops: !DOWN"], 3, "Refined abstraction + concrete implementor."],
+  ["o", `class Mail:
+    limit = None
+class Sms:
+    limit = 7
+def fit(channel, text):
+    return text if channel.limit is None else text[:channel.limit]
+print(fit(Mail(), "disk is full"), fit(Sms(), "disk is full"))`, ["disk is disk is full","disk is full disk is","disk is full disk is full","TypeError"], 1, "The channel describes itself. The function does not ask for its class."],
+  ["o", `class A:
+    def deliver(self, t): return "A:" + t
+class B:
+    def deliver(self, t): return "B:" + t
+class N:
+    def __init__(self, ch): self.ch = ch
+    def send(self, t): return self.ch.deliver(t)
+n = N(A())
+first = n.send("x")
+n.ch = B()
+print(first, n.send("x"))`, ["A:x A:x","B:x B:x","A:x B:x","AttributeError"], 2, "Runtime swap of the implementor."],
+  ["o", `import logging, io
+buf = io.StringIO()
+log = logging.getLogger("bridge-demo")
+log.setLevel(logging.INFO)
+log.addHandler(logging.StreamHandler(buf))
+log.propagate = False
+log.info("hello")
+print(buf.getvalue().strip())`, ["hello","INFO:bridge-demo:hello","","None"], 0, "Logger delegates output to its handler."],
+  ["o", `from dataclasses import dataclass
+@dataclass
+class Note:
+    deliver: object
+    prefix: str = ""
+    def send(self, t): return self.deliver(self.prefix + t)
+print(Note(str.upper, "re: ").send("hi"))`, ["re: hi","re: HI","RE: HI","TypeError"], 2, "Implementor as a callable."],
+  ["o", `class Shape:
+    def __init__(self, r): self.r = r
+class Circle(Shape):
+    def draw(self): return self.r.circle(2)
+class Svg:
+    def circle(self, n): return f"<circle r={n}>"
+class Ascii:
+    def circle(self, n): return "o" * n
+print(Circle(Svg()).draw(), Circle(Ascii()).draw())`, ["<circle r=2> oo","<circle r=2> o","oo <circle r=2>","AttributeError"], 0, "One shape, two renderers, and no class for the combination."],
+  ["o", `from typing import Protocol
+class Channel(Protocol):
+    def deliver(self, to: str, body: str) -> str: ...
+class Threaded(Protocol):
+    def reply(self, thread: str, body: str) -> str: ...
+class Slack:
+    def deliver(self, to, body): return "slack"
+    def reply(self, thread, body): return "thread " + thread
+s = Slack()
+print(hasattr(s, "reply"), s.reply("t1", "x"))`, ["False thread t1","True slack","TypeError","True thread t1"], 3, "Optional capability modelled separately."],
+  ["o", `class Digest:
+    def __init__(self, ch): self.ch, self.items = ch, []
+    def add(self, t): self.items.append(t)
+    def send(self): return self.ch(f"{len(self.items)}: " + "; ".join(self.items))
+d = Digest(lambda b: "mail<" + b + ">")
+d.add("a"); d.add("b")
+print(d.send())`, ["mail<a; b>","mail<2: a; b>","2: a; b","TypeError"], 1, "Higher-level behaviour built from a primitive."],
+  ["o", `class Remote:
+    def __init__(self, device): self.device = device
+    def toggle(self):
+        self.device.on = not self.device.on
+        return self.device.on
+class TV:
+    on = False
+class Radio:
+    on = True
+print(Remote(TV()).toggle(), Remote(Radio()).toggle())`, ["False True","True True","AttributeError","True False"], 3, "The classic remote × device bridge."],
+  ["o", `class Base:
+    def __init__(self, impl): self.impl = impl
+    def op(self): return "[" + self.impl() + "]"
+class Loud(Base):
+    def op(self): return super().op().upper()
+print(Loud(lambda: "quiet").op())`, ["[quiet]","[QUIET]","QUIET","TypeError"], 1, "Refinements reuse the base abstraction."],
+  ["o", `import io
+raw = io.BytesIO(b"line1\\nline2\\n")
+buf = io.BufferedReader(raw)
+print(buf.readline(), type(buf.raw).__name__)`, ["line1 BytesIO","b'line1' BufferedReader","b'line1\\n' BytesIO","TypeError"], 2, "Buffering abstraction over a raw implementation."],
+  ["o", `class N:
+    def __init__(self, ch): self.ch = ch
+    def send(self, t):
+        if type(self.ch).__name__ == "Slack":
+            return "special"
+        return self.ch.deliver(t)
+class Slack:
+    def deliver(self, t): return t
+print(N(Slack()).send("x"))`, ["special","x","Slack","None"], 0, "A type check on the implementor: the bridge has collapsed."],
+  ["t", "Explain Bridge with a concrete example.", "Bridge splits a design into two hierarchies joined by composition: an abstraction (what clients use) and an implementor (the low-level, platform-specific work). Example: notifications come in kinds (plain, urgent, digest) and are delivered over channels (email, SMS, Slack). Notification holds a Channel; UrgentNotification and DigestNotification refine the abstraction; EmailChannel, SmsChannel and SlackChannel implement Channel.deliver. Instead of 3 × 3 subclasses you write 3 + 3 classes, add a channel or a kind independently, and can swap the channel at run time."],
+  ["t", "How do you design a good implementor interface?", "Make it a small set of primitive operations that every implementation can perform honestly (deliver(recipient, body)), and let abstractions compose them into richer behaviour (retries, formatting, batching). If the implementor mirrors the abstraction one-to-one, the explosion simply moves. Handle features only some implementations support with capability flags or optional sub-interfaces rather than forcing every implementor to fake them."],
+  ["t", "Bridge and Strategy have the same structure. How do they differ?", "Strategy encapsulates one interchangeable algorithm inside a context, chosen by the client, to vary how one task is done. Bridge separates two whole hierarchies that both grow over time (abstractions and implementations) and is designed up front; the implementor typically offers several primitive operations, and both sides are extended independently. The structural similarity is real; the intent and scope differ."],
+  ["t", "Give real-world examples of Bridge.", "Python logging: Logger (level filtering, hierarchy, propagation) delegates output to Handlers (StreamHandler, FileHandler, SysLogHandler, HTTPHandler), and both sides grow independently; Formatters are another split. matplotlib: Figure/Axes draw through a backend canvas (Agg, SVG, PDF, Qt). SQLAlchemy Engine/Session over dialects and DB-API drivers. io.BufferedReader over any raw stream. Device drivers and GUI toolkits over native widgets."],
+  ["t", "What are the consequences of Bridge?", "Benefits: m + n classes instead of m × n; abstractions and implementations extend independently (open/closed on both axes); implementation details are hidden from clients; implementations can be switched at run time; single responsibility between high-level logic and platform details. Costs: more up-front design and indirection, the risk of a badly chosen split that is hard to change later, and overkill when there is only one axis of variation."],
+  ["t", "How does Bridge relate to hexagonal (ports and adapters) architecture?", "In hexagonal architecture the domain defines ports (interfaces for persistence, messaging, external services) and infrastructure provides adapters implementing them. The domain/application logic is the abstraction side, ports are the implementor interface, and adapters are concrete implementors, often wrapping vendor SDKs. It is Bridge applied at system scale, with dependency inversion pointing towards the domain."],
+  ["t", "What pitfalls should you avoid when using Bridge?", "Introducing it before a second axis of variation exists; implementor interfaces that are too large or that mirror the abstraction; abstractions doing isinstance checks on concrete implementors (the bridge collapses); lowest-common-denominator interfaces with fake implementations; and unclear ownership of implementor lifecycles such as shared connections closed by one abstraction."],
+  ["t", "Why is Python’s logging module considered a good Bridge?", "Application code uses one abstraction, Logger, with levels, names, hierarchy and propagation. Where and how records are emitted is delegated to Handler implementations, which can be added, removed or replaced through configuration without touching logging calls. New handlers (cloud logging, Slack) and new logger behaviours evolve independently, which is exactly the Bridge intent."],
+  ["t", "How would you implement Bridge idiomatically in Python?", "Define the implementor as a typing.Protocol (or a single callable for one-operation implementors), inject it through the abstraction’s constructor, and select implementations by configuration at the composition root (a dict from names to implementor classes). Keep abstractions small, possibly dataclasses, and model refinements by composition (a prefix, a retry policy) where subclassing is unnecessary."],
+  ["t", "When would you combine Bridge with Abstract Factory or Adapter?", "An Abstract Factory can create compatible abstraction–implementor pairs for an environment (for example a per-tenant notification setup). Concrete implementors frequently are Adapters over third-party SDKs (an SmsChannel adapting a Twilio client). The combination lets you describe a design precisely: notifications bridge to channels, each channel adapts a provider, and a factory selects channels per tenant."],
+  ["c", "Notifications × channels with a runtime swap", "Write implementors `EmailChannel` and `SmsChannel` with `deliver(to, body)` returning `\"email:to:body\"` and `\"sms:to:body\"` (SMS truncates body to 10 chars). Write `Notification(channel)` with `send(to, text)`, and `UrgentNotification` that sends `\"URGENT \" + text.upper()`. A channel can be replaced by assigning `.channel`.", `class EmailChannel:
+    def deliver(self, to, body): return "email:" + to + ":" + body
+
+class Notification:
+    def send(self, to, text):
+        return EmailChannel().deliver(to, text)`, `assert Notification(EmailChannel()).send("ada", "hi") == "email:ada:hi"
+assert Notification(SmsChannel()).send("bob", "0123456789abc") == "sms:bob:0123456789"
+u = UrgentNotification(SmsChannel())
+assert u.send("ops", "db") == "sms:ops:URGENT DB"
+u.channel = EmailChannel()
+assert u.send("ops", "disk full") == "email:ops:URGENT DISK FULL"`, `class EmailChannel:
+    def deliver(self, to, body): return f"email:{to}:{body}"
+
+class SmsChannel:
+    def deliver(self, to, body): return f"sms:{to}:{body[:10]}"
+
+class Notification:
+    def __init__(self, channel):
+        self.channel = channel
+    def send(self, to, text):
+        return self.channel.deliver(to, text)
+
+class UrgentNotification(Notification):
+    def send(self, to, text):
+        return self.channel.deliver(to, "URGENT " + text.upper())`],
+  ["c", "Shapes × renderers", "Write renderers `SvgRenderer` (`circle(r)` → `\"<circle r=R/>\"`, `rect(w, h)` → `\"<rect w=W h=H/>\"`) and `TextRenderer` (`circle(r)` → `\"circle(R)\"`, `rect(w, h)` → `\"rect(WxH)\"`). Write shapes `Circle(renderer, r)` and `Rect(renderer, w, h)` with `draw()`, and `Group(renderer, shapes)` whose draw joins children with \" \". Return the class count needed: function `class_count(shapes, renderers)` returns shapes + renderers.", `class SvgRenderer:
+    def circle(self, r): return f"<circle r={r}/>"
+
+class Circle:
+    def __init__(self, renderer, r):
+        self.r = r
+    def draw(self):
+        return SvgRenderer().circle(self.r)
+
+def class_count(shapes, renderers):
+    return shapes * renderers`, `t, s = TextRenderer(), SvgRenderer()
+assert Circle(t, 2).draw() == "circle(2)"
+assert Rect(s, 3, 4).draw() == "<rect w=3 h=4/>"
+assert Group(t, [Circle(t, 1), Rect(t, 2, 5)]).draw() == "circle(1) rect(2x5)"
+assert class_count(3, 4) == 7`, `class SvgRenderer:
+    def circle(self, r): return f"<circle r={r}/>"
+    def rect(self, w, h): return f"<rect w={w} h={h}/>"
+
+class TextRenderer:
+    def circle(self, r): return f"circle({r})"
+    def rect(self, w, h): return f"rect({w}x{h})"
+
+class Shape:
+    def __init__(self, renderer):
+        self.renderer = renderer
+
+class Circle(Shape):
+    def __init__(self, renderer, r):
+        super().__init__(renderer); self.r = r
+    def draw(self): return self.renderer.circle(self.r)
+
+class Rect(Shape):
+    def __init__(self, renderer, w, h):
+        super().__init__(renderer); self.w, self.h = w, h
+    def draw(self): return self.renderer.rect(self.w, self.h)
+
+class Group(Shape):
+    def __init__(self, renderer, shapes):
+        super().__init__(renderer); self.shapes = shapes
+    def draw(self): return " ".join(s.draw() for s in self.shapes)
+
+def class_count(shapes, renderers):
+    return shapes + renderers`],
+  ["c", "Capability-aware bridge", "Define `Channel` and `Threaded` as `@runtime_checkable` Protocols (`deliver(to, body)` and `reply(thread_id, body)`). Write `SlackChannel` (supports both; reply returns `\"slack-thread:ID:body\"`, deliver returns `\"slack:to:body\"`) and `EmailChannel` (deliver only, `\"email:to:body\"`). Write `Conversation(channel).respond(to, body, thread_id=None)` that replies in thread when a thread id is given AND the channel is `Threaded`, otherwise delivers.", `class SlackChannel:
+    def deliver(self, to, body): return f"slack:{to}:{body}"
+
+class EmailChannel:
+    def deliver(self, to, body): return f"email:{to}:{body}"
+
+class Conversation:
+    def __init__(self, channel): self.channel = channel
+    def respond(self, to, body, thread_id=None):
+        if type(self.channel).__name__ == "SlackChannel":
+            return self.channel.reply(thread_id, body)
+        return self.channel.deliver(to, body)`, `s, e = SlackChannel(), EmailChannel()
+assert isinstance(s, Threaded) and not isinstance(e, Threaded) and isinstance(e, Channel)
+assert Conversation(s).respond("dev", "ok", thread_id="T1") == "slack-thread:T1:ok"
+assert Conversation(s).respond("dev", "ok") == "slack:dev:ok"
+assert Conversation(e).respond("ada", "hi", thread_id="T1") == "email:ada:hi"`, `from typing import Protocol, runtime_checkable
+
+@runtime_checkable
+class Channel(Protocol):
+    def deliver(self, to: str, body: str) -> str: ...
+
+@runtime_checkable
+class Threaded(Protocol):
+    def reply(self, thread_id: str, body: str) -> str: ...
+
+class SlackChannel:
+    def deliver(self, to, body): return f"slack:{to}:{body}"
+    def reply(self, thread_id, body): return f"slack-thread:{thread_id}:{body}"
+
+class EmailChannel:
+    def deliver(self, to, body): return f"email:{to}:{body}"
+
+class Conversation:
+    def __init__(self, channel): self.channel = channel
+    def respond(self, to, body, thread_id=None):
+        if thread_id is not None and isinstance(self.channel, Threaded):
+            return self.channel.reply(thread_id, body)
+        return self.channel.deliver(to, body)`],
+],
+/* == end dp-bridge == */
 };
