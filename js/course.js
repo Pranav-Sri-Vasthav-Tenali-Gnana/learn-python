@@ -468,7 +468,7 @@ export const MODULES = [
     ['ssh-fabric-ansible', 'Remote Machines', 'Paramiko, Fabric, Ansible from the Python side'],
     ['gui-textual', 'Desktop & Terminal Interfaces', 'tkinter, Qt, Textual, packaging as an executable'] ] },
   { g: 'Interview Mastery', id: 'm14', t: 'Interview Capstones', c: '#a78bfa', lv: 'Expert', d: 'The questions and builds that come up in senior Python interviews.', ls: [
-    ['tricky-outputs', 'Predict the Output', 'Twenty classic trick questions, explained.'],
+    ['tricky-outputs', 'Predict the Output', 'Twenty-two classic trick questions, explained.'],
     ['build-lru-cache', 'Build It: an LRU Cache & a Rate Limiter', 'From scratch, with tests and complexity analysis.'],
     ['build-plugin-system', 'Build It: an Event-driven Plugin System', 'Patterns, decorators, protocols and typing together.'] ] },
   { g: 'Interview Mastery', id: 'm65', t: 'Python Interview Mastery', c: '#34d399', lv: 'Mastery', d: 'Rapid-fire answers for every round, output puzzles and evidence for your CV.', ls: [
@@ -484,7 +484,7 @@ export const MODULES = [
 // Edited by hand (the generator keeps them). READY: lessons and banks written and verified; others show “coming soon”.
 export const READY = new Set(['m60', 'm54', 'm53', 'm58', 'm59', 'm52', 'm57', 'm44', 'm51', 'm31', 'm50', 'm43b', 'm49', 'm30', 'm40', 'm56', 'm43a', 'm42', 'm55', 'm64', 'm48', 'm24', 'm62', 'm25', 'm36', 'm46', 'm23', 'm47', 'm37', 'm34', 'm65', 'm45', 'm33', 'm21', 'm35', 'm41', 'm61', 'm32', 'm29', 'm27', 'm28', 'm26', 'm01', 'm02', 'm03', 'm04', 'm05', 'm06', 'm07', 'm08', 'm15', 'm09', 'm10', 'm11', 'm12', 'm13', 'm14', 'm16', 'm22', 'm17', 'm18', 'm19', 'm20', 'm38', 'm39', 'm63']);
 // DEEP: older modules already raised to the 13–15 step standard. New modules always follow it.
-export const DEEP = new Set(['m13', 'm08', 'm12', 'm04', 'm03', 'm11', 'm07', 'm06', 'm10', 'm02', 'm01', 'm05', 'm09']);
+export const DEEP = new Set(['m14', 'm13', 'm08', 'm12', 'm04', 'm03', 'm11', 'm07', 'm06', 'm10', 'm02', 'm01', 'm05', 'm09']);
 // PLAYS: modules with hand-made animated scenes in js/plays/<module>.js. Every other step gets autoPlay() from js/play.js.
 export const PLAYS = new Set(['m01', 'm02', 'm03', 'm04', 'm05', 'm06', 'm07', 'm08', 'm09', 'm10', 'm11', 'm12', 'm13', 'm14', 'm15', 'm52', 'm53', 'm54', 'm57', 'm58', 'm59', 'm60', 'm49', 'm50', 'm51', 'm30', 'm31', 'm43a', 'm43b', 'm42', 'm40', 'm44', 'm55', 'm56', 'm29', 'm38', 'm39', 'm41', 'm45', 'm21', 'm34', 'm47', 'm46', 'm36', 'm24', 'm23', 'm25', 'm62', 'm48', 'm63', 'm64', 'm32', 'm33', 'm35', 'm37', 'm61', 'm65', 'm27', 'm28', 'm26', 'm16', 'm22', 'm17', 'm18', 'm19', 'm20']);
 export const LEGACY = new Set(['m01', 'm02', 'm03', 'm04', 'm05', 'm06', 'm07', 'm08', 'm15', 'm09', 'm10', 'm11', 'm12', 'm13', 'm14']);
