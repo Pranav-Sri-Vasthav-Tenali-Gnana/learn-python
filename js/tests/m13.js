@@ -1,185 +1,4 @@
 export default {
-/* == import-system == */
-'import-system': [
-  ['m', 'What does Python check first on `import x`?', ['sys.path', 'sys.modules cache', 'the current directory', 'site-packages'], 1, 'Cached modules are reused.'],
-  ['m', 'How many times does a module’s top-level code run per process (normally)?', ['Every import', 'Once, on first import', 'Twice', 'Never'], 1, 'Later imports hit sys.modules.'],
-  ['m', 'Why does a file named `random.py` in your project break `import random`?', ['Syntax', 'sys.path puts the script directory first, so your file shadows the stdlib module', 'Permissions', 'Caching'], 1, 'Avoid stdlib names.'],
-  ['m', 'What does `python -m pkg.mod` do differently from `python pkg/mod.py`?', ['Nothing', 'Runs the module with package context (relative imports work) and puts cwd on sys.path', 'Compiles to C', 'Skips imports'], 1, 'Prefer -m for package code.'],
-  ['m', 'What is a namespace package?', ['A package with __init__.py', 'A package without __init__.py, possibly spanning several directories', 'A module alias', 'A zip file'], 1, 'PEP 420.'],
-  ['m', 'Why does a circular `from a import X` fail while `import a` might work?', ['Speed', 'from-import needs X during a’s partial initialisation; module import only binds the (partial) module', 'Random', 'Syntax'], 1, 'Partially initialised module.'],
-  ['m', 'Best fix for a circular import in most cases?', ['Local imports everywhere', 'Restructure: move shared code to a third module / enforce one-way layers', 'importlib.reload', 'sys.path hacks'], 1, 'Root cause.'],
-  ['m', 'What is `if TYPE_CHECKING:` used for?', ['Tests', 'Imports needed only for type hints, never executed at runtime', 'Debug mode', 'Speed'], 1, 'Breaks annotation-only cycles.'],
-  ['m', 'What does `importlib.import_module("plugins." + name)` do?', ['Reads a file as text', 'Imports a module by dotted name string', 'Reloads', 'Installs'], 1, 'Dynamic imports.'],
-  ['m', 'What does `importlib.util.find_spec(name)` return for a missing module?', ['raises', 'None', 'False', 'an empty spec'], 1, 'Optional dependency checks.'],
-  ['m', 'What is the limitation of `importlib.reload(mod)`?', ['It is slow', 'Objects created from the old code (and names imported with from) keep the old definitions', 'It deletes the module', 'It reloads all modules'], 1, 'Fine in REPLs only.'],
-  ['m', 'What does `if __name__ == "__main__":` guard?', ['Imports', 'Code that should run only when the module is executed as a script', 'Tests', 'Classes'], 1, 'Also needed for multiprocessing spawn.'],
-  ['m', 'What does module-level `__getattr__` (PEP 562) enable?', ['Faster imports', 'Lazy or deprecated module attributes', 'Private modules', 'Circular imports'], 1, 'Fallback for missing attributes.'],
-  ['m', 'How do you measure import time?', ['time.time()', 'python -X importtime', 'pip', 'dis'], 1, 'Sorted cumulative times.'],
-  ['m', 'What is `sys.meta_path`?', ['Path list', 'A list of finder objects consulted for imports', 'A cache', 'Environment'], 1, 'Import hooks live here.'],
-  ['m', 'Pytest’s assertion rewriting is implemented with…', ['eval', 'an import hook that rewrites test modules', 'monkeypatching assert', 'C code'], 1, 'Meta path finder.'],
-  ['m', 'What does `__all__` define?', ['Private names', 'Names exported by `from module import *` (public API)', 'Imports', 'Dependencies'], 1, 'Also documentation.'],
-  ['m', 'Relative import `from ..core import x` resolves against…', ['the cwd', 'the module’s __package__', 'sys.path[0]', 'site-packages'], 1, 'Needs package context.'],
-  ['m', 'Side effects at import time (DB connections, network calls) cause…', ['nothing', 'slow, order-dependent imports and hard-to-test modules', 'faster startup', 'better caching'], 1, 'Use explicit init functions.'],
-  ['m', 'Which is true about `from module import func` and mocking?', ['Patching module.func affects all users', 'The importer holds its own reference; patch where it is looked up', 'Mocks cannot patch functions', 'It copies the function'], 1, 'Patch "importer.func".'],
-  ['o', `import sys, types
-m = types.ModuleType("cfg")
-m.value = 1
-sys.modules["cfg"] = m
-import cfg
-cfg.value += 1
-import cfg as again
-print(again.value, again is m)`, ["2 True", "1 True", "2 False", "ModuleNotFoundError"], 0, 'Imports return the cached module object.'],
-  ['o', `import importlib.util
-print(importlib.util.find_spec("json") is not None, importlib.util.find_spec("surely_missing_mod"))`, ["True None", "True False", "False None", "ModuleNotFoundError"], 0, 'Optional dependency check.'],
-  ['o', `import types, sys
-lazy = types.ModuleType("lazy")
-exec("def __getattr__(name):\\n    if name == 'answer':\\n        return 42\\n    raise AttributeError(name)", lazy.__dict__)
-sys.modules["lazy"] = lazy
-import lazy as L
-print(L.answer)
-try:
-    L.missing
-except AttributeError as e:
-    print("AttributeError", e)`, ["42\nAttributeError missing", "42", "AttributeError missing", "None"], 0, 'PEP 562.'],
-  ['o', `import sys, types
-a = types.ModuleType("a"); b = types.ModuleType("b")
-sys.modules["a"], sys.modules["b"] = a, b
-exec("import b\\ndef use(): return b.helper()", a.__dict__)
-exec("import a\\ndef helper(): return 'ok'", b.__dict__)
-print(a.use())`, ["ok", "ImportError", "AttributeError", "None"], 0, 'Module imports resolve attributes at call time.'],
-  ['o', `print(__name__)`, ["__main__", "<module>", "builtins", "main"], 0, 'Code run as the main program.'],
-  ['o', `import importlib
-json_mod = importlib.import_module("json")
-dumps = getattr(importlib.import_module("json"), "dumps")
-print(json_mod.__name__, dumps([1]))`, ["json [1]", "json.dumps [1]", "None [1]", "ImportError"], 0, 'Dynamic import by name.'],
-  ['o', `import sys
-before = "colorsys" in sys.modules
-import colorsys
-print(before, "colorsys" in sys.modules)`, ["False True", "True True", "False False", "True False"], 0, 'Imported on demand, then cached.'],
-  ['o', `import os, tempfile, sys
-root = tempfile.mkdtemp()
-os.makedirs(os.path.join(root, "pkgx"))
-open(os.path.join(root, "pkgx", "__init__.py"), "w").write("from .util import twice\\n__all__ = ['twice']\\n")
-open(os.path.join(root, "pkgx", "util.py"), "w").write("def twice(x): return x * 2\\n")
-sys.path.insert(0, root)
-import pkgx
-print(pkgx.twice(4), pkgx.__all__, hasattr(pkgx, "util"))`, ["8 ['twice'] True", "8 ['twice'] False", "TypeError", "8 [] True"], 0, 'Importing a submodule sets it as an attribute of the package.'],
-  ['o', `import os, tempfile, sys
-root = tempfile.mkdtemp()
-os.makedirs(os.path.join(root, "cyc"))
-open(os.path.join(root, "cyc", "__init__.py"), "w").write("")
-open(os.path.join(root, "cyc", "a.py"), "w").write("from cyc.b import B\\nA = 1\\n")
-open(os.path.join(root, "cyc", "b.py"), "w").write("from cyc.a import A\\nB = 2\\n")
-sys.path.insert(0, root)
-try:
-    import cyc.a
-except ImportError as e:
-    print("partially initialized" in str(e))`, ["True", "False", "", "ModuleNotFoundError"], 0, 'Classic circular from-import.'],
-  ['o', `import sys
-print(type(sys.path).__name__, all(isinstance(p, str) for p in sys.path))`, ["list True", "tuple True", "list False", "dict True"], 0, 'sys.path is a plain list of strings.'],
-  ['o', `import importlib.metadata as md
-ep = md.EntryPoint(name="dumps", value="json:dumps", group="demo")
-print(ep.module, ep.attr, ep.load()({"a": 1}))`, ["json dumps {\"a\": 1}", "json:dumps None {\"a\": 1}", "demo dumps {\"a\": 1}", "ImportError"], 0, 'Entry points are module:attr strings.'],
-  ['o', `from typing import TYPE_CHECKING
-if TYPE_CHECKING:
-    from nonexistent_module import Thing
-def f(x: "Thing") -> int: return 1
-print(TYPE_CHECKING, f(None))`, ["False 1", "True 1", "ModuleNotFoundError", "False None"], 0, 'The guarded import never runs.'],
-  ['t', 'Walk through what happens on `import pkg.sub`.', 'Python first checks `sys.modules["pkg.sub"]`. If missing, it imports the parent `pkg` (running `pkg/__init__.py` once and caching it), then asks the finders on `sys.meta_path` (using `pkg.__path__` for submodules) for a ModuleSpec for `pkg.sub`. It creates a module object from the spec, inserts it into `sys.modules` before executing it, runs the module’s code in the module’s namespace via the loader, and sets `sub` as an attribute on `pkg`. Finally the name `pkg` is bound in the importing namespace.\nBecause module code runs once and modules are registered before execution, repeated imports are cheap and circular imports see partially initialised modules.'],
-  ['t', 'How is sys.path constructed, and what problems does it cause?', 'sys.path starts with the directory of the script being run (or the current directory for -m, -c and the REPL), then entries from PYTHONPATH, then the standard library paths, then site-packages of the active environment (plus .pth file additions). Imports search it in order and the first match wins.\nProblems: local files shadow stdlib or third-party modules (random.py, test.py, requests.py); running files directly vs with -m changes what is importable and breaks relative imports; manual sys.path manipulation in code makes imports fragile. Use packages, install your project in editable mode, and run with -m.'],
-  ['t', 'Explain circular imports and list the ways to fix them.', 'A cycle exists when module A imports B (directly or indirectly) and B imports A. During import, A is registered in sys.modules before finishing; when B tries `from A import X` and X is not defined yet, ImportError (“partially initialized module”) occurs. Even `import A` may fail later if B uses A’s attributes at import time.\nFixes in order: restructure (move shared definitions to a third module, enforce a one-directional dependency graph), use `import A` and access attributes at call time, move the import inside the function that needs it, or for type hints only use `if TYPE_CHECKING:` with postponed annotations. Tools like import-linter prevent regressions.'],
-  ['t', 'What are packages, __init__.py and namespace packages?', 'A package is a module with a `__path__` that can contain submodules. A regular package is a directory with `__init__.py`, which runs on first import and typically defines the public API (re-exports, `__all__`, version). A namespace package (PEP 420) has no `__init__.py` and can be split across several directories or distributions (e.g. company.plugins provided by different packages); Python composes its `__path__` from all locations.\nKeep `__init__.py` light (heavy imports there slow every import of any submodule) and avoid accidental namespace packages (forgotten `__init__.py`) which can hide errors.'],
-  ['t', 'How do you load plugins dynamically and safely?', 'Options: entry points (`importlib.metadata.entry_points(group="myapp.plugins")`) for installed distributions; an explicit configuration list of module paths imported with `importlib.import_module`; scanning a package with `pkgutil.iter_modules`. Load each plugin inside try/except, log failures with the plugin name, validate the loaded object against the expected interface (Protocol/ABC, api_version), and keep loading order deterministic.\nNever import code from untrusted locations: importing executes code with full permissions.'],
-  ['t', 'What should and should not happen at import time?', 'Import time should define things: functions, classes, constants, lightweight registrations (decorators adding to registries), and cheap configuration defaults. It should not open database or network connections, read large files, start threads or event loops, call external services, mutate global state of other modules, or print.\nSide effects at import make modules slow to import, order-dependent, impossible to import in tests or tools without the environment, and cause surprises in multiprocessing children. Put them in explicit `init()`, `create_app()` or `main()` functions.'],
-  ['t', 'How can you reduce application start-up time caused by imports?', 'Measure with `python -X importtime` to find heavy modules. Then: defer rarely used heavy imports into the functions that need them; use module-level `__getattr__` for lazy attributes or `importlib.util.LazyLoader`; avoid importing large frameworks just for a helper; keep package `__init__.py` files light; precompile bytecode in deployment images; and remove unused dependencies.\nFor CLIs and serverless functions, start-up time directly affects user experience and cost.'],
-  ['t', 'Why does `from module import name` matter for mocking and reloading?', 'It copies the current object reference into the importing module’s namespace at import time. Later changes to `module.name` (monkeypatching, reload, reassignment) do not affect the importer, which still uses its own reference. So `mock.patch("module.name")` does not affect code that did `from module import name`; you must patch `importer.name` instead (patch where it is looked up).\nWith `import module` and `module.name()` at call time, the lookup happens through the module object, so patches and reloads are visible.'],
-  ['t', 'What are import hooks and real-world uses?', 'Import hooks are finder/loader objects added to `sys.meta_path` (or path hooks on `sys.path_hooks`) that customise how modules are found and loaded. A finder’s `find_spec` returns a ModuleSpec with a loader whose `exec_module` populates the module.\nUses: pytest rewrites assert statements in test modules; zipimport loads from archives; PyInstaller/frozen apps load bundled modules; editable installs map packages to source directories; coverage tools; lazy loaders; importing from databases or generated code. They are powerful but rarely needed in application code.'],
-  ['t', 'How do absolute and relative imports compare, and what is the recommended style?', 'Absolute imports (`from myapp.services import billing`) are explicit, work from any location and are recommended by PEP 8. Explicit relative imports (`from .billing import charge`, `from ..core import Config`) are resolved against `__package__`; they keep imports short inside a package and make renaming the top-level package easier, but fail when a module is executed as a script.\nCommon style: absolute imports across packages, relative imports within a package if the team prefers; never use implicit relative imports (removed in Python 3) and avoid sys.path manipulation.'],
-  ['c', 'Plugin loader with discovery', 'Write `load_plugins(package_name)` that imports every module in the given package (using `pkgutil.iter_modules(pkg.__path__)` and `importlib.import_module`), collects objects named `plugin` from each module into a dict module_name → plugin, skips modules without `plugin`, and records import errors as module_name → exception type name in a second dict. Return `(plugins, errors)`.', `import importlib
-
-def load_plugins(package_name):
-    return {}, {}`, `import os, sys, tempfile
-root = tempfile.mkdtemp()
-os.makedirs(os.path.join(root, "myplugins"))
-files = {"__init__.py": "", "upper.py": "plugin = str.upper\\n", "rev.py": "plugin = lambda s: s[::-1]\\n", "helper.py": "X = 1\\n", "broken.py": "import does_not_exist\\n"}
-for name, src in files.items():
-    with open(os.path.join(root, "myplugins", name), "w") as f: f.write(src)
-sys.path.insert(0, root)
-plugins, errors = load_plugins("myplugins")
-assert sorted(plugins) == ["rev", "upper"] and plugins["upper"]("a") == "A" and plugins["rev"]("ab") == "ba"
-assert errors == {"broken": "ModuleNotFoundError"}, errors`, `import importlib, pkgutil
-
-def load_plugins(package_name):
-    pkg = importlib.import_module(package_name)
-    plugins, errors = {}, {}
-    for info in sorted(pkgutil.iter_modules(pkg.__path__), key=lambda i: i.name):
-        try:
-            mod = importlib.import_module(f"{package_name}.{info.name}")
-        except Exception as e:
-            errors[info.name] = type(e).__name__
-            continue
-        if hasattr(mod, "plugin"):
-            plugins[info.name] = mod.plugin
-    return plugins, errors`],
-  ['c', 'Lazy module attributes', 'Write `make_lazy_module(name, factories)` returning a new module object (registered in `sys.modules[name]`) whose attributes are created on first access by calling `factories[attr]()`, then cached on the module (factory called once). Unknown attributes raise AttributeError. `dir(module)` must include the factory names.', `import types
-
-def make_lazy_module(name, factories):
-    return types.ModuleType(name)`, `import sys
-calls = []
-m = make_lazy_module("heavy_stuff", {"model": lambda: calls.append("m") or "MODEL", "db": lambda: "DB"})
-import heavy_stuff
-assert heavy_stuff is m and calls == []
-assert m.model == "MODEL" and m.model == "MODEL" and calls == ["m"]
-assert "db" in dir(m) and "model" in dir(m)
-try:
-    m.nope; raise AssertionError
-except AttributeError:
-    pass`, `import sys, types
-
-def make_lazy_module(name, factories):
-    mod = types.ModuleType(name)
-    def __getattr__(attr):
-        if attr in factories:
-            value = factories[attr]()
-            setattr(mod, attr, value)
-            return value
-        raise AttributeError(f"module {name!r} has no attribute {attr!r}")
-    def __dir__():
-        return sorted(set(vars(mod)) | set(factories))
-    mod.__getattr__ = __getattr__
-    mod.__dir__ = __dir__
-    sys.modules[name] = mod
-    return mod`],
-  ['c', 'Detect import cycles', 'Given a dict module → list of modules it imports, write `find_cycle(graph)` returning one cycle as a list like `["a", "b", "a"]` (starting at the alphabetically first module in the cycle), or None if the graph is acyclic.', `def find_cycle(graph):
-    return None`, `assert find_cycle({"a": ["b"], "b": ["c"], "c": []}) is None
-assert find_cycle({"a": ["b"], "b": ["c"], "c": ["a"]}) == ["a", "b", "c", "a"]
-assert find_cycle({"x": ["y"], "y": ["x"], "a": ["x"]}) == ["x", "y", "x"]
-assert find_cycle({"m": ["m"]}) == ["m", "m"]`, `def find_cycle(graph):
-    state, stack = {}, []
-    def visit(node):
-        state[node] = "active"
-        stack.append(node)
-        for nxt in graph.get(node, []):
-            if state.get(nxt) == "active":
-                cycle = stack[stack.index(nxt):]
-                i = cycle.index(min(cycle))
-                cycle = cycle[i:] + cycle[:i]
-                return cycle + [cycle[0]]
-            if nxt not in state:
-                found = visit(nxt)
-                if found:
-                    return found
-        stack.pop()
-        state[node] = "done"
-        return None
-    for node in sorted(graph):
-        if node not in state:
-            found = visit(node)
-            if found:
-                return found
-    return None`],
-],
-/* == end import-system == */
 /* == packaging == */
 'packaging': [
   ['m', 'What does a virtual environment isolate?', ['The OS', 'Installed packages (site-packages) per project', 'Source code', 'Python syntax'], 1, 'Linked to a base interpreter.'],
@@ -559,4 +378,205 @@ def run_tests(namespace):
     return {"passed": sorted(passed), "failed": sorted(failed)}`],
 ],
 /* == end testing-deep == */
+/* == import-system == */
+'import-system': [
+  ["m", "What does Python check first on `import x`?", ["sys.path","sys.modules cache","the current directory","site-packages"], 1, "If the name is registered there, no search takes place and no code runs."],
+  ["m", "How many times does a module’s top-level code run per process (normally)?", ["Every import","Twice","Never","Once, on first import"], 3, "Afterwards the finished module comes from sys.modules, for every importer."],
+  ["m", "Why does a file named `random.py` in your project break `import random`?", ["sys.path puts the script directory first, so your file shadows the stdlib module","Syntax","Permissions","Caching"], 0, "Look at `random.__file__`, and you see your own file."],
+  ["m", "What does `python -m pkg.mod` do differently from `python pkg/mod.py`?", ["Nothing","Compiles to C","Runs the module with package context (relative imports work) and puts cwd on sys.path","Skips imports"], 2, "With the path of the file `__package__` stays empty, and `from .x` fails."],
+  ["m", "What is a namespace package?", ["A package with __init__.py","A module alias","A zip file","A package without __init__.py, possibly spanning several directories"], 3, "PEP 420. It also arises by accident when somebody forgets the __init__.py."],
+  ["m", "Why does a circular `from a import X` fail while `import a` might work?", ["Speed","from-import needs X during a’s partial initialisation; module import only binds the (partial) module","Random","Syntax"], 1, "The name a exists already, but X is only defined further down."],
+  ["m", "Best fix for a circular import in most cases?", ["Local imports everywhere","importlib.reload","Restructure: move shared code to a third module / enforce one-way layers","sys.path hacks"], 2, "A circle mostly shows that two modules share something that belongs to neither."],
+  ["m", "What is `if TYPE_CHECKING:` used for?", ["Imports needed only for type hints, never executed at runtime","Tests","Debug mode","Speed"], 0, "The checker takes it for true, the running program for false."],
+  ["m", "What does `importlib.import_module(\"plugins.\" + name)` do?", ["Reads a file as text","Imports a module by dotted name string","Reloads","Installs"], 1, "For names that only come from a setting or a list of plugins."],
+  ["m", "Python 3.15: what does `lazy import pandas as pd` do?", ["It loads pandas in a second thread","It loads pandas only in the type checker","It hides errors when pandas is missing","It binds the name and loads pandas only at the first use"], 3, "So the start stays fast. But a missing package is noticed only at the first use."],
+  ["m", "What is the limitation of `importlib.reload(mod)`?", ["Objects created from the old code (and names imported with from) keep the old definitions","It is slow","It deletes the module","It reloads all modules"], 0, "Instances and names from `from x import y` go on pointing to the old things."],
+  ["m", "What does `if __name__ == \"__main__\":` guard?", ["Imports","Tests","Code that should run only when the module is executed as a script","Classes"], 2, "When the file is imported, `__name__` is the name of the module."],
+  ["m", "What does module-level `__getattr__` (PEP 562) enable?", ["Faster imports","Private modules","Circular imports","Lazy or deprecated module attributes"], 3, "It is called only for names that the module does not have."],
+  ["m", "How do you measure import time?", ["time.time()","python -X importtime","pip","dis"], 1, "It writes the time of each single module to stderr."],
+  ["m", "What is `sys.meta_path`?", ["Path list","A cache","A list of finder objects consulted for imports","Environment"], 2, "Each finder is asked in turn, and the first one that answers wins."],
+  ["m", "Pytest’s assertion rewriting is implemented with…", ["an import hook that rewrites test modules","eval","monkeypatching assert","C code"], 0, "So `assert a == b` can also show the values of a and b."],
+  ["m", "What does `__all__` define?", ["Private names","Names exported by `from module import *` (public API)","Imports","Dependencies"], 1, "It also tells the reader what belongs to the public part."],
+  ["m", "Relative import `from ..core import x` resolves against…", ["the cwd","sys.path[0]","site-packages","the module’s __package__"], 3, "If the file was started by its path, this is empty and the import fails."],
+  ["m", "Side effects at import time (DB connections, network calls) cause…", ["slow, order-dependent imports and hard-to-test modules","nothing","faster startup","better caching"], 0, "Whoever only wants to test a function then needs a database."],
+  ["m", "Which is true about `from module import func` and mocking?", ["Patching module.func affects all users","Mocks cannot patch functions","The importer holds its own reference; patch where it is looked up","It copies the function"], 2, "So replace `importer.func`, the name that the code really uses."],
+  ["o", `import sys, types
+m = types.ModuleType("cfg")
+m.value = 1
+sys.modules["cfg"] = m
+import cfg
+cfg.value += 1
+import cfg as again
+print(again.value, again is m)`, ["1 True","2 False","ModuleNotFoundError","2 True"], 3, "There is only one object, and both names point to it."],
+  ["o", `import importlib.util
+print(importlib.util.find_spec("json") is not None, importlib.util.find_spec("surely_missing_mod"))`, ["True False","True None","False None","ModuleNotFoundError"], 1, "It asks without importing. Good for packages that may be missing."],
+  ["o", `import types, sys
+lazy = types.ModuleType("lazy")
+exec("def __getattr__(name):\\n    if name == 'answer':\\n        return 42\\n    raise AttributeError(name)", lazy.__dict__)
+sys.modules["lazy"] = lazy
+import lazy as L
+print(L.answer)
+try:
+    L.missing
+except AttributeError as e:
+    print("AttributeError", e)`, ["42","AttributeError missing","42\nAttributeError missing","None"], 2, "PEP 562: the function is asked for every name that is not there."],
+  ["o", `import sys, types
+a = types.ModuleType("a"); b = types.ModuleType("b")
+sys.modules["a"], sys.modules["b"] = a, b
+exec("import b\\ndef use(): return b.helper()", a.__dict__)
+exec("import a\\ndef helper(): return 'ok'", b.__dict__)
+print(a.use())`, ["ok","ImportError","AttributeError","None"], 0, "Both are registered, and helper is looked up only when use() is called."],
+  ["o", `import sys, types
+config = types.ModuleType("config")
+config.debug = False
+sys.modules["config"] = config
+from config import debug
+import config
+config.debug = True
+print(debug, config.debug)`, ["True True","False True","False False","ImportError"], 1, "from … import fetches the value once. Through the module you always see the current one."],
+  ["o", `import importlib
+json_mod = importlib.import_module("json")
+dumps = getattr(importlib.import_module("json"), "dumps")
+print(json_mod.__name__, dumps([1]))`, ["json.dumps [1]","None [1]","ImportError","json [1]"], 3, "import_module returns the module, and getattr fetches the function."],
+  ["o", `import sys
+before = "colorsys" in sys.modules
+import colorsys
+print(before, "colorsys" in sys.modules)`, ["False True","True True","False False","True False"], 0, "The module is registered only when it is imported for the first time."],
+  ["o", `import os, tempfile, sys
+root = tempfile.mkdtemp()
+os.makedirs(os.path.join(root, "pkgx"))
+open(os.path.join(root, "pkgx", "__init__.py"), "w").write("from .util import twice\\n__all__ = ['twice']\\n")
+open(os.path.join(root, "pkgx", "util.py"), "w").write("def twice(x): return x * 2\\n")
+sys.path.insert(0, root)
+import pkgx
+print(pkgx.twice(4), pkgx.__all__, hasattr(pkgx, "util"))`, ["8 ['twice'] False","TypeError","8 ['twice'] True","8 [] True"], 2, "Importing a submodule also makes it an attribute of its package."],
+  ["o", `import os, tempfile, sys
+root = tempfile.mkdtemp()
+os.makedirs(os.path.join(root, "cyc"))
+open(os.path.join(root, "cyc", "__init__.py"), "w").write("")
+open(os.path.join(root, "cyc", "a.py"), "w").write("from cyc.b import B\\nA = 1\\n")
+open(os.path.join(root, "cyc", "b.py"), "w").write("from cyc.a import A\\nB = 2\\n")
+sys.path.insert(0, root)
+try:
+    import cyc.a
+except ImportError as e:
+    print("partially initialized" in str(e))`, ["False","","ModuleNotFoundError","True"], 3, "a is registered but has not got as far as A = 1."],
+  ["o", `import sys, types
+runs = []
+class Finder:
+    def find_spec(self, name, path, target=None):
+        runs.append(name)
+        return None
+sys.meta_path.insert(0, Finder())
+for _ in range(2):
+    try:
+        import not_there_at_all
+    except ModuleNotFoundError as e:
+        runs.append(e.name)
+import sys
+sys.meta_path.pop(0)
+print(len(runs), set(runs))`, ["2 {'not_there_at_all'}","4 {'not_there_at_all'}","5 {'not_there_at_all', 'sys'}","ModuleNotFoundError"], 1, "A failure is not remembered, so the finder is asked again. And sys is registered already."],
+  ["o", `import importlib.metadata as md
+ep = md.EntryPoint(name="dumps", value="json:dumps", group="demo")
+print(ep.module, ep.attr, ep.load()({"a": 1}))`, ["json:dumps None {\"a\": 1}","demo dumps {\"a\": 1}","json dumps {\"a\": 1}","ImportError"], 2, "The text has the form module:attribute, and load() imports it."],
+  ["o", `from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    from nonexistent_module import Thing
+def f(x: "Thing") -> int: return 1
+print(TYPE_CHECKING, f(None))`, ["False 1","True 1","ModuleNotFoundError","False None"], 0, "At run time TYPE_CHECKING is False, so the missing module is never looked for."],
+  ["t", "Walk through what happens on `import pkg.sub`.", "Python first checks `sys.modules[\"pkg.sub\"]`. If missing, it imports the parent `pkg` (running `pkg/__init__.py` once and caching it), then asks the finders on `sys.meta_path` (using `pkg.__path__` for submodules) for a ModuleSpec for `pkg.sub`. It creates a module object from the spec, inserts it into `sys.modules` before executing it, runs the module’s code in the module’s namespace via the loader, and sets `sub` as an attribute on `pkg`. Finally the name `pkg` is bound in the importing namespace. Because module code runs once and modules are registered before execution, repeated imports are cheap and circular imports see partially initialised modules."],
+  ["t", "How is sys.path constructed, and what problems does it cause?", "sys.path starts with the directory of the script being run (or the current directory for -m, -c and the REPL), then entries from PYTHONPATH, then the standard library paths, then site-packages of the active environment (plus .pth file additions). Imports search it in order and the first match wins. Problems: local files shadow stdlib or third-party modules (random.py, test.py, requests.py); running files directly vs with -m changes what is importable and breaks relative imports; manual sys.path manipulation in code makes imports fragile. Use packages, install your project in editable mode, and run with -m."],
+  ["t", "Explain circular imports and list the ways to fix them.", "A cycle exists when module A imports B (directly or indirectly) and B imports A. During import, A is registered in sys.modules before finishing; when B tries `from A import X` and X is not defined yet, ImportError (“partially initialized module”) occurs. Even `import A` may fail later if B uses A’s attributes at import time. Fixes in order: restructure (move shared definitions to a third module, enforce a one-directional dependency graph), use `import A` and access attributes at call time, move the import inside the function that needs it, or for type hints only use `if TYPE_CHECKING:` with postponed annotations. Tools like import-linter prevent regressions."],
+  ["t", "What are packages, __init__.py and namespace packages?", "A package is a module with a `__path__` that can contain submodules. A regular package is a directory with `__init__.py`, which runs on first import and typically defines the public API (re-exports, `__all__`, version). A namespace package (PEP 420) has no `__init__.py` and can be split across several directories or distributions (e.g. company.plugins provided by different packages); Python composes its `__path__` from all locations. Keep `__init__.py` light (heavy imports there slow every import of any submodule) and avoid accidental namespace packages (forgotten `__init__.py`) which can hide errors."],
+  ["t", "How do you load plugins dynamically and safely?", "Options: entry points (`importlib.metadata.entry_points(group=\"myapp.plugins\")`) for installed distributions; an explicit configuration list of module paths imported with `importlib.import_module`; scanning a package with `pkgutil.iter_modules`. Load each plugin inside try/except, log failures with the plugin name, validate the loaded object against the expected interface (Protocol/ABC, api_version), and keep loading order deterministic. Never import code from untrusted locations: importing executes code with full permissions."],
+  ["t", "What should and should not happen at import time?", "Import time should define things: functions, classes, constants, lightweight registrations (decorators adding to registries), and cheap configuration defaults. It should not open database or network connections, read large files, start threads or event loops, call external services, mutate global state of other modules, or print. Side effects at import make modules slow to import, order-dependent, impossible to import in tests or tools without the environment, and cause surprises in multiprocessing children. Put them in explicit `init()`, `create_app()` or `main()` functions."],
+  ["t", "How can you reduce application start-up time caused by imports?", "Measure with `python -X importtime` to find heavy modules. Then: defer rarely used heavy imports into the functions that need them; use module-level `__getattr__` for lazy attributes or `importlib.util.LazyLoader`; avoid importing large frameworks just for a helper; keep package `__init__.py` files light; precompile bytecode in deployment images; and remove unused dependencies. For CLIs and serverless functions, start-up time directly affects user experience and cost."],
+  ["t", "Why does `from module import name` matter for mocking and reloading?", "It copies the current object reference into the importing module’s namespace at import time. Later changes to `module.name` (monkeypatching, reload, reassignment) do not affect the importer, which still uses its own reference. So `mock.patch(\"module.name\")` does not affect code that did `from module import name`; you must patch `importer.name` instead (patch where it is looked up). With `import module` and `module.name()` at call time, the lookup happens through the module object, so patches and reloads are visible."],
+  ["t", "What are import hooks and real-world uses?", "Import hooks are finder/loader objects added to `sys.meta_path` (or path hooks on `sys.path_hooks`) that customise how modules are found and loaded. A finder’s `find_spec` returns a ModuleSpec with a loader whose `exec_module` populates the module. Uses: pytest rewrites assert statements in test modules; zipimport loads from archives; PyInstaller/frozen apps load bundled modules; editable installs map packages to source directories; coverage tools; lazy loaders; importing from databases or generated code. They are powerful but rarely needed in application code."],
+  ["t", "How do absolute and relative imports compare, and what is the recommended style?", "Absolute imports (`from myapp.services import billing`) are explicit, work from any location and are recommended by PEP 8. Explicit relative imports (`from .billing import charge`, `from ..core import Config`) are resolved against `__package__`; they keep imports short inside a package and make renaming the top-level package easier, but fail when a module is executed as a script. Common style: absolute imports across packages, relative imports within a package if the team prefers; never use implicit relative imports (removed in Python 3) and avoid sys.path manipulation."],
+  ["c", "Plugin loader with discovery", "Write `load_plugins(package_name)` that imports every module in the given package (using `pkgutil.iter_modules(pkg.__path__)` and `importlib.import_module`), collects objects named `plugin` from each module into a dict module_name → plugin, skips modules without `plugin`, and records import errors as module_name → exception type name in a second dict. Return `(plugins, errors)`.", `import importlib
+
+def load_plugins(package_name):
+    return {}, {}`, `import os, sys, tempfile
+root = tempfile.mkdtemp()
+os.makedirs(os.path.join(root, "myplugins"))
+files = {"__init__.py": "", "upper.py": "plugin = str.upper\\n", "rev.py": "plugin = lambda s: s[::-1]\\n", "helper.py": "X = 1\\n", "broken.py": "import does_not_exist\\n"}
+for name, src in files.items():
+    with open(os.path.join(root, "myplugins", name), "w") as f: f.write(src)
+sys.path.insert(0, root)
+plugins, errors = load_plugins("myplugins")
+assert sorted(plugins) == ["rev", "upper"] and plugins["upper"]("a") == "A" and plugins["rev"]("ab") == "ba"
+assert errors == {"broken": "ModuleNotFoundError"}, errors`, `import importlib, pkgutil
+
+def load_plugins(package_name):
+    pkg = importlib.import_module(package_name)
+    plugins, errors = {}, {}
+    for info in sorted(pkgutil.iter_modules(pkg.__path__), key=lambda i: i.name):
+        try:
+            mod = importlib.import_module(f"{package_name}.{info.name}")
+        except Exception as e:
+            errors[info.name] = type(e).__name__
+            continue
+        if hasattr(mod, "plugin"):
+            plugins[info.name] = mod.plugin
+    return plugins, errors`],
+  ["c", "Lazy module attributes", "Write `make_lazy_module(name, factories)` returning a new module object (registered in `sys.modules[name]`) whose attributes are created on first access by calling `factories[attr]()`, then cached on the module (factory called once). Unknown attributes raise AttributeError. `dir(module)` must include the factory names.", `import types
+
+def make_lazy_module(name, factories):
+    return types.ModuleType(name)`, `import sys
+calls = []
+m = make_lazy_module("heavy_stuff", {"model": lambda: calls.append("m") or "MODEL", "db": lambda: "DB"})
+import heavy_stuff
+assert heavy_stuff is m and calls == []
+assert m.model == "MODEL" and m.model == "MODEL" and calls == ["m"]
+assert "db" in dir(m) and "model" in dir(m)
+try:
+    m.nope; raise AssertionError
+except AttributeError:
+    pass`, `import sys, types
+
+def make_lazy_module(name, factories):
+    mod = types.ModuleType(name)
+    def __getattr__(attr):
+        if attr in factories:
+            value = factories[attr]()
+            setattr(mod, attr, value)
+            return value
+        raise AttributeError(f"module {name!r} has no attribute {attr!r}")
+    def __dir__():
+        return sorted(set(vars(mod)) | set(factories))
+    mod.__getattr__ = __getattr__
+    mod.__dir__ = __dir__
+    sys.modules[name] = mod
+    return mod`],
+  ["c", "Detect import cycles", "Given a dict module → list of modules it imports, write `find_cycle(graph)` returning one cycle as a list like `[\"a\", \"b\", \"a\"]` (starting at the alphabetically first module in the cycle), or None if the graph is acyclic.", `def find_cycle(graph):
+    return None`, `assert find_cycle({"a": ["b"], "b": ["c"], "c": []}) is None
+assert find_cycle({"a": ["b"], "b": ["c"], "c": ["a"]}) == ["a", "b", "c", "a"]
+assert find_cycle({"x": ["y"], "y": ["x"], "a": ["x"]}) == ["x", "y", "x"]
+assert find_cycle({"m": ["m"]}) == ["m", "m"]`, `def find_cycle(graph):
+    state, stack = {}, []
+    def visit(node):
+        state[node] = "active"
+        stack.append(node)
+        for nxt in graph.get(node, []):
+            if state.get(nxt) == "active":
+                cycle = stack[stack.index(nxt):]
+                i = cycle.index(min(cycle))
+                cycle = cycle[i:] + cycle[:i]
+                return cycle + [cycle[0]]
+            if nxt not in state:
+                found = visit(nxt)
+                if found:
+                    return found
+        stack.pop()
+        state[node] = "done"
+        return None
+    for node in sorted(graph):
+        if node not in state:
+            found = visit(node)
+            if found:
+                return found
+    return None`],
+],
+/* == end import-system == */
 };
