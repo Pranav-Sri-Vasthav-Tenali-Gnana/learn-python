@@ -1,249 +1,4 @@
 export default {
-/* == class-decorators == */
-'class-decorators': [
-  ['m', 'What makes an instance usable as a decorator wrapper?', ['__init__', '__get__', '__call__', '__wrap__'], 2, 'Callable instances.'],
-  ['m', 'Why does a class-based wrapper break on methods without extra work?', ['Classes cannot be called', 'wraps fails', 'Methods are static', 'Its instance is not a descriptor, so it does not bind self'], 3, 'Functions bind via __get__; plain objects do not.'],
-  ['m', 'How do you fix the method-binding problem in a class-based decorator?', ['Use staticmethod', 'Inherit from function', 'Implement __get__ returning a bound version (e.g. functools.partial(self.__call__, obj) or types.MethodType)', 'Use __slots__'], 2, 'Make it a descriptor.'],
-  ['m', 'A class decorator (decorating a class) receives…', ['an instance', 'the metaclass', 'the module', 'the class object'], 3, 'Returns a (usually the same) class.'],
-  ['m', 'Which standard decorator operates on classes?', ['@property', '@staticmethod', '@dataclass', '@wraps'], 2, 'Also @total_ordering, @functools.singledispatchmethod is method-level.'],
-  ['m', 'How to preserve metadata on a class-based wrapper instance?', ['Nothing needed', 'Inherit from fn', '__slots__', 'functools.update_wrapper(self, fn) in __init__'], 3, 'wraps is for functions; update_wrapper works on instances.'],
-  ['m', 'Are class decorators inherited by subclasses?', ['Yes', 'Only with super()', 'No: they ran on the parent class object only', 'Only for dataclass'], 2, 'Use __init_subclass__ for inherited behaviour.'],
-  ['m', 'Order: `@classmethod` and a custom `@log` decorator. Which is generally outermost?', ['@log', 'Order irrelevant', 'Both inside', '@classmethod/@staticmethod'], 3, 'Since 3.9-3.10 classmethod chaining changed; keep classmethod outermost and decorate the function.'],
-  ['m', 'What advantage does a class-based decorator have?', ['Speed', 'No need for __call__', 'State and helper methods (reset, stats) with clear structure', 'Automatic binding'], 2, 'Good for complex stateful decorators.'],
-  ['m', 'A class decorator that wraps every method of a class should iterate over…', ['dir(cls)', 'cls.__mro__', 'globals()', 'vars(cls).items(), checking callables (and skipping dunders as needed)'], 3, 'vars gives the class’s own namespace.'],
-  ['m', 'Decorating methods inside the class body with a function decorator…', ['fails', 'needs __get__', 'works; the wrapper is a function so it binds normally', 'needs a metaclass'], 2, 'Functions are descriptors.'],
-  ['m', 'What does `types.MethodType(func, obj)` create?', ['A copy of func', 'A static method', 'A class', 'A bound method of func to obj'], 3, 'Manual binding.'],
-  ['m', 'What does @dataclass do conceptually?', ['Creates a metaclass', 'Reads annotations and adds __init__, __repr__, __eq__ (and more) to the class', 'Converts to a dict', 'Adds slots always'], 1, 'Generated via code templates.'],
-  ['m', '`@functools.total_ordering` is a decorator applied to…', ['functions', 'classes', 'modules', 'methods only'], 1, 'Adds comparison methods.'],
-  ['m', 'A singleton implemented as a class decorator returns…', ['the class', 'a function returning the single instance (so isinstance(x, Cls) breaks)', 'a metaclass', 'None'], 1, 'One reason module-level instances are preferred.'],
-  ['m', 'Where does a class decorator run relative to __init_subclass__?', ['Before', 'After the class is created (after __init_subclass__)', 'At first instantiation', 'Never together'], 1, 'Decorators run last.'],
-  ['m', 'What is `__wrapped__` set to by update_wrapper(self, fn)?', ['self', 'fn', 'None', 'the class'], 1, 'Same as wraps.'],
-  ['m', 'Why can a class-based wrapper instance hold per-function state easily?', ['It uses globals', 'It uses closures', 'Instances have attributes', 'It cannot'], 2, 'One instance per decorated function.'],
-  ['m', 'Which statement about decorating a class with a function that replaces it by a subclass is true?', ['Always safe', 'Can confuse pickling, isinstance and super() unless done carefully', 'Impossible', 'Preferred over modification'], 1, 'Prefer modifying and returning the same class.'],
-  ['m', 'Which hook lets a decorator add a class to a registry without modifying it?', ['Return a wrapper class', 'Record the class in a dict and return it unchanged', 'Use __del__', 'Override __new__'], 1, 'Registration decorator for classes.'],
-  ['o', `class Count:
-    def __init__(self, fn):
-        self.fn, self.calls = fn, 0
-    def __call__(self, *a):
-        self.calls += 1
-        return self.fn(*a)
-@Count
-def add(x, y): return x + y
-add(1, 2); add(3, 4)
-print(add.calls, type(add).__name__)`, ["2 Count", "2 function", "0 Count", "TypeError"], 0, 'The name now refers to a Count instance.'],
-  ['o', `class Count:
-    def __init__(self, fn):
-        self.fn = fn
-    def __call__(self, *a):
-        return self.fn(*a)
-class A:
-    @Count
-    def hi(self): return "hi"
-try:
-    print(A().hi())
-except TypeError:
-    print("TypeError")`, ["hi", "TypeError", "None", "AttributeError"], 1, 'self is not passed: no __get__.'],
-  ['o', `import functools
-class Count:
-    def __init__(self, fn):
-        functools.update_wrapper(self, fn)
-        self.fn = fn
-    def __call__(self, *a):
-        return self.fn(*a)
-    def __get__(self, obj, objtype=None):
-        return self if obj is None else functools.partial(self.__call__, obj)
-class A:
-    @Count
-    def hi(self): return "hi from " + type(self).__name__
-print(A().hi(), A.hi.__name__)`, ["hi from A hi", "TypeError", "hi from A Count", "hi from Count hi"], 0, '__get__ binds the instance.'],
-  ['o', `def add_repr(cls):
-    def __repr__(self):
-        return cls.__name__ + str(vars(self))
-    cls.__repr__ = __repr__
-    return cls
-@add_repr
-class P:
-    def __init__(self): self.x = 1
-print(P())`, ["P{'x': 1}", "<P object>", "P(x=1)", "TypeError"], 0, 'Class decorator adds a method.'],
-  ['o', `REG = {}
-def register(cls):
-    REG[cls.__name__.lower()] = cls
-    return cls
-@register
-class Csv: pass
-@register
-class Json: pass
-print(sorted(REG), REG["csv"] is Csv)`, ["['csv', 'json'] True", "['Csv', 'Json'] True", "[] False", "['csv'] True"], 0, 'Registry without modification.'],
-  ['o', `def shout_methods(cls):
-    for name, val in list(vars(cls).items()):
-        if callable(val) and not name.startswith("__"):
-            def make(f):
-                return lambda self, *a: f(self, *a).upper()
-            setattr(cls, name, make(val))
-    return cls
-@shout_methods
-class G:
-    def hi(self): return "hi"
-    def bye(self): return "bye"
-g = G()
-print(g.hi(), g.bye())`, ["HI BYE", "hi bye", "BYE BYE", "TypeError"], 0, 'make(f) avoids late binding.'],
-  ['o', `import functools
-def excited(cls):
-    orig = cls.greet
-    @functools.wraps(orig)
-    def greet(self): return orig(self) + "!"
-    cls.greet = greet
-    return cls
-@excited
-class A:
-    def greet(self): return "hi"
-class B(A):
-    def greet(self): return "hey"
-print(A().greet(), B().greet())`, ["hi! hey", "hi! hey!", "hi hey", "TypeError"], 0, 'B overrides greet; the class decorator only modified A.'],
-  ['o', `from dataclasses import dataclass
-@dataclass
-class P:
-    x: int
-    y: int = 0
-print(P(1), P(1) == P(1, 0), hasattr(P, "__hash__") and P.__hash__ is None)`, ["P(x=1, y=0) True True", "P(x=1) True False", "P(x=1, y=0) False True", "<P> True True"], 0, 'eq=True without frozen sets __hash__ to None.'],
-  ['o', `def singleton(cls):
-    inst = {}
-    def get(*a):
-        if cls not in inst:
-            inst[cls] = cls(*a)
-        return inst[cls]
-    return get
-@singleton
-class Config: pass
-a, b = Config(), Config()
-print(a is b, isinstance(a, type(a)), type(Config).__name__)`, ["True True function", "True True type", "False True function", "TypeError"], 0, 'Config is now a function.'],
-  ['o', `import functools
-class Memo:
-    def __init__(self, fn):
-        self.fn, self.cache = fn, {}
-        functools.update_wrapper(self, fn)
-    def __call__(self, n):
-        if n not in self.cache:
-            self.cache[n] = self.fn(n)
-        return self.cache[n]
-@Memo
-def fib(n): return n if n < 2 else fib(n - 1) + fib(n - 2)
-print(fib(20), len(fib.cache), fib.__name__)`, ["6765 21 fib", "6765 20 fib", "6765 21 Memo", "TypeError"], 0, 'Recursive calls go through the instance (the global name).'],
-  ['o', `class Tagged:
-    def __init__(self, tag): self.tag = tag
-    def __call__(self, cls):
-        cls.tag = self.tag
-        return cls
-@Tagged("v2")
-class Api: pass
-print(Api.tag, type(Api).__name__)`, ["v2 type", "v2 Tagged", "None type", "TypeError"], 0, 'A class-based decorator factory for classes.'],
-  ['o', `class Base:
-    pass
-def mark(cls):
-    cls.marked = True
-    return cls
-@mark
-class A(Base): pass
-class B(A): pass
-print(A.marked, B.marked, "marked" in vars(B))`, ["True True False", "True False False", "True True True", "AttributeError"], 0, 'B inherits the attribute but the decorator did not run on B.'],
-  ['t', 'Why do class-based decorators fail on methods, and how does implementing __get__ fix it?', 'Method binding happens through the descriptor protocol: when you access `obj.method`, Python finds a function in the class and calls `function.__get__(obj, cls)` to create a bound method that passes obj as self. An instance of an ordinary class has no `__get__`, so `obj.method` returns the wrapper instance itself, and calling it passes no self.\nImplementing `__get__(self, obj, objtype)` makes the wrapper a (non-data) descriptor: return `self` when accessed on the class (obj is None) and a bound callable otherwise (`functools.partial(self.__call__, obj)` or `types.MethodType(self, obj)`). Now the wrapped method receives self correctly.'],
-  ['t', 'Compare function-based and class-based decorators.', 'Function-based decorators (closures) are short, bind correctly as methods automatically (the wrapper is a function), and work with functools.wraps directly. They suit most cases.\nClass-based decorators make state and helper methods explicit (`calls`, `reset()`, `stats()`), allow inheritance for variants, and are easier to introspect in debuggers. Costs: you must use `update_wrapper` and implement `__get__` to support methods, and per-call overhead is slightly higher. Use classes when the decorator has rich state or configuration.'],
-  ['t', 'What can a class decorator do, and when is it preferable to a metaclass or __init_subclass__?', 'A class decorator receives the finished class and can add or replace methods, generate code from annotations (dataclass), validate structure, register the class, or wrap methods. It is explicit at the use site and does not affect subclasses (they are not decorated).\nPrefer it for one-off transformations of specific classes. Use `__init_subclass__` when every subclass of a base should be processed (registration, validation), and a metaclass only when you need class-level behaviour (operators on the class), a custom namespace (__prepare__) or control of instantiation for a whole hierarchy.'],
-  ['t', 'How does @dataclass generate methods, and what options matter most?', 'dataclass reads the class annotations in order to build a list of fields (with defaults and `field()` options), then generates source code for methods such as `__init__`, `__repr__`, `__eq__` and optionally ordering methods, `__hash__`, `__match_args__`, and compiles them with exec, attaching them to the class.\nKey options: `frozen=True` (immutability, hashability), `order=True` (comparison by field tuple), `slots=True` (3.10, memory and attribute safety), `kw_only=True` (keyword-only init), `eq=False` (identity semantics), `field(default_factory=list)` for mutable defaults, and `__post_init__` for validation.'],
-  ['t', 'Why is a singleton implemented with a class decorator considered problematic?', 'The decorator typically replaces the class with a function that returns the cached instance, so the name no longer refers to a class: `isinstance(x, Config)` fails, you cannot subclass it, class attributes and static methods are inaccessible through the name, type checkers are confused, and pickling breaks.\nAlternatives: a module-level instance (modules are already singletons), dependency injection of one instance, or a metaclass `__call__` cache if a class-level guarantee is truly required. Singletons also hurt testability because state persists between tests.'],
-  ['t', 'How would you write a decorator that wraps every public method of a class (e.g. for logging)?', 'Write a function taking `cls`, iterate over `list(vars(cls).items())` (a copy, since you modify the class), select plain functions (`inspect.isfunction`) whose names do not start with an underscore, wrap each with a function decorator that uses functools.wraps, and `setattr(cls, name, wrapped)`. Handle staticmethod/classmethod objects by unwrapping `__func__` and re-wrapping in the same type. Return cls.\nWatch for late binding in loops (use a helper function to create each wrapper), inherited methods (not in vars(cls)), and performance.'],
-  ['t', 'What does functools.update_wrapper do differently from wraps?', 'They are the same mechanism: `wraps(fn)` is a decorator factory that calls `update_wrapper(wrapper, fn)`. update_wrapper is the direct function form, convenient when the wrapper is an object you are constructing, e.g. in a class-based decorator’s `__init__`: `functools.update_wrapper(self, fn)` copies `__name__`, `__doc__`, `__qualname__`, `__module__`, annotations, merges `__dict__` into the instance’s dict and sets `self.__wrapped__ = fn`.'],
-  ['t', 'Explain how classmethod/staticmethod interact with other decorators.', 'classmethod and staticmethod return descriptor objects, not functions. A function decorator applied outside them receives a descriptor (not callable before 3.10 for staticmethod), so wraps and calling fail; apply custom decorators to the function first (below @classmethod), keeping @classmethod/@staticmethod outermost.\nPython 3.9 allowed classmethod to wrap other descriptors (e.g. properties), but that chaining was deprecated in 3.11 and removed in 3.13; do not rely on it. When wrapping methods programmatically, unwrap via `__func__` and re-apply the same descriptor type.'],
-  ['t', 'How would you count calls per instance (not per class) for a decorated method?', 'The decorator wraps the function once at class creation, so state stored on the wrapper is shared across all instances. To count per instance, store state on the instance: inside the wrapper, `self.__dict__.setdefault("_calls", Counter())[fn.__name__] += 1`, or keep a `weakref.WeakKeyDictionary` mapping instances to counts in the decorator closure (does not keep instances alive and works with slots if __weakref__ is present).\nAvoid a plain dict keyed by self: it leaks every instance.'],
-  ['t', 'What are the pros and cons of decorators that replace a class with a subclass or proxy?', 'Pros: you can add behaviour without modifying the original class (useful for third-party classes) and keep the original available. Cons: the decorated name refers to a different class, which affects `__name__`/`__qualname__` (pickling), `super()` calls inside methods, isinstance checks against the original, class identity in registries, and type checking.\nPrefer modifying and returning the same class, or composition (wrapping instances) when you cannot modify the class.'],
-  ['c', 'A class-based counting decorator that works on methods', 'Write class `CountCalls` used as `@CountCalls` on functions **and methods**. It exposes `.calls`, preserves `__name__`/`__doc__`, and binds `self` correctly when used on a method.', `class CountCalls:
-    def __init__(self, fn):
-        self.fn = fn
-        self.calls = 0
-    def __call__(self, *args, **kwargs):
-        self.calls += 1
-        return self.fn(*args, **kwargs)`, `@CountCalls
-def f(x):
-    "doc f"
-    return x
-class A:
-    @CountCalls
-    def m(self, y): return (type(self).__name__, y)
-assert f(1) == 1 and f.calls == 1 and f.__name__ == "f" and f.__doc__ == "doc f"
-a = A()
-assert a.m(2) == ("A", 2) and a.m(3) == ("A", 3)
-assert A.m.calls == 2`, `import functools
-
-class CountCalls:
-    def __init__(self, fn):
-        functools.update_wrapper(self, fn)
-        self.fn = fn
-        self.calls = 0
-    def __call__(self, *args, **kwargs):
-        self.calls += 1
-        return self.fn(*args, **kwargs)
-    def __get__(self, obj, objtype=None):
-        if obj is None:
-            return self
-        return functools.partial(self.__call__, obj)`],
-  ['c', 'Log every public method', 'Write class decorator `log_methods(cls)` that wraps every public plain method (not starting with `_`) defined on the class so each call appends `"ClassName.method"` to `LOG` before running. Keep method names with wraps and return the class itself.', `LOG = []
-
-def log_methods(cls):
-    return cls`, `LOG.clear()
-@log_methods
-class Acct:
-    def __init__(self): self.bal = 0
-    def deposit(self, n): self.bal += n; return self.bal
-    def withdraw(self, n): self.bal -= n; return self.bal
-    def _secret(self): return 1
-a = Acct()
-assert a.deposit(5) == 5 and a.withdraw(2) == 3 and a._secret() == 1
-assert LOG == ["Acct.deposit", "Acct.withdraw"], LOG
-assert Acct.deposit.__name__ == "deposit"`, `import functools, inspect
-LOG = []
-
-def log_methods(cls):
-    def wrap(name, fn):
-        @functools.wraps(fn)
-        def wrapper(*args, **kwargs):
-            LOG.append(cls.__name__ + "." + name)
-            return fn(*args, **kwargs)
-        return wrapper
-    for name, value in list(vars(cls).items()):
-        if not name.startswith("_") and inspect.isfunction(value):
-            setattr(cls, name, wrap(name, value))
-    return cls`],
-  ['c', 'A frozen-attributes class decorator', 'Write `frozen_after_init(cls)` that makes instances immutable once `__init__` finishes: setting or deleting attributes afterwards raises `AttributeError`, while `__init__` itself can assign freely. Return the same class.', `def frozen_after_init(cls):
-    return cls`, `@frozen_after_init
-class P:
-    def __init__(self, x, y):
-        self.x, self.y = x, y
-p = P(1, 2)
-assert (p.x, p.y) == (1, 2)
-for action in (lambda: setattr(p, "x", 5), lambda: delattr(p, "y")):
-    try:
-        action(); raise AssertionError("must be frozen")
-    except AttributeError:
-        pass
-q = P(3, 4)
-assert q.x == 3`, `def frozen_after_init(cls):
-    orig_init = cls.__init__
-    def __init__(self, *args, **kwargs):
-        object.__setattr__(self, "_frozen", False)
-        orig_init(self, *args, **kwargs)
-        object.__setattr__(self, "_frozen", True)
-    def __setattr__(self, name, value):
-        if getattr(self, "_frozen", False):
-            raise AttributeError("frozen: cannot set " + name)
-        object.__setattr__(self, name, value)
-    def __delattr__(self, name):
-        if getattr(self, "_frozen", False):
-            raise AttributeError("frozen: cannot delete " + name)
-        object.__delattr__(self, name)
-    cls.__init__, cls.__setattr__, cls.__delattr__ = __init__, __setattr__, __delattr__
-    return cls`],
-],
-/* == end class-decorators == */
 /* == decorator-patterns == */
 'decorator-patterns': [
   ['m', 'Which pattern does `@app.route("/x")` implement?', ['Caching', 'Retry', 'Registration', 'Timing'], 2, 'It records the view function.'],
@@ -1074,4 +829,252 @@ def require(**checks):
     return deco`],
 ],
 /* == end decorator-arguments == */
+/* == class-decorators == */
+'class-decorators': [
+  ["m", "What makes an instance usable as a decorator wrapper?", ["__init__","__get__","__call__","__wrap__"], 2, "With __call__ the instance itself can be called like a function."],
+  ["m", "Why does a class-based wrapper break on methods without extra work?", ["Classes cannot be called","wraps fails","Methods are static","Its instance is not a descriptor, so it does not bind self"], 3, "Functions bind via __get__; plain objects do not."],
+  ["m", "How do you fix the method-binding problem in a class-based decorator?", ["Use staticmethod","Inherit from function","Implement __get__ returning a bound version (e.g. functools.partial(self.__call__, obj) or types.MethodType)","Use __slots__"], 2, "With __get__ it is a descriptor and binds like a function."],
+  ["m", "A class decorator (decorating a class) receives…", ["an instance","the metaclass","the module","the class object"], 3, "Returns a (usually the same) class."],
+  ["m", "Which standard decorator operates on classes?", ["@property","@staticmethod","@dataclass","@wraps"], 2, "Also @total_ordering, @functools.singledispatchmethod is method-level."],
+  ["m", "How to preserve metadata on a class-based wrapper instance?", ["Nothing needed","Inherit from fn","__slots__","functools.update_wrapper(self, fn) in __init__"], 3, "wraps is for functions; update_wrapper works on instances."],
+  ["m", "Are class decorators inherited by subclasses?", ["Yes","Only with super()","No: they ran on the parent class object only","Only for dataclass"], 2, "Use __init_subclass__ for inherited behaviour."],
+  ["m", "Order: `@classmethod` and a custom `@log` decorator. Which is generally outermost?", ["@log","Order irrelevant","Both inside","@classmethod/@staticmethod"], 3, "A classmethod object cannot be called, so your decorator belongs below it, on the plain function."],
+  ["m", "What advantage does a class-based decorator have?", ["Speed","No need for __call__","State and helper methods (reset, stats) with clear structure","Automatic binding"], 2, "Good for complex stateful decorators."],
+  ["m", "A class decorator that wraps every method of a class should iterate over…", ["dir(cls)","cls.__mro__","globals()","vars(cls).items(), checking callables (and skipping dunders as needed)"], 3, "vars gives the class’s own namespace."],
+  ["m", "Decorating methods inside the class body with a function decorator…", ["fails","needs __get__","works; the wrapper is a function so it binds normally","needs a metaclass"], 2, "Functions are descriptors, so the wrapper receives self."],
+  ["m", "What does `types.MethodType(func, obj)` create?", ["A copy of func","A static method","A class","A bound method of func to obj"], 3, "Binding by hand, as __get__ of a function does it."],
+  ["m", "What does @dataclass do conceptually?", ["Creates a metaclass","Converts to a dict","Reads annotations and adds __init__, __repr__, __eq__ (and more) to the class","Adds slots always"], 2, "Generated via code templates."],
+  ["m", "`@functools.total_ordering` is a decorator applied to…", ["functions","modules","methods only","classes"], 3, "It adds the missing comparison methods to the class."],
+  ["m", "`@CountCalls` (a class with `__get__`) decorates the method `hi`. Objects `a` and `b` call it once each. What is `Greeter.hi.count`?", ["1, each object has its own counter","2, the decorator object exists once in the class","0, the class itself has not called it","AttributeError"], 1, "The decorator ran once, at the definition of the class. State per object belongs in the object."],
+  ["m", "Where does a class decorator run relative to __init_subclass__?", ["Before","After the class is created (after __init_subclass__)","At first instantiation","Never together"], 1, "Decorators run last."],
+  ["m", "What is `__wrapped__` set to by update_wrapper(self, fn)?", ["self","fn","None","the class"], 1, "The same as with wraps, so signature and unwrap work."],
+  ["m", "`@Retry(times=5)` is a class whose `__call__(self, fn)` returns an ordinary wrapper function. Does it need `__get__` to work on methods?", ["Yes, every decorator class does","No, the wrapper is a function and binds by itself","Only with update_wrapper","Only for class methods"], 1, "Here the object is only the decorator. What stands in the class afterwards is a function."],
+  ["m", "Which statement about decorating a class with a function that replaces it by a subclass is true?", ["Always safe","Can confuse pickling, isinstance and super() unless done carefully","Impossible","Preferred over modification"], 1, "Prefer modifying and returning the same class."],
+  ["m", "Why can `@dataclass(slots=True)` surprise you?", ["It deletes the methods of the class","It returns a new class, since slots can only be fixed at creation","It makes the class a singleton","It runs again for every subclass"], 1, "Anything that kept the old class, such as a registry, now knows another class."],
+  ["o", `class Count:
+    def __init__(self, fn):
+        self.fn, self.calls = fn, 0
+    def __call__(self, *a):
+        self.calls += 1
+        return self.fn(*a)
+@Count
+def add(x, y): return x + y
+add(1, 2); add(3, 4)
+print(add.calls, type(add).__name__)`, ["2 Count","2 function","0 Count","TypeError"], 0, "The name now refers to a Count instance."],
+  ["o", `class Count:
+    def __init__(self, fn):
+        self.fn = fn
+    def __call__(self, *a):
+        return self.fn(*a)
+class A:
+    @Count
+    def hi(self): return "hi"
+try:
+    print(A().hi())
+except TypeError:
+    print("TypeError")`, ["hi","TypeError","None","AttributeError"], 1, "self is not passed: no __get__."],
+  ["o", `import functools
+class Count:
+    def __init__(self, fn):
+        functools.update_wrapper(self, fn)
+        self.fn = fn
+    def __call__(self, *a):
+        return self.fn(*a)
+    def __get__(self, obj, objtype=None):
+        return self if obj is None else functools.partial(self.__call__, obj)
+class A:
+    @Count
+    def hi(self): return "hi from " + type(self).__name__
+print(A().hi(), A.hi.__name__)`, ["hi from A hi","TypeError","hi from A Count","hi from Count hi"], 0, "__get__ binds the instance."],
+  ["o", `def add_repr(cls):
+    def __repr__(self):
+        return cls.__name__ + str(vars(self))
+    cls.__repr__ = __repr__
+    return cls
+@add_repr
+class P:
+    def __init__(self): self.x = 1
+print(P())`, ["P{'x': 1}","<P object>","P(x=1)","TypeError"], 0, "Class decorator adds a method."],
+  ["o", `REG = {}
+def register(cls):
+    REG[cls.__name__.lower()] = cls
+    return cls
+@register
+class Csv: pass
+@register
+class Json: pass
+print(sorted(REG), REG["csv"] is Csv)`, ["['csv', 'json'] True","['Csv', 'Json'] True","[] False","['csv'] True"], 0, "Registry without modification."],
+  ["o", `def shout_methods(cls):
+    for name, val in list(vars(cls).items()):
+        if callable(val) and not name.startswith("__"):
+            def make(f):
+                return lambda self, *a: f(self, *a).upper()
+            setattr(cls, name, make(val))
+    return cls
+@shout_methods
+class G:
+    def hi(self): return "hi"
+    def bye(self): return "bye"
+g = G()
+print(g.hi(), g.bye())`, ["HI BYE","hi bye","BYE BYE","TypeError"], 0, "make(f) avoids late binding."],
+  ["o", `import functools
+def excited(cls):
+    orig = cls.greet
+    @functools.wraps(orig)
+    def greet(self): return orig(self) + "!"
+    cls.greet = greet
+    return cls
+@excited
+class A:
+    def greet(self): return "hi"
+class B(A):
+    def greet(self): return "hey"
+print(A().greet(), B().greet())`, ["hi! hey","hi! hey!","hi hey","TypeError"], 0, "B overrides greet; the class decorator only modified A."],
+  ["o", `from dataclasses import dataclass
+@dataclass
+class P:
+    x: int
+    y: int = 0
+print(P(1), P(1) == P(1, 0), hasattr(P, "__hash__") and P.__hash__ is None)`, ["P(x=1, y=0) True True","P(x=1) True False","P(x=1, y=0) False True","<P> True True"], 0, "eq=True without frozen sets __hash__ to None."],
+  ["o", `import types
+class Count:
+    def __init__(self, fn): self.fn, self.n = fn, 0
+    def __call__(self, *a):
+        self.n += 1
+        return self.fn(*a)
+    def __get__(self, obj, owner=None):
+        return self if obj is None else types.MethodType(self, obj)
+class A:
+    @Count
+    def hi(self): return "hi"
+a, b = A(), A()
+a.hi(); b.hi(); b.hi()
+print(A.hi.n, a.hi == a.hi, a.hi is a.hi)`, ["1 True True","3 True False","3 True True","2 False False"], 1, "One Count object for all instances. Each access makes a new bound method, which is equal but not identical."],
+  ["o", `import functools
+class Memo:
+    def __init__(self, fn):
+        self.fn, self.cache = fn, {}
+        functools.update_wrapper(self, fn)
+    def __call__(self, n):
+        if n not in self.cache:
+            self.cache[n] = self.fn(n)
+        return self.cache[n]
+@Memo
+def fib(n): return n if n < 2 else fib(n - 1) + fib(n - 2)
+print(fib(20), len(fib.cache), fib.__name__)`, ["6765 21 fib","6765 20 fib","6765 21 Memo","TypeError"], 0, "Recursive calls go through the instance (the global name)."],
+  ["o", `class Tagged:
+    def __init__(self, tag): self.tag = tag
+    def __call__(self, cls):
+        cls.tag = self.tag
+        return cls
+@Tagged("v2")
+class Api: pass
+print(Api.tag, type(Api).__name__)`, ["v2 type","v2 Tagged","None type","TypeError"], 0, "A class-based decorator factory for classes."],
+  ["o", `class Base:
+    pass
+def mark(cls):
+    cls.marked = True
+    return cls
+@mark
+class A(Base): pass
+class B(A): pass
+print(A.marked, B.marked, "marked" in vars(B))`, ["True True False","True False False","True True True","AttributeError"], 0, "B inherits the attribute but the decorator did not run on B."],
+  ["t", "Why do class-based decorators fail on methods, and how does implementing __get__ fix it?", "Method binding happens through the descriptor protocol: when you access `obj.method`, Python finds a function in the class and calls `function.__get__(obj, cls)` to create a bound method that passes obj as self. An instance of an ordinary class has no `__get__`, so `obj.method` returns the wrapper instance itself, and calling it passes no self. Implementing `__get__(self, obj, objtype)` makes the wrapper a (non-data) descriptor: return `self` when accessed on the class (obj is None) and a bound callable otherwise (`functools.partial(self.__call__, obj)` or `types.MethodType(self, obj)`). Now the wrapped method receives self correctly."],
+  ["t", "Compare function-based and class-based decorators.", "Function-based decorators (closures) are short, bind correctly as methods automatically (the wrapper is a function), and work with functools.wraps directly. They suit most cases. Class-based decorators make state and helper methods explicit (`calls`, `reset()`, `stats()`), allow inheritance for variants, and are easier to introspect in debuggers. Costs: you must use `update_wrapper` and implement `__get__` to support methods, and per-call overhead is slightly higher. Use classes when the decorator has rich state or configuration."],
+  ["t", "What can a class decorator do, and when is it preferable to a metaclass or __init_subclass__?", "A class decorator receives the finished class and can add or replace methods, generate code from annotations (dataclass), validate structure, register the class, or wrap methods. It is explicit at the use site and does not affect subclasses (they are not decorated). Prefer it for one-off transformations of specific classes. Use `__init_subclass__` when every subclass of a base should be processed (registration, validation), and a metaclass only when you need class-level behaviour (operators on the class), a custom namespace (__prepare__) or control of instantiation for a whole hierarchy."],
+  ["t", "How does @dataclass generate methods, and what options matter most?", "dataclass reads the class annotations in order to build a list of fields (with defaults and `field()` options), then generates source code for methods such as `__init__`, `__repr__`, `__eq__` and optionally ordering methods, `__hash__`, `__match_args__`, and compiles them with exec, attaching them to the class. Key options: `frozen=True` (immutability, hashability), `order=True` (comparison by field tuple), `slots=True` (3.10, memory and attribute safety), `kw_only=True` (keyword-only init), `eq=False` (identity semantics), `field(default_factory=list)` for mutable defaults, and `__post_init__` for validation."],
+  ["t", "Why is a singleton implemented with a class decorator considered problematic?", "The decorator typically replaces the class with a function that returns the cached instance, so the name no longer refers to a class: `isinstance(x, Config)` fails, you cannot subclass it, class attributes and static methods are inaccessible through the name, type checkers are confused, and pickling breaks. Alternatives: a module-level instance (modules are already singletons), dependency injection of one instance, or a metaclass `__call__` cache if a class-level guarantee is truly required. Singletons also hurt testability because state persists between tests."],
+  ["t", "How would you write a decorator that wraps every public method of a class (e.g. for logging)?", "Write a function taking `cls`, iterate over `list(vars(cls).items())` (a copy, since you modify the class), select plain functions (`inspect.isfunction`) whose names do not start with an underscore, wrap each with a function decorator that uses functools.wraps, and `setattr(cls, name, wrapped)`. Handle staticmethod/classmethod objects by unwrapping `__func__` and re-wrapping in the same type. Return cls. Watch for late binding in loops (use a helper function to create each wrapper), inherited methods (not in vars(cls)), and performance."],
+  ["t", "What does functools.update_wrapper do differently from wraps?", "They are the same mechanism: `wraps(fn)` is a decorator factory that calls `update_wrapper(wrapper, fn)`. update_wrapper is the direct function form, convenient when the wrapper is an object you are constructing, e.g. in a class-based decorator’s `__init__`: `functools.update_wrapper(self, fn)` copies `__name__`, `__doc__`, `__qualname__`, `__module__`, annotations, merges `__dict__` into the instance’s dict and sets `self.__wrapped__ = fn`."],
+  ["t", "Explain how classmethod/staticmethod interact with other decorators.", "classmethod and staticmethod return descriptor objects, not functions. A function decorator applied outside them receives a descriptor (not callable before 3.10 for staticmethod), so wraps and calling fail; apply custom decorators to the function first (below @classmethod), keeping @classmethod/@staticmethod outermost. Python 3.9 allowed classmethod to wrap other descriptors (e.g. properties), but that chaining was deprecated in 3.11 and removed in 3.13; do not rely on it. When wrapping methods programmatically, unwrap via `__func__` and re-apply the same descriptor type."],
+  ["t", "How would you count calls per instance (not per class) for a decorated method?", "The decorator wraps the function once at class creation, so state stored on the wrapper is shared across all instances. To count per instance, store state on the instance: inside the wrapper, `self.__dict__.setdefault(\"_calls\", Counter())[fn.__name__] += 1`, or keep a `weakref.WeakKeyDictionary` mapping instances to counts in the decorator closure (does not keep instances alive and works with slots if __weakref__ is present). Avoid a plain dict keyed by self: it leaks every instance."],
+  ["t", "What are the pros and cons of decorators that replace a class with a subclass or proxy?", "Pros: you can add behaviour without modifying the original class (useful for third-party classes) and keep the original available. Cons: the decorated name refers to a different class, which affects `__name__`/`__qualname__` (pickling), `super()` calls inside methods, isinstance checks against the original, class identity in registries, and type checking. Prefer modifying and returning the same class, or composition (wrapping instances) when you cannot modify the class."],
+  ["c", "A class-based counting decorator that works on methods", "Write class `CountCalls` used as `@CountCalls` on functions **and methods**. It exposes `.calls`, preserves `__name__`/`__doc__`, and binds `self` correctly when used on a method.", `class CountCalls:
+    def __init__(self, fn):
+        self.fn = fn
+        self.calls = 0
+    def __call__(self, *args, **kwargs):
+        self.calls += 1
+        return self.fn(*args, **kwargs)`, `@CountCalls
+def f(x):
+    "doc f"
+    return x
+class A:
+    @CountCalls
+    def m(self, y): return (type(self).__name__, y)
+assert f(1) == 1 and f.calls == 1 and f.__name__ == "f" and f.__doc__ == "doc f"
+a = A()
+assert a.m(2) == ("A", 2) and a.m(3) == ("A", 3)
+assert A.m.calls == 2`, `import functools
+
+class CountCalls:
+    def __init__(self, fn):
+        functools.update_wrapper(self, fn)
+        self.fn = fn
+        self.calls = 0
+    def __call__(self, *args, **kwargs):
+        self.calls += 1
+        return self.fn(*args, **kwargs)
+    def __get__(self, obj, objtype=None):
+        if obj is None:
+            return self
+        return functools.partial(self.__call__, obj)`],
+  ["c", "Log every public method", "Write class decorator `log_methods(cls)` that wraps every public plain method (not starting with `_`) defined on the class so each call appends `\"ClassName.method\"` to `LOG` before running. Keep method names with wraps and return the class itself.", `LOG = []
+
+def log_methods(cls):
+    return cls`, `LOG.clear()
+@log_methods
+class Acct:
+    def __init__(self): self.bal = 0
+    def deposit(self, n): self.bal += n; return self.bal
+    def withdraw(self, n): self.bal -= n; return self.bal
+    def _secret(self): return 1
+a = Acct()
+assert a.deposit(5) == 5 and a.withdraw(2) == 3 and a._secret() == 1
+assert LOG == ["Acct.deposit", "Acct.withdraw"], LOG
+assert Acct.deposit.__name__ == "deposit"`, `import functools, inspect
+LOG = []
+
+def log_methods(cls):
+    def wrap(name, fn):
+        @functools.wraps(fn)
+        def wrapper(*args, **kwargs):
+            LOG.append(cls.__name__ + "." + name)
+            return fn(*args, **kwargs)
+        return wrapper
+    for name, value in list(vars(cls).items()):
+        if not name.startswith("_") and inspect.isfunction(value):
+            setattr(cls, name, wrap(name, value))
+    return cls`],
+  ["c", "A frozen-attributes class decorator", "Write `frozen_after_init(cls)` that makes instances immutable once `__init__` finishes: setting or deleting attributes afterwards raises `AttributeError`, while `__init__` itself can assign freely. Return the same class.", `def frozen_after_init(cls):
+    return cls`, `@frozen_after_init
+class P:
+    def __init__(self, x, y):
+        self.x, self.y = x, y
+p = P(1, 2)
+assert (p.x, p.y) == (1, 2)
+for action in (lambda: setattr(p, "x", 5), lambda: delattr(p, "y")):
+    try:
+        action(); raise AssertionError("must be frozen")
+    except AttributeError:
+        pass
+q = P(3, 4)
+assert q.x == 3`, `def frozen_after_init(cls):
+    orig_init = cls.__init__
+    def __init__(self, *args, **kwargs):
+        object.__setattr__(self, "_frozen", False)
+        orig_init(self, *args, **kwargs)
+        object.__setattr__(self, "_frozen", True)
+    def __setattr__(self, name, value):
+        if getattr(self, "_frozen", False):
+            raise AttributeError("frozen: cannot set " + name)
+        object.__setattr__(self, name, value)
+    def __delattr__(self, name):
+        if getattr(self, "_frozen", False):
+            raise AttributeError("frozen: cannot delete " + name)
+        object.__delattr__(self, name)
+    cls.__init__, cls.__setattr__, cls.__delattr__ = __init__, __setattr__, __delattr__
+    return cls`],
+],
+/* == end class-decorators == */
 };
