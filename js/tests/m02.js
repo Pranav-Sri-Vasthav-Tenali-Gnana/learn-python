@@ -1,202 +1,4 @@
 export default {
-/* == functools == */
-'functools': [
-  ['m', 'What does `functools.lru_cache(maxsize=128)` do when full?', ['Raises', 'Clears everything', 'Evicts the least recently used entry', 'Grows'], 2, 'Bounded LRU memoisation.'],
-  ['m', 'What is `functools.cache` (3.9+)?', ['A disk cache', 'A TTL cache', 'A per-instance cache', 'lru_cache(maxsize=None): unbounded memoisation'], 3, 'Unbounded: beware memory growth.'],
-  ['m', 'Requirements for lru_cache arguments?', ['Must be ints', 'Must be immutable classes only', 'Must be hashable', 'None'], 2, 'They form the cache key.'],
-  ['m', 'What does `functools.partial(pow, exp=2)` produce?', ['A new function object copy', 'A lambda', 'A bound method', 'A partial object that calls pow with exp=2 plus given args'], 3, 'It stores func, args and keywords.'],
-  ['m', 'What does `functools.reduce(f, [a, b, c], init)` compute?', ['f(a, b, c)', 'map then sum', 'f(f(f(init, a), b), c)', '[f(a), f(b), f(c)]'], 2, 'Left fold.'],
-  ['m', 'What does `functools.singledispatch` dispatch on?', ['Return type', 'All argument types', 'Keyword names', 'The type of the first argument'], 3, 'Use singledispatchmethod for methods (dispatch on the arg after self).'],
-  ['m', 'What does `@functools.total_ordering` require?', ['__lt__ only', 'All six', '__eq__ and one of __lt__, __le__, __gt__, __ge__', '__hash__'], 2, 'It fills in the rest.'],
-  ['m', 'What does `functools.wraps(fn)` set that enables inspect.unwrap?', ['__name__', '__call__', '__code__', '__wrapped__'], 3, 'Also copies name, doc, qualname, module, annotations, dict.'],
-  ['m', 'What is `cache_info()` on an lru_cache-decorated function?', ['The cached values', 'The source', 'hits, misses, maxsize, currsize', 'A timing report'], 2, 'Use cache_clear() to empty it.'],
-  ['m', 'Why is lru_cache on an instance method risky?', ['It does not work', 'It is slow', 'It breaks inheritance', 'self is part of the key, keeping instances alive (leak) and sharing one cache across instances'], 3, 'Use cached_property or a per-instance cache.'],
-  ['m', '`functools.cached_property` …', ['recomputes each access', 'is a data descriptor', 'computes once per instance and stores the value in the instance __dict__', 'is thread-safe by locking (3.12+)'], 2, 'Non-data descriptor; since 3.12 it no longer locks.'],
-  ['m', 'Which is true about first-class functions?', ['Functions cannot be stored in dicts', 'Only lambdas are first-class', 'Methods are not objects', 'Functions are objects: passed, returned, stored, given attributes'], 3, 'Enables decorators, callbacks, strategies.'],
-  ['m', 'What does `operator.itemgetter("a", "b")` return when called on a dict?', ['A dict', 'A list', 'A tuple (d["a"], d["b"])', 'The first value'], 2, 'Handy as a sort key.'],
-  ['m', 'Main difference between `map(f, xs)` and `[f(x) for x in xs]`?', ['None', 'map returns a lazy iterator', 'map is always faster', 'comprehensions are lazy'], 1, 'In Python 3 map is lazy.'],
-  ['m', 'What is a higher-order function?', ['A function with many args', 'A function that takes or returns functions', 'A recursive function', 'A builtin'], 1, 'sorted(key=...), map, decorators.'],
-  ['m', '`lru_cache(typed=True)` means…', ['Type hints are enforced', '1 and 1.0 are cached separately', 'Only typed args cached', 'Thread-safe'], 1, 'Distinguishes argument types in keys.'],
-  ['m', 'Which tool registers implementations for different types with a decorator?', ['@overload', '@singledispatch with @f.register', '@total_ordering', '@partial'], 1, 'typing.overload is static-only.'],
-  ['m', 'What does `functools.partialmethod` help with?', ['Static methods', 'Caching', 'Properties', 'Partial application in classes, binding self correctly'], 3, 'partial on methods would not bind self.'],
-  ['m', 'Is lru_cache thread-safe?', ['No, corrupts', 'Its internal structure is thread-safe, but the function may run more than once for the same key concurrently', 'Yes and computes once', 'Only with typed=True'], 1, 'No single-flight guarantee.'],
-  ['m', 'What is `functools.reduce` usually better replaced by?', ['Nothing', 'Built-ins like sum, max, any, math.prod or a loop for readability', 'map', 'filter'], 1, 'Guido moved reduce out of builtins for readability reasons.'],
-  ['o', `from functools import lru_cache
-calls = 0
-@lru_cache(maxsize=2)
-def f(x):
-    global calls
-    calls += 1
-    return x
-for v in [1, 2, 1, 3, 1, 2]:
-    f(v)
-print(calls, f.cache_info().hits)`, ["4 2", "5 1", "3 3", "6 0"], 0, '1 miss, 2 miss, 1 hit, 3 miss (evicts 2), 1 hit, 2 miss.'],
-  ['o', `from functools import partial
-def power(base, exp):
-    return base ** exp
-square = partial(power, exp=2)
-print(square(5), square.args, square.keywords)`, ["25 () {'exp': 2}", "25 (5,) {}", "10 () {'exp': 2}", "TypeError"], 0, 'Stored keywords.'],
-  ['o', `from functools import reduce
-print(reduce(lambda acc, x: acc * 10 + x, [1, 2, 3], 0))`, ["6", "123", "321", "0"], 1, '((0*10+1)*10+2)*10+3.'],
-  ['o', `from functools import singledispatch
-@singledispatch
-def show(x): return "object"
-@show.register
-def _(x: int): return "int"
-@show.register
-def _(x: list): return "list"
-print(show(1), show(True), show([1]), show("s"))`, ["int int list object", "int object list object", "int bool list object", "object object list object"], 0, 'bool is a subclass of int; dispatch uses the MRO.'],
-  ['o', `from functools import total_ordering
-@total_ordering
-class V:
-    def __init__(self, n): self.n = n
-    def __eq__(self, o): return self.n == o.n
-    def __lt__(self, o): return self.n < o.n
-print(V(1) <= V(2), V(3) >= V(2), V(2) > V(2))`, ["True True False", "True False False", "True True True", "TypeError"], 0, 'total_ordering derived <=, >=, >.'],
-  ['o', `from functools import cached_property
-class C:
-    @cached_property
-    def heavy(self):
-        print("compute")
-        return 42
-c = C()
-print(c.heavy, c.heavy, "heavy" in vars(c))`, ["compute\n42 42 True", "compute\ncompute\n42 42 False", "42 42 True", "compute\n42 42 False"], 0, 'Computed once, stored in the instance dict.'],
-  ['o', `funcs = {"double": lambda x: x * 2, "neg": lambda x: -x}
-print([funcs[k](3) for k in sorted(funcs)])`, ["[6, -3]", "[-3, 6]", "[6, 3]", "KeyError"], 0, 'sorted keys: double, neg.'],
-  ['o', `print(list(map(len, ["a", "bb"])), sorted(["bb", "a", "ccc"], key=len, reverse=True))`, ["[1, 2] ['ccc', 'bb', 'a']", "[1, 2] ['a', 'bb', 'ccc']", "<map> ['ccc', 'bb', 'a']", "[2, 1] ['ccc', 'bb', 'a']"], 0, 'map with list(); sort by length descending.'],
-  ['o', `from functools import wraps
-def deco(fn):
-    @wraps(fn)
-    def w(*a): return fn(*a)
-    return w
-@deco
-def hello():
-    "doc"
-print(hello.__name__, hello.__doc__, hello.__wrapped__.__name__)`, ["w None hello", "hello doc hello", "hello None hello", "w doc w"], 1, 'wraps copies metadata and sets __wrapped__.'],
-  ['o', `from operator import itemgetter, attrgetter
-rows = [{"n": "b", "a": 2}, {"n": "a", "a": 2}, {"n": "c", "a": 1}]
-print([r["n"] for r in sorted(rows, key=itemgetter("a", "n"))])`, ["['c', 'a', 'b']", "['a', 'b', 'c']", "['c', 'b', 'a']", "['b', 'a', 'c']"], 0, 'Sort by a, then n.'],
-  ['o', `from functools import lru_cache
-@lru_cache(maxsize=None)
-def fib(n):
-    return n if n < 2 else fib(n - 1) + fib(n - 2)
-print(fib(30), fib.cache_info().currsize)`, ["832040 31", "832040 30", "1346269 31", "832040 2"], 0, 'Entries for 0..30.'],
-  ['o', `def compose(*fs):
-    def run(x):
-        for f in reversed(fs):
-            x = f(x)
-        return x
-    return run
-inc = lambda x: x + 1
-dbl = lambda x: x * 2
-print(compose(inc, dbl)(5), compose(dbl, inc)(5))`, ["11 12", "12 11", "11 11", "12 12"], 0, 'compose(inc, dbl)(5) = inc(dbl(5)).'],
-  ['t', 'Explain how lru_cache works and the trade-offs of using it.', 'lru_cache wraps a function with a dict keyed by the call arguments (positional plus keyword items, optionally types) and a doubly linked list tracking recency; on a hit it returns the stored result and moves the entry to the front, on a miss it calls the function, stores the result and evicts the least recently used entry if maxsize is exceeded.\nTrade-offs: only for pure functions with hashable arguments; results are shared (returning mutable objects lets callers corrupt the cache); memory grows up to maxsize (unbounded with cache/maxsize=None); keys keep arguments alive (methods keep self alive); no TTL or invalidation beyond cache_clear; concurrent misses may compute twice.'],
-  ['t', 'When is singledispatch a better choice than isinstance chains?', 'singledispatch turns a long `if isinstance(x, A): ... elif isinstance(x, B): ...` into separately registered implementations, so new types can be supported without editing the original function (open/closed principle), even from other modules or plugins. Dispatch respects inheritance via the MRO and ABCs.\nIt dispatches only on the first argument (or the first after self with singledispatchmethod), so it is not a general multiple-dispatch tool; for two-argument type combinations consider explicit tables or the visitor pattern.'],
-  ['t', 'Compare partial, lambda and a nested function for creating specialised callables.', 'partial stores concrete arguments eagerly, is introspectable (`.func`, `.args`, `.keywords`), works with `inspect.signature`, and is picklable when the function is. A lambda is concise and can reorder or transform arguments but late-binds captured variables and is not picklable. A nested def allows multiple statements, a docstring and a name in tracebacks.\nUse partial for fixing arguments, lambda for tiny one-off key functions, and a named function for anything with logic or reused across the codebase.'],
-  ['t', 'What does total_ordering do and what are its costs?', 'Given `__eq__` and one ordering method, total_ordering adds the other three ordering methods implemented in terms of the provided ones, saving boilerplate and keeping them consistent.\nCosts: the derived methods are slower (extra calls, NotImplemented handling) and their error messages less direct; for performance-critical comparisons or dataclasses, `@dataclass(order=True)` (comparing field tuples) or defining all methods may be better. Ensure `__eq__` and `__lt__` return NotImplemented for foreign types.'],
-  ['t', 'Explain cached_property versus property plus lru_cache.', 'cached_property is a non-data descriptor: the first access calls the method and stores the result in the instance `__dict__` under the same name; later lookups find the dict entry first and never call the descriptor again. Delete the attribute to invalidate. It requires a `__dict__` (not pure __slots__).\nproperty + lru_cache caches in a function-level cache keyed by self, keeping instances alive and sharing a size-limited cache across all instances; it also recomputes after eviction. cached_property is the right tool for expensive, per-instance derived values of effectively immutable objects.'],
-  ['t', 'Why are functions being first-class objects important for Python design patterns?', 'Because functions can be passed, returned, stored and given attributes, many classic patterns collapse into simple functions: Strategy becomes passing a function (`sorted(key=...)`), Command becomes a stored callable or partial, Observer becomes a list of callbacks, Factory becomes a dict of constructors, Template Method becomes a higher-order function.\nThis reduces boilerplate class hierarchies. Classes remain useful when the strategy has state, multiple related methods, or needs configuration and introspection.'],
-  ['t', 'How would you cache a function whose arguments include a list or dict?', 'lru_cache requires hashable arguments, so convert at the boundary: a wrapper that turns lists into tuples and dicts into `frozenset(d.items())` (or a sorted tuple of items) before calling the cached inner function, or a custom key function (e.g. `cachetools.cached(cache, key=...)`).\nBe careful that the conversion is cheap relative to the work saved and canonical (equal inputs give equal keys), and that the cached result is not mutated by callers (return immutable results or copies).'],
-  ['t', 'When should you prefer a comprehension to map/filter/reduce?', 'Comprehensions are usually more readable when the transformation needs an expression (`[x * 2 for x in xs if x > 0]`) because they avoid lambdas and read left to right. map is concise and slightly faster when applying an existing named function (`map(str, nums)`), and both map and generator expressions are lazy.\nreduce is rarely the clearest choice; specialised built-ins (sum, max, any, all, math.prod, str.join) or a plain loop communicate intent better. Use reduce for genuine folds without a builtin, such as composing functions or merging dicts.'],
-  ['t', 'Describe how you would implement a TTL cache decorator, and what lru_cache lacks.', 'lru_cache has no expiry: stale data stays until evicted. A TTL cache stores `(value, expires_at)` per key (using an injected monotonic clock), returns the value only if not expired, otherwise recomputes and stores. Bound the size (evict oldest or LRU), expose `cache_clear` and stats, use `functools.wraps`, build keys from args and sorted kwargs, and use a sentinel to cache None.\nFor concurrency add a lock around the dict and optionally single-flight per key. Libraries like cachetools (TTLCache) provide this.'],
-  ['t', 'What are the pitfalls of attaching attributes to functions (fn.calls = 0)?', 'It is legal and useful (decorators expose `cache_info`, `__wrapped__`, counters), but attributes set on a function are lost if another decorator wraps it without functools.wraps (wraps merges `__dict__`), they are shared globally (not per caller or thread), and type checkers do not know about them unless you use a Protocol.\nFor more than one or two attributes, a callable class instance (`__call__`) is clearer and testable.'],
-  ['c', 'Dispatch by type', 'Use `functools.singledispatch` to write `to_json(value)` that converts: dict (recursively, keys to str), list/tuple (to list, recursively), `datetime.date` (ISO string), `decimal.Decimal` (string), set (sorted list), and leaves str/int/float/bool/None unchanged. Unknown types raise TypeError.', `import datetime, decimal
-
-def to_json(value):
-    return value`, `import datetime, decimal
-v = {"when": datetime.date(2026, 1, 2), "amt": decimal.Decimal("1.50"), "tags": {"b", "a"}, 1: (1, [2])}
-assert to_json(v) == {"when": "2026-01-02", "amt": "1.50", "tags": ["a", "b"], "1": [1, [2]]}, to_json(v)
-assert to_json(None) is None and to_json(True) is True
-try:
-    to_json(object()); raise AssertionError("expected TypeError")
-except TypeError:
-    pass`, `import datetime, decimal
-from functools import singledispatch
-
-@singledispatch
-def to_json(value):
-    raise TypeError("cannot serialise " + type(value).__name__)
-
-@to_json.register(str)
-@to_json.register(int)
-@to_json.register(float)
-@to_json.register(type(None))
-def _(value):
-    return value
-
-@to_json.register
-def _(value: dict):
-    return {str(k): to_json(v) for k, v in value.items()}
-
-@to_json.register(list)
-@to_json.register(tuple)
-def _(value):
-    return [to_json(v) for v in value]
-
-@to_json.register
-def _(value: set):
-    return sorted(to_json(v) for v in value)
-
-@to_json.register
-def _(value: datetime.date):
-    return value.isoformat()
-
-@to_json.register
-def _(value: decimal.Decimal):
-    return str(value)`],
-  ['c', 'A TTL cache decorator', 'Write `ttl_cache(seconds, clock=time.monotonic)` caching results by args/kwargs for `seconds`, recomputing after expiry, caching None correctly, and exposing `wrapper.cache_clear()`.', `import time, functools
-
-def ttl_cache(seconds, clock=time.monotonic):
-    def deco(fn):
-        return functools.lru_cache()(fn)
-    return deco`, `now = [0.0]
-calls = []
-@ttl_cache(10, clock=lambda: now[0])
-def get(x, y=0):
-    calls.append((x, y))
-    return None if x == 0 else x + y
-get(1); get(1); get(1, y=2); get(0); get(0)
-assert calls == [(1, 0), (1, 2), (0, 0)], calls
-now[0] = 11
-get(1)
-assert calls[-1] == (1, 0) and len(calls) == 4
-get.cache_clear(); get(1, y=2)
-assert len(calls) == 5 and get.__name__ == "get"`, `import time, functools
-
-def ttl_cache(seconds, clock=time.monotonic):
-    def deco(fn):
-        store = {}
-        @functools.wraps(fn)
-        def wrapper(*args, **kwargs):
-            key = (args, tuple(sorted(kwargs.items())))
-            hit = store.get(key)
-            if hit is not None and hit[1] > clock():
-                return hit[0]
-            value = fn(*args, **kwargs)
-            store[key] = (value, clock() + seconds)
-            return value
-        wrapper.cache_clear = store.clear
-        return wrapper
-    return deco`],
-  ['c', 'Pipelines of functions', 'Write `pipeline(*steps)` returning a function that applies steps left to right, and `pipeline.describe` style: the returned function must have `__name__` equal to the step names joined by `" | "`. With no steps it is the identity.', `def pipeline(*steps):
-    def run(x):
-        for s in reversed(steps):
-            x = s(x)
-        return x
-    return run`, `def strip(s): return s.strip()
-def upper(s): return s.upper()
-p = pipeline(strip, upper, len)
-assert p("  ab ") == 2
-assert p.__name__ == "strip | upper | len", p.__name__
-assert pipeline()(5) == 5`, `from functools import reduce
-
-def pipeline(*steps):
-    def run(x):
-        return reduce(lambda acc, f: f(acc), steps, x)
-    run.__name__ = " | ".join(s.__name__ for s in steps) or "identity"
-    return run`],
-],
-/* == end functools == */
 /* == parameters == */
 'parameters': [
   ["m", "In `def f(a, b, /, c, *, d)`, which parameters are positional-only?", ["a, b","c","d","a, b, c"], 0, "Everything before / is positional-only."],
@@ -506,4 +308,210 @@ assert sq.cache == {(3,): 9, (4,): 16} and sq.hits == 1`, `def memoize(fn):
     return wrapper`],
 ],
 /* == end scope-closures == */
+/* == functools == */
+'functools': [
+  ["m", "What does `functools.lru_cache(maxsize=128)` do when full?", ["Raises","Clears everything","Evicts the least recently used entry","Grows"], 2, "Bounded LRU memoisation."],
+  ["m", "What is `functools.cache` (3.9+)?", ["A disk cache","A TTL cache","A per-instance cache","lru_cache(maxsize=None): unbounded memoisation"], 3, "Unbounded: beware memory growth."],
+  ["m", "Requirements for lru_cache arguments?", ["Must be ints","Must be immutable classes only","Must be hashable","None"], 2, "They form the cache key."],
+  ["m", "What does `functools.partial(pow, exp=2)` produce?", ["A new function object copy","A lambda","A bound method","A partial object that calls pow with exp=2 plus given args"], 3, "It stores func, args and keywords."],
+  ["m", "What does `functools.reduce(f, [a, b, c], init)` compute?", ["f(a, b, c)","map then sum","f(f(f(init, a), b), c)","[f(a), f(b), f(c)]"], 2, "A fold from the left: each result goes into the next call."],
+  ["m", "What does `functools.singledispatch` dispatch on?", ["Return type","All argument types","Keyword names","The type of the first argument"], 3, "Use singledispatchmethod for methods (dispatch on the arg after self)."],
+  ["m", "What does `@functools.total_ordering` require?", ["__lt__ only","All six","__eq__ and one of __lt__, __le__, __gt__, __ge__","__hash__"], 2, "It fills in the rest."],
+  ["m", "What does `functools.wraps(fn)` set that enables inspect.unwrap?", ["__name__","__call__","__code__","__wrapped__"], 3, "Also copies name, doc, qualname, module, annotations, dict."],
+  ["m", "What is `cache_info()` on an lru_cache-decorated function?", ["The cached values","The source","hits, misses, maxsize, currsize","A timing report"], 2, "Use cache_clear() to empty it."],
+  ["m", "Why is lru_cache on an instance method risky?", ["It does not work","It is slow","It breaks inheritance","self is part of the key, keeping instances alive (leak) and sharing one cache across instances"], 3, "Use cached_property or a per-instance cache."],
+  ["m", "`functools.cached_property` …", ["recomputes each access","is a data descriptor","computes once per instance and stores the value in the instance __dict__","is thread-safe by locking (3.12+)"], 2, "Non-data descriptor; since 3.12 it no longer locks."],
+  ["m", "`f` is decorated with `@cache` and has the signature `f(a, b=0)`. How many entries do `f(1, 2)` and `f(1, b=2)` make?", ["One, the values are the same","None, keywords are not cached","One, and the second call raises TypeError","Two, the key is built from the way of calling"], 3, "The cache does not know the signature. Positional and keyword arguments give different keys."],
+  ["m", "What does `operator.itemgetter(\"a\", \"b\")` return when called on a dict?", ["A dict","A list","A tuple (d[\"a\"], d[\"b\"])","The first value"], 2, "Handy as a sort key."],
+  ["m", "Main difference between `map(f, xs)` and `[f(x) for x in xs]`?", ["None","map is always faster","comprehensions are lazy","map returns a lazy iterator"], 3, "In Python 3 map is lazy."],
+  ["m", "What does `functools.Placeholder` (3.14) do in `partial(str.replace, Placeholder, \" \", \"-\")`?", ["It passes None as the first argument","It leaves a gap that the first argument of the later call fills","It makes all arguments optional","It fixes the type of the argument"], 1, "So you can fix later positional arguments of functions that take no keywords."],
+  ["m", "`lru_cache(typed=True)` means…", ["Type hints are enforced","1 and 1.0 are cached separately","Only typed args cached","Thread-safe"], 1, "Distinguishes argument types in keys."],
+  ["m", "Which tool registers implementations for different types with a decorator?", ["@overload","@singledispatch with @f.register","@total_ordering","@partial"], 1, "typing.overload is static-only."],
+  ["m", "What does `functools.partialmethod` help with?", ["Static methods","Caching","Partial application in classes, binding self correctly","Properties"], 2, "Up to 3.13 a plain partial in a class did not receive self; since 3.14 it does."],
+  ["m", "Is lru_cache thread-safe?", ["No, corrupts","Its internal structure is thread-safe, but the function may run more than once for the same key concurrently","Yes and computes once","Only with typed=True"], 1, "No single-flight guarantee."],
+  ["m", "What is `functools.reduce` usually better replaced by?", ["Nothing","Built-ins like sum, max, any, math.prod or a loop for readability","map","filter"], 1, "Guido moved reduce out of builtins for readability reasons."],
+  ["o", `from functools import lru_cache
+calls = 0
+@lru_cache(maxsize=2)
+def f(x):
+    global calls
+    calls += 1
+    return x
+for v in [1, 2, 1, 3, 1, 2]:
+    f(v)
+print(calls, f.cache_info().hits)`, ["4 2","5 1","3 3","6 0"], 0, "1 miss, 2 miss, 1 hit, 3 miss (evicts 2), 1 hit, 2 miss."],
+  ["o", `from functools import partial
+def power(base, exp):
+    return base ** exp
+square = partial(power, exp=2)
+print(square(5), square.args, square.keywords)`, ["25 () {'exp': 2}","25 (5,) {}","10 () {'exp': 2}","TypeError"], 0, "Only the keyword was stored, so args is empty."],
+  ["o", `from functools import reduce
+print(reduce(lambda acc, x: acc * 10 + x, [1, 2, 3], 0))`, ["6","123","321","0"], 1, "((0*10+1)*10+2)*10+3."],
+  ["o", `from functools import singledispatch
+@singledispatch
+def show(x): return "object"
+@show.register
+def _(x: int): return "int"
+@show.register
+def _(x: list): return "list"
+print(show(1), show(True), show([1]), show("s"))`, ["int int list object","int object list object","int bool list object","object object list object"], 0, "bool is a subclass of int; dispatch uses the MRO."],
+  ["o", `from functools import total_ordering
+@total_ordering
+class V:
+    def __init__(self, n): self.n = n
+    def __eq__(self, o): return self.n == o.n
+    def __lt__(self, o): return self.n < o.n
+print(V(1) <= V(2), V(3) >= V(2), V(2) > V(2))`, ["True True False","True False False","True True True","TypeError"], 0, "total_ordering derived <=, >=, >."],
+  ["o", `from functools import cached_property
+class C:
+    @cached_property
+    def heavy(self):
+        print("compute", end=" ")
+        return 42
+c = C()
+print(c.heavy, c.heavy, "heavy" in vars(c))`, ["compute 42 42 True","compute compute 42 42 False","42 42 True","compute 42 42 False"], 0, "Computed once, stored in the instance dict."],
+  ["o", `from functools import partial, Placeholder as _
+dashes = partial(str.replace, _, " ", "-")
+half = partial(pow, _, 2)
+print(dashes("a b c"), half(5))`, ["a-b-c 25","a b c 32","a-b-c 32","TypeError"], 0, "Both first arguments are gaps: the text, and the base of the power."],
+  ["o", `from functools import cache
+@cache
+def tags(uid):
+    return ["new"]
+tags(7).append("vip")
+tags(8)
+print(tags(7), tags(8), tags.cache_info().hits)`, ["['new'] ['new'] 2","['new', 'vip'] ['new'] 2","['new', 'vip'] ['new', 'vip'] 2","['new', 'vip'] ['new'] 4"], 1, "The cached list itself was changed. Calls: miss 7, miss 8, hit 7, hit 8."],
+  ["o", `from functools import wraps
+def deco(fn):
+    @wraps(fn)
+    def w(*a): return fn(*a)
+    return w
+@deco
+def hello():
+    "doc"
+print(hello.__name__, hello.__doc__, hello.__wrapped__.__name__)`, ["w None hello","hello doc hello","hello None hello","w doc w"], 1, "wraps copies metadata and sets __wrapped__."],
+  ["o", `from operator import itemgetter, attrgetter
+rows = [{"n": "b", "a": 2}, {"n": "a", "a": 2}, {"n": "c", "a": 1}]
+print([r["n"] for r in sorted(rows, key=itemgetter("a", "n"))])`, ["['c', 'a', 'b']","['a', 'b', 'c']","['c', 'b', 'a']","['b', 'a', 'c']"], 0, "The key is a tuple: first a, then n decides."],
+  ["o", `from functools import lru_cache
+@lru_cache(maxsize=None)
+def fib(n):
+    return n if n < 2 else fib(n - 1) + fib(n - 2)
+print(fib(30), fib.cache_info().currsize)`, ["832040 31","832040 30","1346269 31","832040 2"], 0, "One entry for each n from 0 to 30."],
+  ["o", `def compose(*fs):
+    def run(x):
+        for f in reversed(fs):
+            x = f(x)
+        return x
+    return run
+inc = lambda x: x + 1
+dbl = lambda x: x * 2
+print(compose(inc, dbl)(5), compose(dbl, inc)(5))`, ["11 12","12 11","11 11","12 12"], 0, "compose(inc, dbl)(5) = inc(dbl(5))."],
+  ["t", "Explain how lru_cache works and the trade-offs of using it.", "lru_cache wraps a function with a dict keyed by the call arguments (positional plus keyword items, optionally types) and a doubly linked list tracking recency; on a hit it returns the stored result and moves the entry to the front, on a miss it calls the function, stores the result and evicts the least recently used entry if maxsize is exceeded. Trade-offs: only for pure functions with hashable arguments; results are shared (returning mutable objects lets callers corrupt the cache); memory grows up to maxsize (unbounded with cache/maxsize=None); keys keep arguments alive (methods keep self alive); no TTL or invalidation beyond cache_clear; concurrent misses may compute twice."],
+  ["t", "When is singledispatch a better choice than isinstance chains?", "singledispatch turns a long `if isinstance(x, A): ... elif isinstance(x, B): ...` into separately registered implementations, so new types can be supported without editing the original function (open/closed principle), even from other modules or plugins. Dispatch respects inheritance via the MRO and ABCs. It dispatches only on the first argument (or the first after self with singledispatchmethod), so it is not a general multiple-dispatch tool; for two-argument type combinations consider explicit tables or the visitor pattern."],
+  ["t", "Compare partial, lambda and a nested function for creating specialised callables.", "partial stores concrete arguments eagerly, is introspectable (`.func`, `.args`, `.keywords`), works with `inspect.signature`, and is picklable when the function is. A lambda is concise and can reorder or transform arguments but late-binds captured variables and is not picklable. A nested def allows multiple statements, a docstring and a name in tracebacks. Use partial for fixing arguments, lambda for tiny one-off key functions, and a named function for anything with logic or reused across the codebase."],
+  ["t", "What does total_ordering do and what are its costs?", "Given `__eq__` and one ordering method, total_ordering adds the other three ordering methods implemented in terms of the provided ones, saving boilerplate and keeping them consistent. Costs: the derived methods are slower (extra calls, NotImplemented handling) and their error messages less direct; for performance-critical comparisons or dataclasses, `@dataclass(order=True)` (comparing field tuples) or defining all methods may be better. Ensure `__eq__` and `__lt__` return NotImplemented for foreign types."],
+  ["t", "Explain cached_property versus property plus lru_cache.", "cached_property is a non-data descriptor: the first access calls the method and stores the result in the instance `__dict__` under the same name; later lookups find the dict entry first and never call the descriptor again. Delete the attribute to invalidate. It requires a `__dict__` (not pure __slots__). property + lru_cache caches in a function-level cache keyed by self, keeping instances alive and sharing a size-limited cache across all instances; it also recomputes after eviction. cached_property is the right tool for expensive, per-instance derived values of effectively immutable objects."],
+  ["t", "Why are functions being first-class objects important for Python design patterns?", "Because functions can be passed, returned, stored and given attributes, many classic patterns collapse into simple functions: Strategy becomes passing a function (`sorted(key=...)`), Command becomes a stored callable or partial, Observer becomes a list of callbacks, Factory becomes a dict of constructors, Template Method becomes a higher-order function. This reduces boilerplate class hierarchies. Classes remain useful when the strategy has state, multiple related methods, or needs configuration and introspection."],
+  ["t", "How would you cache a function whose arguments include a list or dict?", "lru_cache requires hashable arguments, so convert at the boundary: a wrapper that turns lists into tuples and dicts into `frozenset(d.items())` (or a sorted tuple of items) before calling the cached inner function, or a custom key function (e.g. `cachetools.cached(cache, key=...)`). Be careful that the conversion is cheap relative to the work saved and canonical (equal inputs give equal keys), and that the cached result is not mutated by callers (return immutable results or copies)."],
+  ["t", "When should you prefer a comprehension to map/filter/reduce?", "Comprehensions are usually more readable when the transformation needs an expression (`[x * 2 for x in xs if x > 0]`) because they avoid lambdas and read left to right. map is concise and slightly faster when applying an existing named function (`map(str, nums)`), and both map and generator expressions are lazy. reduce is rarely the clearest choice; specialised built-ins (sum, max, any, all, math.prod, str.join) or a plain loop communicate intent better. Use reduce for genuine folds without a builtin, such as composing functions or merging dicts."],
+  ["t", "Describe how you would implement a TTL cache decorator, and what lru_cache lacks.", "lru_cache has no expiry: stale data stays until evicted. A TTL cache stores `(value, expires_at)` per key (using an injected monotonic clock), returns the value only if not expired, otherwise recomputes and stores. Bound the size (evict oldest or LRU), expose `cache_clear` and stats, use `functools.wraps`, build keys from args and sorted kwargs, and use a sentinel to cache None. For concurrency add a lock around the dict and optionally single-flight per key. Libraries like cachetools (TTLCache) provide this."],
+  ["t", "What are the pitfalls of attaching attributes to functions (fn.calls = 0)?", "It is legal and useful (decorators expose `cache_info`, `__wrapped__`, counters), but attributes set on a function are lost if another decorator wraps it without functools.wraps (wraps merges `__dict__`), they are shared globally (not per caller or thread), and type checkers do not know about them unless you use a Protocol. For more than one or two attributes, a callable class instance (`__call__`) is clearer and testable."],
+  ["c", "Dispatch by type", "Use `functools.singledispatch` to write `to_json(value)` that converts: dict (recursively, keys to str), list/tuple (to list, recursively), `datetime.date` (ISO string), `decimal.Decimal` (string), set (sorted list), and leaves str/int/float/bool/None unchanged. Unknown types raise TypeError.", `import datetime, decimal
+
+def to_json(value):
+    return value`, `import datetime, decimal
+v = {"when": datetime.date(2026, 1, 2), "amt": decimal.Decimal("1.50"), "tags": {"b", "a"}, 1: (1, [2])}
+assert to_json(v) == {"when": "2026-01-02", "amt": "1.50", "tags": ["a", "b"], "1": [1, [2]]}, to_json(v)
+assert to_json(None) is None and to_json(True) is True
+try:
+    to_json(object()); raise AssertionError("expected TypeError")
+except TypeError:
+    pass`, `import datetime, decimal
+from functools import singledispatch
+
+@singledispatch
+def to_json(value):
+    raise TypeError("cannot serialise " + type(value).__name__)
+
+@to_json.register(str)
+@to_json.register(int)
+@to_json.register(float)
+@to_json.register(type(None))
+def _(value):
+    return value
+
+@to_json.register
+def _(value: dict):
+    return {str(k): to_json(v) for k, v in value.items()}
+
+@to_json.register(list)
+@to_json.register(tuple)
+def _(value):
+    return [to_json(v) for v in value]
+
+@to_json.register
+def _(value: set):
+    return sorted(to_json(v) for v in value)
+
+@to_json.register
+def _(value: datetime.date):
+    return value.isoformat()
+
+@to_json.register
+def _(value: decimal.Decimal):
+    return str(value)`],
+  ["c", "A TTL cache decorator", "Write `ttl_cache(seconds, clock=time.monotonic)` caching results by args/kwargs for `seconds`, recomputing after expiry, caching None correctly, and exposing `wrapper.cache_clear()`.", `import time, functools
+
+def ttl_cache(seconds, clock=time.monotonic):
+    def deco(fn):
+        return functools.lru_cache()(fn)
+    return deco`, `now = [0.0]
+calls = []
+@ttl_cache(10, clock=lambda: now[0])
+def get(x, y=0):
+    calls.append((x, y))
+    return None if x == 0 else x + y
+get(1); get(1); get(1, y=2); get(0); get(0)
+assert calls == [(1, 0), (1, 2), (0, 0)], calls
+now[0] = 11
+get(1)
+assert calls[-1] == (1, 0) and len(calls) == 4
+get.cache_clear(); get(1, y=2)
+assert len(calls) == 5 and get.__name__ == "get"`, `import time, functools
+
+def ttl_cache(seconds, clock=time.monotonic):
+    def deco(fn):
+        store = {}
+        @functools.wraps(fn)
+        def wrapper(*args, **kwargs):
+            key = (args, tuple(sorted(kwargs.items())))
+            hit = store.get(key)
+            if hit is not None and hit[1] > clock():
+                return hit[0]
+            value = fn(*args, **kwargs)
+            store[key] = (value, clock() + seconds)
+            return value
+        wrapper.cache_clear = store.clear
+        return wrapper
+    return deco`],
+  ["c", "Pipelines of functions", "Write `pipeline(*steps)` returning a function that applies steps left to right, and `pipeline.describe` style: the returned function must have `__name__` equal to the step names joined by `\" | \"`. With no steps it is the identity.", `def pipeline(*steps):
+    def run(x):
+        for s in reversed(steps):
+            x = s(x)
+        return x
+    return run`, `def strip(s): return s.strip()
+def upper(s): return s.upper()
+p = pipeline(strip, upper, len)
+assert p("  ab ") == 2
+assert p.__name__ == "strip | upper | len", p.__name__
+assert pipeline()(5) == 5`, `from functools import reduce
+
+def pipeline(*steps):
+    def run(x):
+        return reduce(lambda acc, f: f(acc), steps, x)
+    run.__name__ = " | ".join(s.__name__ for s in steps) or "identity"
+    return run`],
+],
+/* == end functools == */
 };

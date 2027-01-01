@@ -1,90 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == functools == */
-'functools': lesson({
-  learn: ['Treat functions as objects with attributes', 'Use partial and partialmethod', 'Use lru_cache/cache correctly (and know their limits)', 'Use singledispatch for type-based overloading', 'Use total_ordering and reduce', 'Know when operator and itertools beat lambdas'],
-  met: ['Tools', 'Caching', 'Dispatch'],
-  boxes: [['fo', 'Function objects', 'code', '__name__, __dict__, …'], ['partial', 'partial', 'cut', 'pre-fill arguments'], ['cache', 'lru_cache', 'bolt', 'memoisation'], ['disp', 'singledispatch', 'route', 'overload by type'], ['ord', 'total_ordering', 'scale', '4 from 2']],
-  steps: [
-    { tag: 'SETUP', n: 'Functions are objects', h: 'Functions are objects like any other',
-      p: ['A `def` statement creates a **function object** and binds it to a name. Like any object it can be passed as an argument, returned, stored in a dict, and given attributes. It carries metadata: `__name__`, `__qualname__`, `__doc__`, `__module__`, `__defaults__`, `__kwdefaults__`, `__annotations__`, `__code__` (the compiled bytecode) and `__closure__` (the cells).',
-        'This “first-class” status is what makes strategies, callbacks, registries and decorators possible. `functools` is the standard toolbox for working with functions as values.'],
-      c: ['key', 'Functions are objects: pass them, return them, store them, attach attributes.'], on: ['fo'], note: 'handlers = {"csv": to_csv, "json": to_json};  handlers[fmt](rows)', m: ['6 tools', '—', '—'] },
-    { tag: 'CONCEPT', n: 'partial', h: 'functools.partial: pre-filling arguments',
-      p: ['`partial(func, *args, **kwargs)` returns a callable that calls `func` with those arguments filled in plus whatever you pass later: `int_from_binary = partial(int, base=2); int_from_binary("1010") == 10`. It is clearer than a lambda for this purpose, it exposes `.func`, `.args` and `.keywords` for introspection, and unlike lambdas it can be pickled (if the function can).',
-        'Typical uses: callbacks that need extra context (`button.on_click(partial(delete, item_id))`), adapting a function to an API that passes fewer arguments, and fixing the late-binding problem in loops. `partialmethod` does the same for methods defined in a class body.'],
-      c: ['tip', 'Prefer partial over lambda for pre-filled arguments: clearer, introspectable, picklable.'], on: ['partial'], note: 'to_int = partial(int, base=2); to_int("1010") → 10   ·   partial(delete, item_id)', m: ['6 tools', '—', '—'] },
-    { tag: 'THEORY', n: 'lru_cache', h: 'Theory: how lru_cache memoises',
-      p: ['`@lru_cache(maxsize=128)` wraps a function with a dictionary from **arguments** to **results**. The key is built from the positional and keyword arguments, so every argument must be **hashable** (a list argument raises TypeError). When the cache is full, the **least recently used** entry is evicted. `@cache` (3.9+) is `lru_cache(maxsize=None)`: unbounded and slightly faster.',
-        'The wrapper adds `cache_info()` (hits, misses, size) and `cache_clear()`. Classic use: turning exponential recursion into linear time (`fib(100)` instantly), and caching expensive pure computations such as parsing configuration or loading a tokenizer once.'],
-      c: ['key', 'lru_cache keys on hashable arguments, evicts least recently used, exposes cache_info and cache_clear.'], on: ['cache'], note: '@cache\ndef fib(n): return n if n < 2 else fib(n - 1) + fib(n - 2)    # fib(100) is instant', m: ['6 tools', 'memo', '—'] },
-    { tag: 'PROBLEM', n: 'Cache pitfalls', h: 'lru_cache pitfalls',
-      p: ['**Methods**: `@lru_cache` on a method includes `self` in the key and holds a strong reference to every instance it saw, so instances are never garbage collected (a memory leak in long-running services). Prefer `@cached_property` for per-instance values, or a module-level cached function keyed by an ID. **Mutable results**: the cache returns the same object every time; if a caller mutates the returned list, the cached value is corrupted. Return tuples or copies.',
-        '**Impure functions**: caching a function that reads time, files or a database returns stale data. **Thread safety**: `lru_cache` keeps its own state consistent under threads, but two threads may both compute the same missing value. Know these before saying “I’d just add lru_cache.”'],
-      c: ['warn', 'lru_cache on methods leaks instances; cached mutable results can be corrupted; impure functions go stale.'], bad: ['cache'], note: 'class Svc:\n    @lru_cache        # keeps every Svc instance alive forever\n    def load(self, key): ...', m: ['6 tools', 'memo', 'careful'] },
-    { tag: 'CONCEPT', n: 'singledispatch', h: 'singledispatch: overloading by type',
-      p: ['`@singledispatch` turns a function into a **generic function** that chooses an implementation by the type of its **first argument**. Register implementations with `@fn.register` and a type annotation: `@to_json.register def _(value: datetime): return value.isoformat()`. Dispatch follows the MRO, so a registration for a base class also handles subclasses.',
-        'It replaces long `if isinstance(x, A): … elif isinstance(x, B): …` chains with an **open** extension point: other modules can register new types without editing the original function (the Open/Closed principle from module “OOP Foundations”). `singledispatchmethod` does the same for methods (dispatching on the first argument after self).'],
-      c: ['tip', 'singledispatch replaces isinstance chains with an extensible registry keyed by type.'], on: ['disp'], note: '@singledispatch\ndef render(x): return str(x)\n@render.register\ndef _(x: list): return ", ".join(map(render, x))', m: ['6 tools', 'memo', 'dispatch'] },
-    { tag: 'CONCEPT', n: 'total_ordering & reduce', h: 'total_ordering, reduce and friends',
-      p: ['`@total_ordering` fills in the missing rich comparisons: define `__eq__` and one of `__lt__`, `__le__`, `__gt__`, `__ge__`, and it derives the other three. It is convenient but slightly slower than writing them; `@dataclass(order=True)` is often the better option for simple field ordering.',
-        '`reduce(fn, iterable, initial)` folds a sequence into one value (`reduce(operator.mul, nums, 1)` is a product). In most code a loop, `sum`, `math.prod`, `any`, `all`, `min`/`max` with `key=` are clearer; use `reduce` when the operation is genuinely a fold (merging dicts, composing functions).'],
-      c: ['tip', 'total_ordering: define __eq__ + one comparison. reduce only for genuine folds; prefer sum/prod/any/all.'], on: ['ord'], note: '@total_ordering\nclass Version: def __eq__(...); def __lt__(...)   # gets <=, >, >= for free', m: ['6 tools', 'memo', 'dispatch'] },
-    { tag: 'SOLUTION', n: 'operator module', h: 'operator.itemgetter, attrgetter, methodcaller',
-      p: ['Instead of `key=lambda r: r["price"]` write `key=itemgetter("price")`; for multiple fields `itemgetter("category", "price")` returns a tuple, giving multi-key sorting. `attrgetter("customer.name")` follows dotted attributes; `methodcaller("strip")` calls a method. These are faster than equivalent lambdas (implemented in C) and their intent is obvious.',
-        '`operator.add`, `operator.mul` and friends turn operators into functions for `reduce`, `map` and dispatch tables: `OPS = {"+": operator.add, "-": operator.sub}` then `OPS[symbol](a, b)`, a tiny interpreter with no if/elif.'],
-      c: ['tip', 'itemgetter/attrgetter/methodcaller: faster and clearer than equivalent lambdas.'], on: ['fo'], note: 'sorted(rows, key=itemgetter("category", "price"))   ·   OPS = {"+": operator.add}', m: ['6 tools', 'memo', 'dispatch'] },
-    { tag: 'THEORY', n: 'Higher-order', h: 'Theory: higher-order functions and composition',
-      p: ['A **higher-order function** takes or returns functions: `map`, `filter`, `sorted(key=…)`, decorators, `partial`. Composition builds pipelines from small pure functions: `compose = lambda *fs: reduce(lambda f, g: lambda x: g(f(x)), fs)` then `clean = compose(str.strip, str.lower, normalise_spaces)`.',
-        'Python is not a purely functional language (no tail-call optimisation, lambdas limited to one expression), but small pure functions composed together are easy to test and reuse. The Strategy and Command patterns (module “Design Patterns in Python”) are often just “pass a function” in Python.'],
-      c: ['key', 'Higher-order functions and composition: small pure functions combined into pipelines.'], on: ['fo', 'partial'], note: 'clean = compose(str.strip, str.lower)   ·   strategy = PRICING[plan]; strategy(order)', m: ['6 tools', 'memo', 'composed'] },
-    { tag: 'CASE', n: 'In practice', h: 'Case: a pluggable formatter with functools',
-      p: ['Putting it together: a report exporter that formats values by type (`singledispatch`), sorts rows by several fields (`itemgetter`), caches an expensive lookup of currency rates per day (`lru_cache` on a module-level function keyed by date, not on a method), and wires callbacks with `partial`.',
-        'Every piece is a standard tool; there are no custom frameworks. Code like this is what interviewers mean by “idiomatic Python”.'],
-      c: ['tip', 'Idiomatic Python reaches for functools/operator before writing custom machinery.'], on: ['partial', 'cache', 'disp'], note: 'render = singledispatch(...) · sorted(key=itemgetter(...)) · @lru_cache rates(date) · partial(callback, id)', m: ['6 tools', 'memo', 'composed'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: functools',
-      table: [['Tool', 'Use for'], ['partial', 'pre-filled arguments, callbacks'], ['lru_cache / cache', 'pure functions with hashable args'], ['cached_property', 'per-instance lazy values (not lru_cache on methods)'], ['singledispatch', 'extensible type-based dispatch'], ['total_ordering', 'derive comparisons'], ['operator.*getter', 'fast, clear keys']],
-      c: ['tip', 'Next module: decorators inside out.'], on: ['fo', 'partial', 'cache', 'disp', 'ord'], note: 'Functions are values; functools is their toolbox.', m: ['6 tools', 'memo', 'composed'] },
-  ],
-  code: { title: 'PYTHON', src: `from functools import partial, lru_cache, cache, singledispatch, total_ordering, reduce
-from operator import itemgetter, mul
-from datetime import date
-
-to_int = partial(int, base=2)
-print(to_int("1010"), to_int.func, to_int.keywords)
-
-@cache
-def fib(n):
-    return n if n < 2 else fib(n - 1) + fib(n - 2)
-print(fib(100), fib.cache_info())
-
-@singledispatch
-def render(x):
-    return str(x)
-@render.register
-def _(x: list):
-    return "[" + ", ".join(render(i) for i in x) + "]"
-@render.register
-def _(x: date):
-    return x.strftime("%d %b %Y")
-print(render([1, date(2025, 6, 1), [2, 3]]))
-
-@total_ordering
-class Version:
-    def __init__(self, s): self.parts = tuple(map(int, s.split(".")))
-    def __eq__(self, o): return self.parts == o.parts
-    def __lt__(self, o): return self.parts < o.parts
-print(Version("1.10.0") > Version("1.9.3"), Version("2.0") >= Version("2.0"))
-
-rows = [{"cat": "b", "price": 3}, {"cat": "a", "price": 9}, {"cat": "a", "price": 2}]
-print(sorted(rows, key=itemgetter("cat", "price")))
-print(reduce(mul, [1, 2, 3, 4], 1))` },
-  quiz: [
-    ['@lru_cache on an instance method causes…', ['Faster methods only', 'Instances kept alive by the cache (leak)', 'A syntax error'], 1, 'self is part of the key.'],
-    ['singledispatch chooses the implementation by…', ['The return type', 'The type of the first argument', 'All argument types'], 1, 'Single dispatch = first argument.'],
-    ['total_ordering requires…', ['All six methods', '__eq__ and one of < <= > >=', 'Nothing'], 1, 'It derives the rest.'],
-  ] }),
-/* == end functools == */
 /* == parameters == */
 'parameters': lesson({
   min: 34,
@@ -440,4 +355,175 @@ limiter: True True False
   cheat: ["Lookup: Local → Enclosing → Global (module) → Built-in. Class bodies are skipped.","Any assignment in a function makes the name local in the whole function: UnboundLocalError.","`nonlocal n`: assign to the enclosing function’s n. `global`: to the module’s. Mutating needs neither.","Closure = function + cells. One cell per variable and call; the current value counts.","Loop bug: `lambda: i` → `partial(f, i)`, `lambda i=i: i` or a helper function.","Comprehension variables do not leak; a walrus in them does.","`locals()` in a function is a snapshot (3.13): writing changes nothing.","Look inside: `f.__code__.co_varnames / co_freevars / co_cellvars`, `f.__closure__[0].cell_contents`."],
 }),
 /* == end scope-closures == */
+/* == functools == */
+'functools': lesson({
+  min: 34,
+  learn: ["Treat functions as objects that you store, pass on and label","Fix arguments with `partial`, also with a `Placeholder`","Use `cache` and `lru_cache` and know their four traps","Cache values per object without a memory leak","Replace isinstance chains with `singledispatch`","Choose between `reduce`, the built-ins, `operator` functions and a loop"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["fo","Function objects","code","stored, passed, labelled"],["partial","partial","cut","fixed arguments"],["cache","Caches","bolt","remember results"],["disp","singledispatch","route","choose by type"],["ord","Order & folds","scale","total_ordering, reduce"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Functions are objects", h: "What can you do with a function besides calling it?", 
+      p: ["A `def` statement creates a **function object** and binds it to a name. Like any object it can be passed as an argument, returned, stored in a dict, and given attributes. It carries metadata: `__name__`, `__qualname__`, `__doc__`, `__module__`, `__defaults__`, `__kwdefaults__`, `__annotations__`, `__code__` (the compiled bytecode) and `__closure__` (the cells). A function that you never call is still a complete object.",
+          "A report exporter will lead through this lesson. It has rows with dates, amounts and lists, and it must format them, sort them, look up exchange rates and call back when it is done. For each of these jobs somebody has written a small class hierarchy at some time. We will need none: a dict of functions chooses the format, `partial` fixes arguments, `cache` remembers rates, `singledispatch` formats by type. All of them are in `functools`, the toolbox of the standard library for functions as values."],
+      c: ["key","A function is a value: pass it, return it, store it in a dict, attach attributes to it."], on: ["fo"], o: {"mem":{"l":"Functions are objects","c":["handlers[\"csv\"](rows)","look up a function in a dict, then call it","no if/elif chain"],"hl":[2]}},
+      f: [["fo","mem","good","look up a function in a dict, then call it"]], note: "handlers = {\"csv\": to_csv, \"json\": to_json};  handlers[fmt](rows)", m: ["handlers[\"csv\"](rows)","look up a function in a dict, then call it","no if/elif chain"] },
+    { tag: "CONCEPT", n: "partial", h: "How do you call a function with half of its arguments today?", 
+      p: ["`partial(func, *args, **kwargs)` returns a callable that calls `func` with those arguments filled in plus whatever you pass later: `int_from_binary = partial(int, base=2); int_from_binary(\"1010\") == 10`. It is clearer than a lambda for this purpose, it exposes `.func`, `.args` and `.keywords` for introspection, and unlike lambdas it can be pickled (if the function can). Nothing is called before you call the partial.",
+          "Typical uses: callbacks that need extra context (`button.on_click(partial(delete, item_id))`), adapting a function to an API that passes fewer arguments, and fixing the late-binding problem in loops. `partialmethod` does the same for methods defined in a class body. The stored arguments are fixed at once, so a later change of the loop variable no longer matters."],
+      c: ["key","Prefer `partial` to a lambda when you only fix arguments: it can be inspected and pickled."], on: ["partial"], o: {"mem":{"l":"partial","c":["partial(int, base=2)","stores int and base=2","to_int(\"1010\") → 10"],"hl":[2]}},
+      f: [["partial","mem","good","stores int and base=2"]], note: "to_int = partial(int, base=2); to_int(\"1010\") → 10   ·   partial(delete, item_id)", m: ["partial(int, base=2)","stores int and base=2","to_int(\"1010\") → 10"] },
+    { tag: "VERSION", n: "Placeholder", h: "How do you fix the second argument, but not the first?", v: "Python 3.14", 
+      p: ["Positional arguments of `partial` were always filled from the left. To fix a later one you needed a keyword, and many functions written in C take none: `str.replace` accepts its texts only by position. Since Python 3.14 `functools.Placeholder` marks a gap: `dashes = partial(str.replace, Placeholder, \" \", \"-\")`, and `dashes(\"a b c\")` gives `a-b-c`. The gaps are filled first, from left to right; a placeholder at the very end is an error, since it would mean nothing.",
+          "A second change of 3.14 concerns classes. If you write `double = partial(scale, k=2)` in a class body, the partial now behaves like a method and receives `self`. Before, it did not, and the call failed; Python 3.13 had already given a FutureWarning. Code that must run on older versions uses `partialmethod`, which has always done it, and whoever wants the old behaviour wraps the partial in `staticmethod`. On versions before 3.14 a small lambda replaces the placeholder."],
+      c: ["key","`Placeholder` leaves a gap for a positional argument. In a class, `partialmethod` is clear in every version."], on: ["partial"], o: {"mem":{"l":"Placeholder","c":["partial(str.replace, _, \" \", \"-\")","the gap waits for the text","dashes(\"a b c\") → a-b-c"],"hl":[2]}},
+      f: [["partial","mem","good","the gap waits for the text"]], note: "from functools import Placeholder as _ ;  dashes = partial(str.replace, _, \" \", \"-\")", m: ["partial(str.replace, _, \" \", \"-\")","the gap waits for the text","dashes(\"a b c\") → a-b-c"] },
+    { tag: "THEORY", n: "lru_cache", h: "How does a function remember its results?", 
+      p: ["`@lru_cache(maxsize=128)` wraps a function with a dictionary from **arguments** to **results**. The key is built from the positional and keyword arguments, so every argument must be **hashable** (a list argument raises TypeError). When the cache is full, the **least recently used** entry is evicted. `@cache` (3.9+) is `lru_cache(maxsize=None)`: unbounded and slightly faster. With `maxsize=None` nothing is ever thrown out.",
+          "The wrapper adds `cache_info()` (hits, misses, size) and `cache_clear()`. Classic use: turning exponential recursion into linear time (`fib(100)` instantly), and caching expensive pure computations such as parsing configuration or loading a tokenizer once. Look at the recursion: without a cache `fib(40)` makes more than 300 million calls, with it 41. Nothing in the formula has changed."],
+      c: ["key","The cache is a dict: arguments → result. `cache` grows for ever, `lru_cache(maxsize=…)` throws out the least recently used."], on: ["cache"], o: {"mem":{"l":"lru_cache","c":["fib(100)","each n is calculated once, then looked up","101 entries instead of an endless recursion"],"hl":[2]}},
+      f: [["cache","mem","good","each n is calculated once, then looked up"]], note: "@cache · def fib(n): return n if n < 2 else fib(n - 1) + fib(n - 2)    # fib(100) is instant", m: ["fib(100)","each n is calculated once, then looked up","101 entries instead of an endless recursion"] },
+    { tag: "PROBLEM", n: "Cache traps", h: "When does a cache return something wrong?", 
+      p: ["**Changeable results**: every caller gets the same object. If one of them appends to the returned list, all later callers receive the longer list. Return a tuple, or a copy. **Functions that are not pure**: if a function reads a file, the clock or a database, the cache keeps the first answer, and there is no expiry time. **Key**: `f(1, 2)` and `f(1, b=2)` are two entries, though they mean the same, and a list as an argument is a TypeError, since keys must be hashable.",
+          "**Threads**: the cache itself stays intact, but two threads that miss the same key at the same moment both calculate it. If that is expensive or has an effect, you need a lock of your own. And check whether it is worth it at all: `cache_info()` shows hits and misses, and a cache with hardly any hits costs memory and gives nothing. Before you say “I just put `lru_cache` on it”, go through these four points."],
+      c: ["warn","Cache only pure functions with hashable arguments, and return nothing that a caller can change."], bad: ["cache"], o: {"mem":{"l":"Cache traps","c":["tags = load(7); tags.append(\"x\")","the cached list itself was changed","load(7) is wrong for everybody"],"hl":[2]}},
+      f: [["cache","mem","bad","the cached list itself was changed"]], note: "load(7) is load(7)   → True: one object for all callers", m: ["tags = load(7); tags.append(\"x\")","the cached list itself was changed","load(7) is wrong for everybody"] },
+    { tag: "SOLUTION", n: "Caching in objects", h: "Where do you keep a result that belongs to one object?", 
+      p: ["`@lru_cache` on a method looks natural and has a hidden price. The cache belongs to the **class**, and `self` is part of each key. So it holds every object it has ever seen: with `cache` for ever, otherwise until the entry is thrown out. In a service that makes an object per request the memory grows from hour to hour. In addition, all objects share the `maxsize`, and a class with `__eq__` but without `__hash__` cannot be used at all.",
+          "Three ways out. For one value without arguments take `@cached_property`: the result lies in the `__dict__` of the object and dies with it. For a method with arguments make the cache per object, in `__init__`: `self.rate = cache(self._rate)`. Or cache a function of the module which receives only an ID, and not `self`. The second way forms a cycle (object → cache → bound method → object), so the garbage collector cleans it up a little later."],
+      c: ["key","One value per object → `cached_property`. With arguments → a cache made in `__init__`, or a module function with an ID."], on: ["cache"], o: {"mem":{"l":"Caching in objects","c":["del service","with lru_cache on the method: still held by the cache","with cached_property: really gone"],"hl":[2]}},
+      f: [["cache","mem","good","with lru_cache on the method: still held by the cache"]], note: "def __init__(self): · self.rate = cache(self._rate)      # lives and dies with the object", m: ["del service","with lru_cache on the method: still held by the cache","with cached_property: really gone"] },
+    { tag: "CONCEPT", n: "singledispatch", h: "How does a function choose its version by type?", 
+      p: ["`@singledispatch` turns a function into a **generic function** that chooses an implementation by the type of its **first argument**. Register implementations with `@fn.register` and a type annotation: `@to_json.register def _(value: datetime): return value.isoformat()`. Dispatch follows the MRO, so a registration for a base class also handles subclasses. Since 3.11 the annotation may also be a union: `int | float`.",
+          "It replaces long `if isinstance(x, A): … elif isinstance(x, B): …` chains with an **open** extension point: other modules can register new types without editing the original function (the Open/Closed principle from module “OOP Foundations”). `singledispatchmethod` does the same for methods (dispatching on the first argument after self). To see which version would be taken, ask `render.dispatch(bool)`."],
+      c: ["key","One function, several versions, chosen by the type of the FIRST argument. New types are added from outside."], on: ["disp"], o: {"mem":{"l":"singledispatch","c":["render(date(2025, 6, 1))","the type date has a version of its own","01 Jun 2025"],"hl":[2]}},
+      f: [["disp","mem","good","the type date has a version of its own"]], note: "@singledispatch · def render(x): return str(x) · @render.register · def _(x: list): return \", \".join(map(render, x))", m: ["render(date(2025, 6, 1))","the type date has a version of its own","01 Jun 2025"] },
+    { tag: "CONCEPT", n: "total_ordering", h: "Do you have to write all six comparisons?", 
+      p: ["`@total_ordering` fills in the missing rich comparisons: define `__eq__` and one of `__lt__`, `__le__`, `__gt__`, `__ge__`, and it derives the other three. It is convenient but slightly slower than writing them; `@dataclass(order=True)` is often the better option for simple field ordering. It works for version numbers, priorities, sizes: wherever one rule decides the whole order.",
+          "Two details matter more than the decorator itself. Return `NotImplemented` (not False, and no exception) if the other object has a foreign type; then Python tries the other side and finally raises a clean TypeError. And `__lt__` must fit `__eq__`: two objects that are neither smaller nor larger should also be equal, otherwise sorted lists look random. If you only want to sort, you need none of this: `sorted(versions, key=lambda v: v.parts)` is shorter, and it says what it does."],
+      c: ["key","`__eq__` + `__lt__` + `@total_ordering` gives all six. Often a `key=` or `@dataclass(order=True)` is enough."], on: ["ord"], o: {"mem":{"l":"total_ordering","c":["Version(\"1.10\") > Version(\"1.9\")","compares (1, 10) with (1, 9)","True, as text it would be False"],"hl":[2]}},
+      f: [["ord","mem","good","compares (1, 10) with (1, 9)"]], note: "@total_ordering · class Version: def __eq__(...); def __lt__(...)   # gets <=, >, >= for free", m: ["Version(\"1.10\") > Version(\"1.9\")","compares (1, 10) with (1, 9)","True, as text it would be False"] },
+    { tag: "TRADE-OFF", n: "reduce", h: "When is a fold clearer than a loop?", 
+      p: ["`reduce(f, [a, b, c], start)` calculates `f(f(f(start, a), b), c)`: it folds a list into one value. Since 3.14 you may write the start as a keyword, `initial=`. Always give it: without a start value an empty list raises a TypeError. Most folds have a name already, and the name is easier to read: `sum`, `math.prod`, `min`, `max`, `any`, `all`, `\"\".join`, `collections.Counter`. They are also faster, because their loop runs in C.",
+          "What remains for `reduce` are folds without a name: putting functions in a row, walking along a path in nested dicts (`reduce(getitem, [\"user\", \"address\"], data)`), or combining sets with `or_`. If the function in it needs more than one line, write a loop: everybody can read it, and a debugger can stop in it. Beware of adding lists with `reduce(add, lists)`: each step copies everything so far, so the work grows with the square. `itertools.chain` does it in one pass."],
+      c: ["key","First look for the built-in with a name. `reduce` is for folds that have none, and always with a start value."], on: ["ord"], o: {"mem":{"l":"reduce","c":["reduce(mul, [2, 3, 4], 1)","1·2 → 2·3 → 6·4","24, as math.prod would say"],"hl":[2]}},
+      f: [["ord","mem","good","1·2 → 2·3 → 6·4"]], note: "reduce(getitem, [\"user\", \"address\", \"city\"], data)   # data[\"user\"][\"address\"][\"city\"]", m: ["reduce(mul, [2, 3, 4], 1)","1·2 → 2·3 → 6·4","24, as math.prod would say"] },
+    { tag: "SOLUTION", n: "operator", h: "What replaces lambda r: r[\"price\"]?", 
+      p: ["Instead of `key=lambda r: r[\"price\"]` write `key=itemgetter(\"price\")`; for multiple fields `itemgetter(\"category\", \"price\")` returns a tuple, giving multi-key sorting. `attrgetter(\"customer.name\")` follows dotted attributes; `methodcaller(\"strip\")` calls a method. These are faster than equivalent lambdas (implemented in C) and their intent is obvious. A missing key raises KeyError, just as the brackets in the lambda would do it.",
+          "`operator.add`, `operator.mul` and friends turn operators into functions for `reduce`, `map` and dispatch tables: `OPS = {\"+\": operator.add, \"-\": operator.sub}` then `OPS[symbol](a, b)`, a tiny interpreter with no if/elif. The names are easy to remember: one for brackets, one for the dot, one for a call, and the rest are the usual signs of arithmetic."],
+      c: ["key","`itemgetter` for [..], `attrgetter` for the dot, `methodcaller` for a call. Several fields give a tuple."], on: ["fo"], o: {"mem":{"l":"operator","c":["itemgetter(\"cat\", \"price\")","(\"a\", 2) < (\"a\", 9) < (\"b\", 3)","sorted by two fields"],"hl":[2]}},
+      f: [["fo","mem","good","(\"a\", 2) < (\"a\", 9) < (\"b\", 3)"]], note: "sorted(rows, key=itemgetter(\"category\", \"price\"))   ·   OPS = {\"+\": operator.add}", m: ["itemgetter(\"cat\", \"price\")","(\"a\", 2) < (\"a\", 9) < (\"b\", 3)","sorted by two fields"] },
+    { tag: "THEORY", n: "Composition", h: "How do small functions become a pipeline?", 
+      p: ["A **higher-order function** takes functions or returns them: `sorted(key=…)`, `map`, `partial`, every decorator. From this grows composition: `clean = pipeline(str.strip, str.lower, drop_accents)` makes one function out of three, and each of them can be tested alone. The implementation is a fold: start with the value and let each function work on the result of the one before. Write the steps in the order in which they run; the mathematical order from right to left is hard to read in code.",
+          "Python is not a functional language: there is no tail-call optimisation, a lambda has only one expression, and a long chain gives a traceback in which every frame is called `run`. So keep pipelines short, and give steps real names. But the idea goes far: many design patterns shrink to “hand over a function”. Strategy is a function in a dict, Command is a `partial`, Observer is a list of callbacks. Take a class when a step has state or several methods."],
+      c: ["key","Small pure functions, one after the other. Many patterns are in Python simply a function as an argument."], on: ["fo"], o: {"mem":{"l":"Composition","c":["\" ADA \"","strip → lower","\"ada\""],"hl":[2]}},
+      f: [["fo","mem","good","strip → lower"]], note: "clean = pipeline(str.strip, str.lower)   ·   strategy = PRICING[plan]; strategy(order)", m: ["\" ADA \"","strip → lower","\"ada\""] },
+    { tag: "CASE", n: "Exporter", h: "What does the whole exporter look like?", 
+      p: ["Putting it together: a report exporter that formats values by type (`singledispatch`), sorts rows by several fields (`itemgetter`), caches an expensive lookup of currency rates per day (`lru_cache` on a module-level function keyed by date, not on a method), and wires callbacks with `partial`. Each of these tools does one small thing, and each of them was written and tested by somebody else long ago.",
+          "Look at what is missing: no base class `Formatter`, no registry class, no cache class, no event system. A new type needs one registered function, from any module. A new format needs one entry in a dict. The rate function is keyed by day and currency, two hashable values, and its result is a number nobody can change, so the cache is safe; yesterday’s rate no longer changes either. Ask exactly these questions for each tool, then the combination is easy to defend in a code review."],
+      c: ["key","Look into `functools` and `operator` before you build a framework of your own."], on: ["disp"], o: {"mem":{"l":"Exporter","c":["one row","rate from the cache, format by type, sorted by two fields","a line of the report"],"hl":[2]}},
+      f: [["disp","mem","good","rate from the cache, format by type, sorted by two fields"]], note: "render = singledispatch(...) · sorted(key=itemgetter(...)) · @cache rate(day, currency) · partial(done, id)", m: ["one row","rate from the cache, format by type, sorted by two fields","a line of the report"] },
+    { tag: "RECAP", n: "Recap", h: "Which tool for which job?", 
+      p: ["Each tool answers one question. Do I know some arguments already? `partial`. Will the same pure question be asked again? `cache`. Does the behaviour depend on the type of the first argument? `singledispatch`. Do I need an order? First a `key=`, then `total_ordering`. Do I fold a list into one value? First a built-in with a name, then `reduce`. Do I only take a field? `itemgetter`. All of them are small, and they can be combined, because each of them takes a function and returns a function.",
+          "Be most careful with the cache, as it is the only one here that keeps state: it lives as long as the program, holds arguments and results, and never notices that the world has changed. You have now met three decorators in use, `@cache`, `@singledispatch` and `@total_ordering`, without asking how the `@` works. The module “Decorators Inside Out” opens the box: you will write a counter, a timer, a retry and a cache yourself."],
+      c: ["key","Ask for the question first, then take the tool."], on: ["fo"], o: {"mem":{"l":"Recap","c":["fixed arguments? asked again? depends on the type?","partial · cache · singledispatch","a few lines instead of a framework"],"hl":[2]}},
+      f: [["fo","mem","good","partial · cache · singledispatch"]], note: "Functions are values; functools is their toolbox.", m: ["fixed arguments? asked again? depends on the type?","partial · cache · singledispatch","a few lines instead of a framework"],
+      table: [["Tool","Use for"],["partial","pre-filled arguments, callbacks"],["lru_cache / cache","pure functions with hashable args"],["cached_property","per-instance lazy values (not lru_cache on methods)"],["singledispatch","extensible type-based dispatch"],["total_ordering","derive comparisons"],["operator.*getter","fast, clear keys"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `from functools import partial, cache, singledispatch, total_ordering, reduce
+from operator import itemgetter, mul
+from datetime import date
+
+to_int = partial(int, base=2)
+print(to_int("1010"), to_int.func, to_int.keywords)
+
+@cache
+def fib(n):
+    return n if n < 2 else fib(n - 1) + fib(n - 2)
+print(fib(100), fib.cache_info())
+
+@singledispatch
+def render(x):
+    return str(x)
+@render.register
+def _(x: list):
+    return "[" + ", ".join(render(i) for i in x) + "]"
+@render.register
+def _(x: date):
+    return x.strftime("%d %b %Y")
+@render.register
+def _(x: int | float):                 # a union: since 3.11
+    return f"{x:,}"
+print(render([12500, date(2025, 6, 1), [2, "x"]]))
+
+@total_ordering
+class Version:
+    def __init__(self, s): self.parts = tuple(map(int, s.split(".")))
+    def __eq__(self, o): return self.parts == o.parts if isinstance(o, Version) else NotImplemented
+    def __lt__(self, o): return self.parts < o.parts if isinstance(o, Version) else NotImplemented
+print(Version("1.10.0") > Version("1.9.3"), "as text:", "1.10.0" > "1.9.3")
+
+rows = [{"cat": "b", "price": 3}, {"cat": "a", "price": 9}, {"cat": "a", "price": 2}]
+print([(r["cat"], r["price"]) for r in sorted(rows, key=itemgetter("cat", "price"))])
+print(reduce(mul, [1, 2, 3, 4], 1))`, out: `10 <class 'int'> {'base': 2}
+354224848179261915075 CacheInfo(hits=98, misses=101, maxsize=None, currsize=101)
+[12,500, 01 Jun 2025, [2, x]]
+True as text: False
+[('a', 2), ('a', 9), ('b', 3)]
+24
+` },
+  codes: [{ title: 'PYTHON', name: "cache_traps.py", src: `import gc, weakref
+from functools import cache, cached_property, partial
+
+@cache
+def tags(user_id):
+    return ["new"]
+tags(7).append("vip")                  # changes the cached list itself
+print("trap 1, shared result:", tags(7))
+
+@cache
+def add(a, b=0):
+    return a + b
+add(1, 2); add(1, b=2); add(1, 2)
+print("trap 2, keys:", add.cache_info())
+
+class Leaky:
+    @cache
+    def rate(self, day): return day * 2
+class PerObject:
+    def __init__(self): self.rate = cache(self._rate)
+    def _rate(self, day): return day * 2
+for cls in (Leaky, PerObject):
+    service = cls()
+    service.rate(1)
+    watch = weakref.ref(service)
+    del service
+    gc.collect()
+    print(cls.__name__, "still in memory:", watch() is not None)
+
+class Report:
+    @cached_property
+    def total(self):
+        print("calculating ...")
+        return 42
+r = Report()
+print(r.total, r.total, "total" in vars(r))
+
+try:
+    from functools import Placeholder as _
+    dashes = partial(str.replace, _, " ", "-")
+except ImportError:                    # before Python 3.14
+    dashes = lambda text: text.replace(" ", "-")
+print(dashes("a b c"))`, out: `trap 1, shared result: ['new', 'vip']
+trap 2, keys: CacheInfo(hits=1, misses=2, maxsize=None, currsize=2)
+Leaky still in memory: True
+PerObject still in memory: False
+calculating ...
+42 42 True
+a-b-c
+` }],
+  quiz: [["@lru_cache on an instance method causes…",["Faster methods only","Instances kept alive by the cache","A syntax error"],1,"self is part of the key."],["singledispatch chooses the implementation by…",["The return type","The type of the first argument","All argument types"],1,"Single dispatch = first argument."],["A cached function returns a list and a caller appends to it. The next call returns…",["The changed list","The original list","An error"],0,"All callers get the same object."]],
+  cheat: ["`partial(f, a, key=v)`: fixes arguments now; `.func`, `.args`, `.keywords`; can be pickled.","`Placeholder` (3.14): a gap for a positional argument. In classes: `partialmethod`.","`@cache` unbounded, `@lru_cache(maxsize=n)` bounded; `cache_info()`, `cache_clear()`.","Cache traps: changeable results, impure functions, different keys for the same call, `self` in the key.","Per object: `@cached_property`, or `self.f = cache(self._f)` in `__init__`.","`@singledispatch` + `@f.register`: by the type of the first argument, along the MRO.","`@total_ordering`: `__eq__` + one comparison; return NotImplemented for foreign types.","Folds: `sum`, `prod`, `any`, `max` first; then `reduce(f, xs, start)`. Fields: `itemgetter`, `attrgetter`."],
+}),
+/* == end functools == */
 };
