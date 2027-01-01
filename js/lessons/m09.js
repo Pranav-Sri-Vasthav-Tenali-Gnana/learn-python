@@ -1,115 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == introspection == */
-'introspection': lesson({
-  learn: ['Inspect objects with type, vars, dir, getattr and hasattr precisely', 'Use the inspect module: signature, getmembers, getsource, stack', 'Bind arguments to a signature to validate calls', 'Create classes and functions dynamically', 'Explain the risks of eval/exec and safer alternatives (ast.literal_eval)', 'Use introspection in decorators, CLIs and dependency injection'],
-  met: ['Tool', 'Scope', 'Risk'],
-  boxes: [['obj', 'Live object', 'user', 'any value'], ['attr', 'getattr / vars / dir', 'search', 'attributes'], ['ins', 'inspect', 'eye', 'signature, source'], ['dyn', 'Dynamic code', 'gear', 'type(), setattr'], ['ev', 'eval / exec', 'bug', 'untrusted input?']],
-  extra: { tools: { k: 'chips', x: 500, y: 330, w: 860, l: 'INTROSPECTION TOOLBOX', c: ['type / isinstance', 'vars / dir', 'getattr / setattr / hasattr', 'inspect.signature', 'inspect.getmembers', 'inspect.stack', 'ast.literal_eval'] } },
-  steps: [
-    { tag: 'SETUP', n: 'Why', h: 'Introspection: programs that look at themselves',
-      p: ['Python keeps almost everything available at runtime: an object’s type, its attributes, a function’s parameters and defaults, its source file and line, the current call stack, the bytecode. **Introspection** is reading that information; **reflection** (or dynamic programming) is acting on it: calling methods by name, adding attributes, building classes. Frameworks are built on it: pytest discovers tests by name and injects fixtures by parameter name, FastAPI reads type hints to validate requests, dataclasses read annotations, Click builds CLIs from signatures.',
-        'Used well, introspection removes boilerplate (no manual registration, no duplicated parameter lists). Used badly, it creates code that is hard to grep, type-check and refactor. This lesson covers the tools in order of power, ending with the most dangerous: `eval` and `exec`.'],
-      c: ['key', 'Introspection = reading runtime structure; reflection = acting on it. pytest, FastAPI, dataclasses and Click all depend on it.'], on: ['obj', 'attr', 'ins'], o: { tools: { hl: [0, 1, 2] } }, note: 'pytest: def test_x(tmp_path) → reads the parameter name "tmp_path" and injects a fixture', m: ['overview', 'runtime', 'low'] },
-    { tag: 'CONCEPT', n: 'type, vars, dir', h: 'type, isinstance, vars and dir: what each really returns',
-      p: ['`type(x)` gives the exact class; `isinstance(x, C)` respects inheritance and ABC virtual subclasses (prefer it for checks). `vars(x)` returns `x.__dict__`, the **instance’s own** attributes only (a `mappingproxy` for classes); it fails for objects with `__slots__` and no dict. `dir(x)` returns a **sorted list of names** including inherited attributes from the whole MRO and the metaclass for classes; it is meant for interactive exploration and can be customised by `__dir__`, so it is not a reliable contract.',
-        'Typical interview question: why does `vars(obj)` not show a method? Because methods live in the class `__dict__`, not the instance dict. Why does `dir(obj)` show it? Because dir walks the class and its bases. And `obj.__dict__` changes immediately when you assign `obj.x = 1`, which is the mechanism behind attribute lookup from module “Objects & the Data Model”.'],
-      c: ['tip', 'vars(x) = own __dict__ only; dir(x) = sorted names incl. inherited (exploration only); isinstance over type() for checks.'], on: ['obj', 'attr'], note: 'vars(rex) → {"name": "Rex"}   ·   "speak" in dir(rex) → True   ·   "speak" in vars(rex) → False', m: ['vars/dir', 'object', 'low'] },
-    { tag: 'CONCEPT', n: 'getattr family', h: 'getattr, setattr, hasattr, delattr: attribute access by name',
-      p: ['`getattr(obj, "name", default)` is exactly `obj.name` with the name as a string, going through descriptors, properties and `__getattr__`. The three-argument form returns the default on `AttributeError`. `setattr(obj, "x", v)` is `obj.x = v` (calls `__setattr__` and data descriptors), `delattr` is `del obj.x`. `hasattr(obj, "x")` calls `getattr` and returns False **only for AttributeError** (since 3.2 other exceptions propagate), which means it **executes** properties: `hasattr` on an expensive or side-effecting property runs it.',
-        'Use them for dispatch by name: `handler = getattr(self, f"on_{event.kind}", self.on_unknown)` is the classic "command dispatcher" in a dozen lines (cmd.Cmd, ast.NodeVisitor and many state machines use exactly this). Always whitelist or prefix names when the string comes from outside, or a request can call `getattr(obj, "delete_all")`.'],
-      c: ['warn', 'hasattr runs properties; getattr with user input needs a prefix or whitelist (on_<event>) to avoid calling arbitrary methods.'], on: ['attr'], note: 'def dispatch(self, event):\n    method = getattr(self, "on_" + event.kind, self.on_unknown)\n    return method(event)', m: ['getattr', 'by name', 'medium'] },
-    { tag: 'CONCEPT', n: 'inspect.signature', h: 'inspect.signature: parameters as data',
-      p: ['`inspect.signature(fn)` returns a `Signature` with ordered `Parameter` objects, each having `.name`, `.kind` (POSITIONAL_ONLY, POSITIONAL_OR_KEYWORD, VAR_POSITIONAL, KEYWORD_ONLY, VAR_KEYWORD), `.default` (or `Parameter.empty`) and `.annotation`. It follows `__wrapped__`, so a decorated function with `functools.wraps` reports the original signature, and it understands `functools.partial`, bound methods (drops `self`) and classes (reports `__init__` minus self).',
-        'The killer method is **`sig.bind(*args, **kwargs)`**: it applies Python’s own argument-binding rules and returns a `BoundArguments` (call `.apply_defaults()` to fill defaults), or raises `TypeError` exactly like a real call would. Decorators use this to validate or log arguments **by name** regardless of how the caller passed them: positionally, by keyword, or via defaults.'],
-      c: ['key', 'sig.bind(*a, **k) applies real binding rules: map any call to parameter names, then .apply_defaults().'], on: ['ins'], f: [['obj', 'ins', 'good', 'signature']], note: 'b = inspect.signature(transfer).bind("a", "b", 100)\nb.apply_defaults(); b.arguments → {"src": "a", "dst": "b", "amount": 100, "currency": "INR"}', m: ['signature', 'functions', 'low'] },
-    { tag: 'CONCEPT', n: 'More inspect', h: 'getmembers, getsource, stack and friends',
-      p: ['`inspect.getmembers(obj, predicate)` returns sorted `(name, value)` pairs, with predicates like `inspect.isfunction`, `ismethod`, `isclass`, `iscoroutinefunction`. `inspect.getsource(fn)`/`getsourcefile`/`getsourcelines` read the source from disk (they fail for code typed in a REPL or created with exec). `inspect.getmodule`, `getdoc` (cleans indentation), `isabstract`, `getmro` and `get_annotations` (evaluates string annotations safely in 3.10+) round it out.',
-        '`inspect.stack()` and `inspect.currentframe()` expose the **call stack**: each frame has `f_code.co_name`, `f_lineno`, `f_locals`, `f_globals`, `f_back`. Loggers use it for "called from"; deprecation helpers use `warnings.warn(..., stacklevel=2)` to blame the caller. It is slow (it can read source for each frame) and keeping frame references creates reference cycles, so delete them (`del frame`) and never use stack inspection on hot paths.'],
-      c: ['warn', 'inspect.stack() is slow and frame references create cycles: use sparingly, delete frames, prefer stacklevel= for warnings.'], on: ['ins'], note: 'caller = inspect.stack()[1]; print(caller.function, caller.lineno)\nwarnings.warn("old API", DeprecationWarning, stacklevel=2)', m: ['inspect', 'modules, frames', 'medium'] },
-    { tag: 'CONCEPT', n: 'Dynamic classes', h: 'Building classes and functions at runtime',
-      p: ['`type(name, bases, ns)` creates classes from data; `types.new_class(name, bases, kwds, exec_body)` does the same while honouring metaclasses and `__prepare__` properly. Higher-level factories exist for common shapes: `collections.namedtuple("P", "x y")`, `dataclasses.make_dataclass("P", [("x", int), ("y", int, 0)])`, `enum.Enum("Color", "RED GREEN")`, `typing.NamedTuple("P", [("x", int)])`. Functions can be produced by closures (always prefer these) or, rarely, by `types.FunctionType(code, globals)`.',
-        'Practical uses: generating model classes from a schema (JSON Schema or database tables), building test cases per data file, creating exception subclasses per error code, or adapters per API version. Keep generated classes **introspectable**: give them meaningful `__name__`, `__qualname__` and `__module__`, otherwise pickling, logging and debuggers show useless names.'],
-      c: ['tip', 'Prefer make_dataclass/namedtuple/Enum functional APIs or types.new_class; set __module__ and __qualname__ so pickling and logs work.'], on: ['dyn'], f: [['dyn', 'obj', 'good', 'builds']], note: 'Point = dataclasses.make_dataclass("Point", [("x", int), ("y", int, 0)], frozen=True)\nPoint(1) → Point(x=1, y=0)', m: ['dynamic', 'classes', 'medium'] },
-    { tag: 'PROBLEM', n: 'eval/exec', h: 'Problem: eval and exec on untrusted input',
-      p: ['`eval(expr)` evaluates an expression string, `exec(code)` runs statements. Both execute **arbitrary code** with the permissions of your process. `eval(user_input)` in a calculator endpoint is remote code execution: `__import__("os").system("rm -rf /")` is a valid expression. Passing restricted globals (`eval(s, {"__builtins__": {}})`) is **not a sandbox**: attribute walks like `().__class__.__base__.__subclasses__()` reach `os` and file objects from any literal.',
-        'There is no safe way to run untrusted Python inside CPython. If you must, use an OS-level sandbox (a separate process with seccomp, a container, WebAssembly as this playground does). For data, use real parsers: `json.loads`, `ast.literal_eval` (only literals: strings, numbers, tuples, lists, dicts, sets, booleans, None), `configparser`, `tomllib`. For dispatch, use a dict of allowed functions.'],
-      c: ['warn', 'eval/exec on untrusted input = remote code execution. Restricted globals are not a sandbox. Use ast.literal_eval, json, or a dispatch dict.'], bad: ['ev'], note: 'eval("__import__(\'os\').getcwd()")   # runs!\nast.literal_eval("[1, 2, {\'a\': 3}]")   # only literals → safe', m: ['eval', 'arbitrary code', 'critical'] },
-    { tag: 'SOLUTION', n: 'Safe alternatives', h: 'Solution: ast for safe, structured evaluation',
-      p: ['`ast.literal_eval` covers configuration-style literals. For more (a small formula language), parse with `ast.parse(expr, mode="eval")` and **walk the tree** with a whitelist: allow `BinOp` with `Add/Sub/Mult/Div`, `UnaryOp`, `Constant` numbers and `Name` nodes looked up in a dict of variables; raise on anything else. This is a real technique used for spreadsheet-like formulas and rule engines, and it is how you answer "build a safe calculator" in an interview.',
-        'Legitimate `exec` uses exist: code generation where **you** control the source (namedtuple historically, dataclasses today build `__init__` source and exec it for speed), REPLs, notebooks, plugin loaders that run trusted files. Even then, pass an explicit globals dict, never the caller’s, and keep generated source available for debugging (dataclasses sets `__qualname__` and the function name so tracebacks are readable).'],
-      c: ['tip', 'Parse with ast and evaluate a whitelisted subset; reserve exec for source you generate yourself.'], on: ['ins', 'dyn'], dim: ['ev'], note: 'tree = ast.parse("price * qty - 5", mode="eval")\nevaluate(tree.body, {"price": 20, "qty": 3}) → 55   # only allowed node types', m: ['ast', 'whitelisted', 'low'] },
-    { tag: 'CASE', n: 'Dependency injection', h: 'Case: signature-driven dependency injection',
-      p: ['Frameworks like pytest and FastAPI inject dependencies by **parameter name or type**. A minimal version: a container dict `providers = {"db": make_db, "clock": time.time}`; `def call(fn): sig = inspect.signature(fn); kwargs = {p: providers[p]() for p in sig.parameters if p in providers}; return fn(**kwargs)`. FastAPI goes further, reading annotations (`user: User = Depends(get_user)`) via `typing.get_type_hints` and caching dependency results per request.',
-        'The benefits are real (handlers declare what they need; tests swap providers), and so are the costs: renaming a parameter changes behaviour, errors appear at call time, and static analysis cannot follow the wiring. Keep the magic shallow, document the injectable names, and add a startup check that every handler’s parameters can be satisfied, so misconfiguration fails at boot rather than on the first request.'],
-      c: ['tip', 'Signature-based injection: declare needs as parameters, resolve from a provider map, verify all handlers at startup.'], on: ['ins', 'obj'], note: 'def handler(db, clock): ...\ncall(handler)  # → handler(db=make_db(), clock=time.time())', m: ['DI', 'handlers', 'medium'] },
-    { tag: 'TRADE-OFF', n: 'When not to', h: 'Trade-off: explicit code vs reflective code',
-      p: ['Every `getattr(self, name)` hides a call from "find usages", from type checkers and from readers. Every dynamically created class lacks a definition you can jump to. Reflection is worth it when it removes **large, repetitive** boilerplate or enables **extension by third parties** (plugins, fixtures, routes). It is not worth it to save three `if` branches.',
-        'Middle grounds keep the benefits with less magic: a **dispatch dict** (`HANDLERS = {"csv": read_csv, "json": read_json}`) is explicit and greppable; `functools.singledispatch` dispatches on type with registration you can see; `typing.Protocol` plus explicit registration keeps static checking. When you do reflect, wrap it in one well-tested function rather than spreading `getattr` across the codebase.'],
-      c: ['key', 'Reflect to remove large boilerplate or enable plugins; otherwise prefer dicts, singledispatch and explicit code.'], on: ['attr', 'ins'], dim: ['ev'], note: 'HANDLERS = {"csv": read_csv, "json": read_json}   # explicit > getattr(module, "read_" + fmt)', m: ['choose', 'codebase', 'managed'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: introspection and dynamic code',
-      table: [['Tool', 'Use'], ['type / isinstance', 'exact type vs inheritance-aware check'], ['vars / dir', 'own __dict__ vs all names (exploration)'], ['getattr family', 'attribute access by name (whitelist inputs)'], ['inspect.signature + bind', 'parameters as data, real binding rules'], ['inspect.stack', 'caller info; slow, delete frames'], ['type() / make_dataclass', 'classes from data'], ['eval / exec', 'never on untrusted input; ast.literal_eval or a whitelisted AST walk']],
-      c: ['tip', 'Next module: concurrency, the GIL and asyncio.'], on: ['obj', 'attr', 'ins', 'dyn'], dim: ['ev'], note: 'Introspect freely, reflect deliberately, eval never on input.', m: ['done', 'runtime', 'controlled'] },
-  ],
-  code: { title: 'PYTHON', src: `import ast, inspect, operator, dataclasses, functools
-
-def transfer(src, dst, /, amount, *, currency="INR"):
-    "Move money."
-    return src, dst, amount, currency
-
-sig = inspect.signature(transfer)
-for p in sig.parameters.values():
-    print(p.name, p.kind.name, p.default)
-
-def log_args(fn):
-    sig = inspect.signature(fn)
-    @functools.wraps(fn)
-    def wrapper(*args, **kwargs):
-        bound = sig.bind(*args, **kwargs)
-        bound.apply_defaults()
-        print("call", fn.__name__, dict(bound.arguments))
-        return fn(*args, **kwargs)
-    return wrapper
-
-log_args(transfer)("a", "b", 100)
-
-class Bot:
-    def on_greet(self, who): return "hi " + who
-    def on_unknown(self, *a): return "?"
-    def dispatch(self, kind, *args):
-        return getattr(self, "on_" + kind, self.on_unknown)(*args)
-
-b = Bot()
-print(b.dispatch("greet", "ada"), b.dispatch("delete_all"))
-print(vars(b), "dispatch" in dir(b))
-
-Point = dataclasses.make_dataclass("Point", [("x", int), ("y", int, 0)], frozen=True)
-print(Point(1), Point.__module__)
-
-OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
-def safe_eval(expr, names):
-    def ev(node):
-        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
-            return node.value
-        if isinstance(node, ast.Name) and node.id in names:
-            return names[node.id]
-        if isinstance(node, ast.BinOp) and type(node.op) in OPS:
-            return OPS[type(node.op)](ev(node.left), ev(node.right))
-        raise ValueError("not allowed: " + type(node).__name__)
-    return ev(ast.parse(expr, mode="eval").body)
-
-print(safe_eval("price * qty - 5", {"price": 20, "qty": 3}))
-try:
-    safe_eval("__import__('os').getcwd()", {})
-except ValueError as e:
-    print(e)
-print(ast.literal_eval("[1, 2, {'a': 3}]"))` },
-  quiz: [
-    ['vars(obj) returns…', ['All attributes including inherited', 'The instance’s own __dict__', 'Only methods'], 1, 'dir() includes inherited names; vars() does not.'],
-    ['Which maps any call to parameter names using real binding rules?', ['inspect.getsource', 'inspect.signature(fn).bind(...)', 'fn.__code__.co_varnames'], 1, 'bind raises TypeError exactly as the call would.'],
-    ['Is eval(s, {"__builtins__": {}}) a safe sandbox?', ['Yes', 'No: attribute walks escape it', 'Only for numbers'], 1, 'Use ast.literal_eval or a whitelisted AST walker.'],
-  ] }),
-/* == end introspection == */
 /* == metaclasses == */
 'metaclasses': lesson({
   min: 34,
@@ -536,4 +426,219 @@ by name: True
   cheat: ["`def __init_subclass__(cls, /, key=default, **kw)`: no decorator, first line `super().__init_subclass__(**kw)`.","Runs for each descendant at its definition, never for the base itself.","`class X(Base, key=value)`: keywords reach the hook and are not inherited. Unknown ones raise a TypeError.","`vars(cls)`: what this class wrote. `getattr(cls, n, None)`: inherited parts as well.","`def __set_name__(self, owner, name)`: runs before `__init_subclass__`, not for a later `setattr`.","Order: `__set_name__` → `__init_subclass__` → class decorators.","`@dataclass(slots=True)` creates a second class: the hook runs twice, without keywords the second time.","No import, no registration: `pkgutil.iter_modules` + `importlib.import_module`, or entry points."],
 }),
 /* == end init-subclass == */
+/* == introspection == */
+'introspection': lesson({
+  min: 36,
+  learn: ["Inspect objects with type, vars, dir, getattr and hasattr precisely","Look at an attribute without running its code","Use inspect.signature and bind to treat parameters as data","Create classes and functions dynamically","Explain the risks of eval/exec and the scope rules of exec","Use introspection in decorators, CLIs and dependency injection"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["obj","Live object","user","any value"],["attr","getattr / vars / dir","search","attributes"],["ins","inspect","eye","signature, source"],["dyn","Dynamic code","gear","type(), setattr"],["ev","eval / exec","bug","untrusted input?"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Why", h: "How does pytest know which fixture you want?", 
+      p: ["Python keeps almost everything available at runtime: an object’s type, its attributes, a function’s parameters and defaults, its source file and line, the current call stack, the bytecode. **Introspection** is reading that information; **reflection** (or dynamic programming) is acting on it: calling methods by name, adding attributes, building classes. Frameworks are built on it: pytest discovers tests by name and injects fixtures by parameter name, FastAPI reads type hints to validate requests, dataclasses read annotations, Click builds CLIs from signatures.",
+          "Used well, introspection removes boilerplate (no manual registration, no duplicated parameter lists). Used badly, it creates code that is hard to grep, type-check and refactor. This lesson covers the tools in order of power, ending with the most dangerous: `eval` and `exec`. For each of them you will see what it returns and what it costs."],
+      c: ["key","Introspection reads the structure of a running program, reflection acts on it. pytest, FastAPI, dataclasses and Click live on it."], on: ["obj"], o: {"mem":{"l":"Why","c":["def test_x(tmp_path)","pytest reads the parameter names","the fixture tmp_path is passed in"],"hl":[2]}},
+      f: [["obj","mem","good","pytest reads the parameter names"]], note: "list(inspect.signature(test_x).parameters)  →  [\"tmp_path\"]", m: ["def test_x(tmp_path)","pytest reads the parameter names","the fixture tmp_path is passed in"] },
+    { tag: "THEORY", n: "type, vars, dir", h: "What does each of them really return?", 
+      p: ["`type(x)` gives the exact class; `isinstance(x, C)` respects inheritance and ABC virtual subclasses (prefer it for checks). `vars(x)` returns `x.__dict__`, the **instance’s own** attributes only (a `mappingproxy` for classes); it fails for objects with `__slots__` and no dict. `dir(x)` returns a **sorted list of names** including inherited attributes from the whole MRO and the metaclass for classes; it is meant for interactive exploration and can be customised by `__dir__`, so it is not a reliable contract.",
+          "Typical interview question: why does `vars(obj)` not show a method? Because methods live in the class `__dict__`, not the instance dict. Why does `dir(obj)` show it? Because dir walks the class and its bases. And `obj.__dict__` changes immediately when you assign `obj.x = 1`, which is the mechanism behind attribute lookup from module “Objects & the Data Model”."],
+      c: ["key","`vars(x)` is the object’s own `__dict__`; `dir(x)` is a sorted list of names, inherited ones included. For checks use `isinstance`."], on: ["obj"], o: {"mem":{"l":"type, vars, dir","c":["rex = Dog(\"Rex\")","vars(rex), then \"speak\" in dir(rex)","{\"name\": \"Rex\"}, then True"],"hl":[2]}},
+      f: [["obj","mem","good","vars(rex), then \"speak\" in dir(rex)"]], note: "\"speak\" in vars(rex)  →  False, for methods live in the class", m: ["rex = Dog(\"Rex\")","vars(rex), then \"speak\" in dir(rex)","{\"name\": \"Rex\"}, then True"] },
+    { tag: "CONCEPT", n: "getattr family", h: "How do you reach an attribute by its name?", 
+      p: ["`getattr(obj, \"name\", default)` is exactly `obj.name` with the name as a string, going through descriptors, properties and `__getattr__`. The three-argument form returns the default on `AttributeError`. `setattr(obj, \"x\", v)` is `obj.x = v` (calls `__setattr__` and data descriptors), `delattr` is `del obj.x`. `hasattr(obj, \"x\")` calls `getattr` and returns False **only for AttributeError** (since 3.2 other exceptions propagate), which means it **executes** properties: `hasattr` on an expensive or side-effecting property runs it.",
+          "Use them for dispatch by name: `handler = getattr(self, f\"on_{event.kind}\", self.on_unknown)` is the classic “command dispatcher” in a dozen lines (cmd.Cmd, ast.NodeVisitor and many state machines use exactly this). Always whitelist or prefix names when the string comes from outside, or a request can call `getattr(obj, \"delete_all\")`. With `onecmd` or `visit_BinOp` you have met this pattern before."],
+      c: ["warn","`hasattr` runs properties. A name that comes from outside needs a prefix or a list of allowed names."], on: ["attr"], o: {"mem":{"l":"getattr family","c":["dispatch(\"greet\")","getattr(self, \"on_greet\", self.on_unknown)","the method on_greet, or the default"],"hl":[2]}},
+      f: [["attr","mem","good","getattr(self, \"on_greet\", self.on_unknown)"]], note: "method = getattr(self, \"on_\" + event.kind, self.on_unknown)", m: ["dispatch(\"greet\")","getattr(self, \"on_greet\", self.on_unknown)","the method on_greet, or the default"] },
+    { tag: "THEORY", n: "Looking without touching", h: "How do you look at an attribute without starting it?", 
+      p: ["`getattr` is not a harmless look. It runs the whole lookup: a property calculates, `__getattr__` may open a connection, a lazy ORM field sends a query. For a debugger, a documentation tool or a serializer that walks over foreign objects this is dangerous: merely displaying the object changes it or takes seconds. `inspect.getmembers(obj)` has the same effect, since it calls `getattr` for each name that `dir` reports. One broken property, and the tool crashes.",
+          "`inspect.getattr_static(obj, name)` searches the dicts of the instance and of its classes and returns what **lies** there, without calling a descriptor. For a property you get the property object, for a method the plain function, for a classmethod the wrapper. `inspect.getmembers_static`, since 3.11, does it for all the names. The price: attributes that exist only through `__getattr__` are not found. Since 3.12 `isinstance` with a runtime-checkable Protocol uses the static look too, so a check no longer triggers your properties."],
+      c: ["key","`getattr` runs code. `inspect.getattr_static` shows what is stored, without starting a property."], on: ["attr"], o: {"mem":{"l":"Looking without touching","c":["a property that queries the database","inspect.getattr_static(user, \"orders\")","the property object, no query"],"hl":[2]}},
+      f: [["attr","mem","good","inspect.getattr_static(user, \"orders\")"]], note: "isinstance(inspect.getattr_static(user, \"orders\"), property)  →  True", m: ["a property that queries the database","inspect.getattr_static(user, \"orders\")","the property object, no query"] },
+    { tag: "CONCEPT", n: "inspect.signature", h: "How do you read the parameters of a function?", 
+      p: ["`inspect.signature(fn)` returns a `Signature` with ordered `Parameter` objects, each having `.name`, `.kind` (POSITIONAL_ONLY, POSITIONAL_OR_KEYWORD, VAR_POSITIONAL, KEYWORD_ONLY, VAR_KEYWORD), `.default` (or `Parameter.empty`) and `.annotation`. It follows `__wrapped__`, so a decorated function with `functools.wraps` reports the original signature, and it understands `functools.partial`, bound methods (drops `self`) and classes (reports `__init__` minus self). For classes of C extensions it may raise a ValueError, because they do not always publish a signature.",
+          "The killer method is **`sig.bind(*args, **kwargs)`**: it applies Python’s own argument-binding rules and returns a `BoundArguments` (call `.apply_defaults()` to fill defaults), or raises `TypeError` exactly like a real call would. Decorators use this to validate or log arguments **by name** regardless of how the caller passed them: positionally, by keyword, or via defaults. Calculate the signature once while decorating, not at each call."],
+      c: ["key","`sig.bind(*a, **k)` applies the real rules of a call: each value gets the name of its parameter. Then `.apply_defaults()`."], on: ["ins"], o: {"mem":{"l":"inspect.signature","c":["transfer(\"a\", \"b\", 100)","sig.bind(\"a\", \"b\", 100) + apply_defaults()","src, dst, amount and currency by name"],"hl":[2]}},
+      f: [["ins","mem","good","sig.bind(\"a\", \"b\", 100) + apply_defaults()"]], note: "b = sig.bind(\"a\", \"b\", 100); b.apply_defaults(); b.arguments", m: ["transfer(\"a\", \"b\", 100)","sig.bind(\"a\", \"b\", 100) + apply_defaults()","src, dst, amount and currency by name"] },
+    { tag: "CONCEPT", n: "More inspect", h: "What else does inspect know?", 
+      p: ["`inspect.getmembers(obj, predicate)` returns sorted `(name, value)` pairs, with predicates like `inspect.isfunction`, `ismethod`, `isclass` or `iscoroutinefunction`. `inspect.getsource(fn)` and `getsourcelines` read the source text from the file; they fail for functions that were made by `exec` or written in C. `getdoc` cleans the indentation of a docstring, `isabstract` and `getmro` do what they say, and `unwrap` follows the chain of `functools.wraps` down to the original function.",
+          "`inspect.stack()` and `inspect.currentframe()` expose the **call stack**: each frame has `f_code.co_name`, `f_lineno`, `f_locals`, `f_globals`, `f_back`. Loggers use it for “called from”; deprecation helpers use `warnings.warn(..., stacklevel=2)` to blame the caller. It is slow (it can read source for each frame) and keeping frame references creates reference cycles, so delete them (`del frame`) and never use stack inspection on hot paths."],
+      c: ["warn","`inspect.stack()` is slow, and a stored frame keeps all its local variables alive. For warnings `stacklevel=` is enough."], on: ["ins"], o: {"mem":{"l":"More inspect","c":["a helper wants to know its caller","inspect.stack()[1].function","the name of the calling function"],"hl":[2]}},
+      f: [["ins","mem","good","inspect.stack()[1].function"]], note: "warnings.warn(\"old API\", DeprecationWarning, stacklevel=2)", m: ["a helper wants to know its caller","inspect.stack()[1].function","the name of the calling function"] },
+    { tag: "CONCEPT", n: "Dynamic classes", h: "How do you build a class from data?", 
+      p: ["`type(name, bases, ns)` creates classes from data; `types.new_class(name, bases, kwds, exec_body)` does the same while honouring metaclasses and `__prepare__` properly. Higher-level factories exist for common shapes: `collections.namedtuple(\"P\", \"x y\")`, `dataclasses.make_dataclass(\"P\", [(\"x\", int), (\"y\", int, 0)])`, `enum.Enum(\"Color\", \"RED GREEN\")`, `typing.NamedTuple(\"P\", [(\"x\", int)])`. Functions can be produced by closures (always prefer these) or, rarely, by `types.FunctionType(code, globals)`.",
+          "Practical uses: generating model classes from a schema (JSON Schema or database tables), building test cases per data file, creating exception subclasses per error code, or adapters per API version. Keep generated classes **introspectable**: give them meaningful `__name__`, `__qualname__` and `__module__`, otherwise pickling, logging and debuggers show useless names. `make_dataclass` has a parameter `module=` for it."],
+      c: ["key","First `make_dataclass`, `namedtuple` or the functional API of Enum. Set `__module__` and `__qualname__`, so that pickle and logs work."], on: ["dyn"], o: {"mem":{"l":"Dynamic classes","c":["[(\"x\", int), (\"y\", int, 0)]","make_dataclass(\"Point\", …, frozen=True)","Point(1) → Point(x=1, y=0)"],"hl":[2]}},
+      f: [["dyn","mem","good","make_dataclass(\"Point\", …, frozen=True)"]], note: "Point = dataclasses.make_dataclass(\"Point\", [(\"x\", int), (\"y\", int, 0)], frozen=True)", m: ["[(\"x\", int), (\"y\", int, 0)]","make_dataclass(\"Point\", …, frozen=True)","Point(1) → Point(x=1, y=0)"] },
+    { tag: "PROBLEM", n: "eval/exec", h: "What can a formula from a web form do?", 
+      p: ["`eval(expr)` evaluates an expression string, `exec(code)` runs statements. Both execute **arbitrary code** with the permissions of your process. `eval(user_input)` in a calculator endpoint is remote code execution: `__import__(\"os\").system(\"rm -rf /\")` is a valid expression. Passing restricted globals (`eval(s, {\"__builtins__\": {}})`) is **not a sandbox**: attribute walks like `().__class__.__base__.__subclasses__()` reach `os` and file objects from any literal.",
+          "There is no safe way to run untrusted Python inside CPython. If you must, use an OS-level sandbox (a process with seccomp, a container, or WebAssembly like this playground). For data, use real parsers: `json.loads`, `ast.literal_eval` (only literals: strings, numbers, tuples, lists, dicts, sets, booleans, None), `configparser`, `tomllib`. For dispatch, use a dict of allowed functions."],
+      c: ["warn","`eval` on foreign input runs foreign code. Restricted globals are no sandbox. Use a parser or a dict of allowed functions."], bad: ["ev"], o: {"mem":{"l":"eval/exec","c":["\"__import__('os').getcwd()\" from a form","eval(text)","runs with all the rights of the server"],"hl":[2]}},
+      f: [["ev","mem","bad","eval(text)"]], note: "ast.literal_eval(\"[1, 2, {'a': 3}]\")   # only literals, no names, no calls", m: ["\"__import__('os').getcwd()\" from a form","eval(text)","runs with all the rights of the server"] },
+    { tag: "SOLUTION", n: "Safe alternatives", h: "How do you build a calculator that cannot do harm?", 
+      p: ["`ast.literal_eval` covers configuration-style literals. For more (a small formula language), parse with `ast.parse(expr, mode=\"eval\")` and **walk the tree** with a whitelist: allow `BinOp` with `Add/Sub/Mult/Div`, `UnaryOp`, `Constant` numbers and `Name` nodes looked up in a dict of variables; raise on anything else. This is a real technique used for spreadsheet-like formulas and rule engines, and it is how you answer “build a safe calculator” in an interview.",
+          "Legitimate `exec` uses exist: code generation where **you** control the source (namedtuple historically, dataclasses today build `__init__` source and exec it for speed), REPLs, notebooks, plugin loaders that run trusted files. Even then, pass an explicit globals dict, never the caller’s, and keep generated source available for debugging (dataclasses sets `__qualname__` and the function name so tracebacks are readable)."],
+      c: ["key","Parse with `ast`, and evaluate only the node types you allow. Keep `exec` for source that you generate yourself."], on: ["ins"], o: {"mem":{"l":"Safe alternatives","c":["\"price * qty - 5\"","ast.parse + a walk over allowed nodes","55, and ValueError for any call"],"hl":[2]}},
+      f: [["ins","mem","good","ast.parse + a walk over allowed nodes"]], note: "tree = ast.parse(expr, mode=\"eval\")", m: ["\"price * qty - 5\"","ast.parse + a walk over allowed nodes","55, and ValueError for any call"] },
+    { tag: "VERSION", n: "The scope of exec", h: "Why can exec not create a local variable?", v: "Python 3.13", 
+      p: ["Inside a function the compiler decides which names are local, before anything runs, and they live in numbered slots and not in a dict. `exec(\"x = 1\")` is compiled separately and knows nothing of these slots. So `def f(): exec(\"x = 1\"); return x` fails with a NameError: for the compiler `x` is a global. And `x = 0; exec(\"x = 1\"); return x` returns 0. At module level both work, since there the variables really are a dict. This is why it seems to work in every first experiment.",
+          "Since 3.13 (PEP 667) the rules are written down: in a function each call of `locals()` returns a fresh, independent **snapshot**, and `exec` without a namespace writes into such a snapshot, which is then thrown away. Only `frame.f_locals`, meant for debuggers, writes through to the real variables. So always pass a dict of your own: `ns = {}; exec(code, ns); f = ns[\"f\"]`. Pass only **one** dict: with separate globals and locals the code runs like a class body, and functions inside it do not see each other."],
+      c: ["key","Always `ns = {}; exec(code, ns)` and take the result out of `ns`. One dict, not two."], on: ["ev"], o: {"mem":{"l":"The scope of exec","c":["def f(): x = 0; exec(\"x = 1\"); return x","exec writes into a snapshot","0"],"hl":[2]}},
+      f: [["ev","mem","good","exec writes into a snapshot"]], note: "ns = {}; exec(source, ns); double = ns[\"double\"]", m: ["def f(): x = 0; exec(\"x = 1\"); return x","exec writes into a snapshot","0"] },
+    { tag: "VERSION", n: "Annotations as data", h: "Where do the types stand that FastAPI reads?", v: "Python 3.14", 
+      p: ["Annotations are the richest source for introspection: names, types and, with `Annotated`, whole rules. Until 3.13 they were evaluated when the function was defined. Since 3.14 Python evaluates them only when somebody asks. So `fn.__annotations__` can now raise a NameError, for a type that was imported only under `if TYPE_CHECKING`. Tools should use `annotationlib.get_annotations(fn, format=Format.FORWARDREF)`: known names come as objects, unknown ones as a `ForwardRef`, and nothing crashes.",
+          "`inspect.signature` has received the parameter `annotation_format` for the same purpose, and `Format.STRING` gives the text for documentation. `typing.get_type_hints` goes further: it resolves strings and merges the annotations of a whole class hierarchy, and it removes `Annotated` unless you say `include_extras=True`. Do the reading once at the start and store the result; frameworks build their plan when a route is registered, not at each request. The lesson “Annotations at Run Time” of the module Advanced Typing builds a validator with it."],
+      c: ["key","Read annotations through `annotationlib` or `get_type_hints`, once at the start, and expect names that do not exist yet."], on: ["ins"], o: {"mem":{"l":"Annotations as data","c":["def handler(user: User), User not imported","get_annotations(…, Format.FORWARDREF)","ForwardRef('User') instead of a NameError"],"hl":[2]}},
+      f: [["ins","mem","good","get_annotations(…, Format.FORWARDREF)"]], note: "annotationlib.get_annotations(handler, format=Format.STRING)  →  {\"user\": \"User\"}", m: ["def handler(user: User), User not imported","get_annotations(…, Format.FORWARDREF)","ForwardRef('User') instead of a NameError"] },
+    { tag: "CASE", n: "Dependency injection", h: "Can we build FastAPI’s Depends in ten lines?", 
+      p: ["Frameworks like pytest and FastAPI inject dependencies by **parameter name or type**. A minimal version: a container dict `providers = {\"db\": make_db, \"clock\": time.time}`; `def call(fn): sig = inspect.signature(fn); kwargs = {p: providers[p]() for p in sig.parameters if p in providers}; return fn(**kwargs)`. FastAPI goes further, reading annotations (`user: User = Depends(get_user)`) via `typing.get_type_hints` and caching dependency results per request.",
+          "The benefits are real (handlers declare what they need; tests swap providers), and so are the costs: renaming a parameter changes behaviour, errors appear at call time, and static analysis cannot follow the wiring. Keep the magic shallow, document the injectable names, and add a startup check that every handler’s parameters can be satisfied, so misconfiguration fails at boot rather than on the first request."],
+      c: ["key","Parameters say what a function needs, a table supplies it. Check all handlers at the start, not at the first request."], on: ["dyn"], o: {"mem":{"l":"Dependency injection","c":["def handler(db, clock)","for each parameter: providers[name]()","handler(db=<Db>, clock=1735.2)"],"hl":[2]}},
+      f: [["dyn","mem","good","for each parameter: providers[name]()"]], note: "kwargs = {p: providers[p]() for p in sig.parameters if p in providers}; fn(**kwargs)", m: ["def handler(db, clock)","for each parameter: providers[name]()","handler(db=<Db>, clock=1735.2)"] },
+    { tag: "TRADE-OFF", n: "When not to", h: "When is a dict better than getattr?", 
+      p: ["Every `getattr(self, name)` hides a call from “find usages”, from type checkers and from readers. Every dynamically created class lacks a definition you can jump to. Reflection is worth it when it removes **large, repetitive** boilerplate or enables **extension by third parties** (plugins, fixtures, routes). It is not worth it to save three `if` branches.",
+          "Middle grounds keep the benefits with less magic: a **dispatch dict** (`HANDLERS = {\"csv\": read_csv, \"json\": read_json}`) is explicit and greppable; `functools.singledispatch` dispatches on type with registration you can see; `typing.Protocol` plus explicit registration keeps static checking. When you do reflect, wrap it in one well-tested function rather than spreading `getattr` across the codebase. Then there is one place to test and one place to read."],
+      c: ["key","Reflect to save much repetition or to allow plugins. Otherwise a dict, `singledispatch` and plain code."], on: ["attr"], o: {"mem":{"l":"When not to","c":["read_csv, read_json, two formats","HANDLERS = {\"csv\": read_csv, …}","“find usages” finds both functions"],"hl":[2]}},
+      f: [["attr","mem","good","HANDLERS = {\"csv\": read_csv, …}"]], note: "HANDLERS[fmt](path)   instead of   getattr(module, \"read_\" + fmt)(path)", m: ["read_csv, read_json, two formats","HANDLERS = {\"csv\": read_csv, …}","“find usages” finds both functions"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["An object in Python can be asked almost anything. `vars` shows what it holds itself, `dir` lists all the names, `getattr` fetches by name and runs code while doing so, `getattr_static` only looks. `inspect.signature` turns parameters into data, and `bind` applies the real rules of a call. With these five you understand how pytest finds fixtures and how FastAPI fills a handler, and you can write a decorator that logs arguments by name.",
+          "The stronger tools need more care. Build classes with `make_dataclass` before you reach for `type`. Give `exec` a dict of its own, and only source that you wrote yourself. Never give `eval` anything from outside: use `literal_eval`, a parser over allowed nodes, or a table of functions. And ask each time whether the reader will still find the call, because what introspection hides from the eye it also hides from the type checker and the search. This ends the module on metaprogramming."],
+      c: ["key","Look freely, act with care, and never run text that came from outside."], on: ["obj"], o: {"mem":{"l":"Recap","c":["a name as text","prefix or table of allowed names","the right function, or a clear error"],"hl":[2]}},
+      f: [["obj","mem","good","prefix or table of allowed names"]], note: "type · vars · dir · getattr · getattr_static · signature · bind", m: ["a name as text","prefix or table of allowed names","the right function, or a clear error"],
+      table: [["Tool","Use"],["type / isinstance","exact type vs inheritance-aware check"],["vars / dir","own __dict__ vs all names (exploration)"],["getattr family","attribute access by name (whitelist inputs)"],["inspect.signature + bind","parameters as data, real binding rules"],["inspect.stack","caller info; slow, delete frames"],["type() / make_dataclass","classes from data"],["eval / exec","never on untrusted input; ast.literal_eval or a whitelisted AST walk"],["getattr_static","look without running a property"],["annotationlib (3.14)","annotations with names that do not exist yet"]] },
+  ],
+  code: { title: 'PYTHON', name: "inspect_all.py", src: `import ast, inspect, operator, dataclasses, functools
+
+def transfer(src, dst, /, amount, *, currency="INR"):
+    "Move money."
+    return src, dst, amount, currency
+
+sig = inspect.signature(transfer)
+for p in sig.parameters.values():
+    print(p.name, p.kind.name, "-" if p.default is p.empty else p.default)
+
+def log_args(fn):
+    sig = inspect.signature(fn)                  # once, while decorating
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        bound = sig.bind(*args, **kwargs)
+        bound.apply_defaults()
+        print("call", fn.__name__, dict(bound.arguments))
+        return fn(*args, **kwargs)
+    return wrapper
+
+log_args(transfer)("a", "b", 100)
+
+class Bot:
+    def on_greet(self, who): return "hi " + who
+    def on_unknown(self, *a): return "?"
+    def dispatch(self, kind, *args):
+        return getattr(self, "on_" + kind, self.on_unknown)(*args)
+
+b = Bot()
+print(b.dispatch("greet", "ada"), b.dispatch("delete_all"))
+print(vars(b), "dispatch" in dir(b))
+
+Point = dataclasses.make_dataclass("Point", [("x", int), ("y", int, 0)], frozen=True)
+print(Point(1))
+
+OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
+def safe_eval(expr, names):
+    def ev(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            return node.value
+        if isinstance(node, ast.Name) and node.id in names:
+            return names[node.id]
+        if isinstance(node, ast.BinOp) and type(node.op) in OPS:
+            return OPS[type(node.op)](ev(node.left), ev(node.right))
+        raise ValueError("not allowed: " + type(node).__name__)
+    return ev(ast.parse(expr, mode="eval").body)
+
+print(safe_eval("price * qty - 5", {"price": 20, "qty": 3}))
+try:
+    safe_eval("__import__('os').getcwd()", {})
+except ValueError as e:
+    print(e)
+print(ast.literal_eval("[1, 2, {'a': 3}]"))`, out: `src POSITIONAL_ONLY -
+dst POSITIONAL_ONLY -
+amount POSITIONAL_OR_KEYWORD -
+currency KEYWORD_ONLY INR
+call transfer {'src': 'a', 'dst': 'b', 'amount': 100, 'currency': 'INR'}
+hi ada ?
+{} True
+Point(x=1, y=0)
+55
+not allowed: Call
+[1, 2, {'a': 3}]
+` },
+  codes: [{ title: 'PYTHON', name: "static_look.py", src: `import inspect
+
+class User:
+    queries = 0
+    def __init__(self, name): self.name = name
+    @property
+    def orders(self):
+        User.queries += 1                        # imagine a database here
+        return ["book", "lamp"]
+    @property
+    def broken(self): raise RuntimeError("connection lost")
+    def greet(self): return "hi"
+
+ada = User("ada")
+print("hasattr:", hasattr(ada, "orders"), "queries:", User.queries)
+
+found = inspect.getattr_static(ada, "orders")
+print("static:", type(found).__name__, "queries:", User.queries)
+
+def outline(obj):
+    """Describes a foreign object without running any of its code."""
+    for name, value in inspect.getmembers_static(obj):
+        if name.startswith("_"): continue
+        yield f"{name}: {'property' if isinstance(value, property) else 'method' if inspect.isfunction(value) else repr(value)}"
+print(list(outline(ada)))
+
+try:
+    inspect.getmembers(ada)                       # asks every property
+except RuntimeError as e:
+    print("getmembers:", e)`, out: `hasattr: True queries: 1
+static: property queries: 1
+['broken: property', 'greet: method', "name: 'ada'", 'orders: property', 'queries: 1']
+getmembers: connection lost
+` }, { title: 'PYTHON', name: "scopes.py", src: `import annotationlib
+from annotationlib import Format
+
+def without():
+    x = 0
+    exec("x = 1")                                 # writes into a snapshot
+    return x
+def own_dict():
+    ns = {"x": 0}
+    exec("x = 1", ns)
+    return ns["x"]
+print("without a dict:", without(), " with a dict:", own_dict())
+
+source = "def helper(): return 21\\ndef double(): return helper() * 2"
+one = {}
+exec(source, one)
+print("one dict:", one["double"]())
+loc = {}
+exec(source, {}, loc)                             # globals and locals apart
+try: loc["double"]()
+except NameError as e: print("two dicts:", e)
+
+def handler(user: User, limit: int = 10): ...     # User was never imported
+try: handler.__annotations__
+except NameError as e: print("directly:", e)
+known = annotationlib.get_annotations(handler, format=Format.FORWARDREF)
+print("FORWARDREF:", type(known["user"]).__name__, known["limit"])
+print("STRING:", annotationlib.get_annotations(handler, format=Format.STRING))`, out: `without a dict: 0  with a dict: 1
+one dict: 42
+two dicts: name 'helper' is not defined
+directly: name 'User' is not defined
+FORWARDREF: ForwardRef <class 'int'>
+STRING: {'user': 'User', 'limit': 'int'}
+` }],
+  quiz: [["vars(obj) returns…",["All attributes including inherited","The instance’s own __dict__","Only methods"],1,"dir() includes inherited names; vars() does not."],["Which maps any call to parameter names using real binding rules?",["inspect.getsource","inspect.signature(fn).bind(...)","fn.__code__.co_varnames"],1,"bind raises TypeError exactly as the call would."],["Is eval(s, {\"__builtins__\": {}}) a safe sandbox?",["Yes","No: attribute walks escape it","Only for numbers"],1,"Use ast.literal_eval or a whitelisted AST walker."]],
+  cheat: ["`vars(x)`: own `__dict__`. `dir(x)`: names, inherited ones too. `isinstance(x, C)` for checks.","`getattr(x, name, default)` runs properties, `inspect.getattr_static(x, name)` only looks.","`sig = inspect.signature(f)`; `b = sig.bind(*a, **k)`; `b.apply_defaults()`; `b.arguments`.","Name from outside: `getattr(self, \"on_\" + kind, self.on_unknown)` or a dict of functions.","Classes from data: `make_dataclass`, `namedtuple`, `Enum(\"Color\", \"RED GREEN\")`, `types.new_class`.","`ns = {}; exec(source, ns)`: one dict of your own, only source you generated yourself.","Foreign text: `json.loads`, `ast.literal_eval`, or `ast.parse` + allowed node types. Never `eval`.","Annotations since 3.14: `annotationlib.get_annotations(f, format=Format.FORWARDREF)`."],
+}),
+/* == end introspection == */
 };

@@ -1,192 +1,4 @@
 export default {
-/* == introspection == */
-'introspection': [
-  ['m', 'What does `vars(obj)` return?', ['All attributes including inherited', 'obj.__dict__ (own attributes)', 'Methods only', 'A sorted list'], 1, 'TypeError for objects without __dict__.'],
-  ['m', 'What does `dir(obj)` return?', ['obj.__dict__', 'A sorted list of names including inherited ones (customisable by __dir__)', 'Only methods', 'Only public names'], 1, 'For exploration, not contracts.'],
-  ['m', '`getattr(obj, "x", default)` returns default when…', ['x is None', 'AttributeError is raised', 'x is private', 'always'], 1, 'Other exceptions propagate.'],
-  ['m', 'What does `inspect.signature(fn).bind(*a, **k)` do?', ['Calls fn', 'Maps arguments to parameters like a real call, raising TypeError if invalid', 'Returns source', 'Caches'], 1, 'apply_defaults() fills defaults.'],
-  ['m', 'Which Parameter kinds exist?', ['POSITIONAL, KEYWORD', 'POSITIONAL_ONLY, POSITIONAL_OR_KEYWORD, VAR_POSITIONAL, KEYWORD_ONLY, VAR_KEYWORD', 'ARG, KWARG', 'REQUIRED, OPTIONAL'], 1, 'Matches Python’s syntax.'],
-  ['m', '`inspect.getsource(fn)` fails when…', ['fn has a docstring', 'the source is not available on disk (REPL, exec, C functions)', 'fn is long', 'never'], 1, 'Reads the file.'],
-  ['m', 'Why is `inspect.stack()` expensive?', ['It forks', 'It builds frame info for every frame and may read source files', 'It locks the GIL', 'It is not'], 1, 'Avoid on hot paths.'],
-  ['m', 'Why delete frame references (`del frame`) after use?', ['Style', 'Frames reference locals and can create reference cycles that delay freeing memory', 'Required', 'Speed'], 1, 'Documented advice in inspect.'],
-  ['m', 'What does `warnings.warn(msg, DeprecationWarning, stacklevel=2)` do?', ['Logs twice', 'Attributes the warning to the caller’s line', 'Raises', 'Silences'], 1, 'Points users at their code.'],
-  ['m', 'Is `eval(s, {"__builtins__": {}})` safe for untrusted input?', ['Yes', 'No: attribute walks can reach dangerous objects', 'Only for numbers', 'Only in 3.12'], 1, 'Not a sandbox.'],
-  ['m', 'What does `ast.literal_eval` allow?', ['Any expression', 'Only Python literals (strings, numbers, tuples, lists, dicts, sets, booleans, None)', 'Function calls', 'Imports'], 1, 'Safe for data.'],
-  ['m', 'How do you call a method chosen by a string safely?', ['eval', 'getattr with a prefix/whitelist (e.g. "on_" + name) and a default', 'exec', 'globals()[name]'], 1, 'Never call arbitrary names from input.'],
-  ['m', '`typing.get_type_hints(fn)` vs `fn.__annotations__`?', ['Same', 'get_type_hints resolves string annotations and forward references', 'annotations are resolved', 'get_type_hints only for classes'], 1, 'Postponed evaluation.'],
-  ['m', 'What does `inspect.getmembers(obj, inspect.ismethod)` return?', ['Names only', 'Sorted (name, value) pairs of bound methods', 'A dict', 'Source'], 1, 'Predicates filter.'],
-  ['m', 'Which creates a class from field specs?', ['dataclasses.make_dataclass', 'dataclasses.asdict', 'inspect.getmembers', 'types.SimpleNamespace'], 0, 'Also namedtuple, Enum functional API.'],
-  ['m', 'Signature-based dependency injection (pytest fixtures) relies on…', ['type()', 'reading parameter names via inspect.signature', 'eval', 'globals'], 1, 'Names drive injection.'],
-  ['m', 'Main cost of heavy reflection in application code?', ['None', 'Harder to read, grep, type-check and refactor', 'Memory only', 'Slower imports only'], 1, 'Use deliberately.'],
-  ['m', '`callable(x)` returns True for…', ['only functions', 'functions, classes, methods and objects with __call__', 'strings', 'modules'], 1, 'Classes are callable.'],
-  ['m', 'How can you list the parameters a function needs (excluding defaults)?', ['fn.__defaults__', 'Parameters in inspect.signature(fn) whose default is Parameter.empty and kind is not VAR_*', 'fn.__code__.co_argcount only', 'dir(fn)'], 1, 'Signature introspection.'],
-  ['m', 'What does `inspect.unwrap(fn)` follow?', ['__func__', 'the __wrapped__ chain', '__self__', '__code__'], 1, 'Set by functools.wraps.'],
-  ['o', `class Bot:
-    def on_greet(self, who): return "hi " + who
-    def on_unknown(self, *a): return "?"
-    def dispatch(self, kind, *a):
-        return getattr(self, "on_" + kind, self.on_unknown)(*a)
-b = Bot()
-print(b.dispatch("greet", "ada"), b.dispatch("delete_all"))`, ["hi ada ?", "hi ada AttributeError", "? ?", "TypeError"], 0, 'Prefixed dispatch with a default.'],
-  ['o', `class P:
-    k = 1
-    def __init__(self): self.x = 2
-    def m(self): pass
-p = P()
-print(vars(p), "m" in dir(p), "k" in vars(p), "k" in dir(p))`, ["{'x': 2} True False True", "{'x': 2, 'k': 1} True True True", "{'x': 2} False False False", "TypeError"], 0, 'vars is own dict; dir includes class names.'],
-  ['o', `import inspect
-def f(a, b=2, *args, c, d=4, **kw): pass
-print([(p.name, p.kind.name) for p in inspect.signature(f).parameters.values()][:3])`, ["[('a', 'POSITIONAL_OR_KEYWORD'), ('b', 'POSITIONAL_OR_KEYWORD'), ('args', 'VAR_POSITIONAL')]", "[('a', 'POSITIONAL_ONLY'), ('b', 'KEYWORD_ONLY'), ('args', 'VAR_POSITIONAL')]", "['a', 'b', 'args']", "TypeError"], 0, 'Parameter kinds.'],
-  ['o', `import inspect
-def transfer(src, dst, /, amount, *, currency="INR"): pass
-b = inspect.signature(transfer).bind("a", "b", 10)
-b.apply_defaults()
-print(dict(b.arguments))
-try:
-    inspect.signature(transfer).bind("a", dst="b", amount=1)
-except TypeError:
-    print("TypeError")`, ["{'src': 'a', 'dst': 'b', 'amount': 10, 'currency': 'INR'}\nTypeError", "{'src': 'a', 'dst': 'b', 'amount': 10}\nTypeError", "{'src': 'a', 'dst': 'b', 'amount': 10, 'currency': 'INR'}", "TypeError"], 0, 'Binding follows real rules.'],
-  ['o', `import ast
-print(ast.literal_eval("[1, 2, {'a': (3, None)}]"))
-try:
-    ast.literal_eval("__import__('os')")
-except ValueError:
-    print("rejected")`, ["[1, 2, {'a': (3, None)}]\nrejected", "rejected", "[1, 2, {'a': (3, None)}]", "NameError"], 0, 'Literals only.'],
-  ['o', `x = 10
-print(eval("x * 2"), eval("x * 2", {"x": 3}), eval("y", {}, {"y": 5}))`, ["20 6 5", "20 20 5", "6 6 5", "NameError"], 0, 'eval with explicit namespaces.'],
-  ['o', `code = "def double(n):\\n    return n * 2"
-ns = {}
-exec(code, ns)
-print(ns["double"](21), "double" in globals())`, ["42 False", "42 True", "NameError", "None False"], 0, 'exec into a separate namespace.'],
-  ['o', `from dataclasses import make_dataclass
-Pt = make_dataclass("Pt", [("x", int), ("y", int, 0)], frozen=True)
-print(Pt(1), Pt(1) == Pt(1, 0), hash(Pt(1)) == hash(Pt(1, 0)))`, ["Pt(x=1, y=0) True True", "Pt(1) True True", "Pt(x=1, y=0) True False", "TypeError"], 0, 'Dynamic dataclass.'],
-  ['o', `import inspect
-def caller_name():
-    return inspect.stack()[1].function
-def outer():
-    return caller_name()
-print(outer())`, ["outer", "caller_name", "<module>", "None"], 0, 'Frame 1 is the caller.'],
-  ['o', `import inspect, functools
-def deco(fn):
-    @functools.wraps(fn)
-    def w(*a, **k): return fn(*a, **k)
-    return w
-@deco
-@deco
-def target(x: int) -> int: return x
-print(inspect.unwrap(target) is target, inspect.unwrap(target).__name__, inspect.signature(target))`, ["False target (x: int) -> int", "True target (x: int) -> int", "False w (*a, **k)", "TypeError"], 0, 'Unwrap follows __wrapped__.'],
-  ['o', `import inspect
-class A:
-    def a(self): pass
-    @staticmethod
-    def s(): pass
-    @classmethod
-    def c(cls): pass
-names = [n for n, _ in inspect.getmembers(A(), inspect.ismethod)]
-print(names)`, ["['a', 'c']", "['a', 'c', 's']", "['a']", "['s']"], 0, 'Static methods are plain functions.'],
-  ['o', `import ast, operator
-OPS = {ast.Add: operator.add, ast.Mult: operator.mul}
-def ev(n, env):
-    if isinstance(n, ast.Constant): return n.value
-    if isinstance(n, ast.Name): return env[n.id]
-    if isinstance(n, ast.BinOp) and type(n.op) in OPS:
-        return OPS[type(n.op)](ev(n.left, env), ev(n.right, env))
-    raise ValueError(type(n).__name__)
-tree = ast.parse("a * 2 + b", mode="eval").body
-print(ev(tree, {"a": 5, "b": 1}))
-try:
-    ev(ast.parse("f(1)", mode="eval").body, {})
-except ValueError as e:
-    print("blocked", e)`, ["11\nblocked Call", "11", "blocked Call", "TypeError"], 0, 'Whitelisted AST evaluation.'],
-  ['t', 'Compare type(), isinstance(), vars(), dir() and getattr().', '`type(x)` gives the exact class (use for exact-type checks or diagnostics); `isinstance(x, C)` respects inheritance and ABC virtual subclasses (use for type checks). `vars(x)` returns the instance’s own `__dict__` (fails for slot-only objects); `dir(x)` returns a sorted list of names including inherited and metaclass attributes, meant for interactive exploration and customisable by `__dir__`. `getattr(x, name, default)` performs real attribute access by name (descriptors, properties, __getattr__), returning the default on AttributeError.\nKnowing the differences avoids bugs like checking `"method" in vars(obj)` (False) or relying on dir() output as an API.'],
-  ['t', 'How do frameworks use inspect.signature, and what are the pitfalls?', 'pytest reads test function parameter names to inject fixtures; FastAPI reads parameters and annotations to parse request bodies, query parameters and dependencies; Click/Typer build CLI options; dependency-injection containers resolve constructor parameters; decorators use `bind` to validate or log arguments by name.\nPitfalls: decorators without functools.wraps hide the real signature; renaming a parameter changes behaviour; `from __future__ import annotations` makes annotations strings (use get_type_hints); signature introspection of C functions may fail; and heavy introspection at call time is slow (compute signatures once).'],
-  ['t', 'Why is eval/exec on user input dangerous, and what are safe alternatives?', '`eval` and `exec` run arbitrary Python with the process’s permissions: file access, network, subprocesses, reading secrets. Restricting globals (`{"__builtins__": {}}`) is not a sandbox because object attribute traversal (`().__class__.__base__.__subclasses__()`) reaches powerful objects from any literal; CPython offers no safe in-process sandbox.\nAlternatives: `json.loads`/`tomllib`/`ast.literal_eval` for data, parsing with `ast.parse` and evaluating a whitelisted subset of node types for formulas, dispatch dictionaries for commands, and OS-level isolation (separate process, container, WebAssembly) if untrusted code must run.'],
-  ['t', 'When is exec legitimately used in Python libraries?', 'Code generation where the library controls the source: dataclasses and attrs generate `__init__`/`__repr__`/`__eq__` source from field definitions and compile it with exec for speed (equivalent to hand-written code); namedtuple historically did the same; template engines compile templates to Python code; REPLs, notebooks and debuggers execute user-typed code by design; plugin loaders run trusted files.\nEven then, pass an explicit namespace, keep generated source available for debugging, and never interpolate untrusted strings into the generated code.'],
-  ['t', 'What can you learn from frames and how should stack inspection be used?', 'Frames (`inspect.currentframe()`, `inspect.stack()`, `sys._getframe(n)`) expose the code object (function name, file, line), local and global variables, and the caller chain (`f_back`). Uses: logging “called from”, warnings with stacklevel, debugging tools, tracing and profilers, test helpers that report the caller’s line.\nUse sparingly: stack inspection is slow, depends on CPython details, and holding frame references creates reference cycles (delete them in finally). Prefer explicit parameters (pass a context object) over inspecting the caller.'],
-  ['t', 'How would you implement a safe calculator for user formulas?', 'Parse the formula with `ast.parse(expr, mode="eval")` (SyntaxError → user error), then evaluate recursively with a whitelist: `Constant` (int/float only), `Name` (look up in an allowed variables dict), `BinOp` with an operator table (Add, Sub, Mult, Div, Pow with limits), `UnaryOp` (USub), maybe `Call` restricted to a dict of allowed functions (min, max, round). Reject anything else with a clear error.\nAdd limits: maximum expression length, depth, exponent size (to prevent 9**9**9), and timeouts if formulas are evaluated at scale.'],
-  ['t', 'Explain getattr-based dispatch and how to keep it safe.', 'Dispatching by name (`getattr(self, "handle_" + event_type, self.handle_unknown)(event)`) maps strings to methods without a long if/elif. It is used in cmd.Cmd, ast.NodeVisitor, HTTP method handlers (do_GET) and state machines.\nSafety: always prefix the name so only intended methods are reachable, validate the input against an allowed set, provide a default handler, and never call `getattr(obj, user_input)()` unprefixed (it could reach `delete_all` or dunder methods). An explicit dict of handlers is safer and greppable when the set is small.'],
-  ['t', 'How do you build classes dynamically while keeping them debuggable and picklable?', 'Give them meaningful `__name__` and `__qualname__`, set `__module__` to the module where they will be reachable, and register them as module attributes under that name if they must be pickled (pickle locates classes by module and qualified name). Prefer `types.new_class` (respects metaclasses), `dataclasses.make_dataclass` or `enum.Enum` functional APIs over raw `type()` for complex cases.\nKeep generated classes small, document how they are generated, and expose the schema they came from for debugging.'],
-  ['t', 'What is the difference between reading annotations with __annotations__ and typing.get_type_hints?', '`fn.__annotations__` returns the raw annotation objects as stored; with `from __future__ import annotations` (or string annotations, or 3.14’s deferred evaluation) they may be strings or unevaluated forms. `typing.get_type_hints(obj)` evaluates string annotations in the right namespace, resolves forward references, handles `Optional` defaults historically, and merges class hierarchies; `inspect.get_annotations(obj, eval_str=True)` is the lower-level modern API.\nFrameworks should use get_type_hints/get_annotations to work regardless of how annotations were written.'],
-  ['t', 'When should you avoid introspection and reflection?', 'When explicit code is short and clear: a dict mapping names to handlers is better than getattr over module names; explicit registration beats scanning globals; explicit parameters beat inspecting the caller’s frame. Reflection hides dependencies from IDEs, type checkers and code search, makes refactoring risky (rename a method → silent behaviour change) and can be slow.\nUse it to remove large-scale boilerplate (frameworks, plugins, serialisation, testing tools) and encapsulate it in one well-tested place.'],
-  ['c', 'Signature-driven injection', 'Write `inject(fn, providers)` that calls `fn`, supplying each parameter whose name is in `providers` by calling the provider (zero-argument callable); parameters with defaults that are not provided keep their defaults; a required parameter with no provider raises `TypeError("missing provider for <name>")`. Extra keyword arguments passed to `inject(fn, providers, **overrides)` take precedence over providers.', `def inject(fn, providers, **overrides):
-    return fn()`, `def handler(db, clock, limit=10): return (db, clock, limit)
-providers = {"db": lambda: "DB", "clock": lambda: 123}
-assert inject(handler, providers) == ("DB", 123, 10)
-assert inject(handler, providers, limit=5, db="fake") == ("fake", 123, 5)
-def needs_user(user): return user
-try:
-    inject(needs_user, providers); raise AssertionError
-except TypeError as e:
-    assert "user" in str(e)`, `import inspect
-
-def inject(fn, providers, **overrides):
-    kwargs = {}
-    for name, param in inspect.signature(fn).parameters.items():
-        if name in overrides:
-            kwargs[name] = overrides[name]
-        elif name in providers:
-            kwargs[name] = providers[name]()
-        elif param.default is inspect.Parameter.empty and param.kind not in (param.VAR_POSITIONAL, param.VAR_KEYWORD):
-            raise TypeError("missing provider for " + name)
-    return fn(**kwargs)`],
-  ['c', 'Object diff by introspection', 'Write `diff(a, b)` for two objects of the same class returning a dict `{attr: (old, new)}` for attributes in `vars()` whose values differ, including attributes present in only one (missing side shown as `None`). Raise TypeError if the classes differ.', `def diff(a, b):
-    return {}`, `class U:
-    def __init__(self, **kw): self.__dict__.update(kw)
-assert diff(U(name="a", age=1), U(name="b", age=1)) == {"name": ("a", "b")}
-assert diff(U(x=1), U(x=1, y=2)) == {"y": (None, 2)}
-assert diff(U(), U()) == {}
-class V: pass
-try:
-    diff(U(), V()); raise AssertionError
-except TypeError:
-    pass`, `def diff(a, b):
-    if type(a) is not type(b):
-        raise TypeError("cannot diff different types")
-    va, vb = vars(a), vars(b)
-    out = {}
-    for key in sorted(set(va) | set(vb)):
-        old, new = va.get(key), vb.get(key)
-        if old != new:
-            out[key] = (old, new)
-    return out`],
-  ['c', 'Safe config parser', 'Write `parse_config(text)` for lines `key = value` (blank lines and `#` comments ignored) where values are Python literals parsed with `ast.literal_eval`; bare words that are not valid literals become strings. Reject keys that are not identifiers (ValueError) and never execute code: `x = __import__("os")` must become the string `__import__("os")`, not run.', `def parse_config(text):
-    out = {}
-    for line in text.splitlines():
-        if "=" in line:
-            k, v = line.split("=", 1)
-            out[k.strip()] = eval(v)
-    return out`, `cfg = parse_config("""
-# comment
-port = 8080
-debug = True
-hosts = ["a", "b"]
-name = service-a
-evil = __import__("os")
-""")
-assert cfg == {"port": 8080, "debug": True, "hosts": ["a", "b"], "name": "service-a", "evil": '__import__("os")'}, cfg
-try:
-    parse_config("bad key = 1"); raise AssertionError
-except ValueError:
-    pass`, `import ast
-
-def parse_config(text):
-    out = {}
-    for line in text.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        key, _, raw = line.partition("=")
-        key, raw = key.strip(), raw.strip()
-        if not key.isidentifier():
-            raise ValueError("invalid key: " + key)
-        try:
-            out[key] = ast.literal_eval(raw)
-        except (ValueError, SyntaxError):
-            out[key] = raw
-    return out`],
-],
-/* == end introspection == */
 /* == metaclasses == */
 'metaclasses': [
   ["m", "What is a metaclass?", ["A parent class","The class of a class: what is called to create class objects","A decorator","A module"], 1, "type is the default metaclass."],
@@ -643,4 +455,196 @@ assert "shape" not in Shape.registry and Circle.registry is Shape.registry`, `cl
             cls.registry[cls.__name__.lower()] = cls`],
 ],
 /* == end init-subclass == */
+/* == introspection == */
+'introspection': [
+  ["m", "What does `vars(obj)` return?", ["All attributes including inherited","obj.__dict__ (own attributes)","Methods only","A sorted list"], 1, "TypeError for objects without __dict__."],
+  ["m", "What does `dir(obj)` return?", ["obj.__dict__","Only methods","Only public names","A sorted list of names including inherited ones (customisable by __dir__)"], 3, "For exploration, not contracts."],
+  ["m", "`getattr(obj, \"x\", default)` returns default when…", ["AttributeError is raised","x is None","x is private","always"], 0, "Other exceptions propagate."],
+  ["m", "What does `inspect.signature(fn).bind(*a, **k)` do?", ["Calls fn","Returns source","Maps arguments to parameters like a real call, raising TypeError if invalid","Caches"], 2, "apply_defaults() fills defaults."],
+  ["m", "Which Parameter kinds exist?", ["POSITIONAL, KEYWORD","ARG, KWARG","REQUIRED, OPTIONAL","POSITIONAL_ONLY, POSITIONAL_OR_KEYWORD, VAR_POSITIONAL, KEYWORD_ONLY, VAR_KEYWORD"], 3, "Matches Python’s syntax."],
+  ["m", "`inspect.getsource(fn)` fails when…", ["fn has a docstring","the source text is not available (made by `exec`, written in C)","fn is longer than a screen","fn is decorated with functools.wraps"], 1, "It reads the text from the file of the module. Without a file there is nothing to read."],
+  ["m", "Why is `inspect.stack()` expensive?", ["It forks","It locks the GIL","It builds frame info for every frame and may read source files","It is not"], 2, "It walks the whole stack, so keep it out of code that runs often."],
+  ["m", "What happens in `def f(): x = 0; exec(\"x = 1\"); return x`?", ["It returns 0","It returns 1","NameError","SyntaxError"], 0, "exec without a namespace writes into a snapshot of the locals, which is thrown away."],
+  ["m", "What does `warnings.warn(msg, DeprecationWarning, stacklevel=2)` do?", ["Logs twice","Attributes the warning to the caller’s line","Raises","Silences"], 1, "Points users at their code."],
+  ["m", "Is `eval(s, {\"__builtins__\": {}})` safe for untrusted input?", ["Yes","Only for numbers","Only in 3.12","No: attribute walks can reach dangerous objects"], 3, "An attribute walk such as ().__class__.__base__.__subclasses__() leads out of it."],
+  ["m", "What does `ast.literal_eval` allow?", ["Only Python literals (strings, numbers, tuples, lists, dicts, sets, booleans, None)","Any expression","Function calls","Imports"], 0, "It parses the text and accepts literals only, so nothing is ever called."],
+  ["m", "How do you call a method chosen by a string safely?", ["eval","exec","getattr with a prefix/whitelist (e.g. \"on_\" + name) and a default","globals()[name]"], 2, "Never call arbitrary names from input."],
+  ["m", "`typing.get_type_hints(fn)` vs `fn.__annotations__`?", ["Same","annotations are resolved","get_type_hints only for classes","get_type_hints resolves string annotations and forward references"], 3, "Postponed evaluation."],
+  ["m", "What does `inspect.getmembers(obj, inspect.ismethod)` return?", ["Names only","Sorted (name, value) pairs of bound methods","A dict","Source"], 1, "The predicate filters the values, here only methods that are bound to an instance."],
+  ["m", "A debugger wants to show that `user.orders` is a property, without running it. What does it use?", ["getattr(user, \"orders\")","hasattr(user, \"orders\")","inspect.getattr_static(user, \"orders\")","user.__dict__[\"orders\"]"], 2, "getattr and hasattr run the property. The instance dict does not contain it, since it lives in the class."],
+  ["m", "Signature-based dependency injection (pytest fixtures) relies on…", ["reading parameter names via inspect.signature","type()","eval","globals"], 0, "Names drive injection."],
+  ["m", "Main cost of heavy reflection in application code?", ["None","Harder to read, grep, type-check and refactor","Memory only","Slower imports only"], 1, "Hidden calls escape the search, the type checker and the next reader."],
+  ["m", "On Python 3.14, `User` was imported only under `if TYPE_CHECKING`. What does `handler.__annotations__` do for `def handler(user: User)`?", ["It returns {'user': 'User'}","It returns an empty dict","The module cannot be imported","It raises a NameError, because the annotation is evaluated now"], 3, "Evaluation is deferred until somebody asks. annotationlib with Format.FORWARDREF copes with the missing name."],
+  ["m", "How can you list the parameters a function needs (excluding defaults)?", ["Parameters in inspect.signature(fn) whose default is Parameter.empty and kind is not VAR_*","fn.__defaults__","fn.__code__.co_argcount only","dir(fn)"], 0, "Signature introspection."],
+  ["m", "What does `inspect.unwrap(fn)` follow?", ["__func__","__self__","the __wrapped__ chain","__code__"], 2, "Set by functools.wraps."],
+  ["o", `class Bot:
+    def on_greet(self, who): return "hi " + who
+    def on_unknown(self, *a): return "?"
+    def dispatch(self, kind, *a):
+        return getattr(self, "on_" + kind, self.on_unknown)(*a)
+b = Bot()
+print(b.dispatch("greet", "ada"), b.dispatch("delete_all"))`, ["hi ada AttributeError","? ?","TypeError","hi ada ?"], 3, "Prefixed dispatch with a default."],
+  ["o", `class P:
+    k = 1
+    def __init__(self): self.x = 2
+    def m(self): pass
+p = P()
+print(vars(p), "m" in dir(p), "k" in vars(p), "k" in dir(p))`, ["{'x': 2, 'k': 1} True True True","{'x': 2} True False True","{'x': 2} False False False","TypeError"], 1, "vars is own dict; dir includes class names."],
+  ["o", `import inspect
+def f(a, b=2, *args, c, d=4, **kw): pass
+print([(p.name, p.kind.name) for p in inspect.signature(f).parameters.values()][:3])`, ["[('a', 'POSITIONAL_ONLY'), ('b', 'KEYWORD_ONLY'), ('args', 'VAR_POSITIONAL')]","['a', 'b', 'args']","[('a', 'POSITIONAL_OR_KEYWORD'), ('b', 'POSITIONAL_OR_KEYWORD'), ('args', 'VAR_POSITIONAL')]","TypeError"], 2, "Parameters without * or / accept both forms, and *args is VAR_POSITIONAL."],
+  ["o", `import inspect
+def transfer(src, dst, /, amount, *, currency="INR"): pass
+b = inspect.signature(transfer).bind("a", "b", 10)
+b.apply_defaults()
+print(dict(b.arguments))
+try:
+    inspect.signature(transfer).bind("a", dst="b", amount=1)
+except TypeError:
+    print("TypeError")`, ["{'src': 'a', 'dst': 'b', 'amount': 10, 'currency': 'INR'}\nTypeError","{'src': 'a', 'dst': 'b', 'amount': 10}\nTypeError","{'src': 'a', 'dst': 'b', 'amount': 10, 'currency': 'INR'}","TypeError"], 0, "Binding follows real rules."],
+  ["o", `import ast
+print(ast.literal_eval("[1, 2, {'a': (3, None)}]"))
+try:
+    ast.literal_eval("__import__('os')")
+except ValueError:
+    print("rejected")`, ["rejected","[1, 2, {'a': (3, None)}]\nrejected","[1, 2, {'a': (3, None)}]","NameError"], 1, "A call is no literal, so literal_eval refuses it with a ValueError."],
+  ["o", `x = 10
+print(eval("x * 2"), eval("x * 2", {"x": 3}), eval("y", {}, {"y": 5}))`, ["20 20 5","6 6 5","NameError","20 6 5"], 3, "eval with explicit namespaces."],
+  ["o", `source = "def helper(): return 21\\ndef double(): return helper() * 2"
+loc = {}
+exec(source, {}, loc)
+try:
+    print(loc["double"]())
+except NameError:
+    print("NameError")
+ns = {}
+exec(source, ns)
+print(ns["double"]())`, ["NameError\n42","42\n42","NameError\nNameError","21\n42"], 0, "With two dicts the functions land in the locals, but search each other in the globals."],
+  ["o", `from dataclasses import make_dataclass
+Pt = make_dataclass("Pt", [("x", int), ("y", int, 0)], frozen=True)
+print(Pt(1), Pt(1) == Pt(1, 0), hash(Pt(1)) == hash(Pt(1, 0)))`, ["Pt(1) True True","Pt(x=1, y=0) True False","Pt(x=1, y=0) True True","TypeError"], 2, "A frozen dataclass from data compares and hashes by its fields, like a written one."],
+  ["o", `import inspect
+def caller_name():
+    return inspect.stack()[1].function
+def outer():
+    return caller_name()
+print(outer())`, ["caller_name","<module>","None","outer"], 3, "Frame 1 is the caller."],
+  ["o", `import inspect, functools
+def deco(fn):
+    @functools.wraps(fn)
+    def w(*a, **k): return fn(*a, **k)
+    return w
+@deco
+@deco
+def target(x: int) -> int: return x
+print(inspect.unwrap(target) is target, inspect.unwrap(target).__name__, inspect.signature(target))`, ["True target (x: int) -> int","False target (x: int) -> int","False w (*a, **k)","TypeError"], 1, "Unwrap follows __wrapped__."],
+  ["o", `import inspect
+class A:
+    def a(self): pass
+    @staticmethod
+    def s(): pass
+    @classmethod
+    def c(cls): pass
+names = [n for n, _ in inspect.getmembers(A(), inspect.ismethod)]
+print(names)`, ["['a', 'c', 's']","['a']","['a', 'c']","['s']"], 2, "Static methods are plain functions."],
+  ["o", `import inspect
+class U:
+    calls = 0
+    @property
+    def orders(self):
+        U.calls += 1
+        return []
+u = U()
+hasattr(u, "orders")
+inspect.getattr_static(u, "orders")
+getattr(u, "orders")
+print(U.calls)`, ["2","0","1","3"], 0, "hasattr and getattr run the property, the static look does not."],
+  ["t", "Compare type(), isinstance(), vars(), dir() and getattr().", "`type(x)` gives the exact class (use for exact-type checks or diagnostics); `isinstance(x, C)` respects inheritance and ABC virtual subclasses (use for type checks). `vars(x)` returns the instance’s own `__dict__` (fails for slot-only objects); `dir(x)` returns a sorted list of names including inherited and metaclass attributes, meant for interactive exploration and customisable by `__dir__`. `getattr(x, name, default)` performs real attribute access by name (descriptors, properties, __getattr__), returning the default on AttributeError. Knowing the differences avoids bugs like checking `\"method\" in vars(obj)` (False) or relying on dir() output as an API."],
+  ["t", "How do frameworks use inspect.signature, and what are the pitfalls?", "pytest reads test function parameter names to inject fixtures; FastAPI reads parameters and annotations to parse request bodies, query parameters and dependencies; Click/Typer build CLI options; dependency-injection containers resolve constructor parameters; decorators use `bind` to validate or log arguments by name. Pitfalls: decorators without functools.wraps hide the real signature; renaming a parameter changes behaviour; `from __future__ import annotations` makes annotations strings (use get_type_hints); signature introspection of C functions may fail; and heavy introspection at call time is slow (compute signatures once)."],
+  ["t", "Why is eval/exec on user input dangerous, and what are safe alternatives?", "`eval` and `exec` run arbitrary Python with the process’s permissions: file access, network, subprocesses, reading secrets. Restricting globals (`{\"__builtins__\": {}}`) is not a sandbox because object attribute traversal (`().__class__.__base__.__subclasses__()`) reaches powerful objects from any literal; CPython offers no safe in-process sandbox. Alternatives: `json.loads`/`tomllib`/`ast.literal_eval` for data, parsing with `ast.parse` and evaluating a whitelisted subset of node types for formulas, dispatch dictionaries for commands, and OS-level isolation (separate process, container, WebAssembly) if untrusted code must run."],
+  ["t", "When is exec legitimately used in Python libraries?", "Code generation where the library controls the source: dataclasses and attrs generate `__init__`/`__repr__`/`__eq__` source from field definitions and compile it with exec for speed (equivalent to hand-written code); namedtuple historically did the same; template engines compile templates to Python code; REPLs, notebooks and debuggers execute user-typed code by design; plugin loaders run trusted files. Even then, pass an explicit namespace, keep generated source available for debugging, and never interpolate untrusted strings into the generated code."],
+  ["t", "What can you learn from frames and how should stack inspection be used?", "Frames (`inspect.currentframe()`, `inspect.stack()`, `sys._getframe(n)`) expose the code object (function name, file, line), local and global variables, and the caller chain (`f_back`). Uses: logging “called from”, warnings with stacklevel, debugging tools, tracing and profilers, test helpers that report the caller’s line. Use sparingly: stack inspection is slow, depends on CPython details, and holding frame references creates reference cycles (delete them in finally). Prefer explicit parameters (pass a context object) over inspecting the caller."],
+  ["t", "How would you implement a safe calculator for user formulas?", "Parse the formula with `ast.parse(expr, mode=\"eval\")` (SyntaxError → user error), then evaluate recursively with a whitelist: `Constant` (int/float only), `Name` (look up in an allowed variables dict), `BinOp` with an operator table (Add, Sub, Mult, Div, Pow with limits), `UnaryOp` (USub), maybe `Call` restricted to a dict of allowed functions (min, max, round). Reject anything else with a clear error. Add limits: maximum expression length, depth, exponent size (to prevent 9**9**9), and timeouts if formulas are evaluated at scale."],
+  ["t", "Explain getattr-based dispatch and how to keep it safe.", "Dispatching by name (`getattr(self, \"handle_\" + event_type, self.handle_unknown)(event)`) maps strings to methods without a long if/elif. It is used in cmd.Cmd, ast.NodeVisitor, HTTP method handlers (do_GET) and state machines. Safety: always prefix the name so only intended methods are reachable, validate the input against an allowed set, provide a default handler, and never call `getattr(obj, user_input)()` unprefixed (it could reach `delete_all` or dunder methods). An explicit dict of handlers is safer and greppable when the set is small."],
+  ["t", "How do you build classes dynamically while keeping them debuggable and picklable?", "Give them meaningful `__name__` and `__qualname__`, set `__module__` to the module where they will be reachable, and register them as module attributes under that name if they must be pickled (pickle locates classes by module and qualified name). Prefer `types.new_class` (respects metaclasses), `dataclasses.make_dataclass` or `enum.Enum` functional APIs over raw `type()` for complex cases. Keep generated classes small, document how they are generated, and expose the schema they came from for debugging."],
+  ["t", "What is the difference between reading annotations with __annotations__ and typing.get_type_hints?", "`fn.__annotations__` returns the raw annotation objects as stored; with `from __future__ import annotations` (or string annotations, or 3.14’s deferred evaluation) they may be strings or unevaluated forms. `typing.get_type_hints(obj)` evaluates string annotations in the right namespace, resolves forward references, handles `Optional` defaults historically, and merges class hierarchies; `inspect.get_annotations(obj, eval_str=True)` is the lower-level modern API. Frameworks should use get_type_hints/get_annotations to work regardless of how annotations were written."],
+  ["t", "When should you avoid introspection and reflection?", "When explicit code is short and clear: a dict mapping names to handlers is better than getattr over module names; explicit registration beats scanning globals; explicit parameters beat inspecting the caller’s frame. Reflection hides dependencies from IDEs, type checkers and code search, makes refactoring risky (rename a method → silent behaviour change) and can be slow. Use it to remove large-scale boilerplate (frameworks, plugins, serialisation, testing tools) and encapsulate it in one well-tested place."],
+  ["c", "Signature-driven injection", "Write `inject(fn, providers)` that calls `fn`, supplying each parameter whose name is in `providers` by calling the provider (zero-argument callable); parameters with defaults that are not provided keep their defaults; a required parameter with no provider raises `TypeError(\"missing provider for <name>\")`. Extra keyword arguments passed to `inject(fn, providers, **overrides)` take precedence over providers.", `def inject(fn, providers, **overrides):
+    return fn()`, `def handler(db, clock, limit=10): return (db, clock, limit)
+providers = {"db": lambda: "DB", "clock": lambda: 123}
+assert inject(handler, providers) == ("DB", 123, 10)
+assert inject(handler, providers, limit=5, db="fake") == ("fake", 123, 5)
+def needs_user(user): return user
+try:
+    inject(needs_user, providers); raise AssertionError
+except TypeError as e:
+    assert "user" in str(e)`, `import inspect
+
+def inject(fn, providers, **overrides):
+    kwargs = {}
+    for name, param in inspect.signature(fn).parameters.items():
+        if name in overrides:
+            kwargs[name] = overrides[name]
+        elif name in providers:
+            kwargs[name] = providers[name]()
+        elif param.default is inspect.Parameter.empty and param.kind not in (param.VAR_POSITIONAL, param.VAR_KEYWORD):
+            raise TypeError("missing provider for " + name)
+    return fn(**kwargs)`],
+  ["c", "Object diff by introspection", "Write `diff(a, b)` for two objects of the same class returning a dict `{attr: (old, new)}` for attributes in `vars()` whose values differ, including attributes present in only one (missing side shown as `None`). Raise TypeError if the classes differ.", `def diff(a, b):
+    return {}`, `class U:
+    def __init__(self, **kw): self.__dict__.update(kw)
+assert diff(U(name="a", age=1), U(name="b", age=1)) == {"name": ("a", "b")}
+assert diff(U(x=1), U(x=1, y=2)) == {"y": (None, 2)}
+assert diff(U(), U()) == {}
+class V: pass
+try:
+    diff(U(), V()); raise AssertionError
+except TypeError:
+    pass`, `def diff(a, b):
+    if type(a) is not type(b):
+        raise TypeError("cannot diff different types")
+    va, vb = vars(a), vars(b)
+    out = {}
+    for key in sorted(set(va) | set(vb)):
+        old, new = va.get(key), vb.get(key)
+        if old != new:
+            out[key] = (old, new)
+    return out`],
+  ["c", "Safe config parser", "Write `parse_config(text)` for lines `key = value` (blank lines and `#` comments ignored) where values are Python literals parsed with `ast.literal_eval`; bare words that are not valid literals become strings. Reject keys that are not identifiers (ValueError) and never execute code: `x = __import__(\"os\")` must become the string `__import__(\"os\")`, not run.", `def parse_config(text):
+    out = {}
+    for line in text.splitlines():
+        if "=" in line:
+            k, v = line.split("=", 1)
+            out[k.strip()] = eval(v)
+    return out`, `cfg = parse_config("""
+# comment
+port = 8080
+debug = True
+hosts = ["a", "b"]
+name = service-a
+evil = __import__("os")
+""")
+assert cfg == {"port": 8080, "debug": True, "hosts": ["a", "b"], "name": "service-a", "evil": '__import__("os")'}, cfg
+try:
+    parse_config("bad key = 1"); raise AssertionError
+except ValueError:
+    pass`, `import ast
+
+def parse_config(text):
+    out = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        key, _, raw = line.partition("=")
+        key, raw = key.strip(), raw.strip()
+        if not key.isidentifier():
+            raise ValueError("invalid key: " + key)
+        try:
+            out[key] = ast.literal_eval(raw)
+        except (ValueError, SyntaxError):
+            out[key] = raw
+    return out`],
+],
+/* == end introspection == */
 };
