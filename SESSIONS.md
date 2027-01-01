@@ -58,7 +58,7 @@ hub links, and new facts up to Python 3.15. Lesson ids stay. Add the module ids 
 - [x] **S30** · O · Deepen m09 Metaprogramming, m10 Concurrency & asyncio, m11 CPython Internals & Performance, m12 Typing, m13 Modules, Packaging & Testing, m14 Interview Capstones (19) · 19 lessons deepened, 265 hand-made scenes, 855 questions · done 2027-01-01
 
 ## Guided projects & finish
-- [ ] **S31** · O · Projects engine (copy from learn-java if it has one by then, else learn-system-design) + P1 Expense tracker CLI + P2 Task API with FastAPI · ⏸ partial 2027-01-01: engine and P1 are online (50 steps); left: P2 `p2-task-api`. Its tested program and, if written, steps.js and scenes lie in drafts/p2/; assemble with drafts/p1/build.mjs
+- [x] **S31** · O · Projects engine (copy from learn-java if it has one by then, else learn-system-design) + P1 Expense tracker CLI + P2 Task API with FastAPI · engine, P1 (50 steps, 30 tasks) and P2 (43 steps, 28 tasks) online, format in STYLE.md · done 2027-01-01
 - [ ] **S32** · O · P3 Django shop + P4 Asynchronous crawler and job queue
 - [ ] **S33** · O · P5 Data pipeline and dashboard + P6 RAG assistant with an MCP server
 - [ ] **S34** · O · P7 Capstone: multi-tenant platform + examiner pass in Chrome (every Part), hub counts, hub-index refresh in the sibling courses

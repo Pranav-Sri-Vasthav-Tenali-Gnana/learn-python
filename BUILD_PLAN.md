@@ -365,7 +365,7 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - Pyodide is 32-bit: sizes differ, print only comparisons. Its loop gives an exception handler no "message". Timing questions need sleeps of 0.2 s and more.
 - `javascript_tool` ends after 45 s: start verify-tests without waiting and ask later.
 
-## Gotchas from S31 (guided projects: engine, P1)
+## Gotchas from S31 (guided projects: engine, P1, P2)
 - Write a project first as a real folder in drafts/<id>/ and run its pytest there; then `node drafts/p1/build.mjs drafts/<id> <project id> '<title>'` joins the files and `steps.js` **once**. After `--fill` edit only js/projects/<id>.js.
 - No backticks in any project file, README included: the sources stand in template literals.
 - `.codeview` is hidden outside the stage of a lesson; projects need the `.pj .pj-code` rule. No walker reports invisible code, only looking does. learn-java has the same CSS without such a rule: its project code blocks are probably invisible (not touched here).
@@ -373,3 +373,8 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - `w.codes('<id>')` in tools/walkprojects.js runs all browser programs of a project in Pyodide in about 20 seconds; do it in addition to verify-projects.
 - Chrome ignores resize_window here (maximised window): check the narrow layout with an `<iframe>` of 420 px.
 - sqlite3 with `autocommit=False` (3.12+) makes `CREATE TABLE` and `PRAGMA user_version` part of the transaction; the old mode did not.
+- In `sc` a part that begins with `$` is a variable box, so `$argon2id$…` is drawn empty: write `<> text` without the dollar sign. No checker reports it, only the contact sheet does.
+- FastAPI runs the part after `yield` of a dependency when the answer is already sent; with the commit there, use `Depends(session, scope="function")` (since 0.121).
+- Starlette's TestClient warns that it wants `httpx2` instead of `httpx`; httpx2 is not in venv-web, so P2 silences that one warning in pyproject.toml and says so.
+- SQLite and `ADD COLUMN … NOT NULL` without a default: works on an empty table, fails as soon as there is a row. Measure such claims before writing them.
+- Look for hints given away by a task's scene: the last beat must not light up (`^x`) the part that is the answer.
