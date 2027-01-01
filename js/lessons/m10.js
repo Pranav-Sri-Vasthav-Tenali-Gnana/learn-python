@@ -1,94 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == gil-deep == */
-'gil-deep': lesson({
-  learn: ['Explain what the GIL is and why CPython has it', 'Say exactly what the GIL does and does not protect', 'Predict which workloads threads speed up (I/O) and which they do not (CPU)', 'Explain the switch interval and when the GIL is released', 'Describe 3.12 per-interpreter GIL and 3.13 free-threading (PEP 703)', 'Choose threads, processes, asyncio or native code for a workload'],
-  met: ['Threads', 'Running Python', 'Speed-up'],
-  boxes: [['t1', 'Thread 1', 'play', 'Python code'], ['t2', 'Thread 2', 'play', 'Python code'], ['gil', 'GIL', 'lock', 'one holder at a time'], ['io', 'I/O / C ext', 'globe', 'GIL released'], ['cpu', 'CPU cores', 'chip', 'mostly idle']],
-  extra: { rules: { k: 'chips', x: 500, y: 330, w: 860, l: 'THE GIL IS RELEASED', c: ['on blocking I/O (socket, file, sleep)', 'by C extensions (NumPy, hashlib, zlib)', 'every 5 ms switch interval', 'NOT during pure-Python bytecode'] } },
-  steps: [
-    { tag: 'SETUP', n: 'The question', h: 'Why do my threads not make CPU code faster?',
-      p: ['A classic surprise: split a CPU-bound loop (counting primes, parsing, pure-Python maths) across 4 threads on a 4-core machine and it runs **no faster**, sometimes slower, than one thread. Split a job that downloads 100 URLs across 20 threads and it runs nearly 20x faster. The difference is the **Global Interpreter Lock**: a mutex inside CPython that allows only **one thread at a time to execute Python bytecode** in a given interpreter.',
-        'Interviewers ask about the GIL to see whether you understand **what kind of work** your code does. "Python is slow because of the GIL" is the wrong answer; "the GIL serialises bytecode execution, so threads help when work waits on I/O or runs in C code that releases the lock, and processes or native code help for CPU-bound Python" is the right one.'],
-      c: ['key', 'GIL: one thread executes Python bytecode at a time per interpreter. Threads help I/O-bound work, not CPU-bound pure Python.'], on: ['t1', 'gil'], dim: ['t2', 'cpu'], note: '4 threads × CPU-bound pure Python  ≈ 1× speed   ·   20 threads × network I/O ≈ 20× throughput', m: ['2', '1', '≈1×'] },
-    { tag: 'THEORY', n: 'Why it exists', h: 'Theory: why CPython has a GIL',
-      p: ['CPython manages memory with **reference counting**: every object has an `ob_refcnt` field incremented and decremented on almost every operation. If two threads updated the same count without synchronisation, counts would be corrupted, causing leaks or use-after-free crashes. Protecting every refcount with fine-grained locks or atomics was historically much slower for single-threaded programs (which most programs were). One big lock made the interpreter simple, single-thread fast, and C extensions easy to write, since extension authors could assume no other Python code runs while they hold the GIL.',
-        'That last point is why the GIL lasted 30 years: a huge ecosystem of C extensions relies on it implicitly. Removing it requires not just interpreter changes but a migration of extensions, which is exactly the path Python 3.13+ free-threading is taking (later step).'],
-      c: ['key', 'The GIL protects refcounts and interpreter internals cheaply, keeps single-threaded code fast and C extensions simple.'], on: ['gil'], note: 'Py_INCREF(obj): obj->ob_refcnt++   ← not atomic; the GIL makes it safe', m: ['2', '1', '—'] },
-    { tag: 'CONCEPT', n: 'When it is released', h: 'When a thread gives up the GIL',
-      p: ['A thread releases the GIL: (1) around **blocking system calls**: socket reads and writes, file I/O, `time.sleep`, `select`, waiting on a lock or queue; (2) inside **C extensions that release it explicitly** (`Py_BEGIN_ALLOW_THREADS`): NumPy on large arrays, `hashlib` on big buffers, `zlib`, image libraries; (3) on a **forced switch**: every `sys.getswitchinterval()` seconds (default 0.005, 5 ms) the running thread is asked to drop the GIL so others can run.',
-        'So threads overlap **waiting**, and they can overlap **C work** that releases the lock, but two threads running pure-Python loops just take turns every 5 ms, paying switch overhead on top. On multi-core machines the forced switches also cause "convoy" effects where an I/O thread waits behind a CPU thread, which is why mixing CPU-heavy and latency-sensitive threads in one process feels sluggish.'],
-      c: ['tip', 'Released on blocking I/O, by GIL-aware C extensions, and every 5 ms (sys.getswitchinterval()).'], on: ['io', 'gil'], o: { rules: { hl: [0, 1, 2] } }, f: [['t1', 'io', 'good', 'waits'], ['t2', 'gil', 'good', 'acquires']], note: 'sys.getswitchinterval() → 0.005', m: ['2', '1 + waiting', 'I/O overlaps'] },
-    { tag: 'PROBLEM', n: 'Not thread-safety', h: 'Problem: the GIL does not make your code thread-safe',
-      p: ['The GIL makes **single bytecode instructions** atomic with respect to other threads, not your **operations**. `counter += 1` compiles to several instructions (load, add, store); a switch between the load and the store loses an update. Run 4 threads each doing 100,000 increments and you can get fewer than 400,000. Check-then-act code (`if key not in d: d[key] = make()`) has the same race, as does any multi-step invariant across objects.',
-        'Some operations on built-ins are atomic in practice because they are a single C call holding the GIL: `list.append`, `dict[key] = value`, `deque.popleft()`. Relying on that is fragile (it is an implementation detail, and free-threaded builds use per-object locks with different guarantees). Use `threading.Lock`, `queue.Queue` or immutable data for shared state.'],
-      c: ['warn', 'GIL ≠ thread safety. x += 1 is several bytecodes; use a Lock or a Queue for shared mutable state.'], bad: ['t1', 't2'], note: 'LOAD_GLOBAL counter → BINARY_OP += → STORE_GLOBAL counter\n# a switch between LOAD and STORE loses an increment', m: ['2', '1', 'races!'] },
-    { tag: 'CASE', n: 'Measuring', h: 'Case: measuring CPU-bound vs I/O-bound',
-      p: ['Benchmark it yourself (locally; the browser build has no real threads): `def cpu(n): return sum(i * i for i in range(n))` run 4 times sequentially vs in a `ThreadPoolExecutor(4)` shows almost no gain; with `ProcessPoolExecutor(4)` you get close to 4x on 4 cores, minus process start-up and pickling costs. Replace the body with `time.sleep(0.2)` (or a real HTTP call) and threads give a 4x speed-up immediately.',
-        'Always measure wall time and CPU utilisation: a CPU-bound job using threads shows ~100% of **one** core in `top` no matter how many threads exist. That observation alone diagnoses a GIL bottleneck in production. Profilers like `py-spy` show threads waiting on the GIL (`--gil` flag) directly.'],
-      c: ['tip', 'One core pinned at 100% with many threads = GIL-bound. Use py-spy --gil to confirm.'], on: ['cpu'], note: 'cpu-bound ×4: threads ≈ 1.0×  ·  processes ≈ 3.6×\nsleep-bound ×4: threads ≈ 4×  ·  asyncio ≈ 4×', m: ['4', '1', 'measured'] },
-    { tag: 'CONCEPT', n: 'Escapes', h: 'Getting around the GIL for CPU work',
-      p: ['Options for CPU-bound Python: (1) **multiprocessing / ProcessPoolExecutor**: separate interpreters, separate GILs, true parallelism; costs are start-up time, memory per process and pickling arguments/results between processes. (2) **Native code that releases the GIL**: NumPy, pandas, Polars, PyTorch do the heavy loops in C/C++/Rust; your threads then genuinely run in parallel during those calls. (3) **Cython/Rust (PyO3)/C extensions** with `nogil` sections for your own hot loops. (4) **Algorithmic fixes**: a better data structure often beats parallelism entirely.',
-        'For mixed workloads a common architecture is: asyncio or threads for I/O, a process pool for CPU tasks (`loop.run_in_executor(process_pool, fn, arg)`), and vectorised libraries where possible. Distributed task queues (Celery, RQ, Dramatiq) are the multi-machine version of the process pool.'],
-      c: ['key', 'CPU-bound: processes, vectorised native libraries, or nogil extensions. I/O-bound: threads or asyncio.'], on: ['cpu', 'io'], note: 'with ProcessPoolExecutor() as pool: results = list(pool.map(cpu, chunks))\nnp.dot(a, b)  # releases the GIL inside BLAS', m: ['N procs', 'N', '≈N×'] },
-    { tag: 'THEORY', n: '3.12 sub-interpreters', h: 'Theory: 3.12 per-interpreter GIL (PEP 684)',
-      p: ['Python 3.12 moved most global interpreter state into per-interpreter structures, so each **sub-interpreter** can have **its own GIL** (PEP 684). Several interpreters in one process can then run Python bytecode truly in parallel, with isolation similar to processes but cheaper start-up and the possibility of sharing memory through explicit channels. In 3.12 this is available through the C API; a Python-level `interpreters` module arrived experimentally (PEP 734, `concurrent.interpreters` in 3.14).',
-        'The model is "share nothing by default": objects cannot be passed directly between interpreters, only data that can be copied or specifically shareable types. Think of it as multiprocessing without separate OS processes. Many C extensions must opt in (declare multi-phase init and per-interpreter state) before they can be imported in sub-interpreters.'],
-      c: ['tip', '3.12: each sub-interpreter can own a GIL (PEP 684); isolation like processes, cheaper start-up. Extensions must opt in.'], on: ['gil'], note: 'interp A (own GIL) ‖ interp B (own GIL)  → parallel bytecode in one process', m: ['N interps', 'N', 'parallel'] },
-    { tag: 'THEORY', n: '3.13 free-threading', h: 'Theory: 3.13 free-threaded CPython (PEP 703)',
-      p: ['Python 3.13 ships an optional **free-threaded build** (`python3.13t`) with no GIL. To make it safe it uses **biased reference counting** (the owning thread updates a non-atomic local count, other threads use atomic shared counts), **immortal objects** for constants like None and small ints (PEP 683, refcount never changes), **per-object locks** for built-in containers (list/dict operations stay safe), and **mimalloc** as a thread-safe allocator. Check at runtime with `sys._is_gil_enabled()`.',
-        'Costs: single-threaded code was roughly 20-40% slower in 3.13t, improving to a few percent in 3.14 where free-threading became officially supported (PEP 779); C extensions must declare support or the GIL is re-enabled when they load. For interviews: know that the GIL is being phased out gradually, that pure-Python races remain races (your `+=` still needs a lock), and that the free-threaded build is opt-in.'],
-      c: ['key', '3.13t: no GIL via biased refcounting, immortal objects and per-object locks; opt-in, extensions must support it; races still need locks.'], on: ['t1', 't2', 'cpu'], dim: ['gil'], note: 'python3.13t -c "import sys; print(sys._is_gil_enabled())"  → False', m: ['2', '2', 'true parallel'] },
-    { tag: 'TRADE-OFF', n: 'Choosing a model', h: 'Trade-off: threads vs processes vs asyncio',
-      p: ['**Threads**: easy to add to existing blocking code (requests, DB drivers), share memory, good for tens to low hundreds of concurrent I/O operations; costs are races and ~8 MB virtual stack each. **asyncio**: one thread, thousands of concurrent sockets, explicit `await` points make races rarer; requires async libraries end to end, and one blocking call stalls everything. **Processes**: true CPU parallelism and crash isolation; higher memory, pickling overhead, no shared objects.',
-        'Decision rule: CPU-bound → processes or native code; many slow network calls with async libraries available → asyncio; blocking libraries or a modest number of concurrent calls → a thread pool; mixed → asyncio plus `run_in_executor` for the CPU or blocking parts. Write that table in an interview and you have answered most concurrency questions.'],
-      c: ['key', 'CPU → processes/native. Thousands of sockets → asyncio. Blocking libraries, modest concurrency → thread pool.'], on: ['t1', 't2', 'io', 'cpu'], note: 'scrape 10k URLs → asyncio + aiohttp   ·   resize 1k images → ProcessPool   ·   call 20 REST APIs with requests → ThreadPool', m: ['choose', 'depends', 'right tool'] },
-    { tag: 'CASE', n: 'Interview answers', h: 'Case: crisp interview answers about the GIL',
-      p: ['"Does Python support multithreading?" Yes: real OS threads, scheduled by the OS, but in standard CPython only one runs Python bytecode at a time per interpreter, so they help with I/O and GIL-releasing C code. "Is `list.append` thread-safe?" It is atomic in CPython today because it runs as one C call under the GIL (and under a per-object lock in free-threaded builds), but do not build correctness on that; use a Queue. "Do other Pythons have a GIL?" Jython and IronPython never had one; PyPy has one.',
-        '"Why not just remove it?" Because single-threaded performance and the C-extension ecosystem depended on it; PEP 703 is doing exactly that, carefully and optionally. "How would you speed up a CPU-heavy pipeline?" Profile first, vectorise, then use a process pool sized to cores, batching work to amortise pickling.'],
-      c: ['tip', 'Real threads, serialized bytecode; I/O and C extensions overlap; processes or native code for CPU; GIL removal is optional in 3.13+.'], on: ['gil', 'io'], note: 'Answer pattern: what it is → why it exists → what it means for my workload → what I would do.', m: ['interview', '—', '—'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: the GIL',
-      table: [['Point', 'Detail'], ['What', 'one thread runs bytecode per interpreter'], ['Why', 'cheap safe refcounting, simple C extensions'], ['Released', 'blocking I/O, C extensions, every 5 ms'], ['Not', 'a guarantee of thread safety for your operations'], ['CPU work', 'processes, NumPy-style native code, nogil extensions'], ['3.12', 'per-interpreter GIL'], ['3.13+', 'optional free-threaded build (PEP 703)']],
-      c: ['tip', 'Next: threads, processes and concurrent.futures in practice.'], on: ['t1', 't2', 'gil', 'io', 'cpu'], note: 'Know your workload before choosing concurrency.', m: ['done', '1 (default)', 'I/O only'] },
-  ],
-  code: { title: 'PYTHON', src: `import dis, sys, time
-
-print("switch interval:", sys.getswitchinterval())
-print("GIL enabled:", getattr(sys, "_is_gil_enabled", lambda: True)())
-
-# Why += is not atomic: several bytecodes between load and store
-counter = 0
-def bump():
-    global counter
-    counter += 1
-dis.dis(bump)
-
-# CPU-bound vs I/O-bound timing (sequential baseline)
-def cpu(n):
-    return sum(map(abs, range(-n, n)))   # runs in C: cheap to trace
-
-def io(delay):
-    time.sleep(delay)        # releases the GIL in real CPython
-
-t = time.perf_counter()
-for _ in range(4):
-    cpu(200_000)
-print("cpu x4 sequential: %.3fs" % (time.perf_counter() - t))
-
-try:
-    from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(4) as pool:
-        t = time.perf_counter()
-        list(pool.map(io, [0.1] * 4))
-        print("io x4 in threads: %.3fs (about 0.1s: waits overlap)" % (time.perf_counter() - t))
-except RuntimeError as e:
-    print("No OS threads in the browser build (", e, "). Locally: io x4 in threads ~0.1s, cpu x4 in threads ~same as sequential.")` },
-  quiz: [
-    ['4 threads run a pure-Python CPU loop on 4 cores. Expected speed-up?', ['About 4×', 'About 1× (or slower)', 'About 2×'], 1, 'Only one thread runs bytecode at a time.'],
-    ['Does the GIL make counter += 1 safe across threads?', ['Yes', 'No: it is several bytecodes', 'Only on Linux'], 1, 'Use a Lock.'],
-    ['What did Python 3.13 add?', ['Removal of the GIL for everyone', 'An optional free-threaded build', 'Green threads'], 1, 'PEP 703, opt-in (python3.13t).'],
-  ] }),
-/* == end gil-deep == */
 /* == threads-processes == */
 'threads-processes': lesson({
   learn: ['Start, join and daemonise threads correctly', 'Protect shared state with Lock, RLock, Condition and Event', 'Build producer/consumer pipelines with queue.Queue', 'Use ThreadPoolExecutor and ProcessPoolExecutor with futures', 'Know process start methods, pickling limits and shared memory', 'Avoid deadlocks, races and pool misuse'],
@@ -426,4 +337,161 @@ await main()` },
     ['You break out of async for over an async generator. To close it deterministically…', ['Do nothing', 'Wrap it in contextlib.aclosing', 'Call next() again'], 1, 'aclosing runs its finally block.'],
   ] }),
 /* == end async-patterns == */
+/* == gil-deep == */
+'gil-deep': lesson({
+  min: 36,
+  learn: ["Explain what the GIL is and why CPython has it","Say exactly what the GIL does and does not protect","Predict which workloads threads speed up (I/O) and which they do not (CPU)","Explain how and when the GIL is handed over","Describe the per-interpreter GIL (3.12) and free threading (3.13, supported since 3.14)","Choose threads, processes, asyncio or native code for a workload"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["t1","Thread 1","play","Python code"],["t2","Thread 2","play","Python code"],["gil","GIL","lock","one holder at a time"],["io","I/O / C ext","globe","GIL released"],["cpu","CPU cores","chip","mostly idle"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The question", h: "Why do four threads not make my code faster?", 
+      p: ["A classic surprise: split a CPU-bound loop (counting primes, parsing, pure-Python maths) across 4 threads on a 4-core machine and it runs **no faster**, sometimes slower, than one thread. Split a job that downloads 100 URLs across 20 threads and it runs nearly 20x faster. The difference is the **Global Interpreter Lock**: a mutex inside CPython that allows only **one thread at a time to execute Python bytecode** in a given interpreter.",
+          "Interviewers ask about the GIL to see whether you understand **what kind of work** your code does. “Python is slow because of the GIL” is the wrong answer; “the GIL serialises bytecode execution, so threads help when work waits on I/O or runs in C code that releases the lock, and processes or native code help for CPU-bound Python” is the right one."],
+      c: ["key","GIL: one thread at a time runs Python bytecode in an interpreter. Threads help when the work waits, not when it calculates in Python."], on: ["cpu"], o: {"mem":{"l":"The question","c":["4 threads, pure Python, 4 cores","one of them holds the GIL","about as fast as one thread"],"hl":[2]}},
+      f: [["cpu","mem","good","one of them holds the GIL"]], note: "4 threads calculating: about 1x;  20 threads downloading: nearly 20x", m: ["4 threads, pure Python, 4 cores","one of them holds the GIL","about as fast as one thread"] },
+    { tag: "THEORY", n: "Why it exists", h: "What would break without it?", 
+      p: ["CPython manages memory with **reference counting**: every object has an `ob_refcnt` field incremented and decremented on almost every operation. If two threads updated the same count without synchronisation, counts would be corrupted, causing leaks or use-after-free crashes. Protecting every refcount with fine-grained locks or atomics was historically much slower for single-threaded programs (which most programs were). One big lock made the interpreter simple, single-thread fast, and C extensions easy to write, since extension authors could assume no other Python code runs while they hold the GIL.",
+          "That last point is why the GIL lasted 30 years: a huge ecosystem of C extensions relies on it implicitly. Removing it requires not just interpreter changes but a migration of extensions, which is exactly the path the free-threaded build has been taking since 3.13 (a later step). Two earlier attempts failed because single-threaded programs became much slower."],
+      c: ["key","The GIL protects reference counts and the inner workings of the interpreter at a low price, and it keeps C extensions simple."], on: ["gil"], o: {"mem":{"l":"Why it exists","c":["two threads do refcount + 1 at the same time","both read 5, both write 6","one reference lost: freed too early"],"hl":[2]}},
+      f: [["gil","mem","good","both read 5, both write 6"]], note: "Py_INCREF(obj):  obj->ob_refcnt++   // not atomic, the GIL makes it safe", m: ["two threads do refcount + 1 at the same time","both read 5, both write 6","one reference lost: freed too early"] },
+    { tag: "CONCEPT", n: "When it is released", h: "When does a thread let go of it?", 
+      p: ["A thread releases the GIL: (1) around **blocking system calls**: socket reads and writes, file I/O, `time.sleep`, `select`, waiting on a lock or queue; (2) inside **C extensions that release it explicitly** (`Py_BEGIN_ALLOW_THREADS`): NumPy on large arrays, `hashlib` on big buffers, `zlib`, image libraries; (3) on a **forced switch**: every `sys.getswitchinterval()` seconds (default 0.005, 5 ms) the running thread is asked to drop the GIL so others can run.",
+          "So threads overlap **waiting**, and they can overlap **C work** that releases the lock, but two threads running pure-Python loops just take turns every 5 ms, paying switch overhead on top. Not every C function lets go, though: `sum(range(10**9))` is one long C call that keeps the GIL the whole time, and every other thread stands still."],
+      c: ["key","It is released while waiting, by C code that does so on purpose, and after 5 ms if somebody else wants it."], on: ["io"], o: {"mem":{"l":"When it is released","c":["sha256 of 100 MB in one thread","the C code releases the GIL","the other thread goes on calculating"],"hl":[2]}},
+      f: [["io","mem","good","the C code releases the GIL"]], note: "sys.getswitchinterval()  →  0.005", m: ["sha256 of 100 MB in one thread","the C code releases the GIL","the other thread goes on calculating"] },
+    { tag: "THEORY", n: "The handover", h: "What happens when two threads want it?", 
+      p: ["A waiting thread does not simply take the GIL. It waits for 5 ms, and if nothing has changed, it sets a flag: “please drop it”. The running thread looks at this flag only at certain places: at the **jump back of a loop**, and when a **function starts**. There it lets go, wakes the other one, and waits until the other one has really taken it. In between, whole stretches of bytecode run without a check. That is why a switch never comes in the middle of a simple line, and why a long C call cannot be interrupted at all.",
+          "Until Python 3.9 the check came at many more instructions, and every textbook showed `counter += 1` losing updates. Since 3.10 you can run that experiment for hours without one loss. But do not draw the wrong conclusion: `counter += price()` or `counter = counter + len(x.items)` with a property contain a call between reading and writing, and there the switch can happen. The places are a detail of the implementation. They have changed twice, and in the free-threaded build they do not exist."],
+      c: ["key","The running thread checks for a switch at loop jumps and function starts. What “never goes wrong” there is luck, not a guarantee."], on: ["gil"], o: {"mem":{"l":"The handover","c":["n += f() in two threads","the switch happens in f()","both had read the old n: one update lost"],"hl":[2]}},
+      f: [["gil","mem","good","the switch happens in f()"]], note: "LOAD n  →  CALL f (here the switch is possible)  →  BINARY_OP +=  →  STORE n", m: ["n += f() in two threads","the switch happens in f()","both had read the old n: one update lost"] },
+    { tag: "PROBLEM", n: "Not thread-safety", h: "Is my code safe because of the GIL?", 
+      p: ["The GIL protects the interpreter, not your program. It makes sure that a list does not break while two threads append. It knows nothing of the rule that `len(seats)` must not exceed 100, or that money taken from one account must arrive in the other. Every step that first **looks** and then **acts** is open: `if key not in cache: cache[key] = load(key)` loads twice, and `if seats > 0: seats -= sell()` sells a seat twice. The gap between looking and acting can be a whole database call.",
+          "Some operations on built-ins are atomic in practice because they are a single C call holding the GIL: `list.append`, `dict[key] = value`, `deque.popleft()`. Relying on that is fragile (it is an implementation detail, and free-threaded builds use per-object locks with different guarantees). Use `threading.Lock`, `queue.Queue` or immutable data for shared state. The module “Threads in Depth” takes races apart one by one."],
+      c: ["warn","GIL does not mean thread-safe. Protect what belongs together with one lock, or hand it over through a queue."], bad: ["t1"], o: {"mem":{"l":"Not thread-safety","c":["1 seat left, two threads see 1","both pass the check","sold twice, without any error"],"hl":[2]}},
+      f: [["t1","mem","bad","both pass the check"]], note: "with lock:  if seats > 0: seats -= 1; sold.append(name)", m: ["1 seat left, two threads see 1","both pass the check","sold twice, without any error"] },
+    { tag: "PROBLEM", n: "The convoy", h: "Why does one busy thread slow all the others?", 
+      p: ["A web server has eight threads. Seven only wait for the database, the eighth calculates a report in pure Python. An answer arrives, thread 3 wakes up and needs the GIL for perhaps 50 microseconds. But the report thread holds it, so thread 3 waits for up to **5 ms**. It works for a moment, waits for the network again, and next time it stands at the back of the queue once more. If a request waits twenty times, that is 100 ms more, and nothing in the program got slower by itself.",
+          "This is called the **convoy effect**. You see it as latency that rises for everybody as soon as one heavy request is running. A smaller `sys.setswitchinterval` makes the handover quicker, but costs total speed, and it only moves the problem. The real remedy is separation: calculating work goes into another process, a task queue or C code that releases the GIL. For the same reason web servers start several worker **processes** and not only more threads."],
+      c: ["warn","One thread that calculates costs every waiting thread up to 5 ms at each wake-up. Move the calculating out of the process."], bad: ["io"], o: {"mem":{"l":"The convoy","c":["20 wake-ups per request beside a busy thread","up to 5 ms waiting each time","up to 100 ms more latency"],"hl":[2]}},
+      f: [["io","mem","bad","up to 5 ms waiting each time"]], note: "gunicorn --workers 4 --threads 8   # several processes, several GILs", m: ["20 wake-ups per request beside a busy thread","up to 5 ms waiting each time","up to 100 ms more latency"] },
+    { tag: "CASE", n: "Measuring", h: "How do you prove that it is the GIL?", 
+      p: ["Benchmark it yourself (on your computer, since the browser has no real threads): `def cpu(n): return sum(i * i for i in range(n))` run 4 times sequentially vs in a `ThreadPoolExecutor(4)` shows almost no gain; with `ProcessPoolExecutor(4)` you get close to 4x on 4 cores, minus process start-up and pickling costs. Replace the body with `time.sleep(0.2)` (or a real HTTP call) and threads give a 4x speed-up immediately.",
+          "Always measure wall time and CPU utilisation: a CPU-bound job using threads shows ~100% of **one** core in `top` no matter how many threads exist. That observation alone diagnoses a GIL bottleneck in production. Profilers like `py-spy` show threads waiting on the GIL (`--gil` flag) directly. The ratio of `time.process_time()` to the elapsed time says it too: near 1 means one core."],
+      c: ["key","Many threads and one core at 100 %: that is the GIL. `py-spy dump` or `top --gil` shows who holds it."], on: ["cpu"], o: {"mem":{"l":"Measuring","c":["CPU seconds / elapsed seconds of 4 threads","4.0 s / 4.0 s","about 1 core in use, not 4"],"hl":[2]}},
+      f: [["cpu","mem","good","4.0 s / 4.0 s"]], note: "py-spy top --gil --pid 4711", m: ["CPU seconds / elapsed seconds of 4 threads","4.0 s / 4.0 s","about 1 core in use, not 4"] },
+    { tag: "CONCEPT", n: "Escapes", h: "How do you use all the cores all the same?", 
+      p: ["Options for CPU-bound Python: (1) **multiprocessing / ProcessPoolExecutor**: separate interpreters, separate GILs, true parallelism; costs are start-up time, memory per process and pickling arguments/results between processes. (2) **Native code that releases the GIL**: NumPy, pandas, Polars, PyTorch do the heavy loops in C/C++/Rust; your threads then genuinely run in parallel during those calls. (3) **Cython/Rust (PyO3)/C extensions** with `nogil` sections for your own hot loops. (4) **Algorithmic fixes**: a better data structure often beats parallelism entirely.",
+          "For mixed workloads a common architecture is: asyncio or threads for I/O, a process pool for CPU tasks (`loop.run_in_executor(process_pool, fn, arg)`), and vectorised libraries where possible. Distributed task queues (Celery, RQ, Dramatiq) are the multi-machine version of the process pool. The order of the list is also the order of effort: look first for a library that already does it."],
+      c: ["key","Calculating: processes, native libraries or your own extension. Waiting: threads or asyncio."], on: ["cpu"], o: {"mem":{"l":"Escapes","c":["8 images, 8 cores","ProcessPoolExecutor().map(resize, paths)","8 GILs, 8 cores busy"],"hl":[2]}},
+      f: [["cpu","mem","good","ProcessPoolExecutor().map(resize, paths)"]], note: "with ProcessPoolExecutor() as pool: results = list(pool.map(resize, paths))", m: ["8 images, 8 cores","ProcessPoolExecutor().map(resize, paths)","8 GILs, 8 cores busy"] },
+    { tag: "VERSION", n: "3.12 sub-interpreters", h: "Can one process have several GILs?", v: "Python 3.12", 
+      p: ["Python 3.12 moved most of the global state into per-interpreter structures, so each **sub-interpreter** can have **its own GIL** (PEP 684). Several interpreters in one process then run bytecode truly in parallel, isolated nearly as well as processes. In 3.12 only C code could use it. Since 3.14 there is the module `concurrent.interpreters` (PEP 734), and for everyday use `InterpreterPoolExecutor` in `concurrent.futures`, with the same interface as the two pools you know.",
+          "The model is “share nothing by default”: objects cannot be passed directly between interpreters, only data that can be copied or specifically shareable types. Think of it as multiprocessing without separate OS processes. Many C extensions must opt in (declare multi-phase init and per-interpreter state) before they can be imported in sub-interpreters. The lesson “Subinterpreters in Practice” of the module Processes & Parallelism works with them."],
+      c: ["key","Since 3.12 each interpreter can have a GIL of its own, since 3.14 you can use it from Python. Nothing is shared by default."], on: ["gil"], o: {"mem":{"l":"3.12 sub-interpreters","c":["InterpreterPoolExecutor(4)","4 interpreters in one process, 4 GILs","4 cores calculate"],"hl":[2]}},
+      f: [["gil","mem","good","4 interpreters in one process, 4 GILs"]], note: "from concurrent.futures import InterpreterPoolExecutor   # 3.14", m: ["InterpreterPoolExecutor(4)","4 interpreters in one process, 4 GILs","4 cores calculate"] },
+    { tag: "VERSION", n: "3.13 free-threading", h: "What does a Python without a GIL look like?", v: "Python 3.14", 
+      p: ["Python 3.13 brought a second, **free-threaded build** (`python3.13t`) as an experiment; since 3.14 it is officially supported (PEP 779), but still a separate download. To be safe without a GIL it uses **biased reference counting** (the thread that created an object counts cheaply, others count atomically), **immortal objects** such as None and small ints, whose count never changes, **locks inside each list and dict**, and the allocator mimalloc.",
+          "The price: a single thread was about 40 % slower in 3.13, and is below 10 % in most measurements since 3.14. C extensions have to declare that they can cope; if one does not, the GIL is switched on again with a warning while it is being imported. Since 3.15 the stable ABI `abi3t` allows one binary for several free-threaded versions, which makes it easier for package authors. Your races stay races, and there are more of them, because now two threads really run at the same moment."],
+      c: ["key","A build of its own without a GIL: threads calculate in parallel. Your own shared data needs locks more than ever."], on: ["t1"], o: {"mem":{"l":"3.13 free-threading","c":["4 threads, pure Python, python3.14t","no GIL, 4 cores","nearly 4 times as fast"],"hl":[2]}},
+      f: [["t1","mem","good","no GIL, 4 cores"]], note: "python3.14t -c \"import sys; print(sys._is_gil_enabled())\"  →  False", m: ["4 threads, pure Python, python3.14t","no GIL, 4 cores","nearly 4 times as fast"] },
+    { tag: "TRADE-OFF", n: "Choosing a model", h: "Threads, processes or asyncio?", 
+      p: ["**Threads**: easy to add to existing blocking code (requests, DB drivers), share memory, good for tens to low hundreds of concurrent I/O operations; costs are races and ~8 MB virtual stack each. **asyncio**: one thread, thousands of concurrent sockets, explicit `await` points make races rarer; requires async libraries end to end, and one blocking call stalls everything. **Processes**: true CPU parallelism and crash isolation; higher memory, pickling overhead, no shared objects.",
+          "Decision rule: CPU-bound → processes or native code; many slow network calls with async libraries available → asyncio; blocking libraries or a modest number of concurrent calls → a thread pool; mixed → asyncio plus `run_in_executor` for the CPU or blocking parts. Write that table in an interview and you have answered most concurrency questions."],
+      c: ["key","Calculating → processes or native code. Thousands of sockets → asyncio. Blocking libraries, some dozen calls → thread pool."], on: ["t2"], o: {"mem":{"l":"Choosing a model","c":["20 REST calls with a blocking library","ThreadPoolExecutor(20)","done in the time of the slowest"],"hl":[2]}},
+      f: [["t2","mem","good","ThreadPoolExecutor(20)"]], note: "10,000 URLs: asyncio;  1,000 images: ProcessPoolExecutor;  20 APIs: ThreadPoolExecutor", m: ["20 REST calls with a blocking library","ThreadPoolExecutor(20)","done in the time of the slowest"] },
+    { tag: "PROBLEM", n: "Two wrong ideas", h: "“asyncio avoids the GIL”, “the GIL makes Python slow”", 
+      p: ["Two sentences you will hear in every second interview, both wrong. “With asyncio I get around the GIL.” No: an event loop is **one** thread, so it never needed a second holder. It is quick with sockets because it has thousands of them waiting at once, and a calculation of 200 ms stops all of them, worse than with threads, where the others get a turn after 5 ms. “More workers in the thread pool will help.” Not if they calculate.",
+          "“The GIL makes Python slow.” A single thread would not be faster without it; the free-threaded build is even a bit slower there. Python is slow in loops because every `+` looks up types and creates objects. The GIL only prevents that **more cores** hide this. So the first question is always what the program does in its time: does it wait, does it calculate in Python, or does it calculate in C? If you answer that before you name a tool, you are ahead of most candidates."],
+      c: ["warn","asyncio has one thread and so the same limit. And the GIL costs a single thread next to nothing."], bad: ["gil"], o: {"mem":{"l":"Two wrong ideas","c":["await in one task, 200 ms of calculation in another","one thread for both","everybody waits for 200 ms"],"hl":[2]}},
+      f: [["gil","mem","bad","one thread for both"]], note: "first ask: waiting | Python code | C code", m: ["await in one task, 200 ms of calculation in another","one thread for both","everybody waits for 200 ms"] },
+    { tag: "INTERVIEW", n: "Interview answers", h: "“Does Python support multithreading?”", 
+      p: ["“Does Python support multithreading?” Yes: real OS threads, scheduled by the OS, but in standard CPython only one runs Python bytecode at a time per interpreter, so they help with I/O and GIL-releasing C code. “Is `list.append` thread-safe?” It is atomic in CPython today because it runs as one C call under the GIL (and under a per-object lock in free-threaded builds), but do not build correctness on that; use a Queue. “Do other Pythons have a GIL?” Jython and IronPython never had one; PyPy has one.",
+          "“Why not just remove it?” Because single-threaded performance and the C-extension ecosystem depended on it; PEP 703 is doing exactly that, carefully and optionally. “How would you speed up a CPU-heavy pipeline?” Profile first, vectorise, then use a process pool sized to cores, batching work to amortise pickling. Then name the numbers that you would measure first."],
+      c: ["key","What it is, why it exists, what it means for this workload, what I would do. In this order."], on: ["gil"], o: {"mem":{"l":"Interview answers","c":["“Is list.append thread-safe?”","one C call, in practice yes","“but I would use a Queue, for the next line is not”"],"hl":[2]}},
+      f: [["gil","mem","good","one C call, in practice yes"]], note: "what → why → my workload → my decision", m: ["“Is list.append thread-safe?”","one C call, in practice yes","“but I would use a Queue, for the next line is not”"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["The GIL is a lock in CPython: whoever wants to run bytecode must hold it. It exists because reference counts are changed constantly, and because one large lock is cheaper than millions of small ones. It is let go while waiting, by C code that does so on purpose, and after 5 ms on request, at loop jumps and function starts. So threads overlap waiting, and they do not overlap calculating in Python.",
+          "It protects the interpreter and not your data: looking and acting need a lock of your own. One busy thread delays all the others, so calculating work belongs into another process. Since 3.12 there are interpreters with a GIL of their own, and since 3.13 a build without one, officially supported since 3.14. Both will change what you choose, but not the question that comes first: what does my program do in its time? The next lesson builds with threads, pools and processes."],
+      c: ["key","First find out whether the program waits or calculates. Then the tool follows by itself."], on: ["gil"], o: {"mem":{"l":"Recap","c":["“it is slow”","waiting or calculating?","threads or asyncio, processes or native code"],"hl":[2]}},
+      f: [["gil","mem","good","waiting or calculating?"]], note: "waiting → overlap it;  calculating → other cores or C", m: ["“it is slow”","waiting or calculating?","threads or asyncio, processes or native code"],
+      table: [["Point","Detail"],["What","one thread runs bytecode per interpreter"],["Why","cheap safe refcounting, simple C extensions"],["Released","blocking I/O, C extensions, every 5 ms"],["Not","a guarantee of thread safety for your operations"],["CPU work","processes, NumPy-style native code, nogil extensions"],["3.12","per-interpreter GIL"],["3.13+","optional free-threaded build (PEP 703)"],["3.14","free threading officially supported, InterpreterPoolExecutor"]] },
+  ],
+  code: { title: 'PYTHON', name: "lost_update.py", src: `import dis, sys
+
+print("switch interval:", sys.getswitchinterval())
+print("GIL enabled:", getattr(sys, "_is_gil_enabled", lambda: True)())
+
+def bump():
+    global counter
+    counter += price()
+print([i.opname for i in dis.get_instructions(bump) if i.opname in ("LOAD_GLOBAL", "CALL", "BINARY_OP", "STORE_GLOBAL")])
+
+# Two "threads" as generators. Each yield is a place where the GIL may change hands.
+def thread(name, log):
+    global counter
+    old = counter                        # LOAD_GLOBAL counter
+    log.append(f"{name} reads {old}")
+    yield                                # CALL price(): a function starts, a switch is possible
+    counter = old + 10                   # BINARY_OP, STORE_GLOBAL
+    log.append(f"{name} writes {old + 10}")
+
+def run(order):
+    global counter
+    counter, log = 0, []
+    threads = {name: thread(name, log) for name in "AB"}
+    for name in order:
+        next(threads[name], None)
+    return counter, log
+
+print("A A B B:", run("AABB"))
+print("A B A B:", run("ABAB"))`, out: `switch interval: 0.005
+GIL enabled: True
+['LOAD_GLOBAL', 'LOAD_GLOBAL', 'CALL', 'BINARY_OP', 'STORE_GLOBAL']
+A A B B: (20, ['A reads 0', 'A writes 10', 'B reads 10', 'B writes 20'])
+A B A B: (10, ['A reads 0', 'B reads 0', 'A writes 10', 'B writes 10'])
+` },
+  codes: [{ title: 'PYTHON', name: "who_lets_go.py", local: "needs real threads", src: `import hashlib, threading, time
+
+def ticks_during(job):
+    """How often does the main thread get a turn while another one is busy in C?"""
+    started, done = threading.Event(), threading.Event()
+    def work():
+        started.set()
+        job()
+        done.set()
+    threading.Thread(target=work).start()
+    started.wait()
+    ticks = 0
+    while not done.is_set():
+        time.sleep(0.01)
+        ticks += 1
+    return ticks
+
+data = bytes(300_000_000)
+print("while hashing  (releases the GIL): many turns?", ticks_during(lambda: hashlib.sha256(data)) >= 8)
+print("while sum(range) (keeps the GIL):  many turns?", ticks_during(lambda: sum(range(40_000_000))) >= 8)
+
+def elapsed(job, n):
+    threads = [threading.Thread(target=job) for _ in range(n)]
+    wall, cpu = time.perf_counter(), time.process_time()
+    for t in threads: t.start()
+    for t in threads: t.join()
+    return time.perf_counter() - wall, time.process_time() - cpu
+
+wall, _ = elapsed(lambda: time.sleep(0.4), 4)
+print("4 threads wait 0.4 s each: together less than 1 s?", wall < 1)
+def calculate():
+    total = 0
+    for i in range(3_000_000): total += i * i
+wall, cpu = elapsed(calculate, 4)
+print("4 threads calculate: more than 1.5 cores used?", cpu / wall > 1.5)`, out: `while hashing  (releases the GIL): many turns? True
+while sum(range) (keeps the GIL):  many turns? False
+4 threads wait 0.4 s each: together less than 1 s? True
+4 threads calculate: more than 1.5 cores used? False
+` }],
+  quiz: [["4 threads run a pure-Python CPU loop on 4 cores. Expected speed-up?",["About 4×","About 1× (or slower)","About 2×"],1,"Only one thread runs bytecode at a time."],["Does the GIL make counter += 1 safe across threads?",["Yes","No: it is several bytecodes","Only on Linux"],1,"Use a Lock."],["What did Python 3.13 add?",["Removal of the GIL for everyone","An optional free-threaded build","Green threads"],1,"PEP 703, opt-in (python3.13t)."]],
+  cheat: ["GIL: only its holder runs bytecode. Threads overlap waiting, not calculating.","Released: blocking I/O, `time.sleep`, hashlib/zlib/NumPy on large data, after `sys.getswitchinterval()` = 5 ms on request.","Switches come at loop jumps and function starts (3.10+). `n += f()` can lose updates, and do not rely on `n += 1`.","Look-then-act needs a `Lock`, or hand the data over through a `Queue`.","One busy thread delays all others by up to 5 ms per wake-up: calculate in another process.","Proof: many threads, one core at 100 %; `py-spy top --gil`.","Own GIL per interpreter: 3.12 (C), `InterpreterPoolExecutor` 3.14. Build without GIL: 3.13 experimental, 3.14 supported.","Calculating → processes, NumPy, C. Many sockets → asyncio. Blocking calls → thread pool."],
+}),
+/* == end gil-deep == */
 };
