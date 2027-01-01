@@ -1,253 +1,4 @@
 export default {
-/* == build-plugin-system == */
-'build-plugin-system': [
-  ['m', 'Core idea of an event-driven plugin system?', ['Plugins edit core code', 'Core publishes events and exposes contracts; plugins register handlers', 'One giant module', 'Shared globals'], 1, 'Core never imports specific plugins.'],
-  ['m', 'Why are events often frozen dataclasses?', ['Speed', 'So one handler cannot mutate what the next sees', 'Pickling only', 'Required'], 1, 'Explicit transformation if needed.'],
-  ['m', 'Which typing construct suits a plugin contract without inheritance?', ['ABC', 'Protocol (optionally runtime_checkable)', 'NewType', 'TypedDict'], 1, 'Structural.'],
-  ['m', 'How do installed packages announce plugins?', ['Editing your config', 'Entry point groups in their pyproject.toml', 'Env vars', 'sys.path'], 1, 'importlib.metadata.entry_points.'],
-  ['m', 'A registration decorator for handlers should return…', ['a wrapper always', 'the original function unchanged', 'None', 'the bus'], 1, 'No overhead; testable.'],
-  ['m', 'Why walk `type(event).__mro__` during dispatch?', ['Speed', 'So handlers for base event classes also receive subclass events', 'Required', 'Sorting'], 1, 'Inheritance-aware dispatch.'],
-  ['m', 'One plugin raises during dispatch. The host should…', ['crash', 'catch per handler, log with plugin name, continue (maybe circuit-break)', 'retry forever', 'ignore silently'], 1, 'Isolation.'],
-  ['m', 'Which exceptions must plugin isolation NOT swallow?', ['ValueError', 'BaseException types like KeyboardInterrupt and CancelledError', 'KeyError', 'RuntimeError'], 1, 'Catch Exception only.'],
-  ['m', 'Async handlers run concurrently in a TaskGroup should…', ['share one try/except outside', 'each be wrapped with their own timeout and try/except so one failure does not cancel others', 'run sequentially', 'use threads'], 1, 'TaskGroup cancels siblings on error otherwise.'],
-  ['m', 'What does an api_version field on plugins enable?', ['Speed', 'Refusing or adapting incompatible plugins at load time', 'Sorting', 'Pickling'], 1, 'Versioned contracts.'],
-  ['m', 'Why pass a Context object to plugin setup?', ['Speed', 'Plugins get a small controlled API instead of reaching into globals; tests pass fakes', 'Required by Python', 'Logging only'], 1, 'Dependency injection.'],
-  ['m', 'Teardown order of plugins should be…', ['random', 'reverse of setup order (ExitStack)', 'alphabetical', 'same as setup'], 1, 'LIFO.'],
-  ['m', 'Plugin dependencies (“requires storage”) are resolved with…', ['random order', 'topological sort, failing clearly on cycles', 'alphabetical', 'threads'], 1, 'Graph ordering.'],
-  ['m', 'Is it safe to load plugins from user uploads?', ['Yes with eval restrictions', 'No: in-process plugins run arbitrary code; isolate untrusted extensions out of process', 'Yes with __builtins__ removed', 'Yes in 3.12'], 1, 'No in-process sandbox.'],
-  ['m', 'Which library is pytest’s plugin manager?', ['blinker', 'pluggy', 'stevedore', 'click'], 1, 'Hook specs and implementations.'],
-  ['m', 'Which Flask-related library provides signals?', ['pluggy', 'blinker', 'celery', 'attrs'], 1, 'Lightweight observer.'],
-  ['m', 'Veto hooks (before_delete) differ from notification hooks because…', ['they are async', 'handlers can stop the operation (chain of responsibility)', 'they run last', 'no difference'], 1, 'Name hooks by semantics.'],
-  ['m', 'A circuit breaker on a plugin means…', ['restart the app', 'disable a repeatedly failing plugin for a while', 'retry faster', 'log only'], 1, 'Protect the host.'],
-  ['m', 'Contract tests for plugins are…', ['unit tests of the host', 'a shared test suite every plugin implementation must pass', 'performance tests', 'end-to-end tests'], 1, 'Guarantee substitutability.'],
-  ['m', 'Why make plugin discovery deterministic?', ['Speed', 'Reproducible behaviour, ordering and debugging across machines', 'Required', 'Memory'], 1, 'Sort by name/config and log.'],
-  ['o', `from dataclasses import dataclass, FrozenInstanceError
-@dataclass(frozen=True)
-class OrderPlaced:
-    order_id: int
-e = OrderPlaced(1)
-try:
-    e.order_id = 2
-except FrozenInstanceError:
-    print("events are immutable", e)`, ["events are immutable OrderPlaced(order_id=1)", "OrderPlaced(order_id=2)", "AttributeError", "None"], 0, 'Frozen events.'],
-  ['o', `class Bus:
-    def __init__(self): self.subs = {}
-    def on(self, kind, priority=0):
-        def deco(fn):
-            self.subs.setdefault(kind, []).append((priority, fn)); return fn
-        return deco
-    def emit(self, e):
-        hs = [h for c in type(e).__mro__ for h in self.subs.get(c, [])]
-        return [fn(e) for _, fn in sorted(hs, key=lambda p: -p[0])]
-class Event: pass
-class Paid(Event): pass
-bus = Bus()
-@bus.on(Event, priority=1)
-def audit(e): return "audit"
-@bus.on(Paid, priority=5)
-def receipt(e): return "receipt"
-print(bus.emit(Paid()), bus.emit(Event()), receipt(None))`, ["['receipt', 'audit'] ['audit'] receipt", "['audit', 'receipt'] ['audit'] receipt", "['receipt'] [] receipt", "TypeError"], 0, 'MRO-aware, priority-sorted dispatch.'],
-  ['o', `handlers = [lambda e: e * 2, lambda e: 1 / 0, lambda e: e + 1]
-results, failures = [], []
-for i, h in enumerate(handlers):
-    try:
-        results.append(h(5))
-    except Exception as ex:
-        failures.append((i, type(ex).__name__))
-print(results, failures)`, ["[10, 6] [(1, 'ZeroDivisionError')]", "[10]", "ZeroDivisionError", "[10, None, 6] []"], 0, 'Per-handler isolation.'],
-  ['o', `from typing import Protocol, runtime_checkable
-@runtime_checkable
-class Plugin(Protocol):
-    name: str
-    def setup(self, ctx) -> None: ...
-class Good:
-    name = "good"
-    def setup(self, ctx): pass
-class Bad:
-    def setup(self, ctx): pass
-print(isinstance(Good(), Plugin), isinstance(Bad(), Plugin))`, ["True False", "True True", "False False", "TypeError"], 0, 'Protocol with an attribute.'],
-  ['o', `from contextlib import ExitStack
-log = []
-class P:
-    def __init__(self, n): self.n = n
-    def setup(self): log.append("setup " + self.n)
-    def teardown(self): log.append("teardown " + self.n)
-with ExitStack() as stack:
-    for p in [P("a"), P("b")]:
-        p.setup(); stack.callback(p.teardown)
-    log.append("run")
-print(log)`, ["['setup a', 'setup b', 'run', 'teardown b', 'teardown a']", "['setup a', 'setup b', 'run', 'teardown a', 'teardown b']", "['run']", "TypeError"], 0, 'Reverse teardown.'],
-  ['o', `import importlib.metadata as md
-eps = [md.EntryPoint(name=n, value=v, group="app.plugins") for n, v in [("b", "json:loads"), ("a", "json:dumps")]]
-loaded = {ep.name: ep.load() for ep in sorted(eps, key=lambda e: e.name)}
-print(list(loaded), loaded["a"]({"x": 1}))`, ["['a', 'b'] {\"x\": 1}", "['b', 'a'] {\"x\": 1}", "['a', 'b'] {'x': 1}", "ImportError"], 0, 'Deterministic load order.'],
-  ['o', `from graphlib import TopologicalSorter
-deps = {"analytics": {"storage"}, "storage": set(), "email": {"storage", "templates"}, "templates": set()}
-print(list(TopologicalSorter(deps).static_order())[:2])`, ["['storage', 'templates']", "['analytics', 'email']", "['templates', 'storage']", "CycleError"], 0, 'Dependencies first (storage, templates have none).'],
-  ['o', `from graphlib import TopologicalSorter, CycleError
-try:
-    list(TopologicalSorter({"a": {"b"}, "b": {"a"}}).static_order())
-except CycleError:
-    print("cycle detected")`, ["cycle detected", "['a', 'b']", "[]", "KeyError"], 0, 'Fail clearly on cycles.'],
-  ['o', `import asyncio
-async def ok(e): return "ok"
-async def bad(e): raise ValueError("boom")
-async def slow(e): await asyncio.sleep(1); return "slow"
-async def safe(h, e):
-    try:
-        async with asyncio.timeout(0.05):
-            return await h(e)
-    except Exception as ex:
-        return type(ex).__name__
-async with asyncio.TaskGroup() as tg:
-    ts = [tg.create_task(safe(h, 1)) for h in (ok, bad, slow)]
-print([t.result() for t in ts])`, ["['ok', 'ValueError', 'TimeoutError']", "['ok']", "ValueError", "['ok', 'ValueError', 'slow']"], 0, 'Isolated, time-limited async handlers.'],
-  ['o', `fails = {}
-def run(plugin, fn, limit=2):
-    if fails.get(plugin, 0) >= limit: return "skipped"
-    try:
-        return fn()
-    except Exception:
-        fails[plugin] = fails.get(plugin, 0) + 1
-        return "failed"
-print([run("x", lambda: 1 / 0) for _ in range(4)], run("y", lambda: "ok"))`, ["['failed', 'failed', 'skipped', 'skipped'] ok", "['failed', 'failed', 'failed', 'failed'] ok", "['failed', 'skipped', 'skipped', 'skipped'] ok", "ZeroDivisionError"], 0, 'Circuit breaker per plugin.'],
-  ['o', `class Ctx:
-    def __init__(self, config): self._config = config
-    def config_for(self, name): return dict(self._config.get(name, {}))
-ctx = Ctx({"email": {"host": "smtp"}})
-c = ctx.config_for("email")
-c["host"] = "hacked"
-print(ctx.config_for("email"), ctx.config_for("none"))`, ["{'host': 'smtp'} {}", "{'host': 'hacked'} {}", "KeyError", "{} {}"], 0, 'Context hands out copies.'],
-  ['o', `VERSION = 2
-plugins = [("a", 2), ("b", 1), ("c", 2)]
-loaded = [n for n, v in plugins if v == VERSION]
-rejected = [n for n, v in plugins if v != VERSION]
-print(loaded, rejected)`, ["['a', 'c'] ['b']", "['a', 'b', 'c'] []", "['b'] ['a', 'c']", "[] ['a', 'b', 'c']"], 0, 'API version gate.'],
-  ['t', 'Design an event-driven plugin system end to end.', 'Contracts: frozen dataclass events, a Plugin Protocol (name, api_version, setup(ctx), teardown()), and a small Context API (config_for, logger, bus, http client). Registration: plugins subscribe handlers with `@bus.on(EventType, priority=...)` decorators that return the original function. Discovery: entry points (`importlib.metadata.entry_points(group="app.plugins")`) for installed packages or a config list for in-repo ones; load deterministically, validate protocol and api_version, resolve declared dependencies topologically, call setup in order and register teardown in an ExitStack.\nDispatch: MRO-aware handler lookup, priority ordering, per-handler isolation (catch Exception, log with plugin name, metrics, circuit breaker), async variant with TaskGroup and per-handler timeouts. Testing: contract test suite, fake context, fresh bus per test.'],
-  ['t', 'How do you isolate failures caused by plugins?', 'Wrap each handler invocation in try/except Exception (never BaseException), logging the plugin name, event type and traceback, incrementing failure metrics, and continuing with remaining handlers. Track consecutive failures per plugin and open a circuit (skip the plugin) after a threshold, with periodic retries. Apply timeouts (easy for async handlers via asyncio.timeout; for sync handlers consider running them in a thread pool with timeouts). Validate plugins at load time to fail early.\nFor truly untrusted plugins, run them out of process (subprocess, container, WebAssembly) with restricted permissions and communicate via messages.'],
-  ['t', 'Compare decorator registration, __init_subclass__ registration and entry points for plugins.', 'Decorator registration (`@bus.on(Event)` or `@register("csv")`) is explicit at the definition site, works for functions and classes, and allows metadata arguments; it requires the module to be imported. `__init_subclass__` registers every subclass of a base automatically, good for class-based plugins with configuration keywords; equally import-dependent. Entry points are declared in package metadata, so the host discovers installed plugins without importing everything or knowing their module names; they connect separately distributed packages.\nTypical combination: entry points to find and import plugin modules, and decorators or `__init_subclass__` inside those modules to register specific handlers.'],
-  ['t', 'How do you version a plugin API?', 'Treat it as a public API: define an explicit `api_version` integer (or semantic version) in the plugin contract; the host declares the versions it supports and refuses or adapts plugins outside that range, with clear error messages. Evolve events by adding optional fields (backwards compatible), never removing or renaming fields without a deprecation period; introduce new event types rather than changing semantics of existing ones; provide adapters for old plugin versions where practical.\nDocument the contract, publish a changelog and a contract test suite, and keep the surface small to limit breaking changes.'],
-  ['t', 'How do synchronous and asynchronous plugins coexist in one host?', 'Detect at registration whether a handler is a coroutine function. In an async host, `publish_async` runs async handlers concurrently (TaskGroup with per-handler timeouts and error isolation) and runs sync handlers either inline (if fast) or via `asyncio.to_thread` (if they may block). In a sync host, async handlers require running an event loop (asyncio.run per publish is expensive) or a dedicated loop thread with run_coroutine_threadsafe.\nPick one primary mode for the host and document what plugin authors should write; offer both publish and publish_async only if necessary.'],
-  ['t', 'What are the security considerations for plugin systems?', 'In-process plugins execute arbitrary code with the host’s permissions: they can read secrets, modify global state, open network connections and monkeypatch the host. So only load plugins from trusted sources: pinned and reviewed dependencies, allow-lists of entry point names, signed packages where possible. Do not import modules from user-controlled paths.\nFor third-party or user-supplied extensions, use isolation: separate processes with limited OS permissions, containers, WebAssembly runtimes, or remote services with an API, plus resource limits (CPU, memory, time). Restricted-builtins tricks are not a sandbox.'],
-  ['t', 'How do you test a plugin system?', 'Host tests: a fresh bus per test; fake plugins covering success, exceptions, slow handlers, wrong api_version, missing protocol members, dependency cycles; assertions on dispatch order, isolation (other handlers still run), circuit breaker behaviour and teardown order. Plugin tests: instantiate the plugin with a fake Context, publish events directly, assert outcomes on fakes (mailer outbox, repository). Contract tests: a reusable suite (shipped as a pytest plugin) that every plugin implementation must pass.\nAdd integration tests that load real plugins through entry points in a test environment.'],
-  ['t', 'Compare building your own plugin system with pluggy or blinker.', 'pluggy (used by pytest, tox, datasette) defines hook specifications and implementations with markers, supports ordering (tryfirst/trylast), hook wrappers around other implementations, first-result semantics and plugin registration/unregistration: a mature choice for extensible applications. blinker provides simple named signals (observer pattern) for in-process notifications (Flask). A custom system offers full control (typed events, async dispatch, specific isolation and lifecycle) but must be designed, tested and maintained.\nChoose existing libraries unless your requirements (typing, async, isolation) clearly exceed them.'],
-  ['t', 'How do the course topics come together in a plugin system?', 'Data model and attribute lookup (Protocols, MRO-aware dispatch), decorators (registration returning the original function), class hooks (`__init_subclass__` registries), descriptors and dataclasses (frozen events, value objects), design patterns (observer, registry, chain of responsibility for veto hooks, strategy for plugins), import system and packaging (entry points, importlib), typing (Protocols, generics, ParamSpec for typed decorators), concurrency (TaskGroup, timeouts, cancellation), exceptions (isolation, ExceptionGroups, notes), context managers (ExitStack teardown) and testing (fakes, contract tests).\nBeing able to connect these in a design discussion is exactly what senior interviews probe.'],
-  ['c', 'Typed event bus with isolation', 'Write `EventBus` with `on(kind, priority=0)` decorator (returns the function), `publish(event)` that runs handlers for the event class and its bases (MRO order, then by descending priority, ties in registration order), isolates exceptions (records `(handler_name, exception_type_name)` in `bus.errors`), and returns the list of results from successful handlers.', `class EventBus:
-    def __init__(self):
-        self.handlers = {}
-        self.errors = []
-    def on(self, kind, priority=0):
-        def deco(fn):
-            self.handlers[kind] = fn
-        return deco
-    def publish(self, event):
-        return [self.handlers[type(event)](event)]`, `class Event: pass
-class OrderPlaced(Event):
-    def __init__(self, oid): self.oid = oid
-bus = EventBus()
-@bus.on(Event)
-def audit(e): return "audit"
-@bus.on(OrderPlaced, priority=10)
-def receipt(e): return f"receipt {e.oid}"
-@bus.on(OrderPlaced)
-def boom(e): raise RuntimeError
-@bus.on(OrderPlaced)
-def stats(e): return "stats"
-assert bus.publish(OrderPlaced(7)) == ["receipt 7", "stats", "audit"], bus.publish(OrderPlaced(7))
-assert ("boom", "RuntimeError") in bus.errors
-assert bus.publish(Event()) == ["audit"] and receipt(OrderPlaced(1)) == "receipt 1"`, `class EventBus:
-    def __init__(self):
-        self._handlers = {}
-        self._seq = 0
-        self.errors = []
-    def on(self, kind, priority=0):
-        def deco(fn):
-            self._seq += 1
-            self._handlers.setdefault(kind, []).append((priority, self._seq, fn))
-            return fn
-        return deco
-    def publish(self, event):
-        results = []
-        for cls in type(event).__mro__:
-            for _, _, fn in sorted(self._handlers.get(cls, []), key=lambda t: (-t[0], t[1])):
-                try:
-                    results.append(fn(event))
-                except Exception as e:
-                    self.errors.append((fn.__name__, type(e).__name__))
-        return results`],
-  ['c', 'Plugin loader with dependencies and teardown', 'Write `start_plugins(plugins)` where each plugin has `name`, `requires` (tuple of names), `setup(log)` and `teardown(log)`. Start them in dependency order (alphabetical among independent plugins), raising `RuntimeError` mentioning "cycle" on cycles and "missing" for unknown requirements. Return a function `stop()` that tears them down in reverse start order. `log` is a list passed to every call.', `def start_plugins(plugins, log):
-    for p in plugins:
-        p.setup(log)
-    def stop():
-        pass
-    return stop`, `class P:
-    def __init__(self, name, requires=()): self.name, self.requires = name, requires
-    def setup(self, log): log.append("up " + self.name)
-    def teardown(self, log): log.append("down " + self.name)
-log = []
-stop = start_plugins([P("email", ("storage", "templates")), P("templates"), P("storage")], log)
-assert log == ["up storage", "up templates", "up email"], log
-stop()
-assert log[3:] == ["down email", "down templates", "down storage"]
-for bad, word in [([P("a", ("b",)), P("b", ("a",))], "cycle"), ([P("a", ("zzz",))], "missing")]:
-    try:
-        start_plugins(bad, []); raise AssertionError
-    except RuntimeError as e:
-        assert word in str(e)`, `from graphlib import TopologicalSorter, CycleError
-
-def start_plugins(plugins, log):
-    by_name = {p.name: p for p in plugins}
-    for p in plugins:
-        for r in p.requires:
-            if r not in by_name:
-                raise RuntimeError(f"missing dependency {r!r} for {p.name!r}")
-    ts = TopologicalSorter({p.name: set(p.requires) for p in plugins})
-    try:
-        ts.prepare()
-    except CycleError as e:
-        raise RuntimeError("cycle: " + " -> ".join(e.args[1])) from None
-    order = []
-    while ts.is_active():
-        ready = sorted(ts.get_ready())
-        for name in ready:
-            order.append(name)
-            ts.done(name)
-    started = []
-    for name in order:
-        by_name[name].setup(log)
-        started.append(by_name[name])
-    def stop():
-        for p in reversed(started):
-            p.teardown(log)
-    return stop`],
-  ['c', 'Async publish with timeouts', 'Write `async def publish_async(handlers, event, timeout)` running all handlers (each `async def h(event)`) concurrently, giving each its own timeout, and returning a list of `(handler_name, status, value)` in handler order where status is "ok" (value = result), "timeout" (value None) or "error" (value = exception type name). One failure must not cancel the others.', `import asyncio
-
-async def publish_async(handlers, event, timeout):
-    return [(h.__name__, "ok", await h(event)) for h in handlers]`, `import asyncio, time
-async def fast(e): return e * 2
-async def broken(e): raise KeyError
-async def slow(e):
-    await asyncio.sleep(1)
-    return "late"
-t = time.perf_counter()
-r = await publish_async([fast, broken, slow], 5, timeout=0.05)
-assert r == [("fast", "ok", 10), ("broken", "error", "KeyError"), ("slow", "timeout", None)], r
-assert time.perf_counter() - t < 0.5`, `import asyncio
-
-async def publish_async(handlers, event, timeout):
-    async def run(h):
-        try:
-            async with asyncio.timeout(timeout):
-                return (h.__name__, "ok", await h(event))
-        except TimeoutError:
-            return (h.__name__, "timeout", None)
-        except Exception as e:
-            return (h.__name__, "error", type(e).__name__)
-    async with asyncio.TaskGroup() as tg:
-        tasks = [tg.create_task(run(h)) for h in handlers]
-    return [t.result() for t in tasks]`],
-],
-/* == end build-plugin-system == */
 /* == tricky-outputs == */
 'tricky-outputs': [
   ["m", "Why does `def f(x=[])` accumulate values across calls?", ["A bug in CPython","The default list is created once at def time and shared","Lists are global","GC"], 1, "Write `x=None` and create the list inside the function."],
@@ -710,4 +461,254 @@ class SlidingLimiter:
         return log[0] + self.window - self.clock()`],
 ],
 /* == end build-lru-cache == */
+/* == build-plugin-system == */
+'build-plugin-system': [
+  ["m", "Core idea of an event-driven plugin system?", ["Plugins edit core code","Core publishes events and exposes contracts; plugins register handlers","One giant module","Shared globals"], 1, "So a new plugin needs no change in the core, not even one line."],
+  ["m", "Why are events often frozen dataclasses?", ["Speed","Pickling only","Required","So one handler cannot mutate what the next sees"], 3, "Whoever wants to change something returns a new event, openly."],
+  ["m", "Which typing construct suits a plugin contract without inheritance?", ["Protocol (optionally runtime_checkable)","ABC","NewType","TypedDict"], 0, "Whoever has the right methods fits, without inheriting from your class."],
+  ["m", "How do installed packages announce plugins?", ["Editing your config","Env vars","Entry point groups in their pyproject.toml","sys.path"], 2, "The host finds them with `entry_points(group=...)`, without knowing them."],
+  ["m", "A registration decorator for handlers should return…", ["a wrapper always","None","the bus","the original function unchanged"], 3, "It only takes note. So the function can be called and tested as before."],
+  ["m", "Why walk `type(event).__mro__` during dispatch?", ["Speed","So handlers for base event classes also receive subclass events","Required","Sorting"], 1, "So a log can listen to Event and hears everything."],
+  ["m", "One plugin raises during dispatch. The host should…", ["crash","retry forever","catch per handler, log with plugin name, continue (maybe circuit-break)","ignore silently"], 2, "The order of a customer must not fail because of the statistics."],
+  ["m", "Which exceptions must plugin isolation NOT swallow?", ["BaseException types like KeyboardInterrupt and CancelledError","ValueError","KeyError","RuntimeError"], 0, "So catch Exception and not BaseException, or nobody can stop the program."],
+  ["m", "Async handlers run concurrently in a TaskGroup should…", ["share one try/except outside","each be wrapped with their own timeout and try/except so one failure does not cancel others","run sequentially","use threads"], 1, "In a TaskGroup one error that gets out cancels all the others."],
+  ["m", "What does an api_version field on plugins enable?", ["Speed","Sorting","Pickling","Refusing or adapting incompatible plugins at load time"], 3, "Better a clear sentence at the start than a missing method later on."],
+  ["m", "Why pass a Context object to plugin setup?", ["Plugins get a small controlled API instead of reaching into globals; tests pass fakes","Speed","Required by Python","Logging only"], 0, "You decide what a plugin may touch, and a test hands in a fake."],
+  ["m", "Teardown order of plugins should be…", ["random","alphabetical","reverse of setup order (ExitStack)","same as setup"], 2, "What was started last may still need what was started before it."],
+  ["m", "Plugin dependencies (“requires storage”) are resolved with…", ["random order","alphabetical","threads","topological sort, failing clearly on cycles"], 3, "`graphlib.TopologicalSorter` does this and reports circles."],
+  ["m", "Is it safe to load plugins from user uploads?", ["Yes with eval restrictions","No: in-process plugins run arbitrary code; isolate untrusted extensions out of process","Yes with __builtins__ removed","Yes in 3.12"], 1, "Importing alone already runs its code, with all your rights."],
+  ["m", "Which library is pytest’s plugin manager?", ["blinker","stevedore","pluggy","click"], 2, "It knows specifications, implementations and the order of the calls."],
+  ["m", "Which Flask-related library provides signals?", ["blinker","pluggy","celery","attrs"], 0, "Signals with the Observer pattern, small and without plugins to install."],
+  ["m", "Veto hooks (before_delete) differ from notification hooks because…", ["they are async","handlers can stop the operation (chain of responsibility)","they run last","no difference"], 1, "The name should show it: before_ may forbid, after_ only hears of it."],
+  ["m", "A circuit breaker on a plugin means…", ["restart the app","retry faster","log only","disable a repeatedly failing plugin for a while"], 3, "So a broken plugin does not cost time and log lines for ever."],
+  ["m", "Contract tests for plugins are…", ["a shared test suite every plugin implementation must pass","unit tests of the host","performance tests","end-to-end tests"], 0, "The host delivers them, and every author can run them."],
+  ["m", "Why make plugin discovery deterministic?", ["Speed","Required","Reproducible behaviour, ordering and debugging across machines","Memory"], 2, "Otherwise the order depends on what the file system returns."],
+  ["o", `from dataclasses import dataclass, FrozenInstanceError
+@dataclass(frozen=True)
+class OrderPlaced:
+    order_id: int
+e = OrderPlaced(1)
+try:
+    e.order_id = 2
+except FrozenInstanceError:
+    print("events are immutable", e)`, ["OrderPlaced(order_id=2)","AttributeError","None","events are immutable OrderPlaced(order_id=1)"], 3, "Nobody can change an event for those who come after."],
+  ["o", `class Bus:
+    def __init__(self): self.subs = {}
+    def on(self, kind, priority=0):
+        def deco(fn):
+            self.subs.setdefault(kind, []).append((priority, fn)); return fn
+        return deco
+    def emit(self, e):
+        hs = [h for c in type(e).__mro__ for h in self.subs.get(c, [])]
+        return [fn(e) for _, fn in sorted(hs, key=lambda p: -p[0])]
+class Event: pass
+class Paid(Event): pass
+bus = Bus()
+@bus.on(Event, priority=1)
+def audit(e): return "audit"
+@bus.on(Paid, priority=5)
+def receipt(e): return "receipt"
+print(bus.emit(Paid()), bus.emit(Event()), receipt(None))`, ["['audit', 'receipt'] ['audit'] receipt","['receipt', 'audit'] ['audit'] receipt","['receipt'] [] receipt","TypeError"], 1, "Paid is also an Event, so audit hears it. And receipt is still an ordinary function."],
+  ["o", `handlers = [lambda e: e * 2, lambda e: 1 / 0, lambda e: e + 1]
+results, failures = [], []
+for i, h in enumerate(handlers):
+    try:
+        results.append(h(5))
+    except Exception as ex:
+        failures.append((i, type(ex).__name__))
+print(results, failures)`, ["[10]","ZeroDivisionError","[10, 6] [(1, 'ZeroDivisionError')]","[10, None, 6] []"], 2, "The error stays with the one handler, and the third runs all the same."],
+  ["o", `from typing import Protocol, runtime_checkable
+@runtime_checkable
+class Plugin(Protocol):
+    name: str
+    def setup(self, ctx) -> None: ...
+class Good:
+    name = "good"
+    def setup(self, ctx): pass
+class Bad:
+    def setup(self, ctx): pass
+print(isinstance(Good(), Plugin), isinstance(Bad(), Plugin))`, ["True False","True True","False False","TypeError"], 0, "Bad has no name. The check looks whether everything is there, not whether the types fit."],
+  ["o", `from contextlib import ExitStack
+log = []
+class P:
+    def __init__(self, n): self.n = n
+    def setup(self): log.append("setup " + self.n)
+    def teardown(self): log.append("teardown " + self.n)
+with ExitStack() as stack:
+    for p in [P("a"), P("b")]:
+        p.setup(); stack.callback(p.teardown)
+    log.append("run")
+print(log)`, ["['setup a', 'setup b', 'run', 'teardown a', 'teardown b']","['setup a', 'setup b', 'run', 'teardown b', 'teardown a']","['run']","TypeError"], 1, "What was started last is stopped first, as with a stack."],
+  ["o", `import importlib.metadata as md
+eps = [md.EntryPoint(name=n, value=v, group="app.plugins") for n, v in [("b", "json:loads"), ("a", "json:dumps")]]
+loaded = {ep.name: ep.load() for ep in sorted(eps, key=lambda e: e.name)}
+print(list(loaded), loaded["a"]({"x": 1}))`, ["['b', 'a'] {\"x\": 1}","['a', 'b'] {'x': 1}","ImportError","['a', 'b'] {\"x\": 1}"], 3, "Sorted by name, so the order is the same on every computer."],
+  ["o", `from graphlib import TopologicalSorter
+deps = {"analytics": {"storage"}, "storage": set(), "email": {"storage", "templates"}, "templates": set()}
+print(list(TopologicalSorter(deps).static_order())[:2])`, ["['storage', 'templates']","['analytics', 'email']","['templates', 'storage']","CycleError"], 0, "Both need nothing, so they come before those that need them."],
+  ["o", `from graphlib import TopologicalSorter, CycleError
+try:
+    list(TopologicalSorter({"a": {"b"}, "b": {"a"}}).static_order())
+except CycleError:
+    print("cycle detected")`, ["['a', 'b']","[]","cycle detected","KeyError"], 2, "A circle can never be started, and this says so clearly."],
+  ["o", `import asyncio
+async def ok(e): return "ok"
+async def bad(e): raise ValueError("boom")
+async def slow(e): await asyncio.sleep(1); return "slow"
+async def safe(h, e):
+    try:
+        async with asyncio.timeout(0.05):
+            return await h(e)
+    except Exception as ex:
+        return type(ex).__name__
+async with asyncio.TaskGroup() as tg:
+    ts = [tg.create_task(safe(h, 1)) for h in (ok, bad, slow)]
+print([t.result() for t in ts])`, ["['ok']","ValueError","['ok', 'ValueError', 'slow']","['ok', 'ValueError', 'TimeoutError']"], 3, "Each has its own time limit and its own except, so nobody pulls the others down."],
+  ["o", `fails = {}
+def run(plugin, fn, limit=2):
+    if fails.get(plugin, 0) >= limit: return "skipped"
+    try:
+        return fn()
+    except Exception:
+        fails[plugin] = fails.get(plugin, 0) + 1
+        return "failed"
+print([run("x", lambda: 1 / 0) for _ in range(4)], run("y", lambda: "ok"))`, ["['failed', 'failed', 'failed', 'failed'] ok","['failed', 'failed', 'skipped', 'skipped'] ok","['failed', 'skipped', 'skipped', 'skipped'] ok","ZeroDivisionError"], 1, "After two failures x is switched off. y is not affected."],
+  ["o", `class Ctx:
+    def __init__(self, config): self._config = config
+    def config_for(self, name): return dict(self._config.get(name, {}))
+ctx = Ctx({"email": {"host": "smtp"}})
+c = ctx.config_for("email")
+c["host"] = "hacked"
+print(ctx.config_for("email"), ctx.config_for("none"))`, ["{'host': 'hacked'} {}","KeyError","{'host': 'smtp'} {}","{} {}"], 2, "The context hands out a copy, so the plugin cannot change the original."],
+  ["o", `VERSION = 2
+plugins = [("a", 2), ("b", 1), ("c", 2)]
+loaded = [n for n, v in plugins if v == VERSION]
+rejected = [n for n, v in plugins if v != VERSION]
+print(loaded, rejected)`, ["['a', 'c'] ['b']","['a', 'b', 'c'] []","['b'] ['a', 'c']","[] ['a', 'b', 'c']"], 0, "Only those with the right version are loaded, the others are named."],
+  ["t", "Design an event-driven plugin system end to end.", "Contracts: frozen dataclass events, a Plugin Protocol (name, api_version, setup(ctx), teardown()), and a small Context API (config_for, logger, bus, http client). Registration: plugins subscribe handlers with `@bus.on(EventType, priority=...)` decorators that return the original function. Discovery: entry points (`importlib.metadata.entry_points(group=\"app.plugins\")`) for installed packages or a config list for in-repo ones; load deterministically, validate protocol and api_version, resolve declared dependencies topologically, call setup in order and register teardown in an ExitStack. Dispatch: MRO-aware handler lookup, priority ordering, per-handler isolation (catch Exception, log with plugin name, metrics, circuit breaker), async variant with TaskGroup and per-handler timeouts. Testing: contract test suite, fake context, fresh bus per test."],
+  ["t", "How do you isolate failures caused by plugins?", "Wrap each handler invocation in try/except Exception (never BaseException), logging the plugin name, event type and traceback, incrementing failure metrics, and continuing with remaining handlers. Track consecutive failures per plugin and open a circuit (skip the plugin) after a threshold, with periodic retries. Apply timeouts (easy for async handlers via asyncio.timeout; for sync handlers consider running them in a thread pool with timeouts). Validate plugins at load time to fail early. For truly untrusted plugins, run them out of process (subprocess, container, WebAssembly) with restricted permissions and communicate via messages."],
+  ["t", "Compare decorator registration, __init_subclass__ registration and entry points for plugins.", "Decorator registration (`@bus.on(Event)` or `@register(\"csv\")`) is explicit at the definition site, works for functions and classes, and allows metadata arguments; it requires the module to be imported. `__init_subclass__` registers every subclass of a base automatically, good for class-based plugins with configuration keywords; equally import-dependent. Entry points are declared in package metadata, so the host discovers installed plugins without importing everything or knowing their module names; they connect separately distributed packages. Typical combination: entry points to find and import plugin modules, and decorators or `__init_subclass__` inside those modules to register specific handlers."],
+  ["t", "How do you version a plugin API?", "Treat it as a public API: define an explicit `api_version` integer (or semantic version) in the plugin contract; the host declares the versions it supports and refuses or adapts plugins outside that range, with clear error messages. Evolve events by adding optional fields (backwards compatible), never removing or renaming fields without a deprecation period; introduce new event types rather than changing semantics of existing ones; provide adapters for old plugin versions where practical. Document the contract, publish a changelog and a contract test suite, and keep the surface small to limit breaking changes."],
+  ["t", "How do synchronous and asynchronous plugins coexist in one host?", "Detect at registration whether a handler is a coroutine function. In an async host, `publish_async` runs async handlers concurrently (TaskGroup with per-handler timeouts and error isolation) and runs sync handlers either inline (if fast) or via `asyncio.to_thread` (if they may block). In a sync host, async handlers require running an event loop (asyncio.run per publish is expensive) or a dedicated loop thread with run_coroutine_threadsafe. Pick one primary mode for the host and document what plugin authors should write; offer both publish and publish_async only if necessary."],
+  ["t", "What are the security considerations for plugin systems?", "In-process plugins execute arbitrary code with the host’s permissions: they can read secrets, modify global state, open network connections and monkeypatch the host. So only load plugins from trusted sources: pinned and reviewed dependencies, allow-lists of entry point names, signed packages where possible. Do not import modules from user-controlled paths. For third-party or user-supplied extensions, use isolation: separate processes with limited OS permissions, containers, WebAssembly runtimes, or remote services with an API, plus resource limits (CPU, memory, time). Restricted-builtins tricks are not a sandbox."],
+  ["t", "How do you test a plugin system?", "Host tests: a fresh bus per test; fake plugins covering success, exceptions, slow handlers, wrong api_version, missing protocol members, dependency cycles; assertions on dispatch order, isolation (other handlers still run), circuit breaker behaviour and teardown order. Plugin tests: instantiate the plugin with a fake Context, publish events directly, assert outcomes on fakes (mailer outbox, repository). Contract tests: a reusable suite (shipped as a pytest plugin) that every plugin implementation must pass. Add integration tests that load real plugins through entry points in a test environment."],
+  ["t", "Compare building your own plugin system with pluggy or blinker.", "pluggy (used by pytest, tox, datasette) defines hook specifications and implementations with markers, supports ordering (tryfirst/trylast), hook wrappers around other implementations, first-result semantics and plugin registration/unregistration: a mature choice for extensible applications. blinker provides simple named signals (observer pattern) for in-process notifications (Flask). A custom system offers full control (typed events, async dispatch, specific isolation and lifecycle) but must be designed, tested and maintained. Choose existing libraries unless your requirements (typing, async, isolation) clearly exceed them."],
+  ["t", "How do the course topics come together in a plugin system?", "Data model and attribute lookup (Protocols, MRO-aware dispatch), decorators (registration returning the original function), class hooks (`__init_subclass__` registries), descriptors and dataclasses (frozen events, value objects), design patterns (observer, registry, chain of responsibility for veto hooks, strategy for plugins), import system and packaging (entry points, importlib), typing (Protocols, generics, ParamSpec for typed decorators), concurrency (TaskGroup, timeouts, cancellation), exceptions (isolation, ExceptionGroups, notes), context managers (ExitStack teardown) and testing (fakes, contract tests). Being able to connect these in a design discussion is exactly what senior interviews probe."],
+  ["c", "Typed event bus with isolation", "Write `EventBus` with `on(kind, priority=0)` decorator (returns the function), `publish(event)` that runs handlers for the event class and its bases (MRO order, then by descending priority, ties in registration order), isolates exceptions (records `(handler_name, exception_type_name)` in `bus.errors`), and returns the list of results from successful handlers.", `class EventBus:
+    def __init__(self):
+        self.handlers = {}
+        self.errors = []
+    def on(self, kind, priority=0):
+        def deco(fn):
+            self.handlers[kind] = fn
+        return deco
+    def publish(self, event):
+        return [self.handlers[type(event)](event)]`, `class Event: pass
+class OrderPlaced(Event):
+    def __init__(self, oid): self.oid = oid
+bus = EventBus()
+@bus.on(Event)
+def audit(e): return "audit"
+@bus.on(OrderPlaced, priority=10)
+def receipt(e): return f"receipt {e.oid}"
+@bus.on(OrderPlaced)
+def boom(e): raise RuntimeError
+@bus.on(OrderPlaced)
+def stats(e): return "stats"
+assert bus.publish(OrderPlaced(7)) == ["receipt 7", "stats", "audit"], bus.publish(OrderPlaced(7))
+assert ("boom", "RuntimeError") in bus.errors
+assert bus.publish(Event()) == ["audit"] and receipt(OrderPlaced(1)) == "receipt 1"`, `class EventBus:
+    def __init__(self):
+        self._handlers = {}
+        self._seq = 0
+        self.errors = []
+    def on(self, kind, priority=0):
+        def deco(fn):
+            self._seq += 1
+            self._handlers.setdefault(kind, []).append((priority, self._seq, fn))
+            return fn
+        return deco
+    def publish(self, event):
+        results = []
+        for cls in type(event).__mro__:
+            for _, _, fn in sorted(self._handlers.get(cls, []), key=lambda t: (-t[0], t[1])):
+                try:
+                    results.append(fn(event))
+                except Exception as e:
+                    self.errors.append((fn.__name__, type(e).__name__))
+        return results`],
+  ["c", "Plugin loader with dependencies and teardown", "Write `start_plugins(plugins)` where each plugin has `name`, `requires` (tuple of names), `setup(log)` and `teardown(log)`. Start them in dependency order (alphabetical among independent plugins), raising `RuntimeError` mentioning \"cycle\" on cycles and \"missing\" for unknown requirements. Return a function `stop()` that tears them down in reverse start order. `log` is a list passed to every call.", `def start_plugins(plugins, log):
+    for p in plugins:
+        p.setup(log)
+    def stop():
+        pass
+    return stop`, `class P:
+    def __init__(self, name, requires=()): self.name, self.requires = name, requires
+    def setup(self, log): log.append("up " + self.name)
+    def teardown(self, log): log.append("down " + self.name)
+log = []
+stop = start_plugins([P("email", ("storage", "templates")), P("templates"), P("storage")], log)
+assert log == ["up storage", "up templates", "up email"], log
+stop()
+assert log[3:] == ["down email", "down templates", "down storage"]
+for bad, word in [([P("a", ("b",)), P("b", ("a",))], "cycle"), ([P("a", ("zzz",))], "missing")]:
+    try:
+        start_plugins(bad, []); raise AssertionError
+    except RuntimeError as e:
+        assert word in str(e)`, `from graphlib import TopologicalSorter, CycleError
+
+def start_plugins(plugins, log):
+    by_name = {p.name: p for p in plugins}
+    for p in plugins:
+        for r in p.requires:
+            if r not in by_name:
+                raise RuntimeError(f"missing dependency {r!r} for {p.name!r}")
+    ts = TopologicalSorter({p.name: set(p.requires) for p in plugins})
+    try:
+        ts.prepare()
+    except CycleError as e:
+        raise RuntimeError("cycle: " + " -> ".join(e.args[1])) from None
+    order = []
+    while ts.is_active():
+        ready = sorted(ts.get_ready())
+        for name in ready:
+            order.append(name)
+            ts.done(name)
+    started = []
+    for name in order:
+        by_name[name].setup(log)
+        started.append(by_name[name])
+    def stop():
+        for p in reversed(started):
+            p.teardown(log)
+    return stop`],
+  ["c", "Async publish with timeouts", "Write `async def publish_async(handlers, event, timeout)` running all handlers (each `async def h(event)`) concurrently, giving each its own timeout, and returning a list of `(handler_name, status, value)` in handler order where status is \"ok\" (value = result), \"timeout\" (value None) or \"error\" (value = exception type name). One failure must not cancel the others.", `import asyncio
+
+async def publish_async(handlers, event, timeout):
+    return [(h.__name__, "ok", await h(event)) for h in handlers]`, `import asyncio, time
+async def fast(e): return e * 2
+async def broken(e): raise KeyError
+async def slow(e):
+    await asyncio.sleep(1)
+    return "late"
+t = time.perf_counter()
+r = await publish_async([fast, broken, slow], 5, timeout=0.05)
+assert r == [("fast", "ok", 10), ("broken", "error", "KeyError"), ("slow", "timeout", None)], r
+assert time.perf_counter() - t < 0.5`, `import asyncio
+
+async def publish_async(handlers, event, timeout):
+    async def run(h):
+        try:
+            async with asyncio.timeout(timeout):
+                return (h.__name__, "ok", await h(event))
+        except TimeoutError:
+            return (h.__name__, "timeout", None)
+        except Exception as e:
+            return (h.__name__, "error", type(e).__name__)
+    async with asyncio.TaskGroup() as tg:
+        tasks = [tg.create_task(run(h)) for h in handlers]
+    return [t.result() for t in tasks]`],
+  ["t", "What kinds of events does a plugin system need, and what happens in each case if a handler crashes?", "Three kinds. A notification (after_save) only tells what has happened: all handlers run, return values are ignored, and a crash is caught per handler, logged with the name of the plugin, and the next one runs. A change (before_render) goes from hand to hand: each handler returns a new event, usually with dataclasses.replace; if one crashes, the host goes on with the last good event. A veto (before_delete) asks for permission: a handler says no with an exception of its own that carries a reason, and the bus must not treat it as an error. If a veto handler really crashes, this must be decided beforehand: a fraud or permission check should fail closed (no), a check of convenience may fail open. Names such as before_ and after_ show the kind, and priorities fix the order."],
+],
+/* == end build-plugin-system == */
 };
