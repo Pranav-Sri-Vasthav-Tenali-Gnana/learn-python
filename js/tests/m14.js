@@ -1,168 +1,4 @@
 export default {
-/* == tricky-outputs == */
-'tricky-outputs': [
-  ['m', 'Why does `def f(x=[])` accumulate values across calls?', ['A bug in CPython', 'The default list is created once at def time and shared', 'Lists are global', 'GC'], 1, 'Use None.'],
-  ['m', 'Why do lambdas created in a loop all return the last loop value?', ['Lambdas copy globals', 'They capture the variable, looked up at call time', 'Loops are lazy', 'GIL'], 1, 'Bind with i=i or partial.'],
-  ['m', '`[[0] * 3] * 3` creates…', ['3 independent rows', 'one row referenced three times', 'a 9-element list', 'an error'], 1, 'Use a comprehension.'],
-  ['m', 'Why is `int("257") is int("257")` False but `256 is 256`-like cases True?', ['Random', 'Small ints (-5..256) are cached; larger ones are separate objects', 'Strings', 'Parsing'], 1, 'Never use is for values.'],
-  ['m', 'Why is `float("nan") == float("nan")` False?', ['Bug', 'IEEE 754 defines NaN as unequal to everything, including itself', 'Different types', 'Rounding'], 1, 'Use math.isnan.'],
-  ['m', 'Why does `{1: "a", True: "b"}` have one key?', ['Dict bug', 'True == 1 and hash(True) == hash(1)', 'Sorting', 'bool is a string'], 1, 'bool subclasses int.'],
-  ['m', 'What does `return` inside `finally` do to an exception from `try`?', ['Re-raises', 'Swallows it', 'Logs it', 'Wraps it'], 1, 'Never return from finally.'],
-  ['m', 'Why does `t[0] += [2]` raise but still modify t[0] when t is a tuple?', ['Lucky', 'list.__iadd__ mutates first, then the tuple item assignment fails', 'Tuples are mutable', 'GC'], 1, 'Both halves run.'],
-  ['m', 'What is `1 < 2 > 1.5`?', ['Error', 'True: chained as (1 < 2) and (2 > 1.5)', 'False', '1.5'], 1, 'Pairwise comparisons.'],
-  ['m', 'What does `0 or [] or "x"` return?', ['True', '"x" (the first truthy operand)', 'False', '[]'], 1, 'Operands, not bools.'],
-  ['m', 'Why does `round(2.5)` return 2?', ['Truncation', 'Banker’s rounding (round half to even)', 'Float error', 'Bug'], 1, 'Use Decimal for business rounding.'],
-  ['m', 'Why is `round(2.675, 2)` 2.67?', ['Banker’s rounding', '2.675 is stored as 2.67499999… in binary floating point', 'Bug', 'Truncation'], 1, 'Decimal("2.675").'],
-  ['m', 'Removing items from a list while iterating it…', ['works', 'skips elements because later items shift left', 'raises always', 'copies the list'], 1, 'Iterate over a copy.'],
-  ['m', 'Defining __eq__ without __hash__ makes instances…', ['hashable by id', 'unhashable', 'hashable by value', 'immutable'], 1, '__hash__ = None.'],
-  ['m', 'In a diamond D(B, C), `super()` inside B refers to…', ['A', 'C (next in D’s MRO) when called on a D instance', 'object', 'B itself'], 1, 'Instance MRO.'],
-  ['o', `def f(x, acc=[]):
-    acc.append(x)
-    return acc
-f(1)
-print(f(2), f(3, []))`, ["[1, 2] [3]", "[2] [3]", "[1, 2, 3] [3]", "[1, 2] [1, 2, 3]"], 0, 'Shared default.'],
-  ['o', `fs = [lambda: i for i in range(3)]
-print([f() for f in fs], [(lambda i=i: i)() for i in range(3)])`, ["[2, 2, 2] [0, 1, 2]", "[0, 1, 2] [0, 1, 2]", "[2, 2, 2] [2, 2, 2]", "[0, 1, 2] [2, 2, 2]"], 0, 'Late binding.'],
-  ['o', `grid = [[0] * 2] * 3
-grid[0][0] = 9
-print(grid)`, ["[[9, 0], [9, 0], [9, 0]]", "[[9, 0], [0, 0], [0, 0]]", "[[9, 9], [0, 0], [0, 0]]", "TypeError"], 0, 'Aliased rows.'],
-  ['o', `x = 1
-def f():
-    try:
-        return x
-    finally:
-        pass
-def g():
-    print(x)
-    x = 2
-try:
-    g()
-except UnboundLocalError:
-    print(f(), "unbound")`, ["1 unbound", "1", "unbound", "2 unbound"], 0, 'Assignment makes x local in g.'],
-  ['o', `def f():
-    try:
-        raise ValueError
-    except ValueError:
-        return "swallowed"
-print(f())`, ["swallowed", "ValueError", "None", "swallowed ValueError"], 0, 'The matching handler returns a value and consumes the exception.'],
-  ['o', `t = ([1],)
-try:
-    t[0] += [2]
-except TypeError:
-    print("TypeError", t)`, ["TypeError ([1, 2],)", "TypeError ([1],)", "([1, 2],)", "TypeError"], 0, 'Mutation before failure.'],
-  ['o', `print(1 < 2 < 3, 3 > 2 > 1, (1 < 2) < 3, 1 == 1.0 == True)`, ["True True True True", "True False True True", "True True False True", "True True True False"], 0, 'Chains and bool/int.'],
-  ['o', `g = (x * x for x in range(3))
-print(sum(g), sum(g), list(g))`, ["5 0 []", "5 5 [0, 1, 4]", "5 0 [0, 1, 4]", "TypeError"], 0, 'Generators are single-pass.'],
-  ['o', `print(round(0.5), round(1.5), round(2.5), round(-0.5))`, ["0 2 2 0", "1 2 3 -1", "0 1 2 0", "1 2 2 -1"], 0, 'Half to even (-0 prints as 0).'],
-  ['o', `xs = [1, 2, 3, 4, 5, 6]
-for x in xs:
-    if x % 2 == 0:
-        xs.remove(x)
-print(xs)`, ["[1, 3, 5]", "[1, 3, 5, 6]", "[1, 2, 3, 4, 5, 6]", "RuntimeError"], 0, 'Here it happens to work: after removing 2, 3 is skipped (odd), 4 is next.'],
-  ['o', `xs = [2, 4, 6, 8]
-for x in xs:
-    xs.remove(x)
-print(xs)`, ["[4, 8]", "[]", "[2, 4, 6, 8]", "[8]"], 0, 'Every second item skipped.'],
-  ['o', `d = {}
-d[1] = "int"; d[1.0] = "float"; d[True] = "bool"
-print(d, len(d))`, ["{1: 'bool'} 1", "{1: 'int', 1.0: 'float', True: 'bool'} 3", "{True: 'bool'} 1", "{1.0: 'bool'} 1"], 0, 'One key, first key object kept.'],
-  ['o', `a = [1, 2, 3]
-b = a
-a = a + [4]
-c = b
-c += [5]
-print(a, b)`, ["[1, 2, 3, 4] [1, 2, 3, 5]", "[1, 2, 3, 4, 5] [1, 2, 3, 4, 5]", "[1, 2, 3, 4] [1, 2, 3]", "[1, 2, 3, 4, 5] [1, 2, 3, 5]"], 0, '+ rebinds, += mutates.'],
-  ['o', `class A:
-    x = []
-    def add(self, v): self.x.append(v)
-a, b = A(), A()
-a.add(1); b.add(2)
-b.x = [9]
-print(a.x, b.x, A.x)`, ["[1, 2] [9] [1, 2]", "[1] [9] []", "[1, 2] [9] [9]", "[9] [9] [9]"], 0, 'Shared class list; assignment shadows.'],
-  ['o', `print(bool("False"), bool([0]), bool(0.0), bool(" "), bool(None))`, ["True True False True False", "False True False True False", "True False False False False", "False False False True False"], 0, 'Non-empty strings and lists are truthy.'],
-  ['o', `print("%s" % (1, 2) if False else "%s" % ((1, 2),), "abc"[5:], "abc"[-10:2])`, ["(1, 2)  ab", "1  ab", "(1, 2) IndexError", "TypeError"], 0, 'Tuple must be wrapped; slicing clamps.'],
-  ['o', `def gen():
-    try:
-        yield 1
-        yield 2
-    finally:
-        print("cleanup")
-for v in gen():
-    print(v)
-    break
-print("after")`, ["1\ncleanup\nafter", "1\nafter", "1\nafter\ncleanup", "1\n2\ncleanup\nafter"], 0, 'Breaking drops the generator; CPython closes it immediately.'],
-  ['o', `x = [1, 2, 3]
-y = x
-x *= 2
-z = x
-x = x * 2
-print(len(y), len(z), len(x))`, ["6 6 12", "3 6 12", "6 12 12", "3 3 12"], 0, '*= mutates; * rebinds.'],
-  ['t', 'Walk through how you approach a “predict the output” question in an interview.', 'Read the snippet slowly and identify suspicious constructs: default arguments, closures in loops, `is` comparisons, mutation through aliases, finally blocks, generators, class attributes, operator overloading, chained comparisons, float arithmetic. For each, recall the underlying rule (defaults evaluated once, closures look up variables at call time, `+=` calls `__iadd__`, etc.). Then trace execution step by step, tracking names and the objects they point to, writing intermediate state if needed.\nState the output and explain the rule. If unsure, say what you would check (e.g. small-int caching is implementation-defined). Interviewers value the reasoning more than the answer.'],
-  ['t', 'Explain three distinct ways aliasing causes surprising output.', '(1) Shared mutable defaults: the default list is one object reused by every call. (2) Repeated references in containers: `[[0]*n]*m` and `dict.fromkeys(keys, [])` put the same inner list in every slot, so a change in one place shows everywhere. (3) Assignment creates aliases, not copies: `b = a` then `b.append(x)` or `b += [x]` mutates a as well, while `b = b + [x]` creates a new list and breaks the alias.\nThe fix in each case is to create independent objects explicitly (None defaults, comprehensions, copies) and to know which operations mutate versus rebind.'],
-  ['t', 'Why do floating-point results surprise people, and how should money be handled?', 'Binary floating point cannot represent most decimal fractions exactly: 0.1 is stored as the nearest binary fraction, so `0.1 + 0.2 == 0.30000000000000004`, `round(2.675, 2) == 2.67`, and summing many values accumulates error. Python’s round also uses half-to-even.\nFor money and other decimal quantities use `decimal.Decimal` constructed from strings, with explicit quantize and rounding mode (ROUND_HALF_UP if required by business rules), or store integer minor units (paise/cents). Compare floats with `math.isclose`, not ==.'],
-  ['t', 'Explain why `x += y` can behave differently from `x = x + y`.', '`x = x + y` calls `__add__`, which creates a new object, and rebinds x; other references to the old object are unaffected. `x += y` first tries `__iadd__`, which for mutable types (lists, sets with |=, bytearray) mutates the object in place and returns it, so every alias sees the change; only if `__iadd__` is missing does Python fall back to `__add__` plus rebinding (immutable types like ints, strings, tuples).\nThe tuple case shows both steps: `t[0] += [2]` mutates the list via `__iadd__`, then fails to assign into the tuple.'],
-  ['t', 'Why must you never return from a finally block?', 'A return (or break/continue) in finally overrides whatever was happening: it replaces the return value from try or except, and it silently discards any exception that was propagating, including KeyboardInterrupt or errors you need to see. Bugs disappear without trace and functions return values even when they failed.\nPython 3.14 adds a SyntaxWarning (PEP 765) for these statements in finally. Keep finally for cleanup only; compute return values in try/except/else.'],
-  ['t', 'Describe the hash/eq-related tricks: NaN in lists, True/1 keys, and unhashable instances.', 'Containers check identity before equality, so the same NaN object is found in a list even though NaN != NaN, while a different NaN object is not. Dict keys and set members are equal if their hashes match and they compare equal: True, 1 and 1.0 are equal with equal hashes, so they collapse into one key (keeping the first key object). Defining `__eq__` in a class without `__hash__` sets `__hash__` to None, making instances unhashable to protect the contract that equal objects must hash equally.\nThese all follow from the rule: identity first, then hash, then equality.'],
-  ['t', 'Why does modifying a list while iterating skip elements, and how do you avoid it?', 'The list iterator keeps an index. When you remove the current element, every later element shifts one position left, so the next iteration’s index points past the element that moved into the current slot, which is therefore skipped. Inserting causes elements to be processed twice. Dicts and sets detect size changes and raise RuntimeError instead.\nAvoid by iterating over a copy (`for x in xs[:]`), building a new list (`xs = [x for x in xs if keep(x)]`), or iterating backwards by index when removing in place.'],
-  ['t', 'Explain generator exhaustion with an example of a real bug.', 'Generators, map, filter, zip and file objects are iterators: once consumed, they are empty. Real bug: `rows = (parse(l) for l in f)`; `total = sum(r.amount for r in rows)`; `count = len(list(rows))` returns 0 because the first pass consumed everything. Another: a function that checks `if any(...)` on an iterator and then iterates it again, missing the items consumed by any.\nFix by materialising to a list when multiple passes are needed, recreating the generator, or computing all aggregates in one pass.'],
-  ['t', 'What is the behaviour of class attributes vs instance attributes in trick questions?', 'Reading `obj.attr` falls back to the class when the instance lacks the attribute, so a mutable class attribute (`items = []`) is shared by all instances and mutating it through any instance (`self.items.append`) affects everyone. Assigning `obj.attr = value` always creates or replaces an instance attribute, shadowing the class attribute for that instance only; `self.count += 1` reads the class value and writes an instance attribute.\nThe correct patterns: per-instance state in __init__, explicit class-level updates via the class name or type(self).'],
-  ['t', 'How do short-circuit operators and truthiness lead to bugs?', '`and`/`or` return one of their operands and stop evaluating as soon as the result is known. `value = user_input or default` replaces legitimate falsy values (0, "", [], False) with the default, e.g. a timeout of 0 becomes 30. Truthiness checks like `if items:` treat empty and None the same, and `if obj:` can call `__len__` or `__bool__` with side effects (querysets) or raise (NumPy arrays).\nUse explicit comparisons: `value if value is not None else default`, `if items is None`, `if len(arr)`.'],
-  ['c', 'Fix the classic traps', 'Fix `make_callbacks(n)` (late binding: callback i must return i), `add_tag(tag, tags=[])` (mutable default: fresh list per call when not given), and `grid(r, c)` (aliasing: independent rows).', `def make_callbacks(n):
-    return [lambda: i for i in range(n)]
-
-def add_tag(tag, tags=[]):
-    tags.append(tag)
-    return tags
-
-def grid(r, c):
-    return [[0] * c] * r`, `assert [f() for f in make_callbacks(3)] == [0, 1, 2]
-assert add_tag("a") == ["a"] and add_tag("b") == ["b"]
-mine = ["x"]
-assert add_tag("y", mine) is mine and mine == ["x", "y"]
-g = grid(2, 2); g[0][0] = 1
-assert g == [[1, 0], [0, 0]]`, `def make_callbacks(n):
-    return [lambda i=i: i for i in range(n)]
-
-def add_tag(tag, tags=None):
-    if tags is None:
-        tags = []
-    tags.append(tag)
-    return tags
-
-def grid(r, c):
-    return [[0] * c for _ in range(r)]`],
-  ['c', 'Money rounding done right', 'Write `split_bill(total, people)` taking a string amount like "100.00" and returning a list of `Decimal` shares (2 decimal places) that sum exactly to the total, distributing leftover paise one by one to the first people. Use `decimal`, never float.', `def split_bill(total, people):
-    share = round(float(total) / people, 2)
-    return [share] * people`, `from decimal import Decimal
-s = split_bill("100.00", 3)
-assert s == [Decimal("33.34"), Decimal("33.33"), Decimal("33.33")] and sum(s) == Decimal("100.00")
-assert split_bill("0.05", 2) == [Decimal("0.03"), Decimal("0.02")]
-assert all(isinstance(x, Decimal) for x in split_bill("10", 4))`, `from decimal import Decimal, ROUND_DOWN
-
-def split_bill(total, people):
-    total = Decimal(total).quantize(Decimal("0.01"))
-    base = (total / people).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
-    shares = [base] * people
-    leftover = int((total - base * people) / Decimal("0.01"))
-    for i in range(leftover):
-        shares[i] += Decimal("0.01")
-    return shares`],
-  ['c', 'Safe removal while iterating', 'Write `remove_matching(items, pred)` that removes every item satisfying `pred` **in place** (the same list object must be mutated) and returns the number removed. Do not skip elements.', `def remove_matching(items, pred):
-    n = 0
-    for x in items:
-        if pred(x):
-            items.remove(x)
-            n += 1
-    return n`, `xs = [2, 4, 6, 8, 1]
-ref = xs
-assert remove_matching(xs, lambda v: v % 2 == 0) == 4 and xs == [1] and xs is ref
-ys = ["a", "a", "b", "a"]
-assert remove_matching(ys, lambda v: v == "a") == 3 and ys == ["b"]`, `def remove_matching(items, pred):
-    before = len(items)
-    items[:] = [x for x in items if not pred(x)]
-    return before - len(items)`],
-],
-/* == end tricky-outputs == */
 /* == build-lru-cache == */
 'build-lru-cache': [
   ['m', 'Which data structures give O(1) get and put for an LRU cache?', ['A list', 'A hash map plus a doubly linked list', 'A heap', 'A sorted list'], 1, 'Map to nodes; list for recency.'],
@@ -721,4 +557,156 @@ async def publish_async(handlers, event, timeout):
     return [t.result() for t in tasks]`],
 ],
 /* == end build-plugin-system == */
+/* == tricky-outputs == */
+'tricky-outputs': [
+  ["m", "Why does `def f(x=[])` accumulate values across calls?", ["A bug in CPython","The default list is created once at def time and shared","Lists are global","GC"], 1, "Write `x=None` and create the list inside the function."],
+  ["m", "Why do lambdas created in a loop all return the last loop value?", ["Lambdas copy globals","Loops are lazy","GIL","They capture the variable, looked up at call time"], 3, "With `lambda i=i: i` the value is fixed in each round."],
+  ["m", "`[[0] * 3] * 3` creates…", ["one row referenced three times","3 independent rows","a 9-element list","an error"], 0, "`[[0] * 3 for _ in range(3)]` makes three rows of their own."],
+  ["m", "Why should you not write `a is b` to compare two numbers?", ["`is` only works with texts","`is` converts both to bool","Whether equal numbers are the same object is a detail of CPython and depends on the version","`is` is slower than =="], 2, "Small ints are shared: up to 256 in 3.14, up to 1024 in 3.15. `==` is always right."],
+  ["m", "Why is `float(\"nan\") == float(\"nan\")` False?", ["Bug","Different types","Rounding","IEEE 754 defines NaN as unequal to everything, including itself"], 3, "To recognise it, take `math.isnan(x)`."],
+  ["m", "Why does `{1: \"a\", True: \"b\"}` have one key?", ["Dict bug","True == 1 and hash(True) == hash(1)","Sorting","bool is a string"], 1, "For the dict they are equal. The first key stays, the value is replaced."],
+  ["m", "What does `return` inside `finally` do to an exception from `try`?", ["Re-raises","Logs it","Swallows it","Wraps it"], 2, "The return wins over everything that was on its way. 3.14 warns about it."],
+  ["m", "Why does `t[0] += [2]` raise but still modify t[0] when t is a tuple?", ["list.__iadd__ mutates first, then the tuple item assignment fails","Lucky","Tuples are mutable","GC"], 0, "So you get the error and the changed list as well."],
+  ["m", "What is `1 < 2 > 1.5`?", ["Error","True: chained as (1 < 2) and (2 > 1.5)","False","1.5"], 1, "Each pair is compared, and the results are joined with and."],
+  ["m", "What does `0 or [] or \"x\"` return?", ["True","False","[]","\"x\" (the first truthy operand)"], 3, "or gives back the first true value, not True."],
+  ["m", "Why does `round(2.5)` return 2?", ["Banker’s rounding (round half to even)","Truncation","Float error","Bug"], 0, "In the exact middle it takes the even neighbour. For money take Decimal."],
+  ["m", "Why is `round(2.675, 2)` 2.67?", ["Banker’s rounding","Bug","2.675 is stored as 2.67499999… in binary floating point","Truncation"], 2, "`Decimal(\"2.675\")` keeps the number exactly as it is written."],
+  ["m", "Removing items from a list while iterating it…", ["works","raises always","copies the list","skips elements because later items shift left"], 3, "Build a new list instead, or run over a copy."],
+  ["m", "Defining __eq__ without __hash__ makes instances…", ["hashable by id","unhashable","hashable by value","immutable"], 1, "Python sets `__hash__` to None, so that equal objects cannot have different hashes."],
+  ["m", "In a diamond D(B, C), `super()` inside B refers to…", ["A","object","C (next in D’s MRO) when called on a D instance","B itself"], 2, "super() follows the MRO of the object: D, B, C, A."],
+  ["o", `def f(x, acc=[]):
+    acc.append(x)
+    return acc
+f(1)
+print(f(2), f(3, []))`, ["[1, 2] [3]","[2] [3]","[1, 2, 3] [3]","[1, 2] [1, 2, 3]"], 0, "The default list is always the same one, but the 3 gets a list of its own."],
+  ["o", `fs = [lambda: i for i in range(3)]
+print([f() for f in fs], [(lambda i=i: i)() for i in range(3)])`, ["[0, 1, 2] [0, 1, 2]","[2, 2, 2] [0, 1, 2]","[2, 2, 2] [2, 2, 2]","[0, 1, 2] [2, 2, 2]"], 1, "In the second list the value is fixed in each round."],
+  ["o", `x = 1
+def f():
+    try:
+        return x
+    finally:
+        pass
+def g():
+    print(x)
+    x = 2
+try:
+    g()
+except UnboundLocalError:
+    print(f(), "unbound")`, ["1","unbound","2 unbound","1 unbound"], 3, "In g the assignment makes x local, f only reads and takes the outer one."],
+  ["o", `t = ([1],)
+try:
+    t[0] += [2]
+except TypeError:
+    print("TypeError", t)`, ["TypeError ([1, 2],)","TypeError ([1],)","([1, 2],)","TypeError"], 0, "The list is extended first, and only then does the assignment fail."],
+  ["o", `g = (x * x for x in range(3))
+print(sum(g), sum(g), list(g))`, ["5 5 [0, 1, 4]","5 0 [0, 1, 4]","5 0 []","TypeError"], 2, "After the first sum the generator is used up, without any error."],
+  ["o", `print(round(0.5), round(1.5), round(2.5), round(-0.5))`, ["1 2 3 -1","0 1 2 0","1 2 2 -1","0 2 2 0"], 3, "In the exact middle the even neighbour wins. For -0.5 this is 0."],
+  ["o", `xs = [2, 4, 6, 8]
+for x in xs:
+    xs.remove(x)
+print(xs)`, ["[]","[4, 8]","[2, 4, 6, 8]","[8]"], 1, "After removing, everything moves up one place, and the loop jumps over it."],
+  ["o", `d = {}
+d[1] = "int"; d[1.0] = "float"; d[True] = "bool"
+print(d, len(d))`, ["{1: 'int', 1.0: 'float', True: 'bool'} 3","{True: 'bool'} 1","{1: 'bool'} 1","{1.0: 'bool'} 1"], 2, "All three are equal and have the same hash. The first key stays."],
+  ["o", `a = [1, 2, 3]
+b = a
+a = a + [4]
+c = b
+c += [5]
+print(a, b)`, ["[1, 2, 3, 4] [1, 2, 3, 5]","[1, 2, 3, 4, 5] [1, 2, 3, 4, 5]","[1, 2, 3, 4] [1, 2, 3]","[1, 2, 3, 4, 5] [1, 2, 3, 5]"], 0, "`a + [4]` makes a new list, `+=` changes the one that b and c share."],
+  ["o", `class A:
+    x = []
+    def add(self, v): self.x.append(v)
+a, b = A(), A()
+a.add(1); b.add(2)
+b.x = [9]
+print(a.x, b.x, A.x)`, ["[1] [9] []","[1, 2] [9] [1, 2]","[1, 2] [9] [9]","[9] [9] [9]"], 1, "append hits the list of the class. The assignment gives b its own list."],
+  ["o", `def gen():
+    try:
+        yield 1
+        yield 2
+    finally:
+        print("cleanup")
+for v in gen():
+    print(v)
+    break
+print("after")`, ["1\nafter","1\nafter\ncleanup","1\n2\ncleanup\nafter","1\ncleanup\nafter"], 3, "With break nobody holds the generator any more, so its finally runs at once in CPython."],
+  ["o", `x = [1, 2, 3]
+y = x
+x *= 2
+z = x
+x = x * 2
+print(len(y), len(z), len(x))`, ["6 6 12","3 6 12","6 12 12","3 3 12"], 0, "`*=` changes the list that y and z see as well, `x * 2` makes a new one."],
+  ["t", "Walk through how you approach a “predict the output” question in an interview.", "Read the snippet slowly and identify suspicious constructs: default arguments, closures in loops, `is` comparisons, mutation through aliases, finally blocks, generators, class attributes, operator overloading, chained comparisons, float arithmetic. For each, recall the underlying rule (defaults evaluated once, closures look up variables at call time, `+=` calls `__iadd__`, etc.). Then trace execution step by step, tracking names and the objects they point to, writing intermediate state if needed. State the output and explain the rule. If unsure, say what you would check (e.g. small-int caching is implementation-defined). Interviewers value the reasoning more than the answer."],
+  ["t", "Explain three distinct ways aliasing causes surprising output.", "(1) Shared mutable defaults: the default list is one object reused by every call. (2) Repeated references in containers: `[[0]*n]*m` and `dict.fromkeys(keys, [])` put the same inner list in every slot, so a change in one place shows everywhere. (3) Assignment creates aliases, not copies: `b = a` then `b.append(x)` or `b += [x]` mutates a as well, while `b = b + [x]` creates a new list and breaks the alias. The fix in each case is to create independent objects explicitly (None defaults, comprehensions, copies) and to know which operations mutate versus rebind."],
+  ["t", "Why do floating-point results surprise people, and how should money be handled?", "Binary floating point cannot represent most decimal fractions exactly: 0.1 is stored as the nearest binary fraction, so `0.1 + 0.2 == 0.30000000000000004`, `round(2.675, 2) == 2.67`, and summing many values accumulates error. Python’s round also uses half-to-even. For money and other decimal quantities use `decimal.Decimal` constructed from strings, with explicit quantize and rounding mode (ROUND_HALF_UP if required by business rules), or store integer minor units (paise/cents). Compare floats with `math.isclose`, not ==."],
+  ["t", "Explain why `x += y` can behave differently from `x = x + y`.", "`x = x + y` calls `__add__`, which creates a new object, and rebinds x; other references to the old object are unaffected. `x += y` first tries `__iadd__`, which for mutable types (lists, sets with |=, bytearray) mutates the object in place and returns it, so every alias sees the change; only if `__iadd__` is missing does Python fall back to `__add__` plus rebinding (immutable types like ints, strings, tuples). The tuple case shows both steps: `t[0] += [2]` mutates the list via `__iadd__`, then fails to assign into the tuple."],
+  ["t", "Why must you never return from a finally block?", "A return (or break/continue) in finally overrides whatever was happening: it replaces the return value from try or except, and it silently discards any exception that was propagating, including KeyboardInterrupt or errors you need to see. Bugs disappear without trace and functions return values even when they failed. Python 3.14 adds a SyntaxWarning (PEP 765) for these statements in finally. Keep finally for cleanup only; compute return values in try/except/else."],
+  ["t", "Describe the hash/eq-related tricks: NaN in lists, True/1 keys, and unhashable instances.", "Containers check identity before equality, so the same NaN object is found in a list even though NaN != NaN, while a different NaN object is not. Dict keys and set members are equal if their hashes match and they compare equal: True, 1 and 1.0 are equal with equal hashes, so they collapse into one key (keeping the first key object). Defining `__eq__` in a class without `__hash__` sets `__hash__` to None, making instances unhashable to protect the contract that equal objects must hash equally. These all follow from the rule: identity first, then hash, then equality."],
+  ["t", "Why does modifying a list while iterating skip elements, and how do you avoid it?", "The list iterator keeps an index. When you remove the current element, every later element shifts one position left, so the next iteration’s index points past the element that moved into the current slot, which is therefore skipped. Inserting causes elements to be processed twice. Dicts and sets detect size changes and raise RuntimeError instead. Avoid by iterating over a copy (`for x in xs[:]`), building a new list (`xs = [x for x in xs if keep(x)]`), or iterating backwards by index when removing in place."],
+  ["t", "Explain generator exhaustion with an example of a real bug.", "Generators, map, filter, zip and file objects are iterators: once consumed, they are empty. Real bug: `rows = (parse(l) for l in f)`; `total = sum(r.amount for r in rows)`; `count = len(list(rows))` returns 0 because the first pass consumed everything. Another: a function that checks `if any(...)` on an iterator and then iterates it again, missing the items consumed by any. Fix by materialising to a list when multiple passes are needed, recreating the generator, or computing all aggregates in one pass."],
+  ["t", "What is the behaviour of class attributes vs instance attributes in trick questions?", "Reading `obj.attr` falls back to the class when the instance lacks the attribute, so a mutable class attribute (`items = []`) is shared by all instances and mutating it through any instance (`self.items.append`) affects everyone. Assigning `obj.attr = value` always creates or replaces an instance attribute, shadowing the class attribute for that instance only; `self.count += 1` reads the class value and writes an instance attribute. The correct patterns: per-instance state in __init__, explicit class-level updates via the class name or type(self)."],
+  ["t", "How do short-circuit operators and truthiness lead to bugs?", "`and`/`or` return one of their operands and stop evaluating as soon as the result is known. `value = user_input or default` replaces legitimate falsy values (0, \"\", [], False) with the default, e.g. a timeout of 0 becomes 30. Truthiness checks like `if items:` treat empty and None the same, and `if obj:` can call `__len__` or `__bool__` with side effects (querysets) or raise (NumPy arrays). Use explicit comparisons: `value if value is not None else default`, `if items is None`, `if len(arr)`."],
+  ["c", "Fix the classic traps", "Fix `make_callbacks(n)` (late binding: callback i must return i), `add_tag(tag, tags=[])` (mutable default: fresh list per call when not given), and `grid(r, c)` (aliasing: independent rows).", `def make_callbacks(n):
+    return [lambda: i for i in range(n)]
+
+def add_tag(tag, tags=[]):
+    tags.append(tag)
+    return tags
+
+def grid(r, c):
+    return [[0] * c] * r`, `assert [f() for f in make_callbacks(3)] == [0, 1, 2]
+assert add_tag("a") == ["a"] and add_tag("b") == ["b"]
+mine = ["x"]
+assert add_tag("y", mine) is mine and mine == ["x", "y"]
+g = grid(2, 2); g[0][0] = 1
+assert g == [[1, 0], [0, 0]]`, `def make_callbacks(n):
+    return [lambda i=i: i for i in range(n)]
+
+def add_tag(tag, tags=None):
+    if tags is None:
+        tags = []
+    tags.append(tag)
+    return tags
+
+def grid(r, c):
+    return [[0] * c for _ in range(r)]`],
+  ["c", "Money rounding done right", "Write `split_bill(total, people)` taking a string amount like \"100.00\" and returning a list of `Decimal` shares (2 decimal places) that sum exactly to the total, distributing leftover paise one by one to the first people. Use `decimal`, never float.", `def split_bill(total, people):
+    share = round(float(total) / people, 2)
+    return [share] * people`, `from decimal import Decimal
+s = split_bill("100.00", 3)
+assert s == [Decimal("33.34"), Decimal("33.33"), Decimal("33.33")] and sum(s) == Decimal("100.00")
+assert split_bill("0.05", 2) == [Decimal("0.03"), Decimal("0.02")]
+assert all(isinstance(x, Decimal) for x in split_bill("10", 4))`, `from decimal import Decimal, ROUND_DOWN
+
+def split_bill(total, people):
+    total = Decimal(total).quantize(Decimal("0.01"))
+    base = (total / people).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+    shares = [base] * people
+    leftover = int((total - base * people) / Decimal("0.01"))
+    for i in range(leftover):
+        shares[i] += Decimal("0.01")
+    return shares`],
+  ["c", "Safe removal while iterating", "Write `remove_matching(items, pred)` that removes every item satisfying `pred` **in place** (the same list object must be mutated) and returns the number removed. Do not skip elements.", `def remove_matching(items, pred):
+    n = 0
+    for x in items:
+        if pred(x):
+            items.remove(x)
+            n += 1
+    return n`, `xs = [2, 4, 6, 8, 1]
+ref = xs
+assert remove_matching(xs, lambda v: v % 2 == 0) == 4 and xs == [1] and xs is ref
+ys = ["a", "a", "b", "a"]
+assert remove_matching(ys, lambda v: v == "a") == 3 and ys == ["b"]`, `def remove_matching(items, pred):
+    before = len(items)
+    items[:] = [x for x in items if not pred(x)]
+    return before - len(items)`],
+  ["m", "`class Cart: items = []`. Why does `a.items.append(\"x\")` also change `b.items`?", ["append copies into all objects","a and b are the same object","The list belongs to the class; both objects find the same one there","Lists are always global"], 2, "Only an assignment to self.items in `__init__` gives each object a list of its own."],
+  ["m", "`class Counter: n = 0`. After `a.n += 1`, where is the 1?", ["In the class, so every object sees it","In both","Nowhere, it raises an error","In the object a; the class still has 0"], 3, "It is read from the class and written into the object."],
+  ["m", "Which object does `except ValueError as e` leave under the name `e` after the block?", ["The exception","Nothing: the name is deleted","None","The traceback"], 1, "Otherwise exception, traceback and frame would hold on to each other. Keep it under another name."],
+  ["m", "`x = 1` stands at the top. In a function you find `print(x)` and later `x = 2`. What happens?", ["It prints 1","It prints 2","UnboundLocalError: x is local in the whole function","NameError, because x is not global"], 2, "This is decided when compiling, not when the line runs."],
+  ["m", "What does `False == False in [False]` mean?", ["`(False == False) and (False in [False])`","`(False == False) in [False]`","`False == (False in [False])`","It is a SyntaxError"], 0, "in and == form a chain like `a < b < c`. So the result is True."],
+],
+/* == end tricky-outputs == */
 };

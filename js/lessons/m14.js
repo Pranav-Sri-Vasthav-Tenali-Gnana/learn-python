@@ -1,151 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == tricky-outputs == */
-'tricky-outputs': lesson({
-  learn: ['Predict outputs involving mutable defaults, late binding and aliasing', 'Explain identity vs equality surprises (is, interning, NaN)', 'Reason about scope: UnboundLocalError, class scope and comprehensions', 'Predict finally/return, generator and exception-chaining behaviour', 'Explain operator surprises: chained comparisons, +=, *, and/or', 'Explain each answer with the underlying rule, not memorisation'],
-  met: ['Trick', 'Rule', 'Lesson'],
-  boxes: [['q', 'Snippet', 'code', 'predict the output'], ['guess', 'First guess', 'brain', 'intuition'], ['rule', 'Underlying rule', 'key', 'data model'], ['out', 'Actual output', 'check', 'run it'], ['why', 'Explanation', 'doc', 'interview answer']],
-  extra: { list: { k: 'chips', x: 500, y: 330, w: 860, l: 'THE 20 CLASSICS', c: ['defaults', 'late binding', '[[]]*3', 'is vs ==', 'NaN', 'UnboundLocal', 'class scope', 'finally/return', '+= on tuples', 'chained compare', 'and/or values', 'generator exhaustion', 'dict order/keys', 'bool is int', 'round()', 'except as', 'super/MRO', '__eq__/__hash__', 'mutating while iterating', 'string *'] } },
-  steps: [
-    { tag: 'SETUP', n: 'Method', h: 'How to answer "what does this print?"',
-      p: ['Trick questions are not about memorising trivia; each one tests a **rule** of the data model you have already studied. The method: (1) read slowly and spot the suspicious construct (a default argument, a lambda in a loop, `is`, a `finally`); (2) recall the rule that governs it; (3) evaluate step by step, tracking names and objects like the Visualizer does; (4) state the output and **explain the rule**. Interviewers care more about step 4 than the answer itself.',
-        'This lesson walks through twenty classics in ten steps, two per step. The code tab prints every one with labels: guess first, then run it in the Playground or step through it in the Visualizer to check.'],
-      c: ['key', 'Spot the construct → recall the rule → evaluate step by step → explain. The rule matters more than the answer.'], on: ['q', 'guess'], o: { list: { hl: [] } }, note: 'Never answer from memory alone: trace names → objects.', m: ['method', '—', '—'] },
-    { tag: 'CASE', n: 'Defaults & closures', h: '1-2: mutable defaults and late-binding closures',
-      p: ['**1.** `def f(x, acc=[]): acc.append(x); return acc`, then `f(1); print(f(2))` prints `[1, 2]`. The default list is created **once**, when `def` executes, and stored in `f.__defaults__`; every call without `acc` mutates the same list. Fix: `acc=None` and create the list inside.',
-        '**2.** `fs = [lambda: i for i in range(3)]; print([f() for f in fs])` prints `[2, 2, 2]`. Closures capture **variables**, not values; all three lambdas look up `i` when **called**, after the loop ended with `i == 2`. Fix: `lambda i=i: i` (bind now as a default) or `functools.partial`.'],
-      c: ['warn', 'Defaults are evaluated once at def time. Closures look variables up at call time.'], on: ['rule', 'out'], o: { list: { hl: [0, 1] } }, note: 'f(1); f(2) → [1, 2]      ·      [f() for f in fs] → [2, 2, 2]', m: ['1-2', 'def time / call time', 'None default, i=i'] },
-    { tag: 'CASE', n: 'Aliasing', h: '3-4: list multiplication and identity',
-      p: ['**3.** `grid = [[0] * 2] * 3; grid[0][0] = 9; print(grid)` prints `[[9, 0], [9, 0], [9, 0]]`. `* 3` repeats the **reference** to one inner list three times. `[0] * 2` is fine because ints are immutable. Fix: `[[0] * 2 for _ in range(3)]`.',
-        '**4.** `a = 256; b = 256; print(a is b)` → `True`, but `int("257") is int("257")` → `False`. Small ints (-5..256) are cached; others are separate objects (literal constants in one code object may still be shared, which is why the answer can vary in a REPL vs a file). The lesson: `is` checks **identity**; use `==` for values and keep `is` for `None` and sentinels.'],
-      c: ['warn', '[x] * n repeats references. is compares identity; small-int caching is an implementation detail.'], on: ['rule', 'out'], o: { list: { hl: [2, 3] } }, note: '[[0]*2]*3 → one inner list, three references\nint("257") is int("257") → False', m: ['3-4', 'references, identity', 'comprehension, =='] },
-    { tag: 'CASE', n: 'NaN & bool', h: '5-6: NaN and bool being an int',
-      p: ['**5.** `x = float("nan"); print(x == x, x in [x], [x].count(x))` prints `False True 1`. NaN is not equal to itself (IEEE 754), but container membership checks **identity first** (`is`, then `==`), so the same NaN object is "in" the list. Different NaN objects would not be found. This bites people deduplicating floats with sets and dicts.',
-        '**6.** `print(True + True, isinstance(True, int), {1: "a", True: "b"})` prints `2 True {1: \'b\'}`. `bool` is a subclass of `int`; `True == 1` and `hash(True) == hash(1)`, so they are the **same dict key**: the key stays `1` (first inserted) and the value is overwritten with `"b"`. Same for `1.0`.'],
-      c: ['tip', 'Containers check identity before equality (NaN). bool subclasses int: True and 1 collide as dict keys.'], on: ['rule', 'out'], o: { list: { hl: [4, 13] } }, note: 'nan == nan → False, nan in [nan] → True\n{1: "a", True: "b"} → {1: "b"}', m: ['5-6', 'IEEE 754, bool ⊂ int', 'math.isnan, explicit keys'] },
-    { tag: 'CASE', n: 'Scope', h: '7-8: UnboundLocalError and class scope',
-      p: ['**7.** `x = 1; def f(): print(x); x = 2` then `f()` raises **UnboundLocalError**. The assignment anywhere in the body makes `x` local for the **whole** function (decided at compile time, `co_varnames`), so the print reads an empty local slot. Fix: `global x`/`nonlocal x`, or rename.',
-        '**8.** `class A: n = 3; xs = [n * i for i in range(2)]` raises **NameError: name n is not defined**. Names defined in a class body do **not** form an enclosing scope for functions or comprehensions defined inside it; only the outermost iterable (`range(2)`) is evaluated in the class scope. PEP 709 (3.12) inlined comprehensions but deliberately kept this rule. Fix: compute in a helper function, use a plain `for` loop in the class body, or reference `A.n` after the class exists.'],
-      c: ['warn', 'Assignment anywhere makes a name local everywhere in the function. Class bodies are not enclosing scopes for comprehensions or methods.'], on: ['rule', 'out'], o: { list: { hl: [5, 6] } }, note: 'class A:\n    n = 3\n    xs = [n * i for i in range(2)]   # NameError: name "n" is not defined', m: ['7-8', 'compile-time scope', 'global/nonlocal, functions'] },
-    { tag: 'CASE', n: 'finally & except', h: '9-10: return in finally and the vanishing except name',
-      p: ['**9.** `def f(): try: return "try" finally: return "finally"` returns `"finally"`. A `return` (or `break`/`continue`) in `finally` **overrides** the pending return and even **swallows exceptions** raised in `try`. Python 3.14 emits a SyntaxWarning for it (PEP 765); never return from `finally`.',
-        '**10.** `e = 1; try: 1/0 except ZeroDivisionError as e: pass; print(e)` raises **NameError** (UnboundLocalError inside a function), even though `e` existed before. At the end of the `except` block Python deletes the name (`del e`) to break the reference cycle frame → traceback → exception → frame. If you need the exception afterwards, assign it to another name inside the block.'],
-      c: ['warn', 'return in finally overrides returns and swallows exceptions. except ... as e deletes e after the block.'], on: ['rule', 'out'], o: { list: { hl: [7, 15] } }, note: 'try: return 1\nfinally: return 2     → 2\nexcept E as e: ...    → e is deleted afterwards', m: ['9-10', 'finally semantics', 'no return in finally'] },
-    { tag: 'CASE', n: 'Operators', h: '11-12: += on a tuple element and chained comparisons',
-      p: ['**11.** `t = ([1],); t[0] += [2]` raises **TypeError: \'tuple\' object does not support item assignment**, yet afterwards `t == ([1, 2],)`. `t[0] += [2]` means `t[0] = t[0].__iadd__([2])`: the list is extended **in place first**, then the assignment into the tuple fails. Both halves happen; the error comes after the mutation.',
-        '**12.** `print(1 < 2 < 3, 3 > 2 > 1 == 1, (1 < 2) < 3, False == False in [False])` prints `True True True True`. The last one is the surprise: it means `(False == False) and (False in [False])`. Chained comparisons mean `a < b and b < c` with `b` evaluated once; `in`, `is` and `==` chain too, which makes `x == y in z` read surprisingly. Add parentheses when mixing kinds.'],
-      c: ['tip', 'x += y is x = x.__iadd__(y): mutation, then assignment. a op b op c means (a op b) and (b op c).'], on: ['rule', 'out'], o: { list: { hl: [8, 9] } }, note: 't = ([1],); t[0] += [2]   → TypeError, but t == ([1, 2],)\nFalse == False in [False] → True', m: ['11-12', '__iadd__, chaining', 'parentheses'] },
-    { tag: 'CASE', n: 'Values', h: '13-14: and/or return operands; generators run once',
-      p: ['**13.** `print(0 or [] or "x", 1 and 2, None and 1/0, "" or None)` prints `x 2 None None`. `and`/`or` return one of their **operands**, not booleans, and short-circuit (`1/0` never runs). `x = value or default` is idiomatic but treats `0`, `""` and `[]` as missing; use `value if value is not None else default` when falsy values are valid.',
-        '**14.** `g = (x * x for x in range(3)); print(sum(g), sum(g))` prints `5 0`. A generator is an **iterator**: consumed once, then empty forever. The same applies to `map`, `filter`, `zip`, file objects and `dict.items()` iterators (but not the view itself). Materialise with `list()` if you need two passes, or recreate the generator.'],
-      c: ['tip', 'and/or return operands and short-circuit. Iterators (generators, map, zip, files) are single-pass.'], on: ['rule', 'out'], o: { list: { hl: [10, 11] } }, note: '0 or [] or "x" → "x"   ·   sum(g), sum(g) → 5, 0', m: ['13-14', 'operands, iterators', 'is not None, list()'] },
-    { tag: 'CASE', n: 'Mutation & hashing', h: '15-16: mutating while iterating; __eq__ without __hash__',
-      p: ['**15.** `xs = [2, 4, 6, 8]; for x in xs: xs.remove(x)` leaves `[4, 8]`, not `[]`: removing an item shifts the later items left while the loop’s internal index moves on, so every second element is skipped (with `[1, 2, 3, 4]` and removing evens it happens to give the right answer, which is why the bug survives code review). For dicts, changing size during iteration raises `RuntimeError: dictionary changed size during iteration`. Iterate over a copy (`xs[:]`) or build a new list (`[x for x in xs if x % 2]`).',
-        '**16.** `class P: def __init__(s, x): s.x = x; def __eq__(s, o): return s.x == o.x` then `{P(1)}` raises **TypeError: unhashable type**. Defining `__eq__` sets `__hash__ = None` so equal objects cannot end up with different hashes. Define `__hash__` consistently (hash the same fields, and keep them immutable) or use `@dataclass(frozen=True)`.'],
-      c: ['warn', 'Never mutate a collection while iterating it. Defining __eq__ removes __hash__ unless you define both consistently.'], on: ['rule', 'out'], o: { list: { hl: [17, 18] } }, note: 'xs = [2, 4, 6, 8]; for x in xs: xs.remove(x) → [4, 8]\n{P(1)} → TypeError: unhashable type: "P"', m: ['15-16', 'iteration, hash contract', 'copy, frozen dataclass'] },
-    { tag: 'CASE', n: 'Numbers & MRO', h: '17-18: round() and super() with multiple inheritance',
-      p: ['**17.** `print(round(0.5), round(1.5), round(2.5), round(2.675, 2))` prints `0 2 2 2.67`. Python rounds half to **even** (banker’s rounding) to avoid bias, and `2.675` is stored as `2.67499999...` in binary floating point. For money use `decimal.Decimal("2.675").quantize(Decimal("0.01"), ROUND_HALF_UP)`.',
-        '**18.** With `class A: def hi(s): return "A"`, `class B(A): def hi(s): return "B" + super().hi()`, `class C(A): def hi(s): return "C" + super().hi()`, `class D(B, C): pass`, `D().hi()` returns `"BCA"`, not `"BA"`. `super()` means "next class in the **instance’s** MRO" (`D, B, C, A, object`), not "my parent". That cooperative chain is what makes mixins work.'],
-      c: ['tip', 'round() is half-to-even and floats are binary; use Decimal for money. super() follows the instance’s MRO, not the parent.'], on: ['rule', 'out'], o: { list: { hl: [14, 16] } }, note: 'round(2.5) → 2   ·   D.__mro__ → D, B, C, A, object   ·   D().hi() → "BCA"', m: ['17-18', 'half-even, C3 MRO', 'Decimal, cooperative super'] },
-    { tag: 'CASE', n: 'Strings & dicts', h: '19-20: string surprises and dict key rules',
-      p: ['**19.** `print("a" * 0, "ab" * -1, "%s" % (1,), "%s" % ((1, 2),), "abc"[10:], "abc"[::-1])` prints two empty strings, then `1`, `(1, 2)`, another empty string and `cba`: multiplying by zero or negatives gives empty strings, `%` with a tuple **unpacks** it (so formatting a tuple needs wrapping), and slicing never raises IndexError (indexing does).',
-        '**20.** `d = {}; d[1] = "int"; d[1.0] = "float"; d[True] = "bool"; print(d)` prints `{1: \'bool\'}`: equal keys with equal hashes are the same key; the first key object is kept and the value is replaced. And `d = dict.fromkeys(["a", "b"], [])` shares **one** list between both keys, the same aliasing as #3. These rules come straight from the hash/eq contract (module “Objects & the Data Model”).'],
-      c: ['tip', 'Slicing never raises; % unpacks tuples; equal-and-same-hash keys merge (1, 1.0, True); fromkeys shares the default object.'], on: ['rule', 'out', 'why'], o: { list: { hl: [12, 19] } }, note: '{1: "int", 1.0: "float", True: "bool"} → {1: "bool"}\ndict.fromkeys("ab", []) → both keys share one list', m: ['19-20', 'hash/eq, slicing', 'explicit loops'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: the rules behind the tricks',
-      table: [['Trick', 'Rule'], ['defaults, closures', 'def-time evaluation; call-time lookup'], ['[[ ]]*n, fromkeys', 'repeated references'], ['is, NaN', 'identity vs equality'], ['scope errors', 'compile-time local decision; class scope'], ['finally, except as', 'finally overrides; except name deleted'], ['+=, chaining, and/or', '__iadd__ then assign; pairwise and; operands returned'], ['hash/eq, MRO, round', 'contract; C3 linearisation; half-even']],
-      c: ['tip', 'Next: build an LRU cache and a rate limiter from scratch.'], on: ['q', 'guess', 'rule', 'out', 'why'], o: { list: { hl: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19] } }, note: 'Every trick is a data-model rule in disguise.', m: ['20/20', 'data model', 'explain'] },
-  ],
-  code: { title: 'PYTHON', src: `def show(n, label, fn):
-    try:
-        print(str(n).rjust(2), label.ljust(26), repr(fn()))
-    except Exception as e:
-        print(str(n).rjust(2), label.ljust(26), type(e).__name__ + ":", e)
-
-def f(x, acc=[]):
-    acc.append(x)
-    return acc
-f(1)
-show(1, "mutable default", lambda: f(2))
-show(2, "late binding", lambda: [g() for g in [lambda: i for i in range(3)]])
-def grid():
-    g = [[0] * 2] * 3
-    g[0][0] = 9
-    return g
-show(3, "[[0]*2]*3", grid)
-show(4, "257 is 257", lambda: int("257") is int("257"))
-nan = float("nan")
-show(5, "nan == nan, nan in [nan]", lambda: (nan == nan, nan in [nan]))
-show(6, "{1:'a', True:'b'}", lambda: {1: "a", True: "b"})
-x = 1
-def scope():
-    print(x)
-    x = 2
-show(7, "UnboundLocalError", scope)
-def cls_scope():
-    class A:
-        n = 3
-        xs = [n * i for i in range(2)]
-    return A.xs
-show(8, "class scope", cls_scope)
-def fin():
-    try:
-        return "try"
-    finally:
-        return "finally"
-show(9, "return in finally", fin)
-def gone():
-    e = 1
-    try:
-        1 / 0
-    except ZeroDivisionError as e:
-        pass
-    return e
-show(10, "except as e", gone)
-t = ([1],)
-def tuple_iadd():
-    t[0] += [2]
-show(11, "t[0] += [2]", tuple_iadd)
-show(11, "...and t is now", lambda: t)
-show(12, "False == False in [False]", lambda: False == False in [False])
-show(13, "0 or [] or 'x'", lambda: (0 or [] or "x", 1 and 2, None and 1 / 0))
-def twice():
-    g = (v * v for v in range(3))
-    return sum(g), sum(g)
-show(14, "generator twice", twice)
-def remove_evens():
-    xs = [2, 4, 6, 8]
-    for v in xs:
-        xs.remove(v)
-    return xs
-show(15, "remove while iterating", remove_evens)
-class P:
-    def __init__(s, v): s.v = v
-    def __eq__(s, o): return s.v == o.v
-show(16, "__eq__ without __hash__", lambda: {P(1)})
-show(17, "round", lambda: (round(0.5), round(1.5), round(2.5), round(2.675, 2)))
-class A:
-    def hi(s): return "A"
-class B(A):
-    def hi(s): return "B" + super().hi()
-class C(A):
-    def hi(s): return "C" + super().hi()
-class D(B, C):
-    pass
-show(18, "super() in diamond", lambda: D().hi())
-show(19, "strings", lambda: ("ab" * -1, "%s" % ((1, 2),), "abc"[10:], "abc"[::-1]))
-def keys():
-    d = {}
-    d[1] = "int"; d[1.0] = "float"; d[True] = "bool"
-    shared = dict.fromkeys("ab", [])
-    shared["a"].append(1)
-    return d, shared
-show(20, "dict keys, fromkeys", keys)` },
-  quiz: [
-    ['[lambda: i for i in range(3)] called later returns…', ['0, 1, 2', '2, 2, 2', 'an error'], 1, 'Closures look up i at call time.'],
-    ['t = ([1],); t[0] += [2] →', ['works', 'TypeError, and the list is still extended', 'TypeError, nothing changes'], 1, '__iadd__ mutates, then the tuple assignment fails.'],
-    ['round(2.5) in Python 3 is…', ['3', '2', '2.5'], 1, 'Banker’s rounding (half to even).'],
-  ] }),
-/* == end tricky-outputs == */
 /* == build-lru-cache == */
 'build-lru-cache': lesson({
   learn: ['Design an O(1) LRU cache with a hash map and a doubly linked list', 'Implement it with sentinels, then with OrderedDict, and compare', 'Make it thread-safe and add TTL expiry and statistics', 'Write it as a decorator compatible with functools.lru_cache’s API', 'Design token-bucket and sliding-window rate limiters', 'Analyse complexity, memory and concurrency trade-offs and test them'],
@@ -437,4 +291,220 @@ print("entry point groups available:", len(md.entry_points().groups) >= 0)` },
     ['Standard way for installed packages to register plugins?', ['Monkeypatching the host', 'Entry points in pyproject.toml', 'Environment variables'], 1, 'Discovered via importlib.metadata.entry_points.'],
   ] }),
 /* == end build-plugin-system == */
+/* == tricky-outputs == */
+'tricky-outputs': lesson({
+  min: 36,
+  learn: ["Predict outputs involving mutable defaults, late binding and aliasing","Explain identity vs equality surprises (is, interning, NaN)","Reason about scope: UnboundLocalError, class scope and comprehensions","Predict finally/return, generator and exception-chaining behaviour","Explain operator surprises: chained comparisons, +=, *, and/or","Explain each answer with the underlying rule, not memorisation"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["q","Snippet","code","predict the output"],["guess","First guess","brain","intuition"],["rule","Underlying rule","key","data model"],["out","Actual output","check","run it"],["why","Explanation","doc","interview answer"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Method", h: "How do you answer “What does this print?”", 
+      p: ["Trick questions are not about memorising trivia; each one tests a **rule** of the data model you have already studied. The method: (1) read slowly and spot the suspicious construct (a default argument, a lambda in a loop, `is`, a `finally`); (2) recall the rule that governs it; (3) evaluate step by step, tracking names and objects like the Visualizer does; (4) state the output and **explain the rule**. Interviewers care more about step 4 than the answer itself.",
+          "Here come twenty-two classics, two in each step. Do not read on at once: cover the answer, write down your guess, and only then look. If you were wrong, do not ask “what comes out?” but “which rule did I not know?”, for the rule helps you with a hundred other pieces of code. The program `main.py` prints them all with a number, so that you can check each one and change it."],
+      c: ["key","Find the suspicious place, name the rule, go through it step by step, explain. The rule counts for more than the answer."], on: ["q"], o: {"mem":{"l":"Method","c":["def f(x, acc=[])","suspicious: a list as default","rule: defaults are made once"],"hl":[2]}},
+      f: [["q","mem","good","suspicious: a list as default"]], note: "Write down two columns: the names on the left, the objects on the right.", m: ["def f(x, acc=[])","suspicious: a list as default","rule: defaults are made once"] },
+    { tag: "CASE", n: "Defaults & closures", h: "1–2: When is this worked out?", 
+      p: ["**1.** `def f(x, acc=[]): acc.append(x); return acc`, then `f(1); print(f(2))` prints `[1, 2]`. The default list is created **once**, when `def` executes, and stored in `f.__defaults__`; every call without `acc` mutates the same list. Fix: `acc=None` and create the list inside. That is why `None` stands in nearly every library as the default for a list.",
+          "**2.** `fs = [lambda: i for i in range(3)]; print([f() for f in fs])` prints `[2, 2, 2]`. Closures capture **variables**, not values; all three lambdas look up `i` when **called**, after the loop ended with `i == 2`. Fix: `lambda i=i: i` (bind now as a default) or `functools.partial`. The default is worked out at once, in every round."],
+      c: ["key","A default is worked out once, at `def`. A variable from outside is looked up each time, at the call."], on: ["rule"], o: {"mem":{"l":"Defaults & closures","c":["f(1), then f(2)","the same list acc","[1, 2]"],"hl":[2]}},
+      f: [["rule","mem","good","the same list acc"]], note: "[f() for f in fs] → [2, 2, 2]          lambda i=i: i → [0, 1, 2]", m: ["f(1), then f(2)","the same list acc","[1, 2]"] },
+    { tag: "CASE", n: "Aliasing", h: "3–4: One object or several?", 
+      p: ["**3.** `grid = [[0] * 2] * 3; grid[0][0] = 9; print(grid)` prints `[[9, 0], [9, 0], [9, 0]]`. `* 3` repeats the **reference** to one inner list three times. `[0] * 2` is fine because ints are immutable. Fix: `[[0] * 2 for _ in range(3)]`. For the outer level you need new lists, and a comprehension makes one in each round.",
+          "**4.** `int(\"5\") is int(\"5\")` gives `True`, `int(\"5000\") is int(\"5000\")` gives `False`. CPython keeps the small ints ready and always hands out the same object. Up to 3.14 this goes as far as 256, in 3.15 as far as 1024, so even the favourite example with 257 now depends on the version. If both numbers stand as literals in the same code, they may be one object as well. The rule behind it: `is` asks for **identity**, and for numbers and texts that is an accident. Take `==`, and `is` only for `None` and sentinels."],
+      c: ["warn","`[x] * n` repeats the reference, not the object. And `is` with numbers depends on the version of Python."], on: ["rule"], o: {"mem":{"l":"Aliasing","c":["grid = [[0] * 2] * 3","grid[0][0] = 9","[[9, 0], [9, 0], [9, 0]]"],"hl":[2]}},
+      f: [["rule","mem","good","grid[0][0] = 9"]], note: "[[0] * 2 for _ in range(3)]          # three lists of their own", m: ["grid = [[0] * 2] * 3","grid[0][0] = 9","[[9, 0], [9, 0], [9, 0]]"] },
+    { tag: "CASE", n: "NaN & bool", h: "5–6: When is something equal?", 
+      p: ["**5.** `x = float(\"nan\"); print(x == x, x in [x], [x].count(x))` prints `False True 1`. NaN is not equal to itself (IEEE 754), but container membership checks **identity first** (`is`, then `==`), so the same NaN object is “in” the list. Different NaN objects would not be found. This bites people deduplicating floats with sets and dicts.",
+          "**6.** `print(True + True, isinstance(True, int), {1: \"a\", True: \"b\"})` prints `2 True {1: 'b'}`. `bool` is a subclass of `int`; `True == 1` and `hash(True) == hash(1)`, so they are the **same dict key**: the key stays `1` (first inserted) and the value is overwritten with `\"b\"`. Same for `1.0`. The dict does not know that you meant something else."],
+      c: ["key","Containers ask for identity first, then for `==`. And `True` is a 1, so both are the same key."], on: ["rule"], o: {"mem":{"l":"NaN & bool","c":["{1: \"a\", True: \"b\"}","True == 1, and the hash is the same","{1: 'b'}"],"hl":[2]}},
+      f: [["rule","mem","good","True == 1, and the hash is the same"]], note: "nan == nan → False      nan in [nan] → True      True + True → 2", m: ["{1: \"a\", True: \"b\"}","True == 1, and the hash is the same","{1: 'b'}"] },
+    { tag: "CASE", n: "Scope", h: "7–8: Which x is meant here?", 
+      p: ["**7.** `x = 1; def f(): print(x); x = 2` then `f()` raises **UnboundLocalError**. The assignment anywhere in the body makes `x` local for the **whole** function (decided at compile time, `co_varnames`), so the print reads an empty local slot. Fix: `global x`/`nonlocal x`, or rename. It does not matter that the assignment comes later or never runs.",
+          "**8.** `class A: n = 3; xs = [n * i for i in range(2)]` raises **NameError: name n is not defined**. Names defined in a class body do **not** form an enclosing scope for functions or comprehensions defined inside it; only the outermost iterable (`range(2)`) is evaluated in the class scope. PEP 709 (3.12) inlined comprehensions but deliberately kept this rule. Fix: compute in a helper function, use a plain `for` loop in the class body, or reference `A.n` after the class exists."],
+      c: ["warn","An assignment anywhere makes the name local in the whole function. And the body of a class is no outer scope for what is inside."], on: ["rule"], o: {"mem":{"l":"Scope","c":["x = 1 outside; in f: print(x), then x = 2","x is local in f, and still empty","UnboundLocalError"],"hl":[2]}},
+      f: [["rule","mem","good","x is local in f, and still empty"]], note: "class A: n = 3; xs = [n * i for i in range(2)]      # NameError", m: ["x = 1 outside; in f: print(x), then x = 2","x is local in f, and still empty","UnboundLocalError"] },
+    { tag: "CASE", n: "finally & except", h: "9–10: Who has the last word?", 
+      p: ["**9.** `def f(): try: return \"try\" finally: return \"finally\"` returns `\"finally\"`. A `return` (or `break`/`continue`) in `finally` **overrides** the pending return and even **swallows exceptions** raised in `try`. Python 3.14 emits a SyntaxWarning for it (PEP 765); never return from `finally`. So in `finally` there should only be tidying up, and no decisions at all.",
+          "**10.** `e = 1; try: 1/0 except ZeroDivisionError as e: pass; print(e)` raises **NameError** (UnboundLocalError inside a function), even though `e` existed before. At the end of the `except` block Python deletes the name (`del e`) to break the reference cycle frame → traceback → exception → frame. If you need the exception afterwards, assign it to another name inside the block."],
+      c: ["warn","A `return` in `finally` wins and swallows even errors. And behind `except … as e` the name e is gone."], on: ["rule"], o: {"mem":{"l":"finally & except","c":["try: return \"try\"","finally: return \"finally\"","\"finally\", and 3.14 warns you"],"hl":[2]}},
+      f: [["rule","mem","good","finally: return \"finally\""]], note: "except ValueError as e: problem = e      # keep it under another name", m: ["try: return \"try\"","finally: return \"finally\"","\"finally\", and 3.14 warns you"] },
+    { tag: "CASE", n: "Operators", h: "11–12: How many steps are in one line?", 
+      p: ["**11.** `t = ([1],); t[0] += [2]` raises **TypeError: 'tuple' object does not support item assignment**, yet afterwards `t == ([1, 2],)`. `t[0] += [2]` means `t[0] = t[0].__iadd__([2])`: the list is extended **in place first**, then the assignment into the tuple fails. Both halves happen; the error comes after the mutation. So you get the error and the change.",
+          "**12.** `print(1 < 2 < 3, 3 > 2 > 1 == 1, (1 < 2) < 3, False == False in [False])` prints `True True True True`. The last one is the surprise: it means `(False == False) and (False in [False])`. Chained comparisons mean `a < b and b < c` with `b` evaluated once; `in`, `is` and `==` chain too, which makes `x == y in z` read surprisingly. Add parentheses when mixing kinds."],
+      c: ["key","`x += y` means: change it in place, then assign. `a < b in c` means: `a < b and b in c`."], on: ["rule"], o: {"mem":{"l":"Operators","c":["t = ([1],); t[0] += [2]","first extended, then the assignment fails","TypeError, and t is ([1, 2],)"],"hl":[2]}},
+      f: [["rule","mem","good","first extended, then the assignment fails"]], note: "False == False in [False]   →   (False == False) and (False in [False])   →   True", m: ["t = ([1],); t[0] += [2]","first extended, then the assignment fails","TypeError, and t is ([1, 2],)"] },
+    { tag: "CASE", n: "Values", h: "13–14: What comes out, and how often?", 
+      p: ["**13.** `print(0 or [] or \"x\", 1 and 2, None and 1/0, \"\" or None)` prints `x 2 None None`. `and`/`or` return one of their **operands**, not booleans, and short-circuit (`1/0` never runs). `x = value or default` is idiomatic but treats `0`, `\"\"` and `[]` as missing; use `value if value is not None else default` when falsy values are valid.",
+          "**14.** `g = (x * x for x in range(3)); print(sum(g), sum(g))` prints `5 0`. A generator is an **iterator**: consumed once, then empty forever. The same applies to `map`, `filter`, `zip`, file objects and `dict.items()` iterators (but not the view itself). Materialise with `list()` if you need two passes, or recreate the generator. No error appears, the second sum is simply 0."],
+      c: ["key","`and` and `or` return one of the two values, not True or False. And a generator can be run through only once."], on: ["rule"], o: {"mem":{"l":"Values","c":["g = (x * x for x in range(3))","sum(g) uses it up","sum(g), sum(g) → 5 0"],"hl":[2]}},
+      f: [["rule","mem","good","sum(g) uses it up"]], note: "timeout = value if value is not None else 30      # 0 is a valid value here", m: ["g = (x * x for x in range(3))","sum(g) uses it up","sum(g), sum(g) → 5 0"] },
+    { tag: "CASE", n: "Mutation & hashing", h: "15–16: What happens if it changes under my feet?", 
+      p: ["**15.** `xs = [2, 4, 6, 8]; for x in xs: xs.remove(x)` leaves `[4, 8]`, not `[]`: removing an item shifts the later items left while the loop’s internal index moves on, so every second element is skipped (with `[1, 2, 3, 4]` and removing evens it happens to give the right answer, which is why the bug survives code review). For dicts, changing size during iteration raises `RuntimeError: dictionary changed size during iteration`. Iterate over a copy (`xs[:]`) or build a new list (`[x for x in xs if x % 2]`).",
+          "**16.** `class P: def __init__(s, x): s.x = x; def __eq__(s, o): return s.x == o.x` then `{P(1)}` raises **TypeError: unhashable type**. Defining `__eq__` sets `__hash__ = None` so equal objects cannot end up with different hashes. Define `__hash__` consistently (hash the same fields, and keep them immutable) or use `@dataclass(frozen=True)`. A dataclass with `eq=True` behaves in the same way."],
+      c: ["warn","Do not change a list while you are running through it. And whoever writes `__eq__` has lost `__hash__`."], on: ["rule"], o: {"mem":{"l":"Mutation & hashing","c":["xs = [2, 4, 6, 8]","for x in xs: xs.remove(x)","[4, 8]"],"hl":[2]}},
+      f: [["rule","mem","good","for x in xs: xs.remove(x)"]], note: "xs = [x for x in xs if keep(x)]      # new instead of removing", m: ["xs = [2, 4, 6, 8]","for x in xs: xs.remove(x)","[4, 8]"] },
+    { tag: "CASE", n: "Numbers & MRO", h: "17–18: Who rounds here, and who is super()?", 
+      p: ["**17.** `print(round(0.5), round(1.5), round(2.5), round(2.675, 2))` prints `0 2 2 2.67`. Python rounds half to **even** (banker’s rounding) to avoid bias, and `2.675` is stored as `2.67499999...` in binary floating point. For money use `decimal.Decimal(\"2.675\").quantize(Decimal(\"0.01\"), ROUND_HALF_UP)`. These are two different reasons: with 2.5 it is the rule for the exact middle, and with 2.675 the number is already smaller than it looks.",
+          "**18.** With `class A: def hi(s): return \"A\"`, `class B(A): def hi(s): return \"B\" + super().hi()`, `class C(A): def hi(s): return \"C\" + super().hi()`, `class D(B, C): pass`, `D().hi()` returns `\"BCA\"`, not `\"BA\"`. `super()` means “next class in the **instance’s** MRO” (`D, B, C, A, object`), not “my parent”. That cooperative chain is what makes mixins work."],
+      c: ["key","`round` takes the even neighbour in the exact middle. `super()` is the next one in the MRO of the **object**, not the parent."], on: ["rule"], o: {"mem":{"l":"Numbers & MRO","c":["D(B, C).hi()","MRO: D, B, C, A","\"BCA\" and not \"BA\""],"hl":[2]}},
+      f: [["rule","mem","good","MRO: D, B, C, A"]], note: "round(0.5), round(1.5), round(2.5) → 0, 2, 2      round(2.675, 2) → 2.67", m: ["D(B, C).hi()","MRO: D, B, C, A","\"BCA\" and not \"BA\""] },
+    { tag: "CASE", n: "Strings & dicts", h: "19–20: Where is the error that does not come?", 
+      p: ["**19.** `print(\"a\" * 0, \"ab\" * -1, \"%s\" % (1,), \"%s\" % ((1, 2),), \"abc\"[10:], \"abc\"[::-1])` prints two empty strings, then `1`, `(1, 2)`, another empty string and `cba`: multiplying by zero or negatives gives empty strings, `%` with a tuple **unpacks** it (so formatting a tuple needs wrapping), and slicing never raises IndexError (indexing does).",
+          "**20.** `d = {}; d[1] = \"int\"; d[1.0] = \"float\"; d[True] = \"bool\"; print(d)` prints `{1: 'bool'}`: equal keys with equal hashes are the same key; the first key object is kept and the value is replaced. And `d = dict.fromkeys([\"a\", \"b\"], [])` shares **one** list between both keys, the same aliasing as #3. These rules come straight from the hash/eq contract (module “Objects & the Data Model”)."],
+      c: ["key","A slice never raises an error. Equal keys become one, and the first key stays. `fromkeys` gives everybody the same object."], on: ["rule"], o: {"mem":{"l":"Strings & dicts","c":["d = dict.fromkeys([\"a\", \"b\"], [])","d[\"a\"].append(1)","{'a': [1], 'b': [1]}"],"hl":[2]}},
+      f: [["rule","mem","good","d[\"a\"].append(1)"]], note: "\"abc\"[10:] → ''      \"abc\"[10] → IndexError      {1: \"x\", 1.0: \"y\", True: \"z\"} → {1: 'z'}", m: ["d = dict.fromkeys([\"a\", \"b\"], [])","d[\"a\"].append(1)","{'a': [1], 'b': [1]}"] },
+    { tag: "CASE", n: "Class attributes", h: "21–22: Does it belong to the class or to the object?", 
+      p: ["**21.** `class Cart: items = []`, and then `a = Cart(); b = Cart(); a.items.append(\"x\"); print(b.items)` prints `['x']`. The list belongs to the class and exists once. `a.items` looks in the object, finds nothing there, and takes the one from the class. `append` changes it, and everybody sees it. Fix: create it in `__init__` with `self.items = []`. In a dataclass Python refuses such a default with a ValueError, for exactly this reason.",
+          "**22.** `class Counter: n = 0`, and then `a = Counter(); b = Counter(); a.n += 1; print(a.n, b.n, Counter.n)` prints `1 0 0`. At first this looks like the opposite of 21. But `a.n += 1` means `a.n = a.n + 1`: **read** from the class, **written** into the object. From now on a has an n of its own that covers the one of the class. If you want to count for all, write `Counter.n += 1` or `type(self).n += 1`."],
+      c: ["key","Reading goes from the object to the class. Writing always goes into the object. So append hits everybody, and += only one."], on: ["rule"], o: {"mem":{"l":"Class attributes","c":["a.n += 1","read: Counter.n is 0; write: a.n = 1","1 0 0"],"hl":[2]}},
+      f: [["rule","mem","good","read: Counter.n is 0; write: a.n = 1"]], note: "def __init__(self): self.items = []      # one list for each object", m: ["a.n += 1","read: Counter.n is 0; write: a.n = 1","1 0 0"] },
+    { tag: "INTERVIEW", n: "In the interview", h: "What do you say while you are thinking?", 
+      p: ["Think aloud, and in this order. First name what you see: “There is a list as a default value, so I look at how often it is created.” Then the rule in one sentence, then the run, line by line, with the names and their objects. Only at the end the result. In this way the other person can follow you even if you make a slip at the end, and mostly they help you out. Whoever calls a number in silence has nothing left if it is wrong.",
+          "Say openly when something depends on the version or the implementation. “Small numbers are shared, but that is a detail of CPython, I would never rely on it” is a better answer than a correct True. And finish with the practical side: how would you write it so that nobody has to puzzle over it? `None` as the default, a comprehension instead of `* 3`, `==` instead of `is`. Then the interviewer sees not only that you know the trick, but that it would not get through your review."],
+      c: ["key","What I see → which rule → the run → the result → how I would write it. And say openly what depends on the version."], on: ["why"], o: {"mem":{"l":"In the interview","c":["“a lambda in a loop”","looked up at the call, not when it is made","“[2, 2, 2], and I would write i=i”"],"hl":[2]}},
+      f: [["why","mem","good","looked up at the call, not when it is made"]], note: "“I would not rely on that. It is a detail of CPython.”", m: ["“a lambda in a loop”","looked up at the call, not when it is made","“[2, 2, 2], and I would write i=i”"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["Twenty-two puzzles, but only a handful of rules. Names point to objects, and several names may point to the same one: from this come the grid, the default list, `fromkeys` and the class attribute. Some things are worked out at once and some only at the call: this explains defaults and lambdas. And some lines are two steps, although they look like one: `+=` changes and assigns, a chain of comparisons is joined with `and`.",
+          "If you meet a new puzzle, ask three questions. **How many objects** are there? **When** is this worked out? And **what are the single steps** of this line? With these you find the answer even if you have never seen the example before. In your own code you avoid all this by writing it in such a way that nobody has to ask. Next you build something yourself: a cache that throws away what has been unused for longest."],
+      c: ["key","How many objects? When is it worked out? Which single steps? Three questions solve nearly all of it."], on: ["q"], o: {"mem":{"l":"Recap","c":["a strange output","one of three questions","a rule you already know"],"hl":[2]}},
+      f: [["q","mem","good","one of three questions"]], note: "Every trick is a data-model rule in disguise.", m: ["a strange output","one of three questions","a rule you already know"],
+      table: [["Trick","Rule"],["defaults, closures","def-time evaluation; call-time lookup"],["[[ ]]*n, fromkeys","repeated references"],["is, NaN","identity vs equality"],["scope errors","compile-time local decision; class scope"],["finally, except as","finally overrides; except name deleted"],["+=, chaining, and/or","__iadd__ then assign; pairwise and; operands returned"],["hash/eq, MRO, round","contract; C3 linearisation; half-even"],["class attributes","read through the object, written into the object"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `import warnings
+
+def show(n, what, fn):
+    try: result = repr(fn())
+    except Exception as e: result = f"{type(e).__name__}: {e}"
+    print(f"{n:>2} {what:26}{result}")
+
+def f(x, acc=[]): acc.append(x); return acc
+f(1); show(1, "default list", lambda: f(2))
+show(2, "lambda in a loop", lambda: [g() for g in [lambda: i for i in range(3)]])
+def grid(): g = [[0] * 2] * 3; g[0][0] = 9; return g
+show(3, "[[0] * 2] * 3", grid)
+show(4, "5 is 5, 5000 is 5000", lambda: (int("5") is int("5"), int("5000") is int("5000")))
+nan = float("nan")
+show(5, "nan == nan, nan in [nan]", lambda: (nan == nan, nan in [nan], float("nan") in [nan]))
+show(6, "{1: 'a', True: 'b'}", lambda: {1: "a", True: "b"})
+x = 1
+def scope(): print(x); x = 2
+show(7, "print(x); x = 2", scope)
+def in_class():
+    class A: n = 3; xs = [n * i for i in range(2)]
+show(8, "comprehension in a class", in_class)
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")                         # 3.14 warns about exactly this
+    exec("def fin():\\n  try: return 1 / 0\\n  finally: return 'finally'")
+show(9, "return in finally", fin)
+def gone():
+    e = 1
+    try: 1 / 0
+    except ZeroDivisionError as e: pass
+    return e
+show(10, "except … as e", gone)
+t = ([1],)
+def add(): t[0] += [2]
+show(11, "t[0] += [2]", add); show(11, "  and t afterwards", lambda: t)
+show(12, "False == False in [False]", lambda: False == False in [False])
+show(13, "and, or", lambda: (0 or [] or "x", 1 and 2, None and 1 / 0))
+def twice(): g = (v * v for v in range(3)); return sum(g), sum(g)
+show(14, "the same generator twice", twice)
+def remove():
+    xs = [2, 4, 6, 8]
+    for v in xs: xs.remove(v)
+    return xs
+show(15, "remove while looping", remove)
+class P:
+    def __eq__(self, other): return True
+show(16, "__eq__ without __hash__", lambda: {P()})
+show(17, "round", lambda: (round(0.5), round(1.5), round(2.5), round(2.675, 2)))
+class A:
+    def hi(self): return "A"
+class B(A):
+    def hi(self): return "B" + super().hi()
+class C(A):
+    def hi(self): return "C" + super().hi()
+class D(B, C): pass
+show(18, "super() in D(B, C)", lambda: D().hi())
+show(19, "texts", lambda: ("ab" * -1, "%s" % ((1, 2),), "abc"[10:], "abc"[::-1]))
+def shared(): d = dict.fromkeys("ab", []); d["a"].append(1); return d
+show(20, "fromkeys", shared)
+class Cart: items = []; n = 0
+a, b = Cart(), Cart()
+a.items.append("x"); a.n += 1
+show(21, "a.items.append, b.items", lambda: b.items)
+show(22, "a.n += 1", lambda: (a.n, b.n, Cart.n))`, out: ` 1 default list              [1, 2]
+ 2 lambda in a loop          [2, 2, 2]
+ 3 [[0] * 2] * 3             [[9, 0], [9, 0], [9, 0]]
+ 4 5 is 5, 5000 is 5000      (True, False)
+ 5 nan == nan, nan in [nan]  (False, True, False)
+ 6 {1: 'a', True: 'b'}       {1: 'b'}
+ 7 print(x); x = 2           UnboundLocalError: cannot access local variable 'x' where it is not associated with a value
+ 8 comprehension in a class  NameError: name 'n' is not defined
+ 9 return in finally         'finally'
+10 except … as e             UnboundLocalError: cannot access local variable 'e' where it is not associated with a value
+11 t[0] += [2]               TypeError: 'tuple' object does not support item assignment
+11   and t afterwards        ([1, 2],)
+12 False == False in [False] True
+13 and, or                   ('x', 2, None)
+14 the same generator twice  (5, 0)
+15 remove while looping      [4, 8]
+16 __eq__ without __hash__   TypeError: cannot use 'P' as a set element (unhashable type: 'P')
+17 round                     (0, 2, 2, 2.67)
+18 super() in D(B, C)        'BCA'
+19 texts                     ('', '(1, 2)', '', 'cba')
+20 fromkeys                  {'a': [1], 'b': [1]}
+21 a.items.append, b.items   ['x']
+22 a.n += 1                  (1, 0, 0)
+` },
+  codes: [{ title: 'PYTHON', name: "why.py", src: `import dis, io, contextlib
+
+def looked_up():                                            # 2: when is i looked up?
+    fs = [lambda: i for i in range(3)]
+    fixed = [lambda i=i: i for i in range(3)]
+    return [f.__closure__[0].cell_contents for f in fs], [f.__defaults__ for f in fixed]
+print("closures:", *looked_up())
+
+def f(x, acc=[]): acc.append(x); return acc
+print("defaults:", f.__defaults__, end=" → "); f(1); f(2); print(f.__defaults__)
+
+row = [[0] * 2] * 3
+print("objects in the grid:", len({id(r) for r in row}), "| with a comprehension:", len({id(r) for r in [[0] * 2 for _ in range(3)]}))
+
+x = 1
+def scope():
+    if False: x = 2                                         # never runs, and still decides
+    return x
+print("local names:", scope.__code__.co_varnames)
+
+class Spy(list):                                            # 11: the steps of +=
+    def __setitem__(self, i, v): steps.append(f"set {i}"); super().__setitem__(i, v)
+    def __getitem__(self, i): steps.append(f"get {i}"); return super().__getitem__(i)
+class Inner(list):
+    def __iadd__(self, other): steps.append("iadd"); self.extend(other); return self
+steps = []; s = Spy([Inner([1])])
+s[0] += [2]
+print("s[0] += [2]:", steps)
+
+xs, seen = [2, 4, 6, 8], []                                 # 15: where is the loop?
+for i, v in enumerate(xs): seen.append((i, v)); xs.remove(v)
+print("index and value:", seen, "left:", xs)
+print("2.675 is really", f"{2.675:.20f}", "| and 2.5 exactly", f"{2.5:.3f}")
+
+class Counter: n = 0                                        # 22: read there, written here
+a = Counter(); before = dict(vars(a)); a.n += 1
+print("in the object:", before, "→", vars(a), "| in the class:", Counter.n)`, out: `closures: [2, 2, 2] [(0,), (1,), (2,)]
+defaults: ([],) → ([1, 2],)
+objects in the grid: 1 | with a comprehension: 3
+local names: ('x',)
+s[0] += [2]: ['get 0', 'iadd', 'set 0']
+index and value: [(0, 2), (1, 6)] left: [4, 8]
+2.675 is really 2.67499999999999982236 | and 2.5 exactly 2.500
+in the object: {} → {'n': 1} | in the class: 0
+` }],
+  quiz: [["[lambda: i for i in range(3)] called later returns…",["0, 1, 2","2, 2, 2","an error"],1,"Closures look up i at call time."],["t = ([1],); t[0] += [2] →",["works","TypeError, and the list is still extended","TypeError, nothing changes"],1,"__iadd__ mutates, then the tuple assignment fails."],["round(2.5) in Python 3 is…",["3","2","2.5"],1,"Banker’s rounding (half to even)."]],
+  cheat: ["Defaults are made once at `def`. Outer variables are looked up at the call: `lambda i=i: i`.","`[[0] * 2] * 3` and `dict.fromkeys(keys, [])`: one list, several references. Cure: a comprehension.","`is` only for None and sentinels. Small ints are shared: up to 256, from 3.15 up to 1024.","`nan != nan`, but `nan in [nan]`. `1`, `1.0` and `True` are the same key.","An assignment makes a name local everywhere in the function. A class body is no outer scope.","`return` in `finally` wins. Behind `except … as e` the name e is gone.","`t[0] += [2]`: changed and TypeError. `a == b in c` means `a == b and b in c`.","Reading goes from the object to the class, writing into the object. `super()`: next in the MRO."],
+}),
+/* == end tricky-outputs == */
 };
