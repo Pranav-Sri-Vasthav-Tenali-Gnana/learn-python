@@ -1,86 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == scope-closures == */
-'scope-closures': lesson({
-  learn: ['Apply the LEGB rule', 'Explain why assignment makes a name local (UnboundLocalError)', 'Use global and nonlocal correctly', 'Explain how closures capture variables in cells', 'Fix the late-binding closure bug', 'Use closures as lightweight objects'],
-  met: ['Scope', 'Cells', 'Bugs'],
-  boxes: [['l', 'Local', 'code', 'current function'], ['e', 'Enclosing', 'layers', 'outer functions'], ['g', 'Global', 'globe', 'module'], ['b', 'Built-in', 'grid', 'len, print, …'], ['cell', 'Cell', 'lock', 'shared variable box']],
-  extra: { leg: { k: 'chips', x: 500, y: 330, w: 860, l: 'NAME RESOLUTION', c: ['L local', 'E enclosing', 'G global', 'B built-in', 'decided at COMPILE time'] } },
-  steps: [
-    { tag: 'SETUP', n: 'LEGB', h: 'Where does Python look for a name?',
-      p: ['When code reads a name, Python searches four scopes in order: **Local** (the current function), **Enclosing** (any outer functions, innermost first), **Global** (the module), **Built-in** (`len`, `print`, `Exception`…). The first match wins. Classes are **not** an enclosing scope for methods, which is why methods must write `self.x` or `ClassName.x`.',
-        'The crucial detail: whether a name is local is decided **at compile time**, when Python compiles the function body, not at run time when the line executes.'],
-      c: ['key', 'LEGB: local, enclosing, global, built-in. Class bodies are not an enclosing scope for methods.'], on: ['l', 'e', 'g', 'b'], o: { leg: { hl: [0, 1, 2, 3] } }, note: 'len = 5   # shadows the built-in in this module: len([1]) now fails', m: ['LEGB', '—', '—'] },
-    { tag: 'THEORY', n: 'Compile-time scope', h: 'Theory: assignment anywhere makes a name local',
-      p: ['If a function **assigns** to a name anywhere in its body (`=`, `+=`, `for x in`, `import x`, `def x`, `with … as x`, `except … as x`), the compiler marks that name **local for the entire function**. So `count = 0; def inc(): print(count); count += 1` fails with **UnboundLocalError** on the `print` line: `count` is local throughout `inc`, and it has no value yet.',
-        'You can see the compiler’s decision: `inc.__code__.co_varnames` lists locals, `co_freevars` lists names captured from enclosing functions, `co_names` lists globals and attributes. Module “CPython Internals & Performance” shows the bytecode (`LOAD_FAST` for locals, `LOAD_DEREF` for closure variables, `LOAD_GLOBAL` for globals).'],
-      c: ['warn', 'Any assignment to a name inside a function makes it local everywhere in that function.'], bad: ['l'], o: { leg: { hl: [4] } }, note: 'count = 0\ndef inc(): print(count); count += 1   → UnboundLocalError', m: ['LEGB', 'compile', 'Unbound'] },
-    { tag: 'CONCEPT', n: 'global/nonlocal', h: 'global and nonlocal declarations',
-      p: ['`global x` tells the compiler that assignments to `x` in this function target the **module** variable. `nonlocal x` (Python 3) targets the nearest **enclosing function’s** variable; it must already exist there. Without these declarations, assignment creates a new local.',
-        'Use `nonlocal` for closures that keep state (counters, accumulators). Avoid `global` in application code: module-level mutable state makes functions hard to test and unsafe under concurrency. If you need shared state, pass an object or use a class.'],
-      c: ['tip', 'nonlocal for closure state; avoid global in application code.'], on: ['e', 'g'], note: 'def counter():\n    n = 0\n    def inc():\n        nonlocal n; n += 1; return n\n    return inc', m: ['LEGB', 'compile', 'fixed'] },
-    { tag: 'THEORY', n: 'Cells', h: 'Theory: closures capture variables, not values',
-      p: ['When an inner function uses a variable of an enclosing function, CPython stores that variable in a **cell** object instead of a normal local slot. Both the outer function and every inner function that uses it hold a reference to the **same cell**. The inner function’s `__closure__` is a tuple of these cells; `cell.cell_contents` is the current value.',
-        'So a closure captures the **variable** (the cell), not the value at creation time. When the outer function returns, its frame disappears but the cell lives on, kept alive by the inner function. Open “Closure cells” in the Visualizer: the function object shows its closure cells, and two counters made by two calls have two different cells.'],
-      c: ['key', 'A closure holds cells: shared boxes for variables. It sees the variable’s CURRENT value, not a snapshot.'], on: ['cell', 'e'], note: 'c = counter(); c(); c()  →  c.__closure__[0].cell_contents == 2', m: ['LEGB', 'cells', 'fixed'] },
-    { tag: 'PROBLEM', n: 'Late binding', h: 'The late-binding bug',
-      p: ['`funcs = [lambda: i for i in range(3)]` then `[f() for f in funcs]` gives `[2, 2, 2]`, not `[0, 1, 2]`. All three lambdas close over the **same variable** `i` (one cell), and they read it when called, after the loop has finished with `i == 2`. The same bug appears with callbacks registered in a loop (buttons, event handlers, tasks).',
-        'Fixes: bind the current value as a **default argument** (`lambda i=i: i`), which is evaluated at definition time; use `functools.partial(fn, i)`; or create each function in a helper call so each gets its own cell (`def make(i): return lambda: i`). The playground exercise “Late-binding closures” practises this.'],
-      c: ['warn', 'Closures created in a loop all share the loop variable. Freeze it with a default argument or partial.'], bad: ['cell'], note: '[lambda: i for i in range(3)] → 2, 2, 2   ·   [lambda i=i: i for i in range(3)] → 0, 1, 2', m: ['LEGB', 'cells', 'late binding'] },
-    { tag: 'CONCEPT', n: 'Comprehension scope', h: 'Comprehensions have their own scope',
-      p: ['List, set and dict comprehensions and generator expressions run in their own scope (in Python 3), so the loop variable does not leak: after `[x for x in range(3)]`, `x` is not defined outside. Since Python 3.12 (PEP 709), list/dict/set comprehensions are **inlined** for speed, but the scoping behaviour is kept the same.',
-        'One exception worth knowing: in a class body, a comprehension cannot see class-level names except the first iterable (`class C: xs = [1, 2]; ys = [x * k for x in xs]` fails if `k` is a class variable), because class bodies are not enclosing scopes. Move such code into a function or classmethod.'],
-      c: ['tip', 'Comprehension variables do not leak. In class bodies, comprehensions cannot see other class variables.'], on: ['l'], note: '[x for x in range(3)]; x  → NameError (no leak)', m: ['LEGB', 'cells', 'scoped'] },
-    { tag: 'SOLUTION', n: 'Closures as objects', h: 'Closures as lightweight objects',
-      p: ['A closure is data (the cells) plus behaviour (the function), which is what an object is. For a single operation with private state, a closure is often simpler than a class: `def make_rate_limiter(max_calls, period): calls = deque(); def allow(): …; return allow`. The state is truly private: no attribute can be poked from outside.',
-        'Choose a class when you need several operations on the state, introspection, pickling, or subclassing. Choose a closure for one function with private configuration (decorators are exactly this, module “Decorators Inside Out”).'],
-      c: ['key', 'One behaviour + private state → closure. Several behaviours, inspection or inheritance → class.'], on: ['cell', 'l'], note: 'def make_limiter(n):\n    used = 0\n    def allow():\n        nonlocal used\n        used += 1\n        return used <= n\n    return allow', m: ['LEGB', 'cells', 'object'] },
-    { tag: 'CONCEPT', n: 'Lifetime & memory', h: 'What closures keep alive',
-      p: ['A closure keeps its cells, and therefore their objects, alive as long as the function object exists. Capturing a large object (a DataFrame, a model) in a callback that is stored in a long-lived registry keeps that object in memory indefinitely. Capture only what you need, or capture an identifier and look the object up when called.',
-        'Closures also make objects harder to pickle (lambdas and nested functions cannot be pickled by the standard `pickle` module), which matters for `multiprocessing` (module “Concurrency & asyncio”): functions sent to worker processes must be defined at module top level.'],
-      c: ['warn', 'Closures keep captured objects alive and are not picklable; mind both with callbacks and multiprocessing.'], on: ['cell'], note: 'registry.append(lambda: model.predict(x))   # model stays in memory while the lambda exists', m: ['LEGB', 'cells', 'lifetime'] },
-    { tag: 'CASE', n: 'Debugging scope', h: 'Case: reading co_varnames, co_freevars and co_cellvars',
-      p: ['When scope behaviour surprises you, ask the compiler. For the counter example: `counter.__code__.co_cellvars == ("n",)` (variables of `counter` that inner functions capture), `inc.__code__.co_freevars == ("n",)` (variables `inc` takes from outside), `inc.__code__.co_varnames == ()` (no locals of its own).',
-        'This is precise, fast debugging, and mentioning it in an interview (“the compiler had already classified the name as local, you can see it in co_varnames”) signals real depth.'],
-      c: ['tip', 'co_varnames = locals, co_cellvars = captured by inner functions, co_freevars = taken from outside.'], on: ['l', 'cell'], note: 'counter.__code__.co_cellvars → ("n",)   ·   inc.__code__.co_freevars → ("n",)', m: ['LEGB', 'cells', 'inspected'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: scope and closures',
-      table: [['Rule', 'Detail'], ['LEGB', 'local → enclosing → global → built-in'], ['Locality', 'any assignment makes a name local (compile time)'], ['global/nonlocal', 'rebind module / enclosing variable'], ['Closures', 'capture cells (variables), read current values'], ['Late binding', 'freeze with default arg or partial'], ['Closures vs classes', 'one behaviour → closure; many → class']],
-      c: ['tip', 'Next: first-class functions and functools.'], on: ['l', 'e', 'g', 'b', 'cell'], note: 'Names resolve at compile time; values are read at run time.', m: ['LEGB', 'cells', 'object'] },
-  ],
-  code: { title: 'PYTHON', src: `count = 0
-def broken():
-    try:
-        print(count)
-        count = 1          # makes count local for the WHOLE function
-    except UnboundLocalError as e:
-        print("UnboundLocalError:", e)
-broken()
-
-def counter():
-    n = 0
-    def inc():
-        nonlocal n
-        n += 1
-        return n
-    return inc
-
-c1, c2 = counter(), counter()
-c1(); c1(); c2()
-print(c1.__closure__[0].cell_contents, c2.__closure__[0].cell_contents)
-print(counter.__code__.co_cellvars, c1.__code__.co_freevars, c1.__code__.co_varnames)
-
-late = [lambda: i for i in range(3)]
-fixed = [lambda i=i: i for i in range(3)]
-print([f() for f in late], [f() for f in fixed])
-
-[x for x in range(3)]
-print("x" in globals())    # False: comprehension variables do not leak` },
-  quiz: [
-    ['x = 1; def f(): print(x); x = 2. Calling f()…', ['Prints 1', 'UnboundLocalError', 'Prints 2'], 1, 'Assignment makes x local everywhere in f.'],
-    ['What does a closure capture?', ['A copy of the value', 'The variable (a cell), read when called', 'Nothing'], 1, 'Hence late binding.'],
-    ['[lambda: i for i in range(3)][0]() returns…', ['0', '2', 'Error'], 1, 'All share one i, which ends at 2.'],
-  ] }),
-/* == end scope-closures == */
 /* == functools == */
 'functools': lesson({
   learn: ['Treat functions as objects with attributes', 'Use partial and partialmethod', 'Use lru_cache/cache correctly (and know their limits)', 'Use singledispatch for type-based overloading', 'Use total_ordering and reduce', 'Know when operator and itertools beat lambdas'],
@@ -356,4 +275,169 @@ passed
   cheat: ["Order: `def f(pos_only, /, normal, *args, kw_only, **kwargs)`.","`/`: no names to the left, so you can rename them. `*`: names required to the right, so you can add more.","Binding: positions → names → defaults. Look at it with `inspect.signature(f).bind(…)`.","Signature: `*` and `**` collect (new tuple, new dict). Call: they spread.","Defaults are created once at `def`: never `[]`, `{}` or `datetime.now()`.","Fresh object: `items=None`, then `if items is None: items = []` (not `or`).","`**kwargs` hides typing mistakes: write options out, or check `options.keys() - ALLOWED`.","Safe change: a new keyword-only parameter with a default. Not safe: insert, rename, change a default."],
 }),
 /* == end parameters == */
+/* == scope-closures == */
+'scope-closures': lesson({
+  min: 34,
+  learn: ["Apply the LEGB rule","Explain why an assignment makes a name local (UnboundLocalError)","Use `global` and `nonlocal` correctly","Explain how closures hold variables in cells","Find and repair the late-binding bug","Choose between a closure and a class, and know what a closure keeps alive"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["l","Local","code","the current function"],["e","Enclosing","layers","outer functions"],["g","Global","globe","the module"],["b","Built-in","grid","len, print, …"],["cell","Cell","lock","a shared variable"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "LEGB", h: "Where does Python look for a name?", 
+      p: ["When code reads a name, Python knows four places, in this order: **Local** (the current function), **Enclosing** (outer functions, the nearest first), **Global** (the module), **Built-in** (`len`, `print`, `Exception`). The first match wins. “Global” means global to one *module*, not to the program. And only functions make scopes: an `if`, a `for` or a `with` does not, so a loop variable is still there after the loop.",
+          "The rule has a dark side: a nearer name hides a farther one. `list = [1, 2]` at the top of a module hides the built-in, and twenty lines later `list(\"ab\")` fails with “'list' object is not callable”. In this lesson a small function, `counter()`, which returns another function that counts, will show everything: why the inner function still knows `n` after `counter` has ended, and where `n` lives then."],
+      c: ["key","LEGB: local, enclosing, global, built-in. The nearest one wins."], on: ["l"], o: {"mem":{"l":"LEGB","c":["print(n) inside inc inside counter","local? no. Enclosing? yes","n of counter"],"hl":[2]}},
+      f: [["l","mem","good","local? no. Enclosing? yes"]], note: "list = [1, 2]   # hides the built-in in this module: list(\"ab\") now fails", m: ["print(n) inside inc inside counter","local? no. Enclosing? yes","n of counter"] },
+    { tag: "THEORY", n: "Compile-time scope", h: "When is it decided that a name is local?", 
+      p: ["If a function **assigns** to a name anywhere in its body (`=`, `+=`, `for x in`, `import x`, `def x`, `with … as x`, `except … as x`), the compiler makes this name **local for the entire function**. This happens before the first line runs. So `def inc(): print(count); count += 1` fails with **UnboundLocalError** on the `print` line, even if the module has a `count`: inside `inc` the name is local everywhere, and at this moment it has no value yet.",
+          "The surprise is always the same: a line that worked yesterday fails today, because somebody added an assignment *further down*. Reading alone never has this effect, and neither does a mutation: `items.append(1)` only reads the name `items`. The compiler has good reasons. Local variables live in numbered slots of the frame, which is much faster than a dict, and for that it must know in advance which names are local. The message has been clear since Python 3.11: “cannot access local variable 'count' where it is not associated with a value”."],
+      c: ["warn","One assignment in a function makes the name local in the whole function, also above it."], bad: ["l"], o: {"mem":{"l":"Compile-time scope","c":["print(count); count += 1","the compiler sees the assignment: count is local","UnboundLocalError in the print line"],"hl":[2]}},
+      f: [["l","mem","bad","the compiler sees the assignment: count is local"]], note: "count = 0 · def inc(): print(count); count += 1   → UnboundLocalError", m: ["print(count); count += 1","the compiler sees the assignment: count is local","UnboundLocalError in the print line"] },
+    { tag: "CONCEPT", n: "global/nonlocal", h: "How do you change an outer variable?", 
+      p: ["`global x` tells the compiler that assignments to `x` in this function mean the variable of the **module**. `nonlocal x` means the variable of the nearest **enclosing function**; it must exist there, or you get a SyntaxError at once. Without one of the two, an assignment creates a new local. For reading you need neither. And for a mutation you need neither, since no name is bound again: `cache[key] = value` works without any declaration.",
+          "Use `nonlocal` for a closure with a little state: a counter, a flag, the time of the last call. Avoid `global` in application code. Variables of a module that change make functions dependent on what ran before: tests influence each other, and two threads or two requests get in each other’s way. If state must be shared, put it into an object and hand it over; for “the current request”, there is `contextvars`."],
+      c: ["key","`nonlocal` for the state of a closure. `global` almost never."], on: ["e"], o: {"mem":{"l":"global/nonlocal","c":["nonlocal n; n += 1","the assignment goes to the n of counter","the next call sees the new value"],"hl":[2]}},
+      f: [["e","mem","good","the assignment goes to the n of counter"]], note: "def counter(): · n = 0 · def inc(): · nonlocal n; n += 1; return n · return inc", m: ["nonlocal n; n += 1","the assignment goes to the n of counter","the next call sees the new value"] },
+    { tag: "THEORY", n: "Cells", h: "How can n survive the end of its function?", 
+      p: ["When an inner function uses a variable of an enclosing function, CPython stores that variable in a **cell** object instead of a normal local slot. Both the outer function and every inner function that uses it hold a reference to the **same cell**. The inner function’s `__closure__` is a tuple of these cells; `cell.cell_contents` is the current value.",
+          "So a closure captures the **variable** (the cell), not the value at creation time. When the outer function returns, its frame disappears but the cell lives on, kept alive by the inner function. Open “Closure cells” in the Visualizer: the function object shows its closure cells, and two counters made by two calls have two different cells."],
+      c: ["key","A closure holds cells, shared places for variables. It sees the CURRENT value, not a snapshot."], on: ["cell"], o: {"mem":{"l":"Cells","c":["c = counter(); c(); c()","counter has ended, its cell lives on","c.__closure__[0].cell_contents is 2"],"hl":[2]}},
+      f: [["cell","mem","good","counter has ended, its cell lives on"]], note: "c = counter(); c(); c()  →  c.__closure__[0].cell_contents == 2", m: ["c = counter(); c(); c()","counter has ended, its cell lives on","c.__closure__[0].cell_contents is 2"] },
+    { tag: "CONCEPT", n: "Shared cells", h: "Who shares a cell with whom?", 
+      p: ["Two inner functions of the **same call** share their cells. If `make_account()` returns `deposit` and `balance`, both look at the same variable `total`, so what one of them writes, the other one reads. That is how a closure can offer several functions around one private state. Two **different calls** share nothing: each call of `make_account()` has a new frame and makes new cells, so two accounts never mix. The rule: one cell per variable and per call of the outer function.",
+          "Python closures therefore behave like those of JavaScript, and unlike those of Java, where a lambda may only use variables that never change after the first assignment. It also follows that an inner function can use a name that gets its value only later: `def outer(): def get(): return v; v = 2; return get` works, because `v` is read at the call. If you call `get` before the assignment, the error is a NameError: “cannot access free variable 'v'”."],
+      c: ["key","One cell per variable and per call of the outer function. Functions from the same call share it."], on: ["cell"], o: {"mem":{"l":"Shared cells","c":["a and b from two calls of counter()","two calls, two cells","a() three times does not move b"],"hl":[2]}},
+      f: [["cell","mem","good","two calls, two cells"]], note: "a, b = counter(), counter();  a(); a()  →  a() == 3, b() == 1", m: ["a and b from two calls of counter()","two calls, two cells","a() three times does not move b"] },
+    { tag: "PROBLEM", n: "Late binding", h: "Why do all three functions return 2?", 
+      p: ["`funcs = [lambda: i for i in range(3)]` then `[f() for f in funcs]` gives `[2, 2, 2]`, not `[0, 1, 2]`. All three lambdas close over the **same variable** `i` (one cell), and they read it when called, after the loop has finished with `i == 2`. The same bug appears with callbacks registered in a loop (buttons, event handlers, tasks).",
+          "Three repairs, and all of them fetch the value **now**. A default argument: `lambda i=i: i`, evaluated at the definition; short, but a caller can overwrite it by accident. `functools.partial(handle, i)`: stores the value and has a clean signature. Or a helper function: `def make(i): return lambda: i`, where each call has a cell of its own. In asyncio the bug hides in `create_task(...)` inside a loop only if you pass a lambda; `create_task(work(i))` is fine, since the argument is evaluated at once."],
+      c: ["warn","Functions created in a loop all share the loop variable. Fix the value with `partial`, a default or a helper."], bad: ["cell"], o: {"mem":{"l":"Late binding","c":["[lambda: i for i in range(3)]","all read the same i after the loop","2, 2, 2"],"hl":[2]}},
+      f: [["cell","mem","bad","all read the same i after the loop"]], note: "[lambda: i for i in range(3)] → 2, 2, 2   ·   [lambda i=i: i for i in range(3)] → 0, 1, 2", m: ["[lambda: i for i in range(3)]","all read the same i after the loop","2, 2, 2"] },
+    { tag: "CONCEPT", n: "Comprehensions", h: "Does the x of a comprehension leak out?", v: "Python 3.12", 
+      p: ["No. List, set and dict comprehensions and generator expressions have a scope of their own, so after `[x for x in range(3)]` there is no `x` outside, and an older `x` keeps its value. Up to Python 3.11 each comprehension was really a hidden function. Since 3.12 (PEP 709) the compiler writes the loop directly into the surrounding code, which makes short ones up to twice as fast, but the isolation has stayed. In a traceback you no longer see a frame `<listcomp>`.",
+          "Two details. The **walrus** is the exception on purpose: in `[y for x in data if (y := f(x))]` the name `y` belongs to the function around it, so you can look at the last hit afterwards. And in a generator expression the first iterable is evaluated at once, everything else late: `g = (x * k for x in items)` takes `items` now, but reads `k` only while it runs. If `k` changes before that, the result changes as well. It is late binding once more."],
+      c: ["key","The loop variable of a comprehension does not leak. A walrus inside it does, on purpose."], on: ["l"], o: {"mem":{"l":"Comprehensions","c":["x = 10; [x for x in range(3)]","a scope of its own, since 3.12 without a function","x is still 10"],"hl":[2]}},
+      f: [["l","mem","good","a scope of its own, since 3.12 without a function"]], note: "[y for x in data if (y := f(x)) > 4]; y   # y is known here", m: ["x = 10; [x for x in range(3)]","a scope of its own, since 3.12 without a function","x is still 10"] },
+    { tag: "PROBLEM", n: "Class bodies", h: "Why does a method not see the class variable?", 
+      p: ["`class Shop: tax = 0.2` and a method with `return price * tax`: NameError. The body of a class runs like a small program of its own, and its names become attributes, but it is **not an enclosing scope** for the functions in it. So a method goes past the class straight to the module. It has to write `self.tax` or `Shop.tax`. That is no oversight: with `self.tax` a subclass or an object can have another value, and a silent connection to the class body would prevent that.",
+          "The same rule hits comprehensions in a class body: `class C: k = 2; xs = [1, 2]; ys = [x * k for x in xs]` raises NameError for `k`. Only the first iterable, `xs`, is evaluated in the class itself. Write a small loop or a function, or calculate the value outside. Two newer things behave better: annotations (evaluated only when asked for, since 3.14) and the type parameters in `class Box[T]` may use the names of the class, since they have special scopes."],
+      c: ["warn","A class body is no enclosing scope. Methods and comprehensions in it do not see its names."], bad: ["e"], o: {"mem":{"l":"Class bodies","c":["def price(self): return 10 * tax","local? enclosing? global? The class is skipped","NameError: write self.tax"],"hl":[2]}},
+      f: [["e","mem","bad","local? enclosing? global? The class is skipped"]], note: "class C: k = 2; ys = [x * k for x in (1, 2)]   → NameError: name 'k' is not defined", m: ["def price(self): return 10 * tax","local? enclosing? global? The class is skipped","NameError: write self.tax"] },
+    { tag: "VERSION", n: "locals()", h: "Can you change a variable through locals()?", v: "Python 3.13", 
+      p: ["`locals()` in a function returns a dict with the local variables, but the real variables live in slots of the frame. So `locals()[\"x\"] = 5` changes only the dict. What exactly happened was for a long time a matter of luck: the same dict object was returned each time and refreshed now and then, above all under a debugger. Python 3.13 (PEP 667) defines it: inside a function each call of `locals()` returns a **new snapshot**, and writing to it never touches the variables.",
+          "At module level, and in a class body, `locals()` is the real namespace, so there writing works, though one should not do it. Debuggers need the real thing, and they get it: `frame.f_locals` has been a live view since 3.13. For your own code the lesson is smaller: `\"{name}\".format(**locals())` is replaced by an f-string, and `exec` in a function cannot create local variables. Give it a dict and read the results from there: `exec(code, ns)`."],
+      c: ["key","In a function `locals()` is a snapshot: reading is fine, writing changes nothing."], on: ["l"], o: {"mem":{"l":"locals()","c":["x = 1; locals()[\"x\"] = 5","only the dict changes","x is still 1"],"hl":[2]}},
+      f: [["l","mem","good","only the dict changes"]], note: "ns = {}; exec(\"x = 5\", ns); ns[\"x\"]   # instead of exec into local variables", m: ["x = 1; locals()[\"x\"] = 5","only the dict changes","x is still 1"] },
+    { tag: "TRADE-OFF", n: "Closure or class", h: "When is a closure the better object?", 
+      p: ["A closure is data (the cells) together with behaviour (the function), and that is what an object is. For **one** operation with a little private state it is often simpler than a class: `make_limiter(5)` returns a function `allow()`, and nobody can reach the number inside by accident. Every decorator you write is such an object. The state needs no `self`, no `__init__` and no name for the class.",
+          "Take a class as soon as there are several operations, when somebody wants to look inside, or when it has to be reset, tested, copied, pickled or extended. A closure shows only `<function make_limiter.<locals>.allow at 0x…>`, and a debugger does not help much. A good sign that the border is crossed: you attach functions to your function (`inc.reset = reset`), or your `nonlocal` line has three names. For stored arguments without state there is a third way, `functools.partial`, which can be printed and pickled."],
+      c: ["key","One behaviour with private state → closure. Several, or a look inside → class. Only fixed arguments → partial."], on: ["cell"], o: {"mem":{"l":"Closure or class","c":["make_limiter(2)","used lives in a cell","allow() → True, True, False"],"hl":[2]}},
+      f: [["cell","mem","good","used lives in a cell"]], note: "def make_limiter(n): · used = 0 · def allow(): · nonlocal used · used += 1 · return used <= n · return allow", m: ["make_limiter(2)","used lives in a cell","allow() → True, True, False"] },
+    { tag: "CONCEPT", n: "What it keeps alive", h: "What does a small lambda cost you?", 
+      p: ["A closure keeps its cells, and therefore their objects, alive as long as the function object exists. Capturing a large object (a DataFrame, a model) in a callback that is stored in a long-lived registry keeps that object in memory indefinitely. Capture only what you need, or capture an identifier and look the object up when called. The function object is small, but what hangs on its cells may be a gigabyte.",
+          "The classic leak looks harmless: `button.on_click(lambda: self.refresh())`. The button lives as long as the program, the lambda holds `self`, and `self` holds the whole window, which should have been closed long ago. Unregister the callback, or hold the object by a `weakref`. The second price: nested functions and lambdas cannot be **pickled**, and a process pool must pickle what it sends. So functions for `ProcessPoolExecutor` stand at the top level of a module, and configuration travels through `partial`."],
+      c: ["warn","A closure keeps alive whatever it captures, and it cannot be pickled."], bad: ["cell"], o: {"mem":{"l":"What it keeps alive","c":["registry.append(lambda: model.predict(x))","the cell holds the model","memory is free only when the lambda is gone"],"hl":[2]}},
+      f: [["cell","mem","bad","the cell holds the model"]], note: "registry.append(functools.partial(predict_by_id, model_id))   # holds only a number", m: ["registry.append(lambda: model.predict(x))","the cell holds the model","memory is free only when the lambda is gone"] },
+    { tag: "CASE", n: "Ask the compiler", h: "How do you see what the compiler decided?", 
+      p: ["If the scope of a name surprises you, do not guess. The code object of the function knows. For the counter: `counter.__code__.co_cellvars` is `('n',)`, the variables that inner functions use; `inc.__code__.co_freevars` is `('n',)` too, the variables `inc` takes from outside; `inc.__code__.co_varnames` is `()`, since it has no locals of its own; and `co_names` has the globals and attributes. `inspect.getclosurevars(f)` puts it all together, with the current values.",
+          "In the bytecode you see the same four kinds again: `LOAD_FAST` for locals, `LOAD_DEREF` for cells, `LOAD_GLOBAL` for the module and the built-ins. In newer versions they have variants such as `LOAD_FAST_BORROW`, but the idea is the same. In an interview one sentence of this kind is worth a lot: “the compiler has already classified the name as local, you can see it in `co_varnames`”. It shows that you can look things up instead of trying things out."],
+      c: ["key","`co_varnames` = locals, `co_cellvars` = used by inner functions, `co_freevars` = taken from outside."], on: ["l"], o: {"mem":{"l":"Ask the compiler","c":["why is count unbound?","inc.__code__.co_varnames","('count',): local, so the global is ignored"],"hl":[2]}},
+      f: [["l","mem","good","inc.__code__.co_varnames"]], note: "counter.__code__.co_cellvars → ('n',)   ·   inc.__code__.co_freevars → ('n',)", m: ["why is count unbound?","inc.__code__.co_varnames","('count',): local, so the global is ignored"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["Which scope a name belongs to is decided when the function is compiled, and which value it has is decided when the line runs. These two sentences explain the whole lesson. An assignment anywhere makes the name local, hence UnboundLocalError. An inner function keeps the variable itself, in a cell, hence counters that live on, and hence three lambdas that all return 2. Class bodies are skipped, comprehensions are closed rooms, and `locals()` is only a photograph.",
+          "Use closures where one function needs a little memory or configuration, and take a class when it grows. Keep an eye on what a stored callback holds. When in doubt, print `f.__code__.co_freevars` and `f.__closure__`. With this knowledge decorators are easy, for each of them is a function that returns a closure. Before that, the next lesson shows what the standard library offers for functions as values: `partial`, `cache`, `singledispatch` and their relatives in `functools`."],
+      c: ["key","The scope is fixed at compile time. The value is read at run time."], on: ["l"], o: {"mem":{"l":"Recap","c":["a name with a strange value","which scope did the compiler choose? what stands there now?","the reason"],"hl":[2]}},
+      f: [["l","mem","good","which scope did the compiler choose? what stands there now?"]], note: "Names resolve at compile time; values are read at run time.", m: ["a name with a strange value","which scope did the compiler choose? what stands there now?","the reason"],
+      table: [["Rule","Detail"],["LEGB","local → enclosing → global → built-in"],["Locality","any assignment makes a name local (compile time)"],["global/nonlocal","rebind module / enclosing variable"],["Closures","capture cells (variables), read current values"],["Late binding","freeze with default arg or partial"],["Closures vs classes","one behaviour → closure; many → class"],["Class body, comprehension","no scope for its methods · a closed room"]] },
+  ],
+  code: { title: 'PYTHON', name: "scopes.py", src: `count = 0
+def broken():
+    try:
+        print(count)
+        count = 1              # makes count local for the WHOLE function
+    except UnboundLocalError as e:
+        print("unbound:", e)
+broken()
+print("the compiler decided:", broken.__code__.co_varnames)
+
+def counter():
+    n = 0
+    def inc():
+        nonlocal n
+        n += 1
+        return n
+    return inc
+
+c1, c2 = counter(), counter()
+c1(); c1(); c2()
+print("cells:", c1.__closure__[0].cell_contents, c2.__closure__[0].cell_contents)
+print(counter.__code__.co_cellvars, c1.__code__.co_freevars, c1.__code__.co_varnames)
+
+def account():
+    total = 0
+    def deposit(amount):
+        nonlocal total
+        total += amount
+    def balance():
+        return total           # the same cell as in deposit
+    return deposit, balance
+deposit, balance = account()
+deposit(50)
+deposit(20)
+print("one call, one cell:", balance())
+
+late = [lambda: i for i in range(3)]
+fixed = [lambda i=i: i for i in range(3)]
+print("late:", [f() for f in late], "fixed:", [f() for f in fixed])`, out: `unbound: cannot access local variable 'count' where it is not associated with a value
+the compiler decided: ('count', 'e')
+cells: 2 1
+('n',) ('n',) ()
+one call, one cell: 70
+late: [2, 2, 2] fixed: [0, 1, 2]
+` },
+  codes: [{ title: 'PYTHON', name: "special_rooms.py", src: `x = 10
+squares = [x * x for x in range(4)]
+hits = [y for v in (1, 5, 9) if (y := v * 2) > 5]
+print(squares, "x is still", x, "| walrus y:", y)
+
+items, k = [1, 2, 3], 10
+lazy = (v * k for v in items)          # items is taken now, k is read later
+items, k = [], 100
+print("generator:", list(lazy))
+
+class Shop:
+    tax = 2
+    def wrong(self): return 10 * tax
+    def right(self): return 10 * self.tax
+try:
+    Shop().wrong()
+except NameError as e:
+    print("method:", e)
+print("with self:", Shop().right())
+
+def snapshot():
+    value = 1
+    locals()["value"] = 99             # changes only a dict
+    return value
+print("locals():", snapshot())
+
+def make_limiter(limit):
+    used = 0
+    def allow():
+        nonlocal used
+        used += 1
+        return used <= limit
+    return allow
+allow = make_limiter(2)
+print("limiter:", allow(), allow(), allow())`, out: `[0, 1, 4, 9] x is still 10 | walrus y: 18
+generator: [100, 200, 300]
+method: name 'tax' is not defined
+with self: 20
+locals(): 1
+limiter: True True False
+` }],
+  quiz: [["x = 1; def f(): print(x); x = 2. Calling f()…",["Prints 1","Raises UnboundLocalError","Prints 2"],1,"The assignment makes x local everywhere in f."],["What does a closure capture?",["A copy of the value","Nothing","The variable (a cell), read at the call"],2,"Hence late binding."],["[lambda: i for i in range(3)][0]() returns…",["2","0","An error"],0,"All three share one i, which ends at 2."]],
+  cheat: ["Lookup: Local → Enclosing → Global (module) → Built-in. Class bodies are skipped.","Any assignment in a function makes the name local in the whole function: UnboundLocalError.","`nonlocal n`: assign to the enclosing function’s n. `global`: to the module’s. Mutating needs neither.","Closure = function + cells. One cell per variable and call; the current value counts.","Loop bug: `lambda: i` → `partial(f, i)`, `lambda i=i: i` or a helper function.","Comprehension variables do not leak; a walrus in them does.","`locals()` in a function is a snapshot (3.13): writing changes nothing.","Look inside: `f.__code__.co_varnames / co_freevars / co_cellvars`, `f.__closure__[0].cell_contents`."],
+}),
+/* == end scope-closures == */
 };

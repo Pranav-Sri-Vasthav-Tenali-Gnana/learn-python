@@ -1,163 +1,4 @@
 export default {
-/* == scope-closures == */
-'scope-closures': [
-  ['m', 'What does LEGB stand for?', ['Local, Enclosing, Global, Built-in', 'Local, External, Global, Base', 'Lambda, Enclosing, Global, Built-in', 'Local, Enclosing, Generic, Built-in'], 0, 'The lookup order for names in functions.'],
-  ['m', 'When does Python decide that a name is local to a function?', ['At runtime when assigned', 'When declared with var', 'Never', 'At compile time: any assignment in the body makes it local everywhere in that function'], 3, 'Hence UnboundLocalError.'],
-  ['m', 'What does `nonlocal x` do?', ['Makes x global', 'Creates a new local', 'Binds assignments to x in the nearest enclosing function scope', 'Deletes x'], 2, 'Needed to rebind a closure variable.'],
-  ['m', 'What is a closure?', ['A function with no arguments', 'A finished generator', 'A class method', 'A function together with references to variables from enclosing scopes that it uses'], 3, 'Captured variables live in cell objects.'],
-  ['m', 'Where are captured variables stored?', ['In __defaults__', 'In globals', 'In cell objects, reachable via fn.__closure__', 'In the code object constants'], 2, 'cell.cell_contents gives the value.'],
-  ['m', 'Why do lambdas created in a loop all see the last loop value?', ['A bug in CPython', 'Lambdas copy globals', 'The GIL', 'Closures capture variables, not values, and look them up at call time'], 3, 'Late binding.'],
-  ['m', 'Which scope does a class body create for methods defined inside it?', ['An enclosing scope', 'Global scope', 'Not an enclosing scope: methods cannot see class-body names directly', 'Built-in scope'], 2, 'Use self.x or ClassName.x.'],
-  ['m', 'Do comprehensions have their own scope in Python 3?', ['No', 'Only list comprehensions', 'Only generator expressions', 'Yes: the loop variable does not leak'], 3, 'PEP 709 inlined them in 3.12 but kept scoping semantics.'],
-  ['m', 'What does `global x` inside a function do?', ['Makes assignments to x affect the module-level name', 'Reads x only', 'Imports x', 'Makes x constant'], 0, 'Use sparingly; prefer returning values.'],
-  ['m', 'Is mutating a global list inside a function allowed without `global`?', ['No', 'Only for dicts', 'Yes, because mutation is not rebinding', 'Only with nonlocal'], 2, 'Only assignment to the name needs the declaration.'],
-  ['m', 'How long does a closure variable live?', ['Until the outer function returns', 'Until garbage collection runs', 'Forever', 'As long as any inner function referencing its cell is alive'], 3, 'Cells keep it alive.'],
-  ['m', 'Where does `except E as e` leave the name e after the block?', ['Deleted', 'Bound to the exception', 'Set to None', 'Global'], 0, 'Prevents reference cycles through tracebacks.'],
-  ['m', 'What does the walrus operator in a comprehension bind to?', ['The comprehension scope', 'A global always', 'The enclosing function (or module) scope', 'Nothing'], 2, 'PEP 572 special rule.'],
-  ['m', 'Which is a good use of closures?', ['Replacing all classes', 'Global configuration', 'Database connections', 'Small stateful callables: counters, configured callbacks, decorators'], 3, 'For larger state prefer a class.'],
-  ['m', 'Two closures created by the same outer call share…', ['The same cells for shared variables', 'Nothing', 'Copies of variables', 'Only globals'], 0, 'They see each other’s nonlocal updates.'],
-  ['m', 'What does `locals()` return inside a function?', ['A live writable view', 'globals()', 'A snapshot dict; writing to it does not change local variables (3.13 makes this well defined)', 'The closure cells'], 2, 'PEP 667 clarified the semantics.'],
-  ['m', 'Built-in names like `len` can be shadowed by…', ['Nothing', 'Only imports', 'Only classes', 'A global or local variable with the same name'], 3, 'Avoid naming variables list, id, type, input.'],
-  ['m', '`functools.partial(f, 1)` vs `lambda x: f(1, x)` regarding binding?', ['partial evaluates and stores 1 immediately', 'Both late-bind', 'lambda stores 1 immediately', 'They are identical objects'], 0, 'partial captures values, not variables.'],
-  ['m', 'Which statement creates a new scope?', ['if', 'for', 'def / lambda / class / comprehension', 'with'], 2, 'Blocks like if/for/with/try do not create scopes.'],
-  ['m', 'A variable assigned inside a for loop in a function is visible after the loop?', ['No', 'Only with nonlocal', 'Yes, loops do not create scopes', 'Only the last value is deleted'], 2, 'The loop variable keeps its last value.'],
-  ['o', `fs = [lambda: i for i in range(3)]
-gs = [lambda i=i: i for i in range(3)]
-print([f() for f in fs], [g() for g in gs])`, ["[0, 1, 2] [0, 1, 2]", "[2, 2, 2] [0, 1, 2]", "[2, 2, 2] [2, 2, 2]", "[0, 1, 2] [2, 2, 2]"], 1, 'Late binding vs default-argument binding.'],
-  ['o', `def counter():
-    n = 0
-    def inc():
-        nonlocal n
-        n += 1
-        return n
-    return inc
-a, b = counter(), counter()
-a(); a()
-print(a(), b())`, ["3 1", "3 3", "1 1", "2 1"], 0, 'Each call to counter creates a new cell.'],
-  ['o', `x = "global"
-def outer():
-    x = "enclosing"
-    def inner():
-        return x
-    return inner()
-print(outer(), x)`, ["global global", "enclosing global", "enclosing enclosing", "global enclosing"], 1, 'LEGB: enclosing before global.'],
-  ['o', `x = 1
-def f():
-    try:
-        print(x)
-    except UnboundLocalError:
-        print("unbound")
-    x = 2
-f()`, ["1", "unbound", "2", "None"], 1, 'x is local throughout f.'],
-  ['o', `def make():
-    items = []
-    def add(v):
-        items.append(v)
-        return items
-    return add
-add = make()
-add(1)
-print(add(2), add.__closure__[0].cell_contents)`, ["[1, 2] [1, 2]", "[2] [1, 2]", "[1, 2] []", "TypeError"], 0, 'Mutating a captured list needs no nonlocal.'],
-  ['o', `total = 0
-def add(n):
-    global total
-    total += n
-add(2); add(3)
-print(total)`, ["0", "5", "3", "UnboundLocalError"], 1, 'global rebinds the module name.'],
-  ['o', `x = 10
-print([x for x in range(3)], x)`, ["[0, 1, 2] 2", "[0, 1, 2] 10", "[10, 10, 10] 10", "[0, 1, 2] 3"], 1, 'Comprehension variables do not leak.'],
-  ['o', `for i in range(3):
-    pass
-print(i)`, ["3", "2", "NameError", "None"], 1, 'Loop variables remain bound in the enclosing scope.'],
-  ['o', `def outer():
-    v = 1
-    def get():
-        return v
-    v = 2
-    return get
-print(outer()())`, ["1", "2", "NameError", "None"], 1, 'The closure reads the cell when called, after v = 2.'],
-  ['o', `def f():
-    a = 1
-    def g():
-        b = 2
-        return locals()
-    return sorted(g())
-print(f())`, ["['a', 'b']", "['b']", "['a']", "[]"], 1, 'g does not reference a, so a is not captured.'],
-  ['o', `if (n := 5) > 3:
-    big = [y for x in range(3) if (y := x * n) > 4]
-print(n, big, y)`, ["5 [5, 10] 10", "5 [5, 10] NameError", "5 [0, 5, 10] 10", "3 [5, 10] 10"], 0, 'The walrus target y binds in the enclosing (module) scope.'],
-  ['o', `def make_adders():
-    return [lambda x, n=n: x + n for n in (1, 2)]
-a1, a2 = make_adders()
-print(a1(10), a2(10))`, ["12 12", "11 12", "11 11", "TypeError"], 1, 'Default-argument binding freezes n.'],
-  ['t', 'Explain LEGB and the compile-time rule that causes UnboundLocalError.', 'Name lookup in a function searches Local, then Enclosing function scopes, then Global (module), then Built-ins. Which scope a name belongs to is decided by the compiler: if a function assigns to a name anywhere (assignment, augmented assignment, for target, import, def, except-as, with-as), that name is local for the entire function unless declared `global` or `nonlocal`.\nSo reading the name before its assignment finds an empty local slot and raises UnboundLocalError, even if a global with the same name exists. Fix by declaring the scope, renaming, or passing the value as a parameter.'],
-  ['t', 'How do closures capture variables, and what is a cell?', 'When an inner function references a variable of an enclosing function, the compiler stores that variable in a cell object instead of a plain local slot. Both functions access the variable through the cell (`LOAD_DEREF`/`STORE_DEREF`), and the inner function keeps a tuple of cells in `__closure__` (names in `__code__.co_freevars`).\nBecause the cell holds a reference to the variable, not a snapshot of its value, the inner function sees later changes (late binding) and keeps the variable alive after the outer function returns.'],
-  ['t', 'Describe the late-binding closure bug and three ways to fix it.', 'Creating functions in a loop (`[lambda: i for i in range(3)]`) captures the loop variable i itself; when the functions run later, i holds its final value, so all return the same result.\nFixes: (1) bind the value at definition time with a default argument `lambda i=i: i`; (2) use `functools.partial(fn, i)` which stores the value; (3) create each function in a factory call (`def make(i): return lambda: i`) so each has its own cell. Option 3 or partial avoids exposing an overridable parameter.'],
-  ['t', 'When should you use nonlocal vs a class to keep state?', '`nonlocal` is fine for small, private state in a closure: a counter, a cached value, a flag in a decorator. It keeps the state truly encapsulated and the code short.\nWhen state grows (several variables, several operations, need for introspection, reset, testing, or serialisation), a class is clearer: explicit attributes, methods, a repr, and easier mocking. Closures over mutable containers (`state = {}`) are a sign you are reinventing an object.'],
-  ['t', 'Why can a method not see class-level names directly, and how do comprehensions in class bodies interact with this?', 'A class body executes in its own namespace, but that namespace is not an enclosing scope for functions defined inside it; otherwise every method would implicitly close over class attributes and break attribute lookup semantics (instance overrides, inheritance). Methods access class attributes via `self.x` or `type(self).x`.\nComprehensions are implemented as nested scopes too (still semantically, even after 3.12 inlining), so `[n * i for i in range(3)]` in a class body cannot see the class variable n in its body; only the outermost iterable is evaluated in the class scope.'],
-  ['t', 'What problems do global variables cause, and what are better alternatives?', 'Globals create hidden coupling (any function can change them), make tests order-dependent and hard to isolate, cause thread-safety issues, and complicate reuse (only one configuration per process). Reassigning them requires `global`, which is a code smell in most functions.\nAlternatives: pass values as parameters and return results; group related state into objects injected where needed; use constants (UPPER_CASE, never reassigned) for configuration; `contextvars.ContextVar` for per-request/task context; and module-level singletons only for truly process-wide resources such as a logger.'],
-  ['t', 'How would you explain what `functools.partial` captures compared with a lambda?', '`partial(f, *args, **kwargs)` evaluates its arguments immediately and stores the resulting objects in the partial object (`.func`, `.args`, `.keywords`). A lambda captures variables through closure cells and looks them up when called.\nSo partial avoids late-binding surprises, is introspectable and picklable (if f is), and works well with `inspect.signature`. A lambda is more flexible (can reorder or transform arguments) but its captured variables can change after creation.'],
-  ['t', 'What is a ContextVar and why is it better than a global for request context in async code?', '`contextvars.ContextVar` stores values per execution context. Each asyncio Task runs in a copy of the context taken at creation, so setting a request id in one task does not affect concurrently running tasks; `asyncio.to_thread` also copies the context.\nA plain global (or threading.local) would be shared by all tasks on the same thread, leaking data between concurrent requests. Use ContextVar for request ids, current user, tracing spans and similar ambient context; set it with a token and reset it in finally.'],
-  ['t', 'Explain why `x += 1` inside a nested function fails without nonlocal even though `x.append(1)` works.', '`x += 1` is an assignment to x, so the compiler makes x local to the inner function; reading it for the addition then finds an unbound local and raises UnboundLocalError. `x.append(1)` only reads the name x (to get the list object) and mutates that object; no assignment to the name happens, so x resolves to the enclosing scope through a cell.\nDeclare `nonlocal x` to rebind the enclosing variable, or keep state in a mutable container (less clear).'],
-  ['t', 'How do closures relate to decorators and callbacks in real codebases?', 'Every function-based decorator is a closure: the wrapper captures the decorated function (and configuration for decorator factories) in cells. Callbacks for event handlers, retry policies and GUI buttons are often closures that capture the context they need (an id, a connection).\nUnderstanding closures explains decorator state lifetime (per decorated function), the need for nonlocal for counters, why loops creating callbacks need value binding, and memory leaks when long-lived callbacks capture large objects or self (use weak references or explicit unregistration).'],
-  ['c', 'A configurable counter factory', 'Write `make_counter(start=0, step=1)` returning a function `inc()` that returns the next value each call, plus attributes `inc.reset()` (back to start) and `inc.peek()` (current value without incrementing). Each counter is independent.', `def make_counter(start=0, step=1):
-    count = start
-    def inc():
-        count += step
-        return count
-    return inc`, `a = make_counter(); b = make_counter(10, 5)
-assert [a(), a(), a()] == [1, 2, 3]
-assert b() == 15 and a.peek() == 3
-a.reset()
-assert a.peek() == 0 and a() == 1 and b() == 20`, `def make_counter(start=0, step=1):
-    count = start
-    def inc():
-        nonlocal count
-        count += step
-        return count
-    def reset():
-        nonlocal count
-        count = start
-    def peek():
-        return count
-    inc.reset, inc.peek = reset, peek
-    return inc`],
-  ['c', 'Fix the callback loop', '`make_handlers(names)` should return a dict name → function that returns `"handled " + name`. The starter returns the wrong name for every handler. Fix it without default arguments (use a factory or partial).', `def make_handlers(names):
-    handlers = {}
-    for name in names:
-        handlers[name] = lambda: "handled " + name
-    return handlers`, `import inspect
-h = make_handlers(["a", "b", "c"])
-assert h["a"]() == "handled a" and h["c"]() == "handled c"
-assert all(len(inspect.signature(f).parameters) == 0 for f in h.values()), "no extra parameters"`, `import functools
-
-def _handle(name):
-    return "handled " + name
-
-def make_handlers(names):
-    return {name: functools.partial(_handle, name) for name in names}`],
-  ['c', 'Memoize with a closure', 'Write `memoize(fn)` using a closure (no functools) that caches results by positional arguments, exposes `wrapper.cache` (the dict) and `wrapper.hits` (an int updated on each cache hit).', `def memoize(fn):
-    def wrapper(*args):
-        return fn(*args)
-    return wrapper`, `calls = []
-@memoize
-def sq(x):
-    calls.append(x)
-    return x * x
-assert sq(3) == 9 and sq(3) == 9 and sq(4) == 16
-assert calls == [3, 4], calls
-assert sq.cache == {(3,): 9, (4,): 16} and sq.hits == 1`, `def memoize(fn):
-    cache = {}
-    def wrapper(*args):
-        if args in cache:
-            wrapper.hits += 1
-            return cache[args]
-        result = cache[args] = fn(*args)
-        return result
-    wrapper.cache, wrapper.hits = cache, 0
-    return wrapper`],
-],
-/* == end scope-closures == */
 /* == functools == */
 'functools': [
   ['m', 'What does `functools.lru_cache(maxsize=128)` do when full?', ['Raises', 'Clears everything', 'Evicts the least recently used entry', 'Grows'], 2, 'Bounded LRU memoisation.'],
@@ -495,4 +336,174 @@ def describe_call(fn, *args, **kwargs):
     return dict(bound.arguments)`],
 ],
 /* == end parameters == */
+/* == scope-closures == */
+'scope-closures': [
+  ["m", "What does LEGB stand for?", ["Local, Enclosing, Global, Built-in","Local, External, Global, Base","Lambda, Enclosing, Global, Built-in","Local, Enclosing, Generic, Built-in"], 0, "The lookup order for names in functions."],
+  ["m", "When does Python decide that a name is local to a function?", ["At runtime when assigned","When declared with var","Never","At compile time: any assignment in the body makes it local everywhere in that function"], 3, "Hence UnboundLocalError."],
+  ["m", "What does `nonlocal x` do?", ["Makes x global","Creates a new local","Binds assignments to x in the nearest enclosing function scope","Deletes x"], 2, "Needed to rebind a closure variable."],
+  ["m", "What is a closure?", ["A function with no arguments","A finished generator","A class method","A function together with references to variables from enclosing scopes that it uses"], 3, "Captured variables live in cell objects."],
+  ["m", "Where are captured variables stored?", ["In __defaults__","In globals","In cell objects, reachable via fn.__closure__","In the code object constants"], 2, "cell.cell_contents gives the value."],
+  ["m", "Why do lambdas created in a loop all see the last loop value?", ["A bug in CPython","Lambdas copy globals","The GIL","Closures capture variables, not values, and look them up at call time"], 3, "Late binding: all of them read the one variable after the loop."],
+  ["m", "Which scope does a class body create for methods defined inside it?", ["An enclosing scope","Global scope","Not an enclosing scope: methods cannot see class-body names directly","Built-in scope"], 2, "Use self.x or ClassName.x."],
+  ["m", "Do comprehensions have their own scope in Python 3?", ["No","Only list comprehensions","Only generator expressions","Yes: the loop variable does not leak"], 3, "PEP 709 inlined them in 3.12 but kept scoping semantics."],
+  ["m", "What does `global x` inside a function do?", ["Makes assignments to x affect the module-level name","Reads x only","Imports x","Makes x constant"], 0, "Use sparingly; prefer returning values."],
+  ["m", "Is mutating a global list inside a function allowed without `global`?", ["No","Only for dicts","Yes, because mutation is not rebinding","Only with nonlocal"], 2, "Only assignment to the name needs the declaration."],
+  ["m", "How long does a closure variable live?", ["Until the outer function returns","Until garbage collection runs","Forever","As long as any inner function referencing its cell is alive"], 3, "Cells keep it alive."],
+  ["m", "Where does `except E as e` leave the name e after the block?", ["Deleted","Bound to the exception","Set to None","Global"], 0, "Prevents reference cycles through tracebacks."],
+  ["m", "What does the walrus operator in a comprehension bind to?", ["The comprehension scope","A global always","The enclosing function (or module) scope","Nothing"], 2, "PEP 572 special rule."],
+  ["m", "`deposit` and `balance` are returned by one call of `make_account()` and both use `total`. What do they share?", ["Nothing, each has a copy of total","The frame of make_account, which keeps running","A global variable called total","The same cell, so balance sees what deposit writes"], 3, "One cell per variable and per call of the outer function. A second call makes a second cell."],
+  ["m", "Two closures created by the same outer call share…", ["The same cells for shared variables","Nothing","Copies of variables","Only globals"], 0, "They see each other’s nonlocal updates."],
+  ["m", "What does `locals()` return inside a function?", ["A live writable view","globals()","A snapshot dict, new at each call since 3.13; writing to it changes no variable","The closure cells"], 2, "PEP 667 clarified the semantics."],
+  ["m", "Built-in names like `len` can be shadowed by…", ["Nothing","Only imports","Only classes","A global or local variable with the same name"], 3, "Avoid naming variables list, id, type, input."],
+  ["m", "`functools.partial(f, 1)` vs `lambda x: f(1, x)` regarding binding?", ["partial evaluates and stores 1 immediately","Both late-bind","lambda stores 1 immediately","They are identical objects"], 0, "partial captures values, not variables."],
+  ["m", "Which statement creates a new scope?", ["if","for","def / lambda / class / comprehension","with"], 2, "Blocks like if/for/with/try do not create scopes."],
+  ["m", "`g = (x * k for x in items)` is created, then `items` and `k` are bound to other objects. What does `g` use?", ["The old items and the old k","The new items and the new k","The old items and the new k","It raises RuntimeError"], 2, "The first iterable is evaluated at once, everything else while the generator runs."],
+  ["o", `fs = [lambda: i for i in range(3)]
+gs = [lambda i=i: i for i in range(3)]
+print([f() for f in fs], [g() for g in gs])`, ["[0, 1, 2] [0, 1, 2]","[2, 2, 2] [0, 1, 2]","[2, 2, 2] [2, 2, 2]","[0, 1, 2] [2, 2, 2]"], 1, "Late binding vs default-argument binding."],
+  ["o", `def counter():
+    n = 0
+    def inc():
+        nonlocal n
+        n += 1
+        return n
+    return inc
+a, b = counter(), counter()
+a(); a()
+print(a(), b())`, ["3 1","3 3","1 1","2 1"], 0, "Each call to counter creates a new cell."],
+  ["o", `x = "global"
+def outer():
+    x = "enclosing"
+    def inner():
+        return x
+    return inner()
+print(outer(), x)`, ["global global","enclosing global","enclosing enclosing","global enclosing"], 1, "LEGB: enclosing before global."],
+  ["o", `x = 1
+def f():
+    try:
+        print(x)
+    except UnboundLocalError:
+        print("unbound")
+    x = 2
+f()`, ["1","unbound","2","None"], 1, "x is local throughout f."],
+  ["o", `def make():
+    items = []
+    def add(v):
+        items.append(v)
+        return items
+    return add
+add = make()
+add(1)
+print(add(2), add.__closure__[0].cell_contents)`, ["[1, 2] [1, 2]","[2] [1, 2]","[1, 2] []","TypeError"], 0, "Mutating a captured list needs no nonlocal."],
+  ["o", `total = 0
+def add(n):
+    global total
+    total += n
+add(2); add(3)
+print(total)`, ["0","5","3","UnboundLocalError"], 1, "global rebinds the module name."],
+  ["o", `class Shop:
+    tax = 2
+    def total(self, price):
+        return price * tax
+tax = 5
+print(Shop().total(10))`, ["20","50","NameError","10"], 1, "A class body is no enclosing scope: the method finds the tax of the module. `self.tax` would be 2."],
+  ["o", `def outer():
+    def get():
+        return v
+    try:
+        get()
+    except NameError as e:
+        first = type(e).__name__
+    v = 2
+    return first, get()
+print(outer())`, ["('UnboundLocalError', 2)","('NameError', 2)","(2, 2)","('NameError', None)"], 1, "The cell exists, but it is empty at the first call. After the assignment the same function finds the value."],
+  ["o", `def outer():
+    v = 1
+    def get():
+        return v
+    v = 2
+    return get
+print(outer()())`, ["1","2","NameError","None"], 1, "The closure reads the cell when called, after v = 2."],
+  ["o", `def f():
+    a = 1
+    def g():
+        b = 2
+        return locals()
+    return sorted(g())
+print(f())`, ["['a', 'b']","['b']","['a']","[]"], 1, "g does not reference a, so a is not captured."],
+  ["o", `if (n := 5) > 3:
+    big = [y for x in range(3) if (y := x * n) > 4]
+print(n, big, y)`, ["5 [5, 10] 10","5 [5, 10] NameError","5 [0, 5, 10] 10","3 [5, 10] 10"], 0, "The walrus target y binds in the enclosing (module) scope."],
+  ["o", `def make_adders():
+    return [lambda x, n=n: x + n for n in (1, 2)]
+a1, a2 = make_adders()
+print(a1(10), a2(10))`, ["12 12","11 12","11 11","TypeError"], 1, "Default-argument binding freezes n."],
+  ["t", "Explain LEGB and the compile-time rule that causes UnboundLocalError.", "Name lookup in a function searches Local, then Enclosing function scopes, then Global (module), then Built-ins. Which scope a name belongs to is decided by the compiler: if a function assigns to a name anywhere (assignment, augmented assignment, for target, import, def, except-as, with-as), that name is local for the entire function unless declared `global` or `nonlocal`. So reading the name before its assignment finds an empty local slot and raises UnboundLocalError, even if a global with the same name exists. Fix by declaring the scope, renaming, or passing the value as a parameter."],
+  ["t", "How do closures capture variables, and what is a cell?", "When an inner function references a variable of an enclosing function, the compiler stores that variable in a cell object instead of a plain local slot. Both functions access the variable through the cell (`LOAD_DEREF`/`STORE_DEREF`), and the inner function keeps a tuple of cells in `__closure__` (names in `__code__.co_freevars`). Because the cell holds a reference to the variable, not a snapshot of its value, the inner function sees later changes (late binding) and keeps the variable alive after the outer function returns."],
+  ["t", "Describe the late-binding closure bug and three ways to fix it.", "Creating functions in a loop (`[lambda: i for i in range(3)]`) captures the loop variable i itself; when the functions run later, i holds its final value, so all return the same result. Fixes: (1) bind the value at definition time with a default argument `lambda i=i: i`; (2) use `functools.partial(fn, i)` which stores the value; (3) create each function in a factory call (`def make(i): return lambda: i`) so each has its own cell. Option 3 or partial avoids exposing an overridable parameter."],
+  ["t", "When should you use nonlocal vs a class to keep state?", "`nonlocal` is fine for small, private state in a closure: a counter, a cached value, a flag in a decorator. It keeps the state truly encapsulated and the code short. When state grows (several variables, several operations, need for introspection, reset, testing, or serialisation), a class is clearer: explicit attributes, methods, a repr, and easier mocking. Closures over mutable containers (`state = {}`) are a sign you are reinventing an object."],
+  ["t", "Why can a method not see class-level names directly, and how do comprehensions in class bodies interact with this?", "A class body executes in its own namespace, but that namespace is not an enclosing scope for functions defined inside it; otherwise every method would implicitly close over class attributes and break attribute lookup semantics (instance overrides, inheritance). Methods access class attributes via `self.x` or `type(self).x`. Comprehensions are implemented as nested scopes too (still semantically, even after 3.12 inlining), so `[n * i for i in range(3)]` in a class body cannot see the class variable n in its body; only the outermost iterable is evaluated in the class scope."],
+  ["t", "What problems do global variables cause, and what are better alternatives?", "Globals create hidden coupling (any function can change them), make tests order-dependent and hard to isolate, cause thread-safety issues, and complicate reuse (only one configuration per process). Reassigning them requires `global`, which is a code smell in most functions. Alternatives: pass values as parameters and return results; group related state into objects injected where needed; use constants (UPPER_CASE, never reassigned) for configuration; `contextvars.ContextVar` for per-request/task context; and module-level singletons only for truly process-wide resources such as a logger."],
+  ["t", "How would you explain what `functools.partial` captures compared with a lambda?", "`partial(f, *args, **kwargs)` evaluates its arguments immediately and stores the resulting objects in the partial object (`.func`, `.args`, `.keywords`). A lambda captures variables through closure cells and looks them up when called. So partial avoids late-binding surprises, is introspectable and picklable (if f is), and works well with `inspect.signature`. A lambda is more flexible (can reorder or transform arguments) but its captured variables can change after creation."],
+  ["t", "What is a ContextVar and why is it better than a global for request context in async code?", "`contextvars.ContextVar` stores values per execution context. Each asyncio Task runs in a copy of the context taken at creation, so setting a request id in one task does not affect concurrently running tasks; `asyncio.to_thread` also copies the context. A plain global (or threading.local) would be shared by all tasks on the same thread, leaking data between concurrent requests. Use ContextVar for request ids, current user, tracing spans and similar ambient context; set it with a token and reset it in finally."],
+  ["t", "Explain why `x += 1` inside a nested function fails without nonlocal even though `x.append(1)` works.", "`x += 1` is an assignment to x, so the compiler makes x local to the inner function; reading it for the addition then finds an unbound local and raises UnboundLocalError. `x.append(1)` only reads the name x (to get the list object) and mutates that object; no assignment to the name happens, so x resolves to the enclosing scope through a cell. Declare `nonlocal x` to rebind the enclosing variable, or keep state in a mutable container (less clear)."],
+  ["t", "How do closures relate to decorators and callbacks in real codebases?", "Every function-based decorator is a closure: the wrapper captures the decorated function (and configuration for decorator factories) in cells. Callbacks for event handlers, retry policies and GUI buttons are often closures that capture the context they need (an id, a connection). Understanding closures explains decorator state lifetime (per decorated function), the need for nonlocal for counters, why loops creating callbacks need value binding, and memory leaks when long-lived callbacks capture large objects or self (use weak references or explicit unregistration)."],
+  ["c", "A configurable counter factory", "Write `make_counter(start=0, step=1)` returning a function `inc()` that returns the next value each call, plus attributes `inc.reset()` (back to start) and `inc.peek()` (current value without incrementing). Each counter is independent.", `def make_counter(start=0, step=1):
+    count = start
+    def inc():
+        count += step
+        return count
+    return inc`, `a = make_counter(); b = make_counter(10, 5)
+assert [a(), a(), a()] == [1, 2, 3]
+assert b() == 15 and a.peek() == 3
+a.reset()
+assert a.peek() == 0 and a() == 1 and b() == 20`, `def make_counter(start=0, step=1):
+    count = start
+    def inc():
+        nonlocal count
+        count += step
+        return count
+    def reset():
+        nonlocal count
+        count = start
+    def peek():
+        return count
+    inc.reset, inc.peek = reset, peek
+    return inc`],
+  ["c", "Fix the callback loop", "`make_handlers(names)` should return a dict name → function that returns `\"handled \" + name`. The starter returns the wrong name for every handler. Fix it without default arguments (use a factory or partial).", `def make_handlers(names):
+    handlers = {}
+    for name in names:
+        handlers[name] = lambda: "handled " + name
+    return handlers`, `import inspect
+h = make_handlers(["a", "b", "c"])
+assert h["a"]() == "handled a" and h["c"]() == "handled c"
+assert all(len(inspect.signature(f).parameters) == 0 for f in h.values()), "no extra parameters"`, `import functools
+
+def _handle(name):
+    return "handled " + name
+
+def make_handlers(names):
+    return {name: functools.partial(_handle, name) for name in names}`],
+  ["c", "Memoize with a closure", "Write `memoize(fn)` using a closure (no functools) that caches results by positional arguments, exposes `wrapper.cache` (the dict) and `wrapper.hits` (an int updated on each cache hit).", `def memoize(fn):
+    def wrapper(*args):
+        return fn(*args)
+    return wrapper`, `calls = []
+@memoize
+def sq(x):
+    calls.append(x)
+    return x * x
+assert sq(3) == 9 and sq(3) == 9 and sq(4) == 16
+assert calls == [3, 4], calls
+assert sq.cache == {(3,): 9, (4,): 16} and sq.hits == 1`, `def memoize(fn):
+    cache = {}
+    def wrapper(*args):
+        if args in cache:
+            wrapper.hits += 1
+            return cache[args]
+        result = cache[args] = fn(*args)
+        return result
+    wrapper.cache, wrapper.hits = cache, 0
+    return wrapper`],
+],
+/* == end scope-closures == */
 };
