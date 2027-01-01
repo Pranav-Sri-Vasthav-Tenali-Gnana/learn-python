@@ -1,145 +1,4 @@
 export default {
-/* == performance == */
-'performance': [
-  ["m", "First step before optimising?", ["Rewrite in C","Measure and profile to find the actual hot spot","Add caching everywhere","Use threads"], 1, "Otherwise you polish a place that takes two per cent of the time."],
-  ["m", "Which clock should you use for timing code?", ["time.time()","datetime.now()","time.clock()","time.perf_counter()"], 3, "It only runs forwards and has the finest steps. time.time() can jump."],
-  ["m", "For timeit micro-benchmarks, report…", ["the minimum of several repeats","the mean","the maximum","the first run"], 0, "Disturbances only make a run slower, so the quickest one is the cleanest."],
-  ["m", "In cProfile output, tottime is…", ["total including callees","number of calls","time inside the function itself","wall time"], 2, "cumtime also contains everything that the function calls."],
-  ["m", "What is py-spy?", ["A linter","A test runner","A debugger only","A low-overhead sampling profiler that attaches to running processes"], 3, "It samples from outside, so the process needs no preparation and no restart."],
-  ["m", "Membership test in a list inside a loop costs…", ["O(1) per test","O(n) per test, O(n·m) overall","O(log n)","Nothing"], 1, "A set or dict needs about one step per lookup."],
-  ["m", "Which is O(1) at both ends?", ["list","tuple","collections.deque","str"], 2, "With a list, pop(0) has to move all the other entries."],
-  ["m", "Best way to build a big string from parts?", ["\"\".join(parts)","+= in a loop","format in a loop","reduce"], 0, "Each += may copy everything so far. join knows the full length beforehand."],
-  ["m", "heapq is best for…", ["sorting once","top-k and priority queues (O(log n) push/pop)","membership","random access"], 1, "heapq.nlargest(10, rows) needs no complete sorting."],
-  ["m", "The N+1 query problem is…", ["a math error","a GIL issue","a cache bug","one query for a list plus one per item, instead of a batched query"], 3, "In Django select_related or prefetch_related, in SQLAlchemy selectinload."],
-  ["m", "Logging `log.debug(f\"{expensive()}\")` costs…", ["the expensive call even when debug logging is disabled","nothing when debug is off","only memory","a thread"], 0, "Use log.debug(\"%s\", value)."],
-  ["m", "When is NumPy much faster than Python loops?", ["Always","String processing","Numeric operations on whole arrays (vectorised C loops)","Small lists"], 2, "Avoid Python-level loops over arrays."],
-  ["m", "What does lru_cache trade for speed?", ["CPU","Correctness","Nothing","Memory and potential staleness"], 3, "So limit it with maxsize, and think about when an entry becomes wrong."],
-  ["m", "Why can a generator expression be slower than a list comprehension in some cases?", ["They are always faster","Per-item generator resumption overhead; if you need the data twice, recomputing is worse","They use threads","They are interpreted twice"], 1, "In return it needs memory for only one element at a time."],
-  ["m", "A part takes 10 % of the running time. What is the most you can gain by making it faster?", ["10 times the speed","50 %","About 10 % of the time","It depends only on the number of cores"], 2, "Amdahl: the other 90 % stay as they are. So look at the largest share first."],
-  ["m", "What is new about `profiling.sampling` in Python 3.15?", ["It looks into a process from outside at short intervals and hardly slows it down","It counts every call exactly","It works only with Cython code","It replaces timeit"], 0, "It can also attach to a running process. cProfile remains, as a tracing profiler."],
-  ["m", "Which is an algorithmic improvement rather than micro-optimisation?", ["Caching attribute lookups in locals","Replacing nested scans with a dict index","Using f-strings","Removing comments"], 1, "From n · m steps to n + m. Tricks with locals save only a few per cent."],
-  ["m", "What does `operator.itemgetter(\"k\")` improve over a lambda key?", ["Correctness","Memory","Nothing","Readability and slightly speed (C implementation)"], 3, "It runs in C and says clearly what is compared. attrgetter does the same for attributes."],
-  ["m", "Compile a regex used in a hot loop…", ["once outside the loop (re.compile)","every iteration","never","with eval"], 0, "re has a small cache of its own, but one compile outside is clearer."],
-  ["m", "Which statement about micro-optimisations is right?", ["Always worth it","Never","Only in measured hot loops, documented, since CPython releases keep improving","Only in tests"], 2, "They make the code harder to read, and the next version may make them useless."],
-  ["o", `nums = list(range(1000))
-s = set(nums)
-print(999 in nums, 999 in s, type(s).__name__)`, ["True False set","False True set","True True list","True True set"], 3, "The answer is the same. The list needs up to 1,000 steps, the set about one."],
-  ["o", `from collections import deque
-d = deque([1, 2, 3], maxlen=3)
-d.append(4); d.appendleft(0)
-print(list(d))`, ["[0, 1, 2, 3, 4]","[0, 2, 3]","[2, 3, 4]","[0, 1, 2]"], 1, "maxlen removes an entry at the opposite end when a new one comes in."],
-  ["o", `import heapq
-scores = {"a": 5, "b": 9, "c": 7, "d": 1}
-print(heapq.nlargest(2, scores, key=scores.get), heapq.nsmallest(1, scores.values()))`, ["['b', 'a'] [1]","[9, 7] [1]","['b', 'c'] [1]","TypeError"], 2, "With key= you get the names with the largest values, without sorting them all."],
-  ["o", `import bisect
-grades = [60, 70, 80, 90]
-letters = "FDCBA"
-print([letters[bisect.bisect(grades, s)] for s in (55, 70, 85, 99)])`, ["['F', 'C', 'B', 'A']","['F', 'D', 'B', 'A']","['D', 'C', 'B', 'A']","IndexError"], 0, "Binary search thresholds."],
-  ["o", `from collections import Counter
-c = Counter("mississippi")
-print(c.most_common(2), c["s"])`, ["[('s', 4), ('i', 4)] 4","[('i', 4), ('s', 4)] 4","[('i', 4), ('p', 2)] 4","TypeError"], 1, "Two letters appear four times. The one that was seen first comes first."],
-  ["o", `import statistics
-times = [10] * 9 + [500]
-print(statistics.mean(times), statistics.median(times), max(times))`, ["59 59 500","10 10.0 500","59 500 10","59 10.0 500"], 3, "Nine of ten are quick, but the average suggests 59. So give median and p95."],
-  ["o", `import cProfile, pstats, io
-def slow(): return sum(i * i for i in range(2000))
-p = cProfile.Profile()
-p.enable(); slow(); p.disable()
-s = io.StringIO()
-pstats.Stats(p, stream=s).sort_stats("cumulative").print_stats()
-print("slow" in s.getvalue())`, ["True","False","None","TypeError"], 0, "The table lists each function that was called in between."],
-  ["o", `from functools import lru_cache
-@lru_cache(maxsize=None)
-def ways(n):
-    return 1 if n <= 1 else ways(n - 1) + ways(n - 2)
-print(ways(80), ways.cache_info().misses)`, ["37889062373143906 80","23416728348467685 81","37889062373143906 81","RecursionError"], 2, "Memoised Fibonacci-like recursion: 81 distinct n."],
-  ["o", `customers = [{"id": i, "n": f"c{i}"} for i in range(5)]
-orders = [{"c": i % 5} for i in range(12)]
-by_id = {c["id"]: c for c in customers}
-counts = {}
-for o in orders:
-    name = by_id[o["c"]]["n"]
-    counts[name] = counts.get(name, 0) + 1
-print(counts)`, ["{'c0': 2, 'c1': 2, 'c2': 2, 'c3': 3, 'c4': 3}","{'c0': 12}","KeyError","{'c0': 3, 'c1': 3, 'c2': 2, 'c3': 2, 'c4': 2}"], 3, "The dict is built once, then each order needs only one lookup."],
-  ["o", `parts = []
-for i in range(5):
-    parts.append(str(i))
-print("".join(parts), "-".join(map(str, range(3))))`, ["0 1 2 3 4 0-1-2","01234 0-1-2","01234 012","TypeError"], 1, "join puts the parts together in a single pass."],
-  ["o", `from operator import itemgetter, attrgetter
-rows = [("b", 2), ("a", 2), ("c", 1)]
-print(sorted(rows, key=itemgetter(1, 0)))`, ["[('a', 2), ('b', 2), ('c', 1)]","[('c', 1), ('b', 2), ('a', 2)]","[('c', 1), ('a', 2), ('b', 2)]","TypeError"], 2, "First by field 1, and with equal values by field 0."],
-  ["o", `import re
-pat = re.compile(r"(\\d+)-(\\d+)")
-print([int(a) + int(b) for a, b in pat.findall("1-2 10-20 x-y")])`, ["[3, 30]","[3]","['1-2', '10-20']","TypeError"], 0, "findall returns the two groups of each match; x-y does not fit."],
-  ["t", "Describe your workflow for making a slow Python function faster.", "Define the goal and metric (latency, throughput, memory) with realistic inputs; write or keep a benchmark (timeit/pyperf or a scripted run) and tests for correctness. Profile (cProfile with sort by cumulative/tottime, or py-spy/scalene) to find the hot spots. Fix the biggest problem first, usually algorithmic or I/O-related (better data structures, batching, caching, avoiding repeated work). Re-measure after each change, keep changes that matter, and document numbers in the PR. Only then consider micro-optimisations, vectorisation, compiled extensions or parallelism, and stop when the goal is met."],
-  ["t", "Explain the difference between deterministic and sampling profilers and when to use each.", "Deterministic profilers (cProfile, profile) record every function call and return, giving exact call counts and per-function times, but add significant overhead that distorts small functions and makes them unsuitable for production. Sampling profilers (py-spy, scalene, pyinstrument) periodically capture stacks, with low overhead and statistical accuracy, can attach to running processes, show native frames and produce flame graphs. Use cProfile in development to find call counts and N+1 patterns; use sampling profilers in production or for long-running workloads, and line profilers (line_profiler, scalene) to zoom into one function."],
-  ["t", "How do data structure choices affect performance in Python? Give examples.", "Lists: O(1) append/pop at end, O(n) insert/pop at front and membership. deque: O(1) at both ends (queues, sliding windows). set/dict: O(1) average membership and lookup (deduplication, indexes, joins). heapq: O(log n) push/pop (priority queues, top-k, merging sorted streams). bisect: O(log n) search in sorted lists (range lookups, thresholds). Counter/defaultdict: concise counting/grouping in C-backed loops. Examples: replacing `if x in big_list` with a set turned O(n·m) into O(n); `list.pop(0)` queues replaced by deque; building a dict index instead of scanning for each lookup."],
-  ["t", "What are the most common performance anti-patterns in Python web services?", "N+1 database queries (loading related objects in a loop); unbounded or missing pagination; doing I/O sequentially that could be batched or concurrent; missing indexes; serialising huge responses with slow JSON libraries; computing expensive values per request that could be cached; eager debug logging and string formatting; CPU-heavy work in request threads or the event loop; creating clients/connections per request instead of pooling; and loading whole files or result sets into memory. Most are found quickly with APM traces, query logging and profilers."],
-  ["t", "When should you use caching, and what are its risks?", "Cache when the same expensive computation or I/O repeats with the same inputs and results can tolerate some staleness: memoising pure functions (lru_cache), per-instance derived values (cached_property), HTTP responses, database reads (Redis with TTL), compiled templates/regexes. Risks: stale data (need TTLs or invalidation on writes), memory growth (bound sizes), cache stampedes (many concurrent misses recompute; use single-flight or locks), keys that miss inputs (wrong results), caching mutable objects that callers modify, and complexity in multi-instance deployments (local caches diverge)."],
-  ["t", "When should you reach for NumPy, Cython/Rust, Numba or PyPy?", "NumPy/pandas/Polars: numeric or tabular data where operations can be expressed on whole arrays/columns (vectorisation gives 10-100x). Numba: numeric loops that cannot be vectorised easily, with minimal code changes (@njit). Cython or Rust (PyO3/maturin): custom hot logic needing native speed, control over memory or releasing the GIL for parallelism, at the cost of a build pipeline. PyPy: long-running pure-Python applications that benefit from a tracing JIT, if their C-extension dependencies work. Always profile first; the hot spot may be I/O, an algorithm, or a library call where none of these help."],
-  ["t", "How do you benchmark correctly and avoid misleading results?", "Use realistic input sizes and data distributions; separate setup from the measured code; repeat runs and report the minimum (micro-benchmarks) or distributions/percentiles (end-to-end); warm up (3.11+ specialises after a few dozen calls); control noise (no other heavy processes, CPU frequency scaling; pyperf can isolate); check the result so the work is not optimised away; compare against a baseline on the same machine and Python version. Beware micro-benchmarks that do not reflect production bottlenecks, and always confirm improvements end to end."],
-  ["t", "How can logging and string formatting hurt performance, and how do you avoid it?", "Formatting messages eagerly (`log.debug(f\"state {expensive_repr(obj)}\")`) computes the string and any embedded expensive calls even when the log level filters the record out. High-volume logging with complex formatting, synchronous handlers writing to slow destinations, and logging inside tight loops add measurable overhead. Use lazy %-style arguments (`log.debug(\"state %s\", obj)`), guard expensive diagnostics with `if log.isEnabledFor(logging.DEBUG):`, use QueueHandler for non-blocking output, sample high-volume logs, and avoid logging per item in hot loops."],
-  ["t", "Explain amortised complexity with list.append and why string += is risky.", "list.append is amortised O(1): the list over-allocates capacity, so most appends just write into spare space, and occasional resizes copy all elements but happen geometrically rarely, averaging O(1) per append. String concatenation `s += t` creates a new string each time because strings are immutable, copying everything: O(n) per step and O(n²) overall. CPython has an optimisation that resizes in place when the string has a single reference, which often hides the cost, but it fails when another reference exists, in other implementations, or in some contexts. Collect parts in a list and `\"\".join` them for guaranteed linear time."],
-  ["t", "What is the trade-off between performance work and code maintainability?", "Optimised code is often longer, less idiomatic and more fragile: local aliases, manual inlining, caches with invalidation logic, vectorised expressions that are hard to read, native extensions needing separate build pipelines. That cost is paid by every future reader and maintainer. So optimise only measured bottlenecks that matter for users or costs, prefer algorithmic improvements that also simplify code, isolate optimised sections behind clear interfaces with tests and benchmarks, document why (with numbers), and revisit when Python versions or requirements change. Sometimes scaling hardware is cheaper than engineering time."],
-  ["c", "From O(n·m) to O(n + m)", "Write `join_orders(customers, orders)` returning a list of `(customer_name, order_total)` for each order in input order, where customers is a list of dicts with `id`/`name` and orders have `customer_id`/`total`. Orders with unknown customers are skipped. It must handle 20,000 customers × 20,000 orders quickly (build an index).", `def join_orders(customers, orders):
-    out = []
-    for o in orders:
-        for c in customers:
-            if c["id"] == o["customer_id"]:
-                out.append((c["name"], o["total"]))
-    return out`, `import time
-cs = [{"id": i, "name": "c%d" % i} for i in range(20000)]
-os_ = [{"customer_id": (i * 7) % 20003, "total": i} for i in range(20000)]
-t = time.perf_counter()
-r = join_orders(cs, os_)
-assert time.perf_counter() - t < 0.5, "too slow"
-assert r[:2] == [("c0", 0), ("c7", 1)] and len(r) == sum(1 for o in os_ if o["customer_id"] < 20000)`, `def join_orders(customers, orders):
-    names = {c["id"]: c["name"] for c in customers}
-    return [(names[o["customer_id"]], o["total"]) for o in orders if o["customer_id"] in names]`],
-  ["c", "Top-k streaming", "Write `top_k(stream, k, key)` returning the k items with the largest key values in descending order using a bounded heap of size k (do not sort the whole stream). Ties keep the earliest item first. The stream may be a generator.", `def top_k(stream, k, key):
-    return sorted(stream, key=key)[-k:][::-1]   # sorts everything, and ties come out in the wrong order`, `import itertools
-data = [("a", 5), ("b", 9), ("c", 7), ("d", 9), ("e", 1)]
-assert top_k(iter(data), 3, key=lambda x: x[1]) == [("b", 9), ("d", 9), ("c", 7)]
-assert top_k(iter([]), 2, key=abs) == []
-big = (i % 1000 for i in range(200000))
-assert top_k(big, 2, key=lambda x: x) == [999, 999]`, `import heapq, itertools
-
-def top_k(stream, k, key):
-    heap = []
-    counter = itertools.count()
-    for item in stream:
-        entry = (key(item), -next(counter), item)
-        if len(heap) < k:
-            heapq.heappush(heap, entry)
-        elif entry > heap[0]:
-            heapq.heapreplace(heap, entry)
-    return [item for _, _, item in sorted(heap, reverse=True)]`],
-  ["c", "Memoised path counter", "Count paths in a grid from the top-left to the bottom-right moving only right or down, avoiding blocked cells given as a set of (r, c). Write `paths(rows, cols, blocked)` using memoisation (functools.cache or a dict) so a 60x60 grid is instant.", `def paths(rows, cols, blocked):
-    def go(r, c):
-        if (r, c) in blocked or r >= rows or c >= cols:
-            return 0
-        if (r, c) == (rows - 1, cols - 1):
-            return 1
-        return go(r + 1, c) + go(r, c + 1)
-    return go(0, 0)`, `import time
-assert paths(3, 3, set()) == 6 and paths(3, 3, {(1, 1)}) == 2 and paths(2, 2, {(0, 0)}) == 0
-t = time.perf_counter()
-assert paths(11, 11, set()) == 184756
-assert time.perf_counter() - t < 0.05, "too slow: memoise the recursion"
-assert paths(60, 60, set()) == 24356699707654619143838606602026720`, `from functools import lru_cache
-
-def paths(rows, cols, blocked):
-    blocked = frozenset(blocked)
-    @lru_cache(maxsize=None)
-    def go(r, c):
-        if (r, c) in blocked or r >= rows or c >= cols:
-            return 0
-        if (r, c) == (rows - 1, cols - 1):
-            return 1
-        return go(r + 1, c) + go(r, c + 1)
-    return go(0, 0)`],
-],
-/* == end performance == */
 /* == bytecode == */
 'bytecode': [
   ["m", "What does CPython execute?", ["Source text directly","Bytecode instructions in code objects, run by the evaluation loop","Machine code always","AST nodes"], 1, "The source is translated first, then the evaluation loop runs the instructions."],
@@ -509,4 +368,145 @@ def memo_method(maxsize):
     return deco`],
 ],
 /* == end memory-gc == */
+/* == performance == */
+'performance': [
+  ["m", "First step before optimising?", ["Rewrite in C","Measure and profile to find the actual hot spot","Add caching everywhere","Use threads"], 1, "Otherwise you polish a place that takes two per cent of the time."],
+  ["m", "Which clock should you use for timing code?", ["time.time()","datetime.now()","time.clock()","time.perf_counter()"], 3, "It only runs forwards and has the finest steps. time.time() can jump."],
+  ["m", "For timeit micro-benchmarks, report…", ["the minimum of several repeats","the mean","the maximum","the first run"], 0, "Disturbances only make a run slower, so the quickest one is the cleanest."],
+  ["m", "In cProfile output, tottime is…", ["total including callees","number of calls","time inside the function itself","wall time"], 2, "cumtime also contains everything that the function calls."],
+  ["m", "What is py-spy?", ["A linter","A test runner","A debugger only","A low-overhead sampling profiler that attaches to running processes"], 3, "It samples from outside, so the process needs no preparation and no restart."],
+  ["m", "Membership test in a list inside a loop costs…", ["O(1) per test","O(n) per test, O(n·m) overall","O(log n)","Nothing"], 1, "A set or dict needs about one step per lookup."],
+  ["m", "Which is O(1) at both ends?", ["list","tuple","collections.deque","str"], 2, "With a list, pop(0) has to move all the other entries."],
+  ["m", "Best way to build a big string from parts?", ["\"\".join(parts)","+= in a loop","format in a loop","reduce"], 0, "Each += may copy everything so far. join knows the full length beforehand."],
+  ["m", "heapq is best for…", ["sorting once","top-k and priority queues (O(log n) push/pop)","membership","random access"], 1, "heapq.nlargest(10, rows) needs no complete sorting."],
+  ["m", "The N+1 query problem is…", ["a math error","a GIL issue","a cache bug","one query for a list plus one per item, instead of a batched query"], 3, "In Django select_related or prefetch_related, in SQLAlchemy selectinload."],
+  ["m", "Logging `log.debug(f\"{expensive()}\")` costs…", ["the expensive call even when debug logging is disabled","nothing when debug is off","only memory","a thread"], 0, "Use log.debug(\"%s\", value)."],
+  ["m", "When is NumPy much faster than Python loops?", ["Always","String processing","Numeric operations on whole arrays (vectorised C loops)","Small lists"], 2, "Avoid Python-level loops over arrays."],
+  ["m", "What does lru_cache trade for speed?", ["CPU","Correctness","Nothing","Memory and potential staleness"], 3, "So limit it with maxsize, and think about when an entry becomes wrong."],
+  ["m", "Why can a generator expression be slower than a list comprehension in some cases?", ["They are always faster","Per-item generator resumption overhead; if you need the data twice, recomputing is worse","They use threads","They are interpreted twice"], 1, "In return it needs memory for only one element at a time."],
+  ["m", "A part takes 10 % of the running time. What is the most you can gain by making it faster?", ["10 times the speed","50 %","About 10 % of the time","It depends only on the number of cores"], 2, "Amdahl: the other 90 % stay as they are. So look at the largest share first."],
+  ["m", "What is new about `profiling.sampling` in Python 3.15?", ["It looks into a process from outside at short intervals and hardly slows it down","It counts every call exactly","It works only with Cython code","It replaces timeit"], 0, "It can also attach to a running process. cProfile remains, as a tracing profiler."],
+  ["m", "Which is an algorithmic improvement rather than micro-optimisation?", ["Caching attribute lookups in locals","Replacing nested scans with a dict index","Using f-strings","Removing comments"], 1, "From n · m steps to n + m. Tricks with locals save only a few per cent."],
+  ["m", "What does `operator.itemgetter(\"k\")` improve over a lambda key?", ["Correctness","Memory","Nothing","Readability and slightly speed (C implementation)"], 3, "It runs in C and says clearly what is compared. attrgetter does the same for attributes."],
+  ["m", "Compile a regex used in a hot loop…", ["once outside the loop (re.compile)","every iteration","never","with eval"], 0, "re has a small cache of its own, but one compile outside is clearer."],
+  ["m", "Which statement about micro-optimisations is right?", ["Always worth it","Never","Only in measured hot loops, documented, since CPython releases keep improving","Only in tests"], 2, "They make the code harder to read, and the next version may make them useless."],
+  ["o", `nums = list(range(1000))
+s = set(nums)
+print(999 in nums, 999 in s, type(s).__name__)`, ["True False set","False True set","True True list","True True set"], 3, "The answer is the same. The list needs up to 1,000 steps, the set about one."],
+  ["o", `from collections import deque
+d = deque([1, 2, 3], maxlen=3)
+d.append(4); d.appendleft(0)
+print(list(d))`, ["[0, 1, 2, 3, 4]","[0, 2, 3]","[2, 3, 4]","[0, 1, 2]"], 1, "maxlen removes an entry at the opposite end when a new one comes in."],
+  ["o", `import heapq
+scores = {"a": 5, "b": 9, "c": 7, "d": 1}
+print(heapq.nlargest(2, scores, key=scores.get), heapq.nsmallest(1, scores.values()))`, ["['b', 'a'] [1]","[9, 7] [1]","['b', 'c'] [1]","TypeError"], 2, "With key= you get the names with the largest values, without sorting them all."],
+  ["o", `import bisect
+grades = [60, 70, 80, 90]
+letters = "FDCBA"
+print([letters[bisect.bisect(grades, s)] for s in (55, 70, 85, 99)])`, ["['F', 'C', 'B', 'A']","['F', 'D', 'B', 'A']","['D', 'C', 'B', 'A']","IndexError"], 0, "Binary search thresholds."],
+  ["o", `from collections import Counter
+c = Counter("mississippi")
+print(c.most_common(2), c["s"])`, ["[('s', 4), ('i', 4)] 4","[('i', 4), ('s', 4)] 4","[('i', 4), ('p', 2)] 4","TypeError"], 1, "Two letters appear four times. The one that was seen first comes first."],
+  ["o", `import statistics
+times = [10] * 9 + [500]
+print(statistics.mean(times), statistics.median(times), max(times))`, ["59 59 500","10 10.0 500","59 500 10","59 10.0 500"], 3, "Nine of ten are quick, but the average suggests 59. So give median and p95."],
+  ["o", `import cProfile, pstats, io
+def slow(): return sum(i * i for i in range(2000))
+p = cProfile.Profile()
+p.enable(); slow(); p.disable()
+s = io.StringIO()
+pstats.Stats(p, stream=s).sort_stats("cumulative").print_stats()
+print("slow" in s.getvalue())`, ["True","False","None","TypeError"], 0, "The table lists each function that was called in between."],
+  ["o", `from functools import lru_cache
+@lru_cache(maxsize=None)
+def ways(n):
+    return 1 if n <= 1 else ways(n - 1) + ways(n - 2)
+print(ways(80), ways.cache_info().misses)`, ["37889062373143906 80","23416728348467685 81","37889062373143906 81","RecursionError"], 2, "Memoised Fibonacci-like recursion: 81 distinct n."],
+  ["o", `customers = [{"id": i, "n": f"c{i}"} for i in range(5)]
+orders = [{"c": i % 5} for i in range(12)]
+by_id = {c["id"]: c for c in customers}
+counts = {}
+for o in orders:
+    name = by_id[o["c"]]["n"]
+    counts[name] = counts.get(name, 0) + 1
+print(counts)`, ["{'c0': 2, 'c1': 2, 'c2': 2, 'c3': 3, 'c4': 3}","{'c0': 12}","KeyError","{'c0': 3, 'c1': 3, 'c2': 2, 'c3': 2, 'c4': 2}"], 3, "The dict is built once, then each order needs only one lookup."],
+  ["o", `parts = []
+for i in range(5):
+    parts.append(str(i))
+print("".join(parts), "-".join(map(str, range(3))))`, ["0 1 2 3 4 0-1-2","01234 0-1-2","01234 012","TypeError"], 1, "join puts the parts together in a single pass."],
+  ["o", `from operator import itemgetter, attrgetter
+rows = [("b", 2), ("a", 2), ("c", 1)]
+print(sorted(rows, key=itemgetter(1, 0)))`, ["[('a', 2), ('b', 2), ('c', 1)]","[('c', 1), ('b', 2), ('a', 2)]","[('c', 1), ('a', 2), ('b', 2)]","TypeError"], 2, "First by field 1, and with equal values by field 0."],
+  ["o", `import re
+pat = re.compile(r"(\\d+)-(\\d+)")
+print([int(a) + int(b) for a, b in pat.findall("1-2 10-20 x-y")])`, ["[3, 30]","[3]","['1-2', '10-20']","TypeError"], 0, "findall returns the two groups of each match; x-y does not fit."],
+  ["t", "Describe your workflow for making a slow Python function faster.", "Define the goal and metric (latency, throughput, memory) with realistic inputs; write or keep a benchmark (timeit/pyperf or a scripted run) and tests for correctness. Profile (cProfile with sort by cumulative/tottime, or py-spy/scalene) to find the hot spots. Fix the biggest problem first, usually algorithmic or I/O-related (better data structures, batching, caching, avoiding repeated work). Re-measure after each change, keep changes that matter, and document numbers in the PR. Only then consider micro-optimisations, vectorisation, compiled extensions or parallelism, and stop when the goal is met."],
+  ["t", "Explain the difference between deterministic and sampling profilers and when to use each.", "Deterministic profilers (cProfile, profile) record every function call and return, giving exact call counts and per-function times, but add significant overhead that distorts small functions and makes them unsuitable for production. Sampling profilers (py-spy, scalene, pyinstrument) periodically capture stacks, with low overhead and statistical accuracy, can attach to running processes, show native frames and produce flame graphs. Use cProfile in development to find call counts and N+1 patterns; use sampling profilers in production or for long-running workloads, and line profilers (line_profiler, scalene) to zoom into one function."],
+  ["t", "How do data structure choices affect performance in Python? Give examples.", "Lists: O(1) append/pop at end, O(n) insert/pop at front and membership. deque: O(1) at both ends (queues, sliding windows). set/dict: O(1) average membership and lookup (deduplication, indexes, joins). heapq: O(log n) push/pop (priority queues, top-k, merging sorted streams). bisect: O(log n) search in sorted lists (range lookups, thresholds). Counter/defaultdict: concise counting/grouping in C-backed loops. Examples: replacing `if x in big_list` with a set turned O(n·m) into O(n); `list.pop(0)` queues replaced by deque; building a dict index instead of scanning for each lookup."],
+  ["t", "What are the most common performance anti-patterns in Python web services?", "N+1 database queries (loading related objects in a loop); unbounded or missing pagination; doing I/O sequentially that could be batched or concurrent; missing indexes; serialising huge responses with slow JSON libraries; computing expensive values per request that could be cached; eager debug logging and string formatting; CPU-heavy work in request threads or the event loop; creating clients/connections per request instead of pooling; and loading whole files or result sets into memory. Most are found quickly with APM traces, query logging and profilers."],
+  ["t", "When should you use caching, and what are its risks?", "Cache when the same expensive computation or I/O repeats with the same inputs and results can tolerate some staleness: memoising pure functions (lru_cache), per-instance derived values (cached_property), HTTP responses, database reads (Redis with TTL), compiled templates/regexes. Risks: stale data (need TTLs or invalidation on writes), memory growth (bound sizes), cache stampedes (many concurrent misses recompute; use single-flight or locks), keys that miss inputs (wrong results), caching mutable objects that callers modify, and complexity in multi-instance deployments (local caches diverge)."],
+  ["t", "When should you reach for NumPy, Cython/Rust, Numba or PyPy?", "NumPy/pandas/Polars: numeric or tabular data where operations can be expressed on whole arrays/columns (vectorisation gives 10-100x). Numba: numeric loops that cannot be vectorised easily, with minimal code changes (@njit). Cython or Rust (PyO3/maturin): custom hot logic needing native speed, control over memory or releasing the GIL for parallelism, at the cost of a build pipeline. PyPy: long-running pure-Python applications that benefit from a tracing JIT, if their C-extension dependencies work. Always profile first; the hot spot may be I/O, an algorithm, or a library call where none of these help."],
+  ["t", "How do you benchmark correctly and avoid misleading results?", "Use realistic input sizes and data distributions; separate setup from the measured code; repeat runs and report the minimum (micro-benchmarks) or distributions/percentiles (end-to-end); warm up (3.11+ specialises after a few dozen calls); control noise (no other heavy processes, CPU frequency scaling; pyperf can isolate); check the result so the work is not optimised away; compare against a baseline on the same machine and Python version. Beware micro-benchmarks that do not reflect production bottlenecks, and always confirm improvements end to end."],
+  ["t", "How can logging and string formatting hurt performance, and how do you avoid it?", "Formatting messages eagerly (`log.debug(f\"state {expensive_repr(obj)}\")`) computes the string and any embedded expensive calls even when the log level filters the record out. High-volume logging with complex formatting, synchronous handlers writing to slow destinations, and logging inside tight loops add measurable overhead. Use lazy %-style arguments (`log.debug(\"state %s\", obj)`), guard expensive diagnostics with `if log.isEnabledFor(logging.DEBUG):`, use QueueHandler for non-blocking output, sample high-volume logs, and avoid logging per item in hot loops."],
+  ["t", "Explain amortised complexity with list.append and why string += is risky.", "list.append is amortised O(1): the list over-allocates capacity, so most appends just write into spare space, and occasional resizes copy all elements but happen geometrically rarely, averaging O(1) per append. String concatenation `s += t` creates a new string each time because strings are immutable, copying everything: O(n) per step and O(n²) overall. CPython has an optimisation that resizes in place when the string has a single reference, which often hides the cost, but it fails when another reference exists, in other implementations, or in some contexts. Collect parts in a list and `\"\".join` them for guaranteed linear time."],
+  ["t", "What is the trade-off between performance work and code maintainability?", "Optimised code is often longer, less idiomatic and more fragile: local aliases, manual inlining, caches with invalidation logic, vectorised expressions that are hard to read, native extensions needing separate build pipelines. That cost is paid by every future reader and maintainer. So optimise only measured bottlenecks that matter for users or costs, prefer algorithmic improvements that also simplify code, isolate optimised sections behind clear interfaces with tests and benchmarks, document why (with numbers), and revisit when Python versions or requirements change. Sometimes scaling hardware is cheaper than engineering time."],
+  ["c", "From O(n·m) to O(n + m)", "Write `join_orders(customers, orders)` returning a list of `(customer_name, order_total)` for each order in input order, where customers is a list of dicts with `id`/`name` and orders have `customer_id`/`total`. Orders with unknown customers are skipped. It must handle 20,000 customers × 20,000 orders quickly (build an index).", `def join_orders(customers, orders):
+    out = []
+    for o in orders:
+        for c in customers:
+            if c["id"] == o["customer_id"]:
+                out.append((c["name"], o["total"]))
+    return out`, `import time
+cs = [{"id": i, "name": "c%d" % i} for i in range(20000)]
+os_ = [{"customer_id": (i * 7) % 20003, "total": i} for i in range(20000)]
+t = time.perf_counter()
+r = join_orders(cs, os_)
+assert time.perf_counter() - t < 0.5, "too slow"
+assert r[:2] == [("c0", 0), ("c7", 1)] and len(r) == sum(1 for o in os_ if o["customer_id"] < 20000)`, `def join_orders(customers, orders):
+    names = {c["id"]: c["name"] for c in customers}
+    return [(names[o["customer_id"]], o["total"]) for o in orders if o["customer_id"] in names]`],
+  ["c", "Top-k streaming", "Write `top_k(stream, k, key)` returning the k items with the largest key values in descending order using a bounded heap of size k (do not sort the whole stream). Ties keep the earliest item first. The stream may be a generator.", `def top_k(stream, k, key):
+    return sorted(stream, key=key)[-k:][::-1]   # sorts everything, and ties come out in the wrong order`, `import itertools
+data = [("a", 5), ("b", 9), ("c", 7), ("d", 9), ("e", 1)]
+assert top_k(iter(data), 3, key=lambda x: x[1]) == [("b", 9), ("d", 9), ("c", 7)]
+assert top_k(iter([]), 2, key=abs) == []
+big = (i % 1000 for i in range(200000))
+assert top_k(big, 2, key=lambda x: x) == [999, 999]`, `import heapq, itertools
+
+def top_k(stream, k, key):
+    heap = []
+    counter = itertools.count()
+    for item in stream:
+        entry = (key(item), -next(counter), item)
+        if len(heap) < k:
+            heapq.heappush(heap, entry)
+        elif entry > heap[0]:
+            heapq.heapreplace(heap, entry)
+    return [item for _, _, item in sorted(heap, reverse=True)]`],
+  ["c", "Memoised path counter", "Count paths in a grid from the top-left to the bottom-right moving only right or down, avoiding blocked cells given as a set of (r, c). Write `paths(rows, cols, blocked)` using memoisation (functools.cache or a dict) so a 60x60 grid is instant.", `def paths(rows, cols, blocked):
+    def go(r, c):
+        if (r, c) in blocked or r >= rows or c >= cols:
+            return 0
+        if (r, c) == (rows - 1, cols - 1):
+            return 1
+        return go(r + 1, c) + go(r, c + 1)
+    return go(0, 0)`, `import time
+assert paths(3, 3, set()) == 6 and paths(3, 3, {(1, 1)}) == 2 and paths(2, 2, {(0, 0)}) == 0
+t = time.perf_counter()
+assert paths(11, 11, set()) == 184756
+assert time.perf_counter() - t < 0.05, "too slow: memoise the recursion"
+assert paths(60, 60, set()) == 24356699707654619143838606602026720`, `from functools import lru_cache
+
+def paths(rows, cols, blocked):
+    blocked = frozenset(blocked)
+    @lru_cache(maxsize=None)
+    def go(r, c):
+        if (r, c) in blocked or r >= rows or c >= cols:
+            return 0
+        if (r, c) == (rows - 1, cols - 1):
+            return 1
+        return go(r + 1, c) + go(r, c + 1)
+    return go(0, 0)`],
+],
+/* == end performance == */
 };

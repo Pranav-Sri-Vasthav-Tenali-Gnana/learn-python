@@ -1,178 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == performance == */
-'performance': lesson({
-  min: 36,
-  learn: ["Measure correctly with timeit and perf_counter","Profile with cProfile/pstats and sampling profilers like py-spy","Pick data structures by complexity (list/deque/set/dict/heapq/bisect)","Apply idiomatic speed-ups: comprehensions, builtins, local names, generators","Use caching and algorithmic changes before micro-optimisation","Know when to reach for NumPy, multiprocessing, Cython/Rust or PyPy"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["meas","Measure","clock","timeit, perf_counter"],["prof","Profile","chart","cProfile, py-spy"],["algo","Algorithm","brain","big-O, data structures"],["idiom","Idioms","code","builtins, comprehensions"],["native","Native","bolt","NumPy, Cython, Rust"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "Measure first", h: "Do you know where the time goes?", 
-      p: ["Intuition about where time goes is wrong more often than right: the slow part of a request is usually a database query, an N+1 loop of API calls, JSON serialisation or logging, not the loop you are staring at. “Premature optimisation” wastes time and makes code harder to read; **measured** optimisation of the actual hot spot is engineering. The workflow is always: define the metric (latency p95, throughput, batch duration), reproduce with realistic data, measure, profile, change one thing, measure again.",
-          "Use `time.perf_counter()` (monotonic, highest resolution) for wall time, never `time.time()`. For CPU time of the process use `time.process_time()`. Compare against a baseline and keep the benchmark in the repo so regressions are caught later. Without the number from before, nobody can say later what your change was really worth."],
-      c: ["key","Say what you measure, reproduce it, find the place, change one thing, measure again."], on: ["meas"], o: {"mem":{"l":"Measure first","c":["“the loop is slow”","measured: 92 % in one SQL query","the loop was not the problem"],"hl":[2]}},
-      f: [["meas","mem","good","measured: 92 % in one SQL query"]], note: "t = time.perf_counter(); work(); print(time.perf_counter() - t)", m: ["“the loop is slow”","measured: 92 % in one SQL query","the loop was not the problem"] },
-    { tag: "CONCEPT", n: "timeit", h: "How do you time a single line?", 
-      p: ["`timeit` runs a snippet many times, disables the GC during timing and uses `perf_counter`. From the shell: `python -m timeit -s \"data = list(range(1000))\" \"sum(data)\"` auto-chooses a loop count and reports the best of several repeats. In code: `timeit.repeat(stmt, setup, number=1000, repeat=5)` and take the **minimum** (the least-disturbed run), not the mean, for micro-benchmarks. Noise only ever makes a run slower, never quicker.",
-          "Pitfalls: benchmarking something that gets optimised away (constant expressions folded at compile time), including setup cost in the measurement, comparing on tiny inputs when production inputs are large (complexity dominates at scale), and forgetting that results differ across Python versions. For anything bigger than a snippet, use `pyperf` (stable statistics, CPU isolation) or `pytest-benchmark`. The lesson “Benchmarking Honestly” goes into that."],
-      c: ["key","Repeat, take the minimum, keep the preparation outside, and use inputs as large as in real life."], on: ["meas"], o: {"mem":{"l":"timeit","c":["9_999 in list(…)","9_999 in set(…)","the same line, a thousand times quicker"],"hl":[2]}},
-      f: [["meas","mem","good","9_999 in set(…)"]], note: "python -m timeit -s \"s = set(range(10_000))\" \"9_999 in s\"", m: ["9_999 in list(…)","9_999 in set(…)","the same line, a thousand times quicker"] },
-    { tag: "CONCEPT", n: "Averages lie", h: "Why are users unhappy although the average is good?", 
-      p: ["A service answers in 50 ms on average. That sounds good. But behind it there may be 95 requests of 20 ms and five of 600 ms. Nobody experiences the average. Therefore one sorts all times and reads off places: **p50** is the one in the middle, **p95** is the time that 95 of 100 requests stay under, p99 the one for 99. If a page makes 30 calls, nearly every visitor meets one of the slow ones, so the slow end decides how the whole thing feels.",
-          "The second trap is the question of how much a change can bring at all. If a part takes 10 % of the time, then even making it infinitely fast gives you at most 10 %. This is **Amdahl’s law**, and it holds for more cores as well: if a quarter of the work cannot be divided, no number of cores makes it more than four times as quick. So look at the share first and at the cleverness of the idea second. The largest block comes first, even if it is boring."],
-      c: ["key","Give p50 and p95, not the average. And nothing brings more than its share of the time."], on: ["meas"], o: {"mem":{"l":"Averages lie","c":["95 × 20 ms, 5 × 600 ms","average 49 ms, p50 20 ms","p99 600 ms: that is what people notice"],"hl":[2]}},
-      f: [["meas","mem","good","average 49 ms, p50 20 ms"]], note: "statistics.quantiles(times, n=100)[94]     # p95", m: ["95 × 20 ms, 5 × 600 ms","average 49 ms, p50 20 ms","p99 600 ms: that is what people notice"] },
-    { tag: "CONCEPT", n: "Profilers", h: "Which function is it?", 
-      p: ["**cProfile** is a deterministic profiler: it records every function call. `python -m cProfile -o out.prof app.py` then `pstats.Stats(\"out.prof\").sort_stats(\"cumulative\").print_stats(15)`. Read **tottime** (time inside the function itself) to find hot code and **cumtime** (including callees) to find hot paths; **ncalls** reveals N+1 patterns (a function called 10,000 times per request). Visualise with snakeviz or gprof2dot. Overhead is significant (can double runtime) and distorts very small functions.",
-          "**Sampling profilers** like **py-spy** (`py-spy top --pid 1234`, `py-spy record -o flame.svg -- python app.py`) attach to running processes with negligible overhead, show **flame graphs**, include native frames and can show GIL waits: ideal for production. **Scalene** profiles CPU, memory and GPU per line; **line_profiler** times each line of selected functions. Pick deterministic profiling for development, sampling in production."],
-      c: ["key","`tottime`: in the function itself. `cumtime`: with everything it calls. `ncalls`: too often? In production a sampling profiler."], on: ["prof"], o: {"mem":{"l":"Profilers","c":["get_user: ncalls 5,000, tottime small","5,000 queries for one page","N+1 found"],"hl":[2]}},
-      f: [["prof","mem","good","5,000 queries for one page"]], note: "python -m cProfile -s cumtime app.py   ·   py-spy record -o flame.svg --pid 1234", m: ["get_user: ncalls 5,000, tottime small","5,000 queries for one page","N+1 found"] },
-    { tag: "VERSION", n: "A sampler on board", h: "Do you still have to install a profiler?", v: "Python 3.15", 
-      p: ["Until now Python brought only profilers that note **every** call. That is exact, but it slows the program down, and small functions look worse than they are. Since 3.15 there is a sampling profiler in the standard library: **`profiling.sampling`**. It looks into the process from outside, a thousand times per second or more, and notes which line is running. What appears often takes long. The program itself is hardly disturbed, and it need not be prepared: a process that is already running can be examined by its number.",
-          "`python -m profiling.sampling run app.py` starts a program, `attach 1234` looks into a running one; the result is a table, a flame graph as an HTML file, or a live view in the terminal. The old profiler has a second name now, `profiling.tracing`, and `cProfile` goes on working. The slow module `profile`, written in Python, is deprecated. Which one should you take? If you want to know **how often** something is called, trace. If you want to know **where the time goes**, sample."],
-      c: ["key","Since 3.15: `profiling.sampling` looks from outside and hardly disturbs. Tracing counts calls, sampling shows where the time goes."], on: ["prof"], o: {"mem":{"l":"A sampler on board","c":["a slow worker, process 1234","attach 1234","70 % in json.dumps, without a restart"],"hl":[2]}},
-      f: [["prof","mem","good","attach 1234"]], note: "python -m profiling.sampling run --flamegraph -o out.html app.py", m: ["a slow worker, process 1234","attach 1234","70 % in json.dumps, without a restart"] },
-    { tag: "CONCEPT", n: "Data structures", h: "Which question do you ask your data?", 
-      p: ["Know the costs: `list` append/pop at the end O(1), insert/pop at the front O(n), `x in list` O(n); `collections.deque` O(1) at both ends; `set`/`dict` membership and lookup O(1) average; `heapq` push/pop O(log n) for top-k and priority queues; `bisect` O(log n) search in sorted lists; `str` concatenation with `+=` in a loop is O(n²) in general (CPython often resizes in place when the string has no other references, but any extra reference, or another implementation like PyPy, loses that trick; `\"\".join(parts)` is reliably linear). Replacing `if x in big_list` inside a loop with a set often turns minutes into milliseconds.",
-          "Algorithmic wins come from **not doing work**: precompute lookups (dict by id instead of scanning), sort once instead of repeatedly finding the max, stream with generators instead of building huge lists, push filtering into the database (`WHERE` instead of Python loops), batch API and DB calls to kill N+1 round trips. These changes routinely give 10-1000x; micro-optimisations give 10-30%."],
-      c: ["key","Often searching in a list means n · m steps. A set or dict makes n out of it. Such changes bring factors, not per cent."], on: ["algo"], o: {"mem":{"l":"Data structures","c":["200,000 × `x in list` of 20,000","4,000,000,000 comparisons","with a set: 200,000 lookups"],"hl":[2]}},
-      f: [["algo","mem","good","4,000,000,000 comparisons"]], note: "seen = set(ids)   ·   heapq.nlargest(10, rows, key=score)   ·   \"\".join(parts)", m: ["200,000 × `x in list` of 20,000","4,000,000,000 comparisons","with a set: 200,000 lookups"] },
-    { tag: "CONCEPT", n: "Caching", h: "Have you not worked that out already?", 
-      p: ["If the same expensive computation repeats with the same inputs, cache it: `functools.lru_cache(maxsize=1024)` or `functools.cache` for pure functions, `functools.cached_property` for per-instance derived values, an explicit dict for memoising inside an algorithm (dynamic programming), or an external cache (Redis) shared across processes with a TTL. Cache keys must be hashable and complete (every input that affects the result).",
-          "Caching trades memory and staleness for speed: bound it (`maxsize`), give external caches TTLs, invalidate on writes, and beware caching methods on instances (leaks, previous lesson). Batching is the I/O equivalent: one query `WHERE id IN (...)` instead of 500 queries, `executemany`, bulk APIs. N+1 query patterns in ORMs (`select_related`/`prefetch_related` in Django, `selectinload` in SQLAlchemy) are the most common real-world performance bug."],
-      c: ["key","The fastest work is the work you do not do. Limit every cache, and fetch things together instead of one by one."], on: ["algo"], o: {"mem":{"l":"Caching","c":["500 orders, 500 × SELECT customer","WHERE id IN (…)","1 query instead of 500"],"hl":[2]}},
-      f: [["algo","mem","good","WHERE id IN (…)"]], note: "@functools.lru_cache(maxsize=4096)  def rate(currency, day): ...", m: ["500 orders, 500 × SELECT customer","WHERE id IN (…)","1 query instead of 500"] },
-    { tag: "CONCEPT", n: "Idioms", h: "Which line does the work in C?", 
-      p: ["Built-in functions run in C: `sum`, `min`, `max`, `any`, `all`, `sorted`, `map` with a builtin, `str.join`, `collections.Counter`, `itertools` are much faster than the equivalent Python loop. Comprehensions beat `for` loops with `.append`. `dict.get` and `setdefault`/`defaultdict` avoid double lookups. In very hot loops, binding attribute lookups to locals (`push = stack.append`) and avoiding repeated global lookups still helps a little in 3.11+.",
-          "Generators keep memory flat when you only iterate once (`sum(x * x for x in data)`), but if you need the data twice, a list is faster than recomputing. `__slots__` reduces memory and slightly speeds attribute access for millions of instances. String formatting with f-strings is the fastest form. Use `str.translate`, `re.compile` (once) and `operator.itemgetter`/`attrgetter` as sort keys instead of lambdas."],
-      c: ["key","Hand the loop over to C: `sum`, `sorted`, `Counter`, `join`, a comprehension. This is usually nicer to read, too."], on: ["idiom"], o: {"mem":{"l":"Idioms","c":["for … total += o.price","sum(o.price for o in orders)","shorter, and seldom slower"],"hl":[2]}},
-      f: [["idiom","mem","good","sum(o.price for o in orders)"]], note: "counts = Counter(words)   ·   rows.sort(key=itemgetter(\"date\"))", m: ["for … total += o.price","sum(o.price for o in orders)","shorter, and seldom slower"] },
-    { tag: "CONCEPT", n: "Going native", h: "When is Python itself the limit?", 
-      p: ["When the hot spot is numeric work on many values, **vectorise** with NumPy/pandas/Polars: one C loop over an array replaces millions of Python-level operations (100x is common). When it is custom logic that cannot be vectorised, compile it: **Cython** (annotate types, compile to C), **Rust via PyO3/maturin** (memory-safe, popular for new extensions: Polars, pydantic-core, ruff), **Numba** (`@njit` JIT for numeric loops), or **mypyc** (compiles type-annotated Python).",
-          "Alternatively change the runtime: **PyPy** runs long-running pure-Python code several times faster with a tracing JIT (but C-extension compatibility varies). Or parallelise CPU-bound work across processes (previous module). Each step up adds build complexity and deployment cost; only climb as far as the measured need. Before each of these steps, check with a small trial that it is worth it."],
-      c: ["key","Many numbers: NumPy or Polars. A loop of your own: Numba, Cython, Rust. Independent tasks: processes."], on: ["native"], o: {"mem":{"l":"Going native","c":["a million square roots","loop in Python: a million steps","np.sqrt(a): one call"],"hl":[2]}},
-      f: [["native","mem","good","loop in Python: a million steps"]], note: "np.sqrt(arr).sum()     # one loop in C", m: ["a million square roots","loop in Python: a million steps","np.sqrt(a): one call"] },
-    { tag: "PROBLEM", n: "Anti-patterns", h: "What do you find in nearly every slow program?", 
-      p: ["Frequent offenders: string building with `+=` in loops; `list.pop(0)` as a queue; `x in list` inside a loop; repeated `len()` or attribute chains on objects that compute expensively (properties doing I/O!); regexes compiled per call in hot paths; loading a whole file into memory to read the first line; logging with f-strings at debug level (`log.debug(f\"...{expensive()}\")` computes even when debug is off; use `log.debug(\"%s\", value)`); deep copies “just in case”.",
-          "At the architectural level: N+1 queries, synchronous calls in loops that could be batched or concurrent, missing database indexes, serialising huge payloads with the standard `json` when `orjson` would be 5-10x faster, and caching nothing. Profilers find them in minutes, which is the real argument for profiling first. And most of them cost only one line to repair."],
-      c: ["warn","`+=` on strings, `pop(0)`, `in` on a list, expensive arguments for a log that is off, and a query in a loop."], bad: ["algo"], o: {"mem":{"l":"Anti-patterns","c":["log.debug(f\"{dump(state)}\")","debug is off","dump() runs all the same"],"hl":[2]}},
-      f: [["algo","mem","bad","debug is off"]], note: "log.debug(\"state %s\", state)     # formatted only when it is needed", m: ["log.debug(f\"{dump(state)}\")","debug is off","dump() runs all the same"] },
-    { tag: "CASE", n: "Case study", h: "How do 40 seconds become 0.4?", 
-      p: ["A report job takes 40 s. cProfile shows 95% in `find_customer`, called 200,000 times, each scanning a list of 20,000 customers: O(n·m). Building `by_id = {c.id: c for c in customers}` once makes each lookup O(1): 1.2 s. The profile now shows `datetime.strptime` dominant; parsing a fixed format with slicing or `datetime.fromisoformat` (C-accelerated): 0.6 s. Finally, grouping with `collections.defaultdict(list)` instead of repeated filtering: 0.4 s.",
-          "Note what did **not** happen: no Cython, no multiprocessing, no clever bit tricks. Each step was suggested by the profiler and verified by re-measuring. Write the before/after numbers in the pull request; reviewers trust measured changes. And note when you stopped: at 0.4 seconds the job was quick enough, and every further step would only have cost readability."],
-      c: ["key","Profile, repair the largest block, profile again. Mostly it is a dict, a set or a better parser."], on: ["prof"], o: {"mem":{"l":"Case study","c":["40 s → a dict as index → 1.2 s","fromisoformat → 0.6 s","defaultdict → 0.4 s"],"hl":[2]}},
-      f: [["prof","mem","good","fromisoformat → 0.6 s"]], note: "by_id = {c.id: c for c in customers}     # 40 s → 1.2 s", m: ["40 s → a dict as index → 1.2 s","fromisoformat → 0.6 s","defaultdict → 0.4 s"] },
-    { tag: "TRADE-OFF", n: "Readability", h: "What does the speed cost?", 
-      p: ["Every optimisation has a maintenance cost. Micro-optimisations (`append = lst.append`, manual inlining) make code uglier for small gains and often disappear with the next CPython release, which keeps getting faster (3.11 +25%, 3.12 and 3.13 incremental). Keep them to measured hot loops, with a comment explaining the benchmark. Native extensions add build pipelines, wheels per platform and new failure modes.",
-          "Also weigh **hardware cost** against engineer time: doubling a worker count may be cheaper than a week of optimisation, while a 100x algorithmic fix is almost always worth it. And performance includes **latency under load**: concurrency choices, timeouts and caching often matter more to users than raw CPU speed. So measure what the user feels."],
-      c: ["key","Only hot places, only with a measurement, with a comment. A better algorithm is nearly always worth it, a trick seldom."], on: ["algo"], o: {"mem":{"l":"Readability","c":["3.1 s → 2.4 s by a trick","a comment with the benchmark","the next version of Python may make it superfluous"],"hl":[2]}},
-      f: [["algo","mem","good","a comment with the benchmark"]], note: "# hot loop: 3.1 s → 2.4 s, see bench/report.py", m: ["3.1 s → 2.4 s by a trick","a comment with the benchmark","the next version of Python may make it superfluous"] },
-    { tag: "INTERVIEW", n: "In the interview", h: "“The page is slow. What do you do?”", 
-      p: ["This question does not ask for tricks but for an **order**. First: what does slow mean? For everybody or for one customer, since when, p50 or p99? A change yesterday evening is often half the answer. Second: where does the time go, roughly? Database, other services, or our own code. A trace or the log of the queries tells you that in minutes. Third: only if it is our code do you take the profiler, with real data, and then you look at the largest block.",
-          "Then the usual suspects, in the order in which they bring the most: a query in a loop, a missing index, a list where a set belongs, the same calculation again and again, and only at the end a faster library or another language. Say what you would measure afterwards, and how you would notice if it comes back: a limit in the monitoring or a benchmark in the repository. Anyone who starts with “I would rewrite it in Rust” has skipped the first three questions."],
-      c: ["key","What is slow, where does the time go, what is the largest block? Then change one thing and measure again."], on: ["meas"], o: {"mem":{"l":"In the interview","c":["“slow since yesterday”","trace: 312 queries per page","N+1 by a new field: repaired with one line"],"hl":[2]}},
-      f: [["meas","mem","good","trace: 312 queries per page"]], note: "define → locate → profile → fix the biggest → measure → guard", m: ["“slow since yesterday”","trace: 312 queries per page","N+1 by a new field: repaired with one line"] },
-    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
-      p: ["Speed begins with a number. Say what you measure, and how good it must become, then look for the largest block with a profiler instead of guessing. Most of the time the repair is unspectacular: a set instead of a list, one query instead of five hundred, a result that is kept instead of calculated anew. Such changes bring factors of ten and more, while tricks in single lines bring a few per cent and make the code harder to read.",
-          "Only when the algorithm is right and the place is still hot do you go further: hand the loop over to C, take NumPy for numbers, several processes for independent work, and a compiled extension for the rare rest. After each step measure again and write down both numbers. And stop when it is quick enough. The module Profiling & Troubleshooting shows all these tools in detail; here we go on with types."],
-      c: ["key","Measure, find the largest block, repair it simply, measure again, and stop when it is enough."], on: ["meas"], o: {"mem":{"l":"Recap","c":["40 s","three small changes","0.4 s"],"hl":[2]}},
-      f: [["meas","mem","good","three small changes"]], note: "Measure, profile, fix the biggest thing, repeat.", m: ["40 s","three small changes","0.4 s"],
-      table: [["Step","Tools"],["Measure","perf_counter, timeit (min of repeats), pyperf"],["Profile","cProfile + pstats, py-spy, scalene, line_profiler"],["Algorithm","set/dict lookups, deque, heapq, bisect, batching"],["Avoid work","lru_cache, cached_property, select_related"],["Idioms","builtins, comprehensions, join, Counter, itemgetter"],["Native","NumPy/Polars, Cython, Rust/PyO3, Numba, PyPy"],["Parallel","processes for CPU, asyncio/threads for I/O"],["Since 3.15","profiling.sampling, profiling.tracing"]] },
-  ],
-  code: { title: 'PYTHON', name: "main.py", src: `import cProfile, io, pstats, timeit
-from collections import defaultdict
-
-customers = [{"id": i, "name": f"c{i}"} for i in range(500)]
-orders = [{"customer": i * 7 % 500, "amount": i % 7} for i in range(2000)]
-
-def find(customer_id):
-    for c in customers:                                   # looks through the list each time
-        if c["id"] == customer_id: return c
-def slow_report():
-    out = defaultdict(int)
-    for o in orders: out[find(o["customer"])["name"]] += o["amount"]
-    return out
-def fast_report():
-    by_id = {c["id"]: c for c in customers}               # once, and then only look up
-    out = defaultdict(int)
-    for o in orders: out[by_id[o["customer"]]["name"]] += o["amount"]
-    return out
-print("same result:", slow_report() == fast_report())
-
-profile = cProfile.Profile()
-profile.runcall(slow_report)
-stats = pstats.Stats(profile, stream=io.StringIO()).stats # (file, line, name) → calls, …, tottime, cumtime
-rows = {name: (calls, tot, cum) for (_, _, name), (_, calls, tot, cum, _) in stats.items()}
-hottest = max(rows, key=lambda n: rows[n][1])
-print("hottest:", hottest, " calls:", rows[hottest][0], " cumulative is larger for slow_report:",
-      rows["slow_report"][2] > rows["find"][2])
-
-slow = min(timeit.repeat(slow_report, number=1, repeat=3))
-fast = min(timeit.repeat(fast_report, number=1, repeat=3))
-print("more than 5 times as quick:", slow > 5 * fast)
-
-calls = []                                                # a log that is switched off
-import logging
-def dump(x): calls.append(x); return str(x)
-logging.debug(f"state {dump(1)}"); logging.debug("state %s", 2)
-print("dump ran although debug is off:", calls)`, out: `same result: True
-hottest: find  calls: 2000  cumulative is larger for slow_report: True
-more than 5 times as quick: True
-dump ran although debug is off: [1]
-` },
-  codes: [{ title: 'PYTHON', name: "percentiles.py", src: `import statistics
-
-times = [20] * 94 + [600] * 6                             # ms
-q = statistics.quantiles(times, n=100, method="inclusive")
-print("average:", statistics.mean(times), " p50:", q[49], " p95:", round(q[94]), " p99:", q[98])
-print("a page with 30 calls meets a slow one:", f"{1 - 0.94 ** 30:.0%}")
-
-def speedup(share, factor):
-    """Amdahl: a part with this share of the time becomes \`factor\` times as quick."""
-    return 1 / ((1 - share) + share / factor)
-print("10 % of the time, 1000 times as quick:", round(speedup(0.10, 1000), 2))
-print("80 % of the time, 3 times as quick:   ", round(speedup(0.80, 3), 2))
-for cores in (2, 4, 16, 1000): print(cores, "cores, 75 % can be divided:", round(speedup(0.75, cores), 2))`, out: `average: 54.8  p50: 20.0  p95: 600  p99: 600.0
-a page with 30 calls meets a slow one: 84%
-10 % of the time, 1000 times as quick: 1.11
-80 % of the time, 3 times as quick:    2.14
-2 cores, 75 % can be divided: 1.6
-4 cores, 75 % can be divided: 2.29
-16 cores, 75 % can be divided: 3.37
-1000 cores, 75 % can be divided: 3.99
-` }, { title: 'PYTHON', name: "counting.py", src: `from bisect import bisect_left
-from collections import deque
-
-class Counted:
-    """A number that counts how often it is compared."""
-    steps = 0
-    def __init__(self, n): self.n = n
-    def __eq__(self, other): Counted.steps += 1; return self.n == other.n
-    def __lt__(self, other): Counted.steps += 1; return self.n < other.n
-    def __hash__(self): return hash(self.n)
-
-data = [Counted(n) for n in range(10_000)]
-def steps(action):
-    Counted.steps = 0; action(); return Counted.steps
-wanted = Counted(9_999)
-as_set = set(data)
-print("list  :", steps(lambda: wanted in data))
-print("bisect:", steps(lambda: data[bisect_left(data, wanted)] == wanted))
-print("set   :", steps(lambda: wanted in as_set))
-
-def moved_by_pop0(n): return sum(range(n))                # each pop(0) moves all the others
-print("pop(0) for 10,000 entries moves", f"{moved_by_pop0(10_000):,}", "pointers, deque.popleft() none")
-d = deque([1, 2, 3]); d.popleft(); print(list(d))`, out: `list  : 10000
-bisect: 14
-set   : 1
-pop(0) for 10,000 entries moves 49,995,000 pointers, deque.popleft() none
-[2, 3]
-` }],
-  quiz: [["In cProfile output, which column shows time spent inside the function itself?",["cumtime","tottime","ncalls"],1,"cumtime includes callees."],["Biggest typical win for \"if x in big_list\" inside a loop?",["Use a set or dict","Use a while loop","Use NumPy"],0,"O(1) membership."],["Which timeit statistic is best for micro-benchmarks?",["Mean","Minimum of repeats","Maximum"],1,"The least-disturbed run."]],
-  cheat: ["Order: define the number → measure → profile → repair the largest block → measure again → stop.","Time: `time.perf_counter()`. Small things: `python -m timeit -s \"setup\" \"line\"`, take the minimum.","p50 and p95 instead of the average: `statistics.quantiles(times, n=100)[94]`.","`python -m cProfile -s cumtime app.py`: `tottime` itself, `cumtime` with calls, `ncalls` how often.","In production: `py-spy record -o flame.svg --pid 1234`, since 3.15 `python -m profiling.sampling attach 1234`.","Set/dict for searching, `deque` for both ends, `heapq` for the top ten, `bisect` in sorted data, `\"\".join`.","Do not do it twice: `lru_cache(maxsize=…)`, one query instead of N+1.","Then: builtins → NumPy/Polars → processes → Numba/Cython/Rust."],
-}),
-/* == end performance == */
 /* == bytecode == */
 'bytecode': lesson({
   min: 35,
@@ -562,4 +389,177 @@ the line is found: True True
   cheat: ["Count at 0 → freed at once. Cycles → `gc`, from time to time or with `gc.collect()`.","`del x` removes a name. The object goes with its last reference.","Weak: `weakref.ref(o)()`, `WeakValueDictionary` (cache), `WeakSet` (observers), way back to the parent.","Release at a certain moment: `with`. Safety net: `weakref.finalize(obj, fn, …)`. Not `__del__`.","Values with `==`, only `None` and sentinels with `is`. Small ints are shared: to 256, since 3.15 to 1024.","Leak: `tracemalloc` snapshot, load, snapshot, `compare_to(before, \"lineno\")`; who holds it: `gc.get_referrers(o)`.","Suspects: caches without limit, `lru_cache` on methods, lists in modules, listeners, stored exceptions.","Smaller: generators, `@dataclass(slots=True)`, `array`/NumPy. High after a peak but level: no leak."],
 }),
 /* == end memory-gc == */
+/* == performance == */
+'performance': lesson({
+  min: 36,
+  learn: ["Measure correctly with timeit and perf_counter","Profile with cProfile/pstats and sampling profilers like py-spy","Pick data structures by complexity (list/deque/set/dict/heapq/bisect)","Apply idiomatic speed-ups: comprehensions, builtins, local names, generators","Use caching and algorithmic changes before micro-optimisation","Know when to reach for NumPy, multiprocessing, Cython/Rust or PyPy"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["meas","Measure","clock","timeit, perf_counter"],["prof","Profile","chart","cProfile, py-spy"],["algo","Algorithm","brain","big-O, data structures"],["idiom","Idioms","code","builtins, comprehensions"],["native","Native","bolt","NumPy, Cython, Rust"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Measure first", h: "Do you know where the time goes?", 
+      p: ["Intuition about where time goes is wrong more often than right: the slow part of a request is usually a database query, an N+1 loop of API calls, JSON serialisation or logging, not the loop you are staring at. “Premature optimisation” wastes time and makes code harder to read; **measured** optimisation of the actual hot spot is engineering. The workflow is always: define the metric (latency p95, throughput, batch duration), reproduce with realistic data, measure, profile, change one thing, measure again.",
+          "Use `time.perf_counter()` (monotonic, highest resolution) for wall time, never `time.time()`. For CPU time of the process use `time.process_time()`. Compare against a baseline and keep the benchmark in the repo so regressions are caught later. Without the number from before, nobody can say later what your change was really worth, or whether it was worth anything."],
+      c: ["key","Say what you measure, reproduce it, find the place, change one thing, measure again."], on: ["meas"], o: {"mem":{"l":"Measure first","c":["“the loop is slow”","measured: 92 % in one SQL query","the loop was not the problem"],"hl":[2]}},
+      f: [["meas","mem","good","measured: 92 % in one SQL query"]], note: "t = time.perf_counter(); work(); print(time.perf_counter() - t)", m: ["“the loop is slow”","measured: 92 % in one SQL query","the loop was not the problem"] },
+    { tag: "CONCEPT", n: "timeit", h: "How do you time a single line?", 
+      p: ["`timeit` runs a snippet many times, disables the GC during timing and uses `perf_counter`. From the shell: `python -m timeit -s \"data = list(range(1000))\" \"sum(data)\"` auto-chooses a loop count and reports the best of several repeats. In code: `timeit.repeat(stmt, setup, number=1000, repeat=5)` and take the **minimum** (the least-disturbed run), not the mean, for micro-benchmarks. Noise only ever makes a run slower, never quicker.",
+          "Pitfalls: benchmarking something that gets optimised away (constant expressions folded at compile time), including setup cost in the measurement, comparing on tiny inputs when production inputs are large (complexity dominates at scale), and forgetting that results differ across Python versions. For anything bigger than a snippet, use `pyperf` (stable statistics, CPU isolation) or `pytest-benchmark`. The lesson “Benchmarking Honestly” goes into that."],
+      c: ["key","Repeat, take the minimum, keep the preparation outside, and use inputs as large as in real life."], on: ["meas"], o: {"mem":{"l":"timeit","c":["9_999 in list(…)","9_999 in set(…)","the same line, a thousand times quicker"],"hl":[2]}},
+      f: [["meas","mem","good","9_999 in set(…)"]], note: "python -m timeit -s \"s = set(range(10_000))\" \"9_999 in s\"", m: ["9_999 in list(…)","9_999 in set(…)","the same line, a thousand times quicker"] },
+    { tag: "CONCEPT", n: "Averages lie", h: "Why are users unhappy although the average is good?", 
+      p: ["A service answers in 50 ms on average. That sounds good. But behind it there may be 95 requests of 20 ms and five of 600 ms. Nobody experiences the average. Therefore one sorts all times and reads off places: **p50** is the one in the middle, **p95** is the time that 95 of 100 requests stay under, p99 the one for 99. If a page makes 30 calls, nearly every visitor meets one of the slow ones, so the slow end decides how the whole thing feels.",
+          "The second trap is the question of how much a change can bring at all. If a part takes 10 % of the time, then even making it infinitely fast gives you at most 10 %. This is **Amdahl’s law**, and it holds for more cores as well: if a quarter of the work cannot be divided, no number of cores makes it more than four times as quick. So look at the share first and at the cleverness of the idea second. The largest block comes first, even if it is boring."],
+      c: ["key","Give p50 and p95, not the average. And nothing brings more than its share of the time."], on: ["meas"], o: {"mem":{"l":"Averages lie","c":["95 × 20 ms, 5 × 600 ms","average 49 ms, p50 20 ms","p99 600 ms: that is what people notice"],"hl":[2]}},
+      f: [["meas","mem","good","average 49 ms, p50 20 ms"]], note: "statistics.quantiles(times, n=100)[94]     # p95", m: ["95 × 20 ms, 5 × 600 ms","average 49 ms, p50 20 ms","p99 600 ms: that is what people notice"] },
+    { tag: "CONCEPT", n: "Profilers", h: "Which function is it?", 
+      p: ["**cProfile** is a deterministic profiler: it records every function call. `python -m cProfile -o out.prof app.py` then `pstats.Stats(\"out.prof\").sort_stats(\"cumulative\").print_stats(15)`. Read **tottime** (time inside the function itself) to find hot code and **cumtime** (including callees) to find hot paths; **ncalls** reveals N+1 patterns (a function called 10,000 times per request). Visualise with snakeviz or gprof2dot. Overhead is significant (can double runtime) and distorts very small functions.",
+          "**Sampling profilers** like **py-spy** (`py-spy top --pid 1234`, `py-spy record -o flame.svg -- python app.py`) attach to running processes with negligible overhead, show **flame graphs**, include native frames and can show GIL waits: ideal for production. **Scalene** profiles CPU, memory and GPU per line; **line_profiler** times each line of selected functions. Pick deterministic profiling for development, sampling in production."],
+      c: ["key","`tottime`: in the function itself. `cumtime`: with everything it calls. `ncalls`: too often? In production a sampling profiler."], on: ["prof"], o: {"mem":{"l":"Profilers","c":["get_user: ncalls 5,000, tottime small","5,000 queries for one page","N+1 found"],"hl":[2]}},
+      f: [["prof","mem","good","5,000 queries for one page"]], note: "python -m cProfile -s cumtime app.py   ·   py-spy record -o flame.svg --pid 1234", m: ["get_user: ncalls 5,000, tottime small","5,000 queries for one page","N+1 found"] },
+    { tag: "VERSION", n: "A sampler on board", h: "Do you still have to install a profiler?", v: "Python 3.15", 
+      p: ["Until now Python brought only profilers that note **every** call. That is exact, but it slows the program down, and small functions look worse than they are. Since 3.15 there is a sampling profiler in the standard library: **`profiling.sampling`**. It looks into the process from outside, a thousand times per second or more, and notes which line is running. What appears often takes long. The program itself is hardly disturbed, and it need not be prepared: a process that is already running can be examined by its number.",
+          "`python -m profiling.sampling run app.py` starts a program, `attach 1234` looks into a running one; the result is a table, a flame graph as an HTML file, or a live view in the terminal. The old profiler has a second name now, `profiling.tracing`, and `cProfile` goes on working. The slow module `profile`, written in Python, is deprecated. Which one should you take? If you want to know **how often** something is called, trace. If you want to know **where the time goes**, sample."],
+      c: ["key","Since 3.15: `profiling.sampling` looks from outside and hardly disturbs. Tracing counts calls, sampling shows where the time goes."], on: ["prof"], o: {"mem":{"l":"A sampler on board","c":["a slow worker, process 1234","attach 1234","70 % in json.dumps, without a restart"],"hl":[2]}},
+      f: [["prof","mem","good","attach 1234"]], note: "python -m profiling.sampling run --flamegraph -o out.html app.py", m: ["a slow worker, process 1234","attach 1234","70 % in json.dumps, without a restart"] },
+    { tag: "CONCEPT", n: "Data structures", h: "Which question do you ask your data?", 
+      p: ["Know the costs: `list` append/pop at the end O(1), insert/pop at the front O(n), `x in list` O(n); `collections.deque` O(1) at both ends; `set`/`dict` membership and lookup O(1) average; `heapq` push/pop O(log n) for top-k and priority queues; `bisect` O(log n) search in sorted lists; `str` concatenation with `+=` in a loop is O(n²) in general (CPython often resizes in place when the string has no other references, but any extra reference, or another implementation like PyPy, loses that trick; `\"\".join(parts)` is reliably linear). Replacing `if x in big_list` inside a loop with a set often turns minutes into milliseconds.",
+          "Algorithmic wins come from **not doing work**: precompute lookups (dict by id instead of scanning), sort once instead of repeatedly finding the max, stream with generators instead of building huge lists, push filtering into the database (`WHERE` instead of Python loops), batch API and DB calls to kill N+1 round trips. These changes routinely give 10-1000x; micro-optimisations give 10-30%."],
+      c: ["key","Often searching in a list means n · m steps. A set or dict makes n out of it. Such changes bring factors, not per cent."], on: ["algo"], o: {"mem":{"l":"Data structures","c":["200,000 × `x in list` of 20,000","4,000,000,000 comparisons","with a set: 200,000 lookups"],"hl":[2]}},
+      f: [["algo","mem","good","4,000,000,000 comparisons"]], note: "seen = set(ids)   ·   heapq.nlargest(10, rows, key=score)   ·   \"\".join(parts)", m: ["200,000 × `x in list` of 20,000","4,000,000,000 comparisons","with a set: 200,000 lookups"] },
+    { tag: "CONCEPT", n: "Caching", h: "Have you not worked that out already?", 
+      p: ["If the same expensive computation repeats with the same inputs, cache it: `functools.lru_cache(maxsize=1024)` or `functools.cache` for pure functions, `functools.cached_property` for per-instance derived values, an explicit dict for memoising inside an algorithm (dynamic programming), or an external cache (Redis) shared across processes with a TTL. Cache keys must be hashable and complete (every input that affects the result).",
+          "Caching trades memory and staleness for speed: bound it (`maxsize`), give external caches TTLs, invalidate on writes, and beware caching methods on instances (leaks, previous lesson). Batching is the I/O equivalent: one query `WHERE id IN (...)` instead of 500 queries, `executemany`, bulk APIs. N+1 query patterns in ORMs (`select_related`/`prefetch_related` in Django, `selectinload` in SQLAlchemy) are the most common real-world performance bug."],
+      c: ["key","The fastest work is the work you do not do. Limit every cache, and fetch things together instead of one by one."], on: ["algo"], o: {"mem":{"l":"Caching","c":["500 orders, 500 × SELECT customer","WHERE id IN (…)","1 query instead of 500"],"hl":[2]}},
+      f: [["algo","mem","good","WHERE id IN (…)"]], note: "@functools.lru_cache(maxsize=4096)  def rate(currency, day): ...", m: ["500 orders, 500 × SELECT customer","WHERE id IN (…)","1 query instead of 500"] },
+    { tag: "CONCEPT", n: "Idioms", h: "Which line does the work in C?", 
+      p: ["Built-in functions run in C: `sum`, `min`, `max`, `any`, `all`, `sorted`, `map` with a builtin, `str.join`, `collections.Counter`, `itertools` are much faster than the equivalent Python loop. Comprehensions beat `for` loops with `.append`. `dict.get` and `setdefault`/`defaultdict` avoid double lookups. In very hot loops, binding attribute lookups to locals (`push = stack.append`) and avoiding repeated global lookups still helps a little in 3.11+.",
+          "Generators keep memory flat when you only iterate once (`sum(x * x for x in data)`), but if you need the data twice, a list is faster than recomputing. `__slots__` reduces memory and slightly speeds attribute access for millions of instances. String formatting with f-strings is the fastest form. Use `str.translate`, `re.compile` (once) and `operator.itemgetter`/`attrgetter` as sort keys instead of lambdas."],
+      c: ["key","Hand the loop over to C: `sum`, `sorted`, `Counter`, `join`, a comprehension. This is usually nicer to read, too."], on: ["idiom"], o: {"mem":{"l":"Idioms","c":["for … total += o.price","sum(o.price for o in orders)","shorter, and seldom slower"],"hl":[2]}},
+      f: [["idiom","mem","good","sum(o.price for o in orders)"]], note: "counts = Counter(words)   ·   rows.sort(key=itemgetter(\"date\"))", m: ["for … total += o.price","sum(o.price for o in orders)","shorter, and seldom slower"] },
+    { tag: "CONCEPT", n: "Going native", h: "When is Python itself the limit?", 
+      p: ["When the hot spot is numeric work on many values, **vectorise** with NumPy/pandas/Polars: one C loop over an array replaces millions of Python-level operations (100x is common). When it is custom logic that cannot be vectorised, compile it: **Cython** (annotate types, compile to C), **Rust via PyO3/maturin** (memory-safe, popular for new extensions: Polars, pydantic-core, ruff), **Numba** (`@njit` JIT for numeric loops), or **mypyc** (compiles type-annotated Python).",
+          "Alternatively change the runtime: **PyPy** runs long-running pure-Python code several times faster with a tracing JIT (but C-extension compatibility varies). Or parallelise CPU-bound work across processes (previous module). Each step up adds build complexity and deployment cost; only climb as far as the measured need. Before each of these steps, check with a small trial that it is worth it."],
+      c: ["key","Many numbers: NumPy or Polars. A loop of your own: Numba, Cython, Rust. Independent tasks: processes."], on: ["native"], o: {"mem":{"l":"Going native","c":["a million square roots","loop in Python: a million steps","np.sqrt(a): one call"],"hl":[2]}},
+      f: [["native","mem","good","loop in Python: a million steps"]], note: "np.sqrt(arr).sum()     # one loop in C", m: ["a million square roots","loop in Python: a million steps","np.sqrt(a): one call"] },
+    { tag: "PROBLEM", n: "Anti-patterns", h: "What do you find in nearly every slow program?", 
+      p: ["Frequent offenders: string building with `+=` in loops; `list.pop(0)` as a queue; `x in list` inside a loop; repeated `len()` or attribute chains on objects that compute expensively (properties doing I/O!); regexes compiled per call in hot paths; loading a whole file into memory to read the first line; logging with f-strings at debug level (`log.debug(f\"...{expensive()}\")` computes even when debug is off; use `log.debug(\"%s\", value)`); deep copies “just in case”.",
+          "At the architectural level: N+1 queries, synchronous calls in loops that could be batched or concurrent, missing database indexes, serialising huge payloads with the standard `json` when `orjson` would be 5-10x faster, and caching nothing. Profilers find them in minutes, which is the real argument for profiling first. And most of them cost only one line to repair."],
+      c: ["warn","`+=` on strings, `pop(0)`, `in` on a list, expensive arguments for a log that is off, and a query in a loop."], bad: ["algo"], o: {"mem":{"l":"Anti-patterns","c":["log.debug(f\"{dump(state)}\")","debug is off","dump() runs all the same"],"hl":[2]}},
+      f: [["algo","mem","bad","debug is off"]], note: "log.debug(\"state %s\", state)     # formatted only when it is needed", m: ["log.debug(f\"{dump(state)}\")","debug is off","dump() runs all the same"] },
+    { tag: "CASE", n: "Case study", h: "How do 40 seconds become 0.4?", 
+      p: ["A report job takes 40 s. cProfile shows 95% in `find_customer`, called 200,000 times, each scanning a list of 20,000 customers: O(n·m). Building `by_id = {c.id: c for c in customers}` once makes each lookup O(1): 1.2 s. The profile now shows `datetime.strptime` dominant; parsing a fixed format with slicing or `datetime.fromisoformat` (C-accelerated): 0.6 s. Finally, grouping with `collections.defaultdict(list)` instead of repeated filtering: 0.4 s.",
+          "Note what did **not** happen: no Cython, no multiprocessing, no clever bit tricks. Each step was suggested by the profiler and verified by re-measuring. Write the before/after numbers in the pull request; reviewers trust measured changes. And note when you stopped: at 0.4 seconds the job was quick enough, and every further step would only have cost readability."],
+      c: ["key","Profile, repair the largest block, profile again. Mostly it is a dict, a set or a better parser."], on: ["prof"], o: {"mem":{"l":"Case study","c":["40 s → a dict as index → 1.2 s","fromisoformat → 0.6 s","defaultdict → 0.4 s"],"hl":[2]}},
+      f: [["prof","mem","good","fromisoformat → 0.6 s"]], note: "by_id = {c.id: c for c in customers}     # 40 s → 1.2 s", m: ["40 s → a dict as index → 1.2 s","fromisoformat → 0.6 s","defaultdict → 0.4 s"] },
+    { tag: "TRADE-OFF", n: "Readability", h: "What does the speed cost?", 
+      p: ["Every optimisation has a maintenance cost. Micro-optimisations (`append = lst.append`, manual inlining) make code uglier for small gains and often disappear with the next CPython release, which keeps getting faster (3.11 +25%, 3.12 and 3.13 incremental). Keep them to measured hot loops, with a comment explaining the benchmark. Native extensions add build pipelines, wheels per platform and new failure modes.",
+          "Also weigh **hardware cost** against engineer time: doubling a worker count may be cheaper than a week of optimisation, while a 100x algorithmic fix is almost always worth it. And performance includes **latency under load**: concurrency choices, timeouts and caching often matter more to users than raw CPU speed. So measure what the user feels."],
+      c: ["key","Only hot places, only with a measurement, with a comment. A better algorithm is nearly always worth it, a trick seldom."], on: ["algo"], o: {"mem":{"l":"Readability","c":["3.1 s → 2.4 s by a trick","a comment with the benchmark","the next version of Python may make it superfluous"],"hl":[2]}},
+      f: [["algo","mem","good","a comment with the benchmark"]], note: "# hot loop: 3.1 s → 2.4 s, see bench/report.py", m: ["3.1 s → 2.4 s by a trick","a comment with the benchmark","the next version of Python may make it superfluous"] },
+    { tag: "INTERVIEW", n: "In the interview", h: "“The page is slow. What do you do?”", 
+      p: ["This question does not ask for tricks but for an **order**. First: what does slow mean? For everybody or for one customer, since when, p50 or p99? A change yesterday evening is often half the answer. Second: where does the time go, roughly? Database, other services, or our own code. A trace or the log of the queries tells you that in minutes. Third: only if it is our code do you take the profiler, with real data, and then you look at the largest block.",
+          "Then the usual suspects, in the order in which they bring the most: a query in a loop, a missing index, a list where a set belongs, the same calculation again and again, and only at the end a faster library or another language. Say what you would measure afterwards, and how you would notice if it comes back: a limit in the monitoring or a benchmark in the repository. Anyone who starts with “I would rewrite it in Rust” has skipped the first three questions."],
+      c: ["key","What is slow, where does the time go, what is the largest block? Then change one thing and measure again."], on: ["meas"], o: {"mem":{"l":"In the interview","c":["“slow since yesterday”","trace: 312 queries per page","N+1 by a new field: repaired with one line"],"hl":[2]}},
+      f: [["meas","mem","good","trace: 312 queries per page"]], note: "define → locate → profile → fix the biggest → measure → guard", m: ["“slow since yesterday”","trace: 312 queries per page","N+1 by a new field: repaired with one line"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["Speed begins with a number. Say what you measure, and how good it must become, then look for the largest block with a profiler instead of guessing. Most of the time the repair is unspectacular: a set instead of a list, one query instead of five hundred, a result that is kept instead of calculated anew. Such changes bring factors of ten and more, while tricks in single lines bring a few per cent and make the code harder to read.",
+          "Only when the algorithm is right and the place is still hot do you go further: hand the loop over to C, take NumPy for numbers, several processes for independent work, and a compiled extension for the rare rest. After each step measure again and write down both numbers. And stop when it is quick enough. The module Profiling & Troubleshooting shows all these tools in detail; here we go on with types."],
+      c: ["key","Measure, find the largest block, repair it simply, measure again, and stop when it is enough."], on: ["meas"], o: {"mem":{"l":"Recap","c":["40 s","three small changes","0.4 s"],"hl":[2]}},
+      f: [["meas","mem","good","three small changes"]], note: "Measure, profile, fix the biggest thing, repeat.", m: ["40 s","three small changes","0.4 s"],
+      table: [["Step","Tools"],["Measure","perf_counter, timeit (min of repeats), pyperf"],["Profile","cProfile + pstats, py-spy, scalene, line_profiler"],["Algorithm","set/dict lookups, deque, heapq, bisect, batching"],["Avoid work","lru_cache, cached_property, select_related"],["Idioms","builtins, comprehensions, join, Counter, itemgetter"],["Native","NumPy/Polars, Cython, Rust/PyO3, Numba, PyPy"],["Parallel","processes for CPU, asyncio/threads for I/O"],["Since 3.15","profiling.sampling, profiling.tracing"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `import cProfile, io, pstats, timeit
+from collections import defaultdict
+
+customers = [{"id": i, "name": f"c{i}"} for i in range(500)]
+orders = [{"customer": i * 7 % 500, "amount": i % 7} for i in range(2000)]
+
+def find(customer_id):
+    for c in customers:                                   # looks through the list each time
+        if c["id"] == customer_id: return c
+def slow_report():
+    out = defaultdict(int)
+    for o in orders: out[find(o["customer"])["name"]] += o["amount"]
+    return out
+def fast_report():
+    by_id = {c["id"]: c for c in customers}               # once, and then only look up
+    out = defaultdict(int)
+    for o in orders: out[by_id[o["customer"]]["name"]] += o["amount"]
+    return out
+print("same result:", slow_report() == fast_report())
+
+profile = cProfile.Profile()
+profile.runcall(slow_report)
+stats = pstats.Stats(profile, stream=io.StringIO()).stats # (file, line, name) → calls, …, tottime, cumtime
+rows = {name: (calls, tot, cum) for (_, _, name), (_, calls, tot, cum, _) in stats.items()}
+hottest = max(rows, key=lambda n: rows[n][1])
+print("hottest:", hottest, " calls:", rows[hottest][0], " cumulative is larger for slow_report:",
+      rows["slow_report"][2] > rows["find"][2])
+
+slow = min(timeit.repeat(slow_report, number=1, repeat=3))
+fast = min(timeit.repeat(fast_report, number=1, repeat=3))
+print("more than 5 times as quick:", slow > 5 * fast)
+
+calls = []                                                # a log that is switched off
+import logging
+def dump(x): calls.append(x); return str(x)
+logging.debug(f"state {dump(1)}"); logging.debug("state %s", 2)
+print("dump ran although debug is off:", calls)`, out: `same result: True
+hottest: find  calls: 2000  cumulative is larger for slow_report: True
+more than 5 times as quick: True
+dump ran although debug is off: [1]
+` },
+  codes: [{ title: 'PYTHON', name: "percentiles.py", src: `import statistics
+
+times = [20] * 94 + [600] * 6                             # ms
+q = statistics.quantiles(times, n=100, method="inclusive")
+print("average:", statistics.mean(times), " p50:", q[49], " p95:", round(q[94]), " p99:", q[98])
+print("a page with 30 calls meets a slow one:", f"{1 - 0.94 ** 30:.0%}")
+
+def speedup(share, factor):
+    """Amdahl: a part with this share of the time becomes \`factor\` times as quick."""
+    return 1 / ((1 - share) + share / factor)
+print("10 % of the time, 1000 times as quick:", round(speedup(0.10, 1000), 2))
+print("80 % of the time, 3 times as quick:   ", round(speedup(0.80, 3), 2))
+for cores in (2, 4, 16, 1000): print(cores, "cores, 75 % can be divided:", round(speedup(0.75, cores), 2))`, out: `average: 54.8  p50: 20.0  p95: 600  p99: 600.0
+a page with 30 calls meets a slow one: 84%
+10 % of the time, 1000 times as quick: 1.11
+80 % of the time, 3 times as quick:    2.14
+2 cores, 75 % can be divided: 1.6
+4 cores, 75 % can be divided: 2.29
+16 cores, 75 % can be divided: 3.37
+1000 cores, 75 % can be divided: 3.99
+` }, { title: 'PYTHON', name: "counting.py", src: `from bisect import bisect_left
+from collections import deque
+
+class Counted:
+    """A number that counts how often it is compared."""
+    steps = 0
+    def __init__(self, n): self.n = n
+    def __eq__(self, other): Counted.steps += 1; return self.n == other.n
+    def __lt__(self, other): Counted.steps += 1; return self.n < other.n
+    def __hash__(self): return hash(self.n)
+
+data = [Counted(n) for n in range(10_000)]
+def steps(action):
+    Counted.steps = 0; action(); return Counted.steps
+wanted = Counted(9_999)
+as_set = set(data)
+print("list  :", steps(lambda: wanted in data))
+print("bisect:", steps(lambda: data[bisect_left(data, wanted)] == wanted))
+print("set   :", steps(lambda: wanted in as_set))
+
+def moved_by_pop0(n): return sum(range(n))                # each pop(0) moves all the others
+print("pop(0) for 10,000 entries moves", f"{moved_by_pop0(10_000):,}", "pointers, deque.popleft() none")
+d = deque([1, 2, 3]); d.popleft(); print(list(d))`, out: `list  : 10000
+bisect: 14
+set   : 1
+pop(0) for 10,000 entries moves 49,995,000 pointers, deque.popleft() none
+[2, 3]
+` }],
+  quiz: [["In cProfile output, which column shows time spent inside the function itself?",["cumtime","tottime","ncalls"],1,"cumtime includes callees."],["Biggest typical win for \"if x in big_list\" inside a loop?",["Use a set or dict","Use a while loop","Use NumPy"],0,"O(1) membership."],["Which timeit statistic is best for micro-benchmarks?",["Mean","Minimum of repeats","Maximum"],1,"The least-disturbed run."]],
+  cheat: ["Order: define the number → measure → profile → repair the largest block → measure again → stop.","Time: `time.perf_counter()`. Small things: `python -m timeit -s \"setup\" \"line\"`, take the minimum.","p50 and p95 instead of the average: `statistics.quantiles(times, n=100)[94]`.","`python -m cProfile -s cumtime app.py`: `tottime` itself, `cumtime` with calls, `ncalls` how often.","In production: `py-spy record -o flame.svg --pid 1234`, since 3.15 `python -m profiling.sampling attach 1234`.","Set/dict for searching, `deque` for both ends, `heapq` for the top ten, `bisect` in sorted data, `\"\".join`.","Do not do it twice: `lru_cache(maxsize=…)`, one query instead of N+1.","Then: builtins → NumPy/Polars → processes → Numba/Cython/Rust."],
+}),
+/* == end performance == */
 };
