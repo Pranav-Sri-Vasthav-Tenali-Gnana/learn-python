@@ -1,110 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == architecture-patterns == */
-'architecture-patterns': lesson({
-  learn: ['Build registries and plugin systems', 'Apply dependency injection and a composition root', 'Implement Repository and Unit of Work', 'Use the Service Layer to orchestrate use cases', 'Recognise common Python anti-patterns', 'Connect patterns to a clean architecture'],
-  met: ['Layers', 'Testability', 'Smells'],
-  boxes: [['api', 'API / CLI', 'globe', 'thin adapters'], ['svc', 'Service layer', 'gear', 'use cases'], ['domain', 'Domain model', 'layers', 'rules'], ['repo', 'Repository', 'db', 'persistence'], ['uow', 'Unit of work', 'shield', 'transaction']],
-  steps: [
-    { tag: 'SETUP', n: 'Architecture', h: 'Patterns at the scale of an application',
-      p: ['Beyond the GoF catalogue, a few patterns shape whole Python backends. Harry Percival and Bob Gregory’s *Architecture Patterns with Python* (“Cosmic Python”, 2020) popularised them: a **domain model** with the business rules, a **repository** for persistence, a **unit of work** for transactions, a **service layer** for use cases, thin **adapters** (FastAPI routes, CLI commands, message handlers) at the edges, and **dependency injection** to wire it together.',
-        'The goal is the same as SOLID: business rules that do not depend on frameworks or databases, so they are easy to test and change.'],
-      c: ['key', 'Domain model + repository + unit of work + service layer + thin adapters + DI.'], on: ['api', 'svc', 'domain', 'repo', 'uow'], f: [['api', 'svc', 'good'], ['svc', 'domain', 'good'], ['svc', 'uow', 'good'], ['uow', 'repo', 'good']], note: 'FastAPI route → service.place_order(...) → domain rules → uow.orders.add(...) → uow.commit()', m: ['layered', '—', '—'] },
-    { tag: 'CONCEPT', n: 'Registry & plugins', h: 'Registries and plugin systems',
-      p: ['A **registry** maps names to implementations, filled by decorators (`@register("csv")`, module “Decorators Inside Out”) or `__init_subclass__` (module “Metaprogramming”). A **plugin system** extends this across packages: third-party packages declare **entry points** in `pyproject.toml` (`[project.entry-points."myapp.exporters"] pdf = "myapp_pdf:PdfExporter"`), and the host discovers them with `importlib.metadata.entry_points(group="myapp.exporters")`. That is how pytest plugins, Flask extensions and many CLIs load add-ons.',
-        'Registries are Open/Closed in practice: new capability without editing the core. The module “Interview Capstones” capstone builds an event-driven plugin system.'],
-      c: ['tip', 'In-process: decorator/__init_subclass__ registries. Cross-package: entry points + importlib.metadata.'], on: ['svc'], note: 'for ep in entry_points(group="myapp.exporters"): EXPORTERS[ep.name] = ep.load()', m: ['layered', 'plugins', '—'] },
-    { tag: 'CONCEPT', n: 'Repository', h: 'Repository: a collection-like persistence interface',
-      p: ['Intent: give the domain a simple, collection-like interface for storing and retrieving aggregates (`repo.add(order)`, `repo.get(order_id)`, `repo.list_by_customer(id)`), hiding the ORM or SQL behind it. The domain and service code depend on the `Repository` **protocol**; implementations are `SqlAlchemyOrderRepo`, `InMemoryOrderRepo` (for tests), maybe `DynamoOrderRepo`.',
-        'Benefits: tests run without a database, persistence technology can change, and queries live in one place instead of being sprinkled through views. Keep repositories focused on aggregates; complex reporting queries can bypass them (read models).'],
-      c: ['key', 'Repository: collection-like add/get/list interface; SQL hidden behind it; in-memory fake for tests.'], on: ['repo'], note: 'class OrderRepo(Protocol):\n    def add(self, order: Order) -> None: ...\n    def get(self, order_id: int) -> Order: ...', m: ['layered', 'repo', '—'] },
-    { tag: 'CONCEPT', n: 'Unit of Work', h: 'Unit of Work: one transaction per use case',
-      p: ['Intent: track changes during a business operation and commit them **atomically** (or roll back). As a context manager: `with uow:\n    order = uow.orders.get(order_id)\n    order.pay(amount)\n    uow.commit()`. On exceptions, `__exit__` rolls back (module “Context Managers & Exceptions”). The UoW owns the session/connection and exposes repositories that share it, so all changes in one use case are in one transaction.',
-        'SQLAlchemy’s `Session` is itself a unit of work; wrapping it gives you a framework-free interface and an easy `FakeUnitOfWork` for tests (with a `committed` flag to assert on).'],
-      c: ['key', 'Unit of Work = context manager owning the transaction and the repositories that share it.'], on: ['uow', 'repo'], note: 'with uow:\n    order = uow.orders.get(101); order.pay(499); uow.commit()', m: ['layered', 'repo + uow', '—'] },
-    { tag: 'CONCEPT', n: 'Service layer', h: 'Service layer: one function per use case',
-      p: ['A service layer exposes the application’s **use cases** (`place_order`, `cancel_order`, `allocate_stock`) as functions or methods that take primitive inputs and collaborators: `def place_order(customer_id, lines, uow, payments): with uow: …`. It orchestrates domain objects, repositories, external services and events; it contains no HTTP and no SQL.',
-        'Then every adapter is thin: the FastAPI route parses the request (Pydantic), calls the service, maps domain exceptions to status codes; a CLI or a queue consumer calls the same service. Each use case is tested once, at the service level, with fakes.'],
-      c: ['tip', 'Service functions = use cases. Routes, CLIs and consumers become thin adapters calling them.'], on: ['svc', 'api'], note: '@app.post("/orders")\ndef create(body: OrderIn, uow=Depends(get_uow)): return {"id": services.place_order(body.customer_id, body.lines, uow)}', m: ['layered', 'service', '—'] },
-    { tag: 'THEORY', n: 'Dependency rule', h: 'Theory: the dependency rule',
-      p: ['Clean/hexagonal architecture (Robert Martin, Alistair Cockburn’s “ports and adapters”) reduces to one rule: **source code dependencies point inward**. The domain imports nothing from the outer layers; the service layer imports the domain and **abstract ports** (repository and gateway protocols); adapters (SQLAlchemy, Stripe, FastAPI) implement the ports and import inward. A **composition root** (`bootstrap()` / `create_app()`) is the only place that knows every concrete class.',
-        'Check it with a simple test: can you run your domain and service tests with no database, no network and no web framework installed? If yes, the rule holds.'],
-      c: ['key', 'Dependencies point inward; adapters implement ports; one composition root wires concretes.'], on: ['domain', 'svc'], note: 'domain ← services ← adapters (sql, http, stripe)      bootstrap() wires everything', m: ['inward', 'service', '—'] },
-    { tag: 'PROBLEM', n: 'Anti-patterns', h: 'Common Python anti-patterns',
-      p: ['**God object / god module**: `utils.py` with 3,000 lines, or a `Manager` class that does everything. **Anemic domain + fat views**: all rules in route handlers, models as plain bags of fields. **Hidden globals**: module-level clients and settings read everywhere (hard to test). **Java-isms**: getters/setters, interfaces with one implementation, factories for everything. **Catch-all exception handling** that hides failures. **Inheritance for reuse** (module “OOP Foundations”).',
-        'Also: **circular imports** between layers (a sign the dependency rule is broken, module “Modules, Packaging & Testing”), and **premature patterns**: adding a repository, UoW and service layer to a 200-line script.'],
-      c: ['warn', 'God modules, fat views, hidden globals, Java-isms, catch-all handlers and premature patterns.'], bad: ['api', 'domain'], note: 'utils.py (3,000 lines) · views with SQL + rules + HTTP · global client everywhere', m: ['tangled', 'smells', '—'] },
-    { tag: 'TRADE-OFF', n: 'How much', h: 'Trade-off: how much architecture?',
-      p: ['A CRUD admin with few rules is perfectly served by Django or FastAPI + SQLAlchemy directly in the routes. Add a service layer when the same use case is reached from several adapters or rules grow; add repositories and a unit of work when tests need to run without a database or persistence may change; add events and a message bus when side effects multiply.',
-        'Introduce each pattern when its pain appears, and say this explicitly in design interviews: it shows you can match architecture to the problem.'],
-      c: ['tip', 'Add layers when their pain appears: service layer, then repository + UoW, then events.'], on: ['svc', 'repo', 'uow'], note: 'CRUD → direct; growing rules → services; testing pain → repo + UoW; many side effects → events', m: ['matched', 'judged', '—'] },
-    { tag: 'CASE', n: 'Your platform', h: 'Case: restructuring a workforce platform',
-      p: ['Imagine a Django platform with submission processing inside views (slow, hard to test). Restructured: `services.submit_timesheet(employee_id, entries, uow, bus)` validates through the domain (`Timesheet.add_entry` enforces rules), saves through `uow.timesheets`, commits, and publishes `TimesheetSubmitted`; a background consumer handles heavy processing. Views become ten-line adapters; tests use `FakeUnitOfWork` and a recording bus.',
-        'That is the same move as a “move processing out of the request” performance fix, done at the design level, with patterns from this module doing each job.'],
-      c: ['tip', 'Service + domain + repo/UoW + events turns fat views into thin adapters and fast tests.'], on: ['api', 'svc', 'domain', 'repo', 'uow'], note: 'view → services.submit_timesheet(…) → domain rules → uow.commit() → bus.publish(TimesheetSubmitted)', m: ['inward', 'tested', 'applied'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: Pythonic and architecture patterns',
-      table: [['Pattern', 'Role'], ['Registry / plugins', 'extend without editing (entry points)'], ['Repository', 'collection-like persistence port'], ['Unit of Work', 'transaction boundary (context manager)'], ['Service layer', 'use cases; adapters stay thin'], ['Dependency rule', 'inward dependencies + composition root'], ['Anti-patterns', 'god objects, fat views, globals, Java-isms']],
-      c: ['tip', 'Do the pattern exercises in the Playground. Next module: metaprogramming.'], on: ['api', 'svc', 'domain', 'repo', 'uow'], note: 'Rules in the middle, frameworks at the edges.', m: ['inward', 'tested', 'applied'] },
-  ],
-  code: { title: 'PYTHON', src: `from dataclasses import dataclass, field
-from typing import Protocol
-
-class OutOfStock(Exception): pass
-
-@dataclass
-class Product:                                     # domain model with a rule
-    sku: str
-    stock: int
-    def allocate(self, qty):
-        if qty > self.stock:
-            raise OutOfStock(self.sku)
-        self.stock -= qty
-
-class ProductRepo(Protocol):
-    def get(self, sku: str) -> Product: ...
-    def add(self, product: Product) -> None: ...
-
-class InMemoryRepo:
-    def __init__(self, products): self._p = {p.sku: p for p in products}
-    def get(self, sku): return self._p[sku]
-    def add(self, product): self._p[product.sku] = product
-
-class FakeUnitOfWork:                              # unit of work as a context manager
-    def __init__(self, products):
-        self.products = InMemoryRepo(products)
-        self.committed = False
-    def __enter__(self): return self
-    def __exit__(self, et, e, tb):
-        if et: self.rollback()
-        return False
-    def commit(self): self.committed = True
-    def rollback(self): print("  rolled back")
-
-@dataclass
-class RecordingBus:
-    events: list = field(default_factory=list)
-    def publish(self, name, **data): self.events.append((name, data))
-
-def allocate(sku, qty, uow, bus):                 # service layer: one use case
-    with uow:
-        product = uow.products.get(sku)
-        product.allocate(qty)
-        uow.commit()
-    bus.publish("allocated", sku=sku, qty=qty)
-    return product.stock
-
-uow, bus = FakeUnitOfWork([Product("DESK", 3)]), RecordingBus()
-print(allocate("DESK", 2, uow, bus), uow.committed, bus.events)
-try:
-    allocate("DESK", 5, FakeUnitOfWork([Product("DESK", 1)]), bus)
-except OutOfStock as e:
-    print("OutOfStock:", e)` },
-  quiz: [
-    ['What does a Unit of Work guarantee?', ['Faster queries', 'All changes of a use case commit or roll back together', 'Caching'], 1, 'Transaction boundary.'],
-    ['Where do routes fit in this architecture?', ['They hold business rules', 'Thin adapters calling the service layer', 'They are the domain'], 1, 'Rules stay in the middle.'],
-    ['How do third-party packages register plugins with your app?', ['Editing your code', 'Entry points discovered via importlib.metadata', 'Environment variables'], 1, 'Like pytest plugins.'],
-  ] }),
-/* == end architecture-patterns == */
 /* == creational-patterns == */
 'creational-patterns': lesson({
   min: 36,
@@ -955,4 +850,213 @@ SyntaxError: name capture 'READY' makes remaining patterns unreachable
   cheat: ["Same `if status` in several methods → table `(state, event): next`. What is missing is forbidden.","States which **behave** differently → a class each; the base class raises.","In the database: `UPDATE … WHERE id = ? AND status = ?`, and check the number of rows.","Template method: order in the base, required steps abstract, hooks empty by default.","Steps as arguments (`parts=…`) instead of inheritance: easier to test.","Chain: list of functions, the first answer counts, the end always answers, test the order.","Onion: `def layer(req, nxt)`; do not forget `return nxt(req)`.","Visitor: new operations easy, new kinds expensive. `singledispatch` open, `match` closed + `case _`."],
 }),
 /* == end behavioural-patterns-2 == */
+/* == architecture-patterns == */
+'architecture-patterns': lesson({
+  min: 38,
+  learn: ["Separate decisions from reading and writing","Write one service function per use case, for web, command line and jobs","Hide the database behind a repository without leaks","Save everything or nothing with a unit of work, and announce afterwards","Wire the parts in one place instead of fetching them everywhere","Judge how much architecture a program needs"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["api","Entrances","globe","web, CLI, jobs"],["svc","Services","gear","use cases"],["domain","Rules","layers","decide, no I/O"],["repo","Repository","db","fetch and keep"],["uow","Unit of work","shield","all or nothing"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "One level up", h: "Where does the rule “at most three things” belong?", 
+      p: ["In a library of things you borrow drills and tents. The rules: at most three things at a time, and nothing new as long as something is overdue. The first version is one web function: it reads the JSON, asks the database, checks the rules, writes, sends a mail and builds the answer. It is ninety lines long and works. Then the desk needs a program for the command line, and every night a job is to lend things that were reserved. Where are the rules now?",
+          "So far patterns have arranged single objects. Here it is about the **whole program**: which part knows what. The answer has hardly changed for years. The rules in the middle, without database and web. Around them the use cases. On the outside everything that talks to the world. This lesson gives an overview with a small example. The modules “FastAPI Architecture” and “Resilience & Architecture Patterns” go further into it."],
+      c: ["key","Rules in the middle, use cases around them, and the world outside."], on: ["api"], o: {"mem":{"l":"One level up","c":["one web function of ninety lines","desk and night job need the same rules","copy them, or take them out"],"hl":[2]}},
+      f: [["api","mem","good","desk and night job need the same rules"]], note: "entrance → service → rules · service → repository → database", m: ["one web function of ninety lines","desk and night job need the same rules","copy them, or take them out"] },
+    { tag: "PROBLEM", n: "Everything in one", h: "Why is there no test for the rule?", 
+      p: ["Because you would need a web server, a database with data, and a mail server in order to ask whether a fourth drill is refused. The rule itself is one comparison. But it sits **between** the reading and the writing, and nobody can call it alone. Such a test takes seconds and breaks when the address of the page changes. So nobody writes it, and the rule is tested by the customers.",
+          "The second consequence is copying. The program for the desk gets the same lines once again. Later the limit rises to five, and it is changed in one of the two places. The third: each change touches everything. Who wants to alter the mail text has the transaction on the screen. All three have the same cause: **deciding** and **doing** are mixed. It is not about the length of the function, for ninety lines that only decide would be easy to test."],
+      c: ["warn","If a rule can only be tested with web and database, it will not be tested."], bad: ["api"], o: {"mem":{"l":"Everything in one","c":["test “the fourth thing is refused”","needs server, database, mail","nobody writes it"],"hl":[2]}},
+      f: [["api","mem","bad","needs server, database, mail"]], note: "def post_loan(request): json → SQL → if count >= 3 → SQL → mail → json", m: ["test “the fourth thing is refused”","needs server, database, mail","nobody writes it"] },
+    { tag: "CONCEPT", n: "Only decide", h: "What does a rule without a database look like?", 
+      p: ["As a plain function or a method: `decide(loans, today)` gets everything it needs as **arguments** and returns an answer: yes, or a reason why not. It reads nothing, writes nothing, and does not ask for the time. So it can be tested with a list and a date, thousands of times per second. This is called *functional core, imperative shell*: inside pure decisions, outside a thin shell that fetches data, asks the core, and does what the answer says.",
+          "The rules may also stand in the objects: `member.borrow(item, today)` raises if the limit is reached. That suits when the rules belong to data that change together. But the objects should be ordinary Python classes and not inherit from the ORM, otherwise the database is back in the middle. If the classes contain only fields and all the rules are somewhere else, this is called an *anemic* model. With few rules it is fine, with many they end up scattered."],
+      c: ["key","Everything in as arguments, a decision out. Time and random numbers are also arguments."], on: ["domain"], o: {"mem":{"l":"Only decide","c":["decide(three loans, 1 June)","compares, reads nothing","“limit reached”"],"hl":[2]}},
+      f: [["domain","mem","good","compares, reads nothing"]], note: "def decide(loans, today): · if any(l.due < today for l in loans): return \"overdue\" · …", m: ["decide(three loans, 1 June)","compares, reads nothing","“limit reached”"] },
+    { tag: "CONCEPT", n: "One use case, one function", h: "What do web, desk and night job have in common?", 
+      p: ["The **use case**: lend a thing. That becomes one function, `lend(member_id, item_id, uow, today)`. It fetches the loans, asks the rule, stores the new loan, completes the transaction. This is the *service layer*. It contains the **order** of the steps, but neither HTTP nor SQL. The web function shrinks to three lines: take the numbers out of the JSON, call `lend`, make an answer out of the result. The desk program and the night job call the same function.",
+          "Errors are errors of the use case: `LimitReached`, not “status 409”. Each entrance translates them into its own language: the web into a status code, the command line into a sentence and an exit code. Keep the services flat: a service which calls three others is hard to read, and it is unclear who completes the transaction. And if a use case does nothing but read one row, the function may be left out."],
+      c: ["key","One function per use case with the order of the steps. No HTTP, no SQL. Entrances translate."], on: ["svc"], o: {"mem":{"l":"One use case, one function","c":["web, desk, night job","all call lend(…)","the same rules, one place"],"hl":[2]}},
+      f: [["svc","mem","good","all call lend(…)"]], note: "@app.post(\"/loans\") · def post(body): return {\"id\": lend(body.member, body.item, uow, today())}", m: ["web, desk, night job","all call lend(…)","the same rules, one place"] },
+    { tag: "CONCEPT", n: "Like a collection", h: "How does the service get at the loans?", 
+      p: ["Through a *repository*: an object that behaves like a collection in memory, `loans.add(loan)`, `loans.of(member_id)`. Inside there is SQL or an ORM; outside one sees only methods in the language of the topic. The interface belongs to the service, as a `Protocol` with exactly the methods the use cases need, and not with everything a database can do. For the tests there is a version with a dict or a list. It has ten lines and makes the tests of all services fast.",
+          "Do not expect it to make a change of database easy; that happens rarely. The benefit is another: SQL stands in one place and has names, and the service can be read like a description. The question “is that not what my ORM does?” is justified. For simple programs the session of SQLAlchemy is enough. It becomes worthwhile when the same queries appear in several places, or when the tests get slow because of the database."],
+      c: ["key","Methods in the language of the topic, SQL hidden behind them, a list for the tests."], on: ["repo"], o: {"mem":{"l":"Like a collection","c":["loans.of(7)","in production: SELECT … WHERE member_id = 7","in the test: a list filtered"],"hl":[2]}},
+      f: [["repo","mem","good","in production: SELECT … WHERE member_id = 7"]], note: "class Loans(Protocol): def add(self, loan) -> None: ... · def of(self, member_id) -> list[Loan]: ...", m: ["loans.of(7)","in production: SELECT … WHERE member_id = 7","in the test: a list filtered"] },
+    { tag: "PROBLEM", n: "It leaks", h: "How do you recognise a repository that hides nothing?", 
+      p: ["By the callers. If they pass SQL or a filter of the ORM, `loans.find(Loan.due < today)`, they know the table after all, and the version for the tests would have to understand SQL. If it returns a *query* to which one may add something, the database is asked only outside, perhaps when the session is closed already. If it returns ORM objects, then `loan.member.name` in the template triggers a further query per row, unnoticed: the N+1 problem. So return finished lists of ordinary objects.",
+          "The opposite is no better: forty methods such as `find_by_name_and_date_sorted`. For lists, search pages and reports a repository is the wrong tool anyway. Write a **read function** for them that fetches exactly the columns of this page with SQL. Separating reading from changing in this way is the small form of *CQRS*, and it needs neither a second database nor events. The repository remains for what is changed according to rules."],
+      c: ["warn","No SQL in, no open query out. Lists and reports get read functions of their own."], bad: ["repo"], o: {"mem":{"l":"It leaks","c":["repo returns an ORM query","the template goes through it","a query per row, after closing the session"],"hl":[2]}},
+      f: [["repo","mem","bad","the template goes through it"]], note: "def overdue_list(conn, today) -> list[Row]: …        # a read function, no repository", m: ["repo returns an ORM query","the template goes through it","a query per row, after closing the session"] },
+    { tag: "CONCEPT", n: "All or nothing", h: "What if the second save fails?", 
+      p: ["Lending changes two things: a new loan, and the item is no longer free. If the second fails, the first must not remain. The *unit of work* puts a bracket around it: `with uow:` opens the transaction, `uow.loans` and `uow.items` both work within it, and `uow.commit()` at the end makes everything valid. If you leave the block without a commit, because of an exception or because somebody forgot it, everything is **rolled back**. That is the safe default.",
+          "In the code it is a context manager, as in the lesson about `with`. The repositories therefore never commit themselves, otherwise half of it would already be fixed. The service decides, since it alone knows when the use case is complete. One use case, one transaction. And keep it short: no call to a foreign service in between, or the rows remain locked while the network is waiting. SQLAlchemy’s `Session` is such a unit of work already; your own class only makes it exchangeable for the tests."],
+      c: ["key","One use case, one transaction. Without `commit()` everything is rolled back."], on: ["uow"], o: {"mem":{"l":"All or nothing","c":["add the loan, item raises","the block is left without commit","neither of them has been saved"],"hl":[2]}},
+      f: [["uow","mem","good","the block is left without commit"]], note: "with uow: · uow.loans.add(loan); uow.items.take(item) · uow.commit()", m: ["add the loan, item raises","the block is left without commit","neither of them has been saved"] },
+    { tag: "CONCEPT", n: "Afterwards", h: "When is the mail sent?", 
+      p: ["After the commit. If it goes out before and the commit fails, somebody gets a receipt for a loan that does not exist. So the rules or the service collect **events**, `ItemLent(member=7, item=\"drill\")`, and after the commit they are handed to those who have signed up: mail, statistics, search index. That is the observer from the lesson before last, now with the right moment. The service does not know who listens, and a new listener does not change it.",
+          "One gap remains. If the program crashes **between** the commit and the mail, the mail is lost. If this must not happen, write the event into a table in the **same** transaction, the *outbox*, and a small worker sends it from there and ticks it off. It may then be sent twice, so the receiver must be able to bear that. For a thank-you mail this is too much, for an invoice it is right. The module “Resilience & Architecture Patterns” builds it."],
+      c: ["key","Collect the events, commit, then hand them out. What must not be lost goes into an outbox."], on: ["uow"], o: {"mem":{"l":"Afterwards","c":["commit ok, crash, mail never sent","with the outbox the row is still there","the worker sends it later"],"hl":[2]}},
+      f: [["uow","mem","good","with the outbox the row is still there"]], note: "uow.commit(); for event in uow.events: bus.publish(event)", m: ["commit ok, crash, mail never sent","with the outbox the row is still there","the worker sends it later"] },
+    { tag: "THEORY", n: "Who knows whom?", h: "What is the dependency rule?", 
+      p: ["Draw an arrow for every `import`. The rule says: the arrows point **inwards**. The web knows the service, the service knows the rules, the rules know nobody. But how does the service get at the database if it is not allowed to import it? It says which interface it needs, `Loans`, and the SQL class outside **fulfils** it. So the import points inwards although the call goes outwards. That is dependency inversion, which you know from the lesson about SOLID.",
+          "The names for it vary. *Ports and adapters* or hexagonal architecture: the interfaces are the ports, and the classes for web, SQL and mail the adapters. *Clean architecture* and the *onion* say the same with more rings. The names are less important than the test for it: can you import the rules and the services if neither the web framework nor the database library is installed? A tool such as `import-linter` checks the arrows at each commit."],
+      c: ["key","Imports point inwards. The inside names an interface, the outside fulfils it."], on: ["domain"], o: {"mem":{"l":"Who knows whom?","c":["service needs Loans (Protocol)","SqlLoans outside fulfils it","the service never imports SQL"],"hl":[2]}},
+      f: [["domain","mem","good","SqlLoans outside fulfils it"]], note: "web → services → rules        sql → services (Loans)        never: rules → sql", m: ["service needs Loans (Protocol)","SqlLoans outside fulfils it","the service never imports SQL"] },
+    { tag: "CONCEPT", n: "In one place", h: "Who creates the SQL objects?", 
+      p: ["One single place at the start: the *composition root*, mostly `main()` or `bootstrap()`. There, settings are read, `SqlUow(url)` and `SmtpMail(host)` are created, and everything is handed in. This handing in is *dependency injection*, and in Python it needs no library: arguments are enough. In FastAPI `Depends` takes over the task for each request, and the tests replace single parts by `dependency_overrides`.",
+          "The opposite is the *service locator*: each function fetches what it needs from a global register, `get(\"mail\")`. That looks convenient. But the signature does not say any more what a function needs, and it is discovered only when something is missing at run time. A test has to fill the register first and clear it afterwards. A frequent quiet form is `from app import db` at the top of each file. The same goes for a DI container that is passed around and asked everywhere."],
+      c: ["key","Create everything in one place and hand it in. Whoever fetches for himself hides what he needs."], on: ["svc"], o: {"mem":{"l":"In one place","c":["lend(7, \"drill\", uow, today)","the signature says it all","in the test: FakeUow() and a fixed date"],"hl":[2]}},
+      f: [["svc","mem","good","the signature says it all"]], note: "def bootstrap(env): return App(uow=SqlUow(env[\"DB\"]), mail=Smtp(env[\"MAIL\"]))", m: ["lend(7, \"drill\", uow, today)","the signature says it all","in the test: FakeUow() and a fixed date"], hub: [["fast","class-dependencies"]] },
+    { tag: "CONCEPT", n: "Open for others", h: "How does a new kind of reminder get in?", 
+      p: ["Mail exists, now text messages are wanted, and another library of things wants letters. A *registry*, a dict from name to class filled by a decorator, makes the program open, as in the lesson about creating. If the extension is to come from a **package of its own**, you use *entry points*: the foreign package names its class in its `pyproject.toml` in a group, `things.reminders`, and your program finds it with `importlib.metadata.entry_points(group=…)`, without knowing it. That is how the plugins of pytest get in.",
+          "A plugin is foreign code in your program. So describe the interface precisely as a `Protocol`, and load each one in a `try`, so that a broken one does not prevent the start but is reported. Load only what is switched on in the settings. And keep the interface small, for you can hardly change it later, as others depend on it. If there will never be foreign extensions, a plain dict is better than the whole machinery."],
+      c: ["key","Inside: a dict with a decorator. From foreign packages: entry points. Load each one safely."], on: ["api"], o: {"mem":{"l":"Open for others","c":["package things-sms is installed","its entry point is found","“sms” is available without changing the program"],"hl":[2]}},
+      f: [["api","mem","good","its entry point is found"]], note: "for ep in entry_points(group=\"things.reminders\"): REMINDERS[ep.name] = ep.load()", m: ["package things-sms is installed","its entry point is found","“sms” is available without changing the program"] },
+    { tag: "PROBLEM", n: "Well-known mistakes", h: "How does a program look where nobody decides?", 
+      p: ["The **drawer** `utils.py` with 3,000 lines: it knows everything, everybody imports it, and it is the cause of circular imports. The **god object** `Manager` with sixty methods. The **dict** that is passed through ten functions, until no one knows which keys it has; a dataclass says so. The **global client** that connects on import, so that even `--help` needs the database. And `except Exception: pass`, where the errors disappear.",
+          "The opposite mistakes are as frequent. Layers that only **pass on**: a service which calls a repository which calls the ORM, all three with the same name and one line each. An interface for every class although there is one version. A microservice per table. Such programs have a beautiful diagram, and for a new field you change seven files. Both kinds have the same cause: the division does not follow what changes **together**. This question is a better guide than every drawing."],
+      c: ["warn","Too little: everything knows everything. Too much: layers that only pass on. Ask what changes together."], bad: ["api"], o: {"mem":{"l":"Well-known mistakes","c":["a new field “remark”","seven files have to be changed","the layers divide what belongs together"],"hl":[2]}},
+      f: [["api","mem","bad","seven files have to be changed"]], note: "utils.py · Manager · dict everywhere · connect on import · except: pass", m: ["a new field “remark”","seven files have to be changed","the layers divide what belongs together"] },
+    { tag: "TRADE-OFF", n: "How much?", h: "Which layer first, and when none?", 
+      p: ["Start where it hurts. A program of three hundred lines needs functions and no layers. If web and command line want the same: **services**. If the rules grow and are hard to test: take out the **decisions** first, which brings the most and costs the least. If the tests are slow because of the database: repository and unit of work. If one process sets off more and more others: events. And separate services over the network come last, since each call can then fail.",
+          "An old program is not rebuilt at once. Choose **one** use case that is being changed anyway. Write a test from outside that records what it does now, take out the decision, then make the service function, and have the old web function call it. The program runs all the time, and after the third use case the form is clear to everybody. In an interview that answer is worth more than a drawing with all the rings: say what hurts, and which step helps against it."],
+      c: ["key","First the decisions, then services, then repository. Use case by use case, where it hurts."], on: ["svc"], o: {"mem":{"l":"How much?","c":["pain: rules can only be tested with a database","take out decide(…)","half an hour, no new layer"],"hl":[2]}},
+      f: [["svc","mem","good","take out decide(…)"]], note: "300 lines: functions · two entrances: services · slow tests: repository + uow", m: ["pain: rules can only be tested with a database","take out decide(…)","half an hour, no new layer"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["Rules decide with arguments alone, and a service per use case puts the steps in order. A repository speaks the language of the topic and hides the SQL; lists and reports get read functions. The unit of work keeps together what belongs together, and only after the commit are others told. The imports point inwards, and one single place creates everything and hands it in. Each of these parts answers one pain, and without the pain you leave it out.",
+          "In the library of things the web, the desk and the night job now call the same function. The test for the fourth drill takes less than a millisecond, and `bootstrap()` shows on one page what the program consists of. This ends the module about patterns. What you have seen in small form is treated by the module “Complete Design Patterns” pattern by pattern, and by the later modules in real web projects."],
+      c: ["key","Decide inside, do outside, wire in one place. And only as much as the pain requires."], on: ["api"], o: {"mem":{"l":"Recap","c":["web · desk · night job → lend() → decide()","uow.commit(), then the mail","tested with a list and a date"],"hl":[2]}},
+      f: [["api","mem","good","uow.commit(), then the mail"]], note: "decide(loans, today) · lend(member, item, uow, today) · bootstrap(env)", m: ["web · desk · night job → lend() → decide()","uow.commit(), then the mail","tested with a list and a date"],
+      table: [["Part","Task","Not its task"],["Entrance","translate in and out","rules"],["Service","order of a use case","HTTP, SQL"],["Rules","decide","read, write, ask the time"],["Repository","fetch and keep","commit, reports"],["Unit of work","all or nothing","rules"],["Composition root","create and hand in","everything else"]] },
+  ],
+  code: { title: 'PYTHON', name: "lending.py", src: `from dataclasses import dataclass
+from datetime import date, timedelta
+
+@dataclass(frozen=True)
+class Loan: member: int; item: str; due: date
+class Refused(Exception): pass
+def decide(loans, today, limit=3):                         # the rules: no I/O
+    if any(l.due < today for l in loans): return "something is overdue"
+    if len(loans) >= limit: return "limit reached"
+    return None
+
+class FakeUow:                                             # for the tests, and for this page
+    def __init__(self, free, loans=()): self.saved, self.free, self.events = list(loans), set(free), []
+    def __enter__(self): self.new, self.taken, self.events = [], set(), []; return self
+    def __exit__(self, *exc): self.new, self.taken = [], set()          # without commit: gone
+    def of(self, member): return [l for l in self.saved + self.new if l.member == member]
+    def add(self, loan): self.new.append(loan)
+    def take(self, item):
+        if item not in self.free - self.taken: raise Refused(f"{item} is not there")
+        self.taken.add(item)
+    def commit(self): self.saved += self.new; self.free -= self.taken
+
+def lend(member, item, uow, today, publish=lambda e: None):             # the use case
+    with uow:
+        reason = decide(uow.of(member), today)
+        if reason: raise Refused(reason)
+        uow.add(Loan(member, item, today + timedelta(days=14))); uow.take(item)
+        uow.events.append(("ItemLent", member, item)); uow.commit()
+    for e in uow.events: publish(e)
+today, mails = date(2027, 6, 1), []
+uow = FakeUow({"drill", "tent", "saw", "ladder"})
+for item in ("drill", "tent", "drill", "saw", "ladder"):
+    try: lend(7, item, uow, today, mails.append); print(item, "lent")
+    except Refused as e: print(item, "refused:", e)
+print("saved:", len(uow.saved), "| mails:", len(mails), "| still free:", uow.free)
+
+def web(body):                                             # two entrances, each with its language
+    try: lend(body["member"], body["item"], uow, today); return 201
+    except Refused as e: return 409, str(e)
+def desk(line):
+    member, item = line.split()
+    try: lend(int(member), item, uow, today); return "please take it"
+    except Refused as e: return f"sorry: {e}"
+print(web({"member": 7, "item": "ladder"}), "|", desk("8 ladder"), "|", desk("9 ladder"))
+print("in July:", decide(uow.of(8), date(2027, 7, 1)))`, out: `drill lent
+tent lent
+drill refused: drill is not there
+saw lent
+ladder refused: limit reached
+saved: 3 | mails: 3 | still free: {'ladder'}
+(409, 'limit reached') | please take it | sorry: ladder is not there
+in July: something is overdue
+` },
+  codes: [{ title: 'PYTHON', name: "sql_uow.py", src: `import sqlite3
+
+conn = sqlite3.connect(":memory:", isolation_level=None)
+conn.executescript("CREATE TABLE loan(member INT, item TEXT); CREATE TABLE outbox(event TEXT, sent INT DEFAULT 0); CREATE TABLE item(name TEXT PRIMARY KEY, free INT CHECK(free >= 0)); INSERT INTO item VALUES('drill', 1);")
+class SqlLoans:
+    def __init__(self, conn): self.conn = conn
+    def add(self, member, item): self.conn.execute("INSERT INTO loan VALUES(?, ?)", (member, item))
+    def of(self, member): return [i for (i,) in self.conn.execute("SELECT item FROM loan WHERE member = ?", (member,))]
+class SqlUow:
+    def __init__(self, conn): self.conn = conn
+    def __enter__(self): self.conn.execute("BEGIN"); self.loans = SqlLoans(self.conn); return self
+    def commit(self): self.conn.execute("COMMIT")
+    def __exit__(self, *exc):
+        if self.conn.in_transaction: self.conn.execute("ROLLBACK")
+def count(table): return conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+def lend(member, item, forget=False):
+    with SqlUow(conn) as uow:
+        uow.loans.add(member, item)
+        uow.conn.execute("INSERT INTO outbox(event) VALUES(?)", (f"lent {item} to {member}",))
+        uow.conn.execute("UPDATE item SET free = free - 1 WHERE name = ?", (item,))
+        if not forget: uow.commit()
+lend(7, "drill", forget=True); print("commit forgotten:", count("loan"), count("outbox"))
+lend(7, "drill"); print("lent:", SqlLoans(conn).of(7), "| outbox:", count("outbox"))
+try: lend(8, "drill")
+except sqlite3.IntegrityError as e: print("IntegrityError | loans:", count("loan"), "| outbox:", count("outbox"))
+
+def relay(send):                                           # the worker for the outbox
+    for rowid, event in conn.execute("SELECT rowid, event FROM outbox WHERE sent = 0").fetchall():
+        send(event); conn.execute("UPDATE outbox SET sent = 1 WHERE rowid = ?", (rowid,))
+def broken(event): raise ConnectionError("mail server is down")
+try: relay(broken)
+except ConnectionError as e: print(e)
+sent = []; relay(sent.append); relay(sent.append); print("sent later, once:", sent)`, out: `commit forgotten: 0 0
+lent: ['drill'] | outbox: 1
+IntegrityError | loans: 1 | outbox: 1
+mail server is down
+sent later, once: ['lent drill to 7']
+` }, { title: 'PYTHON', name: "wiring.py", src: `import importlib
+from typing import Protocol
+
+class Reminder(Protocol):
+    def send(self, to: str) -> str: ...
+REMINDERS, broken = {}, []
+def reminder(name):
+    def enter(cls): REMINDERS[name] = cls; return cls
+    return enter
+@reminder("mail")
+class Mail:
+    def send(self, to): return f"mail to {to}"
+def load(plugins):                                         # as with entry points: name → "module:attribute"
+    for name, target in plugins.items():
+        module, attr = target.split(":")
+        try: REMINDERS[name] = getattr(importlib.import_module(module), attr)
+        except (ImportError, AttributeError) as e: broken.append(f"{name}: {type(e).__name__}")
+load({"pretty": "pprint:pformat", "letter": "no_such_package:Letter", "fax": "json:Fax"})
+print(sorted(REMINDERS), "| broken:", broken)
+
+REGISTER = {}
+def remind_hidden(to): return REGISTER["reminder"].send(to)          # fetches for itself
+def remind(to, by: Reminder): return by.send(to)                     # is handed what it needs
+try: remind_hidden("Eva")
+except KeyError as e: print("only noticed when running: KeyError", e)
+class Fake:
+    def __init__(self): self.to = []
+    def send(self, to): self.to.append(to); return "noted"
+fake = Fake(); print(remind("Eva", fake), fake.to)
+def bootstrap(env): return {"reminder": REMINDERS[env.get("REMINDER", "mail")]()}     # composition root
+app = bootstrap({}); print(remind("Max", app["reminder"]))`, out: `['mail', 'pretty'] | broken: ['letter: ModuleNotFoundError', 'fax: AttributeError']
+only noticed when running: KeyError 'reminder'
+noted ['Eva']
+mail to Max
+` }],
+  quiz: [["Who calls commit()?",["Each repository after add","The service, at the end of the use case","The web function, before the service"],1,"Only the service knows when the use case is complete."],["How do you test “a fourth thing is refused” in the cheapest way?",["With a test database","By calling the rule with a list and a date","With a browser"],1,"A decision without input and output needs nothing but arguments."],["What is wrong with get('mail') inside a function?",["It is slow","The signature hides what the function needs","Strings are not allowed"],1,"This is a service locator. Hand the object in instead."]],
+  cheat: ["Rules: `decide(data, today)`, everything as arguments, a decision out, no I/O.","Service: one function per use case, the order of the steps, no HTTP and no SQL.","Entrances translate: JSON or line in, status or sentence out.","Repository: methods in the language of the topic; no SQL in, no open query out.","Lists and reports: a read function with SQL of its own.","Unit of work: `with uow: …; uow.commit()`. Without commit: rolled back.","After the commit tell the others; what must not be lost: outbox in the same transaction.","Imports point inwards. `bootstrap()` creates, the rest is handed what it needs."],
+}),
+/* == end architecture-patterns == */
 };

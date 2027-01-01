@@ -1,294 +1,4 @@
 export default {
-/* == architecture-patterns == */
-'architecture-patterns': [
-  ['m', 'What is the Repository pattern?', ['A git repo', 'A cache', 'An abstraction over data access presenting domain objects like an in-memory collection', 'A logger'], 2, 'Hides SQL/ORM details.'],
-  ['m', 'Unit of Work coordinates…', ['logging', 'threads', 'imports', 'a set of changes committed (or rolled back) atomically as one business transaction'], 3, 'SQLAlchemy Session implements it.'],
-  ['m', 'Dependency injection means…', ['global imports', 'singletons', 'passing collaborators into objects instead of creating them inside', 'metaclasses'], 2, 'Testability and flexibility.'],
-  ['m', 'A plugin registry is typically filled by…', ['manual editing of a core file', 'eval', 'environment variables only', 'decorators, __init_subclass__ or entry points'], 3, 'Open for extension.'],
-  ['m', 'Service layer pattern places…', ['SQL in views', 'everything in models', 'use-case orchestration (transactions, domain calls) in service functions between API and domain', 'logic in templates'], 2, 'Thin controllers.'],
-  ['m', 'What is a “fat model / anemic model” debate about?', ['Database size', 'Memory', 'Typing', 'Whether behaviour lives in domain objects or in services operating on data-only objects'], 3, 'Balance matters.'],
-  ['m', 'Which is an anti-pattern?', ['Dependency injection', 'Repository', 'God object / service locator everywhere / circular dependencies between layers', 'Unit of work'], 2, 'Coupling smells.'],
-  ['m', 'Hexagonal (ports and adapters) architecture keeps…', ['UI in the core', 'SQL in domain', 'no tests', 'the domain core independent of frameworks; I/O happens in adapters implementing ports'], 3, 'Dependencies point inward.'],
-  ['m', 'Why use an in-memory fake repository in tests?', ['Production speed', 'Required by pytest', 'Fast, deterministic unit tests of services without a database', 'Memory'], 2, 'Contract tests ensure parity.'],
-  ['m', 'The transactional outbox pattern solves…', ['slow queries', 'caching', 'auth', 'atomically saving state and recording events to publish later, avoiding lost or phantom messages'], 3, 'Dual-write problem.'],
-  ['m', 'CQRS separates…', ['code and tests', 'threads', 'commands (writes) from queries (reads), possibly with different models', 'modules'], 2, 'Useful at scale; overkill for CRUD.'],
-  ['m', 'A service locator differs from DI because…', ['it is faster', 'objects pull dependencies from a global registry, hiding them', 'it is explicit', 'it is typed'], 1, 'Often considered an anti-pattern.'],
-  ['m', 'Where should database transactions usually be controlled?', ['In repositories per call', 'At the use-case/service level (unit of work around the whole operation)', 'In templates', 'Never'], 1, 'One business operation, one transaction.'],
-  ['m', 'Which is a sign of a leaky abstraction in a repository?', ['Returning domain objects', 'Callers passing raw SQL or ORM query objects through it', 'Using methods like add/get', 'Tests with fakes'], 1, 'Defeats the purpose.'],
-  ['m', 'Composition root is…', ['the main class', 'the single place where the application’s object graph is assembled', 'the root module', 'a metaclass'], 1, 'Usually main() or create_app().'],
-  ['m', 'Event-driven architecture inside a monolith often uses…', ['Kafka only', 'in-process domain events dispatched after commit', 'globals', 'threads'], 1, 'Decouple side effects.'],
-  ['m', 'Which anti-pattern is “pass a dict everywhere instead of types”?', ['DI', 'Repository', 'UoW', 'Primitive obsession / stringly typed data'], 3, 'Use dataclasses/value objects.'],
-  ['m', 'What does “functional core, imperative shell” recommend?', ['Use only lambdas', 'Pure decision logic in the core; I/O at the edges', 'No classes', 'Global state'], 1, 'Easy testing.'],
-  ['m', 'Why avoid circular dependencies between modules/layers?', ['Style', 'They cause import errors and indicate tangled responsibilities', 'Speed', 'Memory'], 1, 'Enforce layering (import-linter).'],
-  ['m', 'Plugin discovery across installed packages uses…', ['os.walk', 'importlib.metadata entry points', 'sys.path hacks', 'eval'], 1, 'Standard mechanism.'],
-  ['o', `class InMemoryRepo:
-    def __init__(self): self._rows = {}
-    def add(self, u): self._rows[u["id"]] = u
-    def get(self, id): return self._rows.get(id)
-    def list(self): return sorted(self._rows.values(), key=lambda u: u["id"])
-r = InMemoryRepo()
-r.add({"id": 2, "n": "b"}); r.add({"id": 1, "n": "a"})
-print([u["n"] for u in r.list()], r.get(9))`, ["['a', 'b'] None", "['b', 'a'] None", "KeyError", "['a', 'b'] {}"], 0, 'Fake repository.'],
-  ['o', `class UoW:
-    def __init__(self, store): self.store, self.pending, self.committed = store, [], False
-    def __enter__(self): return self
-    def __exit__(self, t, v, tb):
-        if t is None:
-            self.store.extend(self.pending); self.committed = True
-        self.pending.clear()
-        return False
-store = []
-with UoW(store) as u:
-    u.pending += ["a", "b"]
-try:
-    with UoW(store) as u:
-        u.pending.append("c"); raise ValueError
-except ValueError:
-    pass
-print(store)`, ["['a', 'b']", "['a', 'b', 'c']", "[]", "['c']"], 0, 'Commit on success, discard on failure.'],
-  ['o', `class Service:
-    def __init__(self, repo, clock): self.repo, self.clock = repo, clock
-    def register(self, name):
-        u = {"name": name, "at": self.clock()}
-        self.repo.append(u)
-        return u
-s = Service([], lambda: 42)
-print(s.register("ada"), len(s.repo))`, ["{'name': 'ada', 'at': 42} 1", "{'name': 'ada'} 1", "TypeError", "None 0"], 0, 'Injected repo and clock.'],
-  ['o', `PLUGINS = {}
-def plugin(name):
-    def deco(cls): PLUGINS[name] = cls; return cls
-    return deco
-@plugin("upper")
-class Upper:
-    def run(self, s): return s.upper()
-@plugin("rev")
-class Rev:
-    def run(self, s): return s[::-1]
-def apply(names, s):
-    for n in names: s = PLUGINS[n]().run(s)
-    return s
-print(apply(["upper", "rev"], "abc"))`, ["CBA", "ABC", "cba", "KeyError"], 0, 'Registry of plugins.'],
-  ['o', `def decide(balance, amount):
-    if amount <= 0: return ("reject", "invalid")
-    if amount > balance: return ("reject", "insufficient")
-    return ("approve", balance - amount)
-def shell(db, acct, amount):
-    verdict, value = decide(db[acct], amount)
-    if verdict == "approve": db[acct] = value
-    return verdict
-db = {"a": 100}
-print(shell(db, "a", 30), shell(db, "a", 500), db)`, ["approve reject {'a': 70}", "approve approve {'a': -430}", "reject reject {'a': 100}", "TypeError"], 0, 'Functional core, imperative shell.'],
-  ['o', `events, outbox = [], []
-def place_order(db, order):
-    db.append(order)
-    outbox.append({"type": "OrderPlaced", "id": order["id"]})
-def relay():
-    while outbox:
-        events.append(outbox.pop(0))
-db = []
-place_order(db, {"id": 1}); place_order(db, {"id": 2})
-relay()
-print(len(db), [e["id"] for e in events], outbox)`, ["2 [1, 2] []", "2 [] [{'type': 'OrderPlaced', 'id': 1}]", "0 [1, 2] []", "2 [2, 1] []"], 0, 'Outbox relayed after commit.'],
-  ['o', `class Container:
-    def __init__(self): self.providers, self.cache = {}, {}
-    def register(self, name, factory): self.providers[name] = factory
-    def resolve(self, name):
-        if name not in self.cache:
-            self.cache[name] = self.providers[name](self)
-        return self.cache[name]
-c = Container()
-c.register("config", lambda c: {"url": "db://x"})
-c.register("db", lambda c: "conn to " + c.resolve("config")["url"])
-print(c.resolve("db"), c.resolve("db") is c.resolve("db"))`, ["conn to db://x True", "conn to db://x False", "KeyError", "db True"], 0, 'Tiny DI container with singletons.'],
-  ['o', `from dataclasses import dataclass
-@dataclass(frozen=True)
-class OrderPlaced:
-    order_id: int
-handlers = {OrderPlaced: [lambda e: f"email {e.order_id}", lambda e: f"stats {e.order_id}"]}
-def dispatch(e): return [h(e) for h in handlers.get(type(e), [])]
-print(dispatch(OrderPlaced(7)), dispatch("other"))`, ["['email 7', 'stats 7'] []", "['email 7'] []", "KeyError", "[] []"], 0, 'Domain events.'],
-  ['o', `class Reads:
-    def __init__(self, db): self.db = db
-    def top(self, n): return sorted(self.db, key=lambda r: -r["score"])[:n]
-class Writes:
-    def __init__(self, db): self.db = db
-    def add(self, name, score): self.db.append({"name": name, "score": score})
-db = []
-w, r = Writes(db), Reads(db)
-for n, s in [("a", 5), ("b", 9), ("c", 7)]: w.add(n, s)
-print([x["name"] for x in r.top(2)])`, ["['b', 'c']", "['a', 'b']", "['c', 'b']", "[]"], 0, 'Separated commands and queries.'],
-  ['o', `class Settings:
-    def __init__(self, env): self.debug = env.get("DEBUG") == "1"
-def create_app(env):
-    settings = Settings(env)
-    return {"settings": settings, "mode": "dev" if settings.debug else "prod"}
-print(create_app({"DEBUG": "1"})["mode"], create_app({})["mode"])`, ["dev prod", "prod prod", "dev dev", "KeyError"], 0, 'App factory (composition root).'],
-  ['o', `import importlib
-spec = {"json": "json:dumps", "missing": "nope_mod:x"}
-loaded, errors = {}, []
-for name, target in spec.items():
-    mod, attr = target.split(":")
-    try:
-        loaded[name] = getattr(importlib.import_module(mod), attr)
-    except ImportError:
-        errors.append(name)
-print(sorted(loaded), errors, loaded["json"]({"a": 1}))`, ["['json'] ['missing'] {\"a\": 1}", "['json', 'missing'] [] {\"a\": 1}", "[] ['json', 'missing'] None", "ImportError"], 0, 'Loading plugins by entry-point-style strings.'],
-  ['o', `class GodObject:
-    def save(self): ...
-    def email(self): ...
-    def render(self): ...
-    def charge(self): ...
-    def report(self): ...
-methods = [m for m in vars(GodObject) if not m.startswith("_")]
-print(len(methods), "responsibilities:", ", ".join(methods))`, ["5 responsibilities: save, email, render, charge, report", "1 responsibilities: save", "0 responsibilities:", "TypeError"], 0, 'Many unrelated concerns in one class.'],
-  ['t', 'Explain the Repository and Unit of Work patterns and how they fit together.', 'A Repository presents aggregates as if they were in an in-memory collection (`add`, `get`, `list`), hiding persistence details (SQL, ORM sessions, HTTP APIs) behind domain-oriented methods. A Unit of Work tracks the changes made during one business operation and commits them atomically (or rolls back), and typically gives access to the repositories that share its transaction.\nTogether: a service function opens a UoW (`with uow:`), uses `uow.orders.get(id)` and modifies domain objects, then `uow.commit()`. Tests swap in fake repositories and a fake UoW, so business logic is tested without a database. SQLAlchemy’s Session already implements UoW and identity map.'],
-  ['t', 'What is dependency injection in Python, and how is it different from a service locator?', 'DI passes dependencies into objects (constructor or function parameters) from the outside, usually wired in a composition root. Dependencies are explicit in signatures, easy to substitute in tests, and the dependency graph is visible.\nA service locator is a global registry that objects query for their dependencies (`registry.get("db")`); it hides dependencies inside method bodies, makes tests rely on global state, and fails at runtime when something is missing. Frameworks may use containers internally, but application classes should receive dependencies, not look them up.'],
-  ['t', 'How would you structure a medium-sized Python service (layers and dependencies)?', 'Layers: an API/adapters layer (HTTP handlers, CLI, message consumers) that parses input and calls services; a service/application layer with use cases orchestrating transactions and domain calls; a domain layer with entities, value objects and domain logic (no framework imports); and infrastructure adapters (repositories, external clients) implementing ports defined by the inner layers.\nDependencies point inward (API → services → domain; infrastructure implements domain/service interfaces), wiring happens in a composition root, and import-linter can enforce layering. Keep it proportional: small services may merge layers.'],
-  ['t', 'What is the transactional outbox pattern and why is it needed?', 'When a service must update its database and publish a message (e.g. OrderPlaced to a broker), doing both directly risks inconsistency: the DB commit succeeds but publishing fails (lost event), or publishing succeeds but the transaction rolls back (phantom event). With an outbox, the event is written to an outbox table in the same database transaction as the state change; a separate relay process reads unpublished rows, publishes them, and marks them sent.\nThis gives at-least-once delivery, so consumers must be idempotent (dedupe by event id).'],
-  ['t', 'Name common architecture anti-patterns in Python codebases and their fixes.', 'God objects and god modules (split by responsibility); circular imports between layers (extract shared code, enforce one-way dependencies); business logic in views/handlers or ORM signals (move to services/domain); passing dicts and strings everywhere instead of types (dataclasses/value objects); global singletons and service locators (inject dependencies); copy-pasted logic across services (extract libraries); overusing inheritance (composition); premature microservices (modular monolith first).\nFixes are incremental refactors guarded by tests and architecture checks.'],
-  ['t', 'How do plugin architectures stay maintainable?', 'Define a small, versioned plugin interface (Protocol or ABC with an api_version), register plugins explicitly (decorators, __init_subclass__, entry points), load them deterministically with clear logging, isolate failures (a bad plugin must not take down the host), and give plugins a limited context object instead of access to internals.\nProvide a contract test suite plugins can run, document lifecycle hooks (setup/teardown), deprecate interface changes gradually, and avoid letting plugins depend on each other implicitly.'],
-  ['t', 'What does “functional core, imperative shell” mean in practice?', 'Separate pure decision logic (given inputs, compute outputs or decisions with no I/O) from the shell that performs I/O (database, HTTP, files, time) and applies the decisions. Example: `decide_refund(order, policy, now) -> RefundDecision` is pure; the shell loads the order, calls decide, then writes and notifies.\nThe core is trivially unit-testable with plain data and parametrised tests; the shell is thin and covered by a few integration tests. Time and randomness become inputs to the core.'],
-  ['t', 'When is CQRS worth it, and when is it overkill?', 'CQRS splits writes (commands validating invariants on a write model) from reads (queries served by read-optimised models, possibly denormalised or in a different store). It helps when read and write workloads or shapes differ greatly (complex domains with heavy reporting), when reads need to scale independently, or with event sourcing.\nFor typical CRUD applications it adds complexity (two models, eventual consistency, synchronisation) without benefit. A lightweight version (separate query functions returning DTOs instead of loading full aggregates) gives many benefits cheaply.'],
-  ['t', 'How do you keep a domain model independent from Django/SQLAlchemy?', 'Options: use the ORM models as the domain model (simplest; accept coupling) or keep plain domain classes (dataclasses) and map them to persistence in repositories (SQLAlchemy classical/imperative mapping, or explicit conversion functions). Define repository interfaces in the domain/service layer and implement them in infrastructure.\nThe benefit is fast tests and freedom to change persistence; the cost is mapping code. Choose per project: rich domains with complex rules benefit; simple CRUD apps may not.'],
-  ['t', 'How do you introduce architecture patterns into an existing messy codebase?', 'Start where the pain is: add characterisation tests around critical flows; introduce a service layer for one use case and move logic out of views; wrap external dependencies with adapters to enable fakes; replace globals with injected dependencies one module at a time; enforce new boundaries with import-linter so they do not erode.\nAvoid a big-bang rewrite. Measure improvement (test speed, change lead time, bug rates) and keep the patterns proportional to the problem.'],
-  ['c', 'Repository + unit of work + service', 'Implement `FakeRepo` (add/get/list), `FakeUoW` (context manager with `.products` repo; `commit()` sets committed=True; leaving the block without commit rolls back by discarding added products), and service `add_product(uow, sku, price)` that rejects duplicate SKUs (ValueError) and non-positive prices, adds the product dict and commits.', `class FakeRepo:
-    def __init__(self): self.items = {}
-class FakeUoW:
-    def __init__(self): self.products = FakeRepo()
-def add_product(uow, sku, price):
-    uow.products.items[sku] = {"sku": sku, "price": price}`, `uow = FakeUoW()
-add_product(uow, "A1", 10)
-assert uow.committed and uow.products.get("A1") == {"sku": "A1", "price": 10}
-for bad in [("A1", 5), ("B2", 0)]:
-    try:
-        add_product(uow, *bad); raise AssertionError
-    except ValueError:
-        pass
-assert [p["sku"] for p in uow.products.list()] == ["A1"]
-u2 = FakeUoW()
-with u2:
-    u2.products.add({"sku": "X", "price": 1})
-assert u2.products.get("X") is None and not u2.committed`, `class FakeRepo:
-    def __init__(self):
-        self._items, self._pending = {}, {}
-    def add(self, p):
-        self._pending[p["sku"]] = p
-    def get(self, sku):
-        return self._items.get(sku)
-    def list(self):
-        return [self._items[k] for k in sorted(self._items)]
-    def _commit(self):
-        self._items.update(self._pending); self._pending.clear()
-    def _rollback(self):
-        self._pending.clear()
-
-class FakeUoW:
-    def __init__(self):
-        self.products = FakeRepo()
-        self.committed = False
-    def __enter__(self):
-        return self
-    def __exit__(self, *exc):
-        self.products._rollback()
-        return False
-    def commit(self):
-        self.products._commit()
-        self.committed = True
-
-def add_product(uow, sku, price):
-    with uow:
-        if price <= 0:
-            raise ValueError("price must be positive")
-        if uow.products.get(sku) is not None:
-            raise ValueError("duplicate sku " + sku)
-        uow.products.add({"sku": sku, "price": price})
-        uow.commit()`],
-  ['c', 'A tiny DI container', 'Write `Container` with `register(name, factory, singleton=True)` (factory receives the container), `resolve(name)` (caches singletons, creates new instances otherwise, raises `LookupError` for unknown names, and raises `RuntimeError("cycle: a -> b -> a")` for circular dependencies), and `override(name, value)` for tests.', `class Container:
-    def __init__(self):
-        self.factories = {}
-    def register(self, name, factory, singleton=True):
-        self.factories[name] = factory
-    def resolve(self, name):
-        return self.factories[name](self)`, `c = Container()
-c.register("config", lambda c: {"url": "x"})
-c.register("db", lambda c: ["db", c.resolve("config")["url"]])
-c.register("req", lambda c: object(), singleton=False)
-assert c.resolve("db") == ["db", "x"] and c.resolve("db") is c.resolve("db")
-assert c.resolve("req") is not c.resolve("req")
-c.override("config", {"url": "test"})
-assert c.resolve("config") == {"url": "test"}
-try:
-    c.resolve("nope"); raise AssertionError
-except LookupError:
-    pass
-c.register("a", lambda c: c.resolve("b")); c.register("b", lambda c: c.resolve("a"))
-try:
-    c.resolve("a"); raise AssertionError
-except RuntimeError as e:
-    assert "a -> b -> a" in str(e), e`, `class Container:
-    def __init__(self):
-        self._factories, self._singletons, self._cache, self._resolving = {}, set(), {}, []
-    def register(self, name, factory, singleton=True):
-        self._factories[name] = factory
-        if singleton:
-            self._singletons.add(name)
-        self._cache.pop(name, None)
-    def override(self, name, value):
-        self._factories[name] = lambda c: value
-        self._singletons.add(name)
-        self._cache[name] = value
-    def resolve(self, name):
-        if name in self._cache:
-            return self._cache[name]
-        if name not in self._factories:
-            raise LookupError(name)
-        if name in self._resolving:
-            chain = self._resolving[self._resolving.index(name):] + [name]
-            raise RuntimeError("cycle: " + " -> ".join(chain))
-        self._resolving.append(name)
-        try:
-            value = self._factories[name](self)
-        finally:
-            self._resolving.pop()
-        if name in self._singletons:
-            self._cache[name] = value
-        return value`],
-  ['c', 'Functional core for refunds', 'Write pure `decide_refund(order, today)` returning `("full", amount)` if within 14 days of `order["delivered"]` (a date) and not used, `("partial", round(amount * 0.5, 2))` if within 30 days, else `("none", 0)`; orders not yet delivered (`delivered` None) get `("full", amount)`. Then write shell `process_refund(db, order_id, today, pay)` that loads the order, decides, calls `pay(order_id, amount)` when amount > 0, stores `order["refund"]`, and returns the decision.', `def decide_refund(order, today):
-    return ("full", order["amount"])
-
-def process_refund(db, order_id, today, pay):
-    return decide_refund(db[order_id], today)`, `from datetime import date
-o = {"amount": 100.0, "delivered": date(2026, 1, 1), "used": False}
-assert decide_refund(o, date(2026, 1, 10)) == ("full", 100.0)
-assert decide_refund(o, date(2026, 1, 20)) == ("partial", 50.0)
-assert decide_refund(o, date(2026, 3, 1)) == ("none", 0)
-assert decide_refund({**o, "used": True}, date(2026, 1, 2)) == ("partial", 50.0)
-assert decide_refund({**o, "delivered": None}, date(2026, 9, 9)) == ("full", 100.0)
-paid = []
-db = {7: dict(o)}
-assert process_refund(db, 7, date(2026, 1, 5), lambda i, a: paid.append((i, a))) == ("full", 100.0)
-assert paid == [(7, 100.0)] and db[7]["refund"] == ("full", 100.0)
-process_refund(db, 7, date(2026, 5, 5), lambda i, a: paid.append((i, a)))
-assert len(paid) == 1`, `def decide_refund(order, today):
-    amount = order["amount"]
-    if order["delivered"] is None:
-        return ("full", amount)
-    days = (today - order["delivered"]).days
-    if days <= 14 and not order.get("used"):
-        return ("full", amount)
-    if days <= 30:
-        return ("partial", round(amount * 0.5, 2))
-    return ("none", 0)
-
-def process_refund(db, order_id, today, pay):
-    order = db[order_id]
-    decision = decide_refund(order, today)
-    if decision[1] > 0:
-        pay(order_id, decision[1])
-    order["refund"] = decision
-    return decision`],
-],
-/* == end architecture-patterns == */
 /* == creational-patterns == */
 'creational-patterns': [
   ["m", "A web server runs with four worker processes. The ticket numbers come from a singleton counter. What happens?", ["All numbers are unique","Only the first process can sell","Python shares the object between the processes","Each process has its own counter, so numbers occur several times"], 3, "“Only one” holds per process. Numbers for the whole system belong in the database."],
@@ -1313,4 +1023,296 @@ def timing_mw(req, nxt):
     return resp`],
 ],
 /* == end behavioural-patterns-2 == */
+/* == architecture-patterns == */
+'architecture-patterns': [
+  ["m", "A rule “at most three loans” stands in the middle of a web function, between two SQL calls. What helps most with the least effort?", ["A test database in a container","A microservice for loans","Taking the decision out: `decide(loans, today)` with arguments only","A repository with forty methods"], 2, "A decision without input and output can be tested with a list and a date."],
+  ["m", "Unit of Work coordinates…", ["logging","threads","imports","a set of changes committed (or rolled back) atomically as one business transaction"], 3, "SQLAlchemy Session implements it."],
+  ["m", "`with uow:` adds a loan, and somebody has forgotten `uow.commit()`. What should happen on leaving the block?", ["The data is saved all the same","The next use case saves it","Python raises a SyntaxError","Everything is rolled back"], 3, "Nothing without an explicit commit: that is the safe default."],
+  ["m", "A plugin registry is typically filled by…", ["manual editing of a core file","eval","decorators, __init_subclass__ or entry points","environment variables only"], 2, "New kinds sign themselves up; the rest of the program is not changed."],
+  ["m", "A repository returns an ORM query, and the template goes through it. What can go wrong?", ["Nothing, queries are lists","The query is carried out twice as fast","The repository has to commit","The database is asked only in the template, perhaps per row, or after the session is closed"], 3, "Return finished lists of ordinary objects, no open queries."],
+  ["m", "What is a “fat model / anemic model” debate about?", ["Database size","Memory","Whether behaviour lives in domain objects or in services operating on data-only objects","Typing"], 2, "With few rules either works; with many, rules outside the objects end up scattered."],
+  ["m", "Which is an anti-pattern?", ["Dependency injection","Repository","Unit of work","God object / service locator everywhere / circular dependencies between layers"], 3, "All of them tie parts together that should not know each other."],
+  ["m", "Hexagonal (ports and adapters) architecture keeps…", ["UI in the core","SQL in domain","the domain core independent of frameworks; I/O happens in adapters implementing ports","no tests"], 2, "Dependencies point inward."],
+  ["m", "Why use an in-memory fake repository in tests?", ["Production speed","Required by pytest","Memory","Fast, deterministic unit tests of services without a database"], 3, "Contract tests ensure parity."],
+  ["m", "The transactional outbox pattern solves…", ["slow queries","caching","atomically saving state and recording events to publish later, avoiding lost or phantom messages","auth"], 2, "State and event are written in one transaction, so neither exists without the other."],
+  ["m", "CQRS separates…", ["code and tests","commands (writes) from queries (reads), possibly with different models","threads","modules"], 1, "Useful at scale; overkill for CRUD."],
+  ["m", "A service locator differs from DI because…", ["it is faster","objects pull dependencies from a global registry, hiding them","it is explicit","it is typed"], 1, "Often considered an anti-pattern."],
+  ["m", "Where should database transactions usually be controlled?", ["In repositories per call","At the use-case/service level (unit of work around the whole operation)","In templates","Never"], 1, "One business operation, one transaction."],
+  ["m", "Which is a sign of a leaky abstraction in a repository?", ["Returning domain objects","Callers passing raw SQL or ORM query objects through it","Using methods like add/get","Tests with fakes"], 1, "Then the callers know the tables after all, and nothing is hidden."],
+  ["m", "The commit has succeeded, and the program crashes before the mail is sent. Which solution loses no mail?", ["Sending the mail before the commit","Catching every exception","Writing the event into an outbox table in the same transaction","A longer timeout"], 2, "A worker sends it from the table later. It may come twice, so the receiver must bear that."],
+  ["m", "Event-driven architecture inside a monolith often uses…", ["Kafka only","in-process domain events dispatched after commit","globals","threads"], 1, "Decouple side effects."],
+  ["m", "Which anti-pattern is “pass a dict everywhere instead of types”?", ["DI","Repository","UoW","Primitive obsession / stringly typed data"], 3, "Use dataclasses/value objects."],
+  ["m", "What does “functional core, imperative shell” recommend?", ["Use only lambdas","Pure decision logic in the core; I/O at the edges","No classes","Global state"], 1, "Decisions with arguments only are easy to test; the shell stays thin."],
+  ["m", "Why avoid circular dependencies between modules/layers?", ["Style","They cause import errors and indicate tangled responsibilities","Speed","Memory"], 1, "Enforce layering (import-linter)."],
+  ["m", "Plugin discovery across installed packages uses…", ["os.walk","importlib.metadata entry points","sys.path hacks","eval"], 1, "Packages name their classes in pyproject.toml, and your program looks up the group."],
+  ["o", `class InMemoryRepo:
+    def __init__(self): self._rows = {}
+    def add(self, u): self._rows[u["id"]] = u
+    def get(self, id): return self._rows.get(id)
+    def list(self): return sorted(self._rows.values(), key=lambda u: u["id"])
+r = InMemoryRepo()
+r.add({"id": 2, "n": "b"}); r.add({"id": 1, "n": "a"})
+print([u["n"] for u in r.list()], r.get(9))`, ["['b', 'a'] None","KeyError","['a', 'b'] None","['a', 'b'] {}"], 2, "A dict is enough as a repository in tests; an unknown id gives None."],
+  ["o", `class UoW:
+    def __init__(self, store): self.store, self.pending, self.committed = store, [], False
+    def __enter__(self): return self
+    def __exit__(self, t, v, tb):
+        if t is None:
+            self.store.extend(self.pending); self.committed = True
+        self.pending.clear()
+        return False
+store = []
+with UoW(store) as u:
+    u.pending += ["a", "b"]
+try:
+    with UoW(store) as u:
+        u.pending.append("c"); raise ValueError
+except ValueError:
+    pass
+print(store)`, ["['a', 'b', 'c']","[]","['c']","['a', 'b']"], 3, "Commit on success, discard on failure."],
+  ["o", `class Service:
+    def __init__(self, repo, clock): self.repo, self.clock = repo, clock
+    def register(self, name):
+        u = {"name": name, "at": self.clock()}
+        self.repo.append(u)
+        return u
+s = Service([], lambda: 42)
+print(s.register("ada"), len(s.repo))`, ["{'name': 'ada'} 1","TypeError","{'name': 'ada', 'at': 42} 1","None 0"], 2, "Injected repo and clock."],
+  ["o", `PLUGINS = {}
+def plugin(name):
+    def deco(cls): PLUGINS[name] = cls; return cls
+    return deco
+@plugin("upper")
+class Upper:
+    def run(self, s): return s.upper()
+@plugin("rev")
+class Rev:
+    def run(self, s): return s[::-1]
+def apply(names, s):
+    for n in names: s = PLUGINS[n]().run(s)
+    return s
+print(apply(["upper", "rev"], "abc"))`, ["ABC","cba","KeyError","CBA"], 3, "The decorator enters each class in the dict, and the names choose the order."],
+  ["o", `def decide(balance, amount):
+    if amount <= 0: return ("reject", "invalid")
+    if amount > balance: return ("reject", "insufficient")
+    return ("approve", balance - amount)
+def shell(db, acct, amount):
+    verdict, value = decide(db[acct], amount)
+    if verdict == "approve": db[acct] = value
+    return verdict
+db = {"a": 100}
+print(shell(db, "a", 30), shell(db, "a", 500), db)`, ["approve reject {'a': 70}","approve approve {'a': -430}","reject reject {'a': 100}","TypeError"], 0, "Functional core, imperative shell."],
+  ["o", `events, outbox = [], []
+def place_order(db, order):
+    db.append(order)
+    outbox.append({"type": "OrderPlaced", "id": order["id"]})
+def relay():
+    while outbox:
+        events.append(outbox.pop(0))
+db = []
+place_order(db, {"id": 1}); place_order(db, {"id": 2})
+relay()
+print(len(db), [e["id"] for e in events], outbox)`, ["2 [1, 2] []","2 [] [{'type': 'OrderPlaced', 'id': 1}]","0 [1, 2] []","2 [2, 1] []"], 0, "Outbox relayed after commit."],
+  ["o", `class Container:
+    def __init__(self): self.providers, self.cache = {}, {}
+    def register(self, name, factory): self.providers[name] = factory
+    def resolve(self, name):
+        if name not in self.cache:
+            self.cache[name] = self.providers[name](self)
+        return self.cache[name]
+c = Container()
+c.register("config", lambda c: {"url": "db://x"})
+c.register("db", lambda c: "conn to " + c.resolve("config")["url"])
+print(c.resolve("db"), c.resolve("db") is c.resolve("db"))`, ["conn to db://x True","conn to db://x False","KeyError","db True"], 0, "Tiny DI container with singletons."],
+  ["o", `from dataclasses import dataclass
+@dataclass(frozen=True)
+class OrderPlaced:
+    order_id: int
+handlers = {OrderPlaced: [lambda e: f"email {e.order_id}", lambda e: f"stats {e.order_id}"]}
+def dispatch(e): return [h(e) for h in handlers.get(type(e), [])]
+print(dispatch(OrderPlaced(7)), dispatch("other"))`, ["['email 7', 'stats 7'] []","['email 7'] []","KeyError","[] []"], 0, "The type of the event chooses the handlers; unknown types have none."],
+  ["o", `class Reads:
+    def __init__(self, db): self.db = db
+    def top(self, n): return sorted(self.db, key=lambda r: -r["score"])[:n]
+class Writes:
+    def __init__(self, db): self.db = db
+    def add(self, name, score): self.db.append({"name": name, "score": score})
+db = []
+w, r = Writes(db), Reads(db)
+for n, s in [("a", 5), ("b", 9), ("c", 7)]: w.add(n, s)
+print([x["name"] for x in r.top(2)])`, ["['b', 'c']","['a', 'b']","['c', 'b']","[]"], 0, "Separated commands and queries."],
+  ["o", `class Settings:
+    def __init__(self, env): self.debug = env.get("DEBUG") == "1"
+def create_app(env):
+    settings = Settings(env)
+    return {"settings": settings, "mode": "dev" if settings.debug else "prod"}
+print(create_app({"DEBUG": "1"})["mode"], create_app({})["mode"])`, ["dev prod","prod prod","dev dev","KeyError"], 0, "App factory (composition root)."],
+  ["o", `import importlib
+spec = {"json": "json:dumps", "missing": "nope_mod:x"}
+loaded, errors = {}, []
+for name, target in spec.items():
+    mod, attr = target.split(":")
+    try:
+        loaded[name] = getattr(importlib.import_module(mod), attr)
+    except ImportError:
+        errors.append(name)
+print(sorted(loaded), errors, loaded["json"]({"a": 1}))`, ["['json'] ['missing'] {\"a\": 1}","['json', 'missing'] [] {\"a\": 1}","[] ['json', 'missing'] None","ImportError"], 0, "Loading plugins by entry-point-style strings."],
+  ["o", `class Uow:
+    def __init__(self): self.saved = []
+    def __enter__(self): self.new = []; return self
+    def commit(self): self.saved += self.new; self.new = []
+    def __exit__(self, t, e, tb): self.new = []; return t is ValueError
+uow = Uow()
+with uow: uow.new.append("a"); uow.commit()
+with uow: uow.new.append("b")
+with uow: uow.new.append("c"); raise ValueError
+print(uow.saved)`, ["['a']","['a', 'b']","['a', 'b', 'c']","ValueError"], 0, "Without commit() nothing is kept, neither after an error nor after forgetting it."],
+  ["t", "Explain the Repository and Unit of Work patterns and how they fit together.", "A Repository presents aggregates as if they were in an in-memory collection (`add`, `get`, `list`), hiding persistence details (SQL, ORM sessions, HTTP APIs) behind domain-oriented methods. A Unit of Work tracks the changes made during one business operation and commits them atomically (or rolls back), and typically gives access to the repositories that share its transaction. Together: a service function opens a UoW (`with uow:`), uses `uow.orders.get(id)` and modifies domain objects, then `uow.commit()`. Tests swap in fake repositories and a fake UoW, so business logic is tested without a database. SQLAlchemy’s Session already implements UoW and identity map."],
+  ["t", "What is dependency injection in Python, and how is it different from a service locator?", "DI passes dependencies into objects (constructor or function parameters) from the outside, usually wired in a composition root. Dependencies are explicit in signatures, easy to substitute in tests, and the dependency graph is visible. A service locator is a global registry that objects query for their dependencies (`registry.get(\"db\")`); it hides dependencies inside method bodies, makes tests rely on global state, and fails at runtime when something is missing. Frameworks may use containers internally, but application classes should receive dependencies, not look them up."],
+  ["t", "How would you structure a medium-sized Python service (layers and dependencies)?", "Layers: an API/adapters layer (HTTP handlers, CLI, message consumers) that parses input and calls services; a service/application layer with use cases orchestrating transactions and domain calls; a domain layer with entities, value objects and domain logic (no framework imports); and infrastructure adapters (repositories, external clients) implementing ports defined by the inner layers. Dependencies point inward (API → services → domain; infrastructure implements domain/service interfaces), wiring happens in a composition root, and import-linter can enforce layering. Keep it proportional: small services may merge layers."],
+  ["t", "What is the transactional outbox pattern and why is it needed?", "When a service must update its database and publish a message (e.g. OrderPlaced to a broker), doing both directly risks inconsistency: the DB commit succeeds but publishing fails (lost event), or publishing succeeds but the transaction rolls back (phantom event). With an outbox, the event is written to an outbox table in the same database transaction as the state change; a separate relay process reads unpublished rows, publishes them, and marks them sent. This gives at-least-once delivery, so consumers must be idempotent (dedupe by event id)."],
+  ["t", "Name common architecture anti-patterns in Python codebases and their fixes.", "God objects and god modules (split by responsibility); circular imports between layers (extract shared code, enforce one-way dependencies); business logic in views/handlers or ORM signals (move to services/domain); passing dicts and strings everywhere instead of types (dataclasses/value objects); global singletons and service locators (inject dependencies); copy-pasted logic across services (extract libraries); overusing inheritance (composition); premature microservices (modular monolith first). Fixes are incremental refactors guarded by tests and architecture checks."],
+  ["t", "How do plugin architectures stay maintainable?", "Define a small, versioned plugin interface (Protocol or ABC with an api_version), register plugins explicitly (decorators, __init_subclass__, entry points), load them deterministically with clear logging, isolate failures (a bad plugin must not take down the host), and give plugins a limited context object instead of access to internals. Provide a contract test suite plugins can run, document lifecycle hooks (setup/teardown), deprecate interface changes gradually, and avoid letting plugins depend on each other implicitly."],
+  ["t", "What does “functional core, imperative shell” mean in practice?", "Separate pure decision logic (given inputs, compute outputs or decisions with no I/O) from the shell that performs I/O (database, HTTP, files, time) and applies the decisions. Example: `decide_refund(order, policy, now) -> RefundDecision` is pure; the shell loads the order, calls decide, then writes and notifies. The core is trivially unit-testable with plain data and parametrised tests; the shell is thin and covered by a few integration tests. Time and randomness become inputs to the core."],
+  ["t", "When is CQRS worth it, and when is it overkill?", "CQRS splits writes (commands validating invariants on a write model) from reads (queries served by read-optimised models, possibly denormalised or in a different store). It helps when read and write workloads or shapes differ greatly (complex domains with heavy reporting), when reads need to scale independently, or with event sourcing. For typical CRUD applications it adds complexity (two models, eventual consistency, synchronisation) without benefit. A lightweight version (separate query functions returning DTOs instead of loading full aggregates) gives many benefits cheaply."],
+  ["t", "How do you keep a domain model independent from Django/SQLAlchemy?", "Options: use the ORM models as the domain model (simplest; accept coupling) or keep plain domain classes (dataclasses) and map them to persistence in repositories (SQLAlchemy classical/imperative mapping, or explicit conversion functions). Define repository interfaces in the domain/service layer and implement them in infrastructure. The benefit is fast tests and freedom to change persistence; the cost is mapping code. Choose per project: rich domains with complex rules benefit; simple CRUD apps may not."],
+  ["t", "How do you introduce architecture patterns into an existing messy codebase?", "Start where the pain is: add characterisation tests around critical flows; introduce a service layer for one use case and move logic out of views; wrap external dependencies with adapters to enable fakes; replace globals with injected dependencies one module at a time; enforce new boundaries with import-linter so they do not erode. Avoid a big-bang rewrite. Measure improvement (test speed, change lead time, bug rates) and keep the patterns proportional to the problem."],
+  ["c", "Repository + unit of work + service", "Implement `FakeRepo` (add/get/list), `FakeUoW` (context manager with `.products` repo; `commit()` sets committed=True; leaving the block without commit rolls back by discarding added products), and service `add_product(uow, sku, price)` that rejects duplicate SKUs (ValueError) and non-positive prices, adds the product dict and commits.", `class FakeRepo:
+    def __init__(self): self.items = {}
+class FakeUoW:
+    def __init__(self): self.products = FakeRepo()
+def add_product(uow, sku, price):
+    uow.products.items[sku] = {"sku": sku, "price": price}`, `uow = FakeUoW()
+add_product(uow, "A1", 10)
+assert uow.committed and uow.products.get("A1") == {"sku": "A1", "price": 10}
+for bad in [("A1", 5), ("B2", 0)]:
+    try:
+        add_product(uow, *bad); raise AssertionError
+    except ValueError:
+        pass
+assert [p["sku"] for p in uow.products.list()] == ["A1"]
+u2 = FakeUoW()
+with u2:
+    u2.products.add({"sku": "X", "price": 1})
+assert u2.products.get("X") is None and not u2.committed`, `class FakeRepo:
+    def __init__(self):
+        self._items, self._pending = {}, {}
+    def add(self, p):
+        self._pending[p["sku"]] = p
+    def get(self, sku):
+        return self._items.get(sku)
+    def list(self):
+        return [self._items[k] for k in sorted(self._items)]
+    def _commit(self):
+        self._items.update(self._pending); self._pending.clear()
+    def _rollback(self):
+        self._pending.clear()
+
+class FakeUoW:
+    def __init__(self):
+        self.products = FakeRepo()
+        self.committed = False
+    def __enter__(self):
+        return self
+    def __exit__(self, *exc):
+        self.products._rollback()
+        return False
+    def commit(self):
+        self.products._commit()
+        self.committed = True
+
+def add_product(uow, sku, price):
+    with uow:
+        if price <= 0:
+            raise ValueError("price must be positive")
+        if uow.products.get(sku) is not None:
+            raise ValueError("duplicate sku " + sku)
+        uow.products.add({"sku": sku, "price": price})
+        uow.commit()`],
+  ["c", "A tiny DI container", "Write `Container` with `register(name, factory, singleton=True)` (factory receives the container), `resolve(name)` (caches singletons, creates new instances otherwise, raises `LookupError` for unknown names, and raises `RuntimeError(\"cycle: a -> b -> a\")` for circular dependencies), and `override(name, value)` for tests.", `class Container:
+    def __init__(self):
+        self.factories = {}
+    def register(self, name, factory, singleton=True):
+        self.factories[name] = factory
+    def resolve(self, name):
+        return self.factories[name](self)`, `c = Container()
+c.register("config", lambda c: {"url": "x"})
+c.register("db", lambda c: ["db", c.resolve("config")["url"]])
+c.register("req", lambda c: object(), singleton=False)
+assert c.resolve("db") == ["db", "x"] and c.resolve("db") is c.resolve("db")
+assert c.resolve("req") is not c.resolve("req")
+c.override("config", {"url": "test"})
+assert c.resolve("config") == {"url": "test"}
+try:
+    c.resolve("nope"); raise AssertionError
+except LookupError:
+    pass
+c.register("a", lambda c: c.resolve("b")); c.register("b", lambda c: c.resolve("a"))
+try:
+    c.resolve("a"); raise AssertionError
+except RuntimeError as e:
+    assert "a -> b -> a" in str(e), e`, `class Container:
+    def __init__(self):
+        self._factories, self._singletons, self._cache, self._resolving = {}, set(), {}, []
+    def register(self, name, factory, singleton=True):
+        self._factories[name] = factory
+        if singleton:
+            self._singletons.add(name)
+        self._cache.pop(name, None)
+    def override(self, name, value):
+        self._factories[name] = lambda c: value
+        self._singletons.add(name)
+        self._cache[name] = value
+    def resolve(self, name):
+        if name in self._cache:
+            return self._cache[name]
+        if name not in self._factories:
+            raise LookupError(name)
+        if name in self._resolving:
+            chain = self._resolving[self._resolving.index(name):] + [name]
+            raise RuntimeError("cycle: " + " -> ".join(chain))
+        self._resolving.append(name)
+        try:
+            value = self._factories[name](self)
+        finally:
+            self._resolving.pop()
+        if name in self._singletons:
+            self._cache[name] = value
+        return value`],
+  ["c", "Functional core for refunds", "Write pure `decide_refund(order, today)` returning `(\"full\", amount)` if within 14 days of `order[\"delivered\"]` (a date) and not used, `(\"partial\", round(amount * 0.5, 2))` if within 30 days, else `(\"none\", 0)`; orders not yet delivered (`delivered` None) get `(\"full\", amount)`. Then write shell `process_refund(db, order_id, today, pay)` that loads the order, decides, calls `pay(order_id, amount)` when amount > 0, stores `order[\"refund\"]`, and returns the decision.", `def decide_refund(order, today):
+    return ("full", order["amount"])
+
+def process_refund(db, order_id, today, pay):
+    return decide_refund(db[order_id], today)`, `from datetime import date
+o = {"amount": 100.0, "delivered": date(2026, 1, 1), "used": False}
+assert decide_refund(o, date(2026, 1, 10)) == ("full", 100.0)
+assert decide_refund(o, date(2026, 1, 20)) == ("partial", 50.0)
+assert decide_refund(o, date(2026, 3, 1)) == ("none", 0)
+assert decide_refund({**o, "used": True}, date(2026, 1, 2)) == ("partial", 50.0)
+assert decide_refund({**o, "delivered": None}, date(2026, 9, 9)) == ("full", 100.0)
+paid = []
+db = {7: dict(o)}
+assert process_refund(db, 7, date(2026, 1, 5), lambda i, a: paid.append((i, a))) == ("full", 100.0)
+assert paid == [(7, 100.0)] and db[7]["refund"] == ("full", 100.0)
+process_refund(db, 7, date(2026, 5, 5), lambda i, a: paid.append((i, a)))
+assert len(paid) == 1`, `def decide_refund(order, today):
+    amount = order["amount"]
+    if order["delivered"] is None:
+        return ("full", amount)
+    days = (today - order["delivered"]).days
+    if days <= 14 and not order.get("used"):
+        return ("full", amount)
+    if days <= 30:
+        return ("partial", round(amount * 0.5, 2))
+    return ("none", 0)
+
+def process_refund(db, order_id, today, pay):
+    order = db[order_id]
+    decision = decide_refund(order, today)
+    if decision[1] > 0:
+        pay(order_id, decision[1])
+    order["refund"] = decision
+    return decision`],
+],
+/* == end architecture-patterns == */
 };
