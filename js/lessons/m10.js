@@ -1,231 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == asyncio-internals == */
-'asyncio-internals': lesson({
-  learn: ['Explain the event loop as a scheduler of ready callbacks and I/O', 'Distinguish coroutine functions, coroutine objects, tasks and futures', 'Explain what await actually does (suspension and resumption)', 'Run work concurrently with create_task, gather and TaskGroup', 'Cancel tasks correctly and understand CancelledError', 'Avoid lost tasks, sequential awaits and blocking the loop'],
-  met: ['Tasks', 'Running', 'Waiting on'],
-  boxes: [['loop', 'Event loop', 'gear', 'ready queue + selector'], ['coro', 'Coroutine', 'code', 'async def → object'], ['task', 'Task', 'play', 'drives a coroutine'], ['fut', 'Future', 'clock', 'result placeholder'], ['io', 'Selector / I/O', 'globe', 'sockets, timers']],
-  extra: { cycle: { k: 'chips', x: 500, y: 330, w: 860, l: 'ONE LOOP ITERATION', c: ['run ready callbacks (task steps)', 'task hits await on pending future → suspend', 'poll selector with timeout', 'I/O ready / timer due → future.set_result', 'done callback → task step scheduled'] } },
-  steps: [
-    { tag: 'SETUP', n: 'Why asyncio', h: 'Why asyncio: thousands of waits on one thread',
-      p: ['Most server work is **waiting**: for a database, an HTTP API, a client socket. A thread per connection costs memory and context switches, and races require locks. asyncio instead runs **one thread** with an **event loop** that switches between many tasks **only at `await` points**, where a task says "I am waiting on something; run others meanwhile". With non-blocking sockets and an OS selector (epoll/kqueue/IOCP), a single loop can handle tens of thousands of concurrent connections.',
-        'The price: concurrency is **cooperative**. A task runs uninterrupted until it awaits, so any CPU-heavy or blocking call (`time.sleep`, `requests.get`, a 2-second JSON parse) freezes every other task. Async code also needs async libraries all the way down (aiohttp/httpx, asyncpg, aiofiles), which is why mixing sync and async is a big theme in the next lesson.'],
-      c: ['key', 'asyncio = one thread, cooperative multitasking; tasks switch only at await. Great for I/O concurrency, fatal for blocking calls.'], on: ['loop'], note: '10,000 sockets: threads ≈ 10,000 stacks   ·   asyncio ≈ 1 thread + 10,000 small task objects', m: ['many', '1', 'I/O'] },
-    { tag: 'THEORY', n: 'Coroutines', h: 'Theory: coroutine functions and coroutine objects',
-      p: ['`async def fetch(): ...` defines a **coroutine function**. Calling it does **not run any code**: `fetch()` returns a **coroutine object**, a suspended computation similar to a generator. The body runs only when something drives it: `await fetch()` inside another coroutine, `asyncio.create_task(fetch())`, or `asyncio.run(fetch())` at the top. Forgetting to await gives the famous `RuntimeWarning: coroutine ... was never awaited` and the work silently never happens.',
-        'Under the hood coroutines are built on the same machinery as generators: `await x` delegates to `x.__await__()`, which yields up to the driver. The loop’s Task calls `coro.send(None)` to advance it; when the coroutine needs to wait, it yields a **Future** up the chain to the Task, which registers a callback to resume when that future completes. That is the whole trick.'],
-      c: ['key', 'Calling async def returns a coroutine object; nothing runs until it is awaited or wrapped in a Task.'], on: ['coro'], note: 'c = fetch()          # nothing printed yet\nawait c               # now the body runs', m: ['0', '0', '—'] },
-    { tag: 'CONCEPT', n: 'Tasks & futures', h: 'Tasks and futures: who drives the coroutine',
-      p: ['A **Future** is a placeholder for a result that does not exist yet: it has `set_result`, `set_exception`, `done()`, `result()` and callbacks. Low-level code (transports, `loop.run_in_executor`, timers) creates futures and resolves them later. A **Task** is a Future subclass that **wraps a coroutine and drives it**: each "step" calls `coro.send()`; if the coroutine yields a pending future, the task adds a done-callback on it and steps again when it resolves. When the coroutine returns, the task’s own result is set.',
-        '`asyncio.create_task(coro)` schedules a task to start on the **next loop iteration** and returns immediately; that is how you get concurrency. `await coro` directly runs the coroutine **inline** in the current task: no new task, no concurrency. Holding a reference to created tasks matters: the loop keeps only **weak references**, so an unreferenced task can be garbage-collected mid-flight (keep them in a set or use TaskGroup).'],
-      c: ['key', 'Future = result placeholder. Task = Future that drives a coroutine. create_task = concurrency; await coro = inline.'], on: ['task', 'fut', 'coro'], f: [['task', 'coro', 'good', 'send()'], ['coro', 'fut', 'good', 'awaits']], note: 'background = set()\nt = asyncio.create_task(job()); background.add(t); t.add_done_callback(background.discard)', m: ['1+', '1', 'future'] },
-    { tag: 'CONCEPT', n: 'The loop', h: 'The event loop, one iteration at a time',
-      p: ['Each iteration the loop: (1) runs all **ready callbacks** (task steps, `call_soon` callbacks) in FIFO order; (2) computes how long it may sleep (until the nearest scheduled timer, or zero if callbacks are ready); (3) calls the **selector** (`epoll`, `kqueue`, IOCP) with that timeout to learn which sockets are readable or writable; (4) turns ready I/O and due timers into callbacks, which typically resolve futures, whose done-callbacks schedule the waiting tasks’ next steps. Repeat.',
-        '`asyncio.sleep(0)` is special: it yields once without waiting, letting other ready tasks run (a manual "yield point" in long loops). `loop.call_later(delay, cb)` schedules timers; `asyncio.sleep(d)` is a future resolved by such a timer. Debug mode (`asyncio.run(main(), debug=True)` or `PYTHONASYNCIODEBUG=1`) logs callbacks that run longer than 100 ms, the best tool to find accidental blocking.'],
-      c: ['tip', 'Loop: run ready callbacks → poll selector until next timer → wake tasks whose futures resolved. Debug mode flags slow callbacks.'], on: ['loop', 'io'], o: { cycle: { hl: [0, 1, 2, 3, 4] } }, f: [['io', 'fut', 'good', 'ready'], ['fut', 'task', 'good', 'wake']], note: 'asyncio.run(main(), debug=True)  # warns: Executing <Task ...> took 0.512 seconds', m: ['N', '1 at a time', 'selector'] },
-    { tag: 'PROBLEM', n: 'Sequential awaits', h: 'Problem: awaiting in a loop is sequential',
-      p: ['`for url in urls: data.append(await fetch(url))` looks async but runs **one request at a time**: each await finishes before the next starts. Ten 1-second calls take 10 seconds. Concurrency only happens when **multiple tasks exist at once**. This is the most common asyncio performance bug in code reviews.',
-        'The fix is to create all tasks first, then wait: `await asyncio.gather(*(fetch(u) for u in urls))` or a TaskGroup. If the list is huge (100,000 URLs), unbounded concurrency overwhelms the remote service or your file descriptors; bound it with a `Semaphore` or a worker pool of N tasks reading from an `asyncio.Queue` (next lesson).'],
-      c: ['warn', 'await inside a for loop = sequential. Create tasks first (gather/TaskGroup), and bound concurrency for large inputs.'], bad: ['task'], note: 'for u in urls: await fetch(u)            # 10 × 1s = 10s\nawait asyncio.gather(*map(fetch, urls))  # ≈ 1s', m: ['1', '1', 'one at a time'] },
-    { tag: 'SOLUTION', n: 'gather & TaskGroup', h: 'Solution: gather and TaskGroup',
-      p: ['`asyncio.gather(*aws)` wraps each awaitable in a task, waits for all, and returns results **in argument order**. By default the first exception propagates to the awaiting code, but the **other tasks keep running** (they are not cancelled), which can leak work. `return_exceptions=True` returns exceptions as values instead. **`asyncio.TaskGroup`** (3.11+) is the structured alternative: `async with asyncio.TaskGroup() as tg: t1 = tg.create_task(a()); t2 = tg.create_task(b())`. The block waits for all tasks; if any fails, the **others are cancelled** and errors are raised together as an `ExceptionGroup`.',
-        'Prefer TaskGroup in new code: no orphan tasks, no forgotten exceptions, and a clear scope in which tasks live ("structured concurrency", the same idea as Trio nurseries). Use `gather(..., return_exceptions=True)` when you deliberately want best-effort results from independent calls.'],
-      c: ['key', 'TaskGroup: wait for all, cancel siblings on failure, raise ExceptionGroup. gather: ordered results, siblings keep running on error.'], on: ['task', 'loop'], f: [['loop', 'task', 'good', 'N tasks']], note: 'async with asyncio.TaskGroup() as tg:\n    tasks = [tg.create_task(fetch(u)) for u in urls]\nresults = [t.result() for t in tasks]', m: ['N', '1 at a time', 'overlapping'] },
-    { tag: 'CONCEPT', n: 'Cancellation', h: 'Cancellation: CancelledError at the await point',
-      p: ['`task.cancel()` requests cancellation: the next time the task resumes, a **`CancelledError` is raised at its current await**. The coroutine can catch it to clean up (close connections, roll back), but it should **re-raise**: swallowing it breaks `TaskGroup`, `timeout()` and shutdown, which rely on the error propagating. `CancelledError` derives from **`BaseException`** (since 3.8) precisely so that `except Exception:` does not swallow it accidentally.',
-        'Cleanup belongs in `try/finally` or `async with`, which run on cancellation too. Use `asyncio.shield(aw)` to protect an inner operation from an outer cancellation (the outer await is still cancelled, the inner work continues), for example to finish committing a transaction. Timeouts are cancellation in disguise: `async with asyncio.timeout(2):` cancels the block and converts the error to `TimeoutError` at the boundary.'],
-      c: ['warn', 'Catch CancelledError only to clean up, then re-raise. It is a BaseException so except Exception does not eat it.'], on: ['task'], bad: ['fut'], note: 'try:\n    await long_job()\nexcept asyncio.CancelledError:\n    await rollback()\n    raise           # always re-raise', m: ['N', 'cancelling', 'CancelledError'] },
-    { tag: 'CASE', n: 'Under the hood', h: 'Case: a toy event loop with generators',
-      p: ['To demystify asyncio, build a 30-line scheduler: tasks are generators; `yield ("sleep", 0.1)` means "wake me later"; the loop keeps a ready deque and a heap of `(wake_time, task)` timers; each iteration it runs ready tasks with `next()`, pushes sleepers into the heap, and moves due timers back to ready. Real asyncio replaces generators with coroutines and futures and adds the I/O selector, but the shape is identical.',
-        'This model explains real behaviour: why a task that never awaits starves others (it never returns control to the loop), why `sleep(0)` helps (it yields once), why order of output depends on timers, and why there are no data races between awaits (only one task runs at a time). The code tab builds this toy loop and then runs the same program with real asyncio for comparison.'],
-      c: ['tip', 'Event loop = ready queue + timer heap + selector. Tasks are resumable functions that hand control back at await.'], on: ['loop', 'task', 'coro'], note: 'while ready or timers:\n    run ready tasks until they yield → reschedule by what they yielded', m: ['3', '1', 'timers'] },
-    { tag: 'TRADE-OFF', n: 'Async or not', h: 'Trade-off: when asyncio is the right tool',
-      p: ['Good fits: high-concurrency network services (APIs, gateways, websockets, chat), scrapers and crawlers, fan-out to many backends, anything with long-lived connections. Poor fits: CPU-bound processing (no parallelism), codebases built on blocking libraries (every call needs `to_thread`), simple scripts that call three APIs (a thread pool is simpler). The "function colour" problem is real: async functions can only be awaited from async functions, so asyncio tends to spread through a codebase.',
-        'Frameworks pick for you: FastAPI/Starlette and aiohttp are async-first; Django supports async views but most ORM use is still sync-wrapped; Flask is sync. In interviews, show you can name the cost (colouring, blocking hazards, debugging stack traces across tasks) as well as the benefit.'],
-      c: ['key', 'asyncio shines for high-concurrency I/O with async libraries; it costs function colouring and blocking hazards.'], on: ['loop', 'io'], note: 'CPU-heavy? → processes.  Blocking SDK? → threads.  10k sockets with async libs? → asyncio.', m: ['choose', '1', 'fit?'] },
-    { tag: 'CASE', n: 'Interview questions', h: 'Case: asyncio interview questions',
-      p: ['"What is the difference between a coroutine and a task?" A coroutine is a suspended function; a task schedules and drives one concurrently. "What happens if you call `time.sleep(1)` in a coroutine?" The whole loop freezes for a second: no other task runs. "How do you run blocking code?" `await asyncio.to_thread(fn, *args)` or `loop.run_in_executor`. "gather vs TaskGroup?" Ordering, cancellation on failure, ExceptionGroup.',
-        '"Is asyncio code thread-safe?" Asyncio objects are not thread-safe; from another thread use `loop.call_soon_threadsafe` or `asyncio.run_coroutine_threadsafe`. "Can there be races?" Yes, between awaits: `balance = await get(); await set(balance - x)` interleaves with other tasks, so use `asyncio.Lock` around such read-modify-write sequences.'],
-      c: ['tip', 'Races still exist across await points; asyncio objects are not thread-safe (use call_soon_threadsafe).'], on: ['task', 'coro'], note: 'async with lock:\n    bal = await get_balance(); await set_balance(bal - x)', m: ['interview', '1', '—'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: asyncio internals',
-      table: [['Concept', 'Meaning'], ['coroutine object', 'suspended async def call, runs when driven'], ['Future', 'placeholder resolved later'], ['Task', 'Future that drives a coroutine; create_task = concurrency'], ['Loop iteration', 'ready callbacks → selector → wake tasks'], ['gather', 'ordered results; siblings keep running on error'], ['TaskGroup', 'structured; cancels siblings; ExceptionGroup'], ['cancel()', 'CancelledError at the await; clean up and re-raise']],
-      c: ['tip', 'Next: async patterns and pitfalls.'], on: ['loop', 'coro', 'task', 'fut', 'io'], note: 'One thread, many waits, explicit switch points.', m: ['done', '1', 'everything'] },
-  ],
-  code: { title: 'PYTHON', src: `import asyncio, heapq, time
-from collections import deque
-
-# 1) A toy event loop built on generators
-def toy_run(tasks):
-    ready, timers, now = deque(tasks), [], 0.0
-    seq = 0
-    while ready or timers:
-        if not ready:                       # jump the clock to the next timer
-            now, _, gen = heapq.heappop(timers)
-            ready.append(gen)
-        gen = ready.popleft()
-        try:
-            op, arg = next(gen)
-            if op == "sleep":
-                seq += 1
-                heapq.heappush(timers, (now + arg, seq, gen))
-        except StopIteration:
-            pass
-
-def worker(name, delays):
-    for d in delays:
-        print("toy", name, "sleeps", d)
-        yield ("sleep", d)
-    print("toy", name, "done")
-
-toy_run([worker("A", [0.2, 0.1]), worker("B", [0.1])])
-
-# 2) The same idea with real asyncio
-async def job(name, delay):
-    print("start", name)
-    await asyncio.sleep(delay)
-    print("end", name)
-    return name.upper()
-
-async def main():
-    t = time.perf_counter()
-    for n, d in [("a", 0.2), ("b", 0.1)]:       # sequential: 0.3s
-        await job(n, d)
-    print("sequential %.1fs" % (time.perf_counter() - t))
-
-    t = time.perf_counter()
-    async with asyncio.TaskGroup() as tg:          # concurrent: 0.2s
-        tasks = [tg.create_task(job(n, d)) for n, d in [("a", 0.2), ("b", 0.1)]]
-    print([x.result() for x in tasks], "concurrent %.1fs" % (time.perf_counter() - t))
-
-    slow = asyncio.create_task(job("slow", 5))
-    await asyncio.sleep(0.05)
-    slow.cancel()
-    try:
-        await slow
-    except asyncio.CancelledError:
-        print("slow was cancelled:", slow.cancelled())
-
-await main()` },
-  quiz: [
-    ['What does calling an async def function do?', ['Runs it to the first await', 'Returns a coroutine object without running the body', 'Starts a Task'], 1, 'Nothing runs until awaited or wrapped in a task.'],
-    ['for u in urls: await fetch(u) runs the fetches…', ['concurrently', 'one after another', 'in threads'], 1, 'Create tasks first: gather or TaskGroup.'],
-    ['When one TaskGroup task fails, the others…', ['keep running', 'are cancelled; errors raised as ExceptionGroup', 'are retried'], 1, 'Structured concurrency.'],
-  ] }),
-/* == end asyncio-internals == */
-/* == async-patterns == */
-'async-patterns': lesson({
-  learn: ['Bound concurrency with Semaphore and worker pools on asyncio.Queue', 'Apply timeouts correctly with asyncio.timeout and wait_for', 'Write async generators, async iterators and async context managers', 'Run blocking code with to_thread / run_in_executor', 'Bridge sync and async code safely in both directions', 'Spot the common pitfalls: blocking calls, lost tasks, unawaited coroutines'],
-  met: ['In flight', 'Limit', 'Health'],
-  boxes: [['prod', 'Producer', 'play', 'yields work'], ['sem', 'Semaphore', 'lock', 'N at a time'], ['q', 'asyncio.Queue', 'route', 'bounded'], ['wk', 'Workers', 'grid', 'N tasks'], ['ext', 'Remote service', 'server', 'rate limited']],
-  extra: { pats: { k: 'chips', x: 500, y: 330, w: 860, l: 'PATTERNS', c: ['Semaphore cap', 'Queue + N workers', 'asyncio.timeout', 'async for / async with', 'to_thread for blocking', 'retry with backoff'] } },
-  steps: [
-    { tag: 'SETUP', n: 'Real workloads', h: 'From toy examples to real workloads',
-      p: ['Real async programs do not launch two sleeps; they fetch 50,000 URLs politely, consume message queues, stream large responses, call blocking SDKs, and must shut down cleanly. Naive `gather` over 50,000 coroutines opens 50,000 sockets at once, hits the remote rate limit, exhausts file descriptors and memory, and fails noisily. The patterns in this lesson exist to control **how much** runs at once, **how long** things may take, and **how** sync and async code meet.',
-        'Throughout, keep one principle: every task you start must have an owner that awaits it or cancels it (structured concurrency), and every external call needs a timeout. Those two rules prevent most production asyncio incidents.'],
-      c: ['key', 'Every task has an owner; every external call has a timeout; concurrency is bounded.'], on: ['prod', 'ext'], note: 'gather(*[fetch(u) for u in 50_000 urls])  → 50,000 sockets at once ✗', m: ['50,000', 'none', 'overloaded'] },
-    { tag: 'SOLUTION', n: 'Semaphore', h: 'Bounding concurrency with asyncio.Semaphore',
-      p: ['`sem = asyncio.Semaphore(20)`; `async def limited(u): async with sem: return await fetch(u)`; then `gather(*(limited(u) for u in urls))`. At most 20 fetches are in flight; the rest wait at `async with sem`. It is a one-line fix for most "too many requests" problems, and you can keep separate semaphores per host.',
-        'The catch: all 50,000 coroutine objects (and tasks, with gather) still exist in memory, waiting. For very large or unbounded inputs (a stream from Kafka), prefer the worker-pool pattern, which only materialises N tasks. Note too that a semaphore limits concurrency, not rate: 20 concurrent fast calls can still exceed "100 requests per second"; use a token bucket for rate limits (built in the capstone module).'],
-      c: ['tip', 'async with sem: around the call caps in-flight work; it does not cap rate, and all pending coroutines still exist.'], on: ['sem', 'ext'], f: [['sem', 'ext', 'good', '≤20']], o: { pats: { hl: [0] } }, note: 'sem = asyncio.Semaphore(20)\nasync def limited(u):\n    async with sem: return await fetch(u)', m: ['20', '20', 'healthy'] },
-    { tag: 'SOLUTION', n: 'Worker pool', h: 'Worker pool: asyncio.Queue plus N workers',
-      p: ['Create `q = asyncio.Queue(maxsize=100)` and N worker tasks: `async def worker(): while True: item = await q.get(); try: await handle(item) finally: q.task_done()`. The producer `await q.put(item)` blocks when the queue is full (**backpressure**), so a fast producer cannot outrun slow consumers. When input ends, `await q.join()` waits for all items, then cancel the workers (or send one sentinel each).',
-        'This scales to unbounded streams, keeps memory flat, makes the concurrency level a single number, and is easy to extend with per-item retries and a dead-letter list. It is the asyncio equivalent of the thread-pool consumer pattern, and it maps directly to how Celery/RQ workers behave across machines.'],
-      c: ['key', 'Queue(maxsize) + N worker tasks = bounded memory, backpressure and a single concurrency knob. join() then cancel workers.'], on: ['prod', 'q', 'wk'], f: [['prod', 'q', 'good', 'put'], ['q', 'wk', 'good', 'get'], ['wk', 'ext', 'good', 'call']], o: { pats: { hl: [1] } }, note: 'workers = [asyncio.create_task(worker()) for _ in range(10)]\nfor item in source: await q.put(item)\nawait q.join(); [w.cancel() for w in workers]', m: ['10', '10 + queue 100', 'healthy'] },
-    { tag: 'CONCEPT', n: 'Timeouts', h: 'Timeouts: asyncio.timeout and wait_for',
-      p: ['`async with asyncio.timeout(2):` (3.11+) cancels whatever is running inside the block after 2 seconds and raises `TimeoutError` at the block boundary; `timeout_at(deadline)` and `reschedule()` support deadlines that span several calls. `await asyncio.wait_for(aw, 2)` is the older per-awaitable form. Both work through cancellation, so the inner code must not swallow `CancelledError`.',
-        'Put timeouts at **every** network boundary (and set the client library’s own timeouts too: aiohttp `ClientTimeout`, httpx `Timeout`). A missing timeout turns one hung remote call into a worker that is stuck forever, then into a pool that is entirely stuck. Prefer an **overall deadline** for a user request (for example 3 seconds total) over many independent per-call timeouts that add up.'],
-      c: ['warn', 'No timeout = a hung call holds a worker forever. Use asyncio.timeout() per request and a total deadline.'], on: ['wk', 'ext'], bad: ['ext'], o: { pats: { hl: [2] } }, note: 'async with asyncio.timeout(3):\n    user = await get_user(id)\n    orders = await get_orders(id)     # both share the 3s budget', m: ['10', '10', 'deadline'] },
-    { tag: 'CONCEPT', n: 'Async iteration', h: 'Async generators, async for and async with',
-      p: ['`async def pages(url): while url: data = await get(url); yield data["items"]; url = data.get("next")` is an **async generator**: consumed with `async for items in pages(start):`. It lets you stream paginated APIs, database cursors or websocket messages lazily, awaiting between items. Async comprehensions work too: `[x async for x in pages(u)]`. Async iterators implement `__aiter__`/`__anext__` and raise `StopAsyncIteration`.',
-        'Async context managers implement `__aenter__`/`__aexit__` (or use `@contextlib.asynccontextmanager`) for resources that need awaiting on open/close: sessions, connections, locks, transactions. A subtle point: if you break out of an `async for` early, the async generator is not closed until garbage collection; wrap it with `contextlib.aclosing(pages(u))` to close deterministically (it runs the generator’s `finally`).'],
-      c: ['tip', 'Async generators stream data with async for; use contextlib.aclosing when you might break early.'], on: ['prod'], o: { pats: { hl: [3] } }, note: 'async with aclosing(pages(url)) as stream:\n    async for batch in stream:\n        if done(batch): break', m: ['stream', 'lazy', 'healthy'] },
-    { tag: 'PROBLEM', n: 'Blocking calls', h: 'Problem: blocking calls inside coroutines',
-      p: ['Any synchronous call that waits or computes for long blocks the **entire loop**: `time.sleep`, `requests.get`, a sync DB driver (`psycopg2`), `open().read()` on a slow disk, `json.loads` of a 50 MB payload, bcrypt hashing, a tight Python loop. Symptoms: latency spikes for all users, heartbeats missed, timeouts firing late. They are hard to find by reading code because the blocking call often lives deep inside a library.',
-        'Detect them with debug mode (slow callback warnings), with `py-spy dump` showing the loop thread inside a blocking call, or with tools like `aiodebug`. Fix them by switching to the async library, offloading to a thread, or chunking CPU work with `await asyncio.sleep(0)` between pieces.'],
-      c: ['warn', 'time.sleep, requests, sync DB drivers or heavy CPU inside a coroutine freeze every task. Debug mode reveals them.'], bad: ['wk'], note: 'async def handler():\n    r = requests.get(url)      # ✗ blocks the loop for the whole request', m: ['10', 'frozen', 'stalled'] },
-    { tag: 'SOLUTION', n: 'to_thread', h: 'Solution: offloading with to_thread and executors',
-      p: ['`await asyncio.to_thread(blocking_fn, *args)` (3.9+) runs the function in the default thread pool and awaits the result without blocking the loop; it also copies `contextvars` so request ids and tracing context follow. For CPU-bound work use a process pool: `await loop.run_in_executor(process_pool, crunch, data)`. Size pools deliberately: the default executor has `min(32, cpu+4)` threads, and every concurrent offloaded call holds one.',
-        'Offloading is a bridge, not a goal. If the whole app calls a blocking SDK in every request, you are running a thread-pool server with extra steps; consider a sync framework or an async client. Use offloading for the occasional blocking dependency (a legacy SDK, file compression, image thumbnailing).'],
-      c: ['tip', 'await asyncio.to_thread(fn, ...) for blocking I/O; run_in_executor(process_pool, ...) for CPU work.'], on: ['wk'], o: { pats: { hl: [4] } }, note: 'data = await asyncio.to_thread(legacy_sdk.fetch, account_id)\nthumb = await loop.run_in_executor(procs, make_thumbnail, raw)', m: ['10', '10 + threads', 'healthy'] },
-    { tag: 'CONCEPT', n: 'Sync ↔ async', h: 'Bridging sync and async code',
-      p: ['**Sync calling async**: at a program entry point use `asyncio.run(main())`, which creates a loop, runs the coroutine, cancels leftovers and closes the loop. Do **not** call `asyncio.run` inside a running loop (RuntimeError) or per request in a sync web app (creating a loop per call is slow); from a non-loop thread talking to a running loop use `asyncio.run_coroutine_threadsafe(coro, loop).result()`. **Async calling sync**: `to_thread` for blocking calls, plain calls for fast pure functions.',
-        'Libraries that offer both APIs (httpx, SQLAlchemy, redis-py) usually expose a sync and an async client; do not wrap a sync client in to_thread when an async one exists. Jupyter and this playground already run a loop, which is why top-level `await main()` works there and `asyncio.run` fails.'],
-      c: ['key', 'Entry point: asyncio.run. From another thread: run_coroutine_threadsafe. Inside a running loop: just await.'], on: ['prod', 'wk'], note: 'fut = asyncio.run_coroutine_threadsafe(fetch(u), loop)   # from a worker thread\nprint(fut.result(timeout=5))', m: ['bridge', '—', 'healthy'] },
-    { tag: 'PROBLEM', n: 'Pitfalls', h: 'Problem: the asyncio pitfall checklist',
-      p: ['(1) **Unawaited coroutine**: `fetch(u)` without await does nothing (watch for the RuntimeWarning). (2) **Fire-and-forget tasks** without a reference may be garbage-collected, and their exceptions are only logged as "Task exception was never retrieved". (3) **Swallowed CancelledError** breaks timeouts and shutdown. (4) **Sharing a client across event loops** (creating aiohttp sessions at import time) fails with "attached to a different loop".',
-        '(5) **asyncio.Lock across threads** does not work (use threading primitives or call_soon_threadsafe). (6) **Retries without backoff** turn an outage into a self-inflicted DDoS; use exponential backoff with jitter and a cap. (7) **Unbounded gather** of user-controlled size. (8) **Forgetting to close** sessions and generators: use `async with` everywhere.'],
-      c: ['warn', 'Await everything, keep task references, re-raise CancelledError, one client per loop, back off retries, bound gather, close resources.'], bad: ['wk', 'prod'], note: 'RuntimeWarning: coroutine "fetch" was never awaited\nTask exception was never retrieved', m: ['?', '?', 'leaky'] },
-    { tag: 'CASE', n: 'Crawler', h: 'Case: a polite async crawler',
-      p: ['Combine everything: an `asyncio.Queue` of URLs with a seen-set to avoid repeats; 10 worker tasks inside a `TaskGroup`; a per-host `Semaphore(2)`; `asyncio.timeout(10)` per fetch; retries with exponential backoff and jitter for 5xx and timeouts; an async generator parsing links that are fed back into the queue; and a global deadline after which the TaskGroup is cancelled and partial results are returned.',
-        'The code tab runs a simulated version: a fake `fetch` with random latency and failures, bounded workers and a queue, reporting how many items each worker processed and how many failed after retries. Change the worker count and latency to see throughput scale with concurrency until the semaphore limit dominates.'],
-      c: ['tip', 'Queue + seen-set + TaskGroup workers + per-host semaphore + timeouts + backoff = a production crawler skeleton.'], on: ['prod', 'sem', 'q', 'wk', 'ext'], note: 'delay = min(cap, base * 2 ** attempt) * random.uniform(0.5, 1.5)', m: ['10', '2 per host', 'polite'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: async patterns',
-      table: [['Need', 'Pattern'], ['Cap in-flight calls', 'Semaphore'], ['Huge or unbounded input', 'Queue(maxsize) + N workers'], ['Bound time', 'asyncio.timeout / total deadline'], ['Stream data', 'async generators + aclosing'], ['Blocking dependency', 'to_thread / run_in_executor'], ['Sync entry point', 'asyncio.run'], ['Other thread → loop', 'run_coroutine_threadsafe']],
-      c: ['tip', 'Next module: CPython internals and performance.'], on: ['prod', 'sem', 'q', 'wk', 'ext'], note: 'Bounded, timed, owned, closed.', m: ['N', 'bounded', 'healthy'] },
-  ],
-  code: { title: 'PYTHON', src: `import asyncio, random, time
-from contextlib import aclosing
-
-random.seed(7)
-
-async def fetch(url):
-    await asyncio.sleep(random.uniform(0.01, 0.05))
-    if random.random() < 0.25:
-        raise ConnectionError(url)
-    return len(url)
-
-async def with_retry(url, attempts=3):
-    for attempt in range(attempts):
-        try:
-            async with asyncio.timeout(0.5):
-                return await fetch(url)
-        except (ConnectionError, TimeoutError):
-            if attempt == attempts - 1:
-                raise
-            await asyncio.sleep(0.01 * 2 ** attempt)
-
-async def pages(n):                    # async generator: lazy stream of work
-    for i in range(n):
-        await asyncio.sleep(0)
-        yield "https://site/%d" % i
-
-async def main():
-    q = asyncio.Queue(maxsize=5)       # backpressure
-    stats = {"ok": 0, "failed": 0}
-    per_worker = {}
-
-    async def worker(name):
-        while True:
-            url = await q.get()
-            try:
-                await with_retry(url)
-                stats["ok"] += 1
-                per_worker[name] = per_worker.get(name, 0) + 1
-            except Exception:
-                stats["failed"] += 1
-            finally:
-                q.task_done()
-
-    t = time.perf_counter()
-    workers = [asyncio.create_task(worker("w%d" % i)) for i in range(4)]
-    async with aclosing(pages(30)) as stream:
-        async for url in stream:
-            await q.put(url)
-    await q.join()
-    for w in workers:
-        w.cancel()
-    print(stats, per_worker, "%.2fs" % (time.perf_counter() - t))
-
-    blocking = await asyncio.to_thread(sum, range(1000)) if hasattr(asyncio, "to_thread") else None
-    print("offloaded result:", blocking)
-
-await main()` },
-  quiz: [
-    ['Which pattern keeps memory flat for an unbounded stream of work?', ['gather with a Semaphore', 'Queue(maxsize) + N worker tasks', 'One task per item'], 1, 'Only N tasks exist; put() applies backpressure.'],
-    ['How should a coroutine call a blocking SDK function?', ['Call it directly', 'await asyncio.to_thread(fn, ...)', 'asyncio.run(fn())'], 1, 'Direct calls freeze the loop.'],
-    ['You break out of async for over an async generator. To close it deterministically…', ['Do nothing', 'Wrap it in contextlib.aclosing', 'Call next() again'], 1, 'aclosing runs its finally block.'],
-  ] }),
-/* == end async-patterns == */
 /* == gil-deep == */
 'gil-deep': lesson({
   min: 36,
@@ -567,4 +341,425 @@ lambda: PicklingError
   cheat: ["`with lock:` around few lines, several locks always in the same order, `RLock` for nested calls.","`Event`: flag and stop signal (`stop.wait(30)` instead of `sleep`). `Semaphore(n)`: at most n at once.","`Queue(maxsize=n)`: slows the producer down. End: one sentinel per consumer, or `q.shutdown()` (3.13).","`f = pool.submit(fn, x)`; `f.result()` raises the error of the worker. Ask every future.","`pool.map`: order of the input, reads everything at once; `buffersize=n` (3.14) limits it. `as_completed`: quickest first.","Processes: own memory, pickle for everything, functions at the top level, `chunksize` for small tasks.","Start: Windows/macOS `spawn`, Linux `forkserver` since 3.14. Always `if __name__ == \"__main__\":`.","Stop early: `pool.shutdown(cancel_futures=True)`."],
 }),
 /* == end threads-processes == */
+/* == asyncio-internals == */
+'asyncio-internals': lesson({
+  min: 36,
+  learn: ["Explain the event loop as a scheduler of ready callbacks and I/O","Distinguish coroutine functions, coroutine objects, tasks and futures","Explain what await actually does (suspension and resumption)","Run work concurrently with create_task, gather and TaskGroup","Cancel tasks correctly and understand CancelledError","Avoid lost tasks, sequential awaits and blocking the loop"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["loop","Event loop","gear","ready queue + selector"],["coro","Coroutine","code","async def → object"],["task","Task","play","drives a coroutine"],["fut","Future","clock","result placeholder"],["io","Selector / I/O","globe","sockets, timers"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Why asyncio", h: "How does one thread serve ten thousand connections?", 
+      p: ["Most server work is **waiting**: for a database, an HTTP API, a client socket. A thread per connection costs memory and context switches, and races require locks. asyncio instead runs **one thread** with an **event loop** that switches between many tasks **only at `await` points**, where a task says “I am waiting on something; run others meanwhile”. With non-blocking sockets and an OS selector (epoll/kqueue/IOCP), a single loop can handle tens of thousands of concurrent connections.",
+          "The price: concurrency is **cooperative**. A task runs uninterrupted until it awaits, so any CPU-heavy or blocking call (`time.sleep`, `requests.get`, a 2-second JSON parse) freezes every other task. Async code also needs async libraries all the way down (aiohttp/httpx, asyncpg, aiofiles), which is why mixing sync and async is a big theme in the next lesson."],
+      c: ["key","One thread, many tasks, and they change over only at an `await`. Excellent for waiting, deadly for blocking."], on: ["loop"], o: {"mem":{"l":"Why asyncio","c":["10,000 open connections","10,000 threads or 10,000 small objects","one thread with an event loop"],"hl":[2]}},
+      f: [["loop","mem","good","10,000 threads or 10,000 small objects"]], note: "10,000 sockets: threads = 10,000 stacks   ·   asyncio = 1 thread + 10,000 small task objects", m: ["10,000 open connections","10,000 threads or 10,000 small objects","one thread with an event loop"] },
+    { tag: "THEORY", n: "Coroutines", h: "What happens when you call an async function?", 
+      p: ["`async def fetch(): ...` defines a **coroutine function**. Calling it does **not run any code**: `fetch()` returns a **coroutine object**, a suspended computation similar to a generator. The body runs only when something drives it: `await fetch()` inside another coroutine, `asyncio.create_task(fetch())`, or `asyncio.run(fetch())` at the top. Forgetting to await gives the famous `RuntimeWarning: coroutine ... was never awaited` and the work silently never happens.",
+          "Under the hood coroutines are built on the same machinery as generators: `await x` delegates to `x.__await__()`, which yields up to the driver. The loop’s Task calls `coro.send(None)` to advance it; when the coroutine needs to wait, it yields a **Future** up the chain to the Task, which registers a callback to resume when that future completes. That is the whole trick."],
+      c: ["key","The call only returns a coroutine object. The body runs when somebody awaits it or makes a Task of it."], on: ["coro"], o: {"mem":{"l":"Coroutines","c":["c = fetch()","nothing printed yet","await c: now the body runs"],"hl":[2]}},
+      f: [["coro","mem","good","nothing printed yet"]], note: "c = fetch();  result = await c", m: ["c = fetch()","nothing printed yet","await c: now the body runs"] },
+    { tag: "CONCEPT", n: "Tasks & futures", h: "Who drives a coroutine?", 
+      p: ["A **Future** is a placeholder for a result that does not exist yet: it has `set_result`, `set_exception`, `done()`, `result()` and callbacks. Low-level code (transports, `loop.run_in_executor`, timers) creates futures and resolves them later. A **Task** is a Future subclass that **wraps a coroutine and drives it**: each “step” calls `coro.send()`; if the coroutine yields a pending future, the task adds a done-callback on it and steps again when it resolves. When the coroutine returns, the task’s own result is set.",
+          "`asyncio.create_task(coro)` schedules a task to start on the **next loop iteration** and returns immediately; that is how you get concurrency. `await coro` directly runs the coroutine **inline** in the current task: no new task, no concurrency. Holding a reference to created tasks matters: the loop keeps only **weak references**, so an unreferenced task can be garbage-collected mid-flight (keep them in a set or use TaskGroup)."],
+      c: ["key","A Future is an empty box for a result. A Task is a Future that drives a coroutine. Only `create_task` brings concurrency."], on: ["task"], o: {"mem":{"l":"Tasks & futures","c":["await job()","inline, in the same task","create_task(job()): beside it"],"hl":[2]}},
+      f: [["task","mem","good","inline, in the same task"]], note: "t = asyncio.create_task(job()); background.add(t); t.add_done_callback(background.discard)", m: ["await job()","inline, in the same task","create_task(job()): beside it"] },
+    { tag: "CONCEPT", n: "The loop", h: "What does the event loop do all day?", 
+      p: ["Each iteration the loop: (1) runs all **ready callbacks** (task steps, `call_soon` callbacks) in FIFO order; (2) computes how long it may sleep (until the nearest scheduled timer, or zero if callbacks are ready); (3) calls the **selector** (`epoll`, `kqueue`, IOCP) with that timeout to learn which sockets are readable or writable; (4) turns ready I/O and due timers into callbacks, which typically resolve futures, whose done-callbacks schedule the waiting tasks’ next steps. Repeat.",
+          "`asyncio.sleep(0)` is special: it yields once without waiting, letting other ready tasks run (a manual “yield point” in long loops). `loop.call_later(delay, cb)` schedules timers; `asyncio.sleep(d)` is a future resolved by such a timer. Debug mode (`asyncio.run(main(), debug=True)` or `PYTHONASYNCIODEBUG=1`) logs callbacks that run longer than 100 ms, the best tool to find accidental blocking. Nothing else decides who runs next."],
+      c: ["key","Run what is ready, ask the selector until the next timer, wake whose Future is resolved. Then again."], on: ["loop"], o: {"mem":{"l":"The loop","c":["2 ready callbacks, a timer in 3 s","run both, then select(timeout=3)","woken by a socket or by the timer"],"hl":[2]}},
+      f: [["loop","mem","good","run both, then select(timeout=3)"]], note: "asyncio.run(main(), debug=True)   # Executing <Task ...> took 0.512 seconds", m: ["2 ready callbacks, a timer in 3 s","run both, then select(timeout=3)","woken by a socket or by the timer"] },
+    { tag: "PROBLEM", n: "Sequential awaits", h: "Why is this async code slow?", 
+      p: ["`for url in urls: data.append(await fetch(url))` looks async but runs **one request at a time**: each await finishes before the next starts. Ten 1-second calls take 10 seconds. Concurrency only happens when **multiple tasks exist at once**. This is the most common asyncio performance bug in code reviews. It is asynchronous, but it is not concurrent.",
+          "The fix is to create all tasks first, then wait: `await asyncio.gather(*(fetch(u) for u in urls))` or a TaskGroup. If the list is huge (100,000 URLs), unbounded concurrency overwhelms the remote service or your file descriptors; bound it with a `Semaphore` or a worker pool of N tasks reading from an `asyncio.Queue` (next lesson). Only keep awaits one after the other when each step needs the result of the one before."],
+      c: ["warn","`await` in a for loop waits for one after the other. Make the tasks first, then wait for all."], bad: ["task"], o: {"mem":{"l":"Sequential awaits","c":["10 calls of 1 s each","for … await: 10 s","gather: 1 s"],"hl":[2]}},
+      f: [["task","mem","bad","for … await: 10 s"]], note: "for u in urls: await fetch(u)     →     await asyncio.gather(*map(fetch, urls))", m: ["10 calls of 1 s each","for … await: 10 s","gather: 1 s"] },
+    { tag: "SOLUTION", n: "gather & TaskGroup", h: "What happens to the others if one fails?", 
+      p: ["`asyncio.gather(*aws)` wraps each awaitable in a task, waits for all, and returns results **in argument order**. By default the first exception propagates to the awaiting code, but the **other tasks keep running** (they are not cancelled), which can leak work. `return_exceptions=True` returns exceptions as values instead. **`asyncio.TaskGroup`** (3.11+) is the structured alternative: `async with asyncio.TaskGroup() as tg: t1 = tg.create_task(a()); t2 = tg.create_task(b())`. The block waits for all tasks; if any fails, the **others are cancelled** and errors are raised together as an `ExceptionGroup`.",
+          "Prefer TaskGroup in new code: no orphan tasks, no forgotten exceptions, and a clear scope in which tasks live (“structured concurrency”, the same idea as Trio nurseries). Use `gather(..., return_exceptions=True)` when you deliberately want best-effort results from independent calls. With `except*` you then handle the errors of the group by type. The module Professional asyncio has a whole lesson on this way of building."],
+      c: ["key","TaskGroup: waits for all, cancels the rest at the first error, raises an ExceptionGroup. gather: the rest runs on."], on: ["task"], o: {"mem":{"l":"gather & TaskGroup","c":["three tasks, the second fails","TaskGroup cancels the others","ExceptionGroup with one ValueError"],"hl":[2]}},
+      f: [["task","mem","good","TaskGroup cancels the others"]], note: "async with asyncio.TaskGroup() as tg: tasks = [tg.create_task(fetch(u)) for u in urls]", m: ["three tasks, the second fails","TaskGroup cancels the others","ExceptionGroup with one ValueError"] },
+    { tag: "PROBLEM", n: "Lost tasks", h: "Where does the error of a forgotten task go?", 
+      p: ["`asyncio.create_task(send_mail(user))`, and on you go. Two things can happen to such a task that nobody keeps. First, the loop holds it only by a **weak reference**: if nobody else holds it either, the garbage collector may take it in the middle of its work, and the mail is never sent. Second, its exception goes nowhere. Python can only report it when the task object is deleted: “Task exception was never retrieved”, perhaps much later and far away from the cause.",
+          "And at the end of the program `asyncio.run` **cancels** everything that is still running. A task that was started just before the end often does not even get to its first line of work. So each task needs an owner: the best is a TaskGroup, which cannot be left before all its tasks have ended. For real background work keep a set, and add a callback that removes the task and logs its error. If the work must not get lost at all, it belongs in a queue outside of the process."],
+      c: ["warn","A task without an owner can disappear, fail silently, or be cancelled at the end. TaskGroup, or a set plus a callback that looks at the error."], bad: ["task"], o: {"mem":{"l":"Lost tasks","c":["create_task(send_mail()) without a name","ConnectionError inside","nobody hears of it"],"hl":[2]}},
+      f: [["task","mem","bad","ConnectionError inside"]], note: "def done(t): tasks.discard(t); t.cancelled() or t.exception() and log.error(\"failed\", exc_info=t.exception())", m: ["create_task(send_mail()) without a name","ConnectionError inside","nobody hears of it"] },
+    { tag: "CONCEPT", n: "Cancellation", h: "How do you stop a task?", 
+      p: ["`task.cancel()` requests cancellation: the next time the task resumes, a **`CancelledError` is raised at its current await**. The coroutine can catch it to clean up (close connections, roll back), but it should **re-raise**: swallowing it breaks `TaskGroup`, `timeout()` and shutdown, which rely on the error propagating. `CancelledError` derives from **`BaseException`** (since 3.8) precisely so that `except Exception:` does not swallow it accidentally.",
+          "Cleanup belongs in `try/finally` or `async with`, which run on cancellation too. Use `asyncio.shield(aw)` to protect an inner operation from an outer cancellation (the outer await is still cancelled, the inner work continues), for example to finish committing a transaction. Timeouts are cancellation in disguise: `async with asyncio.timeout(2):` cancels the block and converts the error to `TimeoutError` at the boundary."],
+      c: ["warn","Catch `CancelledError` only to tidy up, and then raise it again. It is a BaseException, so `except Exception` leaves it alone."], bad: ["fut"], o: {"mem":{"l":"Cancellation","c":["t.cancel() while it sleeps","CancelledError at its await","finally runs, then the task is cancelled"],"hl":[2]}},
+      f: [["fut","mem","bad","CancelledError at its await"]], note: "try: await job()  except asyncio.CancelledError: await rollback(); raise", m: ["t.cancel() while it sleeps","CancelledError at its await","finally runs, then the task is cancelled"] },
+    { tag: "CASE", n: "Under the hood", h: "Can you build an event loop yourself?", 
+      p: ["To demystify asyncio, build a 30-line scheduler: tasks are generators; `yield (\"sleep\", 0.1)` means “wake me later”; the loop keeps a ready deque and a heap of `(wake_time, task)` timers; each iteration it runs ready tasks with `next()`, pushes sleepers into the heap, and moves due timers back to ready. Real asyncio replaces generators with coroutines and futures and adds the I/O selector, but the shape is identical.",
+          "This model explains real behaviour: why a task that never awaits starves others (it never returns control to the loop), why `sleep(0)` helps (it yields once), why order of output depends on timers, and why there are no data races between awaits (only one task runs at a time). The code tab builds this toy loop and then runs the same program with real asyncio for comparison."],
+      c: ["key","Ready queue, timers and selector: that is an event loop. Tasks are functions that can pause and go on."], on: ["loop"], o: {"mem":{"l":"Under the hood","c":["yield (\"sleep\", 0.1)","into the heap of timers","back to ready when it is due"],"hl":[2]}},
+      f: [["loop","mem","good","into the heap of timers"]], note: "while ready or timers: run what is ready; put each where its yield says", m: ["yield (\"sleep\", 0.1)","into the heap of timers","back to ready when it is due"] },
+    { tag: "VERSION", n: "Eager tasks", h: "Must every task go through the queue?", v: "Python 3.12", 
+      p: ["Normally a new task does not start at once: it is put into the ready queue and begins in the next round of the loop. Often that is wasted. If the value is in the cache already, the coroutine returns without ever waiting, and the detour through the queue costs more than the work. With `asyncio.eager_task_factory` (3.12) a task **begins immediately**, inside `create_task`, and runs up to its first real wait. Whoever finishes before that never sees the loop.",
+          "You switch it on for the whole loop: `loop.set_task_factory(asyncio.eager_task_factory)`; since 3.14 also for a single task with `create_task(coro, eager_start=True)`. With many cache hits this can be clearly faster. But it changes the **order**: lines of the new task run before the line after `create_task`. Code that quietly relied on “it starts only when I await” may break. So measure first, run your tests with it, and do not switch it on inside a library."],
+      c: ["key","Eager tasks begin inside `create_task` and run to the first real wait. Quicker for cache hits, but the order changes."], on: ["task"], o: {"mem":{"l":"Eager tasks","c":["create_task(get(\"in the cache\"))","eager: runs at once","done before create_task returns"],"hl":[2]}},
+      f: [["task","mem","good","eager: runs at once"]], note: "t = asyncio.create_task(get(key), eager_start=True); t.done()   # perhaps True already (3.14)", m: ["create_task(get(\"in the cache\"))","eager: runs at once","done before create_task returns"] },
+    { tag: "VERSION", n: "Newer versions", h: "What has changed around the loop?", v: "Python 3.14", 
+      p: ["Older examples begin with `loop = asyncio.get_event_loop()` and `loop.run_until_complete(main())`. Since 3.14 `get_event_loop()` raises a **RuntimeError** if no loop is running or set; it does not create one any more. Use `asyncio.run(main())` at the entrance, and `asyncio.get_running_loop()` inside a coroutine. Several entries into the same loop, for instance in tests, are the job of `asyncio.Runner` (3.11). The policies, `set_event_loop_policy` and its relatives, are deprecated and go in 3.16; pass `loop_factory=` to `run` instead.",
+          "3.14 also lets you look into a running program. `python -m asyncio ps 1234` lists all tasks of the process with that number, and `pstree` draws who waits for whom. Nothing must be installed or switched on for this, and the process goes on running. So the question “where does it hang?” has an answer even in production. And 3.15 gives the TaskGroup a method **`cancel()`**: it ends the group early and quietly, for example as soon as the first answer is good enough."],
+      c: ["key","`asyncio.run` and `get_running_loop`, never `get_event_loop`. `python -m asyncio pstree <pid>` shows who waits for whom."], on: ["loop"], o: {"mem":{"l":"Newer versions","c":["a service hangs, process 1234","python -m asyncio pstree 1234","40 tasks wait for the same lock"],"hl":[2]}},
+      f: [["loop","mem","good","python -m asyncio pstree 1234"]], note: "asyncio.run(main(), loop_factory=uvloop.new_event_loop)   # instead of a policy", m: ["a service hangs, process 1234","python -m asyncio pstree 1234","40 tasks wait for the same lock"] },
+    { tag: "TRADE-OFF", n: "Async or not", h: "When is asyncio the wrong tool?", 
+      p: ["Good fits: high-concurrency network services (APIs, gateways, websockets, chat), scrapers and crawlers, fan-out to many backends, anything with long-lived connections. Poor fits: CPU-bound processing (no parallelism), codebases built on blocking libraries (every call needs `to_thread`), simple scripts that call three APIs (a thread pool is simpler). The “function colour” problem is real: async functions can only be awaited from async functions, so asyncio tends to spread through a codebase.",
+          "Frameworks pick for you: FastAPI/Starlette and aiohttp are async-first; Django supports async views but most ORM use is still sync-wrapped; Flask is sync. In interviews, show you can name the cost (colouring, blocking hazards, debugging stack traces across tasks) as well as the benefit. A small internal service with twenty users gains nothing from it."],
+      c: ["key","Very good for many connections with async libraries. The price: two kinds of functions, and every blocking call hurts."], on: ["loop"], o: {"mem":{"l":"Async or not","c":["3 API calls in a script","a thread pool is simpler","10,000 websockets: asyncio"],"hl":[2]}},
+      f: [["loop","mem","good","a thread pool is simpler"]], note: "CPU-heavy → processes  ·  blocking SDK → threads  ·  10k sockets with async libraries → asyncio", m: ["3 API calls in a script","a thread pool is simpler","10,000 websockets: asyncio"] },
+    { tag: "INTERVIEW", n: "Interview questions", h: "Can there be races with only one thread?", 
+      p: ["“What is the difference between a coroutine and a task?” A coroutine is a suspended function; a task schedules and drives one concurrently. “What happens if you call `time.sleep(1)` in a coroutine?” The whole loop freezes for a second: no other task runs. “How do you run blocking code?” `await asyncio.to_thread(fn, *args)` or `loop.run_in_executor`. “gather vs TaskGroup?” Ordering, cancellation on failure, ExceptionGroup.",
+          "“Is asyncio code thread-safe?” Asyncio objects are not thread-safe; from another thread use `loop.call_soon_threadsafe` or `asyncio.run_coroutine_threadsafe`. “Can there be races?” Yes, between awaits: `balance = await get(); await set(balance - x)` interleaves with other tasks, so use `asyncio.Lock` around such read-modify-write sequences. Say the rule aloud: between two awaits nobody disturbs you, at an await everybody may."],
+      c: ["key","Races exist wherever an `await` lies between reading and writing. And asyncio objects belong to one thread."], on: ["coro"], o: {"mem":{"l":"Interview questions","c":["two withdrawals, 100 in the account","both read 100, then await","one withdrawal is lost"],"hl":[2]}},
+      f: [["coro","mem","good","both read 100, then await"]], note: "async with lock: bal = await get_balance(); await set_balance(bal - x)", m: ["two withdrawals, 100 in the account","both read 100, then await","one withdrawal is lost"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["A coroutine is a function that can pause. It does nothing on its own; a **Task** drives it, and the **loop** decides whose turn it is: run what is ready, ask the selector, wake those whose Future is resolved. Everything happens in one thread, and it changes over only at an `await` that really has to wait. From this follow all the rules: never block, make tasks if things should overlap, and take care with data around an await.",
+          "Give each task an owner. `TaskGroup` is the normal case, because it waits for all, passes errors on and leaves nothing behind. `gather(return_exceptions=True)` is for calls that are independent of each other. Cancelling means: an error at the await, tidying up, raising it again. The next lesson takes this into practice: limits, timeouts, queues, and the bridge to code that blocks. The module Professional asyncio goes on from there."],
+      c: ["key","One thread, many waits, and every change of task is visible in the code: it is written `await`."], on: ["loop"], o: {"mem":{"l":"Recap","c":["overlap wanted?","create_task in a TaskGroup","all done or all cancelled"],"hl":[2]}},
+      f: [["loop","mem","good","create_task in a TaskGroup"]], note: "async with asyncio.TaskGroup() as tg: ...", m: ["overlap wanted?","create_task in a TaskGroup","all done or all cancelled"],
+      table: [["Concept","Meaning"],["coroutine object","suspended async def call, runs when driven"],["Future","placeholder resolved later"],["Task","Future that drives a coroutine; create_task = concurrency"],["Loop iteration","ready callbacks → selector → wake tasks"],["gather","ordered results; siblings keep running on error"],["TaskGroup","structured; cancels siblings; ExceptionGroup"],["cancel()","CancelledError at the await; clean up and re-raise"],["eager_start=True (3.14)","begins inside create_task"]] },
+  ],
+  code: { title: 'PYTHON', name: "toy_loop.py", src: `import heapq
+from collections import deque
+
+def toy_run(tasks):
+    """An event loop in twenty lines: generators instead of coroutines, and a clock that jumps."""
+    ready, timers, now, seq = deque(tasks), [], 0.0, 0
+    while ready or timers:
+        if not ready:                              # nobody is ready: on to the next timer
+            now, _, task = heapq.heappop(timers)
+            ready.append(task)
+        task = ready.popleft()
+        try: op, arg = next(task)                  # one step, up to the next yield
+        except StopIteration: continue             # the task has ended
+        if op == "sleep":
+            seq += 1
+            heapq.heappush(timers, (now + arg, seq, task))
+        elif op == "time":
+            print(f"{now:.1f}", arg)
+            ready.append(task)
+
+def worker(name, delays):
+    for d in delays:
+        yield "time", f"{name} sleeps {d}"
+        yield "sleep", d
+    yield "time", f"{name} done"
+
+toy_run([worker("A", [0.2, 0.1]), worker("B", [0.1])])
+
+class Steps:                                       # and this is what \`await\` really does
+    def __await__(self):
+        got = yield "please wake me"               # goes up to whoever drives the coroutine
+        return got * 2
+async def outer(): return await Steps() + 1
+c = outer()
+print(c.send(None))                                # the loop does exactly this
+try: c.send(20)
+except StopIteration as e: print("result", e.value)`, out: `0.0 A sleeps 0.2
+0.0 B sleeps 0.1
+0.1 B done
+0.2 A sleeps 0.1
+0.3 A done
+please wake me
+result 41
+` },
+  codes: [{ title: 'PYTHON', name: "main.py", src: `import asyncio, time
+
+async def job(name, delay, log):
+    log.append(f"start {name}")
+    await asyncio.sleep(delay)
+    log.append(f"end {name}")
+    return name.upper()
+
+async def main():
+    jobs, log = [("a", 0.10), ("b", 0.05)], []
+    t = time.perf_counter()
+    for n, d in jobs: await job(n, d, log)               # one after the other
+    one_by_one = time.perf_counter() - t
+    print(log)
+
+    log.clear(); t = time.perf_counter()
+    async with asyncio.TaskGroup() as tg:                # side by side
+        tasks = [tg.create_task(job(n, d, log)) for n, d in jobs]
+    print(log, [x.result() for x in tasks], "quicker:", time.perf_counter() - t < one_by_one)
+
+    async def fails(): raise ValueError("broken")
+    log.clear()
+    try:
+        async with asyncio.TaskGroup() as tg:
+            other = tg.create_task(job("other", 5, log)); tg.create_task(fails())
+    except* ValueError as group:
+        print("group:", group.exceptions, "other cancelled:", other.cancelled(), log)
+
+    async def careful():
+        try: await asyncio.sleep(5)
+        finally: print("tidied up")
+    t1 = asyncio.create_task(careful())
+    await asyncio.sleep(0)
+    t1.cancel()
+    try: await t1
+    except asyncio.CancelledError: print("cancelled:", t1.cancelled())
+
+await main()`, out: `['start a', 'end a', 'start b', 'end b']
+['start a', 'start b', 'end b', 'end a'] ['A', 'B'] quicker: True
+group: (ValueError('broken'),) other cancelled: True ['start other']
+tidied up
+cancelled: True
+` }, { title: 'PYTHON', name: "eager.py", src: `import asyncio, gc
+
+cache = {"a": 1}
+async def get(key):
+    if key not in cache:
+        await asyncio.sleep(0.01)
+        cache[key] = len(cache) + 1
+    return cache[key]
+
+async def main():
+    normal = asyncio.create_task(get("a"))
+    eager = asyncio.create_task(get("a"), eager_start=True)             # 3.14
+    print("normal done:", normal.done(), " eager done:", eager.done())
+    miss = asyncio.create_task(get("b"), eager_start=True)
+    print("not in the cache:", miss.done(), await miss, await normal)
+
+    heard = []                                                          # an error nobody asks for
+    asyncio.get_running_loop().set_exception_handler(lambda loop, ctx: heard.append(ctx["message"]))
+    async def lost(): raise ConnectionError("no mail server")
+    asyncio.create_task(lost())
+    await asyncio.sleep(0.01); gc.collect()
+    print(heard)
+
+    tasks, errors = set(), []                                           # the same with an owner
+    def done(t):
+        tasks.discard(t)
+        if not t.cancelled() and t.exception(): errors.append(repr(t.exception()))
+    t = asyncio.create_task(lost()); tasks.add(t); t.add_done_callback(done)
+    await asyncio.sleep(0.01)
+    print(errors, len(tasks))
+
+await main()`, out: `normal done: False  eager done: True
+not in the cache: False 2 1
+['Task exception was never retrieved']
+["ConnectionError('no mail server')"] 0
+` }],
+  quiz: [["What does calling an async def function do?",["Runs it to the first await","Returns a coroutine object without running the body","Starts a Task"],1,"Nothing runs until awaited or wrapped in a task."],["for u in urls: await fetch(u) runs the fetches…",["concurrently","one after another","in threads"],1,"Create tasks first: gather or TaskGroup."],["When one TaskGroup task fails, the others…",["keep running","are cancelled; errors raised as ExceptionGroup","are retried"],1,"Structured concurrency."]],
+  cheat: ["`f()` of an `async def` returns only a coroutine object. `await f()` runs it inline, `create_task(f())` beside you.","Loop: run what is ready → selector until the next timer → wake the waiting tasks. Changes only at `await`.","Side by side: `async with asyncio.TaskGroup() as tg: t = tg.create_task(f())`, then `t.result()`.","`gather(*aws)`: results in the order of the arguments; `return_exceptions=True` gives errors as values.","Each task needs an owner (TaskGroup or a set), or it disappears together with its error.","`t.cancel()` → `CancelledError` at the await → tidy up in `finally` → raise again.","Race: an `await` between reading and writing. `async with asyncio.Lock()` around both.","Start: `asyncio.run(main())`. Inside: `get_running_loop()`. Where does it hang? `python -m asyncio pstree <pid>` (3.14)."],
+}),
+/* == end asyncio-internals == */
+/* == async-patterns == */
+'async-patterns': lesson({
+  min: 36,
+  learn: ["Bound concurrency with Semaphore and worker pools on asyncio.Queue","Apply timeouts correctly with asyncio.timeout and wait_for","Write async generators, async iterators and async context managers","Run blocking code with to_thread / run_in_executor","Bridge sync and async code safely in both directions","Spot the common pitfalls: blocking calls, lost tasks, unawaited coroutines"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["prod","Producer","play","yields work"],["sem","Semaphore","lock","N at a time"],["q","asyncio.Queue","route","bounded"],["wk","Workers","grid","N tasks"],["ext","Remote service","server","rate limited"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Real workloads", h: "What happens with 50,000 requests at once?", 
+      p: ["Real async programs do not launch two sleeps; they fetch 50,000 URLs politely, consume message queues, stream large responses, call blocking SDKs, and must shut down cleanly. Naive `gather` over 50,000 coroutines opens 50,000 sockets at once, hits the remote rate limit, exhausts file descriptors and memory, and fails noisily. The patterns in this lesson exist to control **how much** runs at once, **how long** things may take, and **how** sync and async code meet.",
+          "Throughout, keep one principle: every task you start must have an owner that awaits it or cancels it (structured concurrency), and every external call needs a timeout. Those two rules prevent most production asyncio incidents. Write them on a note beside your screen; almost every step of this lesson is one of them, or the limit on how much runs at once."],
+      c: ["key","Each task has an owner, each call to the outside has a timeout, and the number of things on their way has a limit."], on: ["ext"], o: {"mem":{"l":"Real workloads","c":["gather over 50,000 fetches","50,000 sockets at once","“too many open files”, and the service blocks you"],"hl":[2]}},
+      f: [["ext","mem","good","50,000 sockets at once"]], note: "await gather(*[fetch(u) for u in urls])   # 50,000 at once", m: ["gather over 50,000 fetches","50,000 sockets at once","“too many open files”, and the service blocks you"] },
+    { tag: "SOLUTION", n: "Semaphore", h: "How do you let only twenty through?", 
+      p: ["`sem = asyncio.Semaphore(20)`; `async def limited(u): async with sem: return await fetch(u)`; then `gather(*(limited(u) for u in urls))`. At most 20 fetches are in flight; the rest wait at `async with sem`. It is a one-line fix for most “too many requests” problems, and you can keep separate semaphores per host. That protects the other side as well as your own memory.",
+          "The catch: all 50,000 coroutine objects (and tasks, with gather) still exist in memory, waiting. For very large or unbounded inputs (a stream from Kafka), prefer the worker-pool pattern, which only materialises N tasks. Note too that a semaphore limits concurrency, not rate: 20 concurrent fast calls can still exceed “100 requests per second”; use a token bucket for rate limits (built in the capstone module)."],
+      c: ["key","`async with sem:` around the call. It limits how many run at once, not how many per second."], on: ["sem"], o: {"mem":{"l":"Semaphore","c":["50,000 tasks, Semaphore(20)","20 inside, the rest waits","the service stays healthy"],"hl":[2]}},
+      f: [["sem","mem","good","20 inside, the rest waits"]], note: "async def limited(u): async with sem: return await fetch(u)", m: ["50,000 tasks, Semaphore(20)","20 inside, the rest waits","the service stays healthy"] },
+    { tag: "SOLUTION", n: "Worker pool", h: "What if the input never ends?", 
+      p: ["Create `q = asyncio.Queue(maxsize=100)` and N worker tasks: `async def worker(): while True: item = await q.get(); try: await handle(item) finally: q.task_done()`. The producer `await q.put(item)` blocks when the queue is full (**backpressure**), so a fast producer cannot outrun slow consumers. When input ends, `await q.join()` waits for all items, then cancel the workers (or send one sentinel each).",
+          "This scales to unbounded streams, keeps memory flat, makes the concurrency level a single number, and is easy to extend with per-item retries and a dead-letter list. It is the asyncio equivalent of the thread-pool consumer pattern, and it maps directly to how Celery/RQ workers behave across machines. Since 3.13 `q.shutdown()` ends it more simply: the workers empty the queue and then get `asyncio.QueueShutDown`."],
+      c: ["key","A queue with a limit and N workers: the memory stays flat, the producer is slowed down, and one number sets the speed."], on: ["q"], o: {"mem":{"l":"Worker pool","c":["producer: 1,000 per second, workers: 100","the queue is full at 100","put() waits, nothing overflows"],"hl":[2]}},
+      f: [["q","mem","good","the queue is full at 100"]], note: "async for item in source: await q.put(item)     # waits when the queue is full", m: ["producer: 1,000 per second, workers: 100","the queue is full at 100","put() waits, nothing overflows"] },
+    { tag: "CONCEPT", n: "As they arrive", h: "Must the first result wait for the last?", 
+      p: ["`gather` gives you everything, but only at the very end. If one of 500 calls takes ten seconds, you hold 499 finished answers and may not touch them. **`asyncio.as_completed`** hands over the results in the order in which they are ready. So you can show progress, store each result at once, and stop early when you have enough. Since 3.13 it also works with `async for`, and then you get your own task objects back. That answers the old question “whose result is this?”.",
+          "For full control there is `asyncio.wait`: it returns two sets, `done` and `pending`, and comes back after the first result, the first error, or a time limit. With it you can send the same question to two servers and take the quicker answer. But `wait` cancels nothing. Whatever is still in `pending` runs on, so cancel it yourself. Inside a TaskGroup you need none of this if each task simply stores its own result when it is done."],
+      c: ["key","`gather`: all, at the end, in order. `as_completed`: each as soon as it is ready. `wait`: done and pending, and you tidy up."], on: ["wk"], o: {"mem":{"l":"As they arrive","c":["three calls of 30, 10 and 20 ms","as_completed","10, 20, 30"],"hl":[2]}},
+      f: [["wk","mem","good","as_completed"]], note: "async for task in asyncio.as_completed(tasks): print(names[task], task.result())", m: ["three calls of 30, 10 and 20 ms","as_completed","10, 20, 30"] },
+    { tag: "CONCEPT", n: "Timeouts", h: "How long may it take altogether?", 
+      p: ["`async with asyncio.timeout(2):` (3.11+) cancels whatever is running inside the block after 2 seconds and raises `TimeoutError` at the block boundary; `timeout_at(deadline)` and `reschedule()` support deadlines that span several calls. `await asyncio.wait_for(aw, 2)` is the older per-awaitable form. Both work through cancellation, so the inner code must not swallow `CancelledError`. The block may contain several awaits.",
+          "Put timeouts at **every** network boundary (and set the client library’s own timeouts too: aiohttp `ClientTimeout`, httpx `Timeout`). A missing timeout turns one hung remote call into a worker that is stuck forever, then into a pool that is entirely stuck. Prefer an **overall deadline** for a user request (for example 3 seconds total) over many independent per-call timeouts that add up."],
+      c: ["warn","Without a timeout one call that hangs keeps a worker forever. Better one deadline for everything than many small ones that add up."], on: ["ext"], o: {"mem":{"l":"Timeouts","c":["budget of 3 s: user takes 2 s","1 s left for orders","TimeoutError after 3 s, not after 5"],"hl":[2]}},
+      f: [["ext","mem","good","1 s left for orders"]], note: "async with asyncio.timeout(3): user = await get_user(id); orders = await get_orders(id)", m: ["budget of 3 s: user takes 2 s","1 s left for orders","TimeoutError after 3 s, not after 5"] },
+    { tag: "SOLUTION", n: "Retries", h: "When may you try again?", 
+      p: ["Some errors pass by themselves: a broken connection, a timeout, a 503. Trying again is right then, but not at once and not forever. Wait longer each time, for example 0.5, 1, 2, 4 seconds up to a maximum: **exponential backoff**. And mix in chance, the **jitter**. Otherwise a thousand clients that failed in the same second all come back in the same second, and knock the service over once more. If the answer contains `Retry-After`, then that is how long you wait.",
+          "Three questions before you repeat. Is the error temporary? A 404 or a 401 will be the same next time. May the call run **twice**? Reading yes; a payment only with an idempotency key, because the first attempt may have worked although you never saw the answer. And is there still time? The whole loop belongs inside one `asyncio.timeout`, for three attempts of ten seconds each are half a minute for the person who waits."],
+      c: ["key","Only temporary errors, only what may run twice, longer waits with a bit of chance, and one deadline around it all."], on: ["ext"], o: {"mem":{"l":"Retries","c":["503 at the first and second attempt","wait about 0.5 s, then about 1 s","200 at the third"],"hl":[2]}},
+      f: [["ext","mem","good","wait about 0.5 s, then about 1 s"]], note: "await asyncio.sleep(random.uniform(0, min(cap, base * 2 ** attempt)))", m: ["503 at the first and second attempt","wait about 0.5 s, then about 1 s","200 at the third"] },
+    { tag: "CONCEPT", n: "Async iteration", h: "How do you read a stream that waits in between?", 
+      p: ["`async def pages(url): while url: data = await get(url); yield data[\"items\"]; url = data.get(\"next\")` is an **async generator**: consumed with `async for items in pages(start):`. It lets you stream paginated APIs, database cursors or websocket messages lazily, awaiting between items. Async comprehensions work too: `[x async for x in pages(u)]`. Async iterators implement `__aiter__`/`__anext__` and raise `StopAsyncIteration`.",
+          "Async context managers implement `__aenter__`/`__aexit__` (or use `@contextlib.asynccontextmanager`) for resources that need awaiting on open/close: sessions, connections, locks, transactions. A subtle point: if you break out of an `async for` early, the async generator is not closed until garbage collection; wrap it with `contextlib.aclosing(pages(u))` to close deterministically (it runs the generator’s `finally`). Never leave that to chance with a database cursor."],
+      c: ["key","`async for` takes item by item and waits in between. If you may leave early, use `aclosing`, so that `finally` runs at once."], on: ["prod"], o: {"mem":{"l":"Async iteration","c":["400 pages, the answer is on page 3","break inside aclosing","3 pages loaded, the connection is closed"],"hl":[2]}},
+      f: [["prod","mem","good","break inside aclosing"]], note: "async with aclosing(pages(url)) as stream: async for batch in stream: ...", m: ["400 pages, the answer is on page 3","break inside aclosing","3 pages loaded, the connection is closed"] },
+    { tag: "PROBLEM", n: "Blocking calls", h: "Who is holding up the whole service?", 
+      p: ["Any synchronous call that waits or computes for long blocks the **entire loop**: `time.sleep`, `requests.get`, a sync DB driver (`psycopg2`), `open().read()` on a slow disk, `json.loads` of a 50 MB payload, bcrypt hashing, a tight Python loop. Symptoms: latency spikes for all users, heartbeats missed, timeouts firing late. They are hard to find by reading code because the blocking call often lives deep inside a library.",
+          "Detect them with debug mode (slow callback warnings), with `py-spy dump` showing the loop thread inside a blocking call, or with tools like `aiodebug`. Fix them by switching to the async library, offloading to a thread, or chunking CPU work with `await asyncio.sleep(0)` between pieces. The lesson “Debugging & Testing asyncio” shows all of these."],
+      c: ["warn","`time.sleep`, `requests`, a synchronous database driver or a long calculation in a coroutine stops every task."], bad: ["wk"], o: {"mem":{"l":"Blocking calls","c":["requests.get() takes 2 s in one handler","the loop stands still","all 300 other users wait 2 s"],"hl":[2]}},
+      f: [["wk","mem","bad","the loop stands still"]], note: "r = requests.get(url)     # inside async def: nobody else gets a turn", m: ["requests.get() takes 2 s in one handler","the loop stands still","all 300 other users wait 2 s"] },
+    { tag: "SOLUTION", n: "to_thread", h: "What if the library only knows sync?", 
+      p: ["`await asyncio.to_thread(blocking_fn, *args)` (3.9+) runs the function in the default thread pool and awaits the result without blocking the loop; it also copies `contextvars` so request ids and tracing context follow. For CPU-bound work use a process pool: `await loop.run_in_executor(process_pool, crunch, data)`. Size pools deliberately: the default executor has `min(32, cpu+4)` threads, and every concurrent offloaded call holds one.",
+          "Offloading is a bridge, not a goal. If the whole app calls a blocking SDK in every request, you are running a thread-pool server with extra steps; consider a sync framework or an async client. Use offloading for the occasional blocking dependency (a legacy SDK, file compression, image thumbnailing). And remember that a timeout does not stop the thread: you stop waiting, but it works on."],
+      c: ["key","`await asyncio.to_thread(fn, …)` for calls that block; a process pool for calculating. It is a bridge, not the plan."], on: ["wk"], o: {"mem":{"l":"to_thread","c":["an old SDK that blocks for 200 ms","to_thread","the loop serves others meanwhile"],"hl":[2]}},
+      f: [["wk","mem","good","to_thread"]], note: "data = await asyncio.to_thread(legacy_sdk.fetch, account_id)", m: ["an old SDK that blocks for 200 ms","to_thread","the loop serves others meanwhile"] },
+    { tag: "CONCEPT", n: "Sync ↔ async", h: "How do the two worlds meet?", 
+      p: ["**Sync calling async**: at a program entry point use `asyncio.run(main())`, which creates a loop, runs the coroutine, cancels leftovers and closes the loop. Do **not** call `asyncio.run` inside a running loop (RuntimeError) or per request in a sync web app (creating a loop per call is slow); from a non-loop thread talking to a running loop use `asyncio.run_coroutine_threadsafe(coro, loop).result()`. **Async calling sync**: `to_thread` for blocking calls, plain calls for fast pure functions.",
+          "Libraries that offer both APIs (httpx, SQLAlchemy, redis-py) usually expose a sync and an async client; do not wrap a sync client in to_thread when an async one exists. Jupyter and this playground already run a loop, which is why top-level `await main()` works there and `asyncio.run` fails. If you need several runs in the same loop, for example in a script or a test, `asyncio.Runner` keeps it open."],
+      c: ["key","At the entrance `asyncio.run`. From another thread `run_coroutine_threadsafe`. Inside a running loop simply `await`."], on: ["prod"], o: {"mem":{"l":"Sync ↔ async","c":["asyncio.run() in a notebook","a loop is running already","RuntimeError: just write await main()"],"hl":[2]}},
+      f: [["prod","mem","good","a loop is running already"]], note: "asyncio.run_coroutine_threadsafe(fetch(u), loop).result(timeout=5)    # from another thread", m: ["asyncio.run() in a notebook","a loop is running already","RuntimeError: just write await main()"] },
+    { tag: "PROBLEM", n: "Pitfalls", h: "What do you look for in a review?", 
+      p: ["(1) **Unawaited coroutine**: `fetch(u)` without await does nothing (watch for the RuntimeWarning). (2) **Fire-and-forget tasks** without a reference may be garbage-collected, and their exceptions are only logged as “Task exception was never retrieved”. (3) **Swallowed CancelledError** breaks timeouts and shutdown. (4) **Sharing a client across event loops** (creating aiohttp sessions at import time) fails with “attached to a different loop”.",
+          "(5) **asyncio.Lock across threads** does not work (use threading primitives or call_soon_threadsafe). (6) **Retries without backoff** turn an outage into a self-inflicted DDoS; use exponential backoff with jitter and a cap. (7) **Unbounded gather** of user-controlled size. (8) **Forgetting to close** sessions and generators: use `async with` everywhere. Most of these eight can be seen without running the program."],
+      c: ["warn","Is every coroutine awaited, does every task have an owner, every call a timeout, every gather a limit? And who closes the client?"], bad: ["prod"], o: {"mem":{"l":"Pitfalls","c":["a review of 200 lines","look for create_task, gather, except, Session","four of the eight found"],"hl":[2]}},
+      f: [["prod","mem","bad","look for create_task, gather, except, Session"]], note: "RuntimeWarning: coroutine 'fetch' was never awaited", m: ["a review of 200 lines","look for create_task, gather, except, Session","four of the eight found"] },
+    { tag: "SOLUTION", n: "Shutdown", h: "What happens when the service is restarted?", 
+      p: ["With every deployment the old process gets a **SIGTERM**, and some seconds later it is killed. Whoever does nothing loses the requests that were just running. The order is always the same. First take no new work: close the server, stop reading from the queue. Then let what is running finish, but only for a limited time. Then cancel the rest and **wait for it**, because only then do the `finally` blocks run. Last close the sessions and the pools of connections.",
+          "In asyncio the signal sets an `Event`, and the main coroutine waits for it: `loop.add_signal_handler(signal.SIGTERM, stop.set)` on Linux and macOS. On Ctrl+C `asyncio.run` does the work for you: it cancels the main task, so its `finally` runs, and only then comes the KeyboardInterrupt. Web frameworks have a lifespan function for the same purpose. Make sure the grace period of your program is **shorter** than that of the platform; Kubernetes, for instance, waits 30 seconds by default."],
+      c: ["key","Take nothing new, let the rest finish for a limited time, cancel and wait for it, then close the connections."], on: ["prod"], o: {"mem":{"l":"Shutdown","c":["SIGTERM with 12 requests running","11 finish within 10 s","1 is cancelled and tidies up"],"hl":[2]}},
+      f: [["prod","mem","good","11 finish within 10 s"]], note: "done, late = await asyncio.wait(running, timeout=10); [t.cancel() for t in late]; await gather(*late, return_exceptions=True)", m: ["SIGTERM with 12 requests running","11 finish within 10 s","1 is cancelled and tidies up"] },
+    { tag: "CASE", n: "Crawler", h: "How does it all fit together?", 
+      p: ["Combine everything: an `asyncio.Queue` of URLs with a seen-set to avoid repeats; 10 worker tasks inside a `TaskGroup`; a per-host `Semaphore(2)`; `asyncio.timeout(10)` per fetch; retries with exponential backoff and jitter for 5xx and timeouts; an async generator parsing links that are fed back into the queue; and a global deadline after which the TaskGroup is cancelled and partial results are returned.",
+          "The program `crawler.py` does this on a small imaginary website: pages with links, some of which break at the first attempt. Look at who decides the end. Workers cannot know whether another one is just about to find new links, so an empty queue is not the end. **`q.join()`** knows it, because every page is counted from `put` to `task_done`. Only when nobody holds a page any more is the work done, and then the queue is closed. Change the number of workers and the limit per host, and see which of the two slows things down."],
+      c: ["key","Queue, a set of what was seen, workers in a TaskGroup, a limit per host, a timeout, retries: that is a polite crawler."], on: ["prod"], o: {"mem":{"l":"Crawler","c":["8 workers, 2 per host","the semaphore decides","all pages once, never more than 2 at the same time"],"hl":[2]}},
+      f: [["prod","mem","good","the semaphore decides"]], note: "if link not in seen: seen.add(link); await q.put(link)", m: ["8 workers, 2 per host","the semaphore decides","all pages once, never more than 2 at the same time"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["Almost every asyncio program in real life needs the same few parts. A **limit**: a semaphore for a known list, a queue with workers for a stream. A **deadline** around everything that waits for somebody else, and retries only within it. An **owner** for each task, best a TaskGroup. And a proper **end**: nothing new, finish, cancel, close. None of this is difficult, but each missing part shows itself only under load.",
+          "The second half was about the border. Code that blocks goes into a thread by `to_thread`, calculations go into a process, and `asyncio.run` stands exactly once at the entrance. If you find yourself wrapping every second call, asyncio is perhaps the wrong tool for this service. To go deeper, look at the module Professional asyncio; for the code that runs underneath all of it, read on in CPython Internals & Performance."],
+      c: ["key","Limited, with a deadline, with an owner, and properly closed."], on: ["prod"], o: {"mem":{"l":"Recap","c":["a new asyncio service","limit, deadline, owner, end?","four questions before the first release"],"hl":[2]}},
+      f: [["prod","mem","good","limit, deadline, owner, end?"]], note: "Bounded, timed, owned, closed.", m: ["a new asyncio service","limit, deadline, owner, end?","four questions before the first release"],
+      table: [["Need","Pattern"],["Cap in-flight calls","Semaphore"],["Huge or unbounded input","Queue(maxsize) + N workers"],["Bound time","asyncio.timeout / total deadline"],["Stream data","async generators + aclosing"],["Blocking dependency","to_thread / run_in_executor"],["Sync entry point","asyncio.run"],["Other thread → loop","run_coroutine_threadsafe"],["First results first","as_completed"],["Temporary error","backoff with jitter, inside a deadline"]] },
+  ],
+  code: { title: 'PYTHON', name: "crawler.py", src: `import asyncio
+
+SITE = {f"/{i}": [f"/{2 * i + 1}", f"/{2 * i + 2}", "/0"] for i in range(20)}       # a tree, and all link home
+attempts, now, most = {}, 0, 0
+
+async def load(url):
+    global now, most
+    now += 1; most = max(most, now)
+    try:
+        await asyncio.sleep(0.002)
+        attempts[url] = attempts.get(url, 0) + 1
+        if url.endswith("3") and attempts[url] == 1: raise ConnectionError(url)     # breaks once
+        if url == "/17": raise ConnectionError(url)                                 # always broken
+        return SITE.get(url, [])
+    finally: now -= 1
+
+async def polite(url, host):
+    for attempt in range(3):
+        try:
+            async with host, asyncio.timeout(1): return await load(url)
+        except (ConnectionError, TimeoutError):
+            if attempt == 2: raise
+        await asyncio.sleep(0.002 * 2 ** attempt)          # wait outside of the semaphore
+
+async def crawl(start, workers=8):
+    q, seen, done, failed = asyncio.Queue(), {start}, [], []
+    host = asyncio.Semaphore(2)
+    async def worker():
+        while True:
+            try: url = await q.get()
+            except asyncio.QueueShutDown: return
+            try:
+                for link in await polite(url, host):
+                    if link not in seen:
+                        seen.add(link); await q.put(link)
+                done.append(url)
+            except ConnectionError: failed.append(url)
+            finally: q.task_done()
+    await q.put(start)
+    async with asyncio.TaskGroup() as tg:
+        for _ in range(workers): tg.create_task(worker())
+        await q.join()                                     # nobody holds a page any more
+        q.shutdown()                                       # 3.13: the workers go home
+    return done, failed
+
+async def main():
+    done, failed = await crawl("/0")
+    print(len(done), "pages, each once:", len(done) == len(set(done)), " failed:", failed)
+    print("tries for /3:", attempts["/3"], " for /17:", attempts["/17"], " most at once:", most)
+
+await main()`, out: `38 pages, each once: True  failed: ['/17']
+tries for /3: 2  for /17: 3  most at once: 2
+` },
+  codes: [{ title: 'PYTHON', name: "shutdown.py", src: `import asyncio, random
+
+async def service(stop, log):
+    running = set()
+    async def request(n, seconds):
+        try:
+            await asyncio.sleep(seconds); log.append(f"{n} finished")
+        except asyncio.CancelledError:
+            log.append(f"{n} rolled back"); raise
+    for n, seconds in enumerate([0.01, 0.02, 5]):
+        t = asyncio.create_task(request(n, seconds)); running.add(t); t.add_done_callback(running.discard)
+    await stop.wait()                                      # in real life SIGTERM sets this
+    log.append("nothing new")
+    done, late = await asyncio.wait(running, timeout=0.2)  # a limited time for the rest
+    for t in late: t.cancel()
+    await asyncio.gather(*late, return_exceptions=True)    # so that they can tidy up
+    log.append("connections closed")
+
+def waits(seed, attempts, base=0.5, cap=4):
+    rng = random.Random(seed)
+    return [rng.uniform(0, min(cap, base * 2 ** a)) for a in range(attempts)]
+
+async def main():
+    stop, log = asyncio.Event(), []
+    asyncio.get_running_loop().call_later(0.005, stop.set)
+    await service(stop, log)
+    print(log)
+
+    limits = [min(4, 0.5 * 2 ** a) for a in range(5)]
+    print("limits:", limits, " kept:", all(w <= m for w, m in zip(waits(1, 5), limits)))
+    print("two clients wait the same:", waits(1, 5) == waits(2, 5))
+
+    async def call(name, ms):
+        await asyncio.sleep(ms / 1000); return name
+    tasks = {asyncio.create_task(call(n, ms)): n for n, ms in [("slow", 60), ("quick", 5), ("middle", 30)]}
+    order = []
+    async for t in asyncio.as_completed(tasks): order.append(tasks[t])   # 3.13: your own tasks
+    print(order)
+
+await main()`, out: `['nothing new', '0 finished', '1 finished', '2 rolled back', 'connections closed']
+limits: [0.5, 1.0, 2.0, 4, 4]  kept: True
+two clients wait the same: False
+['quick', 'middle', 'slow']
+` }, { title: 'PYTHON', name: "bridge.py", local: "needs real threads", src: `import asyncio, threading, time
+
+def old_sdk(x):
+    time.sleep(0.1)                                        # blocks its thread
+    return x * 2
+
+async def ticks(log):
+    while True:
+        log.append(1); await asyncio.sleep(0.01)
+
+async def main():
+    log = []
+    ticker = asyncio.create_task(ticks(log)); await asyncio.sleep(0)
+    before = len(log); old_sdk(1)
+    print("turns while it blocks:", len(log) - before)
+    before = len(log); r = await asyncio.to_thread(old_sdk, 21)
+    print("with to_thread:", r, " others had turns:", len(log) - before >= 2)
+    ticker.cancel()
+
+    loop, answers = asyncio.get_running_loop(), []
+    async def double(x): await asyncio.sleep(0); return x * 2
+    def outside():                                         # another thread asks the loop
+        answers.append(asyncio.run_coroutine_threadsafe(double(4), loop).result(timeout=5))
+    t = threading.Thread(target=outside); t.start()
+    await asyncio.to_thread(t.join)
+    print("from another thread:", answers)
+    c = double(1)
+    try: asyncio.run(c)
+    except RuntimeError as e: print(e); c.close()
+
+asyncio.run(main())`, out: `turns while it blocks: 0
+with to_thread: 42  others had turns: True
+from another thread: [8]
+asyncio.run() cannot be called from a running event loop
+` }],
+  quiz: [["Which pattern keeps memory flat for an unbounded stream of work?",["gather with a Semaphore","Queue(maxsize) + N worker tasks","One task per item"],1,"Only N tasks exist; put() applies backpressure."],["How should a coroutine call a blocking SDK function?",["Call it directly","await asyncio.to_thread(fn, ...)","asyncio.run(fn())"],1,"Direct calls freeze the loop."],["You break out of async for over an async generator. To close it deterministically…",["Do nothing","Wrap it in contextlib.aclosing","Call next() again"],1,"aclosing runs its finally block."]],
+  cheat: ["A list: `async with sem:` around each call. A stream: `asyncio.Queue(maxsize=100)` and N workers.","End of the workers: `await q.join()`, then `q.shutdown()` (3.13) or cancel them.","`async with asyncio.timeout(3):` around all steps together. It works by cancelling.","Results as soon as they are ready: `async for t in asyncio.as_completed(tasks)` (3.13).","Retry: only temporary errors, only what may run twice; `uniform(0, min(cap, base * 2 ** n))`.","`await asyncio.to_thread(fn, x)` if it blocks; `loop.run_in_executor(processes, fn, x)` if it calculates.","Leaving `async for` early: `async with contextlib.aclosing(gen()) as s:`.","End: nothing new → `asyncio.wait(running, timeout=10)` → cancel the rest and await it → close."],
+}),
+/* == end async-patterns == */
 };
