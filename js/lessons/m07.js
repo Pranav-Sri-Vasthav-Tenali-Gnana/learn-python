@@ -1,200 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == slots-dataclasses == */
-'slots-dataclasses': lesson({
-  learn: ['Explain what __slots__ changes and its trade-offs', 'Use dataclasses: fields, defaults, default_factory, post-init', 'Make frozen, ordered and slotted dataclasses', 'Choose between dataclass, NamedTuple, attrs and Pydantic', 'Model value objects and entities', 'Avoid dataclass pitfalls'],
-  met: ['Memory', 'Boilerplate', 'Safety'],
-  boxes: [['slots', '__slots__', 'grid', 'fixed attributes'], ['dc', '@dataclass', 'code', 'generated methods'], ['frozen', 'frozen=True', 'lock', 'immutable + hashable'], ['nt', 'NamedTuple', 'layers', 'tuple + names'], ['pyd', 'Pydantic', 'shield', 'validation at runtime']],
-  steps: [
-    { tag: 'SETUP', n: 'Records', h: 'Classes that are mostly data',
-      p: ['Many classes are records: an `Order`, a `Point`, a config object, an API payload. Writing `__init__`, `__repr__`, `__eq__` (and `__hash__`) by hand is repetitive and error-prone (module “Objects & the Data Model”). Python offers several tools for data-holding classes, each with different trade-offs: `@dataclass`, `typing.NamedTuple`, `__slots__`, the third-party `attrs`, and Pydantic models.',
-        'This lesson explains what each generates, what it costs, and how to choose, starting with the memory layout question that `__slots__` answers.'],
-      c: ['key', 'Data-holding classes: dataclass, NamedTuple, __slots__, attrs, Pydantic, each with different trade-offs.'], on: ['dc', 'nt', 'pyd'], note: '@dataclass class Order: id: int; total: Decimal; status: str = "pending"', m: ['—', 'high', '—'] },
-    { tag: 'THEORY', n: '__slots__', h: 'Theory: what __slots__ changes',
-      p: ['Normally each instance has a `__dict__` (a hash table) for its attributes. Declaring `__slots__ = ("x", "y")` makes Python reserve fixed **slots** in the object instead and create a member **descriptor** per slot on the class (module “Advanced OOP”, lesson 1). Effects: **less memory** (no per-instance dict: often 40–60% smaller for small objects), slightly **faster attribute access**, and **no arbitrary attributes** (`p.z = 1` raises AttributeError, which also catches typos).',
-        'Costs: no `__dict__` (unless you add `"__dict__"` to slots), no weak references unless `"__weakref__"` is listed, every class in the hierarchy needs `__slots__` to get the benefit, multiple inheritance from two slotted bases with non-empty slots fails, and `cached_property` needs a `__dict__`.'],
-      c: ['key', '__slots__: fixed attribute slots instead of __dict__: less memory, typo protection, some restrictions.'], on: ['slots'], note: 'class P: __slots__ = ("x", "y")\nsys.getsizeof(P()) small · P().z = 1 → AttributeError', m: ['smaller', 'high', '—'] },
-    { tag: 'CONCEPT', n: 'dataclass', h: '@dataclass: what it generates',
-      p: ['`@dataclass` reads the class’s **annotations** (`x: int = 0`) in order and generates `__init__` (parameters in field order), `__repr__` and `__eq__` (comparing fields as tuples). Options: `order=True` (comparison operators), `frozen=True` (immutability + `__hash__`), `slots=True` (3.10, generates `__slots__`), `kw_only=True` (3.10, all parameters keyword-only), `eq=False`.',
-        'It does **not** validate types: `Point(x="hello")` is accepted. Annotations are documentation and fuel for type checkers; runtime validation is Pydantic’s job (module “Typing”).'],
-      c: ['key', '@dataclass generates __init__, __repr__, __eq__ from annotations; it does not validate types.'], on: ['dc'], note: '@dataclass(frozen=True, slots=True, kw_only=True)\nclass Money: amount: Decimal; currency: str', m: ['smaller', 'none', '—'] },
-    { tag: 'PROBLEM', n: 'Mutable defaults', h: 'Defaults, default_factory and the mutable trap',
-      p: ['Field defaults are class-level values used by the generated `__init__`. A **mutable** default (`tags: list = []`) would be shared by every instance (module “Functions & Closures”), so dataclasses **refuse** it with ValueError. Use **`field(default_factory=list)`**, which calls the factory for each new instance. Fields without defaults must come before fields with defaults (unless `kw_only=True`).',
-        '`field()` has other options: `repr=False` (hide secrets from logs), `compare=False` (exclude caches from equality), `init=False` (computed in `__post_init__`), `metadata={...}` (for libraries).'],
-      c: ['warn', 'Mutable dataclass defaults are rejected; use field(default_factory=list). Hide secrets with repr=False.'], on: ['dc'], bad: [], note: 'tags: list[str] = field(default_factory=list)\napi_key: str = field(repr=False)', m: ['smaller', 'none', 'safe defaults'] },
-    { tag: 'CONCEPT', n: '__post_init__', h: '__post_init__: validation and derived fields',
-      p: ['The generated `__init__` calls `self.__post_init__()` at the end if you define it: the place for validation (`if self.qty <= 0: raise ValueError`), normalisation (`self.email = self.email.lower()`), and derived fields declared with `field(init=False)` (`self.total = self.qty * self.price`).',
-        'In a **frozen** dataclass, `self.x = …` raises in `__post_init__` too; use `object.__setattr__(self, "x", value)` for derived fields, the documented escape hatch.'],
-      c: ['tip', '__post_init__ validates and derives fields; in frozen classes use object.__setattr__ there.'], on: ['dc', 'frozen'], note: 'def __post_init__(self):\n    if self.qty <= 0: raise ValueError("qty")\n    object.__setattr__(self, "total", self.qty * self.price)   # frozen', m: ['smaller', 'post-init', 'safe defaults'] },
-    { tag: 'CONCEPT', n: 'Frozen & ordered', h: 'Value objects: frozen, hashable, comparable',
-      p: ['`@dataclass(frozen=True)` makes assignments raise `FrozenInstanceError` and generates `__hash__` from the fields: the right shape for **value objects** (Money, Coordinates, DateRange, IDs) that can be dict keys and shared safely. `order=True` adds `<` etc. comparing fields in declaration order (so order fields from most to least significant). Use `dataclasses.replace(obj, field=new)` to “modify” a frozen object by creating a copy.',
-        '`frozen` is shallow: a frozen dataclass holding a list still allows `obj.items.append(...)`; use tuples or frozensets inside value objects.'],
-      c: ['key', 'frozen=True → immutable + hashable value object; change via dataclasses.replace; keep inner fields immutable.'], on: ['frozen'], note: 'p2 = replace(p1, y=5)   ·   {Money(10, "INR"): ...}   ·   sorted([Version(1, 2), Version(1, 10)])', m: ['smaller', 'post-init', 'immutable'] },
-    { tag: 'CONCEPT', n: 'NamedTuple', h: 'typing.NamedTuple: tuples with names',
-      p: ['`class Point(NamedTuple): x: int; y: int = 0` creates a **tuple subclass** with named fields: immutable, hashable, very memory-efficient, unpackable (`x, y = p`), indexable (`p[0]`), and usable wherever a tuple is expected (great for returning several values from a function, or rows from `csv`/database cursors).',
-        'Downsides come from being a tuple: `Point(1, 2) == (1, 2)` is True (equality with plain tuples, even unrelated NamedTuples with the same values), and iteration/indexing are part of its public API whether you want them or not. Prefer dataclasses for domain objects; NamedTuple for lightweight records.'],
-      c: ['tip', 'NamedTuple for lightweight immutable records; beware it equals any tuple with the same values.'], on: ['nt'], note: 'class Point(NamedTuple): x: int; y: int = 0\nPoint(1, 2) == (1, 2) → True', m: ['smallest', 'post-init', 'immutable'] },
-    { tag: 'TRADE-OFF', n: 'Choosing', h: 'Trade-off: which data class tool?',
-      p: ['**dataclass**: default for internal domain objects and DTOs; zero dependencies; add `frozen`/`slots`/`kw_only` as needed. **NamedTuple**: small immutable records, multiple return values. **attrs**: like dataclasses with more features (validators, converters) and earlier origins; common in libraries. **Pydantic**: data crossing a **trust boundary** (API requests, config files, LLM JSON output): it parses and validates at runtime, coerces types and produces clear errors (FastAPI is built on it).',
-        'A common architecture: Pydantic models at the edges (HTTP, files, LLM outputs), dataclasses in the core domain, conversion between them in one place.'],
-      c: ['key', 'Pydantic at trust boundaries; dataclasses in the domain core; NamedTuple for tiny records.'], on: ['dc', 'nt', 'pyd'], note: 'HTTP JSON → Pydantic OrderIn (validated) → domain Order (dataclass) → repository', m: ['chosen', 'none/runtime', 'chosen'] },
-    { tag: 'CASE', n: 'Measure', h: 'Case: measuring the memory difference',
-      p: ['Create a million small objects and compare: a plain class with `__dict__`, a `@dataclass(slots=True)`, and a NamedTuple. With `tracemalloc` the plain class typically uses roughly 1.5–2× the memory of the slotted version, because each instance carries its own dict. For a cache of millions of records (embedding metadata, events in memory) that difference decides whether the process fits in RAM.',
-        'Run the lesson code to see `sys.getsizeof` for each kind (note `getsizeof` does not include the separate `__dict__`, which is why the lesson adds it).'],
-      c: ['tip', 'Millions of small objects → slots=True or NamedTuple can halve memory.'], on: ['slots', 'nt'], note: 'getsizeof(plain) + getsizeof(plain.__dict__)  vs  getsizeof(slotted)  vs  getsizeof(namedtuple)', m: ['measured', 'none/runtime', 'chosen'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: slots, dataclasses and value objects',
-      table: [['Tool', 'Key facts'], ['__slots__', 'no __dict__: less memory, no new attrs, restrictions'], ['@dataclass', '__init__/__repr__/__eq__ from annotations; no validation'], ['field()', 'default_factory, repr=False, compare=False, init=False'], ['frozen=True', 'immutable + hashable; replace() to copy'], ['NamedTuple', 'tuple subclass; equals plain tuples'], ['Pydantic', 'runtime validation at boundaries']],
-      c: ['tip', 'Next: ABCs, Protocols and interfaces.'], on: ['slots', 'dc', 'frozen', 'nt', 'pyd'], note: 'Let the tools write the boilerplate; pick by trust boundary and mutability.', m: ['measured', 'chosen', 'chosen'] },
-  ],
-  code: { title: 'PYTHON', src: `import sys
-from dataclasses import dataclass, field, replace, FrozenInstanceError
-from typing import NamedTuple
-
-@dataclass
-class Order:
-    id: int
-    qty: int
-    price: float
-    tags: list[str] = field(default_factory=list)
-    total: float = field(init=False)
-    api_key: str = field(default="secret", repr=False)
-    def __post_init__(self):
-        if self.qty <= 0:
-            raise ValueError("qty must be positive")
-        self.total = self.qty * self.price
-
-o = Order(1, 2, 39.9)
-print(o, o == Order(1, 2, 39.9))
-
-@dataclass(frozen=True, order=True)
-class Version:
-    major: int
-    minor: int
-v = Version(1, 10)
-print(sorted([Version(1, 10), Version(1, 2), Version(0, 9)]), {v: "ok"}[Version(1, 10)])
-try:
-    v.minor = 3
-except FrozenInstanceError as e:
-    print("FrozenInstanceError:", e)
-print(replace(v, minor=11))
-
-class Point(NamedTuple):
-    x: int
-    y: int = 0
-p = Point(1, 2)
-x, y = p
-print(p, p == (1, 2), p._asdict())
-
-class Plain:
-    def __init__(self, x, y): self.x, self.y = x, y
-@dataclass(slots=True)
-class Slotted:
-    x: int
-    y: int
-pl, sl = Plain(1, 2), Slotted(1, 2)
-print("plain:", sys.getsizeof(pl) + sys.getsizeof(pl.__dict__), "slotted:", sys.getsizeof(sl), "namedtuple:", sys.getsizeof(p))
-try:
-    sl.z = 3
-except AttributeError as e:
-    print("AttributeError:", e)` },
-  quiz: [
-    ['Why does @dataclass reject tags: list = []?', ['Lists are not allowed', 'It would be shared by every instance', 'Performance'], 1, 'Use default_factory=list.'],
-    ['What does __slots__ remove?', ['Methods', 'The per-instance __dict__', 'Inheritance'], 1, 'Fixed slots instead.'],
-    ['Where is Pydantic the best fit?', ['Everywhere', 'Data crossing trust boundaries (APIs, config, LLM JSON)', 'Hot inner loops'], 1, 'Runtime validation at edges.'],
-  ] }),
-/* == end slots-dataclasses == */
-/* == abc-protocols == */
-'abc-protocols': lesson({
-  learn: ['Define abstract base classes with abc', 'Explain nominal vs structural typing', 'Write typing.Protocol interfaces (and runtime-checkable ones)', 'Use collections.abc to build proper containers', 'Explain __subclasshook__ and virtual subclasses', 'Choose ABC, Protocol or duck typing'],
-  met: ['Contracts', 'Typing', 'Choice'],
-  boxes: [['duck', 'Duck typing', 'chat', 'just call it'], ['abc', 'ABC', 'layers', 'nominal: inherit'], ['proto', 'Protocol', 'route', 'structural: match'], ['cabc', 'collections.abc', 'grid', 'Mapping, Sequence…']],
-  steps: [
-    { tag: 'SETUP', n: 'Interfaces', h: 'Three ways to say “this object can do X”',
-      p: ['Python code relies on objects having certain methods. There are three ways to express that. **Duck typing**: just call the method and let it fail if missing (“if it quacks like a duck…”). **Abstract base classes** (`abc.ABC`): an explicit base class that subclasses must inherit and fully implement (**nominal** typing: the name of the class matters). **Protocols** (`typing.Protocol`, Python 3.8): a description of required methods that any class matches **structurally**, without inheriting (static duck typing).',
-        'All three are Pythonic; senior engineers choose deliberately among them.'],
-      c: ['key', 'Duck typing (runtime), ABCs (nominal, must inherit), Protocols (structural, checked statically).'], on: ['duck', 'abc', 'proto'], note: 'def render(x): return x.to_html()   # duck · class Renderer(ABC) · class Renderer(Protocol)', m: ['3 ways', '—', '—'] },
-    { tag: 'CONCEPT', n: 'ABC', h: 'Abstract base classes',
-      p: ['`class Notifier(ABC):\n    @abstractmethod\n    def send(self, to, msg): ...`. A class with unimplemented abstract methods **cannot be instantiated**: `Notifier()` and a subclass missing `send` raise TypeError at construction, not at the first call. ABCs can also provide **concrete methods** built on the abstract ones (template methods), which is their big advantage over protocols.',
-        'Stacking with properties and classmethods: `@property` then `@abstractmethod` (abstractmethod innermost). The playground exercise “An abstract interface” checks both failure cases.'],
-      c: ['key', 'ABCs refuse instantiation until all abstract methods exist, and can share concrete helper methods.'], on: ['abc'], note: 'class Notifier(ABC):\n    @abstractmethod\n    def send(self, to, msg): ...\n    def send_many(self, tos, msg): return [self.send(t, msg) for t in tos]', m: ['3 ways', 'nominal', '—'] },
-    { tag: 'THEORY', n: 'Nominal vs structural', h: 'Theory: nominal vs structural typing',
-      p: ['**Nominal** typing (Java, C#, Python ABCs): a type satisfies an interface only if it **declares** it (inherits). **Structural** typing (Go interfaces, TypeScript, Python Protocols): a type satisfies an interface if it **has the right shape** (methods and attributes with compatible signatures), whether or not it knows the interface exists.',
-        'Structural typing fits Python’s duck-typing culture and solves a practical problem: you can type-check code against third-party classes you cannot modify (they will never inherit your ABC), and define interfaces at the **consumer** side, which is Interface Segregation (module “OOP Foundations”) in its purest form.'],
-      c: ['key', 'Nominal = declared by inheritance. Structural = matched by shape. Protocols bring structural typing to Python.'], on: ['abc', 'proto'], note: 'class SupportsClose(Protocol):\n    def close(self) -> None: ...      # any object with close() matches', m: ['3 ways', 'structural', '—'] },
-    { tag: 'CONCEPT', n: 'Protocol', h: 'typing.Protocol in practice',
-      p: ['`class Repo(Protocol):\n    def get(self, id: int) -> Order: ...\n    def add(self, order: Order) -> None: ...`. Any class with matching methods is accepted by functions annotated `repo: Repo`; mypy/pyright check the shapes. Protocols can declare attributes (`name: str`), properties, generics (`Protocol[T]`), and be combined by inheriting several protocols.',
-        'At **runtime** a Protocol does nothing unless decorated with `@runtime_checkable`, which allows `isinstance(obj, Repo)`, but that check only verifies that the methods **exist**, not their signatures. Use runtime checks sparingly; protocols are mainly for static checking.'],
-      c: ['tip', 'Protocols are for static checking; @runtime_checkable isinstance only checks method presence.'], on: ['proto'], note: '@runtime_checkable\nclass SupportsRead(Protocol):\n    def read(self, n: int = -1) -> bytes: ...\nisinstance(io.BytesIO(), SupportsRead) → True', m: ['3 ways', 'structural', 'protocol'] },
-    { tag: 'CONCEPT', n: 'collections.abc', h: 'collections.abc: build real containers',
-      p: ['`collections.abc` defines the standard container interfaces as ABCs with **mixin methods**: implement `__getitem__`, `__setitem__`, `__delitem__`, `__iter__`, `__len__` on a `MutableMapping` subclass, and you get `get`, `pop`, `update`, `setdefault`, `keys`, `items`, `values`, `__contains__`, `__eq__` for free, all consistent with your five methods. Likewise `Sequence`, `MutableSequence`, `Set`, `Iterable`, `Iterator`, `Callable`.',
-        'This is the right way to build a custom dict-like or list-like class (module “OOP Foundations” warned against subclassing `dict` directly). Use the ABCs in type hints too: accept `Mapping[str, int]` or `Iterable[Order]` instead of `dict`/`list`, so callers can pass any compatible type.'],
-      c: ['key', 'Subclass collections.abc.MutableMapping: implement 5 methods, get the rest consistently. Hint with Mapping/Iterable.'], on: ['cabc'], note: 'class LowerDict(MutableMapping): __getitem__, __setitem__, __delitem__, __iter__, __len__ → get/update/… free', m: ['3 ways', 'structural', 'containers'] },
-    { tag: 'THEORY', n: 'Virtual subclasses', h: 'Theory: __subclasshook__ and virtual subclasses',
-      p: ['ABCs support `isinstance` checks without inheritance in two ways. `ABC.register(SomeClass)` declares a **virtual subclass**: `isinstance(x, MyABC)` becomes True, but no methods are inherited or checked. `__subclasshook__` lets an ABC recognise classes **by shape**: `collections.abc.Iterable` returns True for any class defining `__iter__`, which is why `isinstance([], Iterable)` and `isinstance(my_obj, Iterable)` work without registration.',
-        'So ABCs in the standard library are already partly structural. Protocols generalise the idea for static type checking.'],
-      c: ['tip', 'isinstance(x, Iterable) works by shape via __subclasshook__; ABC.register adds virtual subclasses.'], on: ['cabc', 'abc'], note: 'isinstance(MyStream(), collections.abc.Iterable)  → True if it defines __iter__', m: ['3 ways', 'hooks', 'containers'] },
-    { tag: 'TRADE-OFF', n: 'Choosing', h: 'Trade-off: ABC, Protocol or duck typing?',
-      p: ['**Protocol**: default for typing dependencies (repositories, clients, notifiers), especially when implementations live in other packages or are test fakes. **ABC**: when you own the hierarchy, want instantiation-time enforcement, or want to share concrete helper methods (template methods). **Plain duck typing**: small scripts and internal helpers where type checking adds little.',
-        'You can combine: an ABC that implements a Protocol, with shared helpers, while consumers type against the small Protocol. That keeps consumers decoupled and implementers helped.'],
-      c: ['key', 'Protocol to type consumers; ABC to help and enforce implementers; duck typing for small code.'], on: ['duck', 'abc', 'proto'], note: 'consumer: def index(src: Reader)   ·   implementer: class S3Reader(BaseReader)   # BaseReader is an ABC', m: ['3 ways', 'hooks', 'chosen'] },
-    { tag: 'CASE', n: 'Plugin contract', h: 'Case: a pluggable embedding provider',
-      p: ['A RAG service needs embeddings from OpenAI, a local model, or a fake in tests. Define `class Embedder(Protocol): dim: int; def embed(self, texts: list[str]) -> list[list[float]]: ...`. Implementations (`OpenAIEmbedder`, `LocalEmbedder`, `FakeEmbedder`) never import the protocol; the service accepts `embedder: Embedder`, and the type checker verifies every implementation’s shape.',
-        'Add a small ABC `BatchingEmbedder` with a concrete `embed` that splits input into batches and calls an abstract `_embed_batch`: implementers get batching for free. Protocol for consumers, ABC for implementers.'],
-      c: ['tip', 'Embedder Protocol for the service; optional BatchingEmbedder ABC for shared batching logic.'], on: ['proto', 'abc'], note: 'class Embedder(Protocol):\n    dim: int\n    def embed(self, texts: list[str]) -> list[list[float]]: ...', m: ['3 ways', 'hooks', 'applied'] },
-    { tag: 'PROBLEM', n: 'Pitfalls', h: 'Pitfalls',
-      p: ['**`isinstance` with protocols** without `@runtime_checkable` raises TypeError; with it, only method names are checked. **ABC enforcement is only at instantiation**: an abstract method implemented with the wrong signature still instantiates; only type checkers catch it. **Over-abstracting**: an ABC with one implementation and no tests needing fakes is ceremony.',
-        '**Metaclass conflicts**: ABCs use `ABCMeta`; combining with another metaclass (some ORMs) can fail with “metaclass conflict” (module “Metaprogramming”).'],
-      c: ['warn', 'ABCs check presence at instantiation, not signatures; runtime_checkable checks only names.'], bad: ['abc', 'proto'], note: 'isinstance(x, Repo)  # TypeError unless Repo is @runtime_checkable', m: ['3 ways', 'hooks', 'careful'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: ABCs, Protocols and interfaces',
-      table: [['Tool', 'Use'], ['Duck typing', 'call it; EAFP'], ['ABC + abstractmethod', 'enforce at instantiation; share helpers'], ['Protocol', 'structural interfaces for type checking'], ['runtime_checkable', 'isinstance by method names'], ['collections.abc', 'build containers; flexible type hints'], ['register / __subclasshook__', 'virtual subclasses']],
-      c: ['tip', 'Next: operator overloading and rich protocols.'], on: ['duck', 'abc', 'proto', 'cabc'], note: 'Contracts for consumers, help for implementers.', m: ['3 ways', 'hooks', 'applied'] },
-  ],
-  code: { title: 'PYTHON', src: `from abc import ABC, abstractmethod
-from typing import Protocol, runtime_checkable
-from collections.abc import MutableMapping, Iterable
-import io
-
-class Notifier(ABC):
-    @abstractmethod
-    def send(self, to, msg): ...
-    def send_many(self, tos, msg):             # concrete helper built on the abstract method
-        return [self.send(t, msg) for t in tos]
-
-class Email(Notifier):
-    def send(self, to, msg): return f"email {to}: {msg}"
-
-print(Email().send_many(["a", "b"], "hi"))
-try:
-    Notifier()
-except TypeError as e:
-    print("TypeError:", e)
-
-@runtime_checkable
-class SupportsRead(Protocol):
-    def read(self, n: int = -1) -> bytes: ...
-
-print(isinstance(io.BytesIO(b"x"), SupportsRead), isinstance(42, SupportsRead))
-
-class LowerDict(MutableMapping):
-    def __init__(self, *a, **k): self._d = {}; self.update(*a, **k)
-    def __getitem__(self, k): return self._d[k.lower()]
-    def __setitem__(self, k, v): self._d[k.lower()] = v
-    def __delitem__(self, k): del self._d[k.lower()]
-    def __iter__(self): return iter(self._d)
-    def __len__(self): return len(self._d)
-
-d = LowerDict({"Content-Type": "json"}, Accept="*/*")
-print(d["CONTENT-TYPE"], d.get("accept"), "accept" in d, dict(d.items()))
-
-class Stream:
-    def __iter__(self): yield from (1, 2)
-print(isinstance(Stream(), Iterable))        # True by shape (__subclasshook__)` },
-  quiz: [
-    ['When does an ABC complain about a missing abstract method?', ['At import', 'At instantiation', 'At call time'], 1, 'TypeError on construction.'],
-    ['A third-party class has the right methods but does not inherit your interface. Which tool fits?', ['ABC', 'typing.Protocol', 'Neither'], 1, 'Structural typing.'],
-    ['Subclassing MutableMapping and implementing 5 methods gives you…', ['Nothing more', 'get, update, pop, items… for free', 'A dict subclass'], 1, 'Mixin methods.'],
-  ] }),
-/* == end abc-protocols == */
 /* == operator-overloading == */
 'operator-overloading': lesson({
   learn: ['Implement arithmetic dunders with NotImplemented and reflected operands', 'Implement in-place operators correctly', 'Implement rich comparisons consistently', 'Make objects behave like containers and callables', 'Use __bool__, __len__, __contains__, __format__', 'Design operators users will find intuitive'],
@@ -529,4 +334,446 @@ ValueError | Error calling __set_name__ on 'Picky' instance 'rain' in 'Bad'
   cheat: ["A descriptor is a **class** attribute with `__get__` / `__set__` / `__delete__`. `self` is the descriptor, `obj` the instance.","`Station.temp`: `obj is None`, return `self`. `Station.temp = x` replaces it.","`__set_name__(owner, name)`: once, when the class is created.","Value: `obj.__dict__[self.name]`. In `self` it would be shared by all.","Order: data descriptor (`__set__`) > instance dict > non-data descriptor, class value > `__getattr__`.","`function.__get__` binds `self`. `classmethod` binds the class, `staticmethod` nothing.","`property` = data descriptor with fget/fset; `cached_property` = non-data, result into the dict.","Past it: `__dict__`, `pickle`, `copy`. Not set yet: raise `AttributeError`, not `KeyError`."],
 }),
 /* == end descriptors == */
+/* == abc-protocols == */
+'abc-protocols': lesson({
+  min: 36,
+  learn: ["Name the three ways of saying “this object can do X”","Write an abstract base class, with methods that come for free","Say exactly what an ABC checks, and where it checks nothing","Describe with a Protocol what your code needs","Understand isinstance with Iterable, register and runtime_checkable","Choose type hints: wide for arguments, narrow for results"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["duck","Duck typing","chat","just call it"],["abc","Source(ABC)","layers","inherit and fill in"],["proto","Protocol","route","the shape is enough"],["cabc","collections.abc","grid","Mapping, Sequence …"],["player","Player","play","uses a source"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "What does it need?", h: "Three ways to say “can be played”", 
+      p: ["A music player gets its sound from a **source**: a file, a radio station, a generator for tests. It needs three things of it: `read(n)` for the next samples, `title` for the display, and `close()`. It does not matter to the player what class the source has. What matters is that everybody who writes a source knows what it must be able to do, and that an error shows up early, not in the middle of the concert.",
+          "Python offers three ways. Write nothing down and just call: *duck typing*. Write a base class from which every source must inherit: an *abstract base class*, ABC. Or describe the shape and leave the rest to the type checker: a *protocol*. They differ in **when** a mistake is noticed, and in **who** has to know whom. None is best for everything, and large programs use all three side by side."],
+      c: ["key","Duck typing notices at the call, an ABC at the creation, a protocol before the program runs."], on: ["player"], o: {"mem":{"l":"What does it need?","c":["Player(source)","needs read, title, close","file, radio or test tone: the class does not matter"],"hl":[2]}},
+      f: [["player","mem","good","needs read, title, close"]], note: "duck typing · class Source(ABC) · class Source(Protocol)", m: ["Player(source)","needs read, title, close","file, radio or test tone: the class does not matter"] },
+    { tag: "CONCEPT", n: "Just call", h: "What speaks against duck typing?", 
+      p: ["“If it walks like a duck and quacks like a duck, it is a duck.” Python looks for the method at the moment of the call, and if it is there, it is used. That is why `len` works with your classes, and `json.dump` writes into everything that has a `write`. No declaration, no import, and a test object of three lines is a full source. For small programs and inside a module nothing more is needed.",
+          "There are two weaknesses. The error comes **late** and in the wrong place: the source was handed in at the start, and `AttributeError: 'Radio' object has no attribute 'close'` comes an hour later, in the player, when switching off. And the same name does not mean the same thing: `draw()` of a picture paints, `draw()` of a lottery picks a winner. Nowhere is it written what is expected. The other two ways cure exactly this, and you pay with some lines of description."],
+      c: ["key","Needs no declaration, but the mistake shows only at the call, and in somebody else’s code."], on: ["duck"], o: {"mem":{"l":"Just call","c":["Radio without close()","plays for an hour","AttributeError when switching off"],"hl":[2]}},
+      f: [["duck","mem","good","plays for an hour"]], note: "def play(source): data = source.read(1024)        # whoever has read() may come", m: ["Radio without close()","plays for an hour","AttributeError when switching off"] },
+    { tag: "CONCEPT", n: "Abstract", h: "When does an ABC raise?", 
+      p: ["`class Source(ABC):` with `@abstractmethod` over `read` says: this method has to be there, and I do not write it. Whoever inherits and forgets it gets an error, and the time is important: **not** at the class statement, and not at the first call, but when an object is **created**. `Radio()` gives `TypeError: Can’t instantiate abstract class Radio without an implementation for abstract method 'close'`. All missing ones are listed.",
+          "Behind it is simple bookkeeping. When a class is created, `ABCMeta` collects the names of all abstract methods that have not been overridden, in `__abstractmethods__`. `object.__new__` looks there and refuses if the set is not empty. So a class in between may stay abstract on purpose. And a test that creates each source once is enough to find all the gaps. Compare it with `raise NotImplementedError` in the base class: that is only noticed when somebody calls the method."],
+      c: ["key","The error comes when the object is created, and it names everything that is missing."], on: ["abc"], o: {"mem":{"l":"Abstract","c":["class Radio(Source) without close","class is created, __abstractmethods__ = {'close'}","Radio() → TypeError"],"hl":[2]}},
+      f: [["abc","mem","good","class is created, __abstractmethods__ = {'close'}"]], note: "class Source(ABC): · @abstractmethod · def read(self, n): ...", m: ["class Radio(Source) without close","class is created, __abstractmethods__ = {'close'}","Radio() → TypeError"] },
+    { tag: "SOLUTION", n: "For free", h: "What can an ABC give, and a protocol not?", 
+      p: ["Code. The base class may contain finished methods that build on the abstract ones. `Source` has `seconds(s)`, which calls `read` with the right number, `skip(s)`, and `__enter__`/`__exit__`, which call `close`. Who writes a new source fills in three gaps and has a source that works with `with`. The base class lays down the sequence, the subclass fills the gap; this is the pattern *template method*, which you will meet again in the module “Design Patterns in Python”.",
+          "An abstract method may also have a **body**. It has to be overridden nevertheless, but can be called with `super().close()`. That is useful for a part that everybody needs, such as writing a line into the log. Keep the two things apart in the docstring: what has to be filled in, what may be overridden, and what should be left alone. Otherwise the base class becomes a fragile one, as in the lesson about inheritance."],
+      c: ["key","Fill in three gaps, get the rest: that is the reason for an ABC."], on: ["abc"], o: {"mem":{"l":"For free","c":["class Tone(Source) with read, title, close","seconds(), skip(), with … come from Source","a complete source"],"hl":[2]}},
+      f: [["abc","mem","good","seconds(), skip(), with … come from Source"]], note: "def seconds(self, s): return self.read(int(s * self.rate))", m: ["class Tone(Source) with read, title, close","seconds(), skip(), with … come from Source","a complete source"] },
+    { tag: "PROBLEM", n: "Gaps in the check", h: "What does an ABC not notice?", 
+      p: ["It compares **names** and nothing else. `def read(self)` without `n` is accepted, as is `read = None`. Signature and meaning are left to the type checker and the tests. If you forget `ABC` as a parent, `@abstractmethod` is a decoration without any effect, since it is `ABCMeta` that does the bookkeeping. And a method attached later, `Radio.close = …`, does not count: the set was computed when the class was created; `abc.update_abstractmethods(Radio)` computes it afresh.",
+          "The least known gap: the check sits in `object.__new__`. Classes that derive from `dict`, `list`, `Exception` and other built-in types have a `__new__` of their own, and it does not ask. `class Problem(Exception, ABC)` with an abstract method can be created without further ado. For a family of exceptions or dict children the ABC thus gives a false sense of safety. There a check in `__init_subclass__` helps, which runs already when the class is created."],
+      c: ["warn","Only names. And with `Exception` or `dict` as a parent nothing is checked at all."], bad: ["abc"], o: {"mem":{"l":"Gaps in the check","c":["class Problem(Exception, ABC), abstract code()","Exception.__new__ does not ask","Problem() works"],"hl":[2]}},
+      f: [["abc","mem","bad","Exception.__new__ does not ask"]], note: "@abstractmethod without ABC as the parent → no effect", m: ["class Problem(Exception, ABC), abstract code()","Exception.__new__ does not ask","Problem() works"] },
+    { tag: "CONCEPT", n: "Abstract attributes", h: "How do I demand a title?", 
+      p: ["`title` is to be an attribute and not a method. In the base class you write `@property` and below it `@abstractmethod`, **in this order**: the abstract mark belongs directly to the function. The same holds for `@classmethod` and `@staticmethod`. The old `abstractproperty` has been obsolete since 3.3. The subclass need not use a property for it. Only the name counts, so a plain class attribute `title = \"Test tone\"` fills the gap as well.",
+          "But setting it in the `__init__`, `self.title = …`, is **not** enough. The check takes place before `__init__`, and in the class there is still nothing. In addition the property of the base class has no setter, and the assignment would fail. If a source reads its title from a file, it therefore writes its own property. This confuses many people, and it is a reason to demand as few attributes as possible in an ABC. A protocol has no trouble with it: there `title: str` may be set in the `__init__`."],
+      c: ["key","`@property` on top, `@abstractmethod` below. A class attribute fills the gap, `self.title` does not."], on: ["abc"], o: {"mem":{"l":"Abstract attributes","c":["self.title = \"FM4\" in __init__","the class itself has no title","TypeError before __init__ runs"],"hl":[2]}},
+      f: [["abc","mem","good","the class itself has no title"]], note: "@property · @abstractmethod · def title(self) -> str: ...", m: ["self.title = \"FM4\" in __init__","the class itself has no title","TypeError before __init__ runs"] },
+    { tag: "CONCEPT", n: "The shape is enough", h: "What does a Protocol do?", 
+      p: ["`class Source(Protocol):` describes the same three things, but **nobody inherits** from it. The player writes `def __init__(self, source: Source)`, and the type checker compares: does the class of what is handed in have `read`, `title` and `close` with fitting types? If so, all is well, also for a class from a library whose author has never heard of your player. This is called *structural* typing: the shape decides. With an ABC it is *nominal*: the name in the list of parents decides.",
+          "So the direction changes. An ABC belongs to the one who **offers** something and is imported by every source. A protocol belongs to the one who **uses** it, and no source knows it. Every user can demand exactly what he needs: the display a protocol with `title` only. When the program runs, a protocol does nothing at all. Without mypy, pyright or your editor it is no more than a well-written comment, but that in itself is worth something."],
+      c: ["key","Describes what you need. Whoever has the shape fits, without inheriting. Checked by the type checker only."], on: ["proto"], o: {"mem":{"l":"The shape is enough","c":["io.BytesIO from the standard library","has read(n) and close()","fits Readable(Protocol), and has never heard of it"],"hl":[2]}},
+      f: [["proto","mem","good","has read(n) and close()"]], note: "class Source(Protocol): · title: str · def read(self, n: int) -> bytes: ... · def close(self) -> None: ...", m: ["io.BytesIO from the standard library","has read(n) and close()","fits Readable(Protocol), and has never heard of it"], hub: [["java","abstract-vs-interface"]] },
+    { tag: "THEORY", n: "When does it fit?", h: "What does the type checker compare exactly?", 
+      p: ["The **arguments** may be wider, the **result** may be narrower. If the protocol demands `read(n: int) -> bytes`, then `read(n: int | None = None) -> bytes` fits as well, since it accepts everything the player hands over. `read(n: int) -> bytes | None` does not fit: the player does not expect the `None`. The names of the parameters count too, because one could call with `read(n=5)`; a slash, `read(self, n, /)`, switches that off.",
+          "Attributes are stricter than you think. `title: str` means: to be read **and written**. So an object whose `title` is a property without a setter does not fit, and neither does a frozen dataclass. If you only read, describe it as a property in the protocol. You may also inherit from a protocol expressly, `class Radio(Source)`. Then the checker reports the mistake at the class and not only where it is used, and you inherit its bodies, if there are any."],
+      c: ["key","Accept more, return less. `title: str` demands that it can be written; otherwise take a property."], on: ["proto"], o: {"mem":{"l":"When does it fit?","c":["frozen dataclass with title","protocol says title: str, so writable","does not fit; with @property in the protocol it does"],"hl":[2]}},
+      f: [["proto","mem","good","protocol says title: str, so writable"]], note: "@property · def title(self) -> str: ...        # only to be read", m: ["frozen dataclass with title","protocol says title: str, so writable","does not fit; with @property in the protocol it does"] },
+    { tag: "PROBLEM", n: "isinstance", h: "What does runtime_checkable really check?", 
+      p: ["`isinstance(x, Source)` with a protocol is a `TypeError`, unless `@runtime_checkable` stands above it. Then it works, and it checks exactly one thing: are there attributes with these **names**? No signature, no types, not even whether `read` can be called at all. A class with `read = 1` passes. So it is good for a friendly error message at the entrance, but not as a proof that an object fits.",
+          "Two more details. Every check looks for every name one by one, so in a hot loop it is clearly slower than a normal `isinstance`. And `issubclass` is not possible if the protocol contains attributes that are not methods, because a class does not show what its `__init__` will set. Protocols with **one** method make the best use of it, just like those in the standard library: `typing.SupportsInt` or `contextlib.AbstractContextManager`. Who checks five names by `isinstance` probably wants an ABC."],
+      c: ["warn","Looks for names, nothing else. `read = 1` passes the check."], bad: ["proto"], o: {"mem":{"l":"isinstance","c":["class Fake: read = 1; title = \"\"; close = 2","isinstance(Fake(), Source)","True, and the first read(…) fails"],"hl":[2]}},
+      f: [["proto","mem","bad","isinstance(Fake(), Source)"]], note: "@runtime_checkable · class Closes(Protocol): def close(self) -> None: ...", m: ["class Fake: read = 1; title = \"\"; close = 2","isinstance(Fake(), Source)","True, and the first read(…) fails"] },
+    { tag: "SOLUTION", n: "Containers", h: "How do I build my own list or dict?", 
+      p: ["`collections.abc` contains ABCs for everything that holds something, and they have the same structure as our `Source`: few gaps, many gifts. For a `Sequence` you write `__getitem__` and `__len__` and get `in`, `for`, `reversed`, `index` and `count`. For a `MutableMapping` you write five methods and get `get`, `pop`, `update`, `setdefault`, `items`, `==` and more. All of them go through *your* methods, unlike with `class MyDict(dict)`.",
+          "A playlist is a good example: two methods, and `\"Waltz\" in playlist` works. What you get for free is correct but not always fast. `Sequence.__contains__` goes through all of it from the front, and `index` as well. If you have a set beside it, override `__contains__`. With slices, `playlist[2:5]` hands a `slice` object to your `__getitem__`; decide whether it returns a list or a playlist again. And `==` is not given for `Sequence`: two playlists with the same contents are unequal until you write it."],
+      c: ["key","`Sequence`: 2 gaps. `MutableMapping`: 5 gaps. The rest comes for free and uses your methods."], on: ["cabc"], o: {"mem":{"l":"Containers","c":["__getitem__ and __len__ written","Sequence adds the rest","in, for, reversed, index, count"],"hl":[2]}},
+      f: [["cabc","mem","good","Sequence adds the rest"]], note: "class Playlist(Sequence): def __getitem__(self, i): …  def __len__(self): …", m: ["__getitem__ and __len__ written","Sequence adds the rest","in, for, reversed, index, count"] },
+    { tag: "THEORY", n: "Without inheriting", h: "Why is my class an Iterable?", 
+      p: ["`isinstance(x, Iterable)` is True for every object whose class has `__iter__`, although it does not inherit. An ABC may take part in the decision, with the class method `__subclasshook__`; the one of `Iterable` simply looks for the name. This works for the small ones with one or two methods: `Sized`, `Hashable`, `Callable`, `Iterator`. For `Sequence` and `Mapping` the names would say too little, since a dict has `__getitem__` and `__len__` too. There you have to inherit or **register**.",
+          "`Sequence.register(Playlist)` is a promise: from then on `isinstance` says yes. Nothing is checked, nothing inherited, and the class does not appear in the MRO. `list`, `tuple` and `range` are registered in this way. One old exception: an object with only `__getitem__` can be walked through with `for`, but `isinstance(x, Iterable)` says no. The only reliable question is `iter(x)`, and a `TypeError` means no."],
+      c: ["key","Small ABCs look for the method, large ones want inheritance or `register`. Registering checks nothing."], on: ["cabc"], o: {"mem":{"l":"Without inheriting","c":["class Old has only __getitem__","for works, isinstance(x, Iterable) is False","iter(x) gives the right answer"],"hl":[2]}},
+      f: [["cabc","mem","good","for works, isinstance(x, Iterable) is False"]], note: "Sequence.register(Playlist)        # a promise, not a check", m: ["class Old has only __getitem__","for works, isinstance(x, Iterable) is False","iter(x) gives the right answer"] },
+    { tag: "CONCEPT", n: "Wide and narrow", h: "list, Sequence or Iterable in the signature?", 
+      p: ["For **arguments** ask for as little as you need. If you only go through it once: `Iterable[str]`. If you need `len` or a second pass: `Collection` or `Sequence`. If you look things up: `Mapping[str, int]`. Then a tuple, a set or your playlist is allowed to come, and the signature promises that you change nothing, since `Sequence` has no `append`. For **results** be exact and say `list[str]`, because then the caller knows what he can do with it.",
+          "Two traps. With `Iterable` a **generator** may come, and that is empty after the first pass: `total = sum(x); n = len(list(x))` then counts 0. If you need it twice, make a `list(x)` at the top. And a `str` is an `Iterable[str]` and even a `Sequence[str]`: `add_tags(\"rock\")` adds four tags, r, o, c and k, and no type checker complains. Where that is a danger, check for `isinstance(tags, str)` and raise."],
+      c: ["key","Arguments wide, results exact. An `Iterable` can be gone through only once."], on: ["cabc"], o: {"mem":{"l":"Wide and narrow","c":["add_tags(\"rock\") with Iterable[str]","a text is a sequence of texts","four tags: r, o, c, k"],"hl":[2]}},
+      f: [["cabc","mem","good","a text is a sequence of texts"]], note: "def add(songs: Iterable[str]) -> list[str]: …", m: ["add_tags(\"rock\") with Iterable[str]","a text is a sequence of texts","four tags: r, o, c, k"] },
+    { tag: "TRADE-OFF", n: "Which one?", h: "ABC, Protocol, or nothing?", 
+      p: ["Ask who knows whom. Do you use objects that **others** have written, or is it about a test object? Then a **Protocol** at the place where it is used. Do you want to make it **easy** for others to write a source, with ready-made methods and an early error? Then an **ABC**. Both together are common as well: the player asks for a protocol, and beside it lies an ABC that fulfils it, as a help for those who want it. Nobody is forced to.",
+          "And often you need neither. If only **one** function is needed, take a function: `Callable[[int], bytes]`. If there is one implementation and no second in sight, an interface is a second file which has to be changed each time. In interviews the comparison with Java comes up: a protocol is an interface that nobody has to declare, like in Go, and an ABC is an abstract class. Add when each of them notices a mistake, and the answer is complete."],
+      c: ["key","For users a Protocol, for implementers an ABC, for one method a function."], on: ["player"], o: {"mem":{"l":"Which one?","c":["source from a library, or a fake in the test","nobody can inherit there","Protocol"],"hl":[2]}},
+      f: [["player","mem","good","nobody can inherit there"]], note: "def play(read: Callable[[int], bytes]): …        # the smallest interface", m: ["source from a library, or a fake in the test","nobody can inherit there","Protocol"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["Duck typing simply calls and notices a mistake at the call. An ABC notices it at the creation, compares only names, and may give code away. It does nothing when the class also derives from `dict` or `Exception`. A protocol describes the shape that the user needs, the type checker compares it, and the others need not know anything about it. At run time it only looks for names, and only if you allow it.",
+          "The player now accepts files, radio stations, the test tone and `io.BytesIO`, and the sources that inherit from the ABC get `skip` and `with` for nothing. For containers take the finished ABCs from `collections.abc`, and ask for as little as possible in the arguments. In an interview tell it by the time of the error: at the call, at the creation, before the start. The next lesson is about the methods with two underscores that make your objects work with `+`, `==` and `[ ]`."],
+      c: ["key","Call, creation, before the start: three times at which the same mistake is noticed."], on: ["proto"], o: {"mem":{"l":"Recap","c":["Radio without close","duck: when switching off, ABC: at Radio(), Protocol: in the editor","the earlier, the cheaper"],"hl":[2]}},
+      f: [["proto","mem","good","duck: when switching off, ABC: at Radio(), Protocol: in the editor"]], note: "users: Protocol · implementers: ABC · one method: a function", m: ["Radio without close","duck: when switching off, ABC: at Radio(), Protocol: in the editor","the earlier, the cheaper"],
+      table: [["| ABC","Protocol"],["Fits if","it inherits (or is registered)","it has the shape"],["Noticed","when the object is created","by the type checker"],["Gives code","yes","only if one inherits"],["Belongs to","the one who offers","the one who uses"],["isinstance","yes","with runtime_checkable: names only"]] },
+  ],
+  code: { title: 'PYTHON', name: "player.py", src: `from abc import ABC, abstractmethod
+from typing import Protocol
+import io
+
+class Source(ABC):
+    rate = 8                                            # samples per second, small for reading
+    @property
+    @abstractmethod
+    def title(self) -> str: ...
+    @abstractmethod
+    def read(self, n): ...
+    @abstractmethod
+    def close(self): print("closed:", self.title)       # may have a body
+    def seconds(self, s): return self.read(int(s * self.rate))      # for free
+    def skip(self, s): self.seconds(s); return self
+    def __enter__(self): return self
+    def __exit__(self, *exc): self.close()
+
+class Tone(Source):
+    title = "test tone"                                 # a class attribute fills the gap
+    def __init__(self): self.at = 0
+    def read(self, n):
+        self.at += n
+        return bytes((self.at - n + i) % 4 for i in range(n))
+    def close(self): super().close()
+with Tone() as t: print(t.seconds(1), t.skip(0.25).at)
+
+class Radio(Source):
+    def __init__(self): self.title = "FM4"
+    def read(self, n): return b""
+print("class exists, still missing:", sorted(Radio.__abstractmethods__))
+for cls in Source, Radio:
+    try: cls()
+    except TypeError as e: print(e)
+
+class Readable(Protocol):                               # what the meter needs, no more
+    def read(self, n: int) -> bytes: ...
+def peak(source: Readable) -> int: return max(source.read(4))
+print("peak:", peak(Tone()), peak(io.BytesIO(b"\\x05\\x09\\x01\\x02")))      # BytesIO knows nothing of it`, out: `b'\\x00\\x01\\x02\\x03\\x00\\x01\\x02\\x03' 10
+closed: test tone
+class exists, still missing: ['close', 'title']
+Can't instantiate abstract class Source without an implementation for abstract methods 'close', 'read', 'title'
+Can't instantiate abstract class Radio without an implementation for abstract methods 'close', 'title'
+peak: 3 9
+` },
+  codes: [{ title: 'PYTHON', name: "gaps.py", src: `from abc import ABC, abstractmethod, update_abstractmethods
+from typing import Protocol, runtime_checkable
+
+def create(cls):
+    try: cls(); return "created"
+    except TypeError: return "refused"
+
+class Source(ABC):
+    @abstractmethod
+    def read(self, n): ...
+class WrongArgs(Source):
+    def read(self): ...
+class NoAbc:
+    @abstractmethod
+    def read(self, n): ...
+class Problem(Exception, ABC):
+    @abstractmethod
+    def code(self): ...
+class Table(dict, ABC):
+    @abstractmethod
+    def code(self): ...
+class Late(Source): pass
+print("gap left open:", create(Late))
+Late.read = lambda self, n: b""
+print("attached later:", create(Late), "| after update:", create(update_abstractmethods(Late)))
+for cls in WrongArgs, NoAbc, Problem, Table: print(f"{cls.__name__:9}", create(cls))
+
+@runtime_checkable
+class Closes(Protocol):
+    def close(self) -> None: ...
+@runtime_checkable
+class Titled(Protocol):
+    title: str
+class Fake: close = 1
+class Song:
+    def __init__(self): self.title = "Waltz"
+print("close = 1 passes:", isinstance(Fake(), Closes), "| title:", isinstance(Song(), Titled))
+class Plain(Protocol):
+    def close(self) -> None: ...
+for check in (lambda: issubclass(Song, Titled)), (lambda: isinstance(Fake(), Plain)), Plain:
+    try: check()
+    except TypeError as e: print("TypeError:", str(e).split(". ")[0])`, out: `gap left open: refused
+attached later: refused | after update: created
+WrongArgs created
+NoAbc     created
+Problem   created
+Table     created
+close = 1 passes: True | title: True
+TypeError: Protocols with non-method members don't support issubclass()
+TypeError: Instance and class checks can only be used with @runtime_checkable protocols
+TypeError: Protocols cannot be instantiated
+` }, { title: 'PYTHON', name: "playlist.py", src: `from collections.abc import Sequence, Iterable, Sized, MutableMapping
+
+class Playlist(Sequence):
+    def __init__(self, *songs): self._songs = songs
+    def __getitem__(self, i): return self._songs[i]
+    def __len__(self): return len(self._songs)
+p = Playlist("Waltz", "Tango", "Waltz")
+print("Tango" in p, p.count("Waltz"), p.index("Tango"), list(reversed(p)), p[1:])
+print("equal contents, equal?", p == Playlist("Waltz", "Tango", "Waltz"))
+
+class Old:
+    def __getitem__(self, i):
+        if i == 3: raise IndexError
+        return i * i
+class Box:
+    def __len__(self): return 3
+    def __iter__(self): return iter("abc")
+print("only __getitem__:", list(Old()), isinstance(Old(), Iterable))
+print("Box:", isinstance(Box(), Iterable), isinstance(Box(), Sized), isinstance(Box(), Sequence))
+Sequence.register(Box)
+print("registered:", isinstance(Box(), Sequence), "| has index:", hasattr(Box(), "index"), "| in the MRO:", Sequence in Box.__mro__)
+
+def average(values: Iterable[int]) -> float: return sum(values) / max(1, len(list(values)))
+def average_ok(values: Iterable[int]) -> float:
+    values = list(values)
+    return sum(values) / len(values)
+print("list:", average([2, 4]), "generator:", average(x for x in (2, 4)), "right:", average_ok(x for x in (2, 4)))
+def add_tags(tags: Iterable[str]) -> list[str]: return sorted(tags)
+print(add_tags(["rock"]), add_tags("rock"))`, out: `True 2 1 ['Waltz', 'Tango', 'Waltz'] ('Tango', 'Waltz')
+equal contents, equal? False
+only __getitem__: [0, 1, 4] False
+Box: True True False
+registered: True | has index: False | in the MRO: False
+list: 3.0 generator: 6.0 right: 3.0
+['rock'] ['c', 'k', 'o', 'r']
+` }],
+  quiz: [["class Problem(Exception, ABC) has an abstract method that is not filled in. What does Problem() do?",["Raises a TypeError","Creates the object","Fails at the class statement"],1,"The check sits in object.__new__, and Exception has a __new__ of its own."],["io.BytesIO is to be used as a source and cannot be changed. Which interface fits?",["An ABC","A Protocol","Neither"],1,"The shape is enough. Nobody has to inherit."],["isinstance(Fake(), Closes) with @runtime_checkable and close = 1 in Fake?",["True","False","TypeError"],0,"Only the name is looked for, not whether it can be called."]],
+  cheat: ["Duck typing notices a mistake at the call, an ABC at the creation, a Protocol in the type checker.","ABC: `@abstractmethod`, `__abstractmethods__`; only names are checked. May contain finished methods.","No effect without `ABC` as the parent, nor with `dict` or `Exception` as the other parent.","`@property` on top, `@abstractmethod` below. A class attribute fills the gap, `self.x` in `__init__` does not.","Protocol: belongs to the user, nobody inherits. `title: str` means writable, `@property` means read only.","`@runtime_checkable`: looks for names, nothing else.","`Sequence` (2 gaps), `MutableMapping` (5 gaps). `register` is a promise without a check.","Arguments wide (`Iterable`, `Mapping`), results exact (`list`). Generator: once only. `str` is a `Sequence[str]`."],
+}),
+/* == end abc-protocols == */
+/* == slots-dataclasses == */
+'slots-dataclasses': lesson({
+  min: 36,
+  learn: ["Say what @dataclass writes for you, and what it does not check","Give every object its own list, and hide fields from repr or from comparing","Validate and derive values in __post_init__","Explain which dataclasses can be dict keys","Explain what __slots__ saves and what it forbids","Choose between dataclass, NamedTuple, plain class and Pydantic"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["dc","@dataclass","code","writes the methods"],["fld","field()","tag","settings per field"],["frozen","frozen=True","lock","a value, a key"],["slots","__slots__","grid","fixed places"],["nt","NamedTuple","layers","a tuple with names"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Twelve lines", h: "Why write __init__ by hand?", 
+      p: ["A coin dealer keeps a catalogue: country, year, face value, condition. As a class this is an `__init__` with four parameters and four assignments, in which each name occurs three times. Then a `__repr__`, so that one can read the coins in the log. Then an `__eq__`, so that two entries for the same coin are equal. When a fifth field is added, you change four places, and you forget one: mostly `__eq__`, and nobody notices.",
+          "With `@dataclass` you write down the fields once, each with its type, and the methods are generated from them. The result is an ordinary class with ordinary methods: you can add your own, inherit, and put breakpoints. This lesson shows what is generated, and then the two questions behind it: when may such an object be a key in a dict, and how much room do two million of them take? For the second there are **slots**, which are older than dataclasses and work without them."],
+      c: ["key","Write down the fields once; `__init__`, `__repr__` and `__eq__` are generated from them."], on: ["dc"], o: {"mem":{"l":"Twelve lines","c":["country: str; year: int; face: float","@dataclass reads the annotations","Coin(country='FR', year=1898, face=20)"],"hl":[2]}},
+      f: [["dc","mem","good","@dataclass reads the annotations"]], note: "@dataclass · class Coin: country: str; year: int; face: float", m: ["country: str; year: int; face: float","@dataclass reads the annotations","Coin(country='FR', year=1898, face=20)"] },
+    { tag: "CONCEPT", n: "What is written", h: "What does @dataclass do, and what not?", 
+      p: ["It is a class decorator: it is given the finished class, reads `__annotations__` in the order of the lines, builds the source of the methods, runs it, and puts them into the class. By default that is `__init__`, `__repr__`, `__eq__` and `__match_args__` for `match`. `__eq__` compares field by field, and only with an object of **exactly the same class**; a subclass with the same values is not equal. A method that you have written yourself stays as it is.",
+          "Two things are often expected, and it does not do them. It does **not check types**: `Coin(\"FR\", \"old\", None)` is created without a murmur, because annotations are for readers and type checkers. And a line **without** an annotation is no field: `metal = \"silver\"` stays an ordinary class attribute, which all share, and is missing in the `__init__`. If you do want an attribute of the class with an annotation, write `ClassVar[str]`; then it is left out on purpose."],
+      c: ["key","Annotations make the fields, in the order of the lines. Types are not checked."], on: ["dc"], o: {"mem":{"l":"What is written","c":["metal = \"silver\" without an annotation","no field","missing in __init__, __repr__ and =="],"hl":[2]}},
+      f: [["dc","mem","good","no field"]], note: "fields(Coin) → what counts as a field", m: ["metal = \"silver\" without an annotation","no field","missing in __init__, __repr__ and =="] },
+    { tag: "PROBLEM", n: "One list for all", h: "Why does tags: list = [] raise?", 
+      p: ["A default value lies in the class once, and the generated `__init__` would hand the same list to every coin: the trap of the mutable default argument. Dataclasses refuse it when the class is created: `ValueError: mutable default <class 'list'> for field tags is not allowed`. Since 3.11 this holds for every default that cannot be **hashed**, and not just for list, dict and set. But an object of your own class, which is mutable and has the normal hash, is still let through.",
+          "The way out is `field(default_factory=list)`: a function that is called for each new object. `field` has more switches. `repr=False` keeps a password or a long text out of the log. `compare=False` leaves a cache or a note out of `==` and of the order. `init=False` takes the field out of the `__init__`, because it is computed. A default of `None`, which everybody then has to check, is usually the worse solution."],
+      c: ["warn","`default_factory` for everything mutable. Your own mutable classes are not recognised as a default."], bad: ["fld"], o: {"mem":{"l":"One list for all","c":["tags: list = []","would be one list for all","ValueError when the class is created"],"hl":[2]}},
+      f: [["fld","mem","bad","would be one list for all"]], note: "tags: list[str] = field(default_factory=list)        note: str = field(default=\"\", compare=False)", m: ["tags: list = []","would be one list for all","ValueError when the class is created"] },
+    { tag: "CONCEPT", n: "After the init", h: "Where do checks belong?", 
+      p: ["The generated `__init__` calls `self.__post_init__()` at its end, if there is one. That is the place for rules, also for those between two fields: “a coin in mint condition must not have a scratch note”. It is also the place to bring values into one form, `self.country = self.country.upper()`, and to compute derived fields that are declared with `field(init=False)`. Afterwards the object is valid, or there is an exception and no object.",
+          "Sometimes you need a value only while creating, for example the exchange rate. `rate: InitVar[float]` makes it a parameter of the `__init__`, which is handed on to `__post_init__(self, rate)` but not stored. Mind inheritance: if the parent has a `__post_init__` and you write one as well, call `super().__post_init__()`. The **`__init__`** of an ordinary parent, by contrast, is not called at all by the generated one. And no network and no files in here: who creates a coin does not expect to wait."],
+      c: ["key","`__post_init__`: check, bring into one form, derive. It runs after all fields have been set."], on: ["dc"], o: {"mem":{"l":"After the init","c":["Coin(\"fr\", 1898, 20)","__init__ sets, then __post_init__","country is \"FR\", year is checked"],"hl":[2]}},
+      f: [["dc","mem","good","__init__ sets, then __post_init__"]], note: "def __post_init__(self): if self.year < -700: raise ValueError(self.year)", m: ["Coin(\"fr\", 1898, 20)","__init__ sets, then __post_init__","country is \"FR\", year is checked"] },
+    { tag: "CONCEPT", n: "A value", h: "What does frozen=True give you?", 
+      p: ["A sum of money, a date range, a condition code: such things have no life of their own. Two are equal if their contents are equal, and instead of changing one you take another. They are called *value objects*. `@dataclass(frozen=True)` forbids assignment: `FrozenInstanceError: cannot assign to field 'face'`. So you can pass them around without a fear that somebody changes them behind your back, and use them as keys.",
+          "For a changed copy there is `replace(coin, year=1899)`. It calls the `__init__` again, so the checks run as well. Since 3.13 the general `copy.replace` does the same, for dates and named tuples too. In the `__post_init__` of a frozen class an assignment fails too; the documented way is `object.__setattr__(self, \"country\", …)`. Freezing is **shallow**: if a field contains a list, one can append to it. Use tuples inside. And it is an agreement, not a lock: with `object.__setattr__` everybody gets past it."],
+      c: ["key","Equal if the contents are equal, and never changed. A “change” is a new object with `replace`."], on: ["frozen"], o: {"mem":{"l":"A value","c":["coin.face = 50","frozen","FrozenInstanceError; replace(coin, face=50) gives a second one"],"hl":[2]}},
+      f: [["frozen","mem","good","frozen"]], note: "@dataclass(frozen=True) · class Money: cents: int; currency: str", m: ["coin.face = 50","frozen","FrozenInstanceError; replace(coin, face=50) gives a second one"], hub: [["java","records"]] },
+    { tag: "PROBLEM", n: "Keys", h: "Why is my dataclass unhashable?", 
+      p: ["`{coin: 3}` fails with `TypeError: cannot use 'Coin' as a dict key (unhashable type: 'Coin')`. The reason: the dataclass has written an `__eq__`. Equal objects must have equal hashes, so the hash would have to come from the fields. But these can change, and a coin that changes while it lies in a dict would no longer be found there. So Python takes the safe way out and sets `__hash__ = None`.",
+          "There are three cases. With `frozen=True` the hash is built from the fields, and everything fits, as long as each **field** can be hashed: a list in it fails at the first use, and not when the class is created. With `eq=False` the object is equal only to itself and has the hash of its identity; that is right for things with a life of their own, such as a customer. And `unsafe_hash=True` forces it although the object can change. Its name is meant as a warning. If you need it, usually only an id should be compared."],
+      c: ["warn","`==` by value and mutable: no hash. Either `frozen=True` or `eq=False`."], bad: ["frozen"], o: {"mem":{"l":"Keys","c":["@dataclass with eq and without frozen","__hash__ = None","TypeError as a dict key or in a set"],"hl":[2]}},
+      f: [["frozen","mem","bad","__hash__ = None"]], note: "eq + frozen → hash of the fields      eq alone → None      eq=False → identity", m: ["@dataclass with eq and without frozen","__hash__ = None","TypeError as a dict key or in a set"], hub: [["java","equals-hashcode-contract"]] },
+    { tag: "CONCEPT", n: "In order", h: "What does order=True compare?", 
+      p: ["It writes `<`, `<=`, `>` and `>=`, and they compare the fields **in the order of the lines**, like tuples: first the country, in case of a tie the year, and so on. So the order of the fields is suddenly part of the meaning. If you insert a field at the top, everything is sorted in another way, without an error. For one fixed sorting of its own, such as by condition, people put a hidden field at the front: `sort_index: int = field(init=False, repr=False)`.",
+          "Most of the time you do not need it. `sorted(coins, key=attrgetter(\"year\", \"country\"))` says at the place itself what it sorts by, and another report sorts by something else. Use `order=True` where there is exactly **one** natural order, as with versions or amounts. A trap with `==`: if a field holds a `nan`, then even `a == a` is False since 3.13, because the fields are now compared one by one with `==`, and no longer as tuples, which look at the identity first."],
+      c: ["key","The order of the lines is the order of comparing. For one-time sorting take `key=`."], on: ["fld"], o: {"mem":{"l":"In order","c":["Version(1, 10) < Version(1, 9)?","first major, then minor, as numbers","False, unlike the texts \"1.10\" and \"1.9\""],"hl":[2]}},
+      f: [["fld","mem","good","first major, then minor, as numbers"]], note: "sorted(coins, key=attrgetter(\"year\", \"country\"))", m: ["Version(1, 10) < Version(1, 9)?","first major, then minor, as numbers","False, unlike the texts \"1.10\" and \"1.9\""] },
+    { tag: "CONCEPT", n: "Names only", h: "How do I add a field without breaking callers?", 
+      p: ["`Coin(\"FR\", 1898, 20, \"fine\", True, False)`: nobody can read that any more, and a field inserted in the middle moves all the others. With `kw_only=True` all fields have to be named, `Coin(country=\"FR\", …)`. Then the order is no longer part of your interface. If only some are to be named, put `_: KW_ONLY` in between: everything after it can be given by name only. For classes with more than three or four fields this should be the normal case.",
+          "It also solves an old quarrel with inheritance. The fields of the parent come first. If one of them has a default, a field of the child must not be without one: `TypeError: non-default argument 'c' follows default argument 'b'`. The rule comes from ordinary functions. Named fields may come in any order, and so the child with `field(kw_only=True)` works. Nevertheless: dataclass families of several levels are rarely a good idea. Put one into the other instead."],
+      c: ["key","From four fields on `kw_only=True`. Then the order is free, and new fields hurt nobody."], on: ["fld"], o: {"mem":{"l":"Names only","c":["parent with a default, child field without","TypeError when the class is created","kw_only=True solves it"],"hl":[2]}},
+      f: [["fld","mem","good","TypeError when the class is created"]], note: "@dataclass(kw_only=True) · class Coin: country: str; year: int; condition: str = \"fine\"", m: ["parent with a default, child field without","TypeError when the class is created","kw_only=True solves it"] },
+    { tag: "THEORY", n: "Fixed places", h: "What does __slots__ change in the object?", 
+      p: ["An ordinary object can take on any attribute, so it needs something flexible for them, its dict. `__slots__ = (\"country\", \"year\", \"face\")` says: these three and no others. Now each name gets a fixed place inside the object, and the class gets a descriptor for each, which knows the place. No dict is created. Reading goes directly to the place, and a typing error such as `coin.yaer = 1900` becomes an `AttributeError` instead of a new attribute.",
+          "How much does it save? Less than older books say. Since 3.13 the values of ordinary objects lie directly beside the object as well, and the dict is created only if somebody asks for it, for instance by `vars(obj)`. With three fields, measured on 3.14: about 97 bytes for an ordinary object, 57 with slots, 81 for a named tuple, and 161 as soon as the dict has been asked for. With two million coins that is the difference between 200 and 115 megabytes. With a thousand coins it does not matter."],
+      c: ["key","A fixed place per name instead of an open dict. Less room, and typing errors are noticed."], on: ["slots"], o: {"mem":{"l":"Fixed places","c":["2 million coins with 3 fields","ordinary 97 bytes each, slots 57","about 200 against 115 MB"],"hl":[2]}},
+      f: [["slots","mem","good","ordinary 97 bytes each, slots 57"]], note: "class Coin: __slots__ = (\"country\", \"year\", \"face\")", m: ["2 million coins with 3 fields","ordinary 97 bytes each, slots 57","about 200 against 115 MB"] },
+    { tag: "PROBLEM", n: "What is missing", h: "What no longer works with slots?", 
+      p: ["Everything that needs a dict or a hidden extra place. `cached_property` writes into the dict: `TypeError: No '__dict__' attribute on 'Coin' instance`. `weakref.ref(coin)` needs the place `__weakref__`. A default value in the class collides with the descriptor of the same name: `ValueError: 'year' in __slots__ conflicts with class variable`. And two parents that both have non-empty slots cannot be combined: `multiple bases have instance lay-out conflict`. So mixins get `__slots__ = ()`.",
+          "The quietest trap is inheritance. Slots hold only for the class in which they stand. If one class in the chain does not have them, **parent or child**, every object gets a dict again. There is no message; you have forbidden nothing and saved little. The child lists only its **own** new names. Check it with `hasattr(obj, \"__dict__\")`. Until 3.14 classes derived from `tuple` or `int` could not have non-empty slots either; 3.15 allows them for `tuple`."],
+      c: ["warn","One class in the chain without `__slots__`, and the dict is back, without a message."], bad: ["slots"], o: {"mem":{"l":"What is missing","c":["class Rare(Coin): pass","no __slots__ in Rare","rare.anything = 1 works, the dict is there"],"hl":[2]}},
+      f: [["slots","mem","bad","no __slots__ in Rare"]], note: "hasattr(coin, \"__dict__\") → should be False", m: ["class Rare(Coin): pass","no __slots__ in Rare","rare.anything = 1 works, the dict is there"] },
+    { tag: "CONCEPT", n: "Both together", h: "What does slots=True do in a dataclass?", 
+      p: ["By hand, slots and defaults get in each other’s way, as just seen. `@dataclass(slots=True)`, since 3.10, solves that: it reads the fields and their defaults first and then creates the class **anew**, with `__slots__`, because slots cannot be added to a finished class. Mostly you do not notice. For small immutable values `@dataclass(frozen=True, slots=True)` is a good standard combination.",
+          "Two things follow from the new class. Whoever kept the **old** one has the wrong one: a decorator underneath that registers the class has registered a class of which there are no objects. So put registering decorators on top. And an empty `super()` in a method still pointed to the old class and raised a `TypeError`; on 3.11 and 3.13 this is so, on 3.14 it works. For weak references there is `weakref_slot=True`, since 3.11. And `__init_subclass__` of a parent runs twice, once for each class."],
+      c: ["key","`slots=True` creates a second class. Registering decorators belong above `@dataclass`."], on: ["slots"], o: {"mem":{"l":"Both together","c":["@dataclass(slots=True) over @register","register keeps the old class","the registry knows a class without objects"],"hl":[2]}},
+      f: [["slots","mem","good","register keeps the old class"]], note: "@register · @dataclass(frozen=True, slots=True) · class Money: …", m: ["@dataclass(slots=True) over @register","register keeps the old class","the registry knows a class without objects"] },
+    { tag: "CONCEPT", n: "A tuple with names", h: "When is NamedTuple better?", 
+      p: ["`class Grade(NamedTuple): code: str; points: int` creates a **tuple** whose places have names as well. It can do everything a tuple can: unpack it with `code, points = grade`, hand it to `executemany`, compare, use it as a key. It cannot be changed, and `_replace` makes a copy. It is ideal for a function that returns two or three things, and for rows from a file or a database.",
+          "Being a tuple is also its disadvantage. `Grade(\"XF\", 45) == (\"XF\", 45)` is true, and it is equal to an entirely different named tuple with the same contents: 5 metres equal to 5 seconds. Everybody can write `grade[1]`, so the order is part of the interface, and a further field breaks every unpacking. As with a dataclass, types are not checked. So: a small package that travels for a short distance, NamedTuple; a thing in your domain with rules of its own, dataclass."],
+      c: ["key","A tuple in every respect. Good as a return value, too generous as a domain object."], on: ["nt"], o: {"mem":{"l":"A tuple with names","c":["Metres(5) == Seconds(5)","both are the tuple (5,)","True"],"hl":[2]}},
+      f: [["nt","mem","good","both are the tuple (5,)"]], note: "code, points = grade        grade.points        grade == (\"XF\", 45)", m: ["Metres(5) == Seconds(5)","both are the tuple (5,)","True"] },
+    { tag: "TRADE-OFF", n: "Which one?", h: "Dataclass, NamedTuple, Pydantic or a plain class?", 
+      p: ["For data inside your program the **dataclass** is the normal case, frozen for values. For what comes from **outside**, JSON, forms, answers of a language model, you need checking and converting, with messages for every field: that is **Pydantic**, and FastAPI builds on it. Between the two you draw a line: outside Pydantic, inside dataclasses, and one function that translates. `attrs` is the older sister of dataclasses, with validators and converters per field, and slots from the start.",
+          "A dict, annotated as a `TypedDict`, is right when the data is only passed through. And a **plain class** is right when the behaviour is the main thing: a `Connection` has fields too, but nobody wants to compare two of them or print all of their contents. A dataclass says to the reader: this is my data, all of it is visible. If you find yourself writing `repr=False`, `init=False` and `compare=False` on every second field, you have picked the wrong tool."],
+      c: ["key","Inside a dataclass, outside Pydantic, in passing a NamedTuple, for behaviour a class."], on: ["dc"], o: {"mem":{"l":"Which one?","c":["JSON from a partner","Pydantic checks and converts","dataclass Coin for everything after that"],"hl":[2]}},
+      f: [["dc","mem","good","Pydantic checks and converts"]], note: "CoinIn.model_validate(raw) → Coin(…)", m: ["JSON from a partner","Pydantic checks and converts","dataclass Coin for everything after that"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["`@dataclass` writes `__init__`, `__repr__` and `__eq__` from the annotations and checks no types. Mutable defaults need a `default_factory`, rules belong into `__post_init__`. With `==` by value and without `frozen` there is no hash. `frozen=True` makes a value of it, as deep as its fields are. `order=True` and the unnamed `__init__` both depend on the order of the lines, `kw_only=True` frees you of that.",
+          "`__slots__` exchanges the open dict for fixed places: about 40 per cent less with three fields, and no typing errors, but no `cached_property` and only if the whole chain joins in. In the catalogue the coin is a frozen dataclass with slots, and two million of them fit into 115 megabytes. In an interview, do not say “slots make it fast”. Say what they replace, name a number that you have measured, and the price."],
+      c: ["key","Frozen and with slots for small values. Measure before you save memory."], on: ["dc"], o: {"mem":{"l":"Recap","c":["@dataclass(frozen=True, slots=True)","value, key, no dict","Coin('FR', 1898, 20) in a set"],"hl":[2]}},
+      f: [["dc","mem","good","value, key, no dict"]], note: "replace(coin, year=1899) · hash(coin) · hasattr(coin, \"__dict__\") → False", m: ["@dataclass(frozen=True, slots=True)","value, key, no dict","Coin('FR', 1898, 20) in a set"],
+      table: [["Switch","Effect"],["field(default_factory=list)","a new list per object"],["field(repr=False, compare=False)","out of the log, out of =="],["frozen=True","no assignment, hash of the fields"],["eq=False","identity: equal only to itself"],["kw_only=True","named arguments, free order"],["slots=True","fixed places, creates a new class"],["NamedTuple","is a tuple, also in =="]] },
+  ],
+  code: { title: 'PYTHON', name: "catalogue.py", src: `from dataclasses import dataclass, field, replace, fields, FrozenInstanceError, InitVar
+
+@dataclass
+class Entry:
+    country: str
+    year: int
+    euros: float = field(init=False)
+    price: InitVar[float]
+    rate: InitVar[float] = 1.0
+    tags: list[str] = field(default_factory=list)
+    note: str = field(default="", repr=False, compare=False)
+    metal = "silver"                                    # no annotation: no field
+    def __post_init__(self, price, rate):
+        self.country = self.country.upper()
+        if self.year > 2100: raise ValueError(f"year {self.year}")
+        self.euros = round(price * rate, 2)
+
+a, b = Entry("fr", 1898, 100, 0.9), Entry("FR", 1898, 90, note="scratched")
+a.tags.append("gold")
+print(a, "|", b.tags, [f.name for f in fields(a)])
+a.tags.clear(); print("equal without the note:", a == b)
+print("types are not checked:", Entry("it", 1900, 1, tags="no list").tags)
+for bad in (lambda: Entry("fr", 9999, 1)), (lambda: {a: 1}):
+    try: bad()
+    except (ValueError, TypeError) as e: print(type(e).__name__, "|", e)
+
+@dataclass(frozen=True, order=True)
+class Money:
+    cents: int
+    currency: str = "EUR"
+m = Money(500)
+try: m.cents = 1
+except FrozenInstanceError as e: print(type(e).__name__, "|", e)
+print(replace(m, cents=700), {Money(500): "found"}[m], max(Money(5), Money(70)))
+
+class Kind: pass
+for eq, frozen in (True, False), (True, True), (False, False):
+    C = dataclass(eq=eq, frozen=frozen)(type("C", (), {"__annotations__": {"x": int}}))
+    print(f"eq={eq!s:5} frozen={frozen!s:5}", "no hash" if C.__hash__ is None else "identity" if C.__hash__ is object.__hash__ else "hash of the fields")`, out: `Entry(country='FR', year=1898, euros=90.0, tags=['gold']) | [] ['country', 'year', 'euros', 'tags', 'note']
+equal without the note: True
+types are not checked: no list
+ValueError | year 9999
+TypeError | cannot use 'Entry' as a dict key (unhashable type: 'Entry')
+FrozenInstanceError | cannot assign to field 'cents'
+Money(cents=700, currency='EUR') found Money(cents=70, currency='EUR')
+eq=True  frozen=False no hash
+eq=True  frozen=True  hash of the fields
+eq=False frozen=False identity
+` },
+  codes: [{ title: 'PYTHON', name: "room.py", src: `import tracemalloc
+from dataclasses import dataclass
+from typing import NamedTuple
+
+@dataclass
+class Plain: country: str; year: int; face: float
+@dataclass(slots=True)
+class Slotted: country: str; year: int; face: float
+class Named(NamedTuple): country: str; year: int; face: float
+
+def room(make, n=20_000):
+    tracemalloc.start()
+    keep = [make() for _ in range(n)]
+    size = tracemalloc.get_traced_memory()[0]; tracemalloc.stop()
+    return size / n
+def asked():
+    p = Plain("FR", 1898, 20.0); vars(p); return p      # somebody looks at the dict
+r = {"slots": room(lambda: Slotted("FR", 1898, 20.0)), "named tuple": room(lambda: Named("FR", 1898, 20.0)),
+     "ordinary": room(lambda: Plain("FR", 1898, 20.0)), "dict asked for": room(asked)}
+print("from small to large:", sorted(r, key=r.get))
+print("slots save at least a quarter:", r["slots"] < 0.75 * r["ordinary"])
+
+c = Slotted("FR", 1898, 20.0)
+try: c.yaer = 1900
+except AttributeError as e: print("AttributeError:", e)
+class Rare(Slotted): pass
+rare = Rare("FR", 1898, 20.0); rare.anything = 1
+print("child without slots:", hasattr(c, "__dict__"), hasattr(rare, "__dict__"))`, out: `from small to large: ['slots', 'named tuple', 'ordinary', 'dict asked for']
+slots save at least a quarter: True
+AttributeError: 'Slotted' object has no attribute 'yaer' and no __dict__ for setting new attributes
+child without slots: False True
+` }, { title: 'PYTHON', name: "traps.py", src: `from dataclasses import dataclass, field
+from functools import cached_property
+from typing import NamedTuple
+
+def attempt(label, fn):
+    try: print(f"{label}: {fn()}")
+    except (TypeError, ValueError) as e: print(f"{label}: {type(e).__name__}: {e}")
+
+def one_list():
+    @dataclass
+    class C: tags: list = []
+def default_in_slots():
+    class C: __slots__ = ("year",); year = 1900
+def two_layouts():
+    A, B = (type(n, (), {"__slots__": (n,)}) for n in "ab")
+    return type("C", (A, B), {})
+def parent_default():
+    @dataclass
+    class P: a: int; b: int = 0
+    @dataclass
+    class C(P): c: int
+def parent_named():
+    @dataclass
+    class P: a: int; b: int = 0
+    @dataclass
+    class C(P): c: int = field(kw_only=True)
+    return C(1, c=3)
+def cached():
+    @dataclass(slots=True)
+    class C:
+        x: int
+        @cached_property
+        def twice(self): return self.x * 2
+    return C(1).twice
+for f in one_list, default_in_slots, two_layouts, parent_default, parent_named, cached:
+    attempt(f.__name__, f)
+
+@dataclass(frozen=True)
+class Tagged: tags: list
+t = Tagged([]); t.tags.append("shallow"); print(t)
+attempt("hash", lambda: hash(t))
+
+registry = []
+def register(cls): registry.append(cls); return cls
+@dataclass(slots=True)
+@register
+class Coin: year: int
+print("registered class is Coin:", registry[0] is Coin)
+
+class Metres(NamedTuple): n: int
+class Seconds(NamedTuple): n: int
+print("5 m == 5 s:", Metres(5) == Seconds(5))`, out: `one_list: ValueError: mutable default <class 'list'> for field tags is not allowed: use default_factory
+default_in_slots: ValueError: 'year' in __slots__ conflicts with class variable
+two_layouts: TypeError: multiple bases have instance lay-out conflict
+parent_default: TypeError: non-default argument 'c' follows default argument 'b'
+parent_named: parent_named.<locals>.C(a=1, b=0, c=3)
+cached: TypeError: No '__dict__' attribute on 'C' instance to cache 'twice' property.
+Tagged(tags=['shallow'])
+hash: TypeError: unhashable type: 'list'
+registered class is Coin: False
+5 m == 5 s: True
+` }],
+  quiz: [["A dataclass with the default settings is used as a dict key. What happens?",["It works, by value","It works, by identity","TypeError: unhashable"],2,"eq without frozen sets __hash__ to None."],["class Rare(Coin): pass, and Coin has __slots__. What is true?",["Rare objects have a dict again","Rare inherits the prohibition","TypeError"],0,"Each class in the chain has to declare __slots__."],["Metres(5) == Seconds(5), both NamedTuples. Result?",["False","True","TypeError"],1,"Both are the tuple (5,), and tuples compare contents only."]],
+  cheat: ["`@dataclass`: `__init__`, `__repr__`, `__eq__` from the annotations. No check of types. No annotation, no field.","Mutable: `field(default_factory=list)`. `repr=False`, `compare=False`, `init=False`.","`__post_init__`: rules, one form, derived fields. `InitVar` is handed on, not stored.","Hash: eq + frozen → fields; eq alone → none; `eq=False` → identity.","`frozen=True` is shallow. `replace(x, year=1)`; inside `object.__setattr__`.","`kw_only=True`: free order, no quarrel with defaults of the parent.","`__slots__`: fixed places, no dict; the whole chain has to join in; no `cached_property`.","`slots=True` creates a new class: registering decorators go on top. NamedTuple is a tuple, also in `==`."],
+}),
+/* == end slots-dataclasses == */
 };
