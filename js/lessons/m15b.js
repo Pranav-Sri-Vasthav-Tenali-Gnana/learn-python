@@ -1,131 +1,6 @@
 import { lesson } from '../mk.js';
 // Module “Complete Design Patterns” "Complete Design Patterns", part B: the 7 structural patterns.
 export default {
-/* == dp-flyweight == */
-'dp-flyweight': lesson({
-  learn: ['Recognise memory blow-ups from millions of similar objects', 'Split state into intrinsic (shared) and extrinsic (per use)', 'Implement a flyweight factory with a cache and immutable flyweights', 'Use Python’s own flyweights: small ints, interning, enums, __slots__', 'Measure the saving and know the CPU/complexity cost', 'Recognise Flyweight in pandas categoricals, tokenizers and renderers'],
-  met: ['Memory', 'Objects', 'Mutability'],
-  boxes: [['client', 'Client', 'user', 'passes extrinsic state'], ['factory', 'FlyweightFactory', 'gear', 'get(key)'], ['pool', 'Pool', 'grid', 'cache of shared'], ['fly', 'Flyweight', 'layers', 'intrinsic, immutable'], ['context', 'Context', 'chip', 'extrinsic: x, y']],
-  steps: [
-    { tag: 'PROBLEM', n: 'Memory', h: 'Problem: millions of objects that are mostly the same',
-      p: ['A map renders a forest of 1,000,000 trees. Each `Tree` object stores its species name, colour, texture bytes and mesh, plus its own x and y. Only x and y differ; the rest is repeated for every tree of the same species, so memory explodes. The same shape appears in text editors (a glyph per character), particle systems, map tiles, and log processing where millions of records repeat the same strings.',
-        'Python objects are not cheap: an empty instance with a `__dict__` costs well over 100 bytes before any data.'],
-      c: ['warn', 'Repeating identical heavy state in millions of objects wastes memory; Python objects have high per-object overhead.'], bad: ['context'], note: '1,000,000 × Tree(species, colour, texture, mesh, x, y)   # species data copied a million times', m: ['huge', '1,000,000', '—'] },
-    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: share fine-grained objects efficiently',
-      p: ['Flyweight uses **sharing** to support large numbers of fine-grained objects efficiently. Split each object’s state into **intrinsic** state (shared, context-independent, immutable: species name, colour, texture) and **extrinsic** state (varies per use, supplied by the client: x, y). Store one flyweight per distinct intrinsic state and keep only the extrinsic state per object.',
-        '1,000,000 trees of 3 species become **3** `TreeType` flyweights plus a million small `(x, y, type)` records.'],
-      c: ['key', 'Intrinsic = shared + immutable (in the flyweight); extrinsic = per use (passed in or stored compactly).'], on: ['fly', 'context'], f: [['context', 'fly', 'good', 'refers to shared']], note: 'TreeType("oak", "green", texture)  ×3   +   (x, y, type_ref) ×1,000,000', m: ['small', '3 + records', 'immutable'] },
-    { tag: 'CONCEPT', n: 'Participants', h: 'Participants and collaborations',
-      p: ['**Flyweight**: holds intrinsic state and accepts extrinsic state as method arguments (`draw(canvas, x, y)`). **FlyweightFactory**: creates and **caches** flyweights, returning an existing one for a known key. **Context**: stores extrinsic state and a reference to its flyweight (the per-tree record). **Client**: obtains flyweights only through the factory.',
-        'Collaboration: the client asks the factory for `("oak", "green")`; the factory returns the cached instance or creates and stores it; operations combine the flyweight’s intrinsic data with the context’s extrinsic data at call time.'],
-      c: ['tip', 'Clients must get flyweights from the factory, never construct them, or sharing silently breaks.'], on: ['client', 'factory', 'pool', 'fly', 'context'], f: [['client', 'factory', 'acc', 'get("oak")'], ['factory', 'pool', 'good', 'cached?'], ['pool', 'fly', 'good', 'shared']], note: 'TreeFactory.get("oak", "green") is TreeFactory.get("oak", "green")  → True', m: ['small', 'few', 'immutable'] },
-    { tag: 'SOLUTION', n: 'Classic', h: 'Classic implementation',
-      p: ['`TreeType` is a frozen dataclass (`name`, `colour`, `texture`) with `draw(x, y)`. `TreeFactory` keeps `_types: dict[tuple, TreeType]` and `get(name, colour, texture)` returns the cached instance or creates it. `Forest.plant(x, y, name, colour, texture)` stores `Tree(x, y, type)` records whose `type` is the shared flyweight.',
-        'The Build-it tab plants 30,000 trees of 3 species, proves there are only 3 `TreeType` objects, and compares the approximate memory of shared versus duplicated state.'],
-      c: ['tip', 'A dict keyed by intrinsic state is the flyweight factory; frozen dataclasses make sharing safe.'], on: ['factory', 'fly'], note: 'def get(self, *key):\n    if key not in self._types: self._types[key] = TreeType(*key)\n    return self._types[key]', m: ['small', '3 + records', 'immutable'] },
-    { tag: 'THEORY', n: 'Immutability', h: 'Theory: flyweights must be immutable',
-      p: ['Because one flyweight is shared by thousands of contexts, **mutating** it changes all of them: recolouring one oak recolours every oak. Make flyweights immutable (`@dataclass(frozen=True)`, tuples, `__slots__` without setters) and put anything that varies per use into the extrinsic state.',
-        'Immutability also makes flyweights **hashable** (usable as dict keys and set members) and **thread-safe** to share without locks.'],
-      c: ['warn', 'Mutating a shared flyweight changes every context that uses it: make flyweights immutable.'], on: ['fly'], bad: ['context'], note: 'oak.colour = "red"   # would recolour EVERY oak → use frozen=True', m: ['small', 'few', 'must be'] },
-    { tag: 'SOLUTION', n: 'Pythonic', h: 'Pythonic factories: cache, WeakValueDictionary, intern',
-      p: ['The simplest flyweight factory is `@functools.cache` on a constructor function: `tree_type("oak", "green")` returns the same object for the same arguments. If flyweights should disappear when nobody uses them, store them in a `weakref.WeakValueDictionary`, which drops entries when the last strong reference dies.',
-        'For strings, `sys.intern(s)` returns a canonical shared copy, so millions of repeated keys (column names, tags, tokens) share memory and compare by identity quickly. CPython already interns identifiers and many literal strings.'],
-      c: ['key', '@functools.cache constructor, WeakValueDictionary for collectable flyweights, sys.intern for strings.'], on: ['factory', 'pool'], note: '@functools.cache\ndef tree_type(name, colour): return TreeType(name, colour)\ntag = sys.intern(raw_tag)', m: ['small', 'few', 'immutable'] },
-    { tag: 'CONCEPT', n: 'Python’s own', h: 'Flyweights Python already uses',
-      p: ['CPython caches **small integers** from -5 to 256: every `5` is the same object. It **interns** short identifier-like strings. `None`, `True`, `False` and **enum members** are shared instances. Empty tuples and frozensets are shared. This is why `a is b` sometimes works for small ints and fails for large ones: an implementation detail you must never rely on; compare values with `==`.',
-        '**`__slots__`** complements Flyweight on the extrinsic side: the million per-tree records become much smaller without per-instance `__dict__` (module “Design Patterns in Python”). Sometimes the best extrinsic storage is not objects at all but parallel arrays (`array`, NumPy).'],
-      c: ['tip', 'Small ints, interned strings, enums are flyweights; __slots__ or arrays shrink the extrinsic records.'], on: ['fly', 'context'], note: 'a = 256; b = 256; a is b → True   ·   a = 1000; b = int("1000"); a is b → False   (use ==)', m: ['small', 'few', 'immutable'] },
-    { tag: 'THEORY', n: 'Consequences', h: 'Consequences and measuring',
-      p: ['Gains: large **memory savings** when many objects share intrinsic state, fewer allocations, better cache locality. Costs: **CPU** to look up flyweights and to pass or recompute extrinsic state, more **complex** code (state split across objects), and a factory that must be used consistently.',
-        'Measure before and after: `sys.getsizeof` for single objects, `tracemalloc` snapshots for real totals, or memory profilers. Flyweight is worth it at hundreds of thousands of objects, not hundreds.'],
-      c: ['tip', 'Worth it at scale (100k+ similar objects). Measure with tracemalloc; pay in CPU and complexity.'], on: ['pool', 'context'], note: 'tracemalloc.start(); build(); current, peak = tracemalloc.get_traced_memory()', m: ['small', 'many', 'immutable'] },
-    { tag: 'TRADE-OFF', n: 'Pitfalls', h: 'Pitfalls',
-      p: ['**Mutable flyweights**; **clients constructing flyweights directly** (bypassing the factory, so sharing is lost); **unbounded factories** that never release entries (a memory leak of their own; use weak values or an LRU); **identity assumptions** (`is` on ints or strings that happen to be cached in tests but not in production).',
-        '**Premature flyweights**: splitting state for a few thousand objects adds complexity for a saving nobody notices.'],
-      c: ['warn', 'Immutable, factory-only creation, bounded caches, never rely on `is` for values, and only at real scale.'], bad: ['pool'], note: 'if user_input is "admin":   # works with interned literals, fails for runtime strings', m: ['small', 'careful', 'immutable'] },
-    { tag: 'CASE', n: 'Real uses', h: 'Flyweight in real code',
-      p: ['**pandas categoricals**: a column with a million repeated strings stores small integer **codes** plus one array of unique **categories**: intrinsic values shared, extrinsic codes per row (often a 10× memory reduction). **Tokenizers** map text to vocabulary ids; each token string exists once. **Font rendering** caches glyphs; game engines use instanced rendering for repeated meshes.',
-        '**Django and SQLAlchemy** identity maps share one object per database row in a session (sharing by identity, a related idea). `sys.intern` is used by parsers and JSON libraries for repeated keys.'],
-      c: ['tip', 'pandas category dtype, tokenizer vocabularies, glyph caches, sys.intern: flyweights at work.'], on: ['fly', 'pool'], note: 'df["country"] = df["country"].astype("category")   # codes per row + shared categories', m: ['small', 'many', 'immutable'] },
-    { tag: 'CASE', n: 'Compare', h: 'Flyweight versus Singleton, Prototype and Composite',
-      p: ['**Singleton**: exactly one instance of a class. **Flyweight**: one instance **per distinct intrinsic state**, possibly many, always immutable. **Prototype** **copies** objects to get independent instances; Flyweight **shares** to avoid copies. **Composite** leaves are often flyweights (characters in a document tree); the composite structure supplies the extrinsic state (position).',
-        'Flyweight factories are frequently implemented as caches (Multiton keyed by intrinsic state) and combine with **State** and **Strategy** objects, which are naturally stateless and shareable.'],
-      c: ['key', 'Singleton: one per class. Flyweight: one per intrinsic state, immutable. Prototype copies; Flyweight shares.'], on: ['fly'], table: [['Pattern', 'Instances', 'Goal'], ['Singleton', 'one', 'uniqueness'], ['Flyweight', 'one per intrinsic key', 'memory via sharing'], ['Prototype', 'many copies', 'cheap creation'], ['Multiton', 'one per key', 'keyed uniqueness']], note: 'share immutable state; pass the rest in', m: ['small', 'few', 'compare'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: Flyweight',
-      table: [['Aspect', 'Summary'], ['Intent', 'share fine-grained objects to support huge numbers efficiently'], ['Split', 'intrinsic (shared, immutable) vs extrinsic (per use)'], ['Participants', 'Flyweight, FlyweightFactory, Context, Client'], ['Python', 'functools.cache, WeakValueDictionary, sys.intern, __slots__'], ['Rules', 'immutable, factory-only, measure first'], ['Seen in', 'small ints, interning, pandas categoricals, tokenizers']],
-      c: ['tip', 'Next: Proxy.'], on: ['client', 'factory', 'pool', 'fly', 'context'], note: 'store the common part once', m: ['small', 'few', 'immutable'] },
-  ],
-  code: { title: 'PYTHON', noviz: true, src: `import sys, functools, weakref
-from dataclasses import dataclass
-
-@dataclass(frozen=True)              # intrinsic state: shared and immutable
-class TreeType:
-    name: str
-    colour: str
-    texture: bytes
-    def draw(self, x, y):
-        return f"{self.name}@({x},{y})"
-
-class TreeFactory:                    # flyweight factory with a cache
-    def __init__(self): self._types = {}
-    def get(self, name, colour, texture):
-        key = (name, colour, texture)
-        if key not in self._types:
-            self._types[key] = TreeType(name, colour, texture)
-        return self._types[key]
-    def count(self): return len(self._types)
-
-class Tree:                           # context: extrinsic state only
-    __slots__ = ("x", "y", "type")
-    def __init__(self, x, y, type_):
-        self.x, self.y, self.type = x, y, type_
-
-factory = TreeFactory()
-SPECIES = [("oak", "green", b"O" * 2000), ("pine", "dark", b"P" * 2000), ("birch", "white", b"B" * 2000)]
-forest = [Tree(i % 300, i // 300, factory.get(*SPECIES[i % 3])) for i in range(30_000)]
-
-print("trees:", len(forest), "| shared TreeType objects:", factory.count())
-print(forest[0].type is forest[3].type, forest[0].type.draw(forest[0].x, forest[0].y))
-
-shared = sum(sys.getsizeof(t.texture) for t in factory._types.values())
-duplicated = len(forest) * sys.getsizeof(b"O" * 2000)
-print(f"texture memory shared: {shared:,} B vs duplicated: {duplicated:,} B")
-
-try:
-    forest[0].type.colour = "red"
-except Exception as e:
-    print("flyweights are immutable:", type(e).__name__)
-
-# Pythonic factory: functools.cache
-@functools.cache
-def tile(kind):
-    return TreeType(kind, "n/a", b"")
-print("cached factory shares:", tile("grass") is tile("grass"))
-
-# collectable flyweights: WeakValueDictionary drops unused entries
-class Glyph:
-    def __init__(self, ch): self.ch = ch
-pool = weakref.WeakValueDictionary()
-def glyph(ch):
-    g = pool.get(ch)
-    if g is None:
-        g = pool[ch] = Glyph(ch)
-    return g
-a = glyph("A")
-print("pool size while used:", len(pool))
-del a
-print("pool size after release:", len(pool))
-
-# string interning
-s1 = "".join(["user", "_id"])
-s2 = "".join(["user", "_id"])
-print("equal:", s1 == s2, "| same object:", s1 is s2, "| interned same:", sys.intern(s1) is sys.intern(s2))` },
-  quiz: [
-    ['Which state goes into a flyweight?', ['Extrinsic, per-use state', 'Intrinsic, shared, immutable state', 'Everything'], 1, 'Extrinsic state is passed in.'],
-    ['Why must flyweights be immutable?', ['Speed', 'A change would affect every context sharing it', 'Python requires it'], 1, 'Shared means shared.'],
-    ['pandas category dtype is an example because…', ['it compresses files', 'rows store small codes pointing to shared unique values', 'it uses threads'], 1, 'Codes + categories.'],
-  ] }),
-/* == end dp-flyweight == */
 /* == dp-proxy == */
 'dp-proxy': lesson({
   learn: ['Recognise when access to an object must be controlled, deferred or remote', 'Name the participants: Subject, RealSubject, Proxy, Client', 'Implement virtual, protection, caching, logging and remote proxies', 'Write a generic proxy with __getattr__ and know the dunder trap', 'Explain transparency limits: identity, isinstance, latency', 'Recognise proxies in weakref, mock, Django lazy objects and ORMs'],
@@ -1131,7 +1006,7 @@ a shared result: ['Ada', 'oops']
       f: [["facade","mem","good","retries? provider? timeout?"]], note: "def warn(to, text, *, link=None): …      def remind(to, text): …", m: ["warn(to, text)","retries? provider? timeout?","a default inside, or the settings"] },
     { tag: "SOLUTION", n: "A package as a door", h: "How does Python build facades without a class?", 
       p: ["With a package. Inside there are `_channels.py`, `_shells.py`, `_groups.py`, and in the `__init__.py` stand two lines: `from ._api import warn, remind` and `__all__ = [\"warn\", \"remind\"]`. Whoever writes `from notify import warn` does not see how many files there are. You may split them, rename them, merge them, and as long as the names in `__init__` remain, nobody notices. The underscore in the file names says: at your own risk.",
-          "This works for the reader as well, who opens `__init__.py` and sees in ten lines what the package can do. Two things to mind. Everything imported there is loaded by **everybody**, so a heavy library for the rare case makes each start slow; import it in the function, or in a module-level `__getattr__`. And your own inner modules should import each other directly, `from ._channels import Sms`, and not through the front door, or else you get a circular import."],
+          "This works for the reader as well, who opens `__init__.py` and sees in ten lines what the package can do. Two things to mind. Everything imported there is loaded by **everybody**, so a heavy library for the rare case makes each start slow; import it in the function, or from Python 3.15 on with `lazy import`. And your own inner modules should import each other directly, `from ._channels import Sms`, and not through the front door, or else you get a circular import."],
       c: ["key","__init__.py with a few names and __all__ is the door. Inner files have an underscore and may change."], on: ["facade"], o: {"mem":{"l":"A package as a door","c":["from notify import warn","notify/__init__.py","_channels, _shells, _groups"],"hl":[2]}},
       f: [["facade","mem","good","notify/__init__.py"]], note: "from ._api import warn, remind; __all__ = [\"warn\", \"remind\"]", m: ["from notify import warn","notify/__init__.py","_channels, _shells, _groups"] },
     { tag: "THEORY", n: "Who brings the parts?", h: "Where does `warn` get its channel from?", 
@@ -1299,4 +1174,191 @@ print([hit for path, source in FILES.items() for hit in past_the_door(path, sour
   cheat: ["Facade: a new, simple entrance to several parts. The parts know nothing of it.","Parameters: only what the caller can know. A `bool` that changes the meaning is a second function.","Python: a function, or a package with a short `__init__.py`, `__all__` and `_inner` files.","Parts are handed in to the class, and at most a thin function with a default object beside it (`random`).","A step fails: counter-steps in reverse (`ExitStack`, `pop_all()`). The irreversible one last.","Out come your own types and errors, never those of the library.","Cut by wish (`Checkout`, `Refunds`). 60 methods and 18 parts = god object. No business rules inside.","Passing by is fine for convenience, but not if the door guarantees something."],
 }),
 /* == end dp-facade == */
+/* == dp-flyweight == */
+'dp-flyweight': lesson({
+  min: 32,
+  learn: ["Separate what an object shares with others from what is its own","Hand out shared objects through a dict or a cached function","Make shared objects unchangeable, and say what happens otherwise","Choose keys with care, and let unused entries go","Shrink the own part: slots, arrays, codes","Measure first, and ask whether all of it must be in memory at once"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["client","Client","user","needs a million"],["factory","Factory","gear","get(key)"],["pool","Pool","grid","one per key"],["fly","Shared part","layers","unchangeable"],["context","Own part","chip","receiver, number"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Four gigabytes", h: "A million messages, and what is in them?", 
+      p: ["On the first of the month every customer gets a receipt. The program creates a million `Message` objects and sends them one after the other. Each has a receiver and a sum. And each has its template, the logo and the footer, loaded afresh from the file whenever a message is created. Two small things that are different each time, and four kilobytes that are the same each time. That makes four gigabytes, and the server has two.",
+          "Nobody did anything silly here. An object should be complete, that is what one learns, and with a hundred messages nobody would ever have noticed. It is the **number** that turns a harmless habit into a fault. Look at the objects side by side and ask what would change if the template lay there only once. For the messages nothing at all: they only read it. So a million of them can read the same one."],
+      c: ["warn","If very many objects each carry their own copy of the same thing, the number makes a problem of it."], bad: ["context"], o: {"mem":{"l":"Four gigabytes","c":["to, sum: 100 bytes","template, logo, footer: 4 KB","× 1,000,000 = 4 GB"],"hl":[2]}},
+      f: [["context","mem","bad","template, logo, footer: 4 KB"]], note: "Message(to=\"Ada\", total=12, template=load(\"receipt.html\"), logo=load(\"logo.png\"))", m: ["to, sum: 100 bytes","template, logo, footer: 4 KB","× 1,000,000 = 4 GB"] },
+    { tag: "CONCEPT", n: "Whose is it?", h: "How do you divide an object?", 
+      p: ["With one question for each field: **does it belong to this object alone, or is it the same for many?** Receiver and sum belong to the message. Template, logo and footer belong to the *kind* of message, and of these there are perhaps five. So you build two things from one: a small `Message` with its receiver, its sum and a reference, and a `Design` with the heavy parts. Five designs, a million small messages, and each points to one of the five.",
+          "This is **Flyweight**. The book calls the shared part *intrinsic* and the own part *extrinsic*, words that one confuses for ever; “shared” and “own” do just as well. In boxing, flyweight is the lightest class, and the name means the small objects that you can suddenly afford in great number. A reference takes eight bytes. Instead of four kilobytes each message now carries eight bytes for its design."],
+      c: ["key","Shared: the same for many, stored once. Own: different each time, small. In between there is a reference."], on: ["fly"], o: {"mem":{"l":"Whose is it?","c":["1,000,000 messages","a reference, 8 bytes","5 designs of 4 KB"],"hl":[2]}},
+      f: [["fly","mem","good","a reference, 8 bytes"]], note: "Message(to, total, design)        Design(template, logo, footer)", m: ["1,000,000 messages","a reference, 8 bytes","5 designs of 4 KB"], hub: [["java","dp-flyweight"]] },
+    { tag: "SOLUTION", n: "Handed out", h: "How do you make sure there are only five?", 
+      p: ["By nobody calling `Design(…)` directly. There is one function, `design(kind)`. It looks into a dict: if the kind is there, it returns the object that exists, otherwise it creates one and notes it. Whoever asks twice gets the same object twice. In Python this needs no class of its own, since `@functools.cache` above a function is exactly that: a dict with a door. At the second call the function does not even run, so the file is read five times and not a million.",
+          "The weak point is the side door. If somebody writes `Design(load(…))` by hand, it works, and only the memory grows again. No test fails. So give the class an underscore, or explain in the docstring which way is meant. And do not confuse this with Singleton. There it is “one for the whole program”, here it is “one **per key**”. The reason is a different one as well: not uniqueness, but weight."],
+      c: ["key","A dict from key to object, or @cache above the function that creates. All get their objects from there."], on: ["factory"], o: {"mem":{"l":"Handed out","c":["design(\"receipt\") a million times","found in the dict 999,999 times","loaded once"],"hl":[2]}},
+      f: [["factory","mem","good","found in the dict 999,999 times"]], note: "@functools.cache def design(kind: str) -> Design: return Design(load(kind + \".html\"), …)", m: ["design(\"receipt\") a million times","found in the dict 999,999 times","loaded once"] },
+    { tag: "THEORY", n: "What an object weighs", h: "Where does the memory go in Python?", 
+      p: ["More into the packaging than into the content. An integer takes 28 bytes, a short text about 45, an empty list 56. An ordinary object has a head, and to that comes what it stores its attributes in. With `sys.getsizeof` you see just one object, **without** the things it refers to. A `Message` appears to be tiny, although a whole template hangs on it; and for two messages with the same template nobody tells you that it counts only once.",
+          "So measure the whole instead of adding up. `tracemalloc` notes every allocation: start it, build ten thousand objects, look at how much was added, divide. This takes five minutes and gives you a number per object. Multiply it by the number you expect, and you know whether there is a problem at all. Under a hundred thousand objects the answer is nearly always no, and then the right step is to go home."],
+      c: ["key","getsizeof shows one object without its references. Measure with tracemalloc: build 10,000, divide, extrapolate."], on: ["context"], o: {"mem":{"l":"What an object weighs","c":["10,000 messages","tracemalloc before and after","bytes per message × expected number"],"hl":[2]}},
+      f: [["context","mem","good","tracemalloc before and after"]], note: "tracemalloc.start(); xs = [make(i) for i in range(10_000)]; now, peak = tracemalloc.get_traced_memory()", m: ["10,000 messages","tracemalloc before and after","bytes per message × expected number"] },
+    { tag: "PROBLEM", n: "Painted for all", h: "Ada wants her receipt in red. What happens?", 
+      p: ["Somebody writes `msg.design.colour = \"red\"`, and a million receipts are red. What is shared is shared, and the line does not show that it reaches further than the one message. Worse, it depends on the time: those already sent are blue, those after it red. Such a fault is hard to find, because at the place where it shows, in Bo's receipt, nobody has changed anything.",
+          "So the shared part must be **unchangeable**, and not by agreement but by construction. `@dataclass(frozen=True)` raises a `FrozenInstanceError` in the very line that wants to paint. But frozen concerns only the attributes: a list inside can still be extended, so use tuples, and `frozendict` instead of `dict`, which is built in since Python 3.15. And if Ada really should have red, then she gets another design, `design(\"receipt\", \"red\")` or `replace(d, colour=\"red\")`. Her reference changes, and the shared object does not."],
+      c: ["warn","Whoever changes a shared object changes it for all. Make it frozen, with tuples inside."], bad: ["fly"], o: {"mem":{"l":"Painted for all","c":["msg.design.colour = \"red\"","a million receipts turn red","frozen: an error in this line"],"hl":[2]}},
+      f: [["fly","mem","bad","a million receipts turn red"]], note: "@dataclass(frozen=True, slots=True) class Design: template: str; colour: str; tags: tuple[str, ...]", m: ["msg.design.colour = \"red\"","a million receipts turn red","frozen: an error in this line"] },
+    { tag: "THEORY", n: "The key decides", h: "When are two of them “the same”?", 
+      p: ["When the key is equal. So everything that makes a difference has to be in the key, and **nothing else**. If the colour is missing in it, Ada gets blue although she asked for red, because somebody else asked first. If something superfluous is in it, for instance the order number, then every request creates a new object, and the sharing has silently stopped. Count the entries from time to time: a hundred designs where you expect five mean a key that is too exact.",
+          "Python has two traps of its own. `1`, `1.0` and `True` are equal and have the same hash, so in a dict they are **one** key, and a price of `1` may come back as `True`. And `\"Receipt\"` and `\"receipt\"` are two. So bring the key into a fixed form first: lower case, a tuple instead of a list, sorted options, an enum instead of a text. Do this *in front of* the cached function, as the cache sees what you hand to it, and not what you mean."],
+      c: ["key","In the key belongs all that makes a difference, and nothing more. Normalise it first. 1 == 1.0 == True."], on: ["pool"], o: {"mem":{"l":"The key decides","c":["(\"Receipt\", \"red\") · (\"receipt\", \"red\")","two keys, two objects","lower() before the cache"],"hl":[2]}},
+      f: [["pool","mem","good","two keys, two objects"]], note: "def design(kind, colour=\"blue\"): return _design(kind.lower(), colour)", m: ["(\"Receipt\", \"red\") · (\"receipt\", \"red\")","two keys, two objects","lower() before the cache"] },
+    { tag: "PROBLEM", n: "The pool that never empties", h: "Who removes what nobody needs any more?", 
+      p: ["Nobody, if it is an ordinary dict or `cache`. With five designs that does not matter. But if the key comes from outside, such as “one design per customer”, then the pool keeps an object for each customer who was ever there, and the thing that was to save memory fills it. `lru_cache(maxsize=1000)` limits the number. But it also throws out objects that are still in use, and the next request builds a **second** one beside it. For the memory that is bearable, though then you can no longer rely on “the same”.",
+          "More precise is a `weakref.WeakValueDictionary`. It keeps an entry only as long as somebody else holds the object. When the last message with this design is gone, the entry goes as well. Two things to know: `str`, `int` and `tuple` cannot be referred to weakly, only instances of your own classes, and with `slots=True` you have to add `weakref_slot=True`. And keep the object in a variable, or else it is gone before you have used it."],
+      c: ["key","Keys from outside need an end: lru_cache(maxsize) or a WeakValueDictionary that forgets what nobody holds."], bad: ["pool"], o: {"mem":{"l":"The pool that never empties","c":["last message with this design is gone","WeakValueDictionary","the entry disappears by itself"],"hl":[2]}},
+      f: [["pool","mem","bad","WeakValueDictionary"]], note: "pool = weakref.WeakValueDictionary(); d = pool.get(k) or pool.setdefault(k, make(k))", m: ["last message with this design is gone","WeakValueDictionary","the entry disappears by itself"] },
+    { tag: "CASE", n: "What Python shares", h: "Why is `a is b` sometimes true for numbers?", 
+      p: ["Because CPython does the same itself. Small integers exist once, from −5 to 256, and every calculation with the result 7 gives the same 7. Python 3.15 has raised the limit to 1024. Here you can see what such a limit is: a detail of the implementation, on which nobody may build. Names in the source code and short texts that look like names are shared as well, and so are the empty tuple, `None`, and the members of an enum.",
+          "From this comes a classic fault. `if status is 200` works in the test, as 200 is small, and `if order_id is 1000` worked on no earlier version and suddenly does on the new one. Two *equal* values need not be the same object, and whether they are depends on where they come from. So compare values with `==` and use `is` only for things that exist once by definition. For a literal Python warns you with a `SyntaxWarning`, and the warning is right."],
+      c: ["warn","Python shares small numbers and many texts, but how many is its own business. Compare values with ==."], on: ["fly"], o: {"mem":{"l":"What Python shares","c":["int(\"256\") is int(\"256\")","the limit: 256, and 1024 in 3.15","never rely on it"],"hl":[2]}},
+      f: [["fly","mem","good","the limit: 256, and 1024 in 3.15"]], note: "x == 200        # not: x is 200", m: ["int(\"256\") is int(\"256\")","the limit: 256, and 1024 in 3.15","never rely on it"] },
+    { tag: "SOLUTION", n: "Texts from files", h: "Why do five million log lines need so many “ERROR”s?", 
+      p: ["Since each line that is read makes new texts. The word `ERROR` in line 1 and the one in line 2 are equal, but they are two objects with about 45 bytes each. With `level`, `host` and `path` that is soon a gigabyte of repetition. `sys.intern(text)` is a ready-made flyweight factory for strings: it returns the one object for this content. One call for each field when reading, and five million references point to four words.",
+          "With JSON there is a nice detail. The keys of the objects are shared by `json.loads` within one document by itself, the **values** are not. So intern those values that repeat often, such as country, status, type, and leave out those that are all different, such as names and numbers, as it costs time there and saves nothing. A dict of your own does it as well, `seen.setdefault(s, s)`, and it also works for tuples, dates and your own frozen objects, which `intern` does not accept."],
+      c: ["key","sys.intern(s) gives the one copy of this text. For everything else: seen.setdefault(x, x)."], on: ["factory"], o: {"mem":{"l":"Texts from files","c":["5,000,000 lines, 4 levels","sys.intern(level)","4 texts and 5,000,000 references"],"hl":[2]}},
+      f: [["factory","mem","good","sys.intern(level)"]], note: "seen = {}; share = lambda x: seen.setdefault(x, x)", m: ["5,000,000 lines, 4 levels","sys.intern(level)","4 texts and 5,000,000 references"] },
+    { tag: "SOLUTION", n: "The other half", h: "And the own part, a million times?", 
+      p: ["It is now the larger one, so make it small. First step: `slots=True` in the dataclass. Then an object has fixed places instead of a dict, and there is no room for attributes that somebody adds later. Second step: no objects any more but **columns**. A million sums as an `array(\"l\")` or a NumPy array are one block with eight bytes per number, without heads and without references. Message number 7 is then no object, but a position in several arrays.",
+          "With this you give something up. There is no `msg.total` any more, and every line of code gets less pleasant. So create the object at the moment when you need it, `Message(to[i], total[i], designs[kind[i]])`, and let it go afterwards. That is the original idea of the book, by the way: the own part is not stored in the object at all, but handed in when calling, `design.render(to, total)`. The shared object does the work, and what is your own comes as an argument."],
+      c: ["key","Own part: slots, then columns. Or do not store it at all, but pass it as an argument: design.render(to, total)."], on: ["context"], o: {"mem":{"l":"The other half","c":["a million objects · three arrays","heads and references · only numbers","the object is made when needed"],"hl":[2]}},
+      f: [["context","mem","good","heads and references · only numbers"]], note: "design.render(to=\"Ada\", total=12)   # the own part comes as an argument", m: ["a million objects · three arrays","heads and references · only numbers","the object is made when needed"] },
+    { tag: "CASE", n: "Codes instead of texts", h: "What does a database have to do with it?", 
+      p: ["A table of orders with the column “country”, and it says “India” four million times. A good database designer makes a second table `countries` and writes only a number in the orders. This is the same idea, fifty years older, and is called *normalising*: what is the same for many stands once, and each row has a reference. The advantage is not only space. If a name changes, it changes in one place. Here sharing is even wanted when something changes.",
+          "In pandas it is `astype(\"category\")`. The column then holds small numbers, and beside it lies a list of the different values. Columns with few different values often shrink to a tenth, and grouping gets faster, because numbers are compared instead of texts. File formats such as Parquet do it by themselves and call it *dictionary encoding*. And Docker shares layers between images: same content, same key, stored once, unchangeable. You see the three words again and again."],
+      c: ["key","Foreign key, category, dictionary encoding, image layers: same content, one key, stored once."], on: ["pool"], o: {"mem":{"l":"Codes instead of texts","c":["4,000,000 × \"India\"","codes 0, 0, 1, 0 … + [\"India\", \"Nepal\"]","one byte per row"],"hl":[2]}},
+      f: [["pool","mem","good","codes 0, 0, 1, 0 … + [\"India\", \"Nepal\"]"]], note: "df[\"country\"] = df[\"country\"].astype(\"category\")", m: ["4,000,000 × \"India\"","codes 0, 0, 1, 0 … + [\"India\", \"Nepal\"]","one byte per row"] },
+    { tag: "TRADE-OFF", n: "Must it all be there?", h: "Is sharing the best solution at all?", 
+      p: ["Look at the program once more. It creates a million messages and *then* sends them. Why actually in a list? If it makes one, sends it, and makes the next, then there is one message in memory. A **generator** instead of a list, and the problem is gone, with the copied templates and all. Sharing makes the objects smaller. Not keeping them at all is smaller still. So ask this first, before you divide classes.",
+          "Flyweight pays if the objects really must be there **at the same time**: the trees on a map, the cells of a table in which one scrolls, a graph that is searched. And it has a price. The code is in two parts, each access goes through a reference, and everybody has to know that the shared part is taboo. With a thousand objects you buy a good deal of complexity and save four megabytes. Measure, and leave it if the number is not impressive."],
+      c: ["key","First: must all be in memory at the same time? A generator often solves it without any pattern."], on: ["client"], o: {"mem":{"l":"Must it all be there?","c":["list of a million → generator","one message at a time","4 KB instead of 4 GB"],"hl":[2]}},
+      f: [["client","mem","good","one message at a time"]], note: "for row in rows: send(Message(row.to, row.total, design(row.kind)))", m: ["list of a million → generator","one message at a time","4 KB instead of 4 GB"] },
+    { tag: "INTERVIEW", n: "Five million records", h: "How does one ask about Flyweight?", 
+      p: ["Rarely by name. Rather: “The process needs 12 GB, what do you do?” Then an order is worth gold. *First* measure, `tracemalloc` or a profiler, which type it is. *Second*, must it all be there at once? *Third*, what is repeated? Share it: `intern`, a cached function, codes. *Fourth*, shrink the own part: slots, arrays, a suitable library. Whoever begins with “I would use `__slots__`” has answered step four before step one.",
+          "If they do ask for the pattern, then the two halves, the factory, and the word *unchangeable* with the reason. And the comparison: **Singleton** is one per class, for uniqueness; Flyweight is one per key, for memory, and changeable singletons are common, changeable flyweights are a fault. **Prototype** is the opposite, as it copies so that everybody has their own. **Object pool** is something else again: there objects are *lent* and given back, like connections, one user at a time."],
+      c: ["key","Measure, stream, share, shrink, in this order. Flyweight: many use it at the same time, so unchangeable."], on: ["client"], o: {"mem":{"l":"Five million records","c":["“12 GB, what now?”","measure → all at once? → repeated? → smaller?","a plan, not a trick"],"hl":[2]}},
+      f: [["client","mem","good","measure → all at once? → repeated? → smaller?"]], note: "Flyweight: shared by all at once · Object pool: lent to one at a time", m: ["“12 GB, what now?”","measure → all at once? → repeated? → smaller?","a plan, not a trick"],
+      table: [["Pattern","How many","Why"],["Flyweight","one per key, unchangeable","memory"],["Singleton","one per class","uniqueness"],["Prototype","a copy for everybody","to be able to change it"],["Object pool","a few, lent and returned","expensive to create"]] },
+    { tag: "RECAP", n: "In short", h: "What do you take with you?", 
+      p: ["Divide the object: what is the same for many lies once, unchangeable, behind a function that hands it out by key. What is its own stays small, or comes as an argument. Mind the key, and mind that the pool does not grow for ever. Before all this stand two questions: have you measured, and must everything be in memory at once?",
+          "The million receipts now run through with five designs. One thing is left. Each design loads its logo when it is created, from a server at the other end of the world, two seconds each time. And three of the five are not even used today. It would be good to have something that looks like the logo, can be passed around like the logo, and only fetches it when somebody really looks. Same interface, but somebody stands at the door. This is the last of the structural patterns."],
+      c: ["key","Shared once and unchangeable, own part small. And first measure, and ask whether a generator will do."], on: ["fly"], o: {"mem":{"l":"In short","c":["1,000,000 messages","5 shared designs","4 GB become a few megabytes"],"hl":[2]}},
+      f: [["fly","mem","good","5 shared designs"]], note: "one per key · frozen · handed out", m: ["1,000,000 messages","5 shared designs","4 GB become a few megabytes"],
+      table: [["Question","Answer"],["What is shared?","all that is the same for many, unchangeable"],["Who creates it?","only the cached function"],["Key?","complete, normalised, nothing superfluous"],["Keys from outside?","maxsize or WeakValueDictionary"],["Before that?","measure; a generator instead of a list"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `import functools, sys, tracemalloc, weakref
+from dataclasses import FrozenInstanceError, dataclass, replace
+
+loads = []
+def load(kind): loads.append(kind); return (kind + " ").encode() * 400   # a few KB
+
+@dataclass(frozen=True, slots=True)
+class Design: kind: str; colour: str; template: bytes
+@functools.cache
+def _design(kind, colour): return Design(kind, colour, load(kind))
+def design(kind, colour="blue"): return _design(kind.lower(), colour)    # the key gets a fixed form
+@dataclass(slots=True)
+class Message: to: int; total: int; design: Design
+
+KINDS = ["receipt", "Receipt", "reminder"]
+msgs = [Message(i, i % 90, design(KINDS[i % 3])) for i in range(30_000)]
+print("messages:", len(msgs), "· designs:", len({id(m.design) for m in msgs}), "· loaded:", loads)
+
+# ---- measured, not guessed
+def weight(make, n=2_000):
+    tracemalloc.start(); keep = [make(i) for i in range(n)]
+    used = tracemalloc.get_traced_memory()[0]; tracemalloc.stop(); return used / len(keep)
+own = weight(lambda i: Message(i, 1, Design("receipt", "blue", load("receipt"))))
+shared = weight(lambda i: Message(i, 1, design("receipt")))
+print("sharing makes a message more than 20 times lighter:", own > 20 * shared)
+
+# ---- unchangeable, and how Ada gets her red one
+try: msgs[0].design.colour = "red"
+except FrozenInstanceError as e: print("FrozenInstanceError:", e)
+msgs[0].design = replace(msgs[0].design, colour="red")
+print(msgs[0].design.colour, msgs[3].design.colour, "· same template:", msgs[0].design.template is msgs[3].design.template)
+
+# ---- the key: 1, 1.0 and True are one
+pool = {}
+for key in (True, 1, 1.0): pool.setdefault(key, f"made for {key!r}")
+print(pool)
+
+# ---- a pool that forgets what nobody holds
+@dataclass(frozen=True, slots=True, weakref_slot=True)
+class Theme: customer: str
+themes = weakref.WeakValueDictionary()
+def theme(c):
+    t = themes.get(c)
+    if t is None: t = themes[c] = Theme(c)
+    return t
+a = theme("ada"); b = theme("ada"); theme("bo")           # nobody keeps bo's
+print("same:", a is b, "· in the pool:", list(themes)); del a, b; print("afterwards:", len(themes))
+try: themes["x"] = "a text"
+except TypeError as e: print("TypeError:", e)`, out: `messages: 30000 · designs: 2 · loaded: ['receipt', 'reminder']
+sharing makes a message more than 20 times lighter: True
+FrozenInstanceError: cannot assign to field 'colour'
+red blue · same template: True
+{True: 'made for True'}
+same: True · in the pool: ['ada']
+afterwards: 0
+TypeError: cannot create weak reference to 'str' object
+` },
+  codes: [{ title: 'PYTHON', name: "columns.py", src: `# Repeated texts, codes, columns, and the generator that makes it all unnecessary
+import functools, json, sys
+from array import array
+
+doc = json.dumps([{"level": "ERROR", "n": i} for i in range(4)])
+rows = json.loads(doc)
+ids = lambda values: len({id(v) for v in values})
+print("keys:", ids(k for r in rows for k in r if k == "level"), "object · values:", ids(r["level"] for r in rows), "objects")
+for r in rows: r["level"] = sys.intern(r["level"])
+print("after intern:", ids(r["level"] for r in rows))
+seen = {}; share = lambda x: seen.setdefault(x, x)
+points = [share((i % 2, 0)) for i in range(1000)]; print("tuples:", ids(points))
+
+def encode(values):                                       # category, dictionary encoding, foreign key
+    codes, known = array("B"), {}
+    for v in values: codes.append(known.setdefault(v, len(known)))
+    return codes, list(known)
+codes, names = encode(["India", "India", "Nepal", "India"] * 1000)
+print(codes[:4].tolist(), names, "· bytes per row:", codes.itemsize, "· back:", names[codes[2]])
+
+numbers = list(range(10_000, 20_000)); column = array("l", numbers)
+in_list = sys.getsizeof(numbers) + sum(map(sys.getsizeof, numbers))
+print("the column is less than half the size of the list:", sys.getsizeof(column) * 2 < in_list)
+
+alive = most = 0
+class Message:
+    def __init__(self, to):
+        global alive, most
+        self.to = to; alive += 1; most = max(most, alive)
+    def __del__(self):
+        global alive
+        alive -= 1
+def run(messages):
+    global most
+    most = alive
+    for m in messages: pass
+    del m
+    return most
+print("list:", run([Message(i) for i in range(500)]), "· generator:", run(Message(i) for i in range(500)) <= 2)`, out: `keys: 1 object · values: 4 objects
+after intern: 1
+tuples: 2
+[0, 0, 1, 0] ['India', 'Nepal'] · bytes per row: 1 · back: Nepal
+the column is less than half the size of the list: True
+list: 500 · generator: True
+` }],
+  quiz: [["Which field belongs in the shared part of a message?",["The receiver","The template","The sum"],1,"It is the same for very many messages."],["Why must the shared part be unchangeable?",["So that it can be stored more quickly","Because a change would hit everybody who uses it","Because Python demands it for dict values"],1,"The one line does not show how far it reaches."],["A list with a million messages is created and then sent. What do you look at first?",["`__slots__`","Whether a generator would do, one message at a time","A metaclass"],1,"What is not kept needs no memory."]],
+  cheat: ["Shared part (same for many, unchangeable) + own part (small) + a reference.","Factory: `@functools.cache def design(kind)`, or a dict. Nobody creates directly.","`@dataclass(frozen=True, slots=True)`, tuples inside. Another variant: `replace(...)`.","Key: complete, normalised. `1 == 1.0 == True` is one key.","Keys from outside: `lru_cache(maxsize)` or `WeakValueDictionary` (`weakref_slot=True`; not for str, int).","Texts: `sys.intern(s)`. Other things: `seen.setdefault(x, x)`.","Small ints are shared up to 256 (3.15: 1024): never `is` for values.","Order: measure (`tracemalloc`), stream, share, shrink (slots, `array`, category)."],
+}),
+/* == end dp-flyweight == */
 };

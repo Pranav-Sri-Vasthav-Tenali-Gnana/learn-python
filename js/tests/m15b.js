@@ -1,229 +1,5 @@
 // Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part B (structural).
 export default {
-/* == dp-flyweight == */
-'dp-flyweight': [
-  ['m', 'What is the intent of Flyweight?', ['One instance', 'Copy objects', 'Use sharing to support large numbers of fine-grained objects efficiently', 'Convert interfaces'], 2, 'Memory through sharing.'],
-  ['m', 'Intrinsic state is…', ['per use, passed in', 'mutable', 'stored in the client only', 'shared, context-independent and immutable'], 3, 'Stored in the flyweight.'],
-  ['m', 'Extrinsic state is…', ['shared', 'stored in the factory', 'varies per use and is supplied by the client/context', 'immutable always'], 2, 'E.g. x, y position.'],
-  ['m', 'Why must flyweights be immutable?', ['Speed', 'Python requires it', 'For pickling', 'A change would affect every context sharing it'], 3, 'Shared means shared.'],
-  ['m', 'Who should create flyweights?', ['Clients directly', 'Any module', 'Only the flyweight factory (cache)', 'The garbage collector'], 2, 'Otherwise sharing silently breaks.'],
-  ['m', 'Simplest Python flyweight factory?', ['A metaclass', 'A global list', 'A thread', '@functools.cache on a constructor function'], 3, 'Same arguments, same object.'],
-  ['m', 'weakref.WeakValueDictionary in a flyweight factory…', ['leaks memory', 'copies values', 'drops flyweights no longer used elsewhere', 'locks values'], 2, 'Collectable flyweights.'],
-  ['m', 'sys.intern(s) returns…', ['a copy', 'bytes', 'a hash', 'a canonical shared string object'], 3, 'Saves memory, fast identity comparison.'],
-  ['m', 'CPython caches which integers?', ['0 to 100', 'all', '-5 to 256', 'none'], 2, 'An implementation detail.'],
-  ['m', 'Should you compare numbers or strings with `is`?', ['Yes, it is faster', 'Only for strings', 'Only for ints', 'No, compare values with ==; caching is an implementation detail'], 3, 'is works by accident in tests.'],
-  ['m', 'Which complements Flyweight on the extrinsic side?', ['metaclasses', 'deepcopy', '__slots__ (smaller per-object records) or arrays', 'threads'], 2, 'Shrink the many small records.'],
-  ['m', 'pandas category dtype is a Flyweight because…', ['it compresses files', 'it uses threads', 'it sorts data', 'rows store small codes pointing to shared unique values'], 3, 'Codes + categories.'],
-  ['m', 'When is Flyweight worth it?', ['For a few hundred objects', 'At hundreds of thousands+ similar objects, after measuring', 'Always', 'Never'], 1, 'Measure first.'],
-  ['m', 'How do you measure memory totals in Python?', ['time.time()', 'tracemalloc snapshots (or memory profilers)', 'len()', 'id()'], 1, 'sys.getsizeof is per object only.'],
-  ['m', 'A flyweight factory that never releases entries can…', ['save memory', 'become a memory leak of its own', 'deadlock', 'raise'], 1, 'Bound it or use weak values.'],
-  ['m', 'Flyweight vs Singleton?', ['Same', 'Singleton: one instance; Flyweight: one immutable instance per intrinsic key', 'Flyweight is mutable', 'Singleton shares per key'], 1, 'Uniqueness vs memory.'],
-  ['m', 'Flyweight vs Prototype?', ['Same', 'Prototype copies; Flyweight shares', 'Flyweight copies', 'Both share'], 1, 'Opposite directions.'],
-  ['m', 'Which is a CPU cost of Flyweight?', ['None', 'Looking up flyweights and passing/recomputing extrinsic state', 'More allocations', 'More copies'], 1, 'Memory vs CPU.'],
-  ['m', 'Enum members can be seen as flyweights because…', ['they are mutable', 'each member is one shared immutable instance', 'they are copied', 'they use threads'], 1, 'Shared everywhere.'],
-  ['m', 'Composite leaves (characters in a document) are often flyweights, with position supplied by…', ['the flyweight', 'the composite structure (extrinsic state)', 'a singleton', 'the factory'], 1, 'Position is extrinsic.'],
-  ['o', `import functools
-from dataclasses import dataclass
-@dataclass(frozen=True)
-class T:
-    name: str
-@functools.cache
-def tree(name): return T(name)
-print(tree("oak") is tree("oak"), tree("oak") is tree("pine"))`, ["True False", "True True", "False False", "False True"], 0, 'One instance per intrinsic key.'],
-  ['o', `from dataclasses import dataclass
-@dataclass(frozen=True)
-class T:
-    colour: str
-t = T("green")
-try:
-    t.colour = "red"
-except Exception as e:
-    print(type(e).__name__)`, ["FrozenInstanceError", "AttributeError", "TypeError", "None"], 0, 'Frozen dataclasses protect shared state.'],
-  ['o', `a = 256
-b = int("256")
-c = 100000
-d = int("100000")
-print(a is b, c is d, c == d)`, ["True False True", "True True True", "False False True", "True False False"], 0, 'Small ints are cached; large ones are not.'],
-  ['o', `import sys
-x = "".join(["user", "_id"])
-y = "".join(["user", "_id"])
-print(x == y, x is y, sys.intern(x) is sys.intern(y))`, ["True False True", "True True True", "False False True", "True False False"], 0, 'intern returns the canonical copy.'],
-  ['o', `import weakref
-class G:
-    def __init__(self, c): self.c = c
-pool = weakref.WeakValueDictionary()
-def glyph(c):
-    g = pool.get(c)
-    if g is None:
-        g = pool[c] = G(c)
-    return g
-a = glyph("A")
-b = glyph("A")
-n1 = len(pool)
-del a, b
-print(n1, len(pool))`, ["1 0", "2 0", "1 1", "0 0"], 0, 'Weak values disappear when unused.'],
-  ['o', `class F:
-    def __init__(self): self.cache = {}
-    def get(self, k):
-        if k not in self.cache:
-            self.cache[k] = object()
-        return self.cache[k]
-f = F()
-objs = [f.get(i % 3) for i in range(1000)]
-print(len(objs), len(set(map(id, objs))))`, ["1000 3", "1000 1000", "3 3", "1000 1"], 0, 'A thousand references, three objects.'],
-  ['o', `class P:
-    __slots__ = ("x", "y")
-    def __init__(self, x, y): self.x, self.y = x, y
-p = P(1, 2)
-try:
-    p.z = 3
-except AttributeError:
-    print("no __dict__", hasattr(p, "__dict__"))`, ["no __dict__ False", "no __dict__ True", "3", "None"], 0, '__slots__ removes the per-instance dict.'],
-  ['o', `from dataclasses import dataclass
-@dataclass(frozen=True)
-class Style:
-    font: str
-    size: int
-print(len({Style("mono", 12), Style("mono", 12), Style("serif", 12)}))`, ["2", "3", "1", "TypeError"], 0, 'Immutable flyweights are hashable.'],
-  ['o', `codes = {}
-cats = []
-def encode(v):
-    if v not in codes:
-        codes[v] = len(cats); cats.append(v)
-    return codes[v]
-rows = [encode(c) for c in ["IN", "US", "IN", "IN", "UK"]]
-print(rows, cats)`, ["[0, 1, 0, 0, 2] ['IN', 'US', 'UK']", "[0, 1, 2, 3, 4] ['IN', 'US', 'UK']", "['IN', 'US', 'IN', 'IN', 'UK'] []", "[0, 1, 0, 0, 2] ['IN', 'US', 'IN', 'IN', 'UK']"], 0, 'The categorical idea: codes + shared values.'],
-  ['o', `import enum
-class Level(enum.Enum):
-    LOW = 1
-    HIGH = 2
-items = [Level(1) for _ in range(5)]
-print(len(set(map(id, items))), items[0] is Level.LOW)`, ["1 True", "5 True", "1 False", "5 False"], 0, 'Enum members are shared.'],
-  ['o', `from dataclasses import dataclass
-@dataclass(frozen=True)
-class TreeType:
-    name: str
-    def draw(self, x, y): return f"{self.name}@{x},{y}"
-oak = TreeType("oak")
-print([oak.draw(x, 0) for x in range(3)])`, ["['oak@0,0', 'oak@1,0', 'oak@2,0']", "['oak@0,0']", "['oak', 'oak', 'oak']", "TypeError"], 0, 'Extrinsic state passed at call time.'],
-  ['o', `import sys
-a = [0] * 1000
-b = [object() for _ in range(1000)]
-print(len(set(map(id, a))), len(set(map(id, b))))`, ["1 1000", "1000 1000", "1 1", "1000 1"], 0, 'The list of zeros references one int object a thousand times.'],
-  ['t', 'Explain the Flyweight pattern, including intrinsic and extrinsic state.', 'Flyweight uses sharing to support huge numbers of fine-grained objects efficiently. Each object’s state is split into intrinsic state (shared, context-independent, immutable, stored in the flyweight, e.g. a tree species’ texture) and extrinsic state (varies per use, supplied by the client or stored compactly in a context, e.g. x and y). One flyweight exists per distinct intrinsic state, created through a factory that caches them, so a million trees of three species need three flyweights plus a million small records.'],
-  ['t', 'Why must flyweights be immutable, and how do you enforce it in Python?', 'Because one instance is shared by many contexts, mutating it would change all of them (recolouring one oak recolours every oak). Enforce immutability with @dataclass(frozen=True), named tuples or tuples, __slots__ without setters, and by keeping anything that varies per use in extrinsic state. Immutability also makes flyweights hashable (usable as dict keys) and safe to share across threads.'],
-  ['t', 'How do you implement a flyweight factory in Python?', 'Use a dict keyed by the intrinsic state that returns the existing instance or creates and stores a new one; @functools.cache on a constructor function does exactly that. Use weakref.WeakValueDictionary if unused flyweights should be collectable, or an LRU bound if the key space is large. Ensure clients obtain flyweights only through the factory; constructing them directly breaks sharing.'],
-  ['t', 'Which flyweights does Python itself use?', 'CPython caches small integers from -5 to 256, interns many identifier-like string literals and provides sys.intern for explicit interning, shares None, True, False, Ellipsis and NotImplemented, shares the empty tuple, and enum members are single shared instances. These are implementation details: never rely on is for value comparison; use ==.'],
-  ['t', 'What are the trade-offs of Flyweight?', 'Benefits: large memory savings and fewer allocations when many objects share intrinsic state, sometimes better cache locality. Costs: CPU to look up flyweights and to pass or recompute extrinsic state, more complex code because state is split across objects, the need to route all creation through a factory, the danger of mutating shared state, and factories that can leak memory if unbounded. It is worth it at large scale and after measurement.'],
-  ['t', 'How does a pandas categorical relate to Flyweight?', 'A categorical column stores each distinct value once in a categories array (the shared intrinsic data) and an integer code per row (the extrinsic reference). A column with a million repeated country names becomes a small array of unique names plus compact codes, often reducing memory by an order of magnitude and speeding up group-bys, exactly the Flyweight idea.'],
-  ['t', 'How would you reduce memory for 5 million log records in Python?', 'Measure first with tracemalloc. Intern or deduplicate repeated strings (sys.intern for hostnames, levels, paths, or map them to small integer codes with shared lookup tables), store records with __slots__ classes or named tuples instead of dicts, or move to columnar storage (arrays, pandas with categorical dtypes, Arrow). Process data as a stream with generators so not all records are in memory at once.'],
-  ['t', 'Compare Flyweight with Singleton and Prototype.', 'Singleton guarantees one instance of a class for identity/lifetime reasons. Flyweight keeps one shared immutable instance per distinct intrinsic state to save memory; there can be many flyweights. Prototype creates new independent objects by copying an existing one, the opposite direction: copying rather than sharing. A flyweight factory is essentially a keyed cache (multiton) of immutable objects.'],
-  ['t', 'Why can relying on “is” for strings and integers create production bugs?', 'Identity of equal strings and ints depends on CPython caching and interning details: small ints and literal strings may be the same object in tests, but values created at run time (parsed input, computed numbers) often are not. Code like if role is "admin" or if count is 1000 may pass in tests and fail in production. Use == for values and reserve is for singletons such as None and sentinels.'],
-  ['t', 'When would you use WeakValueDictionary for a flyweight factory?', 'When the set of possible intrinsic states is large or unbounded and flyweights are only useful while something references them (glyphs for the currently displayed text, textures for loaded map tiles). Weak values let the garbage collector remove flyweights nobody uses, preventing the factory itself from becoming a memory leak, while still sharing instances as long as they are alive.'],
-  ['c', 'Tree flyweights with a factory', 'Write a frozen dataclass `TreeType(name, colour)` with `draw(x, y)` returning `"name(colour)@x,y"`, a `TreeFactory` with `get(name, colour)` returning cached instances and `count()`, and `Forest(factory)` with `plant(x, y, name, colour)` storing (x, y, type) and `draw()` returning a list of drawings. 10,000 trees of 2 species must create only 2 TreeType objects.', `class TreeType:
-    def __init__(self, name, colour): self.name, self.colour = name, colour
-    def draw(self, x, y): return f"{self.name}@{x},{y}"
-
-class TreeFactory:
-    def get(self, name, colour): return TreeType(name, colour)
-    def count(self): return 0
-
-class Forest:
-    def __init__(self, factory): self.factory, self.trees = factory, []
-    def plant(self, x, y, name, colour):
-        self.trees.append((x, y, TreeType(name, colour)))
-    def draw(self): return []`, `f = TreeFactory()
-forest = Forest(f)
-for i in range(10_000):
-    forest.plant(i, 0, "oak" if i % 2 else "pine", "green")
-assert f.count() == 2
-assert forest.draw()[:2] == ["pine(green)@0,0", "oak(green)@1,0"]
-assert f.get("oak", "green") is f.get("oak", "green")
-try:
-    f.get("oak", "green").colour = "red"
-    raise AssertionError("must be immutable")
-except Exception as e:
-    assert type(e).__name__ == "FrozenInstanceError"`, `from dataclasses import dataclass
-
-@dataclass(frozen=True)
-class TreeType:
-    name: str
-    colour: str
-    def draw(self, x, y): return f"{self.name}({self.colour})@{x},{y}"
-
-class TreeFactory:
-    def __init__(self): self._types = {}
-    def get(self, name, colour):
-        key = (name, colour)
-        if key not in self._types:
-            self._types[key] = TreeType(name, colour)
-        return self._types[key]
-    def count(self): return len(self._types)
-
-class Forest:
-    def __init__(self, factory): self.factory, self.trees = factory, []
-    def plant(self, x, y, name, colour):
-        self.trees.append((x, y, self.factory.get(name, colour)))
-    def draw(self): return [t.draw(x, y) for x, y, t in self.trees]`],
-  ['c', 'Categorical encoding', 'Write class `Categorical(values)` storing `categories` (unique values in first-seen order) and `codes` (list of ints). Implement `__len__`, `__getitem__(i)` returning the original value, `value_counts()` returning a dict value → count in category order, and `memory_units()` returning len(codes) + len(categories) (a simple cost model).', `class Categorical:
-    def __init__(self, values):
-        self.values = list(values)
-    def __len__(self): return len(self.values)
-    def __getitem__(self, i): return self.values[i]`, `c = Categorical(["IN", "US", "IN", "IN", "UK"])
-assert c.categories == ["IN", "US", "UK"] and c.codes == [0, 1, 0, 0, 2]
-assert len(c) == 5 and c[4] == "UK" and c[0] == "IN"
-assert c.value_counts() == {"IN": 3, "US": 1, "UK": 1}
-big = Categorical(["a", "b"] * 5000)
-assert big.memory_units() == 10002`, `class Categorical:
-    def __init__(self, values):
-        self.categories, self.codes, index = [], [], {}
-        for v in values:
-            if v not in index:
-                index[v] = len(self.categories)
-                self.categories.append(v)
-            self.codes.append(index[v])
-    def __len__(self): return len(self.codes)
-    def __getitem__(self, i): return self.categories[self.codes[i]]
-    def value_counts(self):
-        counts = [0] * len(self.categories)
-        for c in self.codes:
-            counts[c] += 1
-        return dict(zip(self.categories, counts))
-    def memory_units(self): return len(self.codes) + len(self.categories)`],
-  ['c', 'Collectable glyph flyweights', 'Write `Glyph(char)` and `GlyphFactory` using `weakref.WeakValueDictionary` with `get(char)` (shared instance per char) and `live()` returning the number of live glyphs. When all references to a glyph are dropped it must disappear from the pool.', `class Glyph:
-    def __init__(self, char): self.char = char
-
-class GlyphFactory:
-    def __init__(self): self.pool = {}
-    def get(self, char):
-        if char not in self.pool:
-            self.pool[char] = Glyph(char)
-        return self.pool[char]
-    def live(self): return len(self.pool)`, `import gc
-f = GlyphFactory()
-a, b, c = f.get("A"), f.get("A"), f.get("B")
-assert a is b and a is not c and f.live() == 2
-del a, b
-gc.collect()
-assert f.live() == 1
-del c
-gc.collect()
-assert f.live() == 0`, `import weakref
-
-class Glyph:
-    def __init__(self, char): self.char = char
-
-class GlyphFactory:
-    def __init__(self): self._pool = weakref.WeakValueDictionary()
-    def get(self, char):
-        g = self._pool.get(char)
-        if g is None:
-            g = Glyph(char)
-            self._pool[char] = g
-        return g
-    def live(self): return len(self._pool)`],
-],
-/* == end dp-flyweight == */
 /* == dp-proxy == */
 'dp-proxy': [
   ['m', 'What is the intent of Proxy?', ['Add stackable behaviour', 'Convert interfaces', 'Provide a surrogate that controls access to another object', 'Simplify a subsystem'], 2, 'Same interface, controlled access.'],
@@ -1712,4 +1488,228 @@ class ReportingFacade:
         return counts.most_common(1)[0][0] if counts else None`],
 ],
 /* == end dp-facade == */
+/* == dp-flyweight == */
+'dp-flyweight': [
+  ["m", "What is the intent of Flyweight?", ["One instance","Copy objects","Use sharing to support large numbers of fine-grained objects efficiently","Convert interfaces"], 2, "Memory through sharing."],
+  ["m", "Intrinsic state is…", ["shared, context-independent and immutable","per use, passed in","mutable","stored in the client only"], 0, "Stored in the flyweight."],
+  ["m", "What is the own (extrinsic) part of an object?", ["What all the objects have in common","What differs from use to use, such as position or receiver","What lies in the factory","What may never change"], 1, "It stays small, or is handed in as an argument when calling."],
+  ["m", "Why must flyweights be immutable?", ["Speed","Python requires it","For pickling","A change would affect every context sharing it"], 3, "Shared means shared."],
+  ["m", "Who should create flyweights?", ["Only the flyweight factory (cache)","Clients directly","Any module","The garbage collector"], 0, "Otherwise sharing silently breaks."],
+  ["m", "Simplest Python flyweight factory?", ["A metaclass","@functools.cache on a constructor function","A global list","A thread"], 1, "Same arguments, same object."],
+  ["m", "weakref.WeakValueDictionary in a flyweight factory…", ["leaks memory","copies values","locks values","drops flyweights no longer used elsewhere"], 3, "Collectable flyweights."],
+  ["m", "sys.intern(s) returns…", ["a copy","bytes","a canonical shared string object","a hash"], 2, "Saves memory, fast identity comparison."],
+  ["m", "Which whole numbers does CPython keep only once?", ["Small ones, from −5 to 256, and in Python 3.15 up to 1024","All numbers","Only 0 and 1","None"], 0, "How many is a detail of the implementation that has already changed. So never compare values with is."],
+  ["m", "Should you compare numbers or strings with `is`?", ["Yes, it is faster","Only for strings","No, compare values with ==; caching is an implementation detail","Only for ints"], 2, "is works by accident in tests."],
+  ["m", "Which complements Flyweight on the extrinsic side?", ["metaclasses","__slots__ (smaller per-object records) or arrays","deepcopy","threads"], 1, "Shrink the many small records."],
+  ["m", "A pandas column with `category` stores small numbers and a list of the different values. Which idea is this?", ["Observer","Prototype","Decorator","Flyweight: the repeated values stand once, and each row has a reference"], 3, "Databases call it a foreign key, and Parquet dictionary encoding."],
+  ["m", "A program builds a list of a million messages and then sends them. What do you look at first?", ["Whether `__slots__` is set","Whether a generator would do, so that only one message is in memory at a time","Whether a metaclass could share them","Whether the list can be sorted"], 1, "What is not kept needs no memory. Share only what must be there at once."],
+  ["m", "How do you measure memory totals in Python?", ["tracemalloc snapshots (or memory profilers)","time.time()","len()","id()"], 0, "sys.getsizeof is per object only."],
+  ["m", "A flyweight factory that never releases entries can…", ["save memory","deadlock","raise","become a memory leak of its own"], 3, "Bound it or use weak values."],
+  ["m", "Flyweight vs Singleton?", ["Same","Flyweight is mutable","Singleton: one instance; Flyweight: one immutable instance per intrinsic key","Singleton shares per key"], 2, "Uniqueness vs memory."],
+  ["m", "Flyweight vs Prototype?", ["Same","Flyweight copies","Prototype copies; Flyweight shares","Both share"], 2, "Opposite directions."],
+  ["m", "In a dict pool somebody asks with the keys `1`, `1.0` and `True`. How many entries are there?", ["One","Two","Three","None, it raises a TypeError"], 0, "The three are equal and have the same hash. Bring keys into a fixed form first."],
+  ["m", "What does `sys.getsizeof(message)` tell you about a message with a large template?", ["The size including the template","The size of the template only","The size of all messages together","Only the size of the message object itself, without what it refers to"], 3, "Measure the whole with tracemalloc instead."],
+  ["m", "Composite leaves (characters in a document) are often flyweights, with position supplied by…", ["the flyweight","the composite structure (extrinsic state)","a singleton","the factory"], 1, "Position is extrinsic."],
+  ["o", `import functools
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class T:
+    name: str
+@functools.cache
+def tree(name): return T(name)
+print(tree("oak") is tree("oak"), tree("oak") is tree("pine"))`, ["True True","False False","False True","True False"], 3, "One instance per intrinsic key."],
+  ["o", `from dataclasses import dataclass
+@dataclass(frozen=True)
+class T:
+    colour: str
+t = T("green")
+try:
+    t.colour = "red"
+except Exception as e:
+    print(type(e).__name__)`, ["AttributeError","FrozenInstanceError","TypeError","None"], 1, "Frozen dataclasses protect shared state."],
+  ["o", `a = int("7")
+b = int("7")
+c = int("100000")
+d = int("100000")
+print(a is b, c is d, c == d)`, ["True True True","False False True","True False True","True False False"], 2, "Small numbers exist once, large ones are created anew. Values are compared with ==."],
+  ["o", `import sys
+x = "".join(["user", "_id"])
+y = "".join(["user", "_id"])
+print(x == y, x is y, sys.intern(x) is sys.intern(y))`, ["True False True","True True True","False False True","True False False"], 0, "intern returns the canonical copy."],
+  ["o", `import weakref
+class G:
+    def __init__(self, c): self.c = c
+pool = weakref.WeakValueDictionary()
+def glyph(c):
+    g = pool.get(c)
+    if g is None:
+        g = pool[c] = G(c)
+    return g
+a = glyph("A")
+b = glyph("A")
+n1 = len(pool)
+del a, b
+print(n1, len(pool))`, ["2 0","1 1","1 0","0 0"], 2, "Weak values disappear when unused."],
+  ["o", `class F:
+    def __init__(self): self.cache = {}
+    def get(self, k):
+        if k not in self.cache:
+            self.cache[k] = object()
+        return self.cache[k]
+f = F()
+objs = [f.get(i % 3) for i in range(1000)]
+print(len(objs), len(set(map(id, objs))))`, ["1000 3","1000 1000","3 3","1000 1"], 0, "A thousand references, three objects."],
+  ["o", `class P:
+    __slots__ = ("x", "y")
+    def __init__(self, x, y): self.x, self.y = x, y
+p = P(1, 2)
+try:
+    p.z = 3
+except AttributeError:
+    print("no __dict__", hasattr(p, "__dict__"))`, ["no __dict__ True","3","None","no __dict__ False"], 3, "__slots__ removes the per-instance dict."],
+  ["o", `from dataclasses import dataclass
+@dataclass(frozen=True)
+class Style:
+    font: str
+    size: int
+print(len({Style("mono", 12), Style("mono", 12), Style("serif", 12)}))`, ["3","2","1","TypeError"], 1, "Immutable flyweights are hashable."],
+  ["o", `codes = {}
+cats = []
+def encode(v):
+    if v not in codes:
+        codes[v] = len(cats); cats.append(v)
+    return codes[v]
+rows = [encode(c) for c in ["IN", "US", "IN", "IN", "UK"]]
+print(rows, cats)`, ["[0, 1, 2, 3, 4] ['IN', 'US', 'UK']","['IN', 'US', 'IN', 'IN', 'UK'] []","[0, 1, 0, 0, 2] ['IN', 'US', 'IN', 'IN', 'UK']","[0, 1, 0, 0, 2] ['IN', 'US', 'UK']"], 3, "The categorical idea: codes + shared values."],
+  ["o", `import enum
+class Level(enum.Enum):
+    LOW = 1
+    HIGH = 2
+items = [Level(1) for _ in range(5)]
+print(len(set(map(id, items))), items[0] is Level.LOW)`, ["5 True","1 True","1 False","5 False"], 1, "Enum members are shared."],
+  ["o", `from dataclasses import dataclass
+@dataclass(frozen=True)
+class TreeType:
+    name: str
+    def draw(self, x, y): return f"{self.name}@{x},{y}"
+oak = TreeType("oak")
+print([oak.draw(x, 0) for x in range(3)])`, ["['oak@0,0']","['oak', 'oak', 'oak']","['oak@0,0', 'oak@1,0', 'oak@2,0']","TypeError"], 2, "Extrinsic state passed at call time."],
+  ["o", `import json
+rows = json.loads('[{"level": "ERROR"}, {"level": "ERROR"}]')
+a, b = rows
+print(a["level"] == b["level"], a["level"] is b["level"])`, ["True False","True True","False False","False True"], 0, "The values are equal, but each one is an object of its own. sys.intern would share them."],
+  ["t", "Explain the Flyweight pattern, including intrinsic and extrinsic state.", "Flyweight uses sharing to support huge numbers of fine-grained objects efficiently. Each object’s state is split into intrinsic state (shared, context-independent, immutable, stored in the flyweight, e.g. a tree species’ texture) and extrinsic state (varies per use, supplied by the client or stored compactly in a context, e.g. x and y). One flyweight exists per distinct intrinsic state, created through a factory that caches them, so a million trees of three species need three flyweights plus a million small records."],
+  ["t", "Why must flyweights be immutable, and how do you enforce it in Python?", "Because one instance is shared by many contexts, mutating it would change all of them (recolouring one oak recolours every oak). Enforce immutability with @dataclass(frozen=True), named tuples or tuples, __slots__ without setters, and by keeping anything that varies per use in extrinsic state. Immutability also makes flyweights hashable (usable as dict keys) and safe to share across threads."],
+  ["t", "How do you implement a flyweight factory in Python?", "Use a dict keyed by the intrinsic state that returns the existing instance or creates and stores a new one; @functools.cache on a constructor function does exactly that. Use weakref.WeakValueDictionary if unused flyweights should be collectable, or an LRU bound if the key space is large. Ensure clients obtain flyweights only through the factory; constructing them directly breaks sharing."],
+  ["t", "Which flyweights does Python itself use?", "CPython caches small integers from -5 to 256, interns many identifier-like string literals and provides sys.intern for explicit interning, shares None, True, False, Ellipsis and NotImplemented, shares the empty tuple, and enum members are single shared instances. These are implementation details: never rely on is for value comparison; use ==."],
+  ["t", "What are the trade-offs of Flyweight?", "Benefits: large memory savings and fewer allocations when many objects share intrinsic state, sometimes better cache locality. Costs: CPU to look up flyweights and to pass or recompute extrinsic state, more complex code because state is split across objects, the need to route all creation through a factory, the danger of mutating shared state, and factories that can leak memory if unbounded. It is worth it at large scale and after measurement."],
+  ["t", "How does a pandas categorical relate to Flyweight?", "A categorical column stores each distinct value once in a categories array (the shared intrinsic data) and an integer code per row (the extrinsic reference). A column with a million repeated country names becomes a small array of unique names plus compact codes, often reducing memory by an order of magnitude and speeding up group-bys, exactly the Flyweight idea."],
+  ["t", "How would you reduce memory for 5 million log records in Python?", "Measure first with tracemalloc. Intern or deduplicate repeated strings (sys.intern for hostnames, levels, paths, or map them to small integer codes with shared lookup tables), store records with __slots__ classes or named tuples instead of dicts, or move to columnar storage (arrays, pandas with categorical dtypes, Arrow). Process data as a stream with generators so not all records are in memory at once."],
+  ["t", "Compare Flyweight with Singleton and Prototype.", "Singleton guarantees one instance of a class for identity/lifetime reasons. Flyweight keeps one shared immutable instance per distinct intrinsic state to save memory; there can be many flyweights. Prototype creates new independent objects by copying an existing one, the opposite direction: copying rather than sharing. A flyweight factory is essentially a keyed cache (multiton) of immutable objects."],
+  ["t", "Why can relying on “is” for strings and integers create production bugs?", "Identity of equal strings and ints depends on CPython caching and interning details: small ints and literal strings may be the same object in tests, but values created at run time (parsed input, computed numbers) often are not. Code like if role is \"admin\" or if count is 1000 may pass in tests and fail in production. Use == for values and reserve is for singletons such as None and sentinels."],
+  ["t", "When would you use WeakValueDictionary for a flyweight factory?", "When the set of possible intrinsic states is large or unbounded and flyweights are only useful while something references them (glyphs for the currently displayed text, textures for loaded map tiles). Weak values let the garbage collector remove flyweights nobody uses, preventing the factory itself from becoming a memory leak, while still sharing instances as long as they are alive."],
+  ["c", "Tree flyweights with a factory", "Write a frozen dataclass `TreeType(name, colour)` with `draw(x, y)` returning `\"name(colour)@x,y\"`, a `TreeFactory` with `get(name, colour)` returning cached instances and `count()`, and `Forest(factory)` with `plant(x, y, name, colour)` storing (x, y, type) and `draw()` returning a list of drawings. 10,000 trees of 2 species must create only 2 TreeType objects.", `class TreeType:
+    def __init__(self, name, colour): self.name, self.colour = name, colour
+    def draw(self, x, y): return f"{self.name}@{x},{y}"
+
+class TreeFactory:
+    def get(self, name, colour): return TreeType(name, colour)
+    def count(self): return 0
+
+class Forest:
+    def __init__(self, factory): self.factory, self.trees = factory, []
+    def plant(self, x, y, name, colour):
+        self.trees.append((x, y, TreeType(name, colour)))
+    def draw(self): return []`, `f = TreeFactory()
+forest = Forest(f)
+for i in range(10_000):
+    forest.plant(i, 0, "oak" if i % 2 else "pine", "green")
+assert f.count() == 2
+assert forest.draw()[:2] == ["pine(green)@0,0", "oak(green)@1,0"]
+assert f.get("oak", "green") is f.get("oak", "green")
+try:
+    f.get("oak", "green").colour = "red"
+    raise AssertionError("must be immutable")
+except Exception as e:
+    assert type(e).__name__ == "FrozenInstanceError"`, `from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class TreeType:
+    name: str
+    colour: str
+    def draw(self, x, y): return f"{self.name}({self.colour})@{x},{y}"
+
+class TreeFactory:
+    def __init__(self): self._types = {}
+    def get(self, name, colour):
+        key = (name, colour)
+        if key not in self._types:
+            self._types[key] = TreeType(name, colour)
+        return self._types[key]
+    def count(self): return len(self._types)
+
+class Forest:
+    def __init__(self, factory): self.factory, self.trees = factory, []
+    def plant(self, x, y, name, colour):
+        self.trees.append((x, y, self.factory.get(name, colour)))
+    def draw(self): return [t.draw(x, y) for x, y, t in self.trees]`],
+  ["c", "Categorical encoding", "Write class `Categorical(values)` storing `categories` (unique values in first-seen order) and `codes` (list of ints). Implement `__len__`, `__getitem__(i)` returning the original value, `value_counts()` returning a dict value → count in category order, and `memory_units()` returning len(codes) + len(categories) (a simple cost model).", `class Categorical:
+    def __init__(self, values):
+        self.values = list(values)
+    def __len__(self): return len(self.values)
+    def __getitem__(self, i): return self.values[i]`, `c = Categorical(["IN", "US", "IN", "IN", "UK"])
+assert c.categories == ["IN", "US", "UK"] and c.codes == [0, 1, 0, 0, 2]
+assert len(c) == 5 and c[4] == "UK" and c[0] == "IN"
+assert c.value_counts() == {"IN": 3, "US": 1, "UK": 1}
+big = Categorical(["a", "b"] * 5000)
+assert big.memory_units() == 10002`, `class Categorical:
+    def __init__(self, values):
+        self.categories, self.codes, index = [], [], {}
+        for v in values:
+            if v not in index:
+                index[v] = len(self.categories)
+                self.categories.append(v)
+            self.codes.append(index[v])
+    def __len__(self): return len(self.codes)
+    def __getitem__(self, i): return self.categories[self.codes[i]]
+    def value_counts(self):
+        counts = [0] * len(self.categories)
+        for c in self.codes:
+            counts[c] += 1
+        return dict(zip(self.categories, counts))
+    def memory_units(self): return len(self.codes) + len(self.categories)`],
+  ["c", "Collectable glyph flyweights", "Write `Glyph(char)` and `GlyphFactory` using `weakref.WeakValueDictionary` with `get(char)` (shared instance per char) and `live()` returning the number of live glyphs. When all references to a glyph are dropped it must disappear from the pool.", `class Glyph:
+    def __init__(self, char): self.char = char
+
+class GlyphFactory:
+    def __init__(self): self.pool = {}
+    def get(self, char):
+        if char not in self.pool:
+            self.pool[char] = Glyph(char)
+        return self.pool[char]
+    def live(self): return len(self.pool)`, `import gc
+f = GlyphFactory()
+a, b, c = f.get("A"), f.get("A"), f.get("B")
+assert a is b and a is not c and f.live() == 2
+del a, b
+gc.collect()
+assert f.live() == 1
+del c
+gc.collect()
+assert f.live() == 0`, `import weakref
+
+class Glyph:
+    def __init__(self, char): self.char = char
+
+class GlyphFactory:
+    def __init__(self): self._pool = weakref.WeakValueDictionary()
+    def get(self, char):
+        g = self._pool.get(char)
+        if g is None:
+            g = Glyph(char)
+            self._pool[char] = g
+        return g
+    def live(self): return len(self._pool)`],
+],
+/* == end dp-flyweight == */
 };
