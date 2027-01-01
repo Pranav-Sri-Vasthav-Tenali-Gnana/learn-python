@@ -1,132 +1,6 @@
 import { lesson } from '../mk.js';
 // Module “Complete Design Patterns” "Complete Design Patterns", part A: introduction + the 5 creational patterns.
 export default {
-/* == dp-prototype == */
-'dp-prototype': lesson({
-  learn: ['Recognise when copying beats constructing', 'Name the participants: Prototype, ConcretePrototype, Client, registry', 'Explain shallow versus deep copy and the memo dictionary', 'Customise cloning with __copy__ and __deepcopy__', 'Use dataclasses.replace and prototype registries', 'Spot Prototype in sklearn.clone, Django and config templates'],
-  met: ['Cost', 'Coupling', 'Independence'],
-  boxes: [['client', 'Client', 'user', 'asks for a copy'], ['proto', 'Prototype', 'grid', 'clone() interface'], ['cproto', 'ConcretePrototype', 'doc', 'configured instance'], ['registry', 'Registry', 'folder', 'named prototypes'], ['copy', 'copy module', 'layers', 'copy / deepcopy']],
-  steps: [
-    { tag: 'PROBLEM', n: 'Costly setup', h: 'Problem: building from scratch is expensive or impossible from outside',
-      p: ['Some objects are expensive to configure: a chart style with 40 settings, a document template, a game enemy with loaded stats, a request template with auth, retries and headers. Building each one from scratch repeats work and scatters configuration. Copying them **from outside** is also hard: you may not know the concrete class (you hold a `Shape`), and private attributes cannot be read reliably.',
-        'You want “another one like this, but with these two changes”, without the client knowing the class or its internals.'],
-      c: ['warn', 'Re-running expensive configuration, or copying objects from outside, couples clients to classes and internals.'], bad: ['client'], f: [['client', 'cproto', 'bad', 'rebuild 40 settings']], note: 'style = ChartStyle(); style.font = ...; style.palette = ...; style.grid = ...   # 40 lines, again', m: ['high', 'tight', '—'] },
-    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: create new objects by copying a prototype',
-      p: ['Prototype specifies the kinds of objects to create using a **prototypical instance**, and creates new objects by **copying** that instance. The object itself knows how to copy itself (`clone()`), so the client does not need its concrete class: `new_enemy = template.clone()`. Because the copy is made from inside, private state can be copied correctly.',
-        'Prototypes are also a way to create objects whose class is decided at run time without a class hierarchy of factories: keep a set of configured instances and clone the one you need.'],
-      c: ['key', 'Ask an object to copy itself; the client needs neither its class nor its internals.'], on: ['proto', 'cproto'], f: [['client', 'proto', 'good', 'clone()']], note: 'orc = TEMPLATES["orc"].clone(); orc.position = (3, 4)', m: ['low', 'loose', 'depends'] },
-    { tag: 'CONCEPT', n: 'Participants', h: 'Participants and collaborations',
-      p: ['**Prototype**: declares the cloning operation. **ConcretePrototype**: implements cloning (deciding what to share and what to duplicate). **Client**: creates new objects by asking a prototype to clone itself, then adjusts the copy. Often a **prototype registry** (manager) stores named prototypes: `registry.clone("invoice")`.',
-        'Collaboration: the client looks up a prototype, calls `clone()`, gets an independent object of the same concrete class, and customises it. The registry combines Prototype with a simple factory.'],
-      c: ['tip', 'Registry of named prototypes + clone() = a factory that needs no subclasses.'], on: ['client', 'proto', 'cproto', 'registry'], f: [['client', 'registry', 'acc', 'get("orc")'], ['registry', 'cproto', 'good', 'clone()']], note: 'registry.register("orc", orc_template); goblin = registry.clone("goblin", hp=20)', m: ['low', 'loose', 'depends'] },
-    { tag: 'THEORY', n: 'Shallow vs deep', h: 'Theory: shallow copy versus deep copy',
-      p: ['`copy.copy(x)` creates a **shallow** copy: a new outer object whose attributes point to the **same** inner objects. If the prototype has a list of items, the copy shares that list, and appending to one changes both (module “Objects & the Data Model”’s aliasing). `copy.deepcopy(x)` recursively copies everything reachable, producing a fully **independent** object graph.',
-        '`deepcopy` keeps a **memo** dictionary (id → copy) so shared references stay shared inside the copy and **cycles** do not recurse forever: if `a.peer is b` and `b.peer is a`, the deep copy has `a2.peer is b2` and `b2.peer is a2`.'],
-      c: ['key', 'Shallow copy shares inner objects; deepcopy duplicates the whole graph, preserving sharing and cycles via memo.'], on: ['copy'], note: 'p = Proto(tags=["a"]); s = copy.copy(p); s.tags.append("b")  → p.tags == ["a", "b"]   (shared!)', m: ['low', 'loose', 'deep = full'] },
-    { tag: 'SOLUTION', n: 'Classic', h: 'Classic clone() method',
-      p: ['Give the base class `clone(self, **changes)`: `new = copy.deepcopy(self)`, apply `changes` with `setattr`, return `new`. Every subclass inherits it and returns its **own** type, because `deepcopy` copies the real class. Clients holding a `Shape` call `shape.clone(color="red")` without knowing it is a `Circle`.',
-        'The Build-it tab defines `Enemy` prototypes in a registry, clones them with overrides, and proves the clones are independent (changing a clone’s inventory does not touch the template).'],
-      c: ['tip', 'clone(**changes) = deepcopy + overrides; subclasses get it for free and keep their type.'], on: ['cproto', 'client'], f: [['cproto', 'client', 'good', 'independent copy']], note: 'def clone(self, **changes):\n    new = copy.deepcopy(self)\n    for k, v in changes.items(): setattr(new, k, v)\n    return new', m: ['low', 'loose', 'full'] },
-    { tag: 'SOLUTION', n: 'Custom copy', h: 'Customising copies: __copy__ and __deepcopy__',
-      p: ['Some attributes must **not** be duplicated: locks, open files, sockets, database connections, caches, or unique ids. Implement `__deepcopy__(self, memo)`: create the new instance with `cls.__new__(cls)`, register it with `memo[id(self)] = new` (so cycles work), deep-copy the data attributes with `copy.deepcopy(value, memo)`, and set fresh values for resources (a new lock, a new id, an empty cache).',
-        '`__copy__(self)` customises shallow copies the same way. Without these hooks, `deepcopy` falls back to the pickle protocol (`__reduce_ex__`), and objects like locks raise `TypeError: cannot pickle "_thread.lock" object`.'],
-      c: ['warn', 'Never deep-copy locks, connections, files or ids blindly; implement __deepcopy__ and pass memo along.'], on: ['cproto'], bad: ['copy'], note: 'def __deepcopy__(self, memo):\n    new = type(self).__new__(type(self)); memo[id(self)] = new\n    new.data = copy.deepcopy(self.data, memo); new.lock = threading.Lock()\n    return new', m: ['low', 'loose', 'controlled'] },
-    { tag: 'SOLUTION', n: 'Pythonic', h: 'Pythonic: dataclasses.replace and registries',
-      p: ['For **immutable** objects (frozen dataclasses, named tuples), cloning with changes is `dataclasses.replace(proto, field=value)` or `nt._replace(field=value)`: unchanged fields are shared safely because they cannot be mutated. Python 3.13 generalises this as `copy.replace(obj, **changes)` with a `__replace__` hook.',
-        'A **prototype registry** is just a dict: `TEMPLATES = {"invoice": Invoice(...), "receipt": Invoice(...)}` and `make(kind, **changes) = replace(TEMPLATES[kind], **changes)`. Immutable prototypes plus `replace` avoid every deep-copy pitfall.'],
-      c: ['key', 'Immutable prototypes + dataclasses.replace: cheap, safe clones with changes.'], on: ['registry', 'cproto'], note: 'TEMPLATES = {"standard": Invoice(terms=30, currency="INR")}\ninv = replace(TEMPLATES["standard"], customer="Ada")', m: ['low', 'loose', 'safe'] },
-    { tag: 'THEORY', n: 'Consequences', h: 'Consequences',
-      p: ['Gains: clients create objects without knowing concrete classes; adding a new “kind” is registering a configured instance at run time (no new class or factory); expensive setup happens once; deep structures (composites) can be duplicated in one call. It also reduces subclassing: configurations become data instead of classes.',
-        'Costs: implementing correct cloning is subtle for objects with **circular references**, **resources** or **identity**; deep copies of large graphs are slow and memory-hungry; and clones can carry stale state (timestamps, cached results) unless you reset it.'],
-      c: ['tip', 'Prototype turns configurations into data, but correct cloning of resources and identity needs care.'], on: ['proto', 'registry'], note: 'gain: no class knowledge, runtime kinds, setup once   ·   cost: subtle cloning, deep-copy cost, stale state', m: ['low', 'loose', 'careful'] },
-    { tag: 'TRADE-OFF', n: 'Pitfalls', h: 'Pitfalls',
-      p: ['**Accidental sharing** with shallow copies (the most common bug). **Copying identity**: a clone that keeps the original’s `id`, primary key or `created_at` becomes two records claiming one identity; reset them in `clone()`. **Mutating the prototype** itself (a test changes `TEMPLATES["admin"]`, every later clone is wrong); keep prototypes immutable or always clone before use.',
-        '**Deep copy of shared services**: copying an object that holds a client or cache duplicates the service; share services by reference (exclude them via `__deepcopy__`). **Performance**: deep-copying large data per request can dominate latency; prefer immutable data or copy-on-write.'],
-      c: ['warn', 'Reset identity fields, never mutate prototypes, share services by reference, mind deep-copy cost.'], bad: ['registry'], note: 'clone.id = None; clone.created_at = now()   # a copy is a NEW entity', m: ['low', 'loose', 'careful'] },
-    { tag: 'CASE', n: 'Real uses', h: 'Prototype in real code',
-      p: ['**scikit-learn** `sklearn.base.clone(estimator)` creates a new unfitted estimator with the same hyperparameters; grid search and cross-validation clone the prototype for every fold. **Django**: copying a model instance by setting `pk = None` and saving; querysets clone themselves on every filter. **copy module** hooks are used by NumPy (`array.copy()`), pandas (`df.copy(deep=True)`) and the stdlib containers (`dict.copy()`, `list[:]`).',
-        'Configuration templates (base logging config, base HTTP client settings), game entity spawners, document templates and LLM request templates (model, temperature, system prompt) are all prototypes.'],
-      c: ['tip', 'sklearn.clone, df.copy, queryset cloning, request templates: Prototype everywhere.'], on: ['cproto', 'copy'], note: 'from sklearn.base import clone\nfor fold in folds: model = clone(prototype); model.fit(...)', m: ['low', 'loose', 'common'] },
-    { tag: 'CASE', n: 'Compare', h: 'Prototype versus factories',
-      p: ['**Factory Method** creates through a class chosen by subclass or registry; **Prototype** creates by copying an **instance**, so the “kinds” can be configured at run time without new classes. **Abstract Factory** can store prototypes and clone them for each product. **Builder** constructs a new object step by step; Prototype starts from a finished one and tweaks it.',
-        '**Memento** also copies state, but to restore it later, not to create a new object. **Flyweight** goes the other way: it shares one instance instead of copying.'],
-      c: ['key', 'Factory: new from a class. Prototype: new from an instance. Flyweight: share instead of copy.'], on: ['proto'], table: [['Pattern', 'Starts from'], ['Factory Method', 'a class'], ['Builder', 'nothing, step by step'], ['Prototype', 'a configured instance'], ['Memento', 'a snapshot (to restore, not create)'], ['Flyweight', 'shared instance (no copy)']], note: 'class → Factory · instance → Prototype · share → Flyweight', m: ['low', 'loose', 'compare'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: Prototype',
-      table: [['Aspect', 'Summary'], ['Intent', 'create objects by copying a configured prototype'], ['Participants', 'Prototype, ConcretePrototype, Client, (registry)'], ['Python tools', 'copy.copy, copy.deepcopy(memo), __copy__, __deepcopy__, dataclasses.replace'], ['Gains', 'no class knowledge, runtime kinds, setup once'], ['Pitfalls', 'sharing, identity, resources, cost'], ['Seen in', 'sklearn.clone, df.copy, queryset cloning, templates']],
-      c: ['tip', 'Next: Singleton.'], on: ['client', 'proto', 'cproto', 'registry', 'copy'], note: 'copy a configured instance; reset what must be unique', m: ['low', 'loose', 'full'] },
-  ],
-  code: { title: 'PYTHON', src: `import copy, itertools
-from dataclasses import dataclass, replace
-
-_ids = itertools.count(1)
-
-class Enemy:
-    def __init__(self, kind, hp, inventory):
-        self.id = next(_ids)
-        self.kind, self.hp, self.inventory = kind, hp, inventory
-        self.cache = {}                    # must not be shared or copied
-    def clone(self, **changes):
-        new = copy.deepcopy(self)
-        for k, v in changes.items():
-            setattr(new, k, v)
-        return new
-    def __deepcopy__(self, memo):
-        cls = type(self)
-        new = cls.__new__(cls)
-        memo[id(self)] = new
-        new.kind = self.kind
-        new.hp = self.hp
-        new.inventory = copy.deepcopy(self.inventory, memo)
-        new.id = next(_ids)                # a clone is a NEW entity
-        new.cache = {}                     # fresh cache
-        return new
-    def __repr__(self):
-        return f"{self.kind}#{self.id}(hp={self.hp}, inv={self.inventory})"
-
-class Registry:
-    def __init__(self): self._protos = {}
-    def register(self, name, proto): self._protos[name] = proto
-    def clone(self, name, **changes): return self._protos[name].clone(**changes)
-
-reg = Registry()
-reg.register("orc", Enemy("orc", 100, ["axe"]))
-reg.register("goblin", Enemy("goblin", 30, ["dagger"]))
-
-a = reg.clone("orc")
-b = reg.clone("orc", hp=150)
-a.inventory.append("shield")
-print(a, b, sep="\\n")
-print("template untouched:", reg._protos["orc"])
-
-# shallow vs deep
-proto = Enemy("bat", 5, ["wing"])
-shallow = copy.copy(proto)
-shallow.inventory.append("fang")
-print("shallow shares the list:", proto.inventory)
-
-# cycles survive deepcopy thanks to memo
-class Node:
-    def __init__(self, name): self.name, self.peer = name, None
-x, y = Node("x"), Node("y")
-x.peer, y.peer = y, x
-x2 = copy.deepcopy(x)
-print(x2.peer.peer is x2, x2 is not x)
-
-# immutable prototypes: replace() is the clone
-@dataclass(frozen=True)
-class Invoice:
-    template: str
-    terms_days: int = 30
-    currency: str = "INR"
-    customer: str = ""
-TEMPLATES = {"standard": Invoice("standard"), "export": Invoice("export", 60, "USD")}
-print(replace(TEMPLATES["export"], customer="Ada"))` },
-  quiz: [
-    ['What does a shallow copy share with the original?', ['Nothing', 'Its inner (nested) objects', 'Only its methods'], 1, 'Only the outer object is new.'],
-    ['Why pass memo to copy.deepcopy inside __deepcopy__?', ['Speed only', 'To preserve shared references and handle cycles', 'It is required by pickle'], 1, 'memo maps id → copy.'],
-    ['Easiest safe clone of a frozen dataclass with one change?', ['copy.deepcopy then setattr', 'dataclasses.replace(obj, field=value)', 'pickle round-trip'], 1, 'Frozen fields can be shared.'],
-  ] }),
-/* == end dp-prototype == */
 /* == dp-singleton == */
 'dp-singleton': lesson({
   learn: ['State the intent and the real problem Singleton solves', 'Implement Singleton with __new__, a metaclass, a module instance and a cached factory', 'Explain the __init__-runs-again gotcha and thread-safe lazy initialisation', 'Argue why Singleton is controversial (global state, tests, hidden dependencies)', 'Replace it with injection, and test code that uses one', 'Recognise legitimate singletons: None, sentinels, enum members, loggers'],
@@ -1125,4 +999,214 @@ after prepare(): Nodes cannot be added after a call to prepare()
   cheat: ["First: keywords, `@dataclass(frozen=True, kw_only=True)`, `__post_init__`, `replace()`.","Builder: parts come one by one (`if`, `for`). Mutable, short-lived; the product is immutable.","`build()` checks the whole, best by the constructor of the product. Steps check their own value.","Fluent: each step `-> Self` and `return self`.","Generative: `new = copy.copy(self)`, tuples, return new. `q.where(…)` alone is lost.","Traps: `headers = {}` in the class body, returning the internal list, reuse after `build()`.","Director = order (often a function), builder = form. The client asks the builder for the result.","Known: `argparse`, `TopologicalSorter.add/prepare`, `EmailMessage`, `Request.prepare()`, `select()`."],
 }),
 /* == end dp-builder == */
+/* == dp-prototype == */
+'dp-prototype': lesson({
+  min: 34,
+  learn: ["Recognise when copying beats constructing","Say exactly what a shallow and a deep copy share","Explain the memo of deepcopy, with cycles and shared parts","Decide what a copy must not take along: locks, clients, identity","Use replace() on immutable templates","Keep a shelf of templates that nobody can damage"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["client","Client","user","wants one like this"],["proto","Prototype","grid","can copy itself"],["cproto","ConcretePrototype","doc","a configured object"],["registry","Registry","folder","templates by name"],["copy","copy module","layers","copy · deepcopy · replace"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "One like this", h: "Why describe again what already stands in front of you?", 
+      p: ["A reporting tool draws charts. The house style took a designer two days: font, line widths, a palette, the grid, the position of the legend, forty settings in all. Now somebody needs the same chart with a larger font for a projector. With a constructor or a builder, all forty settings have to be given once more, and with them forty chances to forget one. What people really say is: “like this one, but with font size 20”.",
+          "There are also objects that one *cannot* describe again at a reasonable price: a statistical model whose parameters were tuned for hours, a document that a user has put together by hand, a hash that has already swallowed the first gigabyte. The description is lost or expensive, but the **object** is there. So the third way to get an object, next to calling a class and building in steps, is to take a finished one and copy it."],
+      c: ["warn","Describing a finished object once more costs time and loses details. “Like this, but …” is a copy."], bad: ["client"], o: {"mem":{"l":"One like this","c":["40 settings, one of them different","describe everything again","39 chances to forget something"],"hl":[2]}},
+      f: [["client","mem","bad","describe everything again"]], note: "projector = house_style.clone(font_size=20)", m: ["40 settings, one of them different","describe everything again","39 chances to forget something"] },
+    { tag: "CONCEPT", n: "The object makes its twin", h: "What does the pattern say?", 
+      p: ["GoF: specify the kinds of objects to create using a **prototypical instance**, and create new objects by copying this prototype. So an object takes over the job of a factory. The roles are few: the *Prototype* is the agreed method, usually `clone()`; *ConcretePrototypes* are the configured objects; and the *Client* asks one of them for a copy, without knowing its class. Hold a `Shape` in your hand and call `shape.clone()`: a circle gives a circle.",
+          "This changes what a “kind” is. With factories, each kind is a class, and a new one means new code. Here a kind is **data**: a boss enemy is an orc with 500 points, stored under the name “boss”. It can come from a file, or be made by the user while the program runs. In languages with rigid classes that is a small revolution. In Python, where classes can be passed around anyway, what counts more is the other half: the copy of a laboriously configured object."],
+      c: ["key","A configured object serves as the template. A new kind is a new object, not a new class."], on: ["proto"], o: {"mem":{"l":"The object makes its twin","c":["shape.clone(), and shape is a Circle","the object copies itself","a Circle; the caller never learns the class"],"hl":[2]}},
+      f: [["proto","mem","good","the object copies itself"]], note: "boss = TEMPLATES[\"orc\"].clone(hp=500, name=\"boss\")", m: ["shape.clone(), and shape is a Circle","the object copies itself","a Circle; the caller never learns the class"], hub: [["java","dp-prototype"]] },
+    { tag: "PROBLEM", n: "Copying from outside", h: "Why not simply read all the fields and make a new one?", 
+      p: ["`new = Chart(old.font, old.palette, …)` looks harmless and has three holes. You must know the class, and if you were given a `BarChart`, you make a plain `Chart` out of it. You must know **all** the fields, and when someone adds one next month, your copy quietly lacks it. And some of the state is not accessible, or not in the constructor, such as what happened to the object after its creation. Only the object itself knows all of itself.",
+          "Python has a tool for it, the module `copy`. `copy.copy(x)` asks the object for its class and its state, creates an empty instance of the **same** class and puts the state in. Note that `__init__` is **not** called. That is right, because the object is being duplicated and not newly born, but it surprises: a counter in `__init__` does not count copies, and a check in `__post_init__` does not run. Whoever relies on `__init__` has to say so, and we will come to that."],
+      c: ["warn","A copy by hand forgets the class and new fields. copy.copy keeps both, but it does not call __init__."], bad: ["client"], o: {"mem":{"l":"Copying from outside","c":["copy.copy(bar_chart)","same class, state taken over, no __init__","a real BarChart with all its fields"],"hl":[2]}},
+      f: [["client","mem","bad","same class, state taken over, no __init__"]], note: "new = Chart(old.font, old.palette)   # a BarChart becomes a Chart, and the legend is missing", m: ["copy.copy(bar_chart)","same class, state taken over, no __init__","a real BarChart with all its fields"] },
+    { tag: "THEORY", n: "One layer", h: "What does a shallow copy share?", 
+      p: ["`copy.copy(x)` makes a new outer object, and its attributes point to the **same** inner ones. Two boxes, one content. As long as you *assign*, all goes well: `b.title = \"New\"` lets one arrow of the copy point elsewhere, and the original notices nothing. But `b.tags.append(\"x\")` follows the arrow and changes the common list, and now the original has the tag too. Assigning is safe, changing in place is not.",
+          "`list(x)`, `x[:]`, `dict(x)`, `x.copy()` and `{**x}` are all shallow as well. That is no defect. Inner objects that cannot change, such as strings, numbers and tuples of them, may be shared without danger, and then the shallow copy is exact and quick. So the question is not “deep or shallow?” but: **is there anything changeable inside, and will someone change it?** If you can answer no, you are done, and much faster."],
+      c: ["key","New box, same content. Assigning is safe, changing shared content in place is visible in both."], on: ["copy"], o: {"mem":{"l":"One layer","c":["b = copy.copy(a); b.tags.append(\"x\")","both point to one list","a.tags has the \"x\" too"],"hl":[2]}},
+      f: [["copy","mem","good","both point to one list"]], note: "a.tags is copy.copy(a).tags   # True", m: ["b = copy.copy(a); b.tags.append(\"x\")","both point to one list","a.tags has the \"x\" too"] },
+    { tag: "THEORY", n: "All the way down", h: "How does deepcopy avoid going round in circles?", 
+      p: ["`copy.deepcopy(x)` copies everything that can be reached, layer by layer. Two problems arise on the way. Two fields may point to the *same* list; then the copy should have one new list as well, and not two. And an object may refer back to itself, a parent to the child and the child to the parent; then a naive copy would run for ever. Both are solved by a notebook, the **memo**: a dict from the `id` of the original to its copy.",
+          "Before an object is copied, `deepcopy` looks it up there. Already done? Then it takes the finished copy. So the new network has exactly the shape of the old one, cycles included. Things that one need not copy are taken as they are: numbers, strings, and also functions, classes and modules. And what comes *out of* the operating system, a lock, an open file, a socket, cannot be copied at all. There you get `TypeError: cannot pickle '_thread.lock' object`, since `copy` uses the same protocol as `pickle`."],
+      c: ["key","deepcopy notes each copy in the memo. So shared things stay shared, and a cycle ends."], on: ["copy"], o: {"mem":{"l":"All the way down","c":["x.peer is y, y.peer is x","x2 is noted before y is copied","x2.peer.peer is x2"],"hl":[2]}},
+      f: [["copy","mem","good","x2 is noted before y is copied"]], note: "memo = {id(x): x2, id(y): y2}", m: ["x.peer is y, y.peer is x","x2 is noted before y is copied","x2.peer.peer is x2"] },
+    { tag: "PROBLEM", n: "Not everything", h: "What should a copy not take along?", 
+      p: ["Three sorts of things. **Resources**: a lock, a connection, a file. They cannot be duplicated, and if they could, two objects would believe that they own the same socket. **Services**: a chart that holds a logger or a database client should share it. A deep copy would try to copy the whole client, with all that hangs on it, and if it succeeds, you suddenly have two connection pools. **Identity**: the primary key, the creation time, the serial number.",
+          "Identity is the sneaky one, because nothing crashes. The copy of invoice 17 is also called 17, you save it, and the original is overwritten. So a clone method has to decide for each field, and there are exactly three answers: *copy* (the lines of the invoice), *share* (the client), *new* (the number, an empty cache). Make this small table before you write the code. If nearly all the answers are “new”, you did not want a copy but a constructor."],
+      c: ["warn","Decide for each field: copy, share or new. Forgotten identity overwrites the original without an error."], bad: ["copy"], o: {"mem":{"l":"Not everything","c":["a clone of invoice 17, with its number","save()","the original invoice 17 is overwritten"],"hl":[2]}},
+      f: [["copy","mem","bad","save()"]], note: "lines → copy · client → share · number, created_at, cache → new", m: ["a clone of invoice 17, with its number","save()","the original invoice 17 is overwritten"] },
+    { tag: "SOLUTION", n: "The hook", h: "How do you tell deepcopy about these decisions?", 
+      p: ["Define `__deepcopy__(self, memo)`. Create an empty object of the same class, `new = cls.__new__(cls)`, and enter it into the memo **at once**, before you copy the fields, or else a reference back to you would start the whole thing again. Then field by field: `copy.deepcopy(self.lines, memo)` for what is copied, always with the memo passed on, `self.client` for what is shared, and fresh values for the rest. `__copy__(self)` does the same for the shallow copy.",
+          "A shorter way for the frequent case: tell the memo beforehand what should be shared. `copy.deepcopy(chart, {id(client): client})` claims that the client has already been copied, and its copy is the client itself. So the class needs no hook at all, and the caller decides. For people who read your code, however, a method with a name is best: `invoice.as_template_for(customer)` says what a `deepcopy` does not, namely why there is a copy."],
+      c: ["key","__deepcopy__: create empty, enter into the memo first, then copy, share or renew each field."], on: ["cproto"], o: {"mem":{"l":"The hook","c":["deepcopy(invoice)","the hook runs","new number, same client, copied lines"],"hl":[2]}},
+      f: [["cproto","mem","good","the hook runs"]], note: "def __deepcopy__(self, memo): new = type(self).__new__(type(self)); memo[id(self)] = new; …", m: ["deepcopy(invoice)","the hook runs","new number, same client, copied lines"] },
+    { tag: "SOLUTION", n: "Nothing to copy", h: "What does the pattern look like with immutable objects?", 
+      p: ["It nearly disappears, and that is the best form. If the style is a **frozen dataclass**, then `replace(house_style, font_size=20)` gives a new object that differs in one field and shares all the others. Sharing is safe since nobody can change them. No deep, no shallow, no hook. And as `replace` goes through `__init__`, the check in `__post_init__` runs again: an impossible combination cannot arise by cloning.",
+          "Since Python 3.13 there is a common entry, `copy.replace(obj, **changes)`, for dataclasses, named tuples, `datetime` and everything that has the method `__replace__`. The condition is that the **content** is immutable as well: `frozen=True` only forbids assigning, and a list in a frozen object can still be extended. So use tuples instead of lists, and instead of a dict a `MappingProxyType`, or from Python 3.15 the built-in `frozendict`. Then a template can lie about in the whole program without danger."],
+      c: ["key","A frozen dataclass and replace() are the prototype in Python. What cannot change may be shared."], on: ["cproto"], o: {"mem":{"l":"Nothing to copy","c":["replace(style, font_size=20)","__init__ and __post_init__ run","a new object, 39 fields shared"],"hl":[2]}},
+      f: [["cproto","mem","good","__init__ and __post_init__ run"]], note: "projector = copy.replace(HOUSE, font_size=20)   # Python 3.13", m: ["replace(style, font_size=20)","__init__ and __post_init__ run","a new object, 39 fields shared"] },
+    { tag: "CONCEPT", n: "A shelf of templates", h: "How do you offer templates by name?", 
+      p: ["With a dict: `TEMPLATES = {\"invoice\": …, \"reminder\": …}` and a function `make(name, **changes)` that looks up, copies and adapts. The book calls this the *prototype manager*. Together with the last three lessons you see how close it is: a registry of **classes** is a simple factory, a registry of **objects** is a prototype manager. The caller notices no difference, only the one who adds new kinds does. Here an entry is enough.",
+          "This is practical where kinds come from outside. Load `enemies.toml`, make an object of each section, and the game designer creates new monsters without a programmer. Or let users save their own configured report as a template. Two rules for the shelf. Only copies go out, never the original. And what comes **in** is copied as well: `register(name, obj)` should store a clone, since otherwise whoever put it there can go on changing it from outside."],
+      c: ["key","A dict of configured objects. Copy when something goes out, and copy when something comes in."], on: ["registry"], o: {"mem":{"l":"A shelf of templates","c":["make(\"reminder\", customer=\"Ada\")","look up, copy, adapt","a new letter, the template untouched"],"hl":[2]}},
+      f: [["registry","mem","good","look up, copy, adapt"]], note: "def make(name, **changes): return replace(TEMPLATES[name], **changes)", m: ["make(\"reminder\", customer=\"Ada\")","look up, copy, adapt","a new letter, the template untouched"] },
+    { tag: "PROBLEM", n: "Drawn on the template", h: "Why do all the new orders suddenly have a discount?", 
+      p: ["Somebody wrote `order = TEMPLATES[\"standard\"]` and forgot the copy. Then came `order.discount = 10`, and from that moment every standard order of the process had ten per cent off, until the next restart. The error shows up far from its cause, and only on one of four server processes. In tests it is the classic: each test passes alone, and together they fail, depending on the order, because one of them changed the common object.",
+          "It is the same family as the mutable default argument, and the remedies are alike. The safe one is an immutable template, for then the careless line raises `FrozenInstanceError` in the place where it was written. Second best: keep the dict private and let only `make()` be public, so that nobody can reach the original. And a test that takes a template, changes the copy thoroughly and compares the original afterwards costs four lines and finds shallow copies too."],
+      c: ["warn","Whoever gets the original changes it for all. Make templates immutable, or hide them behind make()."], bad: ["registry"], o: {"mem":{"l":"Drawn on the template","c":["order = TEMPLATES[\"standard\"]; order.discount = 10","no copy was made","every later order has 10 % off"],"hl":[2]}},
+      f: [["registry","mem","bad","no copy was made"]], note: "dataclasses.FrozenInstanceError: cannot assign to field 'discount'", m: ["order = TEMPLATES[\"standard\"]; order.discount = 10","no copy was made","every later order has 10 % off"] },
+    { tag: "CASE", n: "A copy in the database", h: "What does “duplicate this row” mean?", 
+      p: ["The button “Duplicate invoice” is the pattern in its everyday dress. In Django the documented way is `invoice.pk = None`, then `invoice._state.adding = True`, and `save()`: the same Python object is now a new row. That is short and has the traps of this lesson in it. The **lines** of the invoice are rows of another table and do not come along; you have to copy them yourself, in the same transaction. Many-to-many relations likewise.",
+          "And there are fields that the database cannot know about: `paid_at` must be empty, `number` must be new, and the PDF belongs to the original. So write one method, `Invoice.duplicate()`, which takes these decisions in one place, and let all the buttons and scripts call it. With SQLAlchemy you create a new object and take over the chosen columns, because `copy.copy` of a mapped object would copy its internal state too and confuse the session."],
+      c: ["key","One method duplicate() decides what comes along. Keys, payment and numbers never do."], on: ["cproto"], o: {"mem":{"l":"A copy in the database","c":["invoice.pk = None; invoice.save()","a new row, but without its lines","copy the lines too, in one transaction"],"hl":[2]}},
+      f: [["cproto","mem","good","a new row, but without its lines"]], note: "for line in old_lines: line.pk = None; line.invoice = new; line.save()", m: ["invoice.pk = None; invoice.save()","a new row, but without its lines","copy the lines too, in one transaction"] },
+    { tag: "TRADE-OFF", n: "What it costs", h: "Is copying really cheaper than building?", 
+      p: ["Not always. `deepcopy` is written in Python, asks for every object whether there is a hook, and keeps the memo. For a dict with some ten thousand entries it can easily be slower than reading the file again. In a web application, a `deepcopy(DEFAULTS)` per request is a typical find in the profiler. So: measure, and first ask whether anybody changes the thing at all. What is only read need not be copied.",
+          "In between there is a clever middle: share for now, and copy only the part that changes. `{**DEFAULTS, \"timeout\": 5}` copies one layer, and the inner dicts are shared. pandas does it from version 3 on throughout, as *copy on write*: `df.copy()` is not expensive until someone writes. `contextvars.copy_context()` is immediate, whatever its size, since it is built from immutable pieces. Immutable data makes copying unnecessary, and that is the real lesson of this pattern."],
+      c: ["warn","deepcopy per request is a well-known brake. Share what nobody changes, and copy only the changed layer."], on: ["copy"], o: {"mem":{"l":"What it costs","c":["DEFAULTS with 10,000 entries","deepcopy or {**DEFAULTS, \"timeout\": 5}?","10,000 inner copies or none"],"hl":[2]}},
+      f: [["copy","mem","good","deepcopy or {**DEFAULTS, \"timeout\": 5}?"]], note: "settings = {**DEFAULTS, \"timeout\": 5}   # one new dict, everything inside is shared", m: ["DEFAULTS with 10,000 entries","deepcopy or {**DEFAULTS, \"timeout\": 5}?","10,000 inner copies or none"] },
+    { tag: "CASE", n: "Found in libraries", h: "Who offers a clone()?", 
+      p: ["`hashlib`: hash the long common beginning once, and then `h.copy()` for each ending; the expensive state is duplicated in no time. `email.policy.default.clone(max_line_length=100)` is the pattern by name, in the standard library: a policy is immutable, and `clone` takes the changes. scikit-learn has `sklearn.base.clone(model)`: a cross-validation needs a fresh model for each part, with the same settings but **without** what was learned, so here the copy forgets on purpose.",
+          "Django’s querysets copy themselves at each `filter()`, and `requests` copies the settings of a session into each request. In an interview the pattern rarely comes by name, more often as “explain shallow and deep copy”. Answer with the picture, two boxes and one content, then say what the memo is for, and then the better idea: with a frozen dataclass and `replace` the question does not arise. And know the neighbour: *Flyweight* shares one object instead of copying it, *Memento* copies in order to go back."],
+      c: ["key","h.copy(), policy.clone(…), sklearn.base.clone: each one decides what a copy takes along."], on: ["proto"], o: {"mem":{"l":"Found in libraries","c":["1 GB of common data, 3 endings","hash once, then h.copy() three times","1 GB is read once, not three times"],"hl":[2]}},
+      f: [["proto","mem","good","hash once, then h.copy() three times"]], note: "h = sha256(prefix); a = h.copy(); a.update(b\"1\"); b = h.copy(); b.update(b\"2\")", m: ["1 GB of common data, 3 endings","hash once, then h.copy() three times","1 GB is read once, not three times"],
+      table: [["Starts from","Pattern"],["a class","Factory Method"],["nothing, step by step","Builder"],["a configured object","Prototype"],["a shared object, no copy at all","Flyweight"],["a copy, in order to go back later","Memento"]] },
+    { tag: "RECAP", n: "In short", h: "What stays?", 
+      p: ["If you already have the right object, do not describe it again: copy it and change what is different. Know what your copy shares. A shallow one shares everything inside, a deep one nothing except what cannot change, and both leave out `__init__`. For each field decide whether to copy, share or renew it, and take the number, the key and the lock out. Best of all, make the template immutable. Then `replace()` is the whole pattern, and nobody can damage the shelf.",
+          "The projector chart is one line now: `replace(HOUSE, font_size=20)`. The forty settings stand in one place, and the designer can change one of them for all charts. In this lesson we worked hard so that there are *many* independent objects. The next pattern wants the exact opposite, one single object for the whole program, and it is the most famous and the most criticised of all."],
+      c: ["key","Copy, share or renew: three answers per field. Immutable templates need none of them."], on: ["client"], o: {"mem":{"l":"In short","c":["“like this, but with font 20”","replace(HOUSE, font_size=20)","one field new, the rest shared"],"hl":[2]}},
+      f: [["client","mem","good","replace(HOUSE, font_size=20)"]], note: "copy.copy: one layer · copy.deepcopy: all layers · copy.replace: one change", m: ["“like this, but with font 20”","replace(HOUSE, font_size=20)","one field new, the rest shared"],
+      table: [["Aspect","Answer"],["Roles","Prototype, ConcretePrototype, Client, often a registry"],["Shallow","new box, same content; fine if the content cannot change"],["Deep","everything new, the memo keeps shared parts and cycles"],["Hooks","__copy__, __deepcopy__(memo), __replace__ (3.13)"],["Never along","key, number, lock, connection, cache"],["Python form","frozen dataclass + replace(), templates in a dict"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `import copy
+from dataclasses import dataclass, replace, FrozenInstanceError
+
+class Chart:
+    made = 0
+    def __init__(self, title, tags): Chart.made += 1; self.title, self.tags = title, tags
+class BarChart(Chart): pass
+
+# ---- one layer or all of them
+a = BarChart("Sales", ["2026"])
+shallow, deep = copy.copy(a), copy.deepcopy(a)
+shallow.title = "Costs"                                   # assigning: only the copy
+shallow.tags.append("draft")                              # changing in place: both!
+print(a.title, a.tags, "| deep:", deep.tags)
+print(type(shallow).__name__, "· __init__ ran", Chart.made, "time")
+
+# ---- the memo: shared things stay shared, cycles end
+shared = [1]
+pair = copy.deepcopy([shared, shared])
+print("still one list:", pair[0] is pair[1], "· a new one:", pair[0] is not shared)
+class Node: peer = None
+x, y = Node(), Node(); x.peer, y.peer = y, x
+x2 = copy.deepcopy(x)
+print("cycle copied:", x2.peer.peer is x2 and x2 is not x)
+
+# ---- immutable: replace() is the whole pattern
+@dataclass(frozen=True)
+class Style:
+    font_size: int = 11
+    palette: tuple = ("navy", "orange")
+    grid: bool = True
+    def __post_init__(self):
+        if not 6 <= self.font_size <= 72: raise ValueError(f"font size {self.font_size}")
+
+HOUSE = Style()
+projector = replace(HOUSE, font_size=20)
+print(projector, "· palette shared:", projector.palette is HOUSE.palette)
+for careless in (lambda: replace(HOUSE, font_size=200), lambda: setattr(HOUSE, "grid", False)):
+    try: careless()
+    except (ValueError, FrozenInstanceError) as e: print(type(e).__name__ + ":", e)`, out: `Sales ['2026', 'draft'] | deep: ['2026']
+BarChart · __init__ ran 1 time
+still one list: True · a new one: True
+cycle copied: True
+Style(font_size=20, palette=('navy', 'orange'), grid=True) · palette shared: True
+ValueError: font size 200
+FrozenInstanceError: cannot assign to field 'grid'
+` },
+  codes: [{ title: 'PYTHON', name: "invoice.py", src: `# For each field: copy, share or renew.
+import copy, itertools
+
+class Client:                                             # a service: one for all
+    def __deepcopy__(self, memo): raise AssertionError("nobody should copy the client")
+
+class Invoice:
+    numbers = itertools.count(17)
+    def __init__(self, customer, lines, client):
+        self.number = next(Invoice.numbers)
+        self.customer, self.lines, self.client, self.paid, self._pdf = customer, lines, client, False, None
+    def __deepcopy__(self, memo):
+        new = type(self).__new__(type(self))
+        memo[id(self)] = new                              # first of all: references back find the copy
+        new.customer = self.customer                      # a str: sharing is fine
+        new.lines = copy.deepcopy(self.lines, memo)       # copy
+        new.client = self.client                          # share
+        new.number = next(Invoice.numbers)                # renew
+        new.paid, new._pdf = False, None
+        return new
+    def duplicate(self, **changes):
+        new = copy.deepcopy(self)
+        for name, value in changes.items():
+            if not hasattr(new, name): raise AttributeError(f"no field {name!r}")
+            setattr(new, name, value)
+        return new
+    def __repr__(self): return f"#{self.number} {self.customer} {self.lines} paid={self.paid}"
+
+old = Invoice("Ada", [["tea", 2]], Client())
+old.paid = True
+new = old.duplicate(customer="Bob")
+new.lines[0][1] = 5
+print(old, new, sep="\\n")
+print("client shared:", new.client is old.client)
+try: old.duplicate(custmer="Eve")                         # setattr alone would swallow the typing error
+except AttributeError as e: print("AttributeError:", e)
+
+# Without a hook: tell the memo that the client is “already copied”
+class Report:
+    def __init__(self, client): self.client, self.rows = client, [1, 2]
+r = Report(Client())
+twin = copy.deepcopy(r, {id(r.client): r.client})
+print("by the memo:", twin.client is r.client, twin.rows is not r.rows)`, out: `#17 Ada [['tea', 2]] paid=True
+#18 Bob [['tea', 5]] paid=False
+client shared: True
+AttributeError: no field 'custmer'
+by the memo: True True
+` }, { title: 'PYTHON', name: "library.py", src: `import email.policy, hashlib
+from collections import namedtuple
+
+# hashlib: the expensive common part is calculated once
+reads = 0
+def chunks():
+    global reads
+    for _ in range(1000): reads += 1; yield b"x" * 1000
+h = hashlib.sha256()
+for c in chunks(): h.update(c)
+ends = {}
+for name in (b"a", b"b", b"c"):
+    twin = h.copy(); twin.update(name); ends[name] = twin.hexdigest()
+print("chunks read:", reads, "· correct:", ends[b"b"] == hashlib.sha256(b"x" * 1_000_000 + b"b").hexdigest())
+
+# email.policy: clone() by name
+wide = email.policy.default.clone(max_line_length=100)
+print(type(wide).__name__, email.policy.default.max_line_length, "->", wide.max_line_length)
+
+# A shelf of templates: a new kind is a new entry, not a new class
+Enemy = namedtuple("Enemy", "kind hp loot")
+SHELF = {"orc": Enemy("orc", 100, ("axe",))}
+def make(name, **changes): return SHELF[name]._replace(**changes)
+SHELF["boss"] = make("orc", kind="boss", hp=500)          # made from another template, while running
+print(make("orc", hp=90), make("boss"), sep="\\n")
+print("template untouched:", SHELF["orc"].hp)`, out: `chunks read: 1000 · correct: True
+EmailPolicy 78 -> 100
+Enemy(kind='orc', hp=90, loot=('axe',))
+Enemy(kind='boss', hp=500, loot=('axe',))
+template untouched: 100
+` }],
+  quiz: [["`b = copy.copy(a)` and then `b.tags.append(\"x\")`. What does a.tags contain?",["The same as before","Also the \"x\"","Nothing any more"],1,"The shallow copy shares the inner list."],["What is the memo of deepcopy good for?",["It makes the copy faster the second time","Shared parts stay shared, and cycles end","It stores the class"],1,"It maps the id of each original to its copy."],["The copy of an invoice overwrites the original when saved. Why?",["deepcopy is broken","The copy has taken over the primary key","save() always overwrites"],1,"Identity has to be renewed in the clone."]],
+  cheat: ["Prototype: a new object as a copy of a configured one. A new kind is an entry, not a class.","`copy.copy`: new box, shared content. `copy.deepcopy`: everything new; the memo keeps shape and cycles.","Neither of them calls `__init__`. `replace()` does, so the checks run.","For each field: copy (data), share (services), renew (key, number, cache, lock).","Hook: `def __deepcopy__(self, memo)`: `__new__`, `memo[id(self)] = new`, then the fields.","Best form: `@dataclass(frozen=True)` + `replace(x, field=…)`; from 3.13 `copy.replace`.","Shelf: dict of templates; only copies go out, and what comes in is copied too.","deepcopy is slow: `{**DEFAULTS, \"k\": v}` copies only one layer."],
+}),
+/* == end dp-prototype == */
 };

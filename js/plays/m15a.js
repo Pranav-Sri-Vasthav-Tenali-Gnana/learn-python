@@ -387,9 +387,110 @@ const bdShort = play(r => {
   choose(r, [['all values known at once?', 'frozen dataclass', 'The settings of the storage: names and defaults.'], ['parts from ifs and loops?', 'builder + build()', 'The filters of the search page.'], ['begun ones are shared?', 'a new one each step', 'The basic query that many pages use.'], ['several representations?', 'director + builders', 'The monthly report as HTML and Markdown.'], ['one like it exists already?', 'copy it', 'And this is the next lesson: Prototype.']], 'Which form fits? Ask from top to bottom.', 'Take the first answer that is enough.', { w: 300, aw: 230 });
 });
 
+/* ---------- dp-prototype ---------- */
+const ptLike = play(r => {
+  const G = r.grid('g', Array(4).fill(0).map(() => Array(10).fill('')), 60, 90, { w: 26, h: 26 }); r.tag('gt', 'house style: 40 settings', 195, 50, 'hot'); r.beat('A chart style with forty settings. Two days of work.');
+  const H = r.grid('h', Array(4).fill(0).map(() => Array(10).fill('')), 640, 90, { w: 26, h: 26 }); r.tag('ht', 'described again by hand', 775, 50, 'dim'); H.mark(1, 3, 'bad'); H.mark(2, 7, 'bad'); H.mark(0, 9, 'hot'); r.beat('Describe it again for one larger font: two settings were forgotten.', null, BAD);
+  cell(r, 's', '“like this one, but with font 20”', 500, 280, 300, 'acc2'); r.beat('What people really say is this.');
+  H.mark(1, 3, ''); H.mark(2, 7, ''); r.set('ht', { t: 'copied, one change' }); r.go('g1_9', 'h1_0', 'copy'); r.beat('So copy the finished one and change one field.');
+  ['a tuned model', 'a document made by hand', 'a hash after 1 GB'].forEach((t, i) => cell(r, 'x' + i, t, 200 + i * 300, 370, 240, 'good')); r.beat('And some objects you could not even describe again.');
+});
+const ptTwin = play(r => {
+  cell(r, 'c', 'client', 110, 190, 110, 'acc2'); cell(r, 's', 'shape', 350, 190, 120, 'hot'); r.tag('st', 'some Shape, class unknown', 350, 235, 'dim'); r.edge('c', 's', 'line>'); r.beat('The client holds some shape. It does not know the class.');
+  r.go('c', 's', 'clone()'); r.put('o1', { k: 'dot', v: 'Circle', x: 600, y: 190, r: 44, s: 'good' }); r.go('s', 'o1', ''); r.beat('It asks the object for a twin and gets a circle back.');
+  cell(r, 'k', 'kind = class', 820, 90, 160, ''); cell(r, 'k2', 'new kind: write code', 820, 145, 200, 'bad'); r.beat('With factories every kind is a class. A new one is new code.');
+  cell(r, 'd', 'kind = object', 820, 250, 160, 'good'); cell(r, 'd2', 'orc, hp = 500 → “boss”', 820, 305, 210, 'good'); r.beat('Here a kind is an object. A new one is data.');
+  r.tag('t', 'from a file, from a user, while the program runs', 500, 390, 'hot'); r.beat('So new kinds may appear while the program is running.');
+});
+const ptOutside = play(r => {
+  obj(r, 'o', 'BarChart', [['font', 'mono'], ['palette', 'house'], ['legend', 'left'], ['zoomed', 'yes']], 180, 110, 200); r.beat('An object with four fields. One came after its creation.');
+  cell(r, 'h', 'Chart(old.font, old.palette)', 490, 70, 260, 'bad'); obj(r, 'n', 'Chart', [['font', 'mono'], ['palette', 'house']], 820, 60, 190, 'bad'); r.go('o', 'h', '', 'bad'); r.go('h', 'n', '', 'bad'); r.beat('By hand: the wrong class, and two fields are missing.', null, BAD);
+  cell(r, 'c', 'copy.copy(old)', 490, 290, 170, 'hot'); r.go('o', 'c', ''); r.beat('copy asks the object for its class and its whole state.');
+  obj(r, 'm', 'BarChart', [['font', 'mono'], ['palette', 'house'], ['legend', 'left'], ['zoomed', 'yes']], 820, 220, 190); r.go('c', 'm', ''); r.beat('Same class, all fields, also those added later.');
+  cell(r, 'i', '__init__ does not run', 490, 370, 200, 'hot'); r.beat('But __init__ is skipped: no counter, no check.');
+});
+const ptShallow = play(r => {
+  obj(r, 'a', 'a', [['title', '"Sales"'], ['tags', '●']], 200, 70, 190, 'acc2'); cell(r, 'l', '["2026"]', 620, 190, 170, 'good'); r.edge('a', 'l', 'ref>'); r.beat('An object with a text and a list.');
+  obj(r, 'b', 'b = copy(a)', [['title', '"Sales"'], ['tags', '●']], 200, 270, 190, 'acc2'); r.edge('b', 'l', 'ref>'); r.beat('The shallow copy: a new box, and its arrows point to the same content.');
+  r.set('b', { rows: [['title', '"Costs"', 'good'], ['tags', '●', '']] }); r.beat('b.title = "Costs" moves one arrow of b. The original keeps its title.');
+  r.go('b', 'l', 'append("x")'); r.set('l', { v: '["2026", "x"]', s: 'bad' }); r.beat('b.tags.append("x") follows the arrow and changes the common list.', null, BAD);
+  r.set('a', { rows: [['title', '"Sales"', ''], ['tags', '● has "x"', 'bad']] }); r.beat('Now a has the tag as well.', null, BAD);
+  r.tag('t', 'is there something changeable inside, and will it be changed?', 500, 410, 'hot'); r.beat('If nothing inside can change, the shallow copy is perfect.');
+});
+const ptMemo = play(r => {
+  cell(r, 'x', 'x', 140, 120, 80, 'acc2'); cell(r, 'y', 'y', 140, 270, 80, 'acc2'); r.edge('x', 'y', 'line>', 'peer', .5); r.edge('y', 'x', 'line>', 'peer', .5); obj(r, 'm', 'memo', [['—', ' ']], 500, 130, 190); r.beat('Two objects that point to each other. And an empty notebook.');
+  cell(r, 'x2', 'x2', 800, 120, 80, 'good'); r.go('x', 'x2', ''); r.set('m', { rows: [['id(x)', 'x2', 'good']] }); r.beat('x gets an empty copy, which is noted at once.');
+  cell(r, 'y2', 'y2', 800, 270, 80, 'good'); r.go('y', 'y2', ''); r.edge('x2', 'y2', 'ok>', 'peer', .5); r.set('m', { rows: [['id(x)', 'x2', ''], ['id(y)', 'y2', 'good']] }); r.beat('x points to y, so y is copied too and noted.');
+  r.go('y', 'm', 'x again?'); r.set('m', { rows: [['id(x)', 'x2', 'hot'], ['id(y)', 'y2', '']] }); r.beat('y points back to x. Is x in the notebook? Yes.');
+  r.edge('y2', 'x2', 'ok>', 'peer', .5); r.go('m', 'y2', 'x2'); r.beat('So it takes x2 instead of starting again. The circle is closed.');
+  cell(r, 'l', 'Lock()', 500, 360, 110, 'bad'); r.tag('lt', 'TypeError: cannot pickle', 680, 360, 'bad'); r.beat('What belongs to the operating system cannot be copied at all.', null, BAD);
+});
+const ptNot = play(r => {
+  const F = [['lines', 'copy', 'good', 'The lines belong to this invoice: copy them.'], ['client', 'share', 'acc2', 'The database client is a service: share it, or you get two.'], ['lock', 'new', 'hot', 'A lock cannot be copied: a fresh one.'], ['cache', 'new', 'hot', 'A cache starts empty.'], ['number 17', 'new', 'hot', 'And the number? It looks so harmless.']]; r.tag('h1', 'field', 200, 40, 'dim'); r.tag('h2', 'decision', 470, 40, 'dim'); r.beat('Go through the fields. There are exactly three answers.');
+  F.forEach(([a, b, s, c], i) => { cell(r, 'f' + i, a, 200, 85 + i * 62, 150, ''); cell(r, 'd' + i, b, 470, 85 + i * 62, 120, s); r.go('f' + i, 'd' + i, ''); r.beat(c); });
+  r.set('d4', { v: 'copied', s: 'bad' }); obj(r, 'db', 'table invoice', [['17', 'Ada, paid'], ['18', '…']], 800, 130, 210); r.beat('If it is copied along, there are two invoices with the number 17.', null, BAD);
+  r.go('d4', 'db', 'save()', 'bad'); r.set('db', { rows: [['17', 'Bob, open', 'bad'], ['18', '…', '']] }); r.beat('Saving overwrites the original. No error, nowhere.', null, BAD);
+});
+const ptHook = play(r => {
+  r.code(20, 30, 470, 'def __deepcopy__(self, memo):\n    new = type(self).__new__(type(self))\n    memo[id(self)] = new\n    new.lines = copy.deepcopy(self.lines, memo)\n    new.client = self.client\n    new.number = next(numbers)\n    return new'); obj(r, 'o', 'invoice 17', [['lines', '[tea 2]'], ['client', '●']], 760, 50, 190); obj(r, 'n', 'the copy', [['lines', ' '], ['client', ' '], ['number', ' ']], 760, 260, 190); cell(r, 'c', 'client', 910, 190, 90, 'acc2'); r.edge('o', 'c', 'ref>'); r.beat('First an empty object of the same class. __init__ stays out.', 1);
+  cell(r, 'm', 'memo: 17 → copy', 585, 190, 150, 'hot'); r.beat('Enter it into the memo at once, so that references back find it.', 2);
+  r.set('n', { rows: [['lines', '[tea 2]', 'good'], ['client', ' ', ''], ['number', ' ', '']] }); r.go('o', 'n', 'copy'); r.beat('Copy: the lines, with the memo passed on.', 3);
+  r.set('n', { rows: [['lines', '[tea 2]', ''], ['client', '●', 'good'], ['number', ' ', '']] }); r.edge('n', 'c', 'ref>'); r.beat('Share: only the reference to the client.', 4);
+  r.set('n', { rows: [['lines', '[tea 2]', ''], ['client', '●', ''], ['number', '18', 'good']] }); r.beat('Renew: the next number.', 5);
+  cell(r, 's', 'deepcopy(x, {id(client): client})', 260, 330, 300, 'good'); r.beat('Or without a hook: tell the memo that the client is “already copied”.');
+});
+const ptFrozen = play(r => {
+  obj(r, 'a', 'HOUSE (frozen)', [['font_size', '11'], ['palette', '●'], ['grid', '●']], 190, 110, 210, 'acc2'); cell(r, 'p', '("navy", "orange")', 530, 90, 190, ''); cell(r, 'g', 'True', 530, 200, 90, ''); r.edge('a', 'p', 'ref>'); r.edge('a', 'g', 'ref>'); r.beat('A frozen template. Nothing in it can change.');
+  obj(r, 'b', 'projector', [['font_size', '20', 'good'], ['palette', '●'], ['grid', '●']], 850, 110, 210, 'good'); r.edge('b', 'p', 'ref>'); r.edge('b', 'g', 'ref>'); r.beat('replace(HOUSE, font_size=20): one field new, all the others shared.');
+  r.hot(['p', 'g'], 'good'); r.beat('Sharing is safe here, because nobody can change the content.');
+  cell(r, 'x', 'replace(HOUSE, font_size=200)', 300, 320, 280, 'bad'); r.tag('xt', 'ValueError from __post_init__', 300, 360, 'bad'); r.beat('replace goes through __init__, so the check runs again.', null, BAD);
+  cell(r, 'l', 'tags: list', 700, 320, 120, 'bad'); cell(r, 'l2', 'tags: tuple', 870, 320, 130, 'good'); r.go('l', 'l2', ''); r.beat('But frozen only forbids assigning. Put tuples inside, not lists.');
+});
+const ptShelf = play(r => {
+  obj(r, 's', 'TEMPLATES', [['invoice', '●'], ['reminder', '●']], 480, 120, 200, 'acc2'); cell(r, 'u', 'make("reminder", customer="Ada")', 190, 60, 290, ''); r.go('u', 's', ''); r.beat('Somebody asks for a reminder by name.');
+  cell(r, 'c', 'copy for Ada', 810, 100, 150, 'good'); r.go('s', 'c', 'copy'); r.beat('A copy goes out, never the original.');
+  cell(r, 'f', 'enemies.toml', 190, 210, 150, 'hot'); r.go('f', 's', 'load'); r.set('s', { rows: [['invoice', '●', ''], ['reminder', '●', ''], ['boss', '●', 'good']] }); r.beat('New kinds are entries: from a file, or made by a user.');
+  cell(r, 'i', 'my object', 190, 320, 130, ''); cell(r, 'i2', 'its copy', 480, 320, 130, 'good'); r.go('i', 'i2', 'register()'); r.go('i2', 's', ''); r.beat('What comes in is copied as well …'); r.set('i', { v: 'changed later', s: 'bad' }); r.beat('… so later changes from outside do not reach the shelf.');
+});
+const ptDrawn = play(r => {
+  obj(r, 't', 'TEMPLATES["standard"]', [['price', '100'], ['discount', '0']], 480, 70, 250, 'acc2'); cell(r, 'a', 'order = TEMPLATES[…]', 150, 100, 200, ''); r.edge('a', 't', 'bad>'); r.beat('The copy was forgotten: order is the template itself.');
+  r.go('a', 't', 'discount = 10', 'bad'); r.set('t', { rows: [['price', '100', ''], ['discount', '10', 'bad']] }); r.beat('One line changes the template.', null, BAD);
+  [0, 1, 2].forEach(i => { cell(r, 'o' + i, 'new order: 90', 830, 60 + i * 60, 160, 'bad'); r.go('t', 'o' + i, '', 'bad'); }); r.beat('Every later order has ten per cent off, until the restart.', null, BAD);
+  cell(r, 'f', '@dataclass(frozen=True)', 260, 290, 220, 'good'); cell(r, 'fe', 'FrozenInstanceError, in the careless line', 680, 290, 340, 'good'); r.go('f', 'fe', ''); r.beat('An immutable template raises the error where the mistake was made.');
+  cell(r, 'm', 'only make() is public', 260, 360, 220, 'good'); cell(r, 'me', 'nobody can reach the original', 680, 360, 340, 'good'); r.go('m', 'me', ''); r.beat('Or hide the shelf behind a function that copies.');
+});
+const ptDb = play(r => {
+  obj(r, 'i', 'invoice', [['17', 'Ada', ''], ['', '', '']], 220, 70, 200); obj(r, 'l', 'line', [['17', 'tea'], ['17', 'cups']], 220, 230, 200); r.edge('l', 'i', 'line>'); r.beat('An invoice is one row, and its lines are rows of another table.');
+  cell(r, 'p', 'pk = None; save()', 530, 90, 190, 'hot'); r.go('i', 'p', ''); r.set('i', { rows: [['17', 'Ada', ''], ['18', 'Ada', 'good']] }); r.beat('Without the key it is saved as a new row.');
+  cell(r, 'q', 'lines of 18?', 530, 250, 190, 'bad'); r.beat('But the lines did not come along. An empty invoice.', null, BAD);
+  r.set('q', { v: 'copy the lines too', s: 'good' }); r.go('q', 'l', ''); r.set('l', { rows: [['17', 'tea', ''], ['17', 'cups', ''], ['18', 'tea', 'good'], ['18', 'cups', 'good']] }); r.beat('Copy them too, in the same transaction.');
+  ['paid_at → empty', 'number → new', 'PDF → not along'].forEach((t, i) => cell(r, 'd' + i, t, 830, 90 + i * 65, 190, 'hot')); r.beat('And some fields no database can decide for you.');
+  cell(r, 'm', 'invoice.duplicate()', 530, 390, 220, 'good'); r.beat('So: one method, and all buttons and scripts use it.');
+});
+const ptCost = play(r => {
+  r.arr('a', Array(12).fill(''), 90, 80, { w: 50, idx: false }); r.tag('at', 'DEFAULTS: many inner dicts', 380, 130, 'dim'); r.beat('A large dict of settings. One value should be different.');
+  r.arr('b', Array(12).fill(''), 90, 200, { w: 50, idx: false, s: 'bad' }); [0, 4, 8, 11].forEach(i => r.go('a' + i, 'b' + i, '', 'bad')); r.tag('bt', 'deepcopy: everything new, in every request', 380, 250, 'bad'); r.beat('deepcopy copies every single piece. In a web server, per request.', null, BAD);
+  r.del(...Array.from({ length: 12 }, (_, i) => 'b' + i)); r.set('bt', { t: '{**DEFAULTS, "timeout": 5}', s: 'good' }); cell(r, 'n', 'new outer dict', 300, 200, 180, 'good'); cell(r, 'v', 'timeout: 5', 520, 200, 130, 'good'); r.edge('n', 'v', 'ok>'); ['a0', 'a5', 'a9'].forEach(k => r.edge('n', k, 'ref>')); r.beat('One new layer, and the inner parts are shared.');
+  cell(r, 'p', 'pandas 3: copies when somebody writes', 300, 340, 330, ''); cell(r, 'c', 'copy_context(): immutable pieces', 700, 340, 310, ''); r.beat('Libraries share too, and copy only what is changed.');
+  r.tag('t', 'what nobody changes need not be copied', 500, 410, 'hot'); r.beat('The cheapest copy is the one that you do not need.');
+});
+const ptFound = play(r => {
+  box(r, 'B', 300, 80, 480, 60, GREY); inn(r, 'p', '1 GB common beginning', 300, 80, 420, 'acc2'); cell(r, 'h', 'hash state', 300, 175, 150, 'hot'); r.go('p', 'h', 'read once'); r.beat('hashlib: the long beginning is calculated once.');
+  ['a', 'b', 'c'].forEach((t, i) => { cell(r, 'c' + i, 'copy + "' + t + '"', 130 + i * 170, 265, 140, 'good'); r.go('h', 'c' + i, 'copy()'); }); r.beat('Then a copy of the state for each ending. Nothing is read again.');
+  cell(r, 'e', 'policy.default', 760, 70, 160, ''); cell(r, 'e2', '.clone(max_line_length=100)', 760, 130, 260, 'good'); r.go('e', 'e2', ''); r.beat('email.policy has clone() by name, with the changes as arguments.');
+  cell(r, 's', 'trained model', 670, 240, 150, ''); cell(r, 's2', 'same settings, untrained', 850, 310, 220, 'good'); r.go('s', 's2', 'clone()'); r.beat('scikit-learn: the clone keeps the settings and forgets what was learned.');
+  r.tag('t', 'every clone() decides what comes along', 500, 400, 'hot'); r.beat('The same question everywhere: what does a copy take along?');
+});
+const ptShort = play(r => {
+  cell(r, 'q', '“like this one, but …”', 500, 40, 230, 'acc2'); r.beat('You have the right object already. Which copy do you take?');
+  [['content cannot change', 'replace()', 'good', 'Immutable: one field new, the rest shared.'], ['content is only read', 'copy.copy', 'good', 'One new layer is enough.'], ['content will be changed', 'copy.deepcopy', 'hot', 'Everything new, with the memo.'], ['key, lock, client inside', '__deepcopy__', 'hot', 'Then decide field by field.']].forEach(([a, b, s, c], i) => { cell(r, 'a' + i, a, 290, 120 + i * 65, 240, ''); cell(r, 'b' + i, b, 680, 120 + i * 65, 180, s); r.go('a' + i, 'b' + i, ''); r.beat(c); });
+  r.tag('t', 'next: one single object for the whole program', 500, 400, 'hot'); r.beat('Next comes the opposite of copying: only one, for everybody.');
+});
+
 export default {
   'dp-intro': { "Why patterns": piWhy, "Reading a pattern": piRead, "Three families": piFam, "Two principles": piTwo, "SOLID": piSolid, "UML in 5 minutes": piUml, "Interfaces in Python": piFaces, "A pattern arrives": piArrive, "Python changes them": piPython, "Pattern abuse": piAbuse, "Choosing": piChoose, "Already in use": piUsed, "In the interview": piInterview, "The map": piMap },
   'dp-factory-method': { "Welded in": fmWeld, "The gap": fmGap, "Four roles": fmRoles, "The call path": fmPath, "One step of several": fmHooks, "Hand over the class": fmPass, "Named constructors": fmNamed, "A registry": fmRegistry, "The empty registry": fmEmpty, "Too early": fmEarly, "How, not what": fmHow, "The price": fmPrice, "Next to its neighbours": fmNeighbours, "In short": fmShort },
   'dp-abstract-factory': { "Half and half": afMix, "One decision": afOne, "Five roles": afRoles, "The client": afClient, "Two directions": afAxis, "A frozen family": afFrozen, "A module per family": afModule, "Where it is decided": afRoot, "The family of the tests": afTest, "Uneven families": afUneven, "Leaks": afLeak, "In real libraries": afReal, "Said in one breath": afSaid, "In short": afShort },
   'dp-builder': { "Eleven arguments": bdEleven, "Keywords first": bdKeywords, "What is left": bdLeft, "Collect, then build": bdCollect, "The last check": bdCheck, "A sentence of steps": bdFluent, "Leftovers": bdLeftovers, "A new one each time": bdNew, "The recipe": bdRecipe, "Test data": bdTests, "In the library": bdLibrary, "Too much of it": bdTooMuch, "Neighbours": bdNeighbours, "In short": bdShort },
+  'dp-prototype': { "One like this": ptLike, "The object makes its twin": ptTwin, "Copying from outside": ptOutside, "One layer": ptShallow, "All the way down": ptMemo, "Not everything": ptNot, "The hook": ptHook, "Nothing to copy": ptFrozen, "A shelf of templates": ptShelf, "Drawn on the template": ptDrawn, "A copy in the database": ptDb, "What it costs": ptCost, "Found in libraries": ptFound, "In short": ptShort },
 };

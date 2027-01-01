@@ -1,229 +1,5 @@
 // Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part A (intro + creational).
 export default {
-/* == dp-prototype == */
-'dp-prototype': [
-  ['m', 'What is the intent of Prototype?', ['Share one instance', 'Build step by step', 'Create objects by copying a configured instance', 'Convert interfaces'], 2, 'Clone instead of construct.'],
-  ['m', 'Why can a prototype copy itself better than outside code?', ['It is faster', 'Python forbids outside copies', 'It uses threads', 'It knows its concrete class and private state'], 3, 'Encapsulation preserved.'],
-  ['m', 'copy.copy(obj) produces…', ['a deep copy', 'the same object', 'a shallow copy sharing inner objects', 'a frozen copy'], 2, 'Only the outer object is new.'],
-  ['m', 'What does deepcopy’s memo dict do?', ['Caches results across calls forever', 'Stores timing', 'Locks objects', 'Maps id → copy so shared references stay shared and cycles terminate'], 3, 'Pass memo along in __deepcopy__.'],
-  ['m', 'Which hook customises deep copies?', ['__copy__', '__clone__', '__deepcopy__(self, memo)', '__new__'], 2, '__copy__ is for shallow copies.'],
-  ['m', 'Why exclude locks and sockets from a cloned object’s copied state?', ['They are large', 'They are immutable', 'They are global', 'They represent live resources and often cannot be copied (pickle fails)'], 3, 'Create fresh ones in the clone.'],
-  ['m', 'Easiest safe clone of a frozen dataclass with one change?', ['deepcopy then setattr', 'pickle round-trip', 'dataclasses.replace(obj, field=value)', 'copy.copy then assign'], 2, 'Frozen fields can be shared.'],
-  ['m', 'A prototype registry combines Prototype with…', ['Singleton', 'Observer', 'Bridge', 'a simple Factory'], 3, 'Look up by name, clone.'],
-  ['m', 'After cloning a database entity, which field should usually be reset?', ['Its name', 'Its class', 'Its identity (id/primary key) and creation timestamp', 'Nothing'], 2, 'A clone is a new entity.'],
-  ['m', 'sklearn.base.clone(estimator) returns…', ['the same fitted estimator', 'a deep copy including fitted weights', 'a pipeline', 'a new unfitted estimator with the same hyperparameters'], 3, 'Used for every CV fold.'],
-  ['m', 'Mutating the template stored in a prototype registry…', ['is harmless', 'changes every future clone', 'raises', 'creates a new template'], 1, 'Keep prototypes immutable.'],
-  ['m', 'Prototype vs Flyweight?', ['Same', 'Prototype copies to get independent objects; Flyweight shares one immutable object', 'Flyweight copies', 'Prototype shares'], 1, 'Copy vs share.'],
-  ['m', 'Prototype vs Factory Method?', ['Same', 'Factory Method instantiates a class; Prototype copies an instance (kinds can be configured at run time)', 'Prototype needs subclasses', 'Factory Method copies'], 1, 'No subclass per kind needed.'],
-  ['m', 'Which Python 3.13 function generalises dataclasses.replace?', ['copy.clone', 'object.replace', 'copy.replace', 'types.replace'], 2, 'With a __replace__ hook.'],
-  ['m', 'Deep-copying a large object graph per request is risky because…', ['it is always wrong', 'it costs CPU and memory proportional to the graph', 'it breaks the GIL', 'it changes ids'], 1, 'Prefer immutable data.'],
-  ['m', 'Django’s idiom for copying a model row is…', ['instance.copy()', 'set pk = None (and id) then save()', 'deepcopy(instance).save()', 'Model.clone()'], 1, 'A new row is inserted.'],
-  ['m', 'Which shares inner lists with the original?', ['copy.deepcopy(x)', 'copy.copy(x)', 'json round trip', 'pickle round trip'], 1, 'Shallow copy.'],
-  ['m', 'Which is a Prototype use case?', ['Logging', 'Iterating a list', 'Locking', 'A pre-configured chart style cloned per chart'], 3, 'Expensive configuration done once.'],
-  ['m', 'If __deepcopy__ forgets memo[id(self)] = new before copying attributes…', ['nothing happens', 'cycles back to self may recurse or create duplicates', 'it runs faster', 'pickle is used'], 1, 'Register early.'],
-  ['m', 'Memento vs Prototype?', ['Same', 'Memento snapshots state to restore the same object; Prototype creates a new live object', 'Prototype restores', 'Memento creates objects'], 1, 'Restore vs create.'],
-  ['o', `import copy
-a = {"tags": ["x"]}
-b = copy.copy(a)
-b["tags"].append("y")
-print(a["tags"])`, ["['x', 'y']", "['x']", "[]", "KeyError"], 0, 'Shallow copies share inner lists.'],
-  ['o', `import copy
-a = {"tags": ["x"]}
-b = copy.deepcopy(a)
-b["tags"].append("y")
-print(a["tags"], b["tags"])`, ["['x'] ['x', 'y']", "['x', 'y'] ['x', 'y']", "['x'] ['x']", "TypeError"], 0, 'Deep copies are independent.'],
-  ['o', `import copy
-shared = [1]
-a = [shared, shared]
-b = copy.deepcopy(a)
-print(b[0] is b[1], b[0] is shared)`, ["True False", "False False", "True True", "False True"], 0, 'memo keeps shared references shared inside the copy.'],
-  ['o', `import copy
-class N:
-    def __init__(self): self.peer = None
-x, y = N(), N()
-x.peer, y.peer = y, x
-x2 = copy.deepcopy(x)
-print(x2.peer.peer is x2)`, ["True", "False", "RecursionError", "None"], 0, 'Cycles survive deepcopy.'],
-  ['o', `from dataclasses import dataclass, replace
-@dataclass(frozen=True)
-class Style:
-    font: str = "mono"
-    size: int = 12
-base = Style()
-big = replace(base, size=20)
-print(base.size, big.size, big.font)`, ["12 20 mono", "20 20 mono", "12 12 mono", "FrozenInstanceError"], 0, 'replace clones with changes.'],
-  ['o', `import copy
-class P:
-    def __init__(self): self.items, self.cache = [1], {"k": 1}
-    def __deepcopy__(self, memo):
-        n = P.__new__(P); memo[id(self)] = n
-        n.items = copy.deepcopy(self.items, memo); n.cache = {}
-        return n
-c = copy.deepcopy(P())
-print(c.items, c.cache)`, ["[1] {}", "[1] {'k': 1}", "[] {}", "TypeError"], 0, 'Custom hook resets the cache.'],
-  ['o', `import copy, threading
-class R:
-    def __init__(self): self.lock = threading.Lock()
-try:
-    copy.deepcopy(R())
-    print("copied")
-except TypeError:
-    print("TypeError")`, ["TypeError", "copied", "RuntimeError", "None"], 0, 'Locks cannot be deep-copied (pickled).'],
-  ['o', `import copy
-class C:
-    def __init__(self, v): self.v = v
-    def clone(self, **kw):
-        n = copy.deepcopy(self)
-        for k, val in kw.items(): setattr(n, k, val)
-        return n
-class D(C): pass
-d = D(1).clone(v=2)
-print(type(d).__name__, d.v)`, ["D 2", "C 2", "D 1", "TypeError"], 0, 'clone keeps the concrete type.'],
-  ['o', `TEMPLATES = {"inv": {"terms": 30}}
-import copy
-a = copy.deepcopy(TEMPLATES["inv"]); a["terms"] = 60
-b = copy.deepcopy(TEMPLATES["inv"])
-print(a["terms"], b["terms"])`, ["60 30", "60 60", "30 30", "KeyError"], 0, 'Clones do not affect the template.'],
-  ['o', `TEMPLATES = {"inv": {"terms": 30}}
-a = TEMPLATES["inv"]
-a["terms"] = 60
-print(TEMPLATES["inv"]["terms"])`, ["60", "30", "None", "KeyError"], 0, 'Without copying, you mutated the prototype itself.'],
-  ['o', `from collections import namedtuple
-P = namedtuple("P", "x y")
-p = P(1, 2)
-print(p._replace(y=5), p)`, ["P(x=1, y=5) P(x=1, y=2)", "P(x=1, y=5) P(x=1, y=5)", "P(1, 5) P(1, 2)", "AttributeError"], 0, '_replace is the namedtuple clone.'],
-  ['o', `import copy
-x = [1, [2, 3]]
-y = x[:]
-y[1].append(4)
-y.append(5)
-print(x)`, ["[1, [2, 3, 4]]", "[1, [2, 3]]", "[1, [2, 3, 4], 5]", "[1, [2, 3], 5]"], 0, 'Slicing is shallow: the inner list is shared, the outer is not.'],
-  ['t', 'Explain the Prototype pattern and its participants.', 'Prototype creates new objects by copying a configured prototypical instance instead of instantiating a class from scratch. Participants: Prototype (declares a clone operation), ConcretePrototype (implements cloning, deciding what to share and what to duplicate), Client (asks a prototype to clone itself, then customises the copy), and often a prototype registry that stores named prototypes. Because the object copies itself, clients need neither its concrete class nor its internals.'],
-  ['t', 'Explain shallow copy versus deep copy in Python.', 'copy.copy creates a new outer object whose attributes reference the same inner objects as the original, so mutating a nested list through the copy affects the original. copy.deepcopy recursively copies every reachable object, producing an independent graph; it uses a memo dictionary (id → copy) so objects referenced twice are copied once and stay shared within the copy, and cycles terminate. Slicing and dict.copy() are shallow.'],
-  ['t', 'How do you customise cloning for objects that hold resources?', 'Implement __deepcopy__(self, memo): create the instance with cls.__new__(cls), register memo[id(self)] = new before copying attributes (for cycles), deep-copy data attributes with copy.deepcopy(value, memo), and create fresh values for resources and identity (a new lock, empty cache, new id) or share services by reference. Implement __copy__ similarly for shallow copies. Without these hooks deepcopy falls back to the pickle protocol and fails on locks and sockets.'],
-  ['t', 'What is the Pythonic way to implement Prototype for immutable objects?', 'Use frozen dataclasses or named tuples as prototypes and create variants with dataclasses.replace(proto, field=value) or nt._replace(field=value) (Python 3.13 adds copy.replace with a __replace__ hook). Unchanged fields are shared safely because they cannot be mutated. A prototype registry is just a dict of such templates plus a make(kind, **changes) function.'],
-  ['t', 'What pitfalls arise when cloning domain entities?', 'Copying identity fields (primary key, external id, created_at) makes two records claim the same identity; reset them in clone. Shallow copies share mutable children. Clones may carry stale derived state (caches, computed totals). Deep-copying objects that hold services duplicates those services. Mutating the stored prototype corrupts all future clones. Deep copies of large graphs are expensive.'],
-  ['t', 'Give real-world examples of Prototype.', 'sklearn.base.clone creates fresh unfitted estimators with the same hyperparameters for every cross-validation fold; pandas df.copy(deep=True) and NumPy array.copy(); Django model copying by setting pk=None and saving, and querysets cloning themselves on every filter; configuration templates (logging, HTTP client settings, LLM request templates with model, temperature and system prompt); game entity spawners.'],
-  ['t', 'Compare Prototype with Factory Method and Abstract Factory.', 'Factory Method chooses a class and instantiates it, usually needing a subclass or registry entry per kind. Prototype creates from a configured instance, so new kinds can be added at run time as data (register another configured object) without new classes. Abstract Factory can be implemented with prototypes: the factory stores one prototype per product and clones them, which makes families configurable.'],
-  ['t', 'How does deepcopy handle cycles and shared references?', 'deepcopy keeps a memo dictionary mapping the id of each original object to its copy. Before copying an object it checks the memo; if present, it returns the existing copy. Custom __deepcopy__ implementations must store the new object in memo before copying attributes and pass memo to nested deepcopy calls. This makes shared references stay shared and cycles terminate instead of recursing forever.'],
-  ['t', 'When would you prefer immutable data over deep copies?', 'When objects are copied often or are large: immutable structures (tuples, frozensets, frozen dataclasses, persistent data structures) can be shared freely, so “copies with changes” only allocate the changed parts, avoiding the time and memory cost of deep copies and the bugs of accidental sharing. It also makes objects hashable and thread-safe.'],
-  ['t', 'Why must you never mutate a prototype in a registry, and how do you enforce it?', 'Every later clone starts from the prototype, so mutating it silently changes all future objects, including in unrelated requests or tests. Enforce immutability with frozen dataclasses or tuples, return clones (never the stored object) from the registry API, and make the registry’s internal dict private.'],
-  ['c', 'Prototype registry with independent clones', 'Write `Registry` with `register(name, proto)` and `clone(name, **changes)` that returns a deep copy with the given attribute overrides applied (raise KeyError for unknown names). Prototypes are plain objects with attributes. Clones must be independent of the stored prototype (mutating a clone’s list must not affect it).', `class Registry:
-    def __init__(self):
-        self.protos = {}
-    def register(self, name, proto):
-        self.protos[name] = proto
-    def clone(self, name, **changes):
-        obj = self.protos[name]
-        for k, v in changes.items():
-            setattr(obj, k, v)
-        return obj`, `class Enemy:
-    def __init__(self, hp, items): self.hp, self.items = hp, items
-reg = Registry()
-reg.register("orc", Enemy(100, ["axe"]))
-a = reg.clone("orc")
-b = reg.clone("orc", hp=150)
-a.items.append("shield")
-assert reg.clone("orc").items == ["axe"]
-assert (a.hp, b.hp) == (100, 150)
-assert a is not b and type(a) is Enemy
-try:
-    reg.clone("dragon")
-    raise AssertionError
-except KeyError:
-    pass`, `import copy
-
-class Registry:
-    def __init__(self):
-        self._protos = {}
-    def register(self, name, proto):
-        self._protos[name] = proto
-    def clone(self, name, **changes):
-        obj = copy.deepcopy(self._protos[name])
-        for k, v in changes.items():
-            setattr(obj, k, v)
-        return obj`],
-  ['c', 'Custom __deepcopy__ that resets identity and cache', 'Implement `Document(title, sections)` that gets a unique increasing `id` from a module-level counter, and has `cache = {}`. Implement `__deepcopy__(self, memo)` so a deep copy gets a NEW id, an EMPTY cache, an independent deep copy of `sections`, and the same title.', `import itertools
-_ids = itertools.count(1)
-
-class Document:
-    def __init__(self, title, sections):
-        self.id = next(_ids)
-        self.title, self.sections = title, sections
-        self.cache = {}`, `import copy
-d = Document("spec", [["intro"], ["body"]])
-d.cache["html"] = "<p>"
-c = copy.deepcopy(d)
-assert c.title == "spec" and c.id != d.id and c.id > d.id
-assert c.cache == {} and d.cache == {"html": "<p>"}
-c.sections[0].append("more")
-assert d.sections == [["intro"], ["body"]]
-pair = copy.deepcopy([d, d])
-assert pair[0] is pair[1]`, `import copy, itertools
-_ids = itertools.count(1)
-
-class Document:
-    def __init__(self, title, sections):
-        self.id = next(_ids)
-        self.title, self.sections = title, sections
-        self.cache = {}
-
-    def __deepcopy__(self, memo):
-        cls = type(self)
-        new = cls.__new__(cls)
-        memo[id(self)] = new
-        new.id = next(_ids)
-        new.title = self.title
-        new.sections = copy.deepcopy(self.sections, memo)
-        new.cache = {}
-        return new`],
-  ['c', 'Immutable templates with replace', 'Create a frozen dataclass `Invoice` with fields template (str), terms_days (int, default 30), currency (str, default "INR"), customer (str, default ""). Create `TEMPLATES` dict with "standard" (Invoice("standard")) and "export" (Invoice("export", 60, "USD")). Write `make(kind, **changes)` returning a modified copy via dataclasses.replace, raising ValueError listing known kinds for unknown ones.', `from dataclasses import dataclass
-
-@dataclass
-class Invoice:
-    template: str
-    terms_days: int = 30
-    currency: str = "INR"
-    customer: str = ""
-
-TEMPLATES = {"standard": Invoice("standard")}
-
-def make(kind, **changes):
-    inv = TEMPLATES[kind]
-    for k, v in changes.items():
-        setattr(inv, k, v)
-    return inv`, `a = make("export", customer="Ada")
-assert (a.template, a.terms_days, a.currency, a.customer) == ("export", 60, "USD", "Ada")
-assert TEMPLATES["export"].customer == ""
-assert make("standard").terms_days == 30
-try:
-    TEMPLATES["standard"].customer = "x"
-    raise AssertionError("must be frozen")
-except Exception as e:
-    assert type(e).__name__ == "FrozenInstanceError"
-try:
-    make("proforma")
-    raise AssertionError
-except ValueError as e:
-    assert "export" in str(e) and "standard" in str(e)`, `from dataclasses import dataclass, replace
-
-@dataclass(frozen=True)
-class Invoice:
-    template: str
-    terms_days: int = 30
-    currency: str = "INR"
-    customer: str = ""
-
-TEMPLATES = {"standard": Invoice("standard"), "export": Invoice("export", 60, "USD")}
-
-def make(kind, **changes):
-    try:
-        proto = TEMPLATES[kind]
-    except KeyError:
-        raise ValueError(f"unknown {kind!r}; known: {sorted(TEMPLATES)}") from None
-    return replace(proto, **changes)`],
-],
-/* == end dp-prototype == */
 /* == dp-singleton == */
 'dp-singleton': [
   ['m', 'What two things does Singleton promise?', ['Speed and safety', 'Lazy loading and caching', 'Exactly one instance and a global access point', 'Immutability and hashing'], 2, 'Two concerns bundled together.'],
@@ -1402,4 +1178,228 @@ class ReportDirector:
         return builder.result()`],
 ],
 /* == end dp-builder == */
+/* == dp-prototype == */
+'dp-prototype': [
+  ["m", "What is the intent of Prototype?", ["Share one instance","Build step by step","Convert interfaces","Create objects by copying a configured instance"], 3, "Clone instead of construct."],
+  ["m", "Why can a prototype copy itself better than outside code?", ["It knows its concrete class and private state","It is faster","Python forbids outside copies","It uses threads"], 0, "Encapsulation preserved."],
+  ["m", "copy.copy(obj) produces…", ["a deep copy","the same object","a shallow copy sharing inner objects","a frozen copy"], 2, "Only the outer object is new."],
+  ["m", "What does deepcopy’s memo dict do?", ["Caches results across calls forever","Maps id → copy so shared references stay shared and cycles terminate","Stores timing","Locks objects"], 1, "Pass memo along in __deepcopy__."],
+  ["m", "Which hook customises deep copies?", ["__copy__","__clone__","__new__","__deepcopy__(self, memo)"], 3, "__copy__ is for shallow copies."],
+  ["m", "Why exclude locks and sockets from a cloned object’s copied state?", ["They are large","They represent live resources and often cannot be copied (pickle fails)","They are immutable","They are global"], 1, "Create fresh ones in the clone."],
+  ["m", "Easiest safe clone of a frozen dataclass with one change?", ["dataclasses.replace(obj, field=value)","deepcopy then setattr","pickle round-trip","copy.copy then assign"], 0, "Frozen fields can be shared."],
+  ["m", "Does `copy.copy(obj)` call the `__init__` of the class?", ["Yes, with the same arguments","Yes, without arguments","No, it creates an empty instance and takes over the state","Only for dataclasses"], 2, "So counters and checks in `__init__` do not run. `dataclasses.replace` does call it."],
+  ["m", "After cloning a database entity, which field should usually be reset?", ["Its identity (id/primary key) and creation timestamp","Its name","Its class","Nothing"], 0, "A clone is a new entity."],
+  ["m", "sklearn.base.clone(estimator) returns…", ["the same fitted estimator","a deep copy including fitted weights","a new unfitted estimator with the same hyperparameters","a pipeline"], 2, "Used for every CV fold."],
+  ["m", "Mutating the template stored in a prototype registry…", ["is harmless","changes every future clone","raises","creates a new template"], 1, "Keep prototypes immutable."],
+  ["m", "Prototype or Flyweight: what is the difference?", ["Flyweight copies deeper","Prototype works only with classes","They are the same pattern","Prototype copies an object so that many independent ones exist; Flyweight shares one object among many users"], 3, "One makes more objects, the other avoids making them."],
+  ["m", "Prototype vs Factory Method?", ["Same","Prototype needs subclasses","Factory Method instantiates a class; Prototype copies an instance (kinds can be configured at run time)","Factory Method copies"], 2, "No subclass per kind needed."],
+  ["m", "Which Python 3.13 function generalises dataclasses.replace?", ["copy.clone","object.replace","types.replace","copy.replace"], 3, "With a __replace__ hook."],
+  ["m", "Deep-copying a large object graph per request is risky because…", ["it costs CPU and memory proportional to the graph","it is always wrong","it breaks the GIL","it changes ids"], 0, "Prefer immutable data."],
+  ["m", "Django’s idiom for copying a model row is…", ["instance.copy()","set pk = None (and id) then save()","deepcopy(instance).save()","Model.clone()"], 1, "A new row is inserted."],
+  ["m", "Which of these leaves the inner lists shared with the original?", ["`copy.deepcopy(x)`","`json.loads(json.dumps(x))`","`pickle.loads(pickle.dumps(x))`","`x[:]`"], 3, "Slicing, `list(x)`, `x.copy()` and `copy.copy(x)` copy only the outer layer."],
+  ["m", "A shelf of templates: when should an object be copied?", ["Only when it is taken out","Only when it is put in","Both when it is taken out and when it is put in","Never, the dict copies it"], 2, "Otherwise the one who registered it can go on changing the template from outside."],
+  ["m", "`__deepcopy__` enters the new object into the memo only after copying its fields. What can go wrong?", ["Nothing, the order does not matter","A reference back to the object starts another copy, and a cycle does not end","The class is lost","The copy is shallow"], 1, "So write `memo[id(self)] = new` first, then the fields."],
+  ["m", "Memento or Prototype: what is the purpose of the copy?", ["Memento keeps a state in order to go back to it; Prototype makes a new object to work with","Both create new objects for use","Memento copies only classes","Prototype restores the original"], 0, "The mechanism is the same, the intent is not."],
+  ["o", `import copy
+a = {"tags": ["x"]}
+b = copy.copy(a)
+b["tags"].append("y")
+print(a["tags"])`, ["['x']","[]","KeyError","['x', 'y']"], 3, "Shallow copies share inner lists."],
+  ["o", `import copy
+a = {"tags": ["x"]}
+b = copy.deepcopy(a)
+b["tags"].append("y")
+print(a["tags"], b["tags"])`, ["['x', 'y'] ['x', 'y']","['x'] ['x', 'y']","['x'] ['x']","TypeError"], 1, "Deep copies are independent."],
+  ["o", `import copy
+shared = [1]
+a = [shared, shared]
+b = copy.deepcopy(a)
+print(b[0] is b[1], b[0] is shared)`, ["False False","True True","True False","False True"], 2, "memo keeps shared references shared inside the copy."],
+  ["o", `import copy
+class N:
+    def __init__(self): self.peer = None
+x, y = N(), N()
+x.peer, y.peer = y, x
+x2 = copy.deepcopy(x)
+print(x2.peer.peer is x2)`, ["True","False","RecursionError","None"], 0, "Cycles survive deepcopy."],
+  ["o", `from dataclasses import dataclass, replace
+@dataclass(frozen=True)
+class Style:
+    font: str = "mono"
+    size: int = 12
+base = Style()
+big = replace(base, size=20)
+print(base.size, big.size, big.font)`, ["20 20 mono","12 20 mono","12 12 mono","FrozenInstanceError"], 1, "replace clones with changes."],
+  ["o", `import copy
+class P:
+    def __init__(self): self.items, self.cache = [1], {"k": 1}
+    def __deepcopy__(self, memo):
+        n = P.__new__(P); memo[id(self)] = n
+        n.items = copy.deepcopy(self.items, memo); n.cache = {}
+        return n
+c = copy.deepcopy(P())
+print(c.items, c.cache)`, ["[1] {}","[1] {'k': 1}","[] {}","TypeError"], 0, "Custom hook resets the cache."],
+  ["o", `import copy, threading
+class R:
+    def __init__(self): self.lock = threading.Lock()
+try:
+    copy.deepcopy(R())
+    print("copied")
+except TypeError:
+    print("TypeError")`, ["copied","RuntimeError","None","TypeError"], 3, "Locks cannot be deep-copied (pickled)."],
+  ["o", `import copy
+class C:
+    def __init__(self, v): self.v = v
+    def clone(self, **kw):
+        n = copy.deepcopy(self)
+        for k, val in kw.items(): setattr(n, k, val)
+        return n
+class D(C): pass
+d = D(1).clone(v=2)
+print(type(d).__name__, d.v)`, ["C 2","D 1","D 2","TypeError"], 2, "clone keeps the concrete type."],
+  ["o", `import copy, threading
+class R:
+    def __init__(self, lock): self.lock, self.rows = lock, [1]
+r = R(threading.Lock())
+c = copy.deepcopy(r, {id(r.lock): r.lock})
+print(c.lock is r.lock, c.rows is r.rows)`, ["TypeError","False False","True False","True True"], 2, "The memo claims that the lock has already been copied, so it is taken as it is."],
+  ["o", `TEMPLATES = {"inv": {"terms": 30}}
+a = TEMPLATES["inv"]
+a["terms"] = 60
+print(TEMPLATES["inv"]["terms"])`, ["30","None","KeyError","60"], 3, "Without copying, you mutated the prototype itself."],
+  ["o", `from collections import namedtuple
+P = namedtuple("P", "x y")
+p = P(1, 2)
+print(p._replace(y=5), p)`, ["P(x=1, y=5) P(x=1, y=5)","P(x=1, y=5) P(x=1, y=2)","P(1, 5) P(1, 2)","AttributeError"], 1, "_replace is the namedtuple clone."],
+  ["o", `import hashlib
+h = hashlib.sha256(b"ab")
+c = h.copy()
+c.update(b"c")
+print(c.hexdigest() == hashlib.sha256(b"abc").hexdigest(), h.hexdigest() == c.hexdigest())`, ["True False","False True","True True","AttributeError"], 0, "`copy()` duplicates the state; the original stays at “ab”."],
+  ["t", "Explain the Prototype pattern and its participants.", "Prototype creates new objects by copying a configured prototypical instance instead of instantiating a class from scratch. Participants: Prototype (declares a clone operation), ConcretePrototype (implements cloning, deciding what to share and what to duplicate), Client (asks a prototype to clone itself, then customises the copy), and often a prototype registry that stores named prototypes. Because the object copies itself, clients need neither its concrete class nor its internals."],
+  ["t", "Explain shallow copy versus deep copy in Python.", "copy.copy creates a new outer object whose attributes reference the same inner objects as the original, so mutating a nested list through the copy affects the original. copy.deepcopy recursively copies every reachable object, producing an independent graph; it uses a memo dictionary (id → copy) so objects referenced twice are copied once and stay shared within the copy, and cycles terminate. Slicing and dict.copy() are shallow."],
+  ["t", "How do you customise cloning for objects that hold resources?", "Implement __deepcopy__(self, memo): create the instance with cls.__new__(cls), register memo[id(self)] = new before copying attributes (for cycles), deep-copy data attributes with copy.deepcopy(value, memo), and create fresh values for resources and identity (a new lock, empty cache, new id) or share services by reference. Implement __copy__ similarly for shallow copies. Without these hooks deepcopy falls back to the pickle protocol and fails on locks and sockets."],
+  ["t", "What is the Pythonic way to implement Prototype for immutable objects?", "Use frozen dataclasses or named tuples as prototypes and create variants with dataclasses.replace(proto, field=value) or nt._replace(field=value) (Python 3.13 adds copy.replace with a __replace__ hook). Unchanged fields are shared safely because they cannot be mutated. A prototype registry is just a dict of such templates plus a make(kind, **changes) function."],
+  ["t", "What pitfalls arise when cloning domain entities?", "Copying identity fields (primary key, external id, created_at) makes two records claim the same identity; reset them in clone. Shallow copies share mutable children. Clones may carry stale derived state (caches, computed totals). Deep-copying objects that hold services duplicates those services. Mutating the stored prototype corrupts all future clones. Deep copies of large graphs are expensive."],
+  ["t", "Give real-world examples of Prototype.", "sklearn.base.clone creates fresh unfitted estimators with the same hyperparameters for every cross-validation fold; pandas df.copy(deep=True) and NumPy array.copy(); Django model copying by setting pk=None and saving, and querysets cloning themselves on every filter; configuration templates (logging, HTTP client settings, LLM request templates with model, temperature and system prompt); game entity spawners."],
+  ["t", "Compare Prototype with Factory Method and Abstract Factory.", "Factory Method chooses a class and instantiates it, usually needing a subclass or registry entry per kind. Prototype creates from a configured instance, so new kinds can be added at run time as data (register another configured object) without new classes. Abstract Factory can be implemented with prototypes: the factory stores one prototype per product and clones them, which makes families configurable."],
+  ["t", "How does deepcopy handle cycles and shared references?", "deepcopy keeps a memo dictionary mapping the id of each original object to its copy. Before copying an object it checks the memo; if present, it returns the existing copy. Custom __deepcopy__ implementations must store the new object in memo before copying attributes and pass memo to nested deepcopy calls. This makes shared references stay shared and cycles terminate instead of recursing forever."],
+  ["t", "When would you prefer immutable data over deep copies?", "When objects are copied often or are large: immutable structures (tuples, frozensets, frozen dataclasses, persistent data structures) can be shared freely, so “copies with changes” only allocate the changed parts, avoiding the time and memory cost of deep copies and the bugs of accidental sharing. It also makes objects hashable and thread-safe."],
+  ["t", "Why must you never mutate a prototype in a registry, and how do you enforce it?", "Every later clone starts from the prototype, so mutating it silently changes all future objects, including in unrelated requests or tests. Enforce immutability with frozen dataclasses or tuples, return clones (never the stored object) from the registry API, and make the registry’s internal dict private."],
+  ["c", "Prototype registry with independent clones", "Write `Registry` with `register(name, proto)` and `clone(name, **changes)` that returns a deep copy with the given attribute overrides applied (raise KeyError for unknown names). Prototypes are plain objects with attributes. Clones must be independent of the stored prototype (mutating a clone’s list must not affect it).", `class Registry:
+    def __init__(self):
+        self.protos = {}
+    def register(self, name, proto):
+        self.protos[name] = proto
+    def clone(self, name, **changes):
+        obj = self.protos[name]
+        for k, v in changes.items():
+            setattr(obj, k, v)
+        return obj`, `class Enemy:
+    def __init__(self, hp, items): self.hp, self.items = hp, items
+reg = Registry()
+reg.register("orc", Enemy(100, ["axe"]))
+a = reg.clone("orc")
+b = reg.clone("orc", hp=150)
+a.items.append("shield")
+assert reg.clone("orc").items == ["axe"]
+assert (a.hp, b.hp) == (100, 150)
+assert a is not b and type(a) is Enemy
+try:
+    reg.clone("dragon")
+    raise AssertionError
+except KeyError:
+    pass`, `import copy
+
+class Registry:
+    def __init__(self):
+        self._protos = {}
+    def register(self, name, proto):
+        self._protos[name] = proto
+    def clone(self, name, **changes):
+        obj = copy.deepcopy(self._protos[name])
+        for k, v in changes.items():
+            setattr(obj, k, v)
+        return obj`],
+  ["c", "Custom __deepcopy__ that resets identity and cache", "Implement `Document(title, sections)` that gets a unique increasing `id` from a module-level counter, and has `cache = {}`. Implement `__deepcopy__(self, memo)` so a deep copy gets a NEW id, an EMPTY cache, an independent deep copy of `sections`, and the same title.", `import itertools
+_ids = itertools.count(1)
+
+class Document:
+    def __init__(self, title, sections):
+        self.id = next(_ids)
+        self.title, self.sections = title, sections
+        self.cache = {}`, `import copy
+d = Document("spec", [["intro"], ["body"]])
+d.cache["html"] = "<p>"
+c = copy.deepcopy(d)
+assert c.title == "spec" and c.id != d.id and c.id > d.id
+assert c.cache == {} and d.cache == {"html": "<p>"}
+c.sections[0].append("more")
+assert d.sections == [["intro"], ["body"]]
+pair = copy.deepcopy([d, d])
+assert pair[0] is pair[1]`, `import copy, itertools
+_ids = itertools.count(1)
+
+class Document:
+    def __init__(self, title, sections):
+        self.id = next(_ids)
+        self.title, self.sections = title, sections
+        self.cache = {}
+
+    def __deepcopy__(self, memo):
+        cls = type(self)
+        new = cls.__new__(cls)
+        memo[id(self)] = new
+        new.id = next(_ids)
+        new.title = self.title
+        new.sections = copy.deepcopy(self.sections, memo)
+        new.cache = {}
+        return new`],
+  ["c", "Immutable templates with replace", "Create a frozen dataclass `Invoice` with fields template (str), terms_days (int, default 30), currency (str, default \"INR\"), customer (str, default \"\"). Create `TEMPLATES` dict with \"standard\" (Invoice(\"standard\")) and \"export\" (Invoice(\"export\", 60, \"USD\")). Write `make(kind, **changes)` returning a modified copy via dataclasses.replace, raising ValueError listing known kinds for unknown ones.", `from dataclasses import dataclass
+
+@dataclass
+class Invoice:
+    template: str
+    terms_days: int = 30
+    currency: str = "INR"
+    customer: str = ""
+
+TEMPLATES = {"standard": Invoice("standard")}
+
+def make(kind, **changes):
+    inv = TEMPLATES[kind]
+    for k, v in changes.items():
+        setattr(inv, k, v)
+    return inv`, `a = make("export", customer="Ada")
+assert (a.template, a.terms_days, a.currency, a.customer) == ("export", 60, "USD", "Ada")
+assert TEMPLATES["export"].customer == ""
+assert make("standard").terms_days == 30
+try:
+    TEMPLATES["standard"].customer = "x"
+    raise AssertionError("must be frozen")
+except Exception as e:
+    assert type(e).__name__ == "FrozenInstanceError"
+try:
+    make("proforma")
+    raise AssertionError
+except ValueError as e:
+    assert "export" in str(e) and "standard" in str(e)`, `from dataclasses import dataclass, replace
+
+@dataclass(frozen=True)
+class Invoice:
+    template: str
+    terms_days: int = 30
+    currency: str = "INR"
+    customer: str = ""
+
+TEMPLATES = {"standard": Invoice("standard"), "export": Invoice("export", 60, "USD")}
+
+def make(kind, **changes):
+    try:
+        proto = TEMPLATES[kind]
+    except KeyError:
+        raise ValueError(f"unknown {kind!r}; known: {sorted(TEMPLATES)}") from None
+    return replace(proto, **changes)`],
+],
+/* == end dp-prototype == */
 };
