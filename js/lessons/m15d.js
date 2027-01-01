@@ -1,118 +1,6 @@
 import { lesson } from '../mk.js';
 // Module “Complete Design Patterns” "Complete Design Patterns", part D: behavioural patterns 7-11.
 export default {
-/* == dp-template-method == */
-'dp-template-method': lesson({
-  learn: ['Recognise duplicated algorithms that differ in a few steps', 'Name the participants: AbstractClass (template method, primitive operations, hooks), ConcreteClass', 'Implement a template method with abstract steps and optional hooks', 'Explain the Hollywood principle and protect the skeleton', 'Choose between Template Method and Strategy/composition', 'Recognise template methods in unittest, threading, Django views and collections.abc'],
-  met: ['Duplication', 'Extension points', 'Coupling'],
-  boxes: [['abstract', 'AbstractClass', 'layers', 'run() skeleton'], ['step1', 'read()', 'doc', 'abstract step'], ['step2', 'parse()', 'code', 'abstract step'], ['hook', 'validate()', 'check', 'hook (optional)'], ['concrete', 'ConcreteClass', 'gear', 'CsvImporter']],
-  steps: [
-    { tag: 'PROBLEM', n: 'Duplication', h: 'Problem: the same algorithm copied with small differences',
-      p: ['A data platform imports CSV, JSON and Excel files. Each importer does the same thing: open the source, parse records, validate them, transform, save in batches, report statistics, and close the source. Each class re-implements the whole sequence, and when a fix is needed (batch size, error reporting, always closing the file) it must be applied three times, and one copy is always forgotten.',
-        'Only one or two steps (how to parse) truly differ.'],
-      c: ['warn', 'Copy-pasted algorithms that differ in a few steps drift apart; every fix must be applied N times.'], bad: ['concrete'], note: 'class CsvImporter: def run(self): open; parse csv; validate; save; report; close\nclass JsonImporter: def run(self): open; parse json; validate; save; report; close   # same, again', m: ['high', 'none', '—'] },
-    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: fix the skeleton, defer some steps to subclasses',
-      p: ['Template Method defines the **skeleton of an algorithm** in a method, deferring some steps to subclasses. Subclasses redefine certain steps **without changing the algorithm’s structure**. The base class’s `run()` (the template method) calls `self.read()`, `self.parse()`, `self.validate()`... in a fixed order; subclasses implement only the steps that differ.',
-        'Shared behaviour (ordering, batching, error handling, cleanup) is written once in the base class.'],
-      c: ['key', 'run() fixes the order and shared logic; subclasses override only the varying steps.'], on: ['abstract'], f: [['abstract', 'step1', 'good', '1'], ['abstract', 'step2', 'good', '2'], ['abstract', 'hook', 'acc', '3']], note: 'def run(self, source):\n    raw = self.read(source); rows = self.parse(raw)\n    rows = [r for r in rows if self.validate(r)]; return self.save(rows)', m: ['none', 'defined', 'inheritance'] },
-    { tag: 'CONCEPT', n: 'Participants', h: 'Participants: template, primitive operations, hooks',
-      p: ['**AbstractClass**: defines the **template method** and declares **primitive operations** (abstract steps subclasses must implement, such as `parse`) and **hooks** (steps with a default, often empty, implementation that subclasses **may** override, such as `validate` returning True or `before_save`). **ConcreteClass**: implements the primitive operations and overrides hooks as needed.',
-        'Collaboration: the client calls the template method on a concrete instance; the base class drives, calling down into subclass steps through `self`.'],
-      c: ['tip', 'Abstract steps = must implement. Hooks = optional, with a sensible default.'], on: ['abstract', 'step1', 'step2', 'hook', 'concrete'], f: [['concrete', 'step2', 'good', 'implements'], ['concrete', 'hook', 'dim', 'may override']], note: '@abstractmethod\ndef parse(self, raw): ...          # primitive operation\ndef validate(self, row): return True   # hook', m: ['none', 'defined', 'inheritance'] },
-    { tag: 'SOLUTION', n: 'Classic', h: 'Classic implementation',
-      p: ['`DataImporter(ABC)` implements `run(source)`: `read` → `parse` → filter with `validate` → `transform` (hook, identity by default) → `save` in batches → return a report; a `try/finally` guarantees `close()`. `CsvImporter` implements `parse` with `csv.DictReader`; `JsonImporter` with `json.loads`; `StrictCsvImporter` overrides the `validate` hook.',
-        'The Build-it tab runs both importers on in-memory data and shows that the shared report and validation logic exist once.'],
-      c: ['tip', 'Put invariants (ordering, batching, cleanup with finally) in the template; subclasses cannot forget them.'], on: ['abstract', 'concrete'], note: 'class JsonImporter(DataImporter):\n    def parse(self, raw): return json.loads(raw)', m: ['none', 'defined', 'inheritance'] },
-    { tag: 'THEORY', n: 'Hollywood', h: 'Theory: the Hollywood principle and inversion of control',
-      p: ['“**Don’t call us, we’ll call you.**” In Template Method the base class calls the subclass’s methods, not the other way round. This **inversion of control** is the essence of frameworks: you subclass `TestCase` and write `test_x`; the framework decides when to call `setUp`, your test and `tearDown`. Libraries are called by your code; frameworks call your code.',
-        'Hooks are therefore a framework’s **extension points**. Designing a good template is designing which steps can be customised, and which invariants cannot.'],
-      c: ['key', 'Template Method is inversion of control: the base (framework) calls your steps.'], on: ['abstract', 'hook'], note: 'unittest runner: setUp() → test_method() → tearDown()   (you never call them yourself)', m: ['none', 'defined', 'IoC'] },
-    { tag: 'SOLUTION', n: 'Protect', h: 'Protecting the skeleton',
-      p: ['Subclasses should not override `run()` itself, or the invariants are lost. Python cannot forbid it, but you can signal and check: decorate it with `typing.final` (mypy reports overrides), name steps clearly (`_parse` or `do_parse`) and document which are hooks, and keep the template short so its structure is obvious.',
-        'Keep the number of hooks small. Ten hooks that interact make subclasses guess the order and side effects, which brings back the fragility you wanted to remove.'],
-      c: ['tip', 'Mark the template @typing.final, keep hooks few and documented.'], on: ['abstract'], note: 'from typing import final\n@final\ndef run(self, source): ...', m: ['none', 'guarded', 'inheritance'] },
-    { tag: 'SOLUTION', n: 'Pythonic', h: 'Pythonic alternatives: functions, composition and context managers',
-      p: ['Inheritance is not the only way to vary steps. Pass the varying steps as **functions** (`run(source, parse=json.loads, validate=...)`): that is Strategy for each step, and it avoids a class per variant. **Context managers** are templates for “setup, your code, teardown”: `@contextmanager` gives you the skeleton (`try/yield/finally`), and the `with` body is the varying step.',
-        '`collections.abc` uses Template Method brilliantly: implement `__getitem__` and `__len__` on a `Sequence` subclass and you get `__contains__`, `__iter__`, `index`, `count` and `__reversed__` for free, all template methods built on your two primitives.'],
-      c: ['key', 'Steps as functions (composition), context managers for setup/teardown, collections.abc mixins for free methods.'], on: ['abstract', 'step2'], note: 'class Deck(collections.abc.Sequence):\n    def __getitem__(self, i): ...\n    def __len__(self): ...\n# __contains__, __iter__, index, count come for free', m: ['none', 'defined', 'either'] },
-    { tag: 'THEORY', n: 'Consequences', h: 'Consequences',
-      p: ['Gains: **code reuse** of the invariant parts, **controlled extension points**, invariants enforced in one place, and a natural framework structure (inversion of control).',
-        'Costs: **inheritance coupling** (subclasses depend on the base class’s internals and call order), the **fragile base class** problem (changing the template can break subclasses), Liskov risks when overridden steps break assumptions, and flow that jumps between base and subclass, which is harder to read than a straight function.'],
-      c: ['warn', 'Reuse and invariants, paid for with inheritance coupling and fragile base classes.'], on: ['abstract', 'concrete'], note: 'gain: reuse, invariants, extension points   ·   cost: inheritance coupling, fragile base class', m: ['none', 'defined', 'inheritance'] },
-    { tag: 'CASE', n: 'Vs Strategy', h: 'Template Method versus Strategy',
-      p: ['Both let you vary part of an algorithm. **Template Method** uses **inheritance**: the variation is chosen when you **define a subclass**, and steps can share state through `self`. **Strategy** uses **composition**: the variation is an object chosen at **run time**, and you can combine variations without a class per combination.',
-        'Prefer Strategy (or step functions) when variants combine freely or are chosen by configuration; prefer Template Method inside frameworks where the base class owns the lifecycle and steps share a lot of state. Factory Method is often one of the steps of a template method.'],
-      c: ['key', 'Template Method = inheritance, definition-time. Strategy = composition, run-time.'], on: ['abstract'], table: [['', 'Template Method', 'Strategy'], ['Mechanism', 'inheritance', 'composition'], ['Varies', 'some steps', 'whole algorithm (or one step)'], ['Chosen', 'by subclassing', 'at run time'], ['Combinations', 'class per combination', 'free composition']], note: 'framework lifecycle → Template Method · pluggable behaviour → Strategy', m: ['none', 'defined', 'compare'] },
-    { tag: 'TRADE-OFF', n: 'Pitfalls', h: 'Pitfalls',
-      p: ['**Overriding the template** instead of a step. **Forgetting `super()`** in a hook that must chain (`setUp` in a test base class). **Too many hooks**, interacting in non-obvious order. **Abstract steps that most subclasses implement identically** (that should be a default). **Deep hierarchies** of templates on templates (BaseImporter → CsvImporter → StrictCsvImporter → ...), where the actual algorithm is spread across five files.',
-        'If you need a variation along two independent axes, Template Method forces a subclass per combination; switch to composition.'],
-      c: ['warn', 'Don’t override the template, chain super() in hooks, few hooks, shallow hierarchies.'], bad: ['concrete'], note: 'class MyTest(BaseTest):\n    def setUp(self):\n        super().setUp()    # forget this and the base fixture never runs', m: ['none', 'careful', 'inheritance'] },
-    { tag: 'CASE', n: 'Real uses', h: 'Template Method in real code',
-      p: ['**unittest.TestCase** (`setUp`/`tearDown` around each test), **threading.Thread.run**, **socketserver.BaseRequestHandler** (`setup`/`handle`/`finish`), **html.parser.HTMLParser** (`handle_starttag`...), **logging.Handler.emit**, **ast.NodeVisitor**, **collections.abc** mixin methods, `json.JSONEncoder.default`.',
-        'Django class-based views: `dispatch()` calls `get()`/`post()`; `ListView` calls `get_queryset()`, `get_context_data()`, `get_template_names()`. DRF `APIView`, Scrapy spiders (`parse`), pytest plugin hooks, and PyTorch `nn.Module.forward` (called by `__call__`, which adds hooks around it).'],
-      c: ['tip', 'TestCase, Thread.run, Django CBVs, collections.abc, nn.Module.forward: templates you already extend.'], on: ['abstract', 'hook'], note: 'class OrderList(ListView):\n    model = Order\n    def get_queryset(self): return super().get_queryset().filter(paid=True)', m: ['none', 'defined', 'common'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: Template Method',
-      table: [['Aspect', 'Summary'], ['Intent', 'fix an algorithm’s skeleton; subclasses fill in steps'], ['Participants', 'AbstractClass (template, primitive operations, hooks), ConcreteClass'], ['Principle', 'Hollywood: the base calls you (inversion of control)'], ['Protect', '@final template, few documented hooks, invariants in base'], ['Alternatives', 'step functions (Strategy), context managers, collections.abc'], ['Seen in', 'TestCase, Thread.run, Django CBVs, nn.Module']],
-      c: ['tip', 'Next: Visitor, the last pattern.'], on: ['abstract', 'step1', 'step2', 'hook', 'concrete'], note: 'skeleton above, details below', m: ['none', 'defined', 'inheritance'] },
-  ],
-  code: { title: 'PYTHON', src: `import collections.abc, csv, io, json
-from abc import ABC, abstractmethod
-from typing import final
-
-class DataImporter(ABC):
-    batch_size = 2
-
-    @final
-    def run(self, source):                         # the template method
-        raw = self.read(source)
-        try:
-            rows = self.parse(raw)                 # primitive operation
-            valid = [self.transform(r) for r in rows if self.validate(r)]
-            batches = [valid[i:i + self.batch_size] for i in range(0, len(valid), self.batch_size)]
-            for b in batches:
-                self.save(b)
-            return f"{type(self).__name__}: {len(rows)} read, {len(valid)} saved in {len(batches)} batches"
-        finally:
-            self.close()                           # invariant: always runs
-
-    def read(self, source): return source          # default step
-    @abstractmethod
-    def parse(self, raw): ...
-    def validate(self, row): return True           # hook
-    def transform(self, row): return row           # hook
-    def save(self, batch): print("  save", batch)
-    def close(self): print("  closed")
-
-class CsvImporter(DataImporter):
-    def parse(self, raw): return list(csv.DictReader(io.StringIO(raw)))
-
-class JsonImporter(DataImporter):
-    def parse(self, raw): return json.loads(raw)
-    def transform(self, row): return {**row, "name": row["name"].title()}
-
-class StrictCsvImporter(CsvImporter):
-    def validate(self, row): return row["email"].count("@") == 1
-
-CSV = "name,email\\nada,ada@x.io\\nbob,bob-at-x.io\\ncy,cy@x.io\\n"
-JSON = '[{"name": "dan", "email": "d@x.io"}, {"name": "eve", "email": "e@x.io"}]'
-print(CsvImporter().run(CSV))
-print(StrictCsvImporter().run(CSV))
-print(JsonImporter().run(JSON))
-
-# collections.abc: implement 2 primitives, get many methods (template methods) free
-class Deck(collections.abc.Sequence):
-    def __init__(self, cards): self._cards = list(cards)
-    def __getitem__(self, i): return self._cards[i]
-    def __len__(self): return len(self._cards)
-
-d = Deck(["A", "K", "Q", "K"])
-print("K" in d, d.index("Q"), d.count("K"), list(reversed(d)))` },
-  quiz: [
-    ['In Template Method, what does the base class own?', ['Only abstract methods', 'The algorithm skeleton and its invariants', 'Nothing'], 1, 'Subclasses fill in steps.'],
-    ['A hook is…', ['a required abstract step', 'an optional step with a default implementation', 'a decorator'], 1, 'Override if needed.'],
-    ['The Hollywood principle says…', ['Subclasses call the base', 'The base/framework calls your code', 'Never use inheritance'], 1, 'Inversion of control.'],
-  ] }),
-/* == end dp-template-method == */
 /* == dp-visitor == */
 'dp-visitor': lesson({
   learn: ['Recognise operations scattered across a stable class hierarchy', 'Explain double dispatch and the accept/visit protocol', 'Implement classic visitors and Pythonic visit_<Type> dispatch', 'Use functools.singledispatch and match as visitor alternatives', 'Know the trade-off: easy new operations, hard new element types', 'Recognise visitors in ast.NodeVisitor, linters, formatters and SQL compilers'],
@@ -968,4 +856,244 @@ last letter  ['banana', 'Fig', 'pear']
   cheat: ["One job, several ways, one signature; the way is handed in.","Smallest form: a function. `partial` or a frozen dataclass for settings.","Contract: a small frozen object, never the whole world.","Register: `dict[str, Callable]`; an unknown name lists the known ones.","Blocks: `free_over(50, cheapest(a, b))`: same signature inside and outside.","Shared strategies have settings, but no memory.","New formula: shadow, a steady share with `crc32`, then everyone.","Two stable branches: leave the `if`."],
 }),
 /* == end dp-strategy == */
+/* == dp-template-method == */
+'dp-template-method': lesson({
+  min: 38,
+  learn: ["Keep the order fixed and open single gaps","Tell steps that must from steps that may","Protect the frame, and make a forgotten super() impossible","See why base classes are fragile","Build the same with functions and with `with`","Recognise frameworks that call you"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["card","The card","doc","the order, always the same"],["gaps","The gaps","edit","what each bread fills in"],["rye","Rye","flag","one way to fill them"],["frame","The frame","shield","starts and tidies up"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The card on the wall", h: "What must nobody change?", 
+      p: ["On the wall of the bakery hangs a card: *mix, rest, shape, bake, turn off the oven*. It is right for rye, for wheat and for every bread to come. What differs is small: rye rests for twelve hours, wheat for two; wheat gets seeds on top, rye gets nothing. A new helper needs to know only these little things. That one must rest, and that the oven is turned off at the end, is on the card and is not theirs to decide.",
+          "In the last lesson we exchanged a *whole* way, and each one was free to do anything. Here it is the other way round: the **order** is the valuable part, and only single gaps in it are open. Writing the order down once, and letting others fill the gaps, is called **Template Method**. You have been inside one often: whoever writes a test with `setUp` and `test_…` fills in the gaps of a card that hangs in `unittest`."],
+      c: ["key","The order stands at one place and is fixed. Only marked gaps are open."], on: ["card"], o: {"mem":{"l":"The card on the wall","c":["mix, rest, shape, bake, oven off","rye: rest 12 h","wheat: rest 2 h, seeds on top"],"hl":[2]}},
+      f: [["card","mem","good","rye: rest 12 h"]], note: "def make(self): self.mix(); self.rest(); self.shape(); self.bake()", m: ["mix, rest, shape, bake, oven off","rye: rest 12 h","wheat: rest 2 h, seeds on top"] },
+    { tag: "PROBLEM", n: "Three copies of one evening", h: "How does such a card come about?", 
+      p: ["Every evening three scripts read the lists of the suppliers. The first one was written in March: fetch the file, read the lines, check them, store them, move the file away. In April somebody copied it for the second supplier and changed the reading. In June came the third copy. Then it turned out that an *empty* file wipes out the whole stock, and somebody repaired that, in the copy in which it had happened.",
+          "Now the three differ in two manners: where they **must** (one is CSV, one JSON) and where they **happen to**, because a repair has reached only one of them. Looking at them, nobody can tell which is which. This is the real damage done by copying. So put the three side by side, mark what is equal, and pull it out: what is left over are the gaps. Do it at the third copy, not at the first one, for before that you do not know where the gaps are."],
+      c: ["warn","In copies nobody can see which difference is intended and which is a forgotten repair."], bad: ["card"], o: {"mem":{"l":"Three copies of one evening","c":["3 scripts, 5 steps each","a repair in one of them","2 still wipe out the stock"],"hl":[2]}},
+      f: [["card","mem","bad","a repair in one of them"]], note: "diff import_a.py import_b.py", m: ["3 scripts, 5 steps each","a repair in one of them","2 still wipe out the stock"] },
+    { tag: "CONCEPT", n: "The frame and the gaps", h: "How is it written?", 
+      p: ["A base class has *one* method which everybody calls, `run()`. It is the card: it calls the steps in the right order and contains no details itself. The steps are methods of their own, `self.parse(raw)`, `self.check(row)`. The subclass fills in the steps and never touches `run()`. Since `self` is the subclass, Python finds *its* `parse`, although the call stands in the base class. That is all the magic there is.",
+          "So read such a class in two parts. From outside there is `run()`, and nothing else is to be called. From below there are the gaps, and nothing else is to be filled in. Give the gaps names with an underscore, `_parse`, as a sign: “only for subclasses, not for callers”. And write into the docstring of the class which gaps there are, what comes in, what must go out, and when they are called. This text *is* the interface; without it everyone has to read the code of the frame."],
+      c: ["key","One method for callers, which holds the order. Small methods for subclasses, which fill the gaps."], on: ["gaps"], o: {"mem":{"l":"The frame and the gaps","c":["RyeList().run(raw)","run() in the base calls self._parse","found in RyeList"],"hl":[2]}},
+      f: [["gaps","mem","good","run() in the base calls self._parse"]], note: "class Importer(ABC):\\n    def run(self, raw): rows = [r for r in self._parse(raw) if self._check(r)]; …", m: ["RyeList().run(raw)","run() in the base calls self._parse","found in RyeList"], hub: [["java","dp-template-method"]] },
+    { tag: "THEORY", n: "Don’t call us", h: "Who calls whom?", 
+      p: ["With a library *you* are in charge: your program calls `json.loads`, when and how it likes. In a frame it is the reverse: you write `_parse`, and somebody else calls it, at a time that they decide. This is called **inversion of control**, or more cheerfully the Hollywood principle: “Don’t call us, we’ll call you.” It is the line between a library and a **framework**. What you gain is that somebody else has thought about the order, the errors and the tidying up.",
+          "The price: you no longer read your program from top to bottom. “Why is my method not being called?” is the typical question, and the answer stands in code that you have not written. Mostly it is a slip: `_prase` instead of `_parse`, and the base class calmly goes on with its own version. Since Python 3.12 there is `@override` from `typing` for this: the type checker then reports if there is nothing above it to be replaced."],
+      c: ["key","Library: you call it. Frame: it calls you, and your slip in a name stays silent."], on: ["card"], o: {"mem":{"l":"Don’t call us","c":["def _prase(self, raw)","never called, no error","@override: the checker reports it"],"hl":[2]}},
+      f: [["card","mem","good","never called, no error"]], note: "from typing import override", m: ["def _prase(self, raw)","never called, no error","@override: the checker reports it"] },
+    { tag: "SOLUTION", n: "Must and may", h: "Which gaps have a floor?", 
+      p: ["There are two kinds of gaps, and one should see the difference. Some **must** be filled in, since there is no sensible answer without the subclass: how is this file read? Make these abstract, `@abstractmethod`. Then even `Importer()` is a `TypeError`, *before* anything has been fetched, and the message names the missing step. Others **may** be filled in, and do something harmless otherwise: `_check` says yes to all, `_finished` does nothing. They are called *hooks*.",
+          "Few must, some may: that is a friendly frame. If each subclass has to fill in nine steps, then the frame has no content, and the work lies with the others. Add a hook only when somebody *needs* it, for each one is a promise: once out in the world, its name, its arguments and its moment must stay as they are. And `raise NotImplementedError` instead of `@abstractmethod`? That one is noticed only in the middle of the night, when the step is reached."],
+      c: ["key","Must: `@abstractmethod`, reported at once. May: a hook that does something harmless."], on: ["gaps"], o: {"mem":{"l":"Must and may","c":["class Broken(Importer): pass","Broken()","TypeError: … without an implementation for abstract method '_parse'"],"hl":[2]}},
+      f: [["gaps","mem","good","Broken()"]], note: "@abstractmethod\\ndef _parse(self, raw): …     def _check(self, row): return True", m: ["class Broken(Importer): pass","Broken()","TypeError: … without an implementation for abstract method '_parse'"],
+      table: [["Gap","In the base class","If forgotten"],["must","@abstractmethod","TypeError when creating it"],["may (hook)","a harmless default","the default runs"],["NotImplementedError","raise …","found only when it runs"]] },
+    { tag: "PROBLEM", n: "The forgotten super()", h: "Who sweeps the floor?", 
+      p: ["The base class opens a connection in `start()`. A subclass wants to do something there too, and overrides `start()`. It should call `super().start()` first, and it forgets that. Now the connection is missing, and the error appears forty lines later, as `None has no attribute 'execute'`. A rule that says “always remember to call super” is not a rule, but a trap with a notice on it. In `unittest` it has been catching people for twenty years.",
+          "The remedy lies with the frame: do not let the subclass override something that *has to* happen. Divide the step into two: the base does its own work in `run()`, and **then** calls an *empty* hook, `self._started()`. Overriding the empty hook can destroy nothing, and there is nothing to forget. The same thing at the end. Whenever you write “do not forget super()” into a docstring, there is a gap in the wrong place."],
+      c: ["warn","If overriding needs a super() call, somebody will forget it. Offer an empty hook beside it."], bad: ["rye"], o: {"mem":{"l":"The forgotten super()","c":["def start(self): self.log = [] (no super)","no connection","error forty lines later"],"hl":[2]}},
+      f: [["rye","mem","bad","no connection"]], note: "def run(self): self._open(); self._started(); …     # _started() is empty", m: ["def start(self): self.log = [] (no super)","no connection","error forty lines later"] },
+    { tag: "SOLUTION", n: "The oven goes off", h: "What does the frame guarantee?", 
+      p: ["The best of the pattern is what the subclass *cannot* forget. The file is moved away, the connection closed, the time noted, even if the reading fails: `try … finally` stands **once**, in `run()`. Every subclass that will ever be written gets it for nothing. This is the place for rules which hold for all: an empty list wipes out nothing, more than ten percent of faulty rows stop the import. Such rules are the real reason for the frame.",
+          "How do you prevent somebody from overriding `run()` itself? `@final` from `typing` is a sign for the type checker; Python itself ignores it when running. If you want to be strict, use `__init_subclass__`: it is called for each new subclass, and it can look whether `\"run\" in cls.__dict__` and raise a `TypeError` on import. Mostly `@final` and a friendly sentence are enough: it is a matter of mistakes, not of malice."],
+      c: ["key","What must always happen stands in the frame, once, with `finally`."], on: ["frame"], o: {"mem":{"l":"The oven goes off","c":["_parse raises an error","finally: file closed, time noted","no subclass had to think of it"],"hl":[2]}},
+      f: [["frame","mem","good","finally: file closed, time noted"]], note: "@final\\ndef run(self, raw): …", m: ["_parse raises an error","finally: file closed, time noted","no subclass had to think of it"] },
+    { tag: "PROBLEM", n: "The floor moves", h: "Why are base classes called fragile?", 
+      p: ["In version 2 of the frame somebody has a good idea: `_check` is now called *before* the cleaning instead of after it. All the tests of the frame are green. But one subclass relied on seeing clean rows in `_check`, and now it lets half of them fall through. Another subclass has had a method `_report` of its own for a year, and the new frame introduces a hook with exactly that name. From now on it is called by the frame, with other arguments.",
+          "This is called the **fragile base class**: subclasses depend on things that nobody wrote down, on order, on names, on who calls whom. The more hooks, the worse. So a few rules. Hooks get data as *arguments* and return something, instead of both writing into `self`. Few hooks, with unusual names. Write down the order as a promise, and test the frame with a subclass that notes the sequence of calls. Then a change like the one above turns a test red."],
+      c: ["warn","Subclasses depend on the order of calls, even if nobody has promised it."], bad: ["frame"], o: {"mem":{"l":"The floor moves","c":["v2 calls _check before _clean","all tests of the frame are green","a subclass loses half of its rows"],"hl":[2]}},
+      f: [["frame","mem","bad","all tests of the frame are green"]], note: "assert calls == [\"parse\", \"clean\", \"check\", \"store\"]", m: ["v2 calls _check before _clean","all tests of the frame are green","a subclass loses half of its rows"] },
+    { tag: "SOLUTION", n: "Gaps without inheritance", h: "Do you need a class at all?", 
+      p: ["If a frame has one or two gaps, then it is a **function with functions as parameters**: `def run_import(raw, parse, check=lambda row: True)`. `parse` has no default, so it *must* be given; `check` has one, so it *may*. The same difference as before, and it can be read in the signature. The order stands at one place, `finally` too, nobody can override the frame, and no name can collide. In a test you hand in two lambdas.",
+          "Is that now Strategy? For each single gap, yes. For the whole it is still the same idea: the order is fixed, gaps are open. In Python this form is mostly the better one. The class pays if there are many gaps that belong together, if the steps **share** something, such as an open connection, or if the subclasses build upon one another. With five functions as parameters, where three always belong together, you have invented the class again, only without its name."],
+      c: ["key","One or two gaps: a function that takes functions. Required and optional can be seen in the signature."], on: ["gaps"], o: {"mem":{"l":"Gaps without inheritance","c":["run_import(raw, parse=json.loads)","no class, no super(), nothing to override","the same frame"],"hl":[2]}},
+      f: [["gaps","mem","good","no class, no super(), nothing to override"]], note: "def run_import(raw, parse, check=lambda row: True): …", m: ["run_import(raw, parse=json.loads)","no class, no super(), nothing to override","the same frame"] },
+    { tag: "SOLUTION", n: "The frame around your block", h: "What if the gap is a whole piece of program?", 
+      p: ["Sometimes only the edge is fixed: open before, close afterwards, and in between *anything*. For this Python has a form of its own, and you know it: `with`. `with transaction(db):` is a template method whose single gap is your indented block. With `@contextmanager` you write it in one piece: everything before `yield` is the beginning, everything after it the end, and the **yield itself is the gap**.",
+          "Compare the three forms. With the class your code sits in methods, and it gets its data through `self`. With the function it sits in functions that you hand in. With `with` it simply stands there, can see all local variables, can `return`, and can be read from top to bottom. So if only the beginning and the end are fixed, take `with`. What it cannot do: call the gap several times or not at all. For “try it three times” you need a function or a decorator, since the block runs exactly once."],
+      c: ["key","Only beginning and end fixed? Then `with`: your block is the gap."], on: ["frame"], o: {"mem":{"l":"The frame around your block","c":["with transaction(db):","begin · your block · commit or rollback","yield is the gap"],"hl":[2]}},
+      f: [["frame","mem","good","begin · your block · commit or rollback"]], note: "@contextmanager\\ndef transaction(db): begin(); try: yield …", m: ["with transaction(db):","begin · your block · commit or rollback","yield is the gap"],
+      table: [["Form","The gap is","Good when"],["class","a method","many gaps that share something"],["function","a parameter","one or two gaps"],["with","your block","only beginning and end are fixed"]] },
+    { tag: "CASE", n: "Two methods in, five out", h: "What does collections.abc give you?", 
+      p: ["Write a class `Playlist` with `__getitem__` and `__len__`, and inherit from `collections.abc.Sequence`. Now it can do `in`, `for`, `reversed()`, `.index()` and `.count()`, and you have written none of it. These five are template methods: `index` goes through the positions and calls *your* `self[i]`. With `MutableMapping` you fill in five methods, and get `update`, `pop`, `setdefault`, `get`, `items` and more as a present.",
+          "This shows how a *good* frame looks: few required gaps, small and clearly described, and a lot comes back. It shows the limits as well. The gifts know nothing of your insides: `in` asks one position after the other, although perhaps you have a set that would know it at once. Then override `__contains__` too, for speed; the result stays the same. `functools.total_ordering` has the same idea: you give `__eq__` and `__lt__`, and it makes the other three."],
+      c: ["key","A good frame: two small gaps to fill, five methods in return."], on: ["rye"], o: {"mem":{"l":"Two methods in, five out","c":["__getitem__ + __len__","Sequence","in, iter, reversed, index, count"],"hl":[2]}},
+      f: [["rye","mem","good","Sequence"]], note: "class Playlist(Sequence): …", m: ["__getitem__ + __len__","Sequence","in, iter, reversed, index, count"] },
+    { tag: "CASE", n: "They call you", h: "Which frames do you fill in already?", 
+      p: ["`unittest` calls `setUp`, your test, `tearDown`, for each test anew and even if it fails. `threading.Thread`: you fill in `run()`, but you call `start()`, and whoever calls `run()` directly has no new thread, a popular question. `html.parser.HTMLParser` goes through the page and calls `handle_starttag`. `json.JSONEncoder` calls `default` for what it does not know. `logging.Formatter`, `ast.NodeVisitor`, `http.server`: everywhere the same pattern.",
+          "In Django’s class-based views `dispatch()` calls your `get` or `post`, and between them stand hooks like `get_queryset`. In PyTorch you write `forward()`, but you call `model(x)`, for the frame around it does more than your step. pytest went the other way: no base class, but functions and *fixtures* with `yield`, which are a frame as in the last step. Ask each time: which method do I **fill in**, and which one do I **call**? It is almost never the same one."],
+      c: ["key","Fill in `run`, call `start`. Fill in `forward`, call `model(x)`. Never confuse the two."], on: ["card"], o: {"mem":{"l":"They call you","c":["t.run()","runs in the same thread","t.start() calls run() in a new one"],"hl":[2]}},
+      f: [["card","mem","good","runs in the same thread"]], note: "class Job(Thread):\\n    def run(self): …     Job().start()", m: ["t.run()","runs in the same thread","t.start() calls run() in a new one"] },
+    { tag: "TRADE-OFF", n: "Three times four", h: "When does inheritance burst?", 
+      p: ["Importers for CSV, JSON and XML, three classes. Now the result should go into the database, into a file, by mail or to a screen: four goals. As subclasses that makes `CsvToDatabase`, `CsvToFile`, … **twelve** classes, and with the fourth format sixteen. Inheritance has *one* axis. If two things vary independently of each other, then one of them must be handed in from outside: `CsvImporter(target=Database())`. That makes 3 + 4.",
+          "It is the same explosion you know from Bridge and Decorator. The sign is a class name with two properties in it. Another sign is a hook that is needed by only one subclass, or an `if isinstance(self, CsvImporter)` in the frame: then the frame knows its children, and the idea is upside down. And if a subclass overrides nearly *everything*, it does not fit this frame. Let it go, and write a function of its own. Not every similarity is a relationship."],
+      c: ["warn","Two things that vary independently: one of them must be handed in, or the classes multiply."], bad: ["rye"], o: {"mem":{"l":"Three times four","c":["3 formats × 4 targets","12 subclasses","handed in: 3 + 4"],"hl":[2]}},
+      f: [["rye","mem","bad","12 subclasses"]], note: "CsvImporter(target=Database())", m: ["3 formats × 4 targets","12 subclasses","handed in: 3 + 4"] },
+    { tag: "INTERVIEW", n: "Frame or whole?", h: "Template Method or Strategy?", 
+      p: ["Both take something exchangeable out of a procedure. **Template Method** uses inheritance: the frame stands in the base class, *single steps* are exchanged, and the choice is made when the class is written. **Strategy** uses composition: the *whole* way is handed in, while the program is running, and can be swapped. A **Factory Method** is often one of the gaps: “create the right parser”. And a frame with functions as parameters stands in the middle of both.",
+          "A good answer names a preference: “In Python I begin with a function that takes functions, or with `with`. I take the base class when several steps belong together and share something, or when the framework expects it.” Then two details that show experience: what has to happen *always* stands in the frame with `finally`; and a hook is empty, so that nobody must think of `super()`. Name the weak spot yourself: the fragile base class, and that the order is a promise."],
+      c: ["key","Template Method: single steps, by inheritance. Strategy: the whole way, handed in."], on: ["gaps"], o: {"mem":{"l":"Frame or whole?","c":["what varies?","single steps: a frame","the whole way: Strategy"],"hl":[2]}},
+      f: [["gaps","mem","good","single steps: a frame"]], note: "run() calls self._parse()     vs.     run(parse)", m: ["what varies?","single steps: a frame","the whole way: Strategy"] },
+    { tag: "RECAP", n: "The card hangs well", h: "What do you take along?", 
+      p: ["The order stands at one place and is fixed, with `finally` for what must always happen. Required gaps are abstract, optional ones are empty hooks that need no `super()`. Few gaps, data as arguments, and the sequence is written down and tested. With one or two gaps a function that takes functions is better, and where only the edge is fixed, `with`. And never let two independent things vary by inheritance.",
+          "The bread is in the shelf: rye, wheat, cakes, and baskets with several things in them. Now they come with questions. The tax office wants to know the VAT of each thing, the allergy list wants the nuts, and the label printer a text. Next week it will be the calories. Shall each bread learn a new method every week? The things do not change, but the questions do. How to add a new question *without* touching the breads is the last pattern of them all: **Visitor**."],
+      c: ["key","Fix the order, open few gaps, and let the frame tidy up."], on: ["frame"], o: {"mem":{"l":"The card hangs well","c":["run(): open → gaps → finally: tidy up","rye fills in two gaps","nobody forgets the oven"],"hl":[2]}},
+      f: [["frame","mem","good","rye fills in two gaps"]], note: "abstract = must · empty hook = may · final = frame", m: ["run(): open → gaps → finally: tidy up","rye fills in two gaps","nobody forgets the oven"],
+      table: [["Trap","Remedy"],["super() forgotten","an empty hook beside it"],["_prase instead of _parse","@abstractmethod, @override"],["the order has changed","a test that notes the calls"],["3 × 4 classes","hand one axis in"]] },
+  ],
+  code: { title: 'PYTHON', name: "importer.py", src: `import csv, io, json
+from abc import ABC, abstractmethod
+from typing import final
+
+class Importer(ABC):
+    """Fill in _parse(raw) -> rows. You may fill in _check(row) -> bool and _finished(n)."""
+    def __init__(self, store, log): self.store, self.log = store, log
+    def __init_subclass__(cls, **kw):
+        super().__init_subclass__(**kw)
+        if "run" in cls.__dict__: raise TypeError(f"{cls.__name__}: run() is the frame, fill in the gaps")
+    @final
+    def run(self, raw):                           # the card: the order and the rules for all
+        self.log.append("open")
+        try:
+            rows = list(self._parse(raw))
+            good = [r for r in rows if self._check(r)]
+            if not good: raise ValueError("nothing to import, the stock stays")
+            self.store.clear(); self.store.update(good)
+            self._finished(len(good))             # an empty hook: nothing to forget
+            return f"{len(good)} of {len(rows)}"
+        finally:
+            self.log.append("close")              # always, for every subclass to come
+    @abstractmethod
+    def _parse(self, raw): ...                    # must
+    def _check(self, row): return True            # may
+    def _finished(self, n): pass                  # may
+
+class CsvList(Importer):
+    def _parse(self, raw): return [(name, int(n)) for name, n in csv.reader(io.StringIO(raw))]
+class JsonList(Importer):
+    def _parse(self, raw): return json.loads(raw).items()
+    def _check(self, row): return row[1] > 0
+    def _finished(self, n): self.log.append(f"told Amara about {n}")
+
+stock, log = {"flour": 9}, []
+print("csv :", CsvList(stock, log).run("flour,20\\nsalt,3\\n"), stock)
+print("json:", JsonList(stock, log).run('{"flour": 25, "nuts": 0}'), stock)
+for raw in ("", "flour,many"):
+    try: CsvList(stock, log).run(raw)
+    except ValueError as e: print("    ", e)
+print("stock is still there:", stock)
+print("opened", log.count("open"), "closed", log.count("close"), "|", [x for x in log if "told" in x])
+
+class Broken(Importer): pass
+try: Broken(stock, log)
+except TypeError as e: print("_parse" in str(e), "- reported before anything runs")
+try:
+    class Clever(Importer):
+        def run(self, raw): return "my way"
+except TypeError as e: print(e)`, out: `csv : 2 of 2 {'flour': 20, 'salt': 3}
+json: 1 of 2 {'flour': 25}
+     nothing to import, the stock stays
+     invalid literal for int() with base 10: 'many'
+stock is still there: {'flour': 25}
+opened 4 closed 4 | ['told Amara about 1']
+True - reported before anything runs
+Clever: run() is the frame, fill in the gaps
+` },
+  codes: [{ title: 'PYTHON', name: "three_frames.py", src: `import json
+from collections.abc import Sequence
+from contextlib import contextmanager
+
+# 1. the frame as a function: required and optional gaps can be seen in the signature
+def run_import(raw, parse, check=lambda row: True):
+    try: return [row for row in parse(raw) if check(row)]
+    finally: print("   tidied up")
+print(run_import("[3, -1, 5]", json.loads, lambda n: n > 0))
+print(run_import("rye oat", str.split))
+
+# 2. only beginning and end are fixed: your block is the gap
+@contextmanager
+def transaction(log):
+    log.append("begin")
+    try: yield log
+    except Exception: log.append("rollback"); raise
+    else: log.append("commit")
+for stock in (5, 0):
+    log = []
+    try:
+        with transaction(log) as t:
+            t.append(f"price {10 // stock}")
+    except ZeroDivisionError: pass
+    print("   ", log)
+
+# 3. two gaps filled in, five methods in return
+class Playlist(Sequence):
+    def __init__(self, *songs): self.songs, self.asked = songs, 0
+    def __getitem__(self, i): self.asked += 1; return self.songs[i]
+    def __len__(self): return len(self.songs)
+p = Playlist("So What", "Naima", "Gloria", "Naima")
+print("Gloria" in p, p.index("Naima"), p.count("Naima"), list(reversed(p))[0])
+p.asked = 0; "Gloria" in p
+print("the gift asks one by one:", p.asked, "questions")
+
+# the order of the calls is a promise, so test it
+class Frame:
+    def run(self, row): return self._store(self._clean(row)) if self._check(row) else None
+    def _check(self, row): return True
+    def _clean(self, row): return row.strip()
+    def _store(self, row): return row
+class Spy(Frame):
+    def __init__(self): self.calls = []
+    def __getattribute__(self, name):
+        if name in ("_check", "_clean", "_store"): self.calls.append(name)
+        return super().__getattribute__(name)
+s = Spy(); s.run(" rye ")
+print(s.calls, "| as promised:", s.calls == ["_clean", "_check", "_store"])`, out: `   tidied up
+[3, 5]
+   tidied up
+['rye', 'oat']
+    ['begin', 'price 2', 'commit']
+    ['begin', 'rollback']
+True 1 2 Naima
+the gift asks one by one: 3 questions
+['_check', '_store', '_clean'] | as promised: False
+` }, { title: 'PYTHON', name: "who_calls_whom.py", local: "starts a real thread", src: `import threading, unittest
+from html.parser import HTMLParser
+
+class Job(threading.Thread):
+    def run(self): self.where = threading.current_thread() is self      # you fill in run() …
+a, b = Job(), Job()
+a.run()                                    # wrong: an ordinary call, no new thread
+b.start(); b.join()                        # right: start() is the frame, it calls run()
+print("run() directly, new thread?", a.where)
+print("start(),        new thread?", b.where)
+
+calls = []
+class Base(unittest.TestCase):
+    def setUp(self): calls.append("base setUp"); self.db = "open"
+class Forgetful(Base):
+    def setUp(self): calls.append("own setUp")             # super().setUp() is missing
+    def tearDown(self): calls.append("tearDown")
+    def test_db(self): calls.append("test"); self.assertEqual(self.db, "open")
+result = unittest.TestResult()
+unittest.defaultTestLoader.loadTestsFromTestCase(Forgetful).run(result)
+print(calls)
+print("errors:", len(result.errors), "|", result.errors[0][1].strip().splitlines()[-1])
+
+class Links(HTMLParser):                   # the parser walks, and calls you at each tag
+    def __init__(self): super().__init__(); self.found = []
+    def handle_starttag(self, tag, attrs):
+        if tag == "a": self.found.append(dict(attrs).get("href"))
+p = Links(); p.feed('<p><a href="/rye">rye</a> <a href="/oat">oat</a></p>')
+print(p.found)`, out: `run() directly, new thread? False
+start(),        new thread? True
+['own setUp', 'test', 'tearDown']
+errors: 1 | AttributeError: 'Forgetful' object has no attribute 'db'
+['/rye', '/oat']
+` }],
+  quiz: [["A step has no sensible default. How do you mark it?",["With a hook that does nothing","With `@abstractmethod`","With `@final`"],1,"Then a class without this step cannot even be created."],["Each subclass must call `super().start()`, and one forgets it. What is the best remedy?",["A longer docstring","The frame does its work itself and then calls an empty hook","A copy of the base class"],1,"An empty hook can be overridden without destroying anything."],["What do you call on your own `Thread` subclass?",["`run()`","`start()`, which calls your `run()`","Both"],1,"run() is the gap, start() is the frame."]],
+  cheat: ["Frame: one method for callers, with the order and `try/finally`.","Must: `@abstractmethod`. May: an empty hook with a harmless default.","Never demand `super()`: do the work in the frame, then call an empty hook.","`@final` and `@override` are for the type checker only.","Fragile: the order of calls is a promise; write it down and test it.","One or two gaps: a function with functions. Only the edge fixed: `with`.","Two independent axes: hand one in, or the classes multiply.","Ask of each framework: what do I fill in, and what do I call?"],
+}),
+/* == end dp-template-method == */
 };
