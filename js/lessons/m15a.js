@@ -1,107 +1,6 @@
 import { lesson } from '../mk.js';
 // Module “Complete Design Patterns” "Complete Design Patterns", part A: introduction + the 5 creational patterns.
 export default {
-/* == dp-intro == */
-'dp-intro': lesson({
-  learn: ['Explain what a design pattern is (and is not)', 'Read any pattern through the GoF template: intent, participants, consequences', 'Apply the two GoF principles: program to an interface, favour composition', 'Map SOLID to the patterns that serve each principle', 'Read a UML class diagram', 'Choose a pattern family from the shape of the problem'],
-  met: ['Patterns', 'Families', 'Focus'],
-  boxes: [['problem', 'Problem', 'bug', 'recurring pain'], ['intent', 'Intent', 'flag', 'one sentence'], ['parts', 'Participants', 'layers', 'roles + collaborations'], ['code', 'Implementation', 'code', 'classic + Pythonic'], ['cons', 'Consequences', 'scale', 'trade-offs']],
-  steps: [
-    { tag: 'SETUP', n: 'Why patterns', h: 'A design pattern is a named, proven answer to a recurring design problem',
-      p: ['In 1994 Erich Gamma, Richard Helm, Ralph Johnson and John Vlissides (the **Gang of Four**, GoF) published *Design Patterns: Elements of Reusable Object-Oriented Software*. They did not invent the 23 patterns; they **noticed** them in good systems (Smalltalk, ET++, InterViews) and gave each one a name, a problem statement, a structure and a list of consequences. The idea came from the architect Christopher Alexander, who catalogued patterns for buildings and towns.',
-        'A pattern is **not** a library or a code snippet to paste. It is a design idea you adapt: the same Observer looks different in a GUI toolkit, a message broker and a Django signal. Its biggest value is **vocabulary**: “put a facade in front of the payment SDK and an adapter per provider” communicates a whole design in one sentence in a code review or an interview.'],
-      c: ['key', 'A pattern = name + problem + solution + consequences. Its main value is shared vocabulary for design decisions.'], on: ['problem', 'intent'], note: 'Gang of Four (1994): 23 patterns · 5 creational · 7 structural · 11 behavioural', m: ['23', '3', 'vocabulary'] },
-    { tag: 'CONCEPT', n: 'Reading a pattern', h: 'How to read any pattern: the GoF template',
-      p: ['Every GoF pattern is written in the same sections: **Intent** (one sentence), **Motivation** (a story showing the problem), **Applicability** (when to use it), **Structure** (a class diagram), **Participants** (the roles, such as Creator or Observer), **Collaborations** (how the roles talk), **Consequences** (benefits and costs), **Implementation** (pitfalls and variants), **Sample code**, **Known uses** and **Related patterns**.',
-        'When you meet a pattern, extract three things and you understand it: the **intent** (what problem it removes), the **participants** (which roles exist and who knows whom), and the **consequences** (what you pay). Every lesson in this module follows that order, then adds the Pythonic form, because Python’s first-class functions and classes often shrink the classic structure.'],
-      c: ['tip', 'Intent, participants, consequences: extract these three and you understand any pattern.'], on: ['intent', 'parts', 'cons'], f: [['problem', 'intent', 'good', 'solved by'], ['intent', 'parts', 'acc', 'structured as']], note: 'Intent · Motivation · Applicability · Structure · Participants · Collaborations · Consequences · Implementation · Sample code · Known uses · Related', m: ['23', '3', 'template'] },
-    { tag: 'CONCEPT', n: 'Three families', h: 'Creational, structural, behavioural',
-      p: ['**Creational** patterns (5) control *how objects are created*, so code depends on interfaces instead of concrete classes: Factory Method, Abstract Factory, Builder, Prototype, Singleton. **Structural** patterns (7) control *how objects are composed* into bigger structures: Adapter, Bridge, Composite, Decorator, Facade, Flyweight, Proxy. **Behavioural** patterns (11) control *how objects communicate and share responsibility*: Chain of Responsibility, Command, Interpreter, Iterator, Mediator, Memento, Observer, State, Strategy, Template Method, Visitor.',
-        'GoF also split them by **scope**: *class* patterns use inheritance and are fixed at definition time (Factory Method, class Adapter, Interpreter, Template Method); *object* patterns use composition and can change at run time (all the others). This is why most modern advice prefers the object versions.'],
-      c: ['key', 'Creational = creating, structural = composing, behavioural = communicating. Object patterns (composition) dominate.'], on: ['parts'], note: 'creational: create · structural: compose/wrap · behavioural: communicate/distribute work', m: ['5 · 7 · 11', '3', 'families'] },
-    { tag: 'THEORY', n: 'Two principles', h: 'Program to an interface; favour composition over inheritance',
-      p: ['The GoF book rests on two principles. **“Program to an interface, not an implementation”**: client code should depend on what an object *does* (its methods), not on its concrete class, so the class can be swapped. In Python the interface can be implicit (duck typing), nominal (an `abc.ABC` with `@abstractmethod`) or structural (`typing.Protocol`, checked by mypy without inheritance).',
-        '**“Favour object composition over class inheritance”**: inheritance is fixed at definition time, exposes the parent’s internals to the child (“white-box reuse”) and explodes into combinations (`LoggedCachedRetryingClient`). Composition (“black-box reuse”) holds another object and delegates to it, so behaviour can be combined and swapped at run time. Nearly every structural and behavioural pattern is composition plus an interface.'],
-      c: ['key', 'Depend on interfaces (duck typing, ABC or Protocol); build behaviour by holding objects, not by deep inheritance.'], on: ['code'], note: 'class Report:\n    def __init__(self, exporter: Exporter):   # composition + interface\n        self.exporter = exporter', m: ['23', '3', 'principles'] },
-    { tag: 'THEORY', n: 'SOLID', h: 'SOLID and the patterns that serve each principle',
-      p: ['**S**ingle responsibility: one reason to change (Facade, Command and Strategy pull responsibilities apart). **O**pen/closed: extend without editing (Factory registries, Decorator, Strategy, Observer, Visitor for operations). **L**iskov substitution: subtypes must honour the base contract (every pattern that swaps implementations depends on it). **I**nterface segregation: small, focused interfaces (Protocols with one or two methods, Adapter to narrow a fat SDK). **D**ependency inversion: high-level code depends on abstractions that low-level code implements (Abstract Factory, Bridge, Repository).',
-        'Patterns are how SOLID becomes concrete code. When an interviewer asks “how does this design follow open/closed?”, the answer is usually a pattern name plus the extension point it creates.'],
-      c: ['tip', 'SOLID is the goal; patterns are the concrete mechanisms that achieve it.'], on: ['cons', 'code'], table: [['Principle', 'Patterns that serve it'], ['Single responsibility', 'Facade, Command, Strategy, Visitor'], ['Open/closed', 'Factory registry, Decorator, Observer, Strategy'], ['Liskov', 'every swap-an-implementation pattern'], ['Interface segregation', 'Adapter, small Protocols'], ['Dependency inversion', 'Abstract Factory, Bridge, Strategy']], note: 'SRP · OCP · LSP · ISP · DIP', m: ['23', '3', 'SOLID'] },
-    { tag: 'CONCEPT', n: 'UML in 5 minutes', h: 'Reading the class diagrams',
-      p: ['A UML class is a box with a name, attributes and methods (italic name = abstract). Relationships: **inheritance** is a solid line with a hollow triangle at the parent; **realisation** (implements an interface) is a dashed line with a hollow triangle; **association** (“knows about”) is a plain line or arrow; **aggregation** (has, shared lifetime) has a hollow diamond at the owner; **composition** (owns, part dies with whole) has a filled diamond; **dependency** (“uses temporarily”, such as a parameter or a created object) is a dashed arrow.',
-        'In this module the diagram on the left shows each pattern’s **participants** as boxes and their collaborations as animated arrows: an arrow means “calls”, “creates”, “wraps” or “notifies”, labelled on the arrow. Read the boxes as roles, not classes: one Python class can play two roles, and a role can be a plain function.'],
-      c: ['tip', 'Triangle = inherits/implements, diamond = has/owns, dashed arrow = uses or creates. Boxes here are roles.'], on: ['parts'], f: [['parts', 'code', 'acc', 'realised by']], note: 'Parent ◁── Child · Interface ◁┄┄ Impl · Whole ◆── Part · Owner ◇── Shared · A ┄┄> B (uses)', m: ['23', '3', 'UML'] },
-    { tag: 'CONCEPT', n: 'Interfaces in Python', h: 'Three ways to declare the interface a pattern needs',
-      p: ['**Duck typing**: any object with the right methods works, with no declaration at all. Simple, but errors appear late and IDEs cannot help. **`abc.ABC`** with `@abstractmethod`: nominal typing, subclasses must inherit, and instantiating an incomplete subclass raises `TypeError` early; good when you own the hierarchy and want shared helper methods. **`typing.Protocol`**: structural typing, any class with matching methods satisfies it without inheriting, checked statically by mypy/pyright (add `@runtime_checkable` for `isinstance` checks of method names).',
-        'Rule of thumb used across this module: use a **Protocol** for the interface clients depend on (it keeps third-party classes compatible), an **ABC** when the base class also carries shared behaviour (Template Method), and plain **callables** when the interface is a single method.'],
-      c: ['tip', 'Protocol for what clients depend on, ABC when the base shares code, a plain callable for one-method interfaces.'], on: ['code'], note: 'class Exporter(Protocol):\n    def export(self, rows: list[dict]) -> str: ...', m: ['23', '3', 'interfaces'] },
-    { tag: 'TRADE-OFF', n: 'Python changes them', h: 'Patterns are smaller in Python, but still there',
-      p: ['Peter Norvig showed in 1996 that 16 of the 23 patterns become simpler or invisible in dynamic languages. In Python: functions are objects (Strategy and Command can be functions), classes are callables (factories are dicts of classes), modules are created once (Singleton), generators implement Iterator, `copy` implements Prototype, keyword arguments remove most Builders, and `@decorator` syntax covers many Decorator uses.',
-        'The patterns did not disappear: the **problem** and the **roles** are still there; only the ceremony shrank. Interviewers therefore ask both questions: “draw the classic structure” and “how would you write it in Python?”. Every lesson ends with both answers.'],
-      c: ['key', 'Python removes ceremony, not problems. Know the classic structure AND the idiomatic Python form.'], on: ['code', 'cons'], note: 'function = Strategy/Command · dict of classes = Factory · module = Singleton · generator = Iterator · copy = Prototype', m: ['16 of 23 simpler', '3', 'Pythonic'] },
-    { tag: 'TRADE-OFF', n: 'Pattern abuse', h: 'Patternitis: when patterns make code worse',
-      p: ['Applying patterns before the problem exists is called **speculative generality**: a `PaymentStrategyFactoryProvider` for the one payment method you have. Every pattern adds indirection, and indirection costs reading time, debugging steps and onboarding. YAGNI (“you aren’t gonna need it”) and the **rule of three** (refactor towards a pattern when the third variation appears) keep designs honest.',
-        'A good pattern use removes duplication or an `if/elif` chain that keeps growing, or isolates something that changes for a different reason. If you cannot name the **variation** the pattern absorbs, you probably do not need it.'],
-      c: ['warn', 'Introduce a pattern when the variation it absorbs actually exists (rule of three), not in anticipation.'], bad: ['code'], on: ['problem'], note: 'class AbstractSingletonProxyFactoryBean   # what patterns look like when applied to everything', m: ['23', '3', 'restraint'] },
-    { tag: 'CASE', n: 'Choosing', h: 'Choosing a pattern from the shape of the problem',
-      p: ['Ask what is varying. *Which class to create* varies → Factory Method; *a whole family* varies → Abstract Factory; *the construction steps* vary → Builder; *creation is expensive, copying is cheap* → Prototype. *An interface does not fit* → Adapter; *you need to add behaviour in layers* → Decorator; *access must be controlled or deferred* → Proxy; *a subsystem is too complex* → Facade; *part–whole trees* → Composite; *two dimensions of variation* → Bridge; *millions of similar objects* → Flyweight.',
-        '*The algorithm* varies → Strategy (or Template Method if only some steps vary); *behaviour depends on state* → State; *many objects must react to a change* → Observer; *requests need queuing/undo* → Command; *who handles a request* varies → Chain of Responsibility; *peers talk too much* → Mediator; *you need snapshots* → Memento; *traversal* → Iterator; *new operations over a stable hierarchy* → Visitor; *a small language* → Interpreter.'],
-      c: ['key', 'Name the thing that varies; the pattern is the one that isolates exactly that variation.'], on: ['problem', 'intent'], f: [['problem', 'intent', 'good', 'what varies?']], note: 'what varies? → isolate it behind an interface → pick the pattern built for that variation', m: ['23', '3', 'choose'] },
-    { tag: 'CASE', n: 'This module', h: 'How each pattern lesson is organised',
-      p: ['Each of the next 23 lessons has the same shape: the **problem** (code that hurts), the **intent**, the **participants** and how they collaborate (the diagram), a **classic** implementation, the **Pythonic** form, important **variants**, the **consequences** (which SOLID principles it serves, what it costs), **pitfalls**, a **comparison** with the patterns it is confused with, **real uses** in the standard library and popular frameworks, and a recap table.',
-        'Every lesson’s **Build it** tab is a complete runnable program you can open in the Playground or step through in the Visualizer. Then use **Test yourself** for 45 questions per pattern (concepts, predict-the-output, interview theory, and coding tasks graded by hidden tests), and the Playground exercises tagged “Design Patterns”.'],
-      c: ['tip', 'Read the lesson, run and visualize the Build-it code, then do the 45 Test-yourself questions.'], on: ['problem', 'intent', 'parts', 'code', 'cons'], note: 'problem → intent → participants → classic → Pythonic → variants → consequences → pitfalls → compare → real uses → recap', m: ['23', '3', 'method'] },
-    { tag: 'RECAP', n: 'The map', h: 'Recap: all 23 patterns in one table',
-      table: [['Family', 'Pattern: one-line intent'], ['Creational', 'Factory Method: subclasses/registry choose the class · Abstract Factory: matching families · Builder: step-by-step construction · Prototype: clone a configured instance · Singleton: one instance'], ['Structural', 'Adapter: convert an interface · Bridge: abstraction × implementation · Composite: part–whole trees · Decorator: stackable wrappers · Facade: simple front · Flyweight: share intrinsic state · Proxy: controlled stand-in'], ['Behavioural', 'Chain: pass along handlers · Command: request as object · Interpreter: grammar as classes · Iterator: traversal · Mediator: central hub · Memento: snapshots · Observer: notify dependents · State: behaviour per state · Strategy: swappable algorithm · Template Method: fixed skeleton · Visitor: operations over a hierarchy']],
-      c: ['tip', 'Next: Factory Method, the most used creational pattern.'], on: ['problem', 'intent', 'parts', 'code', 'cons'], note: '5 creational · 7 structural · 11 behavioural = 23', m: ['23', '3', 'map'] },
-  ],
-  code: { title: 'PYTHON', src: `from abc import ABC, abstractmethod
-from typing import Protocol, runtime_checkable
-
-# 1) Duck typing: no declaration, anything with export() works
-class CsvExporter:
-    def export(self, rows):
-        return "\\n".join(",".join(str(v) for v in r.values()) for r in rows)
-
-# 2) Structural interface: a Protocol (no inheritance needed)
-@runtime_checkable
-class Exporter(Protocol):
-    def export(self, rows: list) -> str: ...
-
-# 3) Nominal interface: an ABC that also shares behaviour
-class BaseExporter(ABC):
-    @abstractmethod
-    def export(self, rows: list) -> str: ...
-    def export_count(self, rows):            # shared helper
-        return f"{len(rows)} rows: " + self.export(rows)
-
-class JsonExporter(BaseExporter):
-    def export(self, rows):
-        import json
-        return json.dumps(rows)
-
-# Composition + program to an interface
-class Report:
-    def __init__(self, exporter: Exporter):
-        self.exporter = exporter
-    def render(self, rows):
-        return self.exporter.export(rows)
-
-rows = [{"id": 1, "total": 9.5}, {"id": 2, "total": 3.0}]
-for exp in (CsvExporter(), JsonExporter()):
-    print(type(exp).__name__, isinstance(exp, Exporter), "->", Report(exp).render(rows))
-
-print(JsonExporter().export_count(rows))
-try:
-    BaseExporter()
-except TypeError as e:
-    print("ABC blocks incomplete classes:", e)` },
-  quiz: [
-    ['The most useful thing a pattern gives a team is…', ['Faster code', 'A shared vocabulary for design decisions', 'Fewer classes'], 1, 'Names compress whole designs into one word.'],
-    ['“Favour composition over inheritance” means…', ['Never inherit', 'Hold and delegate to objects so behaviour can be combined and swapped at run time', 'Use mixins everywhere'], 1, 'Composition is black-box and dynamic.'],
-    ['When should you introduce a pattern?', ['At the start, to be safe', 'When the variation it absorbs actually exists', 'Whenever a class has more than 3 methods'], 1, 'Rule of three; avoid speculative generality.'],
-  ] }),
-/* == end dp-intro == */
 /* == dp-factory-method == */
 'dp-factory-method': lesson({
   learn: ['Recognise the problem: constructors hard-coded in business logic', 'Name the participants: Product, ConcreteProduct, Creator, ConcreteCreator', 'Implement the classic Factory Method with an ABC', 'Use parameterised factories, alternative constructors and self-registering classes', 'Explain the consequences (OCP, DIP) and the parallel-hierarchy cost', 'Spot Factory Method in the standard library and frameworks'],
@@ -751,4 +650,221 @@ print(lookup({}, "a", None), None is None)` },
     ['Main reason singletons hurt testing?', ['They are slow', 'Shared mutable global state leaks between tests and dependencies are hidden', 'They cannot have methods'], 1, 'Inject instead.'],
   ] }),
 /* == end dp-singleton == */
+/* == dp-intro == */
+'dp-intro': lesson({
+  min: 32,
+  learn: ["Explain what a design pattern is (and is not)","Read any pattern through intent, participants and consequences","Apply the two GoF principles: program to an interface, favour composition","Map SOLID to the patterns that serve each principle","Read a UML class diagram","Choose a pattern from the thing that varies, and know when to choose none"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["problem","Problem","bug","recurring pain"],["intent","Intent","flag","one sentence"],["parts","Participants","layers","roles + collaborations"],["code","Implementation","code","classic + Pythonic"],["cons","Consequences","scale","trade-offs"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Why patterns", h: "What is a design pattern, and what is it good for?", 
+      p: ["In 1994 Erich Gamma, Richard Helm, Ralph Johnson and John Vlissides (the **Gang of Four**, GoF) published *Design Patterns: Elements of Reusable Object-Oriented Software*. They did not invent the 23 patterns; they **noticed** them in good systems and gave each one a name, a problem statement, a structure and a list of consequences. The idea came from the architect Christopher Alexander, who catalogued patterns for buildings and towns: a window seat is a pattern, and no two window seats are equal.",
+          "A pattern is **not** a library or a code snippet to paste. It is a design idea you adapt: the same Observer looks different in a GUI toolkit, a message broker and a Django signal. Its biggest value is **vocabulary**. “Put a facade in front of the payment SDK and an adapter per provider” says a whole design in one sentence. Without the names you would draw boxes for ten minutes, and the other person would still not know which problem you wanted to solve."],
+      c: ["key","A pattern is a name, a problem, a solution and its consequences. The name is the part you use most."], on: ["problem"], o: {"mem":{"l":"Why patterns","c":["a design problem that keeps coming back","name it, describe the solution and its price","one word that a whole team understands"],"hl":[2]}},
+      f: [["problem","mem","good","name it, describe the solution and its price"]], note: "Gang of Four (1994): 23 patterns · 5 creational · 7 structural · 11 behavioural", m: ["a design problem that keeps coming back","name it, describe the solution and its price","one word that a whole team understands"] },
+    { tag: "CONCEPT", n: "Reading a pattern", h: "How do you read a pattern without drowning in it?", 
+      p: ["Every GoF pattern is written in the same sections: intent, motivation, applicability, structure, participants, collaborations, consequences, implementation, sample code, known uses and related patterns. That is a lot of paper for one idea. Three sections carry most of it. The **intent** is one sentence about the problem that disappears. The **participants** are the roles: who exists, and who knows whom. The **consequences** say what you pay, and most people skip them.",
+          "Take Observer. Intent: when one object changes, all its dependents are told. Participants: a subject that keeps a list, and observers with one agreed method. Consequences: the subject need not know who listens, but the order of calls is vague, and a forgotten observer stays alive because the list still refers to it. With these three you can rebuild the code in any language. With only the class diagram in your memory you cannot even say when it fits."],
+      c: ["key","Learn intent, participants and consequences. The class diagram follows from them, not the other way round."], on: ["intent"], o: {"mem":{"l":"Reading a pattern","c":["Observer","which problem, which roles, which price?","subject tells observers; price: vague order, forgotten listeners"],"hl":[2]}},
+      f: [["intent","mem","good","which problem, which roles, which price?"]], note: "intent → participants → consequences", m: ["Observer","which problem, which roles, which price?","subject tells observers; price: vague order, forgotten listeners"] },
+    { tag: "CONCEPT", n: "Three families", h: "Creational, structural, behavioural: what is the difference?", 
+      p: ["**Creational** patterns (5) control *how objects come into being*, so that code depends on interfaces and not on concrete classes: Factory Method, Abstract Factory, Builder, Prototype, Singleton. **Structural** patterns (7) control *how objects are put together*: Adapter, Bridge, Composite, Decorator, Facade, Flyweight, Proxy. **Behavioural** patterns (11) control *how objects share work and talk*: Chain of Responsibility, Command, Interpreter, Iterator, Mediator, Memento, Observer, State, Strategy, Template Method, Visitor.",
+          "There is a second division that matters more in practice. *Class* patterns use inheritance and are fixed when the class is written: Factory Method, the class form of Adapter, Interpreter, Template Method. *Object* patterns hold another object and can change while the program runs: all the others. Modern advice prefers the object versions, and Python makes the choice easy, because the object you hold may also be a function or a class."],
+      c: ["key","Creating, composing, communicating. And across all three: most patterns hold an object, few inherit."], on: ["parts"], o: {"mem":{"l":"Three families","c":["23 patterns","sort by what they control","5 create, 7 compose, 11 communicate"],"hl":[2]}},
+      f: [["parts","mem","good","sort by what they control"]], note: "creational: create · structural: compose and wrap · behavioural: communicate and share work", m: ["23 patterns","sort by what they control","5 create, 7 compose, 11 communicate"] },
+    { tag: "THEORY", n: "Two principles", h: "Which two sentences stand behind nearly all 23?", 
+      p: ["**“Program to an interface, not an implementation.”** A `Report` should know that its exporter has a method `export(rows)`, not that it is a `CsvExporter`. Then anything with that method fits: a JSON exporter, one that writes to S3, a fake in a test. In Python this costs nothing, since the call `self.exporter.export(rows)` never asks for a class. What you have to avoid is the opposite: `isinstance` checks and constructor calls of concrete classes in the middle of the logic.",
+          "**“Favour object composition over class inheritance.”** Three optional features, logging, caching and retries, give eight subclasses, because each combination needs its own: `LoggedCachedRetryingClient`. As wrappers or as held objects they are three classes, combined when the program runs. Inheritance also shows the child the inside of the parent, so a change above breaks something below. Inherit to say “is a kind of”, and hold an object to say “uses”."],
+      c: ["key","Know what an object can do, not what it is. Build behaviour by holding objects, not by piling up subclasses."], on: ["code"], o: {"mem":{"l":"Two principles","c":["3 optional features","subclasses or held objects?","8 classes or 3"],"hl":[2]}},
+      f: [["code","mem","good","subclasses or held objects?"]], note: "Report(CsvExporter()) · Report(JsonExporter()) · Report(FakeExporter())", m: ["3 optional features","subclasses or held objects?","8 classes or 3"] },
+    { tag: "THEORY", n: "SOLID", h: "How do SOLID and the patterns fit together?", 
+      p: ["SOLID names five goals. **S**ingle responsibility: a class has one reason to change. **O**pen/closed: new behaviour arrives as new code, and the old code stays closed. **L**iskov: a subtype keeps every promise of its base, or swapping it is a trap. **I**nterface segregation: nobody depends on methods they do not use. **D**ependency inversion: the important code defines the interface, and the details (database, SDK, mail) implement it.",
+          "The patterns are the means. When an interviewer asks “how does this design follow open/closed?”, a good answer names the pattern **and the extension point** it creates: “it is a registry, a new format is one new class with a decorator line, and `render()` is not touched.” Be careful with the other direction. A principle is a direction and no law: a module with one exporter does not violate anything because it lacks an interface."],
+      c: ["key","SOLID says where to go, a pattern is one way to get there. Name the extension point, not only the letter."], on: ["code"], o: {"mem":{"l":"SOLID","c":["“add PDF export”","registry: one new class","render() stays closed"],"hl":[2]}},
+      f: [["code","mem","good","registry: one new class"]], note: "S O L I D = goals · patterns = means", m: ["“add PDF export”","registry: one new class","render() stays closed"],
+      table: [["Principle","Patterns that serve it"],["Single responsibility","Facade, Command, Strategy, Visitor"],["Open/closed","Factory registry, Decorator, Observer, Strategy"],["Liskov substitution","every pattern that swaps implementations"],["Interface segregation","Adapter, small Protocols"],["Dependency inversion","Abstract Factory, Bridge, Strategy"]], hub: [["java","solid"],["sys","solid-principles"]] },
+    { tag: "CONCEPT", n: "UML in 5 minutes", h: "How do you read the diagrams in pattern books?", 
+      p: ["A class is a box with a name, attributes and methods; an abstract name is in italics. The lines carry the meaning. **Inheritance** is a solid line with a hollow triangle at the parent. **Realisation**, “implements this interface”, is the same with a dashed line. An **association** is a plain arrow: this object knows that one. A diamond sits at the *whole*: hollow for **aggregation**, where the part may live on alone, filled for **composition**, where the part dies with its owner. A **dependency** is a dashed arrow: it uses or creates the other for a moment.",
+          "Two of these are nearly all you need for patterns: the triangle (can be swapped for) and the arrow (holds). Draw Decorator with them and you see its whole trick, one triangle and one arrow to the **same** box. Python has no syntax for the difference between the two diamonds, so nobody will mind if you leave it out on a whiteboard. Read the boxes as roles: one class can play two, and a role can be a function."],
+      c: ["key","The triangle points to the parent, the diamond sits at the owner, a dashed line means interface or short use."], on: ["parts"], o: {"mem":{"l":"UML in 5 minutes","c":["a diagram full of lines","triangle = can replace, arrow = holds","the roles and who knows whom"],"hl":[2]}},
+      f: [["parts","mem","good","triangle = can replace, arrow = holds"]], note: "Parent ◁── Child · Interface ◁┄┄ Impl · Whole ◆── Part · Owner ◇── Shared · A ┄┄> B (uses)", m: ["a diagram full of lines","triangle = can replace, arrow = holds","the roles and who knows whom"] },
+    { tag: "CONCEPT", n: "Interfaces in Python", h: "How do you write down the interface that a pattern needs?", 
+      p: ["There are three ways. **Duck typing** writes nothing: any object with the method works, and a wrong one fails at the call. An **abstract base class** (`abc.ABC` with `@abstractmethod`) demands inheritance; in return an incomplete subclass fails as soon as somebody creates it, and the base can carry shared code. A **`typing.Protocol`** describes the shape: every class with fitting methods satisfies it without knowing of it, even one from a library, and mypy or pyright check it before the program runs.",
+          "A rule that holds for most of this module: a Protocol for what your code *needs* from outside, an ABC when the base *does* part of the work (Template Method is the prime example), and a plain **callable** when the interface has only one method. `@runtime_checkable` allows `isinstance` with a Protocol, but it only looks whether the names exist. A class with `export = 5` passes, and so does one whose `export` wants other arguments."],
+      c: ["key","Protocol for what you need, ABC when the base shares code, a callable for a single method."], on: ["code"], o: {"mem":{"l":"Interfaces in Python","c":["a third-party class with export()","isinstance(x, Exporter), a runtime_checkable Protocol","True, without inheritance"],"hl":[2]}},
+      f: [["code","mem","good","isinstance(x, Exporter), a runtime_checkable Protocol"]], note: "class Exporter(Protocol): def export(self, rows: list[dict]) -> str: ...", m: ["a third-party class with export()","isinstance(x, Exporter), a runtime_checkable Protocol","True, without inheritance"] },
+    { tag: "CASE", n: "A pattern arrives", h: "What does it look like when a pattern is really needed?", 
+      p: ["January: `render(rows)` writes CSV. Four lines, no pattern, perfect. March: finance wants JSON, so there is a parameter and an `if`. Still fine, two branches fit on one screen. June: XML for a partner, and the branches now have options of their own, a separator here, an indentation there. The function has three reasons to change, its parameter list grows with every format, and its test file is called `test_render_json_but_not_csv_2`.",
+          "Now the **variation is visible**: the format varies, the rest does not. So the branches move out, each into a function or class with the same signature, and a dict finds them by name. That is a Strategy chosen by a small factory, and nobody had to guess. Had you built it in January, you would have invented an interface for formats you did not know, and the first XML requirement would probably have broken it. Patterns are best reached by refactoring, when the third case shows the shape."],
+      c: ["key","First the plain code, then the second case, and at the third one the pattern. By then you know what varies."], on: ["problem"], o: {"mem":{"l":"A pattern arrives","c":["CSV, then JSON, then XML","move the branches behind one signature","a new format is a new entry"],"hl":[2]}},
+      f: [["problem","mem","good","move the branches behind one signature"]], note: "FORMATS = {\"csv\": to_csv, \"json\": to_json, \"xml\": to_xml}", m: ["CSV, then JSON, then XML","move the branches behind one signature","a new format is a new entry"] },
+    { tag: "TRADE-OFF", n: "Python changes them", h: "How much is left of the 23 in Python?", 
+      p: ["In 1996 Peter Norvig looked at the 23 patterns from the side of dynamic languages and found that 16 of them become simpler or invisible. The reason is always the same: GoF wrote for C++ and Smalltalk, and in C++ a class was the only thing one could pass around conveniently. In Python a function is an object, so a Strategy can be `key=len`. A class is callable, so a factory can be a dict of classes. A module exists once, so it can replace a Singleton. `yield` writes the Iterator for you.",
+          "What shrinks is the **ceremony**; the problem and the roles remain. `sorted(words, key=len)` still has a context, a strategy and an interface, it just has no class named Strategy. So you need both views: the classic structure, to recognise the pattern in other people’s code and in interviews, and the short form, to write it. And sometimes the class form is right in Python too: when the strategy has state, several methods, or a configuration one wants to print."],
+      c: ["key","Python removes the ceremony, not the problem. Know the classic structure and the short form."], on: ["code"], o: {"mem":{"l":"Python changes them","c":["23 patterns written for C++ and Smalltalk","functions, classes and modules are objects","16 of 23 simpler or invisible (Norvig)"],"hl":[2]}},
+      f: [["code","mem","good","functions, classes and modules are objects"]], note: "key=len is a Strategy · a dict of classes is a factory · yield is an Iterator", m: ["23 patterns written for C++ and Smalltalk","functions, classes and modules are objects","16 of 23 simpler or invisible (Norvig)"] },
+    { tag: "TRADE-OFF", n: "Pattern abuse", h: "When does a pattern make the code worse?", 
+      p: ["A pattern built before its problem exists has a name too: **speculative generality**. An interface with one implementation, a factory that can create one thing, a `PaymentStrategyFactoryProvider` for the single payment method you have. Each layer costs something: one more file to open, one more jump in the debugger, one more name to learn in the first week. “Go to definition” ends at an abstract method, and the reader has to search who implements it.",
+          "There is a simple test. Say aloud **what varies** and give two real examples from your system. If you can, the pattern has a job. If the sentence begins with “one day we might”, wait: in Python the way back is cheap, because a class can be replaced by a function without changing the callers, `Exporter(rows)` looks like `exporter(rows)`. Removing a pattern is just as good a refactoring as adding one, and a reviewer may ask for it."],
+      c: ["warn","No two real examples of the variation, no pattern. Waiting is cheap in Python, and indirection is not."], bad: ["code"], o: {"mem":{"l":"Pattern abuse","c":["one payment method","interface + factory + provider","four files, and nothing varies"],"hl":[2]}},
+      f: [["code","mem","bad","interface + factory + provider"]], note: "# a real class in Spring: AbstractSingletonProxyFactoryBean", m: ["one payment method","interface + factory + provider","four files, and nothing varies"] },
+    { tag: "CASE", n: "Choosing", h: "How do you find the right one among 23?", 
+      p: ["Ask **what varies**. Which class is created → Factory Method. A whole matching family → Abstract Factory. The steps of a construction → Builder. An expensive start, but cheap copies → Prototype. An interface that does not fit → Adapter. Extras in layers → Decorator. Who may come in, and when → Proxy. A subsystem too big for its callers → Facade. Parts inside parts → Composite. Two independent dimensions → Bridge. Millions of nearly equal objects → Flyweight.",
+          "The algorithm → Strategy, or Template Method if only single steps differ. Behaviour that depends on a state → State. Many that must learn of a change → Observer. Requests that wait, get logged or undone → Command. Who is responsible → Chain of Responsibility. Everybody talks to everybody → Mediator. Going back to an earlier state → Memento. New operations over fixed classes → Visitor. Note that Adapter, Decorator and Proxy have almost the **same code**, one object around another. Only the intent tells them apart."],
+      c: ["key","Name the thing that varies. The pattern is the one that locks up exactly this variation."], on: ["problem"], o: {"mem":{"l":"Choosing","c":["“logging should be optional, and so should caching”","what varies? extras in any combination","Decorator"],"hl":[2]}},
+      f: [["problem","mem","good","what varies? extras in any combination"]], note: "what varies? → put it behind an interface → look up the name", m: ["“logging should be optional, and so should caching”","what varies? extras in any combination","Decorator"] },
+    { tag: "CASE", n: "Already in use", h: "Which patterns did you use today without noticing?", 
+      p: ["Opening a text file builds three objects around each other: `FileIO` reads bytes, `BufferedReader` adds a buffer, `TextIOWrapper` adds the encoding. That is Decorator in layers. `Path(\"a.txt\")` gives you a `PosixPath` or a `WindowsPath`: a factory in the constructor. `sorted(key=…)` takes a Strategy, every `for` loop uses an Iterator, `ast.NodeVisitor` is a Visitor and says so, and `unittest.TestCase` is a Template Method: the framework fixes the order, you fill in `setUp` and the tests.",
+          "Look at the frameworks with the same eyes. Django’s signals are Observer, its middleware is a chain of wrappers, its database backends hide behind an Abstract Factory of cursors, operations and schema editors. SQLAlchemy’s `Session` is the front of a large subsystem. Reading such code becomes much faster when you recognise the roles, and that is the best training: whenever you meet a library class that only holds another one, ask whether it adapts, adds or guards."],
+      c: ["key","The standard library is full of patterns under ordinary names. Find the roles, not the class names."], on: ["code"], o: {"mem":{"l":"Already in use","c":["open(\"a.txt\")","TextIOWrapper(BufferedReader(FileIO))","three layers: Decorator"],"hl":[2]}},
+      f: [["code","mem","good","TextIOWrapper(BufferedReader(FileIO))"]], note: "f = open(\"a.txt\"); f.buffer; f.buffer.raw", m: ["open(\"a.txt\")","TextIOWrapper(BufferedReader(FileIO))","three layers: Decorator"] },
+    { tag: "INTERVIEW", n: "In the interview", h: "What do they want to hear when they ask about patterns?", 
+      p: ["Rarely the definition. Typical questions are “which patterns have you used?”, “what is the difference between Strategy and State?”, and a design task in which you should recognise one yourself. A good answer has four short parts: the **problem** in your project, the **pattern** and who played which role, the **Python form** you chose, and what it **cost**. “We had three mail providers. I wrote a Protocol with `send`, one adapter per SDK, chosen from the settings. The cost: features of a single provider are out of reach.”",
+          "Three things make a bad impression: a pattern recited without a problem, every task solved by five patterns, and Singleton as the favourite. Say also where you left one out: “two formats, so an `if` was enough.” For pairs that look alike, answer by the intent. Decorator and Proxy have the same structure, but one adds behaviour and can be stacked by the caller, the other controls access and usually creates or owns its subject."],
+      c: ["key","Problem, pattern and roles, Python form, price. And one example where you decided against it."], on: ["cons"], o: {"mem":{"l":"In the interview","c":["“Which patterns have you used?”","problem → roles → Python form → price","an answer nobody can read up in a list"],"hl":[2]}},
+      f: [["cons","mem","good","problem → roles → Python form → price"]], note: "“We had … so I … In Python that was … It cost us …”", m: ["“Which patterns have you used?”","problem → roles → Python form → price","an answer nobody can read up in a list"] },
+    { tag: "RECAP", n: "The map", h: "Which pattern belongs where?", 
+      p: ["You have a map now: three families, two principles, and one question, what varies? The table is no list to learn by heart. Use it the other way round: cover the right column, and say for each name the problem that it removes. Where you hesitate, the lesson is worth more time. The next 23 lessons take one pattern each, with the classic form, the way one really writes it in Python, and the cases in which you should leave it alone.",
+          "The lessons can be read in any order, but some belong together. Factory Method and Abstract Factory; Adapter, Decorator, Facade and Proxy, which all wrap something; Strategy, State and Template Method, which all exchange behaviour. Read such a group close together, because the differences are what interviews ask for. Run the programs, change them, and watch which line breaks. First comes the most common creational pattern: who decides which class is created?"],
+      c: ["key","What varies? Who plays which role? What does it cost? Three questions for each of the 23."], on: ["problem"], o: {"mem":{"l":"The map","c":["a name from the table","say its problem in one sentence","or read its lesson again"],"hl":[2]}},
+      f: [["problem","mem","good","say its problem in one sentence"]], note: "5 creational · 7 structural · 11 behavioural = 23", m: ["a name from the table","say its problem in one sentence","or read its lesson again"],
+      table: [["Family","Pattern: one-line intent"],["Creational","Factory Method: subclass or registry picks the class · Abstract Factory: matching families · Builder: step by step · Prototype: clone a configured object · Singleton: one instance"],["Structural","Adapter: convert an interface · Bridge: two dimensions · Composite: part–whole trees · Decorator: stackable extras · Facade: simple front · Flyweight: shared state · Proxy: controlled stand-in"],["Behavioural","Chain: pass it along · Command: request as an object · Interpreter: small grammar · Iterator: traversal · Mediator: central hub · Memento: snapshot"],["Behavioural (2)","Observer: tell the dependents · State: behaviour per state · Strategy: swappable algorithm · Template Method: fixed skeleton · Visitor: new operations over fixed classes"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `import json
+from abc import ABC, abstractmethod
+from typing import Protocol, runtime_checkable
+
+# 1) Duck typing: no declaration, anything with export() works
+class CsvExporter:
+    def export(self, rows):
+        return "\\n".join(",".join(str(v) for v in r.values()) for r in rows)
+
+# 2) Structural interface: a Protocol (no inheritance needed)
+@runtime_checkable
+class Exporter(Protocol):
+    def export(self, rows: list) -> str: ...
+
+# 3) Nominal interface: an ABC that also shares behaviour
+class BaseExporter(ABC):
+    @abstractmethod
+    def export(self, rows: list) -> str: ...
+    def export_count(self, rows):            # shared helper
+        return f"{len(rows)} rows: " + self.export(rows)
+
+class JsonExporter(BaseExporter):
+    def export(self, rows):
+        return json.dumps(rows)
+
+# Composition + program to an interface
+class Report:
+    def __init__(self, exporter: Exporter):
+        self.exporter = exporter
+    def render(self, rows):
+        return self.exporter.export(rows)
+
+rows = [{"id": 1, "total": 9.5}, {"id": 2, "total": 3.0}]
+for exp in (CsvExporter(), JsonExporter()):
+    print(type(exp).__name__, isinstance(exp, Exporter), "->", Report(exp).render(rows))
+
+print(JsonExporter().export_count(rows))
+try:
+    BaseExporter()
+except TypeError:
+    print("an ABC with an open abstract method cannot be created")
+
+class Liar:
+    export = 5                                # the name is there, more is not checked
+print("Liar passes isinstance:", isinstance(Liar(), Exporter))`, out: `CsvExporter True -> 1,9.5
+2,3.0
+JsonExporter True -> [{"id": 1, "total": 9.5}, {"id": 2, "total": 3.0}]
+2 rows: [{"id": 1, "total": 9.5}, {"id": 2, "total": 3.0}]
+an ABC with an open abstract method cannot be created
+Liar passes isinstance: True
+` },
+  codes: [{ title: 'PYTHON', name: "third_case.py", src: `# The same function in January, March and June, and what it becomes.
+import json
+
+def render_june(rows, kind, sep=",", indent=None, root="rows"):      # three reasons to change
+    if kind == "csv":
+        return "\\n".join(sep.join(map(str, r.values())) for r in rows)
+    elif kind == "json":
+        return json.dumps(rows, indent=indent)
+    elif kind == "xml":
+        body = "".join("<row " + " ".join(f'{k}="{v}"' for k, v in r.items()) + "/>" for r in rows)
+        return f"<{root}>{body}</{root}>"
+    raise ValueError(kind)
+
+# What varies is the format. So each format gets its own place, all with one signature.
+FORMATS = {}
+def format_(name):
+    def register(fn):
+        FORMATS[name] = fn
+        return fn
+    return register
+
+@format_("csv")
+def to_csv(rows): return "\\n".join(",".join(map(str, r.values())) for r in rows)
+
+@format_("json")
+def to_json(rows): return json.dumps(rows)
+
+@format_("xml")
+def to_xml(rows):
+    return "<rows>" + "".join("<row " + " ".join(f'{k}="{v}"' for k, v in r.items()) + "/>" for r in rows) + "</rows>"
+
+def render(rows, kind):                                              # closed: no format is named here
+    return FORMATS[kind](rows)
+
+rows = [{"id": 1, "total": 9.5}, {"id": 2, "total": 3.0}]
+for kind in FORMATS:
+    assert render(rows, kind) == render_june(rows, kind)             # a refactoring changes no result
+    print(f"{kind:5}", render(rows, kind).replace("\\n", " / "))
+
+@format_("text")                                                     # the next wish: nothing above is edited
+def to_text(rows): return "; ".join(f"#{r['id']}: {r['total']:.2f}" for r in rows)
+print("text ", render(rows, "text"))`, out: `csv   1,9.5 / 2,3.0
+json  [{"id": 1, "total": 9.5}, {"id": 2, "total": 3.0}]
+xml   <rows><row id="1" total="9.5"/><row id="2" total="3.0"/></rows>
+text  #1: 9.50; #2: 3.00
+` }, { title: 'PYTHON', name: "already_in_use.py", src: `import ast, copy, io, pathlib, sys, weakref
+
+# Decorator: layers around a stream, each with the same kind of interface
+raw = io.BytesIO("naïve\\n".encode())
+text = io.TextIOWrapper(io.BufferedReader(raw), encoding="utf-8")
+print("Decorator:", type(text).__name__, "around", type(text.buffer).__name__, "->", text.read().strip())
+
+# Factory in the constructor: you ask for Path and get a subclass
+p = pathlib.Path("a.txt")
+print("Factory:  ", type(p) is pathlib.Path, isinstance(p, pathlib.Path))
+
+# Strategy: the algorithm inside sorted() is fixed, the key is yours
+print("Strategy: ", sorted(["pear", "fig", "banana"], key=len))
+
+# Visitor: one method per node class
+class Names(ast.NodeVisitor):
+    def __init__(self): self.found = []
+    def visit_Name(self, node): self.found.append(node.id)
+v = Names(); v.visit(ast.parse("total = price * count"))
+print("Visitor:  ", v.found)
+
+# Prototype, Flyweight and Proxy have functions of their own
+settings = {"tags": ["a"]}
+twin = copy.deepcopy(settings); twin["tags"].append("b")
+print("Prototype:", settings, twin)
+print("Flyweight:", sys.intern("".join(["ab", "c"])) is sys.intern("abc"))
+class Big: size = 3
+big = Big(); proxy = weakref.proxy(big)
+print("Proxy:    ", proxy.size, type(proxy) is Big)`, out: `Decorator: TextIOWrapper around BufferedReader -> naïve
+Factory:   False True
+Strategy:  ['fig', 'pear', 'banana']
+Visitor:   ['total', 'price', 'count']
+Prototype: {'tags': ['a']} {'tags': ['a', 'b']}
+Flyweight: True
+Proxy:     3 False
+` }],
+  quiz: [["The most useful thing a pattern gives a team is…",["Faster code","A shared vocabulary for design decisions","Fewer classes"],1,"One name stands for a problem, a structure and a price."],["A function has two branches for two formats. What do you do?",["Build a strategy with a factory at once","Leave it, and look again at the third format","Turn it into a Singleton"],1,"At the third case you know what really varies."],["Adapter, Decorator and Proxy all hold another object. What tells them apart?",["The number of methods","The intent: convert, add, or control access","Only Decorator may be a class"],1,"The code is nearly the same. The purpose is not."]],
+  cheat: ["Pattern = name + problem + solution + consequences. Vocabulary, no library.","Read three things: intent, participants, consequences.","Families: 5 creational (create), 7 structural (compose), 11 behavioural (communicate).","Principles: program to an interface; hold objects instead of piling up subclasses.","Interface in Python: `Protocol` (what I need) · `ABC` (base shares code) · callable (one method).","UML: triangle = parent, diamond = owner, dashed = interface or short use.","First plain code, pattern at the third case. No two real examples of the variation, no pattern.","In the interview: problem → roles → Python form → price."],
+}),
+/* == end dp-intro == */
 };

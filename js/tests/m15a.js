@@ -1,235 +1,25 @@
 // Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part A (intro + creational).
 export default {
-/* == dp-intro == */
-'dp-intro': [
-  ['m', 'Who wrote the 1994 book that catalogued the 23 classic design patterns?', ['Martin Fowler and Kent Beck', 'Gamma, Helm, Johnson and Vlissides (the Gang of Four)', 'Guido van Rossum', 'Robert C. Martin'], 1, 'The “Gang of Four” (GoF) book, Design Patterns: Elements of Reusable Object-Oriented Software.'],
-  ['m', 'How many patterns are in each GoF family?', ['5 creational, 7 structural, 11 behavioural', '7 creational, 5 structural, 11 behavioural', '8 of each', '3 creational, 10 structural, 10 behavioural'], 0, '5 + 7 + 11 = 23.'],
-  ['m', 'What is the main value of a design pattern?', ['It is a library you install', 'A named, proven solution that gives a team shared design vocabulary', 'It makes code faster', 'It removes the need for tests'], 1, 'Patterns are ideas and vocabulary, not code to paste.'],
-  ['m', 'Which three things should you extract to understand any pattern?', ['Name, author, year', 'Intent, participants, consequences', 'Classes, methods, fields', 'Speed, memory, size'], 1, 'What it solves, which roles exist, what it costs.'],
-  ['m', 'Creational patterns are about…', ['how objects communicate', 'how objects are created', 'how objects are stored on disk', 'how objects are composed into structures'], 1, 'Decoupling clients from concrete classes at creation time.'],
-  ['m', 'Structural patterns are about…', ['how objects are composed and wrapped into larger structures', 'thread safety', 'object creation', 'algorithms'], 0, 'Adapter, Bridge, Composite, Decorator, Facade, Flyweight, Proxy.'],
-  ['m', 'Behavioural patterns are about…', ['memory layout', 'how objects interact and distribute responsibility', 'creating objects', 'packaging code'], 1, 'Eleven patterns, from Chain of Responsibility to Visitor.'],
-  ['m', '“Program to an interface, not an implementation” means…', ['Always write ABCs', 'Depend on what an object does, not on its concrete class', 'Never use classes', 'Use only Protocols'], 1, 'So implementations can be swapped.'],
-  ['m', 'Why do GoF favour composition over inheritance?', ['Inheritance is slower', 'Composition is black-box and can change at run time; inheritance is fixed and exposes internals', 'Python forbids deep inheritance', 'Composition uses less memory'], 1, 'Most structural and behavioural patterns are composition + interface.'],
-  ['m', 'Which GoF patterns are “class” (inheritance-based) patterns?', ['Strategy, Observer', 'Factory Method, class Adapter, Interpreter, Template Method', 'Proxy, Facade', 'All of them'], 1, 'The rest are object patterns.'],
-  ['m', 'Which SOLID principle do Strategy and Observer mainly support?', ['Liskov substitution', 'Open/closed', 'Interface segregation only', 'None'], 1, 'New behaviour is added without editing existing code.'],
-  ['m', 'Dependency inversion says…', ['Low-level modules import high-level ones', 'High-level code depends on abstractions that low-level code implements', 'Use global variables', 'Invert every if'], 1, 'Abstract Factory, Bridge and Repository serve it.'],
-  ['m', 'In UML, a hollow triangle on a solid line points to…', ['the child class', 'the parent class (inheritance)', 'a dependency', 'a composition'], 1, 'Dashed line + hollow triangle = realisation of an interface.'],
-  ['m', 'A filled diamond in UML means…', ['aggregation', 'composition (the part’s lifetime belongs to the whole)', 'inheritance', 'dependency'], 1, 'Hollow diamond = aggregation.'],
-  ['m', 'Which interface style is checked statically without inheritance?', ['abc.ABC', 'typing.Protocol', 'duck typing', 'metaclass'], 1, 'Structural typing; add @runtime_checkable for isinstance checks of method names.'],
-  ['m', 'When is an ABC a better choice than a Protocol?', ['Never', 'When the base class also carries shared behaviour (e.g. Template Method)', 'When you need speed', 'When you use third-party classes'], 1, 'ABCs can hold shared code and enforce abstract methods.'],
-  ['m', 'Norvig observed that in dynamic languages…', ['patterns are impossible', '16 of the 23 patterns become simpler or invisible', 'patterns are slower', 'only creational patterns apply'], 1, 'Functions, classes and modules are first-class.'],
-  ['m', 'What is “speculative generality”?', ['Writing tests first', 'Adding abstractions for variations that do not exist yet', 'Using generics', 'Profiling early'], 1, 'Follow YAGNI and the rule of three.'],
-  ['m', 'Which question best guides pattern choice?', ['Which pattern is most famous?', 'What exactly varies, and which pattern isolates that variation?', 'How many classes can I add?', 'Which pattern is newest?'], 1, 'Name the variation first.'],
-  ['m', '“Many objects must react when one object changes” suggests…', ['Builder', 'Observer', 'Flyweight', 'Prototype'], 1, 'One-to-many notification.'],
-  ['o', `from typing import Protocol, runtime_checkable
-@runtime_checkable
-class Exporter(Protocol):
-    def export(self, rows): ...
-class Csv:
-    def export(self, rows): return "csv"
-class Nope:
-    pass
-print(isinstance(Csv(), Exporter), isinstance(Nope(), Exporter))`, ["True False", "False False", "True True", "TypeError"], 0, 'runtime_checkable Protocols check that the method names exist.'],
-  ['o', `from abc import ABC, abstractmethod
-class Base(ABC):
-    @abstractmethod
-    def run(self): ...
-try:
-    Base()
-except TypeError:
-    print("blocked")`, ["blocked", "None", "Base()", "nothing printed"], 0, 'Abstract classes with abstract methods cannot be instantiated.'],
-  ['o', `from abc import ABC, abstractmethod
-class Base(ABC):
-    @abstractmethod
-    def run(self): ...
-    def twice(self): return self.run() * 2
-class Impl(Base):
-    def run(self): return 21
-print(Impl().twice())`, ["42", "21", "TypeError", "None"], 0, 'ABCs can share concrete helpers built on abstract methods.'],
-  ['o', `class Report:
-    def __init__(self, exporter): self.exporter = exporter
-    def render(self): return self.exporter("data")
-print(Report(str.upper).render(), Report(len).render())`, ["DATA 4", "data 4", "DATA data", "TypeError"], 0, 'Any callable fits a one-method interface: composition at work.'],
-  ['o', `class Duck:
-    def speak(self): return "quack"
-class Robot:
-    def speak(self): return "beep"
-print(*[x.speak() for x in (Duck(), Robot())])`, ["quack beep", "['quack', 'beep']", "quack", "AttributeError"], 0, 'Duck typing: no declared interface needed.'],
-  ['o', `class A:
-    def hello(self): return "A"
-class B(A):
-    pass
-class C:
-    def __init__(self): self.a = A()
-    def hello(self): return "C+" + self.a.hello()
-print(B().hello(), C().hello())`, ["A C+A", "B C+A", "A C", "AttributeError"], 0, 'Inheritance reuses by subclassing; composition reuses by delegating.'],
-  ['o', `from typing import Protocol
-class Greeter(Protocol):
-    def greet(self) -> str: ...
-class En:
-    def greet(self): return "hi"
-def use(g: Greeter): return g.greet()
-print(use(En()))`, ["hi", "TypeError", "Greeter", "None"], 0, 'Protocols need no inheritance; type hints are not enforced at run time.'],
-  ['o', `import json
-EXPORTERS = {"json": json.dumps, "str": str}
-print(EXPORTERS["json"]({"a": 1}), EXPORTERS["str"]([1]))`, ['{"a": 1} [1]', "{'a': 1} [1]", '{"a": 1} "[1]"', "KeyError"], 0, 'A dict of callables: the smallest Pythonic factory/strategy.'],
-  ['o', `from abc import ABC, abstractmethod
-class Shape(ABC):
-    @abstractmethod
-    def area(self): ...
-class Sq(Shape):
-    def __init__(self, s): self.s = s
-    def area(self): return self.s ** 2
-print(sum(s.area() for s in [Sq(2), Sq(3)]))`, ["13", "5", "25", "TypeError"], 0, 'Polymorphism via a shared interface.'],
-  ['o', `class Engine:
-    def start(self): return "vroom"
-class Car:
-    def __init__(self, engine): self.engine = engine
-    def go(self): return self.engine.start()
-class Electric:
-    def start(self): return "hum"
-print(Car(Engine()).go(), Car(Electric()).go())`, ["vroom hum", "vroom vroom", "hum hum", "AttributeError"], 0, 'Swapping the composed part changes behaviour at run time.'],
-  ['o', `import collections.abc
-print(isinstance([], collections.abc.Sequence), isinstance({}, collections.abc.Sequence))`, ["True False", "True True", "False False", "False True"], 0, 'Lists are sequences; dicts are mappings.'],
-  ['o', `def shout(fn):
-    def w(*a): return fn(*a).upper()
-    return w
-@shout
-def hi(n): return "hi " + n
-print(hi("ada"))`, ["HI ADA", "hi ada", "Hi Ada", "TypeError"], 0, '@decorator syntax is the Decorator pattern applied to a function.'],
-  ['t', 'What is a design pattern, and what is it not?', 'A design pattern is a named, reusable solution to a recurring design problem in a given context, described by its intent, the participants and their collaborations, and its consequences (benefits and costs). It is not a library, a framework or a code snippet to paste: the same pattern looks different in every codebase and language. Its main value is a shared vocabulary that compresses whole designs into a word (“put an adapter around the SDK”).'],
-  ['t', 'Explain “favour composition over inheritance” with an example.', 'Inheritance reuses code by subclassing: the relationship is fixed when the class is defined, subclasses depend on parent internals (white-box reuse), and combining features leads to class explosion (LoggedCachedRetryingClient). Composition reuses by holding another object and delegating to it through an interface (black-box reuse), so behaviour can be combined and swapped at run time. Example: a Client holding a retry_policy and a cache object instead of subclassing for every combination. Most GoF object patterns (Strategy, Decorator, Bridge, Observer) are composition plus an interface.'],
-  ['t', 'Compare duck typing, ABCs and Protocols for defining the interface a pattern needs.', 'Duck typing requires no declaration: any object with the right methods works; simple, but errors appear late and tools cannot help. abc.ABC with @abstractmethod is nominal: implementers must inherit, incomplete subclasses fail at instantiation, and the base can share concrete helper methods (good for Template Method). typing.Protocol is structural: any class with matching methods satisfies it without inheriting, checked by mypy/pyright (and with @runtime_checkable, isinstance checks method presence). Use Protocols for what clients depend on, ABCs when the base shares behaviour, plain callables for one-method interfaces.'],
-  ['t', 'How do the SOLID principles relate to design patterns?', 'SOLID states goals; patterns are concrete mechanisms to reach them. Single responsibility: Facade, Command, Strategy and Visitor separate concerns. Open/closed: registries, Decorator, Strategy and Observer add behaviour without editing existing code. Liskov substitution underpins every pattern that swaps implementations behind an interface. Interface segregation: small Protocols, Adapters that narrow fat APIs. Dependency inversion: Abstract Factory, Bridge and repositories make high-level code depend on abstractions that infrastructure implements.'],
-  ['t', 'Why are many GoF patterns smaller in Python?', 'Because functions, classes and modules are first-class objects. Strategy and Command can be plain functions or partials; Factory Method can be a dict of classes or an injected class; Singleton is a module-level instance; Iterator is a generator; Prototype is copy/dataclasses.replace; keyword arguments remove most Builders; @decorator syntax covers many Decorator uses. The problem and the roles remain, only the ceremony shrinks, so you should know both the classic structure and the idiomatic Python form.'],
-  ['t', 'When should you NOT introduce a design pattern?', 'When the variation it is meant to absorb does not exist yet (speculative generality), when a simple function or if-statement is clearer, or when the pattern adds more indirection than it removes. Apply YAGNI and the rule of three: refactor towards a pattern when the third variation appears. If you cannot name what varies and how the pattern isolates it, you probably do not need it.'],
-  ['t', 'Describe the GoF template for documenting a pattern.', 'Each pattern is described with: Intent (one sentence), Also known as, Motivation (a scenario), Applicability (when to use), Structure (class diagram), Participants (roles), Collaborations (how roles interact), Consequences (benefits, costs, trade-offs), Implementation (pitfalls, variants), Sample code, Known uses, and Related patterns. In practice, intent + participants + consequences give you most of the understanding.'],
-  ['t', 'How would you choose between the three pattern families for a new problem?', 'Look at what varies. If the variation is in which objects are created or how they are built, look at creational patterns (Factory Method, Abstract Factory, Builder, Prototype, Singleton). If it is in how objects are wrapped, combined or presented (interfaces that do not fit, layers of behaviour, controlled access, trees, memory sharing), look at structural patterns. If it is in algorithms, communication, state-dependent behaviour, requests or traversal, look at behavioural patterns. Then pick the one whose intent isolates exactly that variation.'],
-  ['t', 'What is the difference between class patterns and object patterns?', 'Class patterns use inheritance, so relationships are fixed when the subclass is defined (Factory Method, class Adapter, Interpreter, Template Method). Object patterns use composition, so relationships can change at run time by swapping the referenced object (all others, such as Strategy, Decorator, Observer). Object patterns are generally preferred because they are more flexible and less coupled.'],
-  ['t', 'Explain realisation, association, aggregation and composition in UML class diagrams.', 'Realisation: a class implements an interface; dashed line with a hollow triangle at the interface. Association: a structural “knows about” relationship; a plain line, often with an arrow for navigability. Aggregation: a whole–part relationship where the part can exist independently (shared lifetime), hollow diamond at the whole. Composition: a strong whole–part relationship where the part’s lifetime is owned by the whole, filled diamond at the whole. Dependency: a temporary “uses” relationship such as a parameter or created object, dashed arrow.'],
-  ['c', 'A Protocol-based exporter registry', 'Define a `typing.Protocol` named `Exporter` with `export(self, rows: list) -> str` decorated with `@runtime_checkable`. Implement `CsvExporter` (rows are lists; join values with "," and rows with "\\n") and `UpperExporter` (joins all values with a space and uppercases). Write `render(exporter, rows)` that raises `TypeError` if `exporter` does not satisfy `Exporter`, else returns `exporter.export(rows)`.', `from typing import Protocol
-
-class Exporter(Protocol):
-    def export(self, rows: list) -> str: ...
-
-class CsvExporter:
-    def export(self, rows):
-        return str(rows)
-
-def render(exporter, rows):
-    return exporter.export(rows)`, `assert render(CsvExporter(), [[1, 2], [3, 4]]) == "1,2\\n3,4"
-assert render(UpperExporter(), [["a", "b"], ["c"]]) == "A B C"
-try:
-    render(object(), [[1]])
-    raise AssertionError("expected TypeError")
-except TypeError:
-    pass
-assert isinstance(CsvExporter(), Exporter)`, `from typing import Protocol, runtime_checkable
-
-@runtime_checkable
-class Exporter(Protocol):
-    def export(self, rows: list) -> str: ...
-
-class CsvExporter:
-    def export(self, rows):
-        return "\\n".join(",".join(str(v) for v in r) for r in rows)
-
-class UpperExporter:
-    def export(self, rows):
-        return " ".join(str(v) for r in rows for v in r).upper()
-
-def render(exporter, rows):
-    if not isinstance(exporter, Exporter):
-        raise TypeError("not an Exporter")
-    return exporter.export(rows)`],
-  ['c', 'Replace inheritance with composition', 'The starter uses subclasses `LoggedClient` and `RetryingClient`. Rewrite with composition: `Client(transport, retries=1, log=None)` where `transport` is a callable taking a url and returning a string or raising `ConnectionError`. `get(url)` calls `transport` up to `retries` times total, appending a message to the `log` list (if given) before each attempt as `"try N"` (N starts at 1), and re-raises the last `ConnectionError` if all fail.', `class Client:
-    def __init__(self, transport):
-        self.transport = transport
-    def get(self, url):
-        return self.transport(url)
-
-class LoggedClient(Client):
-    pass
-
-class RetryingClient(Client):
-    pass`, `calls = []
-def flaky(url):
-    calls.append(url)
-    if len(calls) < 3:
-        raise ConnectionError("down")
-    return "ok " + url
-log = []
-c = Client(flaky, retries=3, log=log)
-assert c.get("/a") == "ok /a"
-assert log == ["try 1", "try 2", "try 3"]
-def dead(url): raise ConnectionError("no")
-try:
-    Client(dead, retries=2).get("/b")
-    raise AssertionError("must raise")
-except ConnectionError:
-    pass
-assert Client(lambda u: "x", retries=1).get("/c") == "x"`, `class Client:
-    def __init__(self, transport, retries=1, log=None):
-        self.transport, self.retries, self.log = transport, retries, log
-    def get(self, url):
-        last = None
-        for n in range(1, self.retries + 1):
-            if self.log is not None:
-                self.log.append(f"try {n}")
-            try:
-                return self.transport(url)
-            except ConnectionError as e:
-                last = e
-        raise last`],
-  ['c', 'Pick the pattern family', 'Write `family(problem: str) -> str` returning "creational", "structural" or "behavioural" for these exact problem keys: "which class to create" and "clone configured objects" → creational; "incompatible interface", "add behaviour in layers" and "tree of parts" → structural; "notify many objects", "swap algorithms" and "undo requests" → behavioural. Unknown keys raise `KeyError`.', `def family(problem):
-    return "structural"`, `assert family("which class to create") == "creational"
-assert family("clone configured objects") == "creational"
-assert family("incompatible interface") == "structural"
-assert family("add behaviour in layers") == "structural"
-assert family("tree of parts") == "structural"
-assert family("notify many objects") == "behavioural"
-assert family("swap algorithms") == "behavioural"
-assert family("undo requests") == "behavioural"
-try:
-    family("make coffee")
-    raise AssertionError("expected KeyError")
-except KeyError:
-    pass`, `FAMILY = {
-    "which class to create": "creational",
-    "clone configured objects": "creational",
-    "incompatible interface": "structural",
-    "add behaviour in layers": "structural",
-    "tree of parts": "structural",
-    "notify many objects": "behavioural",
-    "swap algorithms": "behavioural",
-    "undo requests": "behavioural",
-}
-
-def family(problem):
-    return FAMILY[problem]`],
-],
-/* == end dp-intro == */
 /* == dp-factory-method == */
 'dp-factory-method': [
-  ['m', 'What is the intent of Factory Method?', ['Create families of objects', 'Let a subclass (or registry) decide which class to instantiate', 'Ensure one instance', 'Copy objects'], 1, 'Creation is deferred to an overridable method.'],
-  ['m', 'In Factory Method, the Creator’s main responsibility is usually…', ['creating objects', 'business logic that needs a product; the factory method is a hook', 'storing products', 'thread safety'], 1, 'The factory method only decides which product.'],
+  ['m', 'What is the intent of Factory Method?', ['Create families of objects', 'Ensure one instance', 'Copy objects', 'Let a subclass (or registry) decide which class to instantiate'], 3, 'Creation is deferred to an overridable method.'],
+  ['m', 'In Factory Method, the Creator’s main responsibility is usually…', ['creating objects', 'storing products', 'business logic that needs a product; the factory method is a hook', 'thread safety'], 2, 'The factory method only decides which product.'],
   ['m', 'Which participant names the concrete product class?', ['Client', 'Creator', 'ConcreteCreator', 'Product'], 2, 'Only the ConcreteCreator knows ConcreteProduct.'],
-  ['m', 'What is the main cost of the classic Factory Method?', ['Slower method calls', 'Parallel hierarchies: one creator subclass per product', 'No polymorphism', 'It needs metaclasses'], 1, 'Prefer injection or a registry when only the product differs.'],
-  ['m', 'Which is the most Pythonic simple factory?', ['An abstract factory class hierarchy', 'A dict mapping keys to classes', 'A singleton creator', 'A metaclass per product'], 1, 'Classes are callables.'],
-  ['m', 'Which stdlib method is a factory method (alternative constructor)?', ['list.append', 'dict.fromkeys', 'str.strip', 'len'], 1, 'Also int.from_bytes, datetime.fromisoformat.'],
-  ['m', 'Why should @classmethod constructors return cls(...) rather than ClassName(...)?', ['Speed', 'So subclasses get instances of themselves', 'It is required by Python', 'To avoid recursion'], 1, 'Subclass-friendly factories.'],
-  ['m', 'Passing `transport_factory=Ship` to a constructor is…', ['Abstract Factory', 'dependency injection of a factory (Pythonic Factory Method)', 'Prototype', 'Singleton'], 1, 'Any zero-argument callable works.'],
-  ['m', 'What does __init_subclass__ enable for factories?', ['Faster instantiation', 'Subclasses registering themselves in a registry when defined', 'Private constructors', 'Thread safety'], 1, 'Open/closed: add a class, nothing else changes.'],
-  ['m', 'A self-registering registry looks empty at run time. Likely cause?', ['GIL', 'The modules defining the subclasses were never imported', 'Dict ordering', 'Garbage collection'], 1, 'Registration happens at class-definition time.'],
+  ['m', 'What is the main cost of the classic Factory Method?', ['Slower method calls', 'No polymorphism', 'It needs metaclasses', 'Parallel hierarchies: one creator subclass per product'], 3, 'Prefer injection or a registry when only the product differs.'],
+  ['m', 'Which is the most Pythonic simple factory?', ['An abstract factory class hierarchy', 'A singleton creator', 'A dict mapping keys to classes', 'A metaclass per product'], 2, 'Classes are callables.'],
+  ['m', 'Which stdlib method is a factory method (alternative constructor)?', ['list.append', 'str.strip', 'len', 'dict.fromkeys'], 3, 'Also int.from_bytes, datetime.fromisoformat.'],
+  ['m', 'Why should @classmethod constructors return cls(...) rather than ClassName(...)?', ['Speed', 'It is required by Python', 'So subclasses get instances of themselves', 'To avoid recursion'], 2, 'Subclass-friendly factories.'],
+  ['m', 'Passing `transport_factory=Ship` to a constructor is…', ['Abstract Factory', 'Prototype', 'Singleton', 'dependency injection of a factory (Pythonic Factory Method)'], 3, 'Any zero-argument callable works.'],
+  ['m', 'What does __init_subclass__ enable for factories?', ['Faster instantiation', 'Private constructors', 'Subclasses registering themselves in a registry when defined', 'Thread safety'], 2, 'Open/closed: add a class, nothing else changes.'],
+  ['m', 'A self-registering registry looks empty at run time. Likely cause?', ['GIL', 'Dict ordering', 'Garbage collection', 'The modules defining the subclasses were never imported'], 3, 'Registration happens at class-definition time.'],
   ['m', 'Best error for an unknown factory key?', ['A bare KeyError', 'A ValueError listing the known keys', 'Return None', 'Print a warning'], 1, 'Helpful messages save debugging time.'],
   ['m', 'Why is calling an overridable factory method from __init__ risky?', ['It is slow', 'The subclass override may run before the subclass finished initialising', 'Python forbids it', 'It breaks pickling'], 1, 'Attributes may not exist yet.'],
-  ['m', 'Which is a factory method in Django class-based views?', ['get_queryset()', 'urlpatterns', 'settings.DEBUG', 'manage.py'], 0, 'Overridden per view to decide what to fetch.'],
+  ['m', 'Which is a factory method in Django class-based views?', ['urlpatterns', 'settings.DEBUG', 'get_queryset()', 'manage.py'], 2, 'Overridden per view to decide what to fetch.'],
   ['m', 'collections.defaultdict(list) uses list as…', ['a strategy for sorting', 'a factory for missing values', 'a prototype', 'a proxy'], 1, 'default_factory is a creation hook.'],
   ['m', 'dataclasses.field(default_factory=dict) exists because…', ['dicts are slow', 'a mutable default would be shared; the factory creates a fresh one per instance', 'dataclasses require it', 'it is faster than {}'], 1, 'Factory per instance.'],
   ['m', 'Factory Method vs Abstract Factory?', ['Same thing', 'Factory Method: one product via subclass/registry; Abstract Factory: a family via an object', 'Abstract Factory uses inheritance only', 'Factory Method creates families'], 1, 'One product vs a family.'],
   ['m', 'Which principle does a registry factory serve most directly?', ['Liskov', 'Open/closed', 'Interface segregation', 'Law of Demeter'], 1, 'New products without edits.'],
-  ['m', 'importlib.metadata.entry_points is used for…', ['plugin discovery: factories from installed packages', 'timing code', 'parsing JSON', 'threading'], 0, 'How pytest finds plugins.'],
+  ['m', 'importlib.metadata.entry_points is used for…', ['timing code', 'parsing JSON', 'threading', 'plugin discovery: factories from installed packages'], 3, 'How pytest finds plugins.'],
   ['m', 'Which statement about a parameterised factory method is true?', ['It always needs one subclass per product', 'It maps an argument (key) to the product class', 'It returns families', 'It clones objects'], 1, 'create_transport(kind).'],
   ['m', 'logging.getLogger(name) is best described as…', ['a builder', 'a factory that returns the same logger per name (multiton)', 'a visitor', 'a decorator'], 1, 'Creates once, returns cached.'],
   ['o', `class Transport:
@@ -442,26 +232,26 @@ except ValueError:
 /* == end dp-factory-method == */
 /* == dp-abstract-factory == */
 'dp-abstract-factory': [
-  ['m', 'What is the intent of Abstract Factory?', ['Create one product chosen by a subclass', 'Create families of related objects without naming concrete classes', 'Copy objects', 'Build objects step by step'], 1, 'Families that must match.'],
-  ['m', 'What does Abstract Factory guarantee?', ['Fewer classes', 'Products created together belong to the same family', 'Thread safety', 'Lazy creation'], 1, 'One concrete factory creates all products.'],
-  ['m', 'Which change is cheap with Abstract Factory?', ['Adding a new product kind', 'Adding a new family', 'Changing every client', 'Removing the interface'], 1, 'One new factory class plus its products.'],
-  ['m', 'Which change is expensive with Abstract Factory?', ['Adding a family', 'Adding a new product kind to the interface', 'Swapping families', 'Testing with fakes'], 1, 'Every concrete factory must implement it.'],
-  ['m', 'Where should the family (AWS vs GCP) be chosen?', ['In every function', 'Once at the composition root, then injected', 'Inside each product', 'In the database'], 1, 'Re-deciding everywhere recreates the problem.'],
-  ['m', 'Each create method on an abstract factory is essentially…', ['a visitor', 'a factory method', 'a proxy', 'a memento'], 1, 'Abstract Factory = a set of factory methods.'],
-  ['m', 'Why should factory methods be annotated with abstract return types (Storage) not concrete ones (S3Storage)?', ['Speed', 'So clients cannot depend on provider-specific methods', 'Python requires it', 'For pickling'], 1, 'Avoid leaking concrete types.'],
-  ['m', 'The biggest practical win of Abstract Factory in backend code is often…', ['faster queries', 'swapping in an in-memory family for unit tests', 'fewer files', 'GIL avoidance'], 1, 'Environments are families.'],
-  ['m', 'A parameterised `factory.create("cache")` method…', ['keeps full static typing', 'makes new products easy but loses typing and per-family guarantees', 'is required by GoF', 'creates prototypes'], 1, 'A real trade-off.'],
-  ['m', 'Which Django component is a textbook Abstract Factory?', ['URL resolver', 'database backend (ops, features, introspection, schema editor)', 'template filters', 'admin site'], 1, 'One backend provides a matching family.'],
+  ['m', 'What is the intent of Abstract Factory?', ['Create one product chosen by a subclass', 'Copy objects', 'Create families of related objects without naming concrete classes', 'Build objects step by step'], 2, 'Families that must match.'],
+  ['m', 'What does Abstract Factory guarantee?', ['Fewer classes', 'Thread safety', 'Lazy creation', 'Products created together belong to the same family'], 3, 'One concrete factory creates all products.'],
+  ['m', 'Which change is cheap with Abstract Factory?', ['Adding a new product kind', 'Changing every client', 'Adding a new family', 'Removing the interface'], 2, 'One new factory class plus its products.'],
+  ['m', 'Which change is expensive with Abstract Factory?', ['Adding a family', 'Swapping families', 'Testing with fakes', 'Adding a new product kind to the interface'], 3, 'Every concrete factory must implement it.'],
+  ['m', 'Where should the family (AWS vs GCP) be chosen?', ['In every function', 'Inside each product', 'Once at the composition root, then injected', 'In the database'], 2, 'Re-deciding everywhere recreates the problem.'],
+  ['m', 'Each create method on an abstract factory is essentially…', ['a visitor', 'a proxy', 'a memento', 'a factory method'], 3, 'Abstract Factory = a set of factory methods.'],
+  ['m', 'Why should factory methods be annotated with abstract return types (Storage) not concrete ones (S3Storage)?', ['Speed', 'Python requires it', 'So clients cannot depend on provider-specific methods', 'For pickling'], 2, 'Avoid leaking concrete types.'],
+  ['m', 'The biggest practical win of Abstract Factory in backend code is often…', ['faster queries', 'fewer files', 'GIL avoidance', 'swapping in an in-memory family for unit tests'], 3, 'Environments are families.'],
+  ['m', 'A parameterised `factory.create("cache")` method…', ['keeps full static typing', 'is required by GoF', 'makes new products easy but loses typing and per-family guarantees', 'creates prototypes'], 2, 'A real trade-off.'],
+  ['m', 'Which Django component is a textbook Abstract Factory?', ['URL resolver', 'template filters', 'admin site', 'database backend (ops, features, introspection, schema editor)'], 3, 'One backend provides a matching family.'],
   ['m', 'Abstract Factory relies mainly on…', ['inheritance of the client', 'object composition: the client receives a factory object', 'global variables', 'metaclasses'], 1, 'Unlike classic Factory Method.'],
   ['m', 'Concrete factories are frequently…', ['created per call', 'single instances for the run', 'mutable singletons with state', 'proxies'], 1, 'Chosen once and injected.'],
-  ['m', 'Which Pythonic form can replace an abstract factory class?', ['A dataclass/namespace of constructors per family', 'A metaclass', 'A global if-statement', 'A generator'], 0, 'Family(storage=S3Storage, queue=SqsQueue).'],
+  ['m', 'Which Pythonic form can replace an abstract factory class?', ['A metaclass', 'A global if-statement', 'A dataclass/namespace of constructors per family', 'A generator'], 2, 'Family(storage=S3Storage, queue=SqsQueue).'],
   ['m', 'Abstract Factory vs Builder?', ['Same', 'Abstract Factory returns each product immediately; Builder assembles one complex product over steps', 'Builder creates families', 'Abstract Factory is step-by-step'], 1, 'Immediate family vs step-by-step single product.'],
   ['m', 'When is Abstract Factory overkill?', ['When two products must match', 'When there is only one product to create', 'When testing', 'When using Protocols'], 1, 'A plain factory function is enough.'],
   ['m', 'How can a provider-only feature be handled without breaking the shared interface?', ['isinstance checks on concrete classes in clients', 'capability flags or optional sub-interfaces', 'copying the code', 'removing the feature everywhere'], 1, 'Model optional capabilities explicitly.'],
   ['m', 'SQLAlchemy dialects are an Abstract Factory because…', ['they cache queries', 'each provides a matching compiler, type compiler and execution context for one database', 'they are singletons', 'they parse SQL'], 1, 'A family per database.'],
   ['m', 'A fat factory with 15 unrelated create methods should be…', ['kept', 'split by cohesion', 'made a singleton', 'converted to Visitor'], 1, 'Cohesive families only.'],
   ['m', 'Which principle does Abstract Factory serve by keeping provider SDK imports out of business code?', ['Liskov', 'Dependency inversion', 'Law of Demeter', 'YAGNI'], 1, 'Business depends on abstractions.'],
-  ['m', 'A UI theme with buttons and dialogs that must match is a classic case for…', ['Abstract Factory', 'Singleton', 'Iterator', 'Memento'], 0, 'The original GoF motivating example.'],
+  ['m', 'A UI theme with buttons and dialogs that must match is a classic case for…', ['Singleton', 'Iterator', 'Memento', 'Abstract Factory'], 3, 'The original GoF motivating example.'],
   ['o', `class Aws:
     def storage(self): return "s3"
     def queue(self): return "sqs"
@@ -687,16 +477,16 @@ def describe(family):
 /* == end dp-abstract-factory == */
 /* == dp-builder == */
 'dp-builder': [
-  ['m', 'What is the intent of Builder?', ['One instance only', 'Separate construction of a complex object from its representation', 'Convert interfaces', 'Share state'], 1, 'Same process, different representations.'],
-  ['m', 'What problem does the “telescoping constructor” describe?', ['Recursion', 'Long positional constructors with many optional parameters', 'Deep inheritance', 'Circular imports'], 1, 'Hard to read and error-prone.'],
-  ['m', 'What does the Director know?', ['How each part is rendered', 'The order of construction steps for a kind of product', 'The concrete product type', 'Nothing'], 1, 'The recipe.'],
-  ['m', 'Who returns the finished product in the classic structure?', ['The Director', 'The ConcreteBuilder (get_result/build)', 'The Client', 'The Product'], 1, 'Only the client knows the concrete builder type.'],
-  ['m', 'Where should cross-field validation live?', ['In every step', 'In build()', 'In the client', 'Nowhere'], 1, 'Only build() sees all parts.'],
-  ['m', 'A fluent interface means…', ['steps return self so calls chain', 'steps are async', 'steps are properties', 'no methods'], 0, 'builder.a().b().build().'],
-  ['m', 'A generative (immutable) builder…', ['mutates itself', 'returns a new builder from every step', 'cannot validate', 'uses globals'], 1, 'Partial builders can be reused safely.'],
-  ['m', 'Which library uses generative builders?', ['SQLAlchemy select().where()', 'math', 'os.path', 'random'], 0, 'Each call returns a new statement.'],
-  ['m', 'What usually replaces a simple builder in Python?', ['Metaclasses', 'Keyword arguments with defaults plus a frozen dataclass', 'Singletons', 'Generators'], 1, 'With __post_init__ for validation.'],
-  ['m', 'When is a real builder still worth it in Python?', ['Never', 'Incremental/conditional construction, multiple representations, fluent DSLs', 'For three-field objects', 'Always'], 1, 'Queries, prompts, test data.'],
+  ['m', 'What is the intent of Builder?', ['One instance only', 'Convert interfaces', 'Share state', 'Separate construction of a complex object from its representation'], 3, 'Same process, different representations.'],
+  ['m', 'What problem does the “telescoping constructor” describe?', ['Recursion', 'Deep inheritance', 'Long positional constructors with many optional parameters', 'Circular imports'], 2, 'Hard to read and error-prone.'],
+  ['m', 'What does the Director know?', ['How each part is rendered', 'The concrete product type', 'Nothing', 'The order of construction steps for a kind of product'], 3, 'The recipe.'],
+  ['m', 'Who returns the finished product in the classic structure?', ['The Director', 'The Client', 'The ConcreteBuilder (get_result/build)', 'The Product'], 2, 'Only the client knows the concrete builder type.'],
+  ['m', 'Where should cross-field validation live?', ['In every step', 'In the client', 'Nowhere', 'In build()'], 3, 'Only build() sees all parts.'],
+  ['m', 'A fluent interface means…', ['steps are async', 'steps are properties', 'steps return self so calls chain', 'no methods'], 2, 'builder.a().b().build().'],
+  ['m', 'A generative (immutable) builder…', ['mutates itself', 'cannot validate', 'uses globals', 'returns a new builder from every step'], 3, 'Partial builders can be reused safely.'],
+  ['m', 'Which library uses generative builders?', ['math', 'os.path', 'SQLAlchemy select().where()', 'random'], 2, 'Each call returns a new statement.'],
+  ['m', 'What usually replaces a simple builder in Python?', ['Metaclasses', 'Singletons', 'Generators', 'Keyword arguments with defaults plus a frozen dataclass'], 3, 'With __post_init__ for validation.'],
+  ['m', 'When is a real builder still worth it in Python?', ['Never', 'For three-field objects', 'Incremental/conditional construction, multiple representations, fluent DSLs', 'Always'], 2, 'Queries, prompts, test data.'],
   ['m', 'Why make the product immutable?', ['Speed', 'So nobody can observe or create invalid half-built states afterwards', 'Python requires it', 'For pickling'], 1, 'build() validates once.'],
   ['m', 'A mutable builder reused after build()…', ['is always safe', 'may leak parts into the next product', 'raises', 'becomes generative'], 1, 'Reset or make it generative.'],
   ['m', 'Class-level `headers = {}` in a builder causes…', ['faster builds', 'all builders sharing one dict', 'a SyntaxError', 'nothing'], 1, 'Create containers in __init__.'],
@@ -704,7 +494,7 @@ def describe(family):
   ['m', 'argparse is builder-like because…', ['it is a singleton', 'add_argument steps configure a parser, then parse_args builds a Namespace', 'it caches', 'it uses threads'], 1, 'Stepwise construction.'],
   ['m', 'Test-data builders (factory_boy) help by…', ['speeding tests', 'providing valid defaults so each test overrides only what matters', 'mocking HTTP', 'parallelising'], 1, 'Readable, robust tests.'],
   ['m', 'Builder vs Abstract Factory?', ['Same', 'Builder: one complex product over steps; Abstract Factory: families returned immediately', 'Builder creates families', 'Abstract Factory validates in build()'], 1, 'Steps vs families.'],
-  ['m', 'Builders often build which structural pattern?', ['Composite', 'Flyweight', 'Proxy', 'Bridge'], 0, 'Document trees, query ASTs.'],
+  ['m', 'Builders often build which structural pattern?', ['Flyweight', 'Proxy', 'Bridge', 'Composite'], 3, 'Document trees, query ASTs.'],
   ['m', 'Director + Builder resembles which behavioural pattern turned inside out?', ['Observer', 'Template Method', 'Iterator', 'Memento'], 1, 'Fixed order of steps, steps delegated to an object.'],
   ['m', 'Which is NOT a good reason for a builder?', ['Many optional parts', 'Several output formats from one process', 'A three-field object', 'Incremental query building'], 2, 'Use a dataclass.'],
   ['o', `class B:
@@ -939,24 +729,24 @@ class ReportDirector:
 /* == end dp-builder == */
 /* == dp-prototype == */
 'dp-prototype': [
-  ['m', 'What is the intent of Prototype?', ['Create objects by copying a configured instance', 'Share one instance', 'Build step by step', 'Convert interfaces'], 0, 'Clone instead of construct.'],
-  ['m', 'Why can a prototype copy itself better than outside code?', ['It is faster', 'It knows its concrete class and private state', 'Python forbids outside copies', 'It uses threads'], 1, 'Encapsulation preserved.'],
-  ['m', 'copy.copy(obj) produces…', ['a deep copy', 'a shallow copy sharing inner objects', 'the same object', 'a frozen copy'], 1, 'Only the outer object is new.'],
-  ['m', 'What does deepcopy’s memo dict do?', ['Caches results across calls forever', 'Maps id → copy so shared references stay shared and cycles terminate', 'Stores timing', 'Locks objects'], 1, 'Pass memo along in __deepcopy__.'],
-  ['m', 'Which hook customises deep copies?', ['__copy__', '__deepcopy__(self, memo)', '__clone__', '__new__'], 1, '__copy__ is for shallow copies.'],
-  ['m', 'Why exclude locks and sockets from a cloned object’s copied state?', ['They are large', 'They represent live resources and often cannot be copied (pickle fails)', 'They are immutable', 'They are global'], 1, 'Create fresh ones in the clone.'],
-  ['m', 'Easiest safe clone of a frozen dataclass with one change?', ['deepcopy then setattr', 'dataclasses.replace(obj, field=value)', 'pickle round-trip', 'copy.copy then assign'], 1, 'Frozen fields can be shared.'],
-  ['m', 'A prototype registry combines Prototype with…', ['Singleton', 'a simple Factory', 'Observer', 'Bridge'], 1, 'Look up by name, clone.'],
-  ['m', 'After cloning a database entity, which field should usually be reset?', ['Its name', 'Its identity (id/primary key) and creation timestamp', 'Its class', 'Nothing'], 1, 'A clone is a new entity.'],
-  ['m', 'sklearn.base.clone(estimator) returns…', ['the same fitted estimator', 'a new unfitted estimator with the same hyperparameters', 'a deep copy including fitted weights', 'a pipeline'], 1, 'Used for every CV fold.'],
+  ['m', 'What is the intent of Prototype?', ['Share one instance', 'Build step by step', 'Create objects by copying a configured instance', 'Convert interfaces'], 2, 'Clone instead of construct.'],
+  ['m', 'Why can a prototype copy itself better than outside code?', ['It is faster', 'Python forbids outside copies', 'It uses threads', 'It knows its concrete class and private state'], 3, 'Encapsulation preserved.'],
+  ['m', 'copy.copy(obj) produces…', ['a deep copy', 'the same object', 'a shallow copy sharing inner objects', 'a frozen copy'], 2, 'Only the outer object is new.'],
+  ['m', 'What does deepcopy’s memo dict do?', ['Caches results across calls forever', 'Stores timing', 'Locks objects', 'Maps id → copy so shared references stay shared and cycles terminate'], 3, 'Pass memo along in __deepcopy__.'],
+  ['m', 'Which hook customises deep copies?', ['__copy__', '__clone__', '__deepcopy__(self, memo)', '__new__'], 2, '__copy__ is for shallow copies.'],
+  ['m', 'Why exclude locks and sockets from a cloned object’s copied state?', ['They are large', 'They are immutable', 'They are global', 'They represent live resources and often cannot be copied (pickle fails)'], 3, 'Create fresh ones in the clone.'],
+  ['m', 'Easiest safe clone of a frozen dataclass with one change?', ['deepcopy then setattr', 'pickle round-trip', 'dataclasses.replace(obj, field=value)', 'copy.copy then assign'], 2, 'Frozen fields can be shared.'],
+  ['m', 'A prototype registry combines Prototype with…', ['Singleton', 'Observer', 'Bridge', 'a simple Factory'], 3, 'Look up by name, clone.'],
+  ['m', 'After cloning a database entity, which field should usually be reset?', ['Its name', 'Its class', 'Its identity (id/primary key) and creation timestamp', 'Nothing'], 2, 'A clone is a new entity.'],
+  ['m', 'sklearn.base.clone(estimator) returns…', ['the same fitted estimator', 'a deep copy including fitted weights', 'a pipeline', 'a new unfitted estimator with the same hyperparameters'], 3, 'Used for every CV fold.'],
   ['m', 'Mutating the template stored in a prototype registry…', ['is harmless', 'changes every future clone', 'raises', 'creates a new template'], 1, 'Keep prototypes immutable.'],
   ['m', 'Prototype vs Flyweight?', ['Same', 'Prototype copies to get independent objects; Flyweight shares one immutable object', 'Flyweight copies', 'Prototype shares'], 1, 'Copy vs share.'],
   ['m', 'Prototype vs Factory Method?', ['Same', 'Factory Method instantiates a class; Prototype copies an instance (kinds can be configured at run time)', 'Prototype needs subclasses', 'Factory Method copies'], 1, 'No subclass per kind needed.'],
-  ['m', 'Which Python 3.13 function generalises dataclasses.replace?', ['copy.replace', 'copy.clone', 'object.replace', 'types.replace'], 0, 'With a __replace__ hook.'],
+  ['m', 'Which Python 3.13 function generalises dataclasses.replace?', ['copy.clone', 'object.replace', 'copy.replace', 'types.replace'], 2, 'With a __replace__ hook.'],
   ['m', 'Deep-copying a large object graph per request is risky because…', ['it is always wrong', 'it costs CPU and memory proportional to the graph', 'it breaks the GIL', 'it changes ids'], 1, 'Prefer immutable data.'],
   ['m', 'Django’s idiom for copying a model row is…', ['instance.copy()', 'set pk = None (and id) then save()', 'deepcopy(instance).save()', 'Model.clone()'], 1, 'A new row is inserted.'],
   ['m', 'Which shares inner lists with the original?', ['copy.deepcopy(x)', 'copy.copy(x)', 'json round trip', 'pickle round trip'], 1, 'Shallow copy.'],
-  ['m', 'Which is a Prototype use case?', ['A pre-configured chart style cloned per chart', 'Logging', 'Iterating a list', 'Locking'], 0, 'Expensive configuration done once.'],
+  ['m', 'Which is a Prototype use case?', ['Logging', 'Iterating a list', 'Locking', 'A pre-configured chart style cloned per chart'], 3, 'Expensive configuration done once.'],
   ['m', 'If __deepcopy__ forgets memo[id(self)] = new before copying attributes…', ['nothing happens', 'cycles back to self may recurse or create duplicates', 'it runs faster', 'pickle is used'], 1, 'Register early.'],
   ['m', 'Memento vs Prototype?', ['Same', 'Memento snapshots state to restore the same object; Prototype creates a new live object', 'Prototype restores', 'Memento creates objects'], 1, 'Restore vs create.'],
   ['o', `import copy
@@ -1163,18 +953,18 @@ def make(kind, **changes):
 /* == end dp-prototype == */
 /* == dp-singleton == */
 'dp-singleton': [
-  ['m', 'What two things does Singleton promise?', ['Speed and safety', 'Exactly one instance and a global access point', 'Lazy loading and caching', 'Immutability and hashing'], 1, 'Two concerns bundled together.'],
-  ['m', 'With a __new__-based singleton, what happens on every Config() call?', ['Nothing', '__init__ runs again on the cached object', 'A new object is created', 'A TypeError'], 1, 'Guard __init__ or use a metaclass.'],
-  ['m', 'Why does a metaclass singleton run __init__ only once?', ['Metaclasses skip __init__', 'Its __call__ controls the whole construction and returns the cached instance before calling type.__call__ again', 'Python caches __init__', 'It uses __slots__'], 1, 'type.__call__ is what runs __new__ and __init__.'],
-  ['m', 'What is the most Pythonic simple singleton?', ['A metaclass', 'A module-level instance (or a cached factory function)', 'A class of static methods', 'A Borg'], 1, 'Modules are imported once.'],
-  ['m', 'Why are module-level instances effectively singletons?', ['Python forbids re-imports', 'Modules execute once and are cached in sys.modules', 'They are frozen', 'They live in C'], 1, 'Every import returns the same module object.'],
-  ['m', 'functools.cache on a factory function gives you…', ['a new object per call', 'a lazy single instance that tests can reset with cache_clear()', 'thread-local instances', 'a proxy'], 1, 'The FastAPI get_settings idiom.'],
-  ['m', 'What is the Borg (Monostate) pattern?', ['One instance', 'Many instances sharing one __dict__ (shared state)', 'One instance per thread', 'A registry'], 1, 'Different identities, same state.'],
-  ['m', 'Why is lazy singleton creation a race condition?', ['The GIL prevents it', 'Check-then-act: two threads can both see None and both create', 'Python is single-threaded', 'It is not'], 1, 'Use a lock with double checking.'],
-  ['m', 'Double-checked locking means…', ['locking twice', 'check without the lock, then lock and check again before creating', 'two locks', 'checking twice after creating'], 1, 'Fast path plus safe path.'],
-  ['m', 'Main reason singletons hurt testing?', ['They are slow', 'Shared mutable global state leaks between tests and dependencies are hidden', 'They cannot have methods', 'They need threads'], 1, 'Inject instead.'],
-  ['m', 'Which principle does a classic Singleton violate?', ['Open/closed only', 'Single responsibility (it manages its own lifetime too)', 'Liskov only', 'None'], 1, 'And it hides dependencies.'],
-  ['m', 'Are singletons unique across Gunicorn worker processes?', ['Yes', 'No, each process has its own instance', 'Only with a metaclass', 'Only with a lock'], 1, 'One per process.'],
+  ['m', 'What two things does Singleton promise?', ['Speed and safety', 'Lazy loading and caching', 'Exactly one instance and a global access point', 'Immutability and hashing'], 2, 'Two concerns bundled together.'],
+  ['m', 'With a __new__-based singleton, what happens on every Config() call?', ['Nothing', 'A new object is created', 'A TypeError', '__init__ runs again on the cached object'], 3, 'Guard __init__ or use a metaclass.'],
+  ['m', 'Why does a metaclass singleton run __init__ only once?', ['Metaclasses skip __init__', 'Python caches __init__', 'Its __call__ controls the whole construction and returns the cached instance before calling type.__call__ again', 'It uses __slots__'], 2, 'type.__call__ is what runs __new__ and __init__.'],
+  ['m', 'What is the most Pythonic simple singleton?', ['A metaclass', 'A class of static methods', 'A Borg', 'A module-level instance (or a cached factory function)'], 3, 'Modules are imported once.'],
+  ['m', 'Why are module-level instances effectively singletons?', ['Python forbids re-imports', 'They are frozen', 'Modules execute once and are cached in sys.modules', 'They live in C'], 2, 'Every import returns the same module object.'],
+  ['m', 'functools.cache on a factory function gives you…', ['a new object per call', 'thread-local instances', 'a proxy', 'a lazy single instance that tests can reset with cache_clear()'], 3, 'The FastAPI get_settings idiom.'],
+  ['m', 'What is the Borg (Monostate) pattern?', ['One instance', 'One instance per thread', 'Many instances sharing one __dict__ (shared state)', 'A registry'], 2, 'Different identities, same state.'],
+  ['m', 'Why is lazy singleton creation a race condition?', ['The GIL prevents it', 'Python is single-threaded', 'It is not', 'Check-then-act: two threads can both see None and both create'], 3, 'Use a lock with double checking.'],
+  ['m', 'Double-checked locking means…', ['locking twice', 'two locks', 'check without the lock, then lock and check again before creating', 'checking twice after creating'], 2, 'Fast path plus safe path.'],
+  ['m', 'Main reason singletons hurt testing?', ['They are slow', 'They cannot have methods', 'They need threads', 'Shared mutable global state leaks between tests and dependencies are hidden'], 3, 'Inject instead.'],
+  ['m', 'Which principle does a classic Singleton violate?', ['Open/closed only', 'Liskov only', 'Single responsibility (it manages its own lifetime too)', 'None'], 2, 'And it hides dependencies.'],
+  ['m', 'Are singletons unique across Gunicorn worker processes?', ['Yes', 'Only with a metaclass', 'Only with a lock', 'No, each process has its own instance'], 3, 'One per process.'],
   ['m', 'Better alternative to a singleton accessed globally?', ['More globals', 'Create one instance at the composition root and inject it', 'A Borg', 'A static class'], 1, '“One” is a lifetime choice.'],
   ['m', 'Which of these is a harmless singleton?', ['A mutable global cache', 'None (and enum members)', 'A global DB session', 'A global request object'], 1, 'Immutable singletons do not leak state.'],
   ['m', 'logging.getLogger("app") is best described as…', ['a Singleton', 'a Multiton: one instance per name', 'a Prototype', 'a Builder'], 1, 'Same name, same logger.'],
@@ -1359,4 +1149,233 @@ def charge(amount, settings=None):
     return round(amount * (1 + s.tax_rate), 2)`],
 ],
 /* == end dp-singleton == */
+/* == dp-intro == */
+'dp-intro': [
+  ["m", "Who wrote the 1994 book that catalogued the 23 classic design patterns?", ["Martin Fowler and Kent Beck","Guido van Rossum","Robert C. Martin","Gamma, Helm, Johnson and Vlissides (the Gang of Four)"], 3, "The “Gang of Four” (GoF) book, Design Patterns: Elements of Reusable Object-Oriented Software."],
+  ["m", "How many patterns are in each GoF family?", ["5 creational, 7 structural, 11 behavioural","7 creational, 5 structural, 11 behavioural","8 of each","3 creational, 10 structural, 10 behavioural"], 0, "5 + 7 + 11 = 23. The behavioural family is by far the largest."],
+  ["m", "What is the main value of a design pattern?", ["It is a library you install","It makes code faster","A named, proven solution that gives a team shared design vocabulary","It removes the need for tests"], 2, "Patterns are ideas and vocabulary, not code to paste."],
+  ["m", "Which three things should you extract to understand any pattern?", ["Name, author, year","Intent, participants, consequences","Classes, methods, fields","Speed, memory, size"], 1, "What it solves, which roles exist, what it costs."],
+  ["m", "Creational patterns are about…", ["how objects communicate","how objects are stored on disk","how objects are composed into structures","how objects are created"], 3, "Decoupling clients from concrete classes at creation time."],
+  ["m", "Adapter, Decorator and Proxy all hold one other object. What tells them apart?", ["The number of methods they forward","Their intent: convert an interface, add behaviour, or control access","Only Decorator may be a class","Proxy must use inheritance"], 1, "The code is nearly the same, so answer by the purpose."],
+  ["m", "A function has had one `if` for two formats for a year. What does the rule of three say?", ["Leave it, and look again when a third format comes","Introduce a Strategy now","Write it three times first","Every function needs three tests"], 0, "At the third case you can see what really varies."],
+  ["m", "“Program to an interface, not an implementation” means…", ["Always write ABCs","Never use classes","Depend on what an object does, not on its concrete class","Use only Protocols"], 2, "So implementations can be swapped."],
+  ["m", "Why do GoF favour composition over inheritance?", ["Composition is black-box and can change at run time; inheritance is fixed and exposes internals","Inheritance is slower","Python forbids deep inheritance","Composition uses less memory"], 0, "Most structural and behavioural patterns are composition + interface."],
+  ["m", "Which GoF patterns are “class” (inheritance-based) patterns?", ["Strategy, Observer","Proxy, Facade","Factory Method, class Adapter, Interpreter, Template Method","All of them"], 2, "The rest are object patterns."],
+  ["m", "Which SOLID principle do Strategy and Observer mainly support?", ["Liskov substitution","Open/closed","Interface segregation only","None"], 1, "New behaviour is added without editing existing code."],
+  ["m", "Dependency inversion says…", ["Low-level modules import high-level ones","Use global variables","Invert every if","High-level code depends on abstractions that low-level code implements"], 3, "Abstract Factory, Bridge and Repository serve it."],
+  ["m", "In UML, a hollow triangle on a solid line points to…", ["the child class","a dependency","the parent class (inheritance)","a composition"], 2, "Dashed line + hollow triangle = realisation of an interface."],
+  ["m", "A filled diamond in UML means…", ["aggregation","inheritance","dependency","composition (the part’s lifetime belongs to the whole)"], 3, "Hollow diamond = aggregation."],
+  ["m", "Which interface style is checked statically without inheritance?", ["typing.Protocol","abc.ABC","duck typing","metaclass"], 0, "Structural typing; add @runtime_checkable for isinstance checks of method names."],
+  ["m", "When is an ABC a better choice than a Protocol?", ["Never","When the base class also carries shared behaviour (e.g. Template Method)","When you need speed","When you use third-party classes"], 1, "ABCs can hold shared code and enforce abstract methods."],
+  ["m", "What did Peter Norvig find in 1996 about the 23 patterns in dynamic languages?", ["None of them can be written","Only the creational ones are useful","All 23 are built into the language","16 of them become simpler or invisible"], 3, "Functions, classes and modules can be passed around, so much of the ceremony goes."],
+  ["m", "What is “speculative generality”?", ["Writing tests first","Using generics","Adding abstractions for variations that do not exist yet","Profiling early"], 2, "Follow YAGNI and the rule of three."],
+  ["m", "Which question best guides pattern choice?", ["Which pattern is most famous?","What exactly varies, and which pattern isolates that variation?","How many classes can I add?","Which pattern is newest?"], 1, "Name the variation first."],
+  ["m", "What does `isinstance(x, P)` check for a `@runtime_checkable` Protocol `P` with one method?", ["Only that an attribute with that name exists","That the signature and the types fit","That the class inherits from `P`","That mypy has accepted the class"], 0, "A class with `export = 5` passes as well. Signatures are the job of the type checker."],
+  ["o", `from typing import Protocol, runtime_checkable
+@runtime_checkable
+class Exporter(Protocol):
+    def export(self, rows): ...
+class Csv:
+    def export(self, rows): return "csv"
+class Nope:
+    pass
+print(isinstance(Csv(), Exporter), isinstance(Nope(), Exporter))`, ["False False","True True","TypeError","True False"], 3, "runtime_checkable Protocols check that the method names exist."],
+  ["o", `from abc import ABC, abstractmethod
+class Base(ABC):
+    @abstractmethod
+    def run(self): ...
+try:
+    Base()
+except TypeError:
+    print("blocked")`, ["None","blocked","Base()","nothing printed"], 1, "Abstract classes with abstract methods cannot be instantiated."],
+  ["o", `from abc import ABC, abstractmethod
+class Base(ABC):
+    @abstractmethod
+    def run(self): ...
+    def twice(self): return self.run() * 2
+class Impl(Base):
+    def run(self): return 21
+print(Impl().twice())`, ["21","TypeError","42","None"], 2, "ABCs can share concrete helpers built on abstract methods."],
+  ["o", `class Report:
+    def __init__(self, exporter): self.exporter = exporter
+    def render(self): return self.exporter("data")
+print(Report(str.upper).render(), Report(len).render())`, ["DATA 4","data 4","DATA data","TypeError"], 0, "Any callable fits a one-method interface: composition at work."],
+  ["o", `class Base:
+    def save(self): return "saved"
+class Logged(Base):
+    def save(self): return "log " + super().save()
+class Cached(Base):
+    def save(self): return "cache " + super().save()
+class Both(Logged, Cached): pass
+print(Both().save())`, ["log saved","log cache saved","cache log saved","TypeError"], 1, "It works by the MRO, but every combination needs a class of its own. Held objects do not."],
+  ["o", `class A:
+    def hello(self): return "A"
+class B(A):
+    pass
+class C:
+    def __init__(self): self.a = A()
+    def hello(self): return "C+" + self.a.hello()
+print(B().hello(), C().hello())`, ["A C+A","B C+A","A C","AttributeError"], 0, "Inheritance reuses by subclassing; composition reuses by delegating."],
+  ["o", `from typing import Protocol
+class Greeter(Protocol):
+    def greet(self) -> str: ...
+class En:
+    def greet(self): return "hi"
+def use(g: Greeter): return g.greet()
+print(use(En()))`, ["TypeError","Greeter","None","hi"], 3, "Protocols need no inheritance; type hints are not enforced at run time."],
+  ["o", `from typing import Protocol, runtime_checkable
+@runtime_checkable
+class Exporter(Protocol):
+    def export(self, rows): ...
+class Liar:
+    export = 5
+print(isinstance(Liar(), Exporter))`, ["False","TypeError","True","AttributeError"], 2, "Only the presence of the name is checked, not that it is callable."],
+  ["o", `from abc import ABC, abstractmethod
+class Shape(ABC):
+    @abstractmethod
+    def area(self): ...
+class Sq(Shape):
+    def __init__(self, s): self.s = s
+    def area(self): return self.s ** 2
+print(sum(s.area() for s in [Sq(2), Sq(3)]))`, ["5","25","13","TypeError"], 2, "Polymorphism via a shared interface."],
+  ["o", `import io
+f = io.TextIOWrapper(io.BufferedReader(io.BytesIO(b"abc")), encoding="ascii")
+print(type(f.buffer).__name__, f.read())`, ["TextIOWrapper abc","BytesIO b'abc'","BufferedReader b'abc'","BufferedReader abc"], 3, "Three layers around each other: the Decorator pattern in the standard library."],
+  ["o", `import pathlib
+p = pathlib.Path("a.txt")
+print(type(p) is pathlib.Path, isinstance(p, pathlib.Path))`, ["True True","False True","False False","True False"], 1, "The constructor picks PosixPath or WindowsPath: a factory."],
+  ["o", `FORMATS = {}
+def register(name):
+    def deco(fn):
+        FORMATS[name] = fn
+        return fn
+    return deco
+@register("up")
+def upper(s): return s.upper()
+print(FORMATS["up"]("a"), upper("b"), len(FORMATS))`, ["A B 1","A None 1","a b 1","KeyError"], 0, "The decorator stores the function and returns it unchanged, so it stays usable."],
+  ["t", "What is a design pattern, and what is it not?", "A design pattern is a named, reusable solution to a recurring design problem in a given context, described by its intent, the participants and their collaborations, and its consequences (benefits and costs). It is not a library, a framework or a code snippet to paste: the same pattern looks different in every codebase and language. Its main value is a shared vocabulary that compresses whole designs into a word (“put an adapter around the SDK”)."],
+  ["t", "Explain “favour composition over inheritance” with an example.", "Inheritance reuses code by subclassing: the relationship is fixed when the class is defined, subclasses depend on parent internals (white-box reuse), and combining features leads to class explosion (LoggedCachedRetryingClient). Composition reuses by holding another object and delegating to it through an interface (black-box reuse), so behaviour can be combined and swapped at run time. Example: a Client holding a retry_policy and a cache object instead of subclassing for every combination. Most GoF object patterns (Strategy, Decorator, Bridge, Observer) are composition plus an interface."],
+  ["t", "Compare duck typing, ABCs and Protocols for defining the interface a pattern needs.", "Duck typing requires no declaration: any object with the right methods works; simple, but errors appear late and tools cannot help. abc.ABC with @abstractmethod is nominal: implementers must inherit, incomplete subclasses fail at instantiation, and the base can share concrete helper methods (good for Template Method). typing.Protocol is structural: any class with matching methods satisfies it without inheriting, checked by mypy/pyright (and with @runtime_checkable, isinstance checks method presence). Use Protocols for what clients depend on, ABCs when the base shares behaviour, plain callables for one-method interfaces."],
+  ["t", "How do the SOLID principles relate to design patterns?", "SOLID states goals; patterns are concrete mechanisms to reach them. Single responsibility: Facade, Command, Strategy and Visitor separate concerns. Open/closed: registries, Decorator, Strategy and Observer add behaviour without editing existing code. Liskov substitution underpins every pattern that swaps implementations behind an interface. Interface segregation: small Protocols, Adapters that narrow fat APIs. Dependency inversion: Abstract Factory, Bridge and repositories make high-level code depend on abstractions that infrastructure implements."],
+  ["t", "Why are many GoF patterns smaller in Python?", "Because functions, classes and modules are first-class objects. Strategy and Command can be plain functions or partials; Factory Method can be a dict of classes or an injected class; Singleton is a module-level instance; Iterator is a generator; Prototype is copy/dataclasses.replace; keyword arguments remove most Builders; @decorator syntax covers many Decorator uses. The problem and the roles remain, only the ceremony shrinks, so you should know both the classic structure and the idiomatic Python form."],
+  ["t", "When should you NOT introduce a design pattern?", "When the variation it is meant to absorb does not exist yet (speculative generality), when a simple function or if-statement is clearer, or when the pattern adds more indirection than it removes. Apply YAGNI and the rule of three: refactor towards a pattern when the third variation appears. If you cannot name what varies and how the pattern isolates it, you probably do not need it."],
+  ["t", "“Which design patterns have you used?” How do you build a convincing answer?", "Not as a list of names. Take one case and tell four things: the problem in the project (three mail providers with three SDKs), the pattern and who played which role (a Protocol with send, one adapter per SDK), the Python form (a dict of classes, chosen from the settings), and the price (features of a single provider are out of reach). Then add a case in which you decided against a pattern, for example two export formats where an if was enough. That shows judgement, which a definition does not."],
+  ["t", "How would you choose between the three pattern families for a new problem?", "Look at what varies. If the variation is in which objects are created or how they are built, look at creational patterns (Factory Method, Abstract Factory, Builder, Prototype, Singleton). If it is in how objects are wrapped, combined or presented (interfaces that do not fit, layers of behaviour, controlled access, trees, memory sharing), look at structural patterns. If it is in algorithms, communication, state-dependent behaviour, requests or traversal, look at behavioural patterns. Then pick the one whose intent isolates exactly that variation."],
+  ["t", "What is the difference between class patterns and object patterns?", "Class patterns use inheritance, so relationships are fixed when the subclass is defined (Factory Method, class Adapter, Interpreter, Template Method). Object patterns use composition, so relationships can change at run time by swapping the referenced object (all others, such as Strategy, Decorator, Observer). Object patterns are generally preferred because they are more flexible and less coupled."],
+  ["t", "A colleague introduces an interface, a factory and a provider for the only payment method you have. What do you say in the review?", "I ask what varies and for two real examples in our system. If there are none, this is speculative generality: three more files, more jumps in the debugger, and an interface guessed before the second case is known, so it will probably be wrong. In Python waiting is cheap, because a class and a function are called in the same way and callers do not notice the change later. I suggest one plain class or function now, and a refactoring when the second or third payment method shows what really differs."],
+  ["c", "A Protocol-based exporter registry", "Define a `typing.Protocol` named `Exporter` with `export(self, rows: list) -> str` decorated with `@runtime_checkable`. Implement `CsvExporter` (rows are lists; join values with \",\" and rows with \"\\n\") and `UpperExporter` (joins all values with a space and uppercases). Write `render(exporter, rows)` that raises `TypeError` if `exporter` does not satisfy `Exporter`, else returns `exporter.export(rows)`.", `from typing import Protocol
+
+class Exporter(Protocol):
+    def export(self, rows: list) -> str: ...
+
+class CsvExporter:
+    def export(self, rows):
+        return str(rows)
+
+def render(exporter, rows):
+    return exporter.export(rows)`, `assert render(CsvExporter(), [[1, 2], [3, 4]]) == "1,2\\n3,4"
+assert render(UpperExporter(), [["a", "b"], ["c"]]) == "A B C"
+try:
+    render(object(), [[1]])
+    raise AssertionError("expected TypeError")
+except TypeError:
+    pass
+assert isinstance(CsvExporter(), Exporter)`, `from typing import Protocol, runtime_checkable
+
+@runtime_checkable
+class Exporter(Protocol):
+    def export(self, rows: list) -> str: ...
+
+class CsvExporter:
+    def export(self, rows):
+        return "\\n".join(",".join(str(v) for v in r) for r in rows)
+
+class UpperExporter:
+    def export(self, rows):
+        return " ".join(str(v) for r in rows for v in r).upper()
+
+def render(exporter, rows):
+    if not isinstance(exporter, Exporter):
+        raise TypeError("not an Exporter")
+    return exporter.export(rows)`],
+  ["c", "Replace inheritance with composition", "The starter uses subclasses `LoggedClient` and `RetryingClient`. Rewrite with composition: `Client(transport, retries=1, log=None)` where `transport` is a callable taking a url and returning a string or raising `ConnectionError`. `get(url)` calls `transport` up to `retries` times total, appending a message to the `log` list (if given) before each attempt as `\"try N\"` (N starts at 1), and re-raises the last `ConnectionError` if all fail.", `class Client:
+    def __init__(self, transport):
+        self.transport = transport
+    def get(self, url):
+        return self.transport(url)
+
+class LoggedClient(Client):
+    pass
+
+class RetryingClient(Client):
+    pass`, `calls = []
+def flaky(url):
+    calls.append(url)
+    if len(calls) < 3:
+        raise ConnectionError("down")
+    return "ok " + url
+log = []
+c = Client(flaky, retries=3, log=log)
+assert c.get("/a") == "ok /a"
+assert log == ["try 1", "try 2", "try 3"]
+def dead(url): raise ConnectionError("no")
+try:
+    Client(dead, retries=2).get("/b")
+    raise AssertionError("must raise")
+except ConnectionError:
+    pass
+assert Client(lambda u: "x", retries=1).get("/c") == "x"`, `class Client:
+    def __init__(self, transport, retries=1, log=None):
+        self.transport, self.retries, self.log = transport, retries, log
+    def get(self, url):
+        last = None
+        for n in range(1, self.retries + 1):
+            if self.log is not None:
+                self.log.append(f"try {n}")
+            try:
+                return self.transport(url)
+            except ConnectionError as e:
+                last = e
+        raise last`],
+  ["c", "A registry of formats", "Write `format_(name)`, a decorator factory that stores the decorated function in the dict `FORMATS` under `name` and returns the function unchanged. Registering a name twice raises `ValueError`. Write `render(rows, kind)` which calls the registered function with `rows`; for an unknown kind it raises `ValueError` whose text contains the known names in sorted order, joined by \", \".", `FORMATS = {}
+
+def format_(name):
+    def register(fn):
+        return fn
+    return register
+
+def render(rows, kind):
+    return FORMATS[kind](rows)`, `@format_("text")
+def to_text(rows): return " ".join(rows)
+@format_("count")
+def to_count(rows): return str(len(rows))
+assert render(["a", "b"], "text") == "a b"
+assert render(["a", "b"], "count") == "2"
+assert to_text(["x"]) == "x", "the decorator must return the function"
+try:
+    render([], "pdf")
+    raise AssertionError("expected ValueError")
+except ValueError as e:
+    assert "count, text" in str(e)
+try:
+    format_("text")(len)
+    raise RuntimeError("a name must not be registered twice")
+except ValueError:
+    pass
+assert render(["q"], "text") == "q"`, `FORMATS = {}
+
+def format_(name):
+    def register(fn):
+        if name in FORMATS:
+            raise ValueError(f"{name} is already registered")
+        FORMATS[name] = fn
+        return fn
+    return register
+
+def render(rows, kind):
+    if kind not in FORMATS:
+        raise ValueError(f"unknown format {kind!r}, known: {', '.join(sorted(FORMATS))}")
+    return FORMATS[kind](rows)`],
+],
+/* == end dp-intro == */
 };
