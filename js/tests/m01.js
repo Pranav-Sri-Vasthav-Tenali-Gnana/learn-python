@@ -1,152 +1,4 @@
 export default {
-/* == copying-equality == */
-'copying-equality': [
-  ['m', 'What does `copy.copy(lst)` produce for a list of lists?', ['A fully independent deep copy', 'The same list object', 'A new outer list sharing the same inner lists', 'A tuple'], 2, 'Shallow copies duplicate only the top-level container.'],
-  ['m', 'Which is NOT a way to shallow-copy a list?', ['lst[:]', 'list(lst)', 'lst.copy()', 'lst = lst'], 3, 'Assignment copies nothing.'],
-  ['m', 'How does `copy.deepcopy` handle an object that appears twice inside a structure?', ['Copies it twice', 'Raises an error', 'Copies it once and preserves the sharing via a memo dict', 'Skips the second occurrence'], 2, 'The memo maps id(original) → copy, preserving shared structure and cycles.'],
-  ['m', 'If you define `__eq__` in a class but not `__hash__`, instances are…', ['hashable by id', 'hashable by value', 'unhashable (__hash__ is set to None)', 'unchanged'], 2, 'Python removes the inherited hash to protect the hash/eq contract.'],
-  ['m', 'The hash/eq contract requires…', ['a == b ⇒ hash(a) == hash(b)', 'hash(a) == hash(b) ⇒ a == b', 'hash values are unique', 'hash changes with the value'], 0, 'Equal objects must hash equally; collisions between unequal objects are allowed.'],
-  ['m', 'Why must a hash not change while an object is in a set?', ['Performance only', 'Sets reorder', 'It would be garbage collected', 'The object would sit in a bucket for its old hash and become unfindable'], 3, 'Lookups compute the new hash and search the wrong bucket.'],
-  ['m', 'What should `__eq__` return for an unsupported other type?', ['False', 'raise TypeError', 'NotImplemented', 'None'], 2, 'NotImplemented lets Python try the reflected operation and then fall back to identity.'],
-  ['m', 'Which built-in is hashable?', ['[1, 2]', '{1: 2}', '(1, [2])', '(1, (2, 3))'], 3, 'A tuple is hashable only if all its elements are.'],
-  ['m', 'What does `@dataclass(frozen=True)` give you regarding hashing?', ['No __hash__', 'Hash by id', 'Only __repr__', 'A __hash__ consistent with the generated __eq__'], 3, 'frozen + eq (default) ⇒ value-based __hash__.'],
-  ['m', 'Deep copying an object holding an open file or a lock…', ['may fail or be meaningless; define __deepcopy__ or avoid it', 'always works', 'duplicates the OS file', 'closes the file'], 0, 'Some resources cannot be copied; customise with __copy__/__deepcopy__.'],
-  ['m', 'Which hook customises copy.copy for your class?', ['__clone__', '__dup__', '__copy__', '__shallow__'], 2, '__copy__(self) and __deepcopy__(self, memo).'],
-  ['m', '`1 == 1.0 == True` and `hash(1) == hash(1.0) == hash(True)`. Consequence for dicts?', ['Three distinct keys', 'TypeError', 'Only floats collide', 'They collapse into one key'], 3, 'Equal values with equal hashes are the same dict key.'],
-  ['m', 'Which comparison falls back to identity when neither side implements __eq__?', ['==', 'is', '<', 'in'], 0, 'object.__eq__ compares identity.'],
-  ['m', 'Why does `float("nan") in [float("nan")]` return False but `x in [x]` returns True for the same NaN object x?', ['Containers check identity before equality', 'Bug', 'NaN hashes randomly', 'Lists sort NaN'], 0, '`in` uses `is` first, then `==`.'],
-  ['m', 'Which statement about `dict.copy()` is true?', ['Deep copy', 'Copies keys only', 'Shallow copy: values are shared', 'Returns a view'], 2, 'Values (and keys) are the same objects.'],
-  ['m', 'Good practice for hashing a value object with fields x and y?', ['return id(self)', 'return self.x + self.y', 'return 0', 'return hash((self.x, self.y))'], 3, 'Hash a tuple of the same fields used by __eq__.'],
-  ['m', 'What does `__ne__` default to in Python 3?', ['The inverse of __eq__ unless NotImplemented', 'Must be defined manually', 'Always True', 'Identity'], 0, 'Python 3 derives != from __eq__.'],
-  ['m', 'Copying a dataclass instance with modified fields is best done with…', ['copy.deepcopy', 'obj.copy()', 'dataclasses.replace(obj, x=1)', 'vars(obj)'], 2, 'replace() creates a new instance via __init__ (validation included).'],
-  ['m', 'Which structure is best for de-duplicating unhashable dicts?', ['set(dicts)', 'sorted(dicts)', 'deepcopy', 'Convert each to a frozenset of items or a tuple of sorted items first'], 3, 'Make a hashable representation (if values are hashable).'],
-  ['m', 'Why are mutable objects with value-based `__hash__` dangerous?', ['Mutating them after insertion breaks set/dict lookups', 'They are slow', 'They leak memory', 'They are not picklable'], 0, 'Hash must not change while in a hashed container.'],
-  ['o', `import copy
-a = [[1], [2]]
-b = copy.copy(a)
-b[0].append(9)
-b.append([3])
-print(a)`, ["[[1], [2]]", "[[1, 9], [2]]", "[[1, 9], [2], [3]]", "[[1], [2], [3]]"], 1, 'The inner lists are shared; the outer list is not.'],
-  ['o', `import copy
-a = [[1], [2]]
-b = copy.deepcopy(a)
-b[0].append(9)
-print(a, b)`, ["[[1, 9], [2]] [[1, 9], [2]]", "[[1], [2]] [[1, 9], [2]]", "[[1], [2]] [[1], [2]]", "[[1, 9], [2]] [[1], [2]]"], 1, 'Deep copy duplicates inner lists too.'],
-  ['o', `import copy
-inner = [1]
-a = [inner, inner]
-b = copy.deepcopy(a)
-print(b[0] is b[1], b[0] is inner)`, ["False False", "True False", "True True", "False True"], 1, 'The memo preserves sharing inside the copy.'],
-  ['o', `class P:
-    def __init__(self, x): self.x = x
-    def __eq__(self, o): return isinstance(o, P) and self.x == o.x
-print(P(1) == P(1), P.__hash__)`, ["True None", "False None", "True <slot wrapper>", "True 0"], 0, 'Defining __eq__ sets __hash__ to None.'],
-  ['o', `d = {1: "int"}
-d[1.0] = "float"
-d[True] = "bool"
-print(d)`, ["{1: 'int', 1.0: 'float', True: 'bool'}", "{1: 'bool'}", "{True: 'bool'}", "{1.0: 'bool'}"], 1, 'Same key; the first key object is kept.'],
-  ['o', `from dataclasses import dataclass
-@dataclass(frozen=True)
-class Pt:
-    x: int
-    y: int
-s = {Pt(1, 2), Pt(1, 2), Pt(2, 1)}
-print(len(s))`, ["3", "2", "1", "TypeError"], 1, 'frozen dataclasses hash by value.'],
-  ['o', `x = float("nan")
-print(x == x, x in [x], float("nan") in [x])`, ["False True False", "False False False", "True True True", "False True True"], 0, 'Identity shortcut only for the same object.'],
-  ['o', `a = {"k": [1]}
-b = a.copy()
-b["k"].append(2)
-b["z"] = 0
-print(a)`, ["{'k': [1]}", "{'k': [1, 2]}", "{'k': [1, 2], 'z': 0}", "{'k': [1], 'z': 0}"], 1, 'Shallow dict copy shares the list value.'],
-  ['o', `print((1, 2) == (1, 2), [1, 2] == (1, 2), {1, 2} == {2, 1})`, ["True True True", "True False True", "True False False", "False False True"], 1, 'Different sequence types are never equal; sets ignore order.'],
-  ['o', `class C:
-    pass
-a, b = C(), C()
-print(a == b, a == a, hash(a) == hash(a))`, ["True True True", "False True True", "False False True", "False True False"], 1, 'Default equality is identity.'],
-  ['o', `import copy
-t = (1, 2, (3, 4))
-print(copy.copy(t) is t, copy.deepcopy(t) is t)`, ["False False", "True True", "True False", "False True"], 1, 'Immutable all the way down: copying returns the same object.'],
-  ['o', `from dataclasses import dataclass, replace
-@dataclass
-class U:
-    name: str
-    tags: list
-u = U("a", [1])
-v = replace(u, name="b")
-v.tags.append(2)
-print(u)`, ["U(name='a', tags=[1])", "U(name='a', tags=[1, 2])", "U(name='b', tags=[1, 2])", "TypeError"], 1, 'replace() is shallow: tags list is shared.'],
-  ['t', 'Explain shallow vs deep copy with a nested example, and how deepcopy handles shared references and cycles.', 'A shallow copy creates a new outer container whose slots refer to the same inner objects (`list(a)`, `a[:]`, `dict.copy()`, `copy.copy`). A deep copy recursively copies the inner objects too (`copy.deepcopy`).\nFor `a = [[1], [2]]`, mutating `b[0]` after a shallow copy changes `a[0]`; after a deep copy it does not. deepcopy keeps a memo dict from id(original) to its copy, so an object referenced twice is copied once (sharing preserved in the copy) and self-referencing structures terminate instead of recursing forever. Classes can customise with `__deepcopy__(self, memo)`.'],
-  ['t', 'State the hash/eq contract and explain what breaks if you violate it.', 'If `a == b` then `hash(a) == hash(b)`, and an object’s hash must not change while it is used as a key or set member. Unequal objects may share a hash (collision).\nIf equal objects hash differently, a dict can contain two “equal” keys and lookups fail to find existing entries. If a key’s hash changes after insertion (mutable value-based hash), the entry sits in the bucket for the old hash and becomes unreachable: `obj in s` is False even though it is in the set. That is why Python sets `__hash__ = None` when you define `__eq__` without `__hash__`.'],
-  ['t', 'How would you implement a value object (e.g. Money) correctly in Python?', 'Make it immutable and compare by value: `@dataclass(frozen=True, slots=True) class Money: amount: Decimal; currency: str`. Frozen gives a consistent `__eq__`/`__hash__`, a readable `__repr__`, and prevents mutation after creation.\nAdd validation in `__post_init__` (non-negative, known currency), operations that return new instances (`__add__` checking currency, returning NotImplemented for other types), and `dataclasses.replace` for modified copies. Use Decimal, not float, for money.'],
-  ['t', 'Why should `__eq__` return NotImplemented instead of False for unknown types?', 'Returning NotImplemented tells Python “I do not know how to compare with that”; Python then tries the reflected `other.__eq__(self)`, and if both return NotImplemented it falls back to identity comparison (False unless same object).\nReturning False short-circuits that protocol, so a subclass or a different type that does know how to compare (e.g. a wrapper type, or a numeric type comparing with yours) never gets a chance, and comparisons become asymmetric (`a == b` vs `b == a`).'],
-  ['t', 'When is copying needed in real code, and when is it wasteful?', 'Copy at boundaries where ownership is unclear: when storing a caller-provided mutable object (`self.items = list(items)`), when returning internal state that callers must not modify (return a copy or an immutable view such as a tuple or `types.MappingProxyType`), and before mutating data you received.\nIt is wasteful when data is immutable (tuples, frozensets, strings), when the caller explicitly transfers ownership, or in hot paths over large structures. Deep copies are especially expensive and often a design smell: prefer immutable data structures and building new values.'],
-  ['t', 'Explain why `{1: "a", True: "b", 1.0: "c"}` has one key.', 'Dicts identify keys by hash and equality. `1 == True == 1.0` is True (bool is a subclass of int; int and float compare numerically) and their hashes are equal by design, so all three are the same key.\nOn insertion of an equal key the dict keeps the original key object and replaces the value, so the result is `{1: "c"}`. The same applies to sets: `{1, True, 1.0}` has one element. Keep keys of a single, consistent type to avoid surprises.'],
-  ['t', 'What does `__copy__`/`__deepcopy__` let you do, and give a use case.', '`copy.copy(obj)` calls `obj.__copy__()` if defined; `copy.deepcopy(obj, memo)` calls `obj.__deepcopy__(memo)`. Otherwise the copy module uses `__reduce_ex__` (the pickling protocol) to reconstruct the object.\nUse cases: an object holding a lock, a database connection or a cache should not copy those (create a fresh lock, share the connection, empty the cache); a large immutable lookup table can be shared instead of duplicated. In `__deepcopy__` register the new object in memo before copying children to support cycles.'],
-  ['t', 'How do `==` and `is` interact with containers (`in`, `list.index`, `list.count`, `remove`)?', 'Container membership and search use “identity or equality”: for each element, first `elem is x`, then `elem == x`. This makes lookups faster for the same object and handles objects that are not equal to themselves (NaN).\nConsequences: a NaN object is found in a list containing that object but a different NaN is not; objects with odd `__eq__` (NumPy arrays raise on truthiness, mocks equal everything) can make `in` behave unexpectedly. Dicts and sets use hash then identity then equality.'],
-  ['t', 'Compare tuples, frozensets, frozen dataclasses and NamedTuples as immutable records.', 'Tuples: positional, lightweight, hashable if contents are. NamedTuple: tuple subclass with field names, still positional and iterable (can be unpacked or compared to plain tuples, which can be a trap). frozenset: unordered set semantics, hashable.\nFrozen dataclasses: named fields, defaults, type hints, validation in `__post_init__`, `replace()`, not iterable or comparable to tuples by accident; slightly slower to create. Choose NamedTuple for tuple-compatible return values, frozen dataclasses for domain value objects, frozenset for immutable membership sets.'],
-  ['t', 'A teammate stores objects in a set keyed by mutable fields and then edits them. Explain the bug and fix.', 'If the class hashes by mutable fields, editing a field after adding the object to a set changes its hash; the set still stores it in the bucket for the old hash, so `obj in s` returns False, `s.remove(obj)` raises KeyError, and duplicates can appear.\nFixes: make the objects immutable (frozen dataclass) and create a new object for edits; or hash by an immutable identity such as a database id only; or remove the object before mutating and re-add after. The general rule: only hash what never changes while the object lives in a hashed container.'],
-  ['c', 'A value object with hashing', 'Implement class `Version` with `major`, `minor`, `patch` ints, built from a string `"1.2.3"` via `Version.parse(s)`. Instances must be immutable, equal by value, hashable (usable in sets), ordered (`<`), and `repr` as `Version(1, 2, 3)`.', `class Version:
-    def __init__(self, major, minor, patch):
-        self.major, self.minor, self.patch = major, minor, patch
-
-    @classmethod
-    def parse(cls, s):
-        return cls(*s.split("."))`, `v = Version.parse("1.2.3")
-assert v == Version(1, 2, 3) and repr(v) == "Version(1, 2, 3)"
-assert len({Version.parse("1.0.0"), Version(1, 0, 0), Version(2, 0, 0)}) == 2
-assert Version.parse("1.10.0") > Version.parse("1.9.9")
-try:
-    v.major = 5
-    raise AssertionError("must be immutable")
-except AttributeError:
-    pass
-assert v != "1.2.3"`, `from dataclasses import dataclass
-
-@dataclass(frozen=True, order=True)
-class Version:
-    major: int
-    minor: int
-    patch: int
-
-    @classmethod
-    def parse(cls, s):
-        return cls(*(int(p) for p in s.split(".")))
-
-    def __repr__(self):
-        return f"Version({self.major}, {self.minor}, {self.patch})"`],
-  ['c', 'Copy with sharing preserved', 'Write `clone(graph)` for a dict mapping node names to lists of neighbour **lists** objects that may be shared or cyclic. Return a deep copy where shared lists stay shared in the copy and nothing references the original. Do not use copy.deepcopy: implement a memo dict yourself.', `def clone(graph):
-    return {k: list(v) for k, v in graph.items()}`, `shared = ["x"]
-g = {"a": shared, "b": shared, "c": ["y"]}
-g["c"].append(g["c"])                 # a cycle
-c = clone(g)
-assert c["a"] is c["b"] and c["a"] is not shared
-assert c["c"][1] is c["c"] and c["c"] is not g["c"]
-c["a"].append("z")
-assert shared == ["x"]`, `def clone(graph):
-    memo = {}
-    def copy_list(lst):
-        if id(lst) in memo:
-            return memo[id(lst)]
-        new = []
-        memo[id(lst)] = new
-        for item in lst:
-            new.append(copy_list(item) if isinstance(item, list) else item)
-        return new
-    return {k: copy_list(v) for k, v in graph.items()}`],
-  ['c', 'Dedupe unhashable records', 'Write `dedupe(records)` that removes duplicate dicts (same keys and values, values are hashable) while preserving the order of first appearance.', `def dedupe(records):
-    return list(set(records))`, `rows = [{"a": 1, "b": 2}, {"b": 2, "a": 1}, {"a": 2}, {"a": 1, "b": 2}]
-assert dedupe(rows) == [{"a": 1, "b": 2}, {"a": 2}]
-assert dedupe([]) == []`, `def dedupe(records):
-    seen, out = set(), []
-    for r in records:
-        key = frozenset(r.items())
-        if key not in seen:
-            seen.add(key)
-            out.append(r)
-    return out`],
-],
-/* == end copying-equality == */
 /* == attribute-lookup == */
 'attribute-lookup': [
   ['m', 'For `obj.x`, which wins: a data descriptor on the class or an entry in `obj.__dict__`?', ['The instance __dict__', 'Whichever was set last', 'The data descriptor', 'The metaclass'], 2, 'Data descriptors (with __set__/__delete__) take precedence over the instance dict.'],
@@ -462,4 +314,160 @@ assert shared_ids([[1], [1], [1]]) == []`, `def shared_ids(container):
     return out`],
 ],
 /* == end names-objects == */
+/* == copying-equality == */
+'copying-equality': [
+  ["m", "What does `copy.copy(lst)` produce for a list of lists?", ["A fully independent deep copy","The same list object","A new outer list sharing the same inner lists","A tuple"], 2, "Shallow copies duplicate only the top-level container."],
+  ["m", "What does `copy.replace(obj, city=\"Delhi\")` do (Python 3.13 and later)?", ["It changes obj in place and returns it","It makes a deep copy and then sets the field","It builds a new object with this field changed, by calling the type’s `__replace__`","It replaces every occurrence of a value inside obj"], 2, "It works for dataclasses, named tuples, datetime and every class with `__replace__`. The other fields are shared."],
+  ["m", "How does `copy.deepcopy` handle an object that appears twice inside a structure?", ["Copies it twice","Raises an error","Skips the second occurrence","Copies it once and preserves the sharing via a memo dict"], 3, "The memo maps id(original) → copy, preserving shared structure and cycles."],
+  ["m", "If you define `__eq__` in a class but not `__hash__`, instances are…", ["hashable by id","hashable by value","unhashable (__hash__ is set to None)","unchanged"], 2, "Python removes the inherited hash to protect the hash/eq contract."],
+  ["m", "The hash/eq contract requires…", ["a == b ⇒ hash(a) == hash(b)","hash(a) == hash(b) ⇒ a == b","hash values are unique","hash changes with the value"], 0, "Equal objects must hash equally; collisions between unequal objects are allowed."],
+  ["m", "Why must a hash not change while an object is in a set?", ["Performance only","Sets reorder","It would be garbage collected","The object would sit in a bucket for its old hash and become unfindable"], 3, "Lookups compute the new hash and search the wrong bucket."],
+  ["m", "What should `__eq__` return for an unsupported other type?", ["NotImplemented","False","raise TypeError","None"], 0, "NotImplemented lets Python try the reflected operation and then fall back to identity."],
+  ["m", "Which built-in is hashable?", ["[1, 2]","{1: 2}","(1, [2])","(1, (2, 3))"], 3, "A tuple is hashable only if all its elements are."],
+  ["m", "What does `@dataclass(frozen=True)` give you regarding hashing?", ["No __hash__","Hash by id","A __hash__ consistent with the generated __eq__","Only __repr__"], 2, "frozen + eq (default) ⇒ value-based __hash__."],
+  ["m", "Deep copying an object holding an open file or a lock…", ["always works","duplicates the OS file","closes the file","may fail or be meaningless; define __deepcopy__ or avoid it"], 3, "Some resources cannot be copied; customise with __copy__/__deepcopy__."],
+  ["m", "In `__deepcopy__(self, memo)`, why is `memo[id(self)] = new` written before the children are copied?", ["Because memo must never be empty","Because deepcopy deletes the memo afterwards","To make the copy faster","So that a child that points back to self finds the new object instead of starting again"], 3, "Without it a cycle leads to endless recursion or to a second copy of the same object."],
+  ["m", "`1 == 1.0 == True` and `hash(1) == hash(1.0) == hash(True)`. Consequence for dicts?", ["They collapse into one key","Three distinct keys","TypeError","Only floats collide"], 0, "Equal values with equal hashes are the same dict key."],
+  ["m", "Which comparison falls back to identity when neither side implements __eq__?", ["==","is","<","in"], 0, "object.__eq__ compares identity."],
+  ["m", "Why does `float(\"nan\") in [float(\"nan\")]` return False but `x in [x]` returns True for the same NaN object x?", ["Bug","NaN hashes randomly","Containers check identity before equality","Lists sort NaN"], 2, "`in` uses `is` first, then `==`."],
+  ["m", "Which statement about `dict.copy()` is true?", ["Deep copy","Copies keys only","Returns a view","Shallow copy: values are shared"], 3, "Values (and keys) are the same objects."],
+  ["m", "Good practice for hashing a value object with fields x and y?", ["return hash((self.x, self.y))","return id(self)","return self.x + self.y","return 0"], 0, "Hash a tuple of the same fields used by __eq__."],
+  ["m", "What does `__ne__` default to in Python 3?", ["Must be defined manually","Always True","The inverse of __eq__ unless NotImplemented","Identity"], 2, "Python 3 derives != from __eq__."],
+  ["m", "Copying a dataclass instance with modified fields is best done with…", ["copy.deepcopy","obj.copy()","vars(obj)","dataclasses.replace(obj, x=1)"], 3, "replace() creates a new instance via __init__ (validation included)."],
+  ["m", "Which structure is best for de-duplicating unhashable dicts?", ["Convert each to a frozenset of items or a tuple of sorted items first","set(dicts)","sorted(dicts)","deepcopy"], 0, "Make a hashable representation (if values are hashable)."],
+  ["m", "An object is in a set, and then a field that its hash uses is changed. What does `obj in s` say?", ["True, because the set holds the same object","It raises KeyError","False (almost always): the set looks in the slot of the new hash","It raises RuntimeError: set changed size"], 2, "The entry lies under the old hash. `obj in list(s)` is still True, for a list compares directly."],
+  ["o", `import copy
+a = [[1], [2]]
+b = copy.copy(a)
+b[0].append(9)
+b.append([3])
+print(a)`, ["[[1], [2]]","[[1, 9], [2]]","[[1, 9], [2], [3]]","[[1], [2], [3]]"], 1, "The inner lists are shared; the outer list is not."],
+  ["o", `import copy
+a = [[1], [2]]
+b = copy.deepcopy(a)
+b[0].append(9)
+print(a, b)`, ["[[1, 9], [2]] [[1, 9], [2]]","[[1], [2]] [[1, 9], [2]]","[[1], [2]] [[1], [2]]","[[1, 9], [2]] [[1], [2]]"], 1, "Deep copy duplicates inner lists too."],
+  ["o", `import copy
+inner = [1]
+a = [inner, inner]
+b = copy.deepcopy(a)
+print(b[0] is b[1], b[0] is inner)`, ["False False","True False","True True","False True"], 1, "The memo preserves sharing inside the copy."],
+  ["o", `class P:
+    def __init__(self, x): self.x = x
+    def __eq__(self, o): return isinstance(o, P) and self.x == o.x
+print(P(1) == P(1), P.__hash__)`, ["True None","False None","True <slot wrapper>","True 0"], 0, "Defining __eq__ sets __hash__ to None."],
+  ["o", `d = {1: "int"}
+d[1.0] = "float"
+d[True] = "bool"
+print(d)`, ["{1: 'int', 1.0: 'float', True: 'bool'}","{1: 'bool'}","{True: 'bool'}","{1.0: 'bool'}"], 1, "Same key; the first key object is kept."],
+  ["o", `from dataclasses import dataclass
+@dataclass(frozen=True)
+class Pt:
+    x: int
+    y: int
+s = {Pt(1, 2), Pt(1, 2), Pt(2, 1)}
+print(len(s))`, ["3","2","1","TypeError"], 1, "frozen dataclasses hash by value."],
+  ["o", `x = float("nan")
+print(x == x, x in [x], float("nan") in [x])`, ["False True False","False False False","True True True","False True True"], 0, "Identity shortcut only for the same object."],
+  ["o", `a = {"k": [1]}
+b = a.copy()
+b["k"].append(2)
+b["z"] = 0
+print(a)`, ["{'k': [1]}","{'k': [1, 2]}","{'k': [1, 2], 'z': 0}","{'k': [1], 'z': 0}"], 1, "Shallow dict copy shares the list value."],
+  ["o", `class U:
+    def __init__(self, n): self.n = n
+    def __eq__(self, o): return isinstance(o, U) and self.n == o.n
+    def __hash__(self): return hash(self.n)
+u = U(1)
+s = {u}
+u.n = 2
+print(u in s, u in list(s), len(s))`, ["True True 1","False True 1","False False 0","False False 1"], 1, "The set looks under the hash of 2, but the entry was stored under the hash of 1."],
+  ["o", `class A:
+    def __eq__(self, other): return NotImplemented
+class B:
+    def __eq__(self, other): return "B says yes"
+print(A() == B(), A() == A())`, ["False False","NotImplemented NotImplemented","B says yes False","True False"], 2, "A passes the question on, and B answers with any object it likes. Two As both decline, so identity decides."],
+  ["o", `import copy
+t = (1, 2, (3, 4))
+print(copy.copy(t) is t, copy.deepcopy(t) is t)`, ["False False","True True","True False","False True"], 1, "Immutable all the way down: copying returns the same object."],
+  ["o", `from dataclasses import dataclass, replace
+@dataclass
+class U:
+    name: str
+    tags: list
+u = U("a", [1])
+v = replace(u, name="b")
+v.tags.append(2)
+print(u)`, ["U(name='a', tags=[1])","U(name='a', tags=[1, 2])","U(name='b', tags=[1, 2])","TypeError"], 1, "replace() is shallow: tags list is shared."],
+  ["t", "Explain shallow vs deep copy with a nested example, and how deepcopy handles shared references and cycles.", "A shallow copy creates a new outer container whose slots refer to the same inner objects (`list(a)`, `a[:]`, `dict.copy()`, `copy.copy`). A deep copy recursively copies the inner objects too (`copy.deepcopy`). For `a = [[1], [2]]`, mutating `b[0]` after a shallow copy changes `a[0]`; after a deep copy it does not. deepcopy keeps a memo dict from id(original) to its copy, so an object referenced twice is copied once (sharing preserved in the copy) and self-referencing structures terminate instead of recursing forever. Classes can customise with `__deepcopy__(self, memo)`."],
+  ["t", "State the hash/eq contract and explain what breaks if you violate it.", "If `a == b` then `hash(a) == hash(b)`, and an object’s hash must not change while it is used as a key or set member. Unequal objects may share a hash (collision). If equal objects hash differently, a dict can contain two “equal” keys and lookups fail to find existing entries. If a key’s hash changes after insertion (mutable value-based hash), the entry sits in the bucket for the old hash and becomes unreachable: `obj in s` is False even though it is in the set. That is why Python sets `__hash__ = None` when you define `__eq__` without `__hash__`."],
+  ["t", "How would you implement a value object (e.g. Money) correctly in Python?", "Make it immutable and compare by value: `@dataclass(frozen=True, slots=True) class Money: amount: Decimal; currency: str`. Frozen gives a consistent `__eq__`/`__hash__`, a readable `__repr__`, and prevents mutation after creation. Add validation in `__post_init__` (non-negative, known currency), operations that return new instances (`__add__` checking currency, returning NotImplemented for other types), and `dataclasses.replace` for modified copies. Use Decimal, not float, for money."],
+  ["t", "Why should `__eq__` return NotImplemented instead of False for unknown types?", "Returning NotImplemented tells Python “I do not know how to compare with that”; Python then tries the reflected `other.__eq__(self)`, and if both return NotImplemented it falls back to identity comparison (False unless same object). Returning False short-circuits that protocol, so a subclass or a different type that does know how to compare (e.g. a wrapper type, or a numeric type comparing with yours) never gets a chance, and comparisons become asymmetric (`a == b` vs `b == a`)."],
+  ["t", "When is copying needed in real code, and when is it wasteful?", "Copy at boundaries where ownership is unclear: when storing a caller-provided mutable object (`self.items = list(items)`), when returning internal state that callers must not modify (return a copy or an immutable view such as a tuple or `types.MappingProxyType`), and before mutating data you received. It is wasteful when data is immutable (tuples, frozensets, strings), when the caller explicitly transfers ownership, or in hot paths over large structures. Deep copies are especially expensive and often a design smell: prefer immutable data structures and building new values."],
+  ["t", "Explain why `{1: \"a\", True: \"b\", 1.0: \"c\"}` has one key.", "Dicts identify keys by hash and equality. `1 == True == 1.0` is True (bool is a subclass of int; int and float compare numerically) and their hashes are equal by design, so all three are the same key. On insertion of an equal key the dict keeps the original key object and replaces the value, so the result is `{1: \"c\"}`. The same applies to sets: `{1, True, 1.0}` has one element. Keep keys of a single, consistent type to avoid surprises."],
+  ["t", "What does `__copy__`/`__deepcopy__` let you do, and give a use case.", "`copy.copy(obj)` calls `obj.__copy__()` if defined; `copy.deepcopy(obj, memo)` calls `obj.__deepcopy__(memo)`. Otherwise the copy module uses `__reduce_ex__` (the pickling protocol) to reconstruct the object. Use cases: an object holding a lock, a database connection or a cache should not copy those (create a fresh lock, share the connection, empty the cache); a large immutable lookup table can be shared instead of duplicated. In `__deepcopy__` register the new object in memo before copying children to support cycles."],
+  ["t", "How do `==` and `is` interact with containers (`in`, `list.index`, `list.count`, `remove`)?", "Container membership and search use “identity or equality”: for each element, first `elem is x`, then `elem == x`. This makes lookups faster for the same object and handles objects that are not equal to themselves (NaN). Consequences: a NaN object is found in a list containing that object but a different NaN is not; objects with odd `__eq__` (NumPy arrays raise on truthiness, mocks equal everything) can make `in` behave unexpectedly. Dicts and sets use hash then identity then equality."],
+  ["t", "Compare tuples, frozensets, frozen dataclasses and NamedTuples as immutable records.", "Tuples: positional, lightweight, hashable if contents are. NamedTuple: tuple subclass with field names, still positional and iterable (can be unpacked or compared to plain tuples, which can be a trap). frozenset: unordered set semantics, hashable. Frozen dataclasses: named fields, defaults, type hints, validation in `__post_init__`, `replace()`, not iterable or comparable to tuples by accident; slightly slower to create. Choose NamedTuple for tuple-compatible return values, frozen dataclasses for domain value objects, frozenset for immutable membership sets."],
+  ["t", "How do you “change” an immutable object, and what did Python 3.13 add for it?", "You build a new object that differs in one field and leave the old one alone, so everybody who holds the old one is safe. Formerly each type had its own way: `date.replace()`, `_replace()` of named tuples, `dataclasses.replace()`. Since 3.13 `copy.replace(obj, field=value)` works for all of them by calling `__replace__`, which your own classes can define as well. The copy is shallow: unnamed fields are the same objects, so a list in them is shared. For a dataclass `__init__` and `__post_init__` run again, so the new values are validated."],
+  ["c", "A value object with hashing", "Implement class `Version` with `major`, `minor`, `patch` ints, built from a string `\"1.2.3\"` via `Version.parse(s)`. Instances must be immutable, equal by value, hashable (usable in sets), ordered (`<`), and `repr` as `Version(1, 2, 3)`.", `class Version:
+    def __init__(self, major, minor, patch):
+        self.major, self.minor, self.patch = major, minor, patch
+
+    @classmethod
+    def parse(cls, s):
+        return cls(*s.split("."))`, `v = Version.parse("1.2.3")
+assert v == Version(1, 2, 3) and repr(v) == "Version(1, 2, 3)"
+assert len({Version.parse("1.0.0"), Version(1, 0, 0), Version(2, 0, 0)}) == 2
+assert Version.parse("1.10.0") > Version.parse("1.9.9")
+try:
+    v.major = 5
+    raise AssertionError("must be immutable")
+except AttributeError:
+    pass
+assert v != "1.2.3"`, `from dataclasses import dataclass
+
+@dataclass(frozen=True, order=True)
+class Version:
+    major: int
+    minor: int
+    patch: int
+
+    @classmethod
+    def parse(cls, s):
+        return cls(*(int(p) for p in s.split(".")))
+
+    def __repr__(self):
+        return f"Version({self.major}, {self.minor}, {self.patch})"`],
+  ["c", "Copy with sharing preserved", "Write `clone(graph)` for a dict mapping node names to lists of neighbour **lists** objects that may be shared or cyclic. Return a deep copy where shared lists stay shared in the copy and nothing references the original. Do not use copy.deepcopy: implement a memo dict yourself.", `def clone(graph):
+    return {k: list(v) for k, v in graph.items()}`, `shared = ["x"]
+g = {"a": shared, "b": shared, "c": ["y"]}
+g["c"].append(g["c"])                 # a cycle
+c = clone(g)
+assert c["a"] is c["b"] and c["a"] is not shared
+assert c["c"][1] is c["c"] and c["c"] is not g["c"]
+c["a"].append("z")
+assert shared == ["x"]`, `def clone(graph):
+    memo = {}
+    def copy_list(lst):
+        if id(lst) in memo:
+            return memo[id(lst)]
+        new = []
+        memo[id(lst)] = new
+        for item in lst:
+            new.append(copy_list(item) if isinstance(item, list) else item)
+        return new
+    return {k: copy_list(v) for k, v in graph.items()}`],
+  ["c", "Dedupe unhashable records", "Write `dedupe(records)` that removes duplicate dicts (same keys and values, values are hashable) while preserving the order of first appearance.", `def dedupe(records):
+    return list(set(records))`, `rows = [{"a": 1, "b": 2}, {"b": 2, "a": 1}, {"a": 2}, {"a": 1, "b": 2}]
+assert dedupe(rows) == [{"a": 1, "b": 2}, {"a": 2}]
+assert dedupe([]) == []`, `def dedupe(records):
+    seen, out = set(), []
+    for r in records:
+        key = frozenset(r.items())
+        if key not in seen:
+            seen.add(key)
+            out.append(r)
+    return out`],
+],
+/* == end copying-equality == */
 };
