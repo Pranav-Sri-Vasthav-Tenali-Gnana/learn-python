@@ -1,210 +1,4 @@
 export default {
-/* == exceptions-deep == */
-'exceptions-deep': [
-  ['m', 'What is the root of the exception hierarchy?', ['Exception', 'Error', 'BaseException', 'object'], 2, 'Exception is for ordinary errors.'],
-  ['m', 'Which exceptions do NOT inherit from Exception?', ['ValueError', 'OSError', 'KeyError', 'KeyboardInterrupt, SystemExit, GeneratorExit (and asyncio.CancelledError since 3.8)'], 3, 'So `except Exception` does not swallow them.'],
-  ['m', 'What does `raise NewError(...) from exc` set?', ['__context__ only', 'Nothing', '__cause__ (explicit chaining) and suppresses the implicit context display', '__traceback__ only'], 2, 'Traceback says “The above exception was the direct cause…”.'],
-  ['m', 'What is implicit chaining?', ['raise from', 'A bug', 'ExceptionGroup', 'An exception raised while handling another gets __context__ set automatically'], 3, '“During handling of the above exception, another exception occurred”.'],
-  ['m', 'What does `raise ... from None` do?', ['Raises None', 'Re-raises', 'Suppresses the chained context in the traceback', 'Error'], 2, 'Hide irrelevant internal details.'],
-  ['m', 'When does `else` in try/except/else run?', ['Always', 'Only on exceptions', 'After finally', 'Only if the try block raised no exception'], 3, 'Keep the try block minimal; put follow-up code in else.'],
-  ['m', 'When does `finally` run?', ['Only on success', 'Only on exceptions', 'Always: success, exception, return, break, continue', 'Never with return'], 2, 'Even when the try returns.'],
-  ['m', 'What does a bare `raise` inside except do?', ['Raises RuntimeError', 'Raises None', 'Ends the program', 'Re-raises the current exception with its original traceback'], 3, 'Preserves the traceback.'],
-  ['m', 'Why is `except:` (bare) dangerous?', ['Syntax', 'Slow', 'It catches BaseException including KeyboardInterrupt and SystemExit', 'Deprecated in 3.12'], 2, 'Use except Exception at most.'],
-  ['m', 'How should custom exceptions usually be structured?', ['Inherit from BaseException', 'One class for everything', 'Strings', 'A package base class (inheriting Exception) with specific subclasses'], 3, 'Callers can catch broad or specific.'],
-  ['m', 'Is it OK to use exceptions for control flow in Python?', ['Never', 'Only in tests', 'Yes in moderation (EAFP: try/except KeyError is idiomatic)', 'Only for loops'], 2, 'EAFP vs LBYL.'],
-  ['m', 'What does `e.add_note("context")` (3.11) do?', ['Changes the message', 'Attaches extra notes shown in the traceback', 'Logs it', 'Creates a group'], 1, 'Notes appear after the message.'],
-  ['m', 'Which exception is raised by `int("x")`?', ['TypeError', 'ValueError', 'KeyError', 'SyntaxError'], 1, 'Right type, wrong value.'],
-  ['m', 'Which is raised by `"a" + 1`?', ['ValueError', 'TypeError', 'AttributeError', 'NameError'], 1, 'Wrong type for the operation.'],
-  ['m', 'LookupError is the base of…', ['ValueError', 'OSError', 'AttributeError', 'KeyError and IndexError'], 3, 'Catch both with LookupError.'],
-  ['m', 'Where should exceptions generally be caught?', ['Everywhere', 'Where you can handle them meaningfully (retry, fallback, translate) or at the top level to log', 'Never', 'Only in main'], 1, 'Do not catch what you cannot handle.'],
-  ['m', 'What does `return` inside finally do to an in-flight exception?', ['Nothing', 'Swallows it (the exception is discarded)', 'Re-raises', 'Raises RuntimeError'], 1, 'Avoid; 3.14 warns (PEP 765).'],
-  ['m', 'What does `logging.exception("msg")` do?', ['Raises', 'Logs at ERROR level including the current traceback', 'Prints only the message', 'Logs at DEBUG'], 1, 'Use inside except blocks.'],
-  ['m', 'Why chain exceptions when translating them (`raise ApiError from e`)?', ['Speed', 'Keeps the root cause and traceback for debugging while exposing a domain-level error', 'Required', 'Hides details'], 1, 'Best of both.'],
-  ['m', 'What happens to the variable `e` after `except E as e:` finishes?', ['Remains bound', 'Deleted', 'Set to None', 'Becomes global'], 1, 'Avoids traceback reference cycles.'],
-  ['o', `def f():
-    try:
-        return "try"
-    finally:
-        print("finally runs")
-print(f())`, ["finally runs\ntry", "try\nfinally runs", "try", "finally runs"], 0, 'finally runs before the return completes.'],
-  ['o', `def f():
-    try:
-        x = 1
-    except ValueError:
-        print("except")
-    else:
-        print("else")
-    finally:
-        print("finally")
-f()`, ["else\nfinally", "except\nfinally", "finally", "else"], 0, 'No exception: else then finally.'],
-  ['o', `try:
-    try:
-        {}["k"]
-    except KeyError as e:
-        raise ValueError("bad config") from e
-except ValueError as e:
-    print(type(e.__cause__).__name__, e.__suppress_context__)`, ["KeyError True", "None False", "KeyError False", "ValueError True"], 0, 'from sets __cause__ and __suppress_context__.'],
-  ['o', `try:
-    try:
-        1 / 0
-    except ZeroDivisionError:
-        raise KeyError("k")
-except KeyError as e:
-    print(type(e.__context__).__name__, e.__cause__)`, ["ZeroDivisionError None", "None None", "KeyError None", "ZeroDivisionError ZeroDivisionError"], 0, 'Implicit context, no explicit cause.'],
-  ['o', `class AppError(Exception): pass
-class NotFound(AppError): pass
-try:
-    raise NotFound("user 7")
-except AppError as e:
-    print(type(e).__name__, e, isinstance(e, Exception))`, ["NotFound user 7 True", "AppError user 7 True", "NotFound NotFound True", "AppError None False"], 0, 'Catching the base catches subclasses.'],
-  ['o', `def f():
-    for i in range(3):
-        try:
-            if i == 1:
-                continue
-            print("body", i)
-        finally:
-            print("fin", i)
-f()`, ["body 0\nfin 0\nfin 1\nbody 2\nfin 2", "body 0\nfin 0\nbody 2\nfin 2", "body 0\nbody 2", "fin 0\nfin 1\nfin 2"], 0, 'finally runs on continue too.'],
-  ['o', `def f():
-    try:
-        raise ValueError("lost")
-    finally:
-        raise RuntimeError("finally wins")
-try:
-    f()
-except RuntimeError as exc:
-    print(exc)`, ["finally wins", "ValueError: lost", "None", "lost"], 0, 'The new exception propagates with the original ValueError as its context.'],
-  ['o', `try:
-    raise ValueError("base")
-except ValueError as e:
-    e.add_note("while parsing row 3")
-    print(e, e.__notes__)`, ["base ['while parsing row 3']", "base while parsing row 3", "base []", "AttributeError"], 0, 'add_note (3.11+).'],
-  ['o', `print(issubclass(KeyboardInterrupt, Exception), issubclass(KeyError, LookupError), issubclass(OSError, Exception))`, ["False True True", "True True True", "False False True", "True False True"], 0, 'KeyboardInterrupt derives from BaseException.'],
-  ['o', `d = {"a": 1}
-def get(k):
-    try:
-        return d[k]
-    except KeyError:
-        return "missing"
-print(get("a"), get("b"))`, ["1 missing", "1 KeyError", "missing missing", "1 None"], 0, 'EAFP.'],
-  ['o', `try:
-    raise ValueError("x")
-except (TypeError, ValueError) as e:
-    print("caught", type(e).__name__)
-except Exception:
-    print("generic")`, ["caught ValueError", "generic", "caught ValueError\ngeneric", "ValueError"], 0, 'First matching clause only.'],
-  ['o', `class E(Exception):
-    def __init__(self, code, msg):
-        super().__init__(msg)
-        self.code = code
-try:
-    raise E(404, "not found")
-except E as e:
-    print(e.code, e, e.args)`, ["404 not found ('not found',)", "404 (404, 'not found') (404, 'not found')", "404 not found (404, 'not found')", "TypeError"], 0, 'args comes from super().__init__(msg).'],
-  ['t', 'Explain BaseException vs Exception and why it matters for except clauses.', 'BaseException is the root; Exception is the base for normal application errors. A few exceptions derive directly from BaseException because they are not errors to be handled routinely: KeyboardInterrupt (Ctrl+C), SystemExit (sys.exit), GeneratorExit (generator close) and, since 3.8, asyncio.CancelledError.\n`except Exception:` therefore lets those propagate so programs can be interrupted, exit, and cancel tasks properly, while a bare `except:` or `except BaseException:` would swallow them, causing processes that ignore Ctrl+C, tasks that cannot be cancelled and shutdowns that hang. Catch BaseException only to clean up and re-raise.'],
-  ['t', 'Describe explicit vs implicit exception chaining and when to use `from None`.', 'Implicit chaining: raising a new exception inside an except (or finally) block sets the new exception’s `__context__` to the one being handled; tracebacks show both with “During handling of the above exception, another exception occurred”. Explicit chaining: `raise New from orig` sets `__cause__` and shows “The above exception was the direct cause of the following exception”, signalling intentional translation.\nUse `from e` when translating low-level errors into domain errors (keeping the root cause). Use `from None` when the original exception is an irrelevant implementation detail that would confuse users (e.g. KeyError inside a lookup that you report as AttributeError).'],
-  ['t', 'How would you design an exception hierarchy for a library?', 'Create one base exception per library (`class PaymentError(Exception)`) so callers can catch everything from your library in one clause, then specific subclasses for conditions callers may handle differently (`CardDeclined`, `InsufficientFunds`, `GatewayTimeout`), possibly grouped by retryability (`TransientPaymentError`). Inherit from built-ins where semantics match (`class InvalidAmount(PaymentError, ValueError)`) so generic handlers still work.\nInclude structured attributes (error code, http status, retry_after) rather than encoding data in messages, keep messages actionable, never expose secrets, and document which exceptions each function raises.'],
-  ['t', 'What are EAFP and LBYL? Which does Python prefer and why?', 'LBYL (look before you leap) checks preconditions first: `if key in d: v = d[key]`. EAFP (easier to ask forgiveness than permission) just tries and handles failure: `try: v = d[key] except KeyError: ...`. Python generally prefers EAFP: it is often faster when failures are rare, avoids duplicated lookups, and avoids race conditions where the condition changes between check and use (file exists then deleted).\nLBYL is still better when failures are common (exceptions are slower than a check) or when the check is cheap and clearer.'],
-  ['t', 'Explain the full semantics of try/except/else/finally with a return in each part.', 'The try block runs; if it raises, the first matching except runs; if it does not raise, else runs; finally always runs last. A return in try or except is delayed until finally has run; if finally itself returns (or raises), it overrides the earlier return or in-flight exception (dangerous, warned about in 3.14).\nPut only the code that may raise the expected exception in try, the follow-up success logic in else (so its exceptions are not accidentally caught), and cleanup in finally (or better, a context manager).'],
-  ['t', 'Where in an application should exceptions be caught?', 'Catch an exception where you can do something meaningful: retry a transient failure, fall back to a default, translate it into a domain error at a layer boundary, or add context. Everywhere else, let it propagate. At the top level of each unit of work (request handler, CLI main, worker loop, task), catch broadly, log with traceback (logging.exception), report to error tracking, and return a safe error response.\nAnti-patterns: catching and ignoring, catching Exception deep in library code, logging and re-raising at every level (duplicate logs), and returning None on errors.'],
-  ['t', 'How should custom exceptions carry data?', 'Pass a human-readable message to `super().__init__(message)` so str(e) and args are sensible, and store structured data as attributes (`self.code`, `self.field`, `self.retry_after`). Consider a `__str__` that formats the attributes. Keep exceptions picklable (they cross process boundaries in multiprocessing and task queues): pickling reconstructs from `self.args`, so either pass all data through args or implement `__reduce__`.\nDo not store large objects or open resources on exceptions, and never put secrets in messages that may be logged.'],
-  ['t', 'What does `add_note` add, and how does it compare with chaining?', '`exc.add_note(text)` (PEP 678, 3.11) appends strings to `exc.__notes__`, which tracebacks print after the message. It enriches an exception with context (which file, row, request id, retry attempt) without changing its type or wrapping it, so existing except clauses still match.\nChaining (`raise New from exc`) changes the type to a higher-level error and keeps the original as cause. Use notes to add context while propagating, chaining to translate across abstraction boundaries.'],
-  ['t', 'Why is logging an exception and re-raising it at every layer an anti-pattern?', 'Each layer logs the same failure, producing several stack traces for one error, cluttering logs, inflating alert counts and making it hard to tell how many failures actually occurred. It also mixes concerns: intermediate layers rarely have the full context to decide severity.\nInstead: let the exception propagate (adding context with notes or chaining where it helps) and log once at the boundary that handles it (request handler, job runner), with structured context and the traceback.'],
-  ['t', 'How do you test that code raises the right exceptions?', 'With pytest: `with pytest.raises(NotFound, match="user 7") as excinfo: repo.get(7)` checks type and message regex; then assert attributes (`excinfo.value.code == 404`) and chaining (`excinfo.value.__cause__`). With unittest: `assertRaises`/`assertRaisesRegex`.\nTest error paths deliberately: invalid inputs, missing resources, dependency failures (using fakes that raise), and that cleanup happened (files closed, transactions rolled back) after the exception.'],
-  ['c', 'Translate errors across a boundary', 'Write `load_user(store, user_id)` that returns `store[user_id]` but raises `UserNotFound(user_id)` (subclass of `AppError`, which subclasses Exception) **chained from** the original KeyError, with `e.user_id` set and message `"user <id> not found"`. A `TypeError` for unhashable ids must become `InvalidUserId` chained the same way.', `class AppError(Exception): pass
-
-def load_user(store, user_id):
-    return store[user_id]`, `store = {1: "ada"}
-assert load_user(store, 1) == "ada"
-try:
-    load_user(store, 2)
-except AppError as e:
-    assert type(e).__name__ == "UserNotFound" and e.user_id == 2
-    assert str(e) == "user 2 not found" and isinstance(e.__cause__, KeyError)
-else:
-    raise AssertionError("expected UserNotFound")
-try:
-    load_user(store, [1])
-except AppError as e:
-    assert type(e).__name__ == "InvalidUserId" and isinstance(e.__cause__, TypeError)`, `class AppError(Exception): pass
-
-class UserNotFound(AppError):
-    def __init__(self, user_id):
-        super().__init__(f"user {user_id} not found")
-        self.user_id = user_id
-
-class InvalidUserId(AppError):
-    pass
-
-def load_user(store, user_id):
-    try:
-        return store[user_id]
-    except KeyError as e:
-        raise UserNotFound(user_id) from e
-    except TypeError as e:
-        raise InvalidUserId(repr(user_id)) from e`],
-  ['c', 'Parse with error notes', 'Write `parse_rows(rows)` converting each `"name,qty"` string into `(name, int(qty))`. On any failure, re-raise the **original** exception type with a note `"row N: <row>"` (N starting at 1) using `add_note`.', `def parse_rows(rows):
-    return [(r.split(",")[0], int(r.split(",")[1])) for r in rows]`, `assert parse_rows(["a,1", "b,2"]) == [("a", 1), ("b", 2)]
-try:
-    parse_rows(["a,1", "b,x"])
-except ValueError as e:
-    assert e.__notes__ == ["row 2: b,x"], e.__notes__
-else:
-    raise AssertionError
-try:
-    parse_rows(["nocomma"])
-except IndexError as e:
-    assert e.__notes__ == ["row 1: nocomma"]`, `def parse_rows(rows):
-    out = []
-    for n, row in enumerate(rows, 1):
-        try:
-            name, qty = row.split(",")[0], row.split(",")[1]
-            out.append((name, int(qty)))
-        except Exception as e:
-            e.add_note(f"row {n}: {row}")
-            raise
-    return out`],
-  ['c', 'Retry only transient errors', 'Write `call(fn, attempts=3)` that retries `fn()` when it raises `TransientError` (your own class), re-raises the last TransientError after the final attempt, and never retries other exceptions. KeyboardInterrupt must not be caught. Return the result on success.', `class TransientError(Exception): pass
-
-def call(fn, attempts=3):
-    for _ in range(attempts):
-        try:
-            return fn()
-        except BaseException:
-            pass`, `n = {"c": 0}
-def flaky():
-    n["c"] += 1
-    if n["c"] < 3: raise TransientError("t")
-    return "ok"
-assert call(flaky) == "ok" and n["c"] == 3
-def always(): raise TransientError("last")
-try:
-    call(always, attempts=2); raise AssertionError
-except TransientError as e:
-    assert str(e) == "last"
-m = {"c": 0}
-def bug():
-    m["c"] += 1; raise KeyError
-try:
-    call(bug)
-except KeyError:
-    assert m["c"] == 1
-def stop(): raise KeyboardInterrupt
-try:
-    call(stop); raise AssertionError
-except KeyboardInterrupt:
-    pass`, `class TransientError(Exception): pass
-
-def call(fn, attempts=3):
-    for i in range(attempts):
-        try:
-            return fn()
-        except TransientError:
-            if i == attempts - 1:
-                raise`],
-],
-/* == end exceptions-deep == */
 /* == exception-groups == */
 'exception-groups': [
   ['m', 'What is an ExceptionGroup?', ['A list of strings', 'A base class for all errors', 'An exception that wraps several exceptions raised together', 'A logging handler'], 2, 'PEP 654, Python 3.11.'],
@@ -618,4 +412,213 @@ def open_all(factories):
         yield [stack.enter_context(f()) for f in factories]`],
 ],
 /* == end context-managers == */
+/* == exceptions-deep == */
+'exceptions-deep': [
+  ["m", "`except OSError:` stands above `except FileNotFoundError:`. A file is missing. What happens?", ["The more specific clause is taken","Both run, one after the other","SyntaxError: wrong order","The first clause is taken, the second one is dead code"], 3, "From top to bottom, the first fitting class wins. Python does not warn, a linter does."],
+  ["m", "Which exceptions do NOT inherit from Exception?", ["ValueError","OSError","KeyError","KeyboardInterrupt, SystemExit, GeneratorExit (and asyncio.CancelledError since 3.8)"], 3, "So `except Exception` does not swallow them."],
+  ["m", "What does `raise NewError(...) from exc` set?", ["__context__ only","Nothing","__cause__ (explicit chaining) and suppresses the implicit context display","__traceback__ only"], 2, "Traceback says “The above exception was the direct cause…”."],
+  ["m", "What is implicit chaining?", ["raise from","A bug","ExceptionGroup","An exception raised while handling another gets __context__ set automatically"], 3, "“During handling of the above exception, another exception occurred”."],
+  ["m", "What does `raise ... from None` do?", ["Raises None","Re-raises","Suppresses the chained context in the traceback","Error"], 2, "Hide irrelevant internal details."],
+  ["m", "Why put `process(f)` into `else` instead of the `try` block with `except FileNotFoundError`?", ["It is faster","`else` also runs after an error","So that a FileNotFoundError from deep inside `process` is not taken for the missing settings file","`try` may hold only one line"], 2, "`else` runs only after success, and its errors are not covered by the clauses above."],
+  ["m", "When does `finally` run?", ["Only on success","Only on exceptions","Never with return","Always: success, exception, return, break, continue"], 3, "Even when the try returns."],
+  ["m", "What is the difference between `raise` and `raise e` in `except KeyError as e:`?", ["`raise e` loses the class of the exception","`raise` creates a new exception","`raise e` adds the present line once more to the traceback; otherwise it is the same object","None, both are always identical"], 2, "The bare form is the clean one. A new `Exception(str(e))` would be the real mistake."],
+  ["m", "Why is `except:` (bare) dangerous?", ["Syntax","Slow","Deprecated in 3.12","It catches BaseException including KeyboardInterrupt and SystemExit"], 3, "Use except Exception at most."],
+  ["m", "How should custom exceptions usually be structured?", ["Inherit from BaseException","One class for everything","A package base class (inheriting Exception) with specific subclasses","Strings"], 2, "Callers can catch broad or specific."],
+  ["m", "Is it OK to use exceptions for control flow in Python?", ["Never","Yes in moderation (EAFP: try/except KeyError is idiomatic)","Only in tests","Only for loops"], 1, "EAFP, try first and handle the failure, is idiomatic where failures are rare."],
+  ["m", "What does `e.add_note(\"context\")` (3.11) do?", ["Changes the message","Attaches extra notes shown in the traceback","Logs it","Creates a group"], 1, "Notes appear after the message."],
+  ["m", "`int(\"x\")` and `\"a\" + 1` raise …", ["TypeError and ValueError","ValueError and TypeError","ValueError twice","KeyError and TypeError"], 1, "Right type with a wrong value, and wrong type for the operation."],
+  ["m", "Your exception works, but from a process pool comes `TypeError: missing 1 required positional argument`. Why?", ["Exceptions cannot be pickled","The pool changes the class","The other side calls the class with `e.args`, and `__init__` passed only the finished sentence to `super()`","`__str__` is missing"], 2, "Pass all arguments to `super().__init__` and build the text in `__str__`."],
+  ["m", "LookupError is the base of…", ["ValueError","OSError","AttributeError","KeyError and IndexError"], 3, "Catch both with LookupError."],
+  ["m", "Where should exceptions generally be caught?", ["Everywhere","Where you can handle them meaningfully (retry, fallback, translate) or at the top level to log","Never","Only in main"], 1, "Do not catch what you cannot handle."],
+  ["m", "What does Python 3.14 say to `return` inside `finally`?", ["It is a SyntaxError","A SyntaxWarning when compiling; the return still discards the exception","Nothing, it was always harmless","The exception now wins over the return"], 1, "PEP 765: also for `break` and `continue` that leave the block. The behaviour itself is unchanged."],
+  ["m", "What does `logging.exception(\"msg\")` do?", ["Raises","Logs at ERROR level including the current traceback","Prints only the message","Logs at DEBUG"], 1, "Use inside except blocks."],
+  ["m", "Why chain exceptions when translating them (`raise ApiError from e`)?", ["Speed","Keeps the root cause and traceback for debugging while exposing a domain-level error","Required","Hides details"], 1, "The caller sees a word of its own level, whoever debugs still sees the origin."],
+  ["m", "Why does Python delete `e` at the end of `except E as e:`?", ["To save the name for other uses","The exception holds its traceback, this holds the frames, and a frame holds `e`: a reference cycle","Because the exception is handled and no longer exists","It does not, `e` stays bound"], 1, "Keep it with `error = e` if you must, but it keeps all local variables of the frames alive."],
+  ["o", `def f():
+    try:
+        return "try"
+    finally:
+        print("finally runs", end=" ")
+print(f(), end=" ")`, ["try finally runs","try","finally runs try","finally runs"], 2, "finally runs before the return completes."],
+  ["o", `def f():
+    try:
+        x = 1
+    except ValueError:
+        print("except", end=" ")
+    else:
+        print("else", end=" ")
+    finally:
+        print("finally", end=" ")
+f()`, ["except finally","finally","else","else finally"], 3, "No exception: else then finally."],
+  ["o", `try:
+    try:
+        {}["k"]
+    except KeyError as e:
+        raise ValueError("bad config") from e
+except ValueError as e:
+    print(type(e.__cause__).__name__, e.__suppress_context__)`, ["None False","KeyError False","KeyError True","ValueError True"], 2, "from sets __cause__ and __suppress_context__."],
+  ["o", `try:
+    try:
+        1 / 0
+    except ZeroDivisionError:
+        raise KeyError("k")
+except KeyError as e:
+    print(type(e.__context__).__name__, e.__cause__)`, ["None None","KeyError None","ZeroDivisionError ZeroDivisionError","ZeroDivisionError None"], 3, "Implicit context, no explicit cause."],
+  ["o", `class AppError(Exception): pass
+class NotFound(AppError): pass
+try:
+    raise NotFound("user 7")
+except AppError as e:
+    print(type(e).__name__, e, isinstance(e, Exception))`, ["NotFound user 7 True","AppError user 7 True","NotFound NotFound True","AppError None False"], 0, "Catching the base catches subclasses."],
+  ["o", `def f():
+    for i in range(3):
+        try:
+            if i == 1:
+                continue
+            print("body", i, end=" ")
+        finally:
+            print("fin", i, end=" ")
+f()`, ["body 0 fin 0 fin 1 body 2 fin 2","body 0 fin 0 body 2 fin 2","body 0 body 2","fin 0 fin 1 fin 2"], 0, "finally runs on continue too."],
+  ["o", `def f():
+    try:
+        raise ValueError("lost")
+    finally:
+        raise RuntimeError("finally wins")
+try:
+    f()
+except RuntimeError as exc:
+    print(exc)`, ["finally wins","ValueError: lost","None","lost"], 0, "The new exception propagates with the original ValueError as its context."],
+  ["o", `try:
+    raise ValueError("base")
+except ValueError as e:
+    e.add_note("while parsing row 3")
+    print(e, e.__notes__)`, ["base ['while parsing row 3']","base while parsing row 3","base []","AttributeError"], 0, "`add_note` (3.11) leaves `str(e)` unchanged and collects its texts in `__notes__`."],
+  ["o", `print(issubclass(KeyboardInterrupt, Exception), issubclass(KeyError, LookupError), issubclass(OSError, Exception))`, ["False True True","True True True","False False True","True False True"], 0, "KeyboardInterrupt derives from BaseException."],
+  ["o", `try:
+    try:
+        int("x")
+    except ValueError:
+        raise KeyError("k") from None
+except KeyError as e:
+    print(e.__cause__, type(e.__context__).__name__, e.__suppress_context__)`, ["None ValueError True","None NoneType True","ValueError ValueError False","None ValueError False"], 0, "`from None` only hides the first exception in the output; it is still there as context."],
+  ["o", `e = "mine"
+try:
+    1 / 0
+except ZeroDivisionError as e:
+    pass
+try:
+    print(e)
+except NameError:
+    print("gone")`, ["gone","mine","division by zero","None"], 0, "At the end of the clause `e` is deleted, also if the name existed before."],
+  ["o", `class E(Exception):
+    def __init__(self, code, msg):
+        super().__init__(msg)
+        self.code = code
+try:
+    raise E(404, "not found")
+except E as e:
+    print(e.code, e, e.args)`, ["404 not found ('not found',)","404 (404, 'not found') (404, 'not found')","404 not found (404, 'not found')","TypeError"], 0, "args comes from super().__init__(msg)."],
+  ["t", "Explain BaseException vs Exception and why it matters for except clauses.", "BaseException is the root; Exception is the base for normal application errors. A few exceptions derive directly from BaseException because they are not errors to be handled routinely: KeyboardInterrupt (Ctrl+C), SystemExit (sys.exit), GeneratorExit (generator close) and, since 3.8, asyncio.CancelledError. `except Exception:` therefore lets those propagate so programs can be interrupted, exit, and cancel tasks properly, while a bare `except:` or `except BaseException:` would swallow them, causing processes that ignore Ctrl+C, tasks that cannot be cancelled and shutdowns that hang. Catch BaseException only to clean up and re-raise."],
+  ["t", "Describe explicit vs implicit exception chaining and when to use `from None`.", "Implicit chaining: raising a new exception inside an except (or finally) block sets the new exception’s `__context__` to the one being handled; tracebacks show both with “During handling of the above exception, another exception occurred”. Explicit chaining: `raise New from orig` sets `__cause__` and shows “The above exception was the direct cause of the following exception”, signalling intentional translation. Use `from e` when translating low-level errors into domain errors (keeping the root cause). Use `from None` when the original exception is an irrelevant implementation detail that would confuse users (e.g. KeyError inside a lookup that you report as AttributeError)."],
+  ["t", "How would you design an exception hierarchy for a library?", "Create one base exception per library (`class PaymentError(Exception)`) so callers can catch everything from your library in one clause, then specific subclasses for conditions callers may handle differently (`CardDeclined`, `InsufficientFunds`, `GatewayTimeout`), possibly grouped by retryability (`TransientPaymentError`). Inherit from built-ins where semantics match (`class InvalidAmount(PaymentError, ValueError)`) so generic handlers still work. Include structured attributes (error code, http status, retry_after) rather than encoding data in messages, keep messages actionable, never expose secrets, and document which exceptions each function raises."],
+  ["t", "What are EAFP and LBYL? Which does Python prefer and why?", "LBYL (look before you leap) checks preconditions first: `if key in d: v = d[key]`. EAFP (easier to ask forgiveness than permission) just tries and handles failure: `try: v = d[key] except KeyError: ...`. Python generally prefers EAFP: it is often faster when failures are rare, avoids duplicated lookups, and avoids race conditions where the condition changes between check and use (file exists then deleted). LBYL is still better when failures are common (exceptions are slower than a check) or when the check is cheap and clearer."],
+  ["t", "Explain the full semantics of try/except/else/finally with a return in each part.", "The try block runs; if it raises, the first matching except runs; if it does not raise, else runs; finally always runs last. A return in try or except is delayed until finally has run; if finally itself returns (or raises), it overrides the earlier return or in-flight exception (dangerous, warned about in 3.14). Put only the code that may raise the expected exception in try, the follow-up success logic in else (so its exceptions are not accidentally caught), and cleanup in finally (or better, a context manager)."],
+  ["t", "Where in an application should exceptions be caught?", "Catch an exception where you can do something meaningful: retry a transient failure, fall back to a default, translate it into a domain error at a layer boundary, or add context. Everywhere else, let it propagate. At the top level of each unit of work (request handler, CLI main, worker loop, task), catch broadly, log with traceback (logging.exception), report to error tracking, and return a safe error response. Anti-patterns: catching and ignoring, catching Exception deep in library code, logging and re-raising at every level (duplicate logs), and returning None on errors."],
+  ["t", "How should custom exceptions carry data?", "Pass a human-readable message to `super().__init__(message)` so str(e) and args are sensible, and store structured data as attributes (`self.code`, `self.field`, `self.retry_after`). Consider a `__str__` that formats the attributes. Keep exceptions picklable (they cross process boundaries in multiprocessing and task queues): pickling reconstructs from `self.args`, so either pass all data through args or implement `__reduce__`. Do not store large objects or open resources on exceptions, and never put secrets in messages that may be logged."],
+  ["t", "What does `add_note` add, and how does it compare with chaining?", "`exc.add_note(text)` (PEP 678, 3.11) appends strings to `exc.__notes__`, which tracebacks print after the message. It enriches an exception with context (which file, row, request id, retry attempt) without changing its type or wrapping it, so existing except clauses still match. Chaining (`raise New from exc`) changes the type to a higher-level error and keeps the original as cause. Use notes to add context while propagating, chaining to translate across abstraction boundaries."],
+  ["t", "Why is logging an exception and re-raising it at every layer an anti-pattern?", "Each layer logs the same failure, producing several stack traces for one error, cluttering logs, inflating alert counts and making it hard to tell how many failures actually occurred. It also mixes concerns: intermediate layers rarely have the full context to decide severity. Instead: let the exception propagate (adding context with notes or chaining where it helps) and log once at the boundary that handles it (request handler, job runner), with structured context and the traceback."],
+  ["t", "Exception or return value: how do you decide, and what does each cost?", "Ask whether the caller may overlook it. A normal answer, such as “no parcel for this name”, is returned, for example as `Parcel | None`. If the caller cannot go on without it, raise: nobody can overlook an exception, and it passes the levels that have nothing to contribute. Many APIs have both under two names, `dict.get` and `d[k]`. Never return None for “failed”, because nobody can tell it from “not there”. Costs: since 3.11 an unused `try` is nearly free, as the targets lie in a table beside the code; raising and catching costs several times an `if`. So EAFP where failures are rare, `get` in hot loops with many misses."],
+  ["c", "Translate errors across a boundary", "Write `load_user(store, user_id)` that returns `store[user_id]` but raises `UserNotFound(user_id)` (subclass of `AppError`, which subclasses Exception) **chained from** the original KeyError, with `e.user_id` set and message `\"user <id> not found\"`. A `TypeError` for unhashable ids must become `InvalidUserId` chained the same way.", `class AppError(Exception): pass
+
+def load_user(store, user_id):
+    return store[user_id]`, `store = {1: "ada"}
+assert load_user(store, 1) == "ada"
+try:
+    load_user(store, 2)
+except AppError as e:
+    assert type(e).__name__ == "UserNotFound" and e.user_id == 2
+    assert str(e) == "user 2 not found" and isinstance(e.__cause__, KeyError)
+else:
+    raise AssertionError("expected UserNotFound")
+try:
+    load_user(store, [1])
+except AppError as e:
+    assert type(e).__name__ == "InvalidUserId" and isinstance(e.__cause__, TypeError)`, `class AppError(Exception): pass
+
+class UserNotFound(AppError):
+    def __init__(self, user_id):
+        super().__init__(f"user {user_id} not found")
+        self.user_id = user_id
+
+class InvalidUserId(AppError):
+    pass
+
+def load_user(store, user_id):
+    try:
+        return store[user_id]
+    except KeyError as e:
+        raise UserNotFound(user_id) from e
+    except TypeError as e:
+        raise InvalidUserId(repr(user_id)) from e`],
+  ["c", "Parse with error notes", "Write `parse_rows(rows)` converting each `\"name,qty\"` string into `(name, int(qty))`. On any failure, re-raise the **original** exception type with a note `\"row N: <row>\"` (N starting at 1) using `add_note`.", `def parse_rows(rows):
+    return [(r.split(",")[0], int(r.split(",")[1])) for r in rows]`, `assert parse_rows(["a,1", "b,2"]) == [("a", 1), ("b", 2)]
+try:
+    parse_rows(["a,1", "b,x"])
+except ValueError as e:
+    assert e.__notes__ == ["row 2: b,x"], e.__notes__
+else:
+    raise AssertionError
+try:
+    parse_rows(["nocomma"])
+except IndexError as e:
+    assert e.__notes__ == ["row 1: nocomma"]`, `def parse_rows(rows):
+    out = []
+    for n, row in enumerate(rows, 1):
+        try:
+            name, qty = row.split(",")[0], row.split(",")[1]
+            out.append((name, int(qty)))
+        except Exception as e:
+            e.add_note(f"row {n}: {row}")
+            raise
+    return out`],
+  ["c", "Retry only transient errors", "Write `call(fn, attempts=3)` that retries `fn()` when it raises `TransientError` (your own class), re-raises the last TransientError after the final attempt, and never retries other exceptions. KeyboardInterrupt must not be caught. Return the result on success.", `class TransientError(Exception): pass
+
+def call(fn, attempts=3):
+    for _ in range(attempts):
+        try:
+            return fn()
+        except BaseException:
+            pass`, `n = {"c": 0}
+def flaky():
+    n["c"] += 1
+    if n["c"] < 3: raise TransientError("t")
+    return "ok"
+assert call(flaky) == "ok" and n["c"] == 3
+def always(): raise TransientError("last")
+try:
+    call(always, attempts=2); raise AssertionError
+except TransientError as e:
+    assert str(e) == "last"
+m = {"c": 0}
+def bug():
+    m["c"] += 1; raise KeyError
+try:
+    call(bug)
+except KeyError:
+    assert m["c"] == 1
+def stop(): raise KeyboardInterrupt
+try:
+    call(stop); raise AssertionError
+except KeyboardInterrupt:
+    pass`, `class TransientError(Exception): pass
+
+def call(fn, attempts=3):
+    for i in range(attempts):
+        try:
+            return fn()
+        except TransientError:
+            if i == attempts - 1:
+                raise`],
+],
+/* == end exceptions-deep == */
 };

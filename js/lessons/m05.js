@@ -1,104 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == exceptions-deep == */
-'exceptions-deep': lesson({
-  learn: ['Navigate the exception hierarchy (BaseException vs Exception)', 'Use try/except/else/finally precisely', 'Chain exceptions with raise from (and suppress with from None)', 'Design custom exception hierarchies', 'Know finally’s surprising semantics', 'Read tracebacks and add notes'],
-  met: ['Hierarchy', 'Flow', 'Design'],
-  boxes: [['base', 'BaseException', 'layers', 'root'], ['exc', 'Exception', 'bug', 'catch these'], ['sys', 'SystemExit, KeyboardInterrupt', 'x', 'do not catch'], ['custom', 'Your hierarchy', 'flag', 'AppError → …']],
-  steps: [
-    { tag: 'SETUP', n: 'Exceptions as control', h: 'Exceptions are objects that unwind the stack',
-      p: ['Raising an exception creates an object and **unwinds** the call stack frame by frame until an `except` clause matches its type. Each frame passed through runs its `finally` blocks and `with` exits. If nothing matches, the interpreter prints the **traceback** (the chain of frames) and exits (or the thread/task dies).',
-        'In Python, exceptions are the normal way to signal errors (EAFP style: “easier to ask forgiveness than permission”: `try: d[k] except KeyError:` rather than checking first), so designing and handling them well is a core skill.'],
-      c: ['key', 'raise unwinds frames until a matching except; finally blocks and with-exits run on the way.'], on: ['exc'], note: 'try: value = cache[key]\nexcept KeyError: value = load(key)      # EAFP', m: ['tree', '—', '—'] },
-    { tag: 'THEORY', n: 'Hierarchy', h: 'Theory: the exception hierarchy',
-      p: ['All exceptions derive from **`BaseException`**. Directly under it: `SystemExit` (sys.exit), `KeyboardInterrupt` (Ctrl-C), `GeneratorExit`, `BaseExceptionGroup`, and **`Exception`**, the base of everything a program should normally handle: `ValueError`, `TypeError`, `KeyError`/`IndexError` (under `LookupError`), `OSError` (with `FileNotFoundError`, `PermissionError`, `TimeoutError`, `ConnectionError`), `ArithmeticError`, `RuntimeError`, …',
-        'That design is why **`except Exception:`** is the broadest reasonable catch: it lets Ctrl-C and `sys.exit()` through. A bare `except:` (or `except BaseException:`) catches those too, making programs impossible to stop; only use it to log and **re-raise**.'],
-      c: ['key', 'Catch Exception (or narrower), never bare except: — that also swallows KeyboardInterrupt and SystemExit.'], on: ['base', 'exc', 'sys'], note: 'BaseException → SystemExit, KeyboardInterrupt, GeneratorExit, Exception → ValueError, OSError, …', m: ['tree', '—', '—'] },
-    { tag: 'CONCEPT', n: 'else & finally', h: 'try / except / else / finally precisely',
-      p: ['`try:` the risky code only. `except SpecificError as e:` handlers, most specific first (the first matching clause wins, and a base class listed first shadows its subclasses). `else:` runs **only if no exception** occurred, and its own exceptions are not caught by the handlers above, so put the “success path” there to avoid accidentally catching errors from it. `finally:` always runs.',
-        'Keep the `try` block minimal: `try: f = open(p)\nexcept FileNotFoundError: …\nelse:\n    with f: process(f)` ensures a FileNotFoundError raised deep inside `process` is not mistaken for “the config file is missing”.'],
-      c: ['tip', 'Keep try minimal; put the success path in else so its errors are not misattributed.'], on: ['exc'], note: 'try: f = open(p)\nexcept FileNotFoundError: use_defaults()\nelse:\n    with f: process(f)', m: ['tree', 'flow', '—'] },
-    { tag: 'PROBLEM', n: 'finally surprises', h: 'finally’s surprising semantics',
-      p: ['`finally` runs even if the `try` block **returns**: `def f(): try: return 1 finally: print("cleanup")` prints then returns 1. But a `return` (or `break`/`continue`) **inside** `finally` overrides everything: it replaces the try’s return value and **silently discards any in-flight exception**. Python 3.14 even starts warning about it (PEP 765).',
-        'Rule: `finally` is for cleanup only. Never `return`, `break` or `continue` from it, and never raise from it unless you mean to replace the original error.'],
-      c: ['warn', 'return inside finally swallows exceptions and overrides return values. Use finally only for cleanup.'], bad: ['exc'], note: 'def f():\n    try: raise ValueError\n    finally: return "ok"     # the ValueError vanishes', m: ['tree', 'flow', 'trap'] },
-    { tag: 'THEORY', n: 'Chaining', h: 'Theory: implicit and explicit chaining',
-      p: ['If an exception is raised **while handling** another, Python links them: the new exception’s `__context__` is the original, and the traceback prints both with “During handling of the above exception, another exception occurred”. That is **implicit** chaining, usually a sign of a bug in the handler.',
-        '**Explicit** chaining with `raise NewError(...) from original` sets `__cause__` and prints “The above exception was the direct cause of the following exception”: use it when translating low-level errors into domain errors (`except KeyError as e: raise UserNotFound(user_id) from e`). `raise NewError(...) from None` suppresses the context when the original is noise for the caller.'],
-      c: ['key', 'raise X from e: deliberate translation (keeps the cause). raise X from None: hide irrelevant internals.'], on: ['custom'], note: 'except KeyError as e:\n    raise UserNotFound(user_id) from e', m: ['tree', 'chained', 'trap'] },
-    { tag: 'SOLUTION', n: 'Custom hierarchy', h: 'Designing your own exception hierarchy',
-      p: ['Give your application or library **one base class** (`class AppError(Exception)`) and specific subclasses by **what the caller can do about it**: `NotFound(AppError)`, `PermissionDenied(AppError)`, `ValidationError(AppError)`, `ExternalServiceError(AppError)` with `RetryableError` beneath it. Callers can catch the base for “any of ours”, or a subclass for specific handling, and a web layer can map each class to an HTTP status (404, 403, 422, 502).',
-        'Carry structured data as attributes (`self.user_id`, `self.field`), set a clear message via `super().__init__(message)`, and multiply-inherit from a built-in when it helps callers: `class NotFound(AppError, LookupError)` is caught by code expecting LookupError too.'],
-      c: ['key', 'One base exception per app/library; subclasses by how callers react; structured attributes; map to HTTP codes.'], on: ['custom'], note: 'class AppError(Exception): ...\nclass NotFound(AppError, LookupError): status = 404\nclass RetryableError(AppError): ...', m: ['tree', 'chained', 'designed'] },
-    { tag: 'CONCEPT', n: 'Where to catch', h: 'Where to catch: boundaries, not everywhere',
-      p: ['Catch an exception where you can **do something meaningful**: retry, fall back, translate to a domain error, or report to the user. Everywhere else, let it propagate. Typical boundaries: the request handler (turn errors into HTTP responses), the job runner (mark job failed, alert), the CLI entry point (print a friendly message, exit code 1).',
-        'Anti-patterns: `except Exception: pass` (silent data loss), logging and re-raising at every layer (the same error logged five times), and catching to return None (callers then fail later with a confusing `NoneType` error). Use `logger.exception("…")` once at the boundary: it logs the full traceback.'],
-      c: ['warn', 'Never except Exception: pass. Catch at boundaries where you can act; log once with logger.exception.'], on: ['exc'], bad: ['sys'], note: 'try: handle(request)\nexcept AppError as e: return error_response(e)\nexcept Exception: logger.exception("unhandled"); return 500', m: ['tree', 'chained', 'boundaries'] },
-    { tag: 'CONCEPT', n: 'Tracebacks', h: 'Tracebacks, notes and exception attributes',
-      p: ['Every exception has `__traceback__` (frames), `__cause__`/`__context__` (chaining), `args`, and since 3.11 **`add_note()`**: `e.add_note(f"while processing row {i}")` appends context that appears in the printed traceback without changing the exception type. Ideal for loops over data where the row number is the most useful debugging fact.',
-        '`traceback.format_exception(e)` renders it as text for logs; Python 3.11+ tracebacks also point at the exact sub-expression that failed with `^^^^` markers. Read tracebacks **bottom-up**: the last line is the exception, the frame above it is where it was raised.'],
-      c: ['tip', 'e.add_note("while processing row 42") adds context without wrapping (3.11+). Read tracebacks bottom-up.'], on: ['exc'], note: 'except ValueError as e:\n    e.add_note(f"row {i}: {row!r}")\n    raise', m: ['tree', 'chained', 'notes'] },
-    { tag: 'TRADE-OFF', n: 'Exceptions vs returns', h: 'Trade-off: exceptions or return values?',
-      p: ['Use **exceptions** for conditions the immediate caller usually cannot handle and should not ignore: invalid input deep in a call stack, missing resources, broken invariants. Use **return values** (None, a result object, `Optional[T]`) for expected outcomes that are part of normal flow: “user not found” in a search function may be a perfectly normal `None`.',
-        'Performance: raising and catching costs microseconds, much more than an `if`, but setting up a `try` block is nearly free in CPython 3.11+ (“zero-cost” exceptions). So EAFP is fine where exceptions are rare; in a hot loop where “missing” is common, `dict.get()` beats catching KeyError.'],
-      c: ['tip', 'Exceptions for exceptional, unignorable failures; return values for expected outcomes; dict.get in hot loops.'], on: ['exc', 'custom'], note: 'find_user(email) -> User | None    ·    get_user(id) -> User  (raises NotFound)', m: ['tree', 'chained', 'chosen'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: exceptions in depth',
-      table: [['Topic', 'Rule'], ['Hierarchy', 'catch Exception subclasses; never bare except'], ['else / finally', 'success path in else; finally only for cleanup'], ['Chaining', 'raise X from e (translate), from None (hide)'], ['Custom', 'one base, subclasses by reaction, attributes'], ['Where', 'catch at boundaries; log once'], ['Notes', 'add_note for context (3.11+)']],
-      c: ['tip', 'Next: exception groups and robust error handling.'], on: ['base', 'exc', 'sys', 'custom'], note: 'Raise specific, catch at boundaries, chain deliberately.', m: ['tree', 'chained', 'chosen'] },
-  ],
-  code: { title: 'PYTHON', src: `import traceback
-
-class AppError(Exception):
-    status = 500
-class NotFound(AppError, LookupError):
-    status = 404
-    def __init__(self, kind, key):
-        super().__init__(f"{kind} {key!r} not found")
-        self.kind, self.key = kind, key
-
-USERS = {1: "ada"}
-def get_user(uid):
-    try:
-        return USERS[uid]
-    except KeyError as e:
-        raise NotFound("user", uid) from e
-
-try:
-    get_user(7)
-except LookupError as e:                       # caught via the built-in base
-    print(type(e).__name__, e, "| cause:", repr(e.__cause__), "| status", e.status)
-
-def f():
-    try:
-        return "from try"
-    finally:
-        print("finally runs before returning")
-print(f())
-
-def swallow():
-    try:
-        raise ValueError("lost")
-    finally:
-        return "finally returned"              # discards the ValueError!
-print(swallow())
-
-rows = ["1", "2", "x", "4"]
-try:
-    for i, r in enumerate(rows):
-        try:
-            int(r)
-        except ValueError as e:
-            e.add_note(f"while parsing row {i}: {r!r}")
-            raise
-except ValueError as e:
-    print("".join(traceback.format_exception_only(e)).strip())
-    print("notes:", e.__notes__)` },
-  quiz: [
-    ['Why avoid bare except:?', ['It is slow', 'It also catches KeyboardInterrupt and SystemExit', 'Syntax error'], 1, 'Use except Exception.'],
-    ['What does return inside finally do to an exception?', ['Re-raises it', 'Silently discards it', 'Nothing'], 1, 'Never return from finally.'],
-    ['raise NotFound(id) from e sets…', ['__context__ only', '__cause__ (explicit chaining)', 'Nothing'], 1, 'Prints “direct cause”.'],
-  ] }),
-/* == end exceptions-deep == */
 /* == exception-groups == */
 'exception-groups': lesson({
   learn: ['Explain why ExceptionGroup exists', 'Handle groups with except*', 'Raise and split exception groups', 'Handle errors from concurrent tasks (TaskGroup)', 'Design retry and fallback strategies', 'Validate many inputs and report all errors at once'],
@@ -454,4 +355,208 @@ on firing hotter off | 3.15: open during the whole iteration (3.14: on off firin
   cheat: ["`with mgr as x:` x = the result of `__enter__`; `__exit__(type, value, tb)` runs on every way out.","Truthy from `__exit__`: the exception is gone, the program goes on after the block. So no `return` there.","`@contextmanager`: one `yield` in `try/finally`. All or nothing: `except BaseException: rollback; raise` / `else: commit`.","`with a, b:` leaves b first. Error in `__enter__`: no `__exit__` for this one.","`ExitStack`: `enter_context`, `callback`, reverse order, `pop_all()` to hand over.","Once: file, generator manager. Again: `Lock`. Nested: `RLock`, `suppress`, `redirect_stdout`.","Ready-made: `suppress`, `closing`, `chdir` (3.11), `nullcontext`, `redirect_stdout`.","As a decorator: `@manager()`; generators and coroutines stay open only from 3.15 on."],
 }),
 /* == end context-managers == */
+/* == exceptions-deep == */
+'exceptions-deep': lesson({
+  min: 36,
+  learn: ["Say what happens on the stack when something is raised","Navigate the hierarchy and write except clauses in the right order","Use else and finally precisely and avoid the trap in finally","Chain exceptions on purpose, with from and from None","Design exceptions of your own that carry data and survive pickling","Read tracebacks, add notes, and choose between exception and return value"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["base","BaseException","layers","the root"],["exc","Exception","bug","catch these"],["sys","Exit, Ctrl-C","x","let them pass"],["custom","Your own","flag","ParcelError → …"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Unwinding", h: "Where does an error go?", 
+      p: ["A parcel counter: `serve()` calls `find_parcel(7)`, and this looks into the dictionary of the shelf. Number 7 is not there. In some languages the dictionary would now return a special value, and each caller would have to check it. Python **raises**: an object of the class `KeyError` is created, the normal flow stops, and the interpreter looks for somebody who feels responsible, first in the same function, then in its caller, and so on.",
+          "This search is called *unwinding the stack*. Every function on the way is left for good; its `finally` blocks and `with` exits run as it goes. The first `except` whose class fits ends the search, and the program goes on **after** that `try` statement, never back at the place of the error. If nobody fits, the interpreter prints the traceback and the program ends; in a thread or a task only this one ends."],
+      c: ["key","`raise` leaves one function after the other until an `except` fits. There is no way back to the line."], on: ["exc"], o: {"mem":{"l":"Unwinding","c":["shelf[7] in find_parcel","no except there, none in serve","caught in main, the program goes on there"],"hl":[2]}},
+      f: [["exc","mem","good","no except there, none in serve"]], note: "main() → serve() → find_parcel() → shelf[7]  ✗ KeyError: 7", m: ["shelf[7] in find_parcel","no except there, none in serve","caught in main, the program goes on there"] },
+    { tag: "THEORY", n: "Hierarchy", h: "What may except Exception not catch?", 
+      p: ["At the top stands `BaseException`. Directly below it are four classes that are no errors of the program: `SystemExit` (from `sys.exit()`), `KeyboardInterrupt` (Ctrl-C), `GeneratorExit` (a generator is being closed) and, since 3.8, `asyncio.CancelledError`. Besides them there is `Exception`, and below it everything you normally handle. Learn a few families: `LookupError` with `KeyError` and `IndexError`, `OSError` with `FileNotFoundError`, `PermissionError`, `TimeoutError` and `ConnectionError`, `ArithmeticError` with `ZeroDivisionError`.",
+          "From this follows the widest sensible net: `except Exception`. It lets Ctrl-C and a cancelled task through. A bare `except:` means `except BaseException:`; a loop with it cannot be stopped with Ctrl-C any more, and a task cannot be cancelled. The wide form is right only for cleaning up, and then it ends with `raise`. The difference between the two best-known: `TypeError` means the wrong type, `\"a\" + 1`, and `ValueError` the right type with a wrong value, `int(\"x\")`."],
+      c: ["key","`except Exception` at most. What stands beside it wants to end something: let it pass."], on: ["base"], o: {"mem":{"l":"Hierarchy","c":["while True: try: work() except: pass","Ctrl-C raises KeyboardInterrupt","swallowed: the program cannot be stopped"],"hl":[2]}},
+      f: [["base","mem","good","Ctrl-C raises KeyboardInterrupt"]], note: "BaseException → SystemExit · KeyboardInterrupt · GeneratorExit · CancelledError · Exception → …", m: ["while True: try: work() except: pass","Ctrl-C raises KeyboardInterrupt","swallowed: the program cannot be stopped"] },
+    { tag: "CONCEPT", n: "Which clause", h: "Which except is taken?", v: "Python 3.14", 
+      p: ["The clauses are tried from top to bottom, and the **first** one that fits wins; the others are not looked at. “Fits” means: the class of the exception is the named class or a subclass. So the special one has to stand above the general one. If `except OSError` comes first, `except FileNotFoundError` below it is dead code, and Python does not warn about it; a linter does. Only real inheritance counts: a class registered with an ABC does not match.",
+          "Several classes stand in a tuple: `except (KeyError, IndexError) as e:`. Since Python 3.14 the parentheses may be left out, but only **without** `as`: `except KeyError, IndexError:`. In Python 2 the same line meant “catch KeyError and call it IndexError”, so older readers will stop at it. The expression is evaluated only when something was raised, which is why a misspelt name after `except` may stay undiscovered for years."],
+      c: ["key","From top to bottom, the first fitting class wins. Subclasses above their base class."], on: ["exc"], o: {"mem":{"l":"Which clause","c":["FileNotFoundError is raised","except OSError stands first","taken; the special clause below is dead"],"hl":[2]}},
+      f: [["exc","mem","good","except OSError stands first"]], note: "except (KeyError, IndexError) as e: …      except KeyError, IndexError: …   # 3.14, without as", m: ["FileNotFoundError is raised","except OSError stands first","taken; the special clause below is dead"] },
+    { tag: "CONCEPT", n: "else & finally", h: "What belongs into try, and what not?", 
+      p: ["Only the line that may fail in the expected way. `try: f = open(path)` with `except FileNotFoundError: use_defaults()` is fine. If the processing also stands in the `try`, and deep inside it a completely different file is missing, your handler says “no settings, I take the defaults” and hides a real error. What should happen after success belongs into `else`: it runs only if nothing was raised, and its errors are **not** caught by the clauses above.",
+          "`finally` runs in every case: after success, after a handled error, after an unhandled one on its way out, and even if the `try` block returns or a loop is left by `break`. A `return value` in the `try` is calculated first, then `finally` runs, then the function returns. So `finally` is the place for releasing things. If there is a context manager for it, `with` is shorter, and you cannot forget it."],
+      c: ["key","`try` small, success into `else`, release in `finally` or better in `with`."], on: ["exc"], o: {"mem":{"l":"else & finally","c":["open works, a file deep inside is missing","the error comes from else","it flies on instead of “use the defaults”"],"hl":[2]}},
+      f: [["exc","mem","good","the error comes from else"]], note: "try: f = open(p) · except FileNotFoundError: defaults() · else: with f: process(f)", m: ["open works, a file deep inside is missing","the error comes from else","it flies on instead of “use the defaults”"] },
+    { tag: "PROBLEM", n: "The finally trap", h: "How can an exception vanish without except?", v: "Python 3.14", 
+      p: ["A `return` in `finally` has the last word. It replaces the return value of the `try` block, and it also **throws away an exception** that is on its way out. No `except`, no message, the function simply returns something. `break` and `continue` in a `finally` do the same. That was always legal, and it always was a source of errors that somebody searched for days. In a loop over jobs it turns a failed job into a silent one.",
+          "Python 3.14 finally reacts (PEP 765): these three now give a `SyntaxWarning` when they leave a `finally` block. It appears when the file is compiled, so you see it once and not again while the `.pyc` file exists; let your tests run with `-W error::SyntaxWarning` and you cannot miss it. A `raise` in `finally` is not affected: there the new exception replaces the old one, but the old one stays visible as its context."],
+      c: ["warn","No `return`, `break` or `continue` in `finally`: they silently discard the exception."], bad: ["exc"], o: {"mem":{"l":"The finally trap","c":["raise ValueError, then finally: return \"ok\"","return wins","the caller gets \"ok\" and learns nothing"],"hl":[2]}},
+      f: [["exc","mem","bad","return wins"]], note: "SyntaxWarning: 'return' in a 'finally' block", m: ["raise ValueError, then finally: return \"ok\"","return wins","the caller gets \"ok\" and learns nothing"] },
+    { tag: "THEORY", n: "The name e", h: "Why is e gone after the block?", 
+      p: ["After `except KeyError as e:` the name `e` does not exist any more: Python deletes it at the end of the clause, as if `del e` stood there. Whoever wants to use the exception later must give it a second name: `error = e`. It also deletes an `e` that you had before, for example a variable of your own with the same name, and then you get an `UnboundLocalError` or a `NameError` three lines further down.",
+          "The reason is memory. The exception holds its traceback, the traceback holds all the frames it came through, and each frame holds its local variables. One of these is `e` itself: a circle that only the garbage collector could break, and until then a big DataFrame from `load()` stays in memory. So do not collect exceptions in a list for long. If you need only the text, keep `str(e)` or `traceback.format_exception(e)`, or take off the frames with `e.with_traceback(None)`."],
+      c: ["key","`e` is deleted at the end of the clause, since an exception keeps all frames and their variables alive."], on: ["exc"], o: {"mem":{"l":"The name e","c":["except KeyError as e: … ; print(e)","del e at the end of the clause","NameError"],"hl":[2]}},
+      f: [["exc","mem","good","del e at the end of the clause"]], note: "e → e.__traceback__ → tb_frame → f_locals → e", m: ["except KeyError as e: … ; print(e)","del e at the end of the clause","NameError"] },
+    { tag: "THEORY", n: "Chaining", h: "What do the two sentences in the traceback mean?", 
+      p: ["If an exception is raised **while another is being handled**, Python remembers the first one as `__context__` of the second. The traceback shows both, and in between: “During handling of the above exception, another exception occurred”. That happens by itself, and it often means that the handler itself is broken. With `raise ParcelNotFound(7) from e` you say that it is intended: `__cause__` is set, and the sentence reads “The above exception was the direct cause of the following exception”.",
+          "So translate at the border of a layer. The caller of `find_parcel` should not have to know that there is a dictionary inside; tomorrow it is a database, and the `KeyError` becomes something else. It catches `ParcelNotFound`, and whoever searches the cause still finds the `KeyError` with its line. `from None` hides the first exception in the output, which is right when it is a mere detail and would only confuse. It remains readable in `__context__`."],
+      c: ["key","`from e` for a translation, `from None` for a detail that disturbs. Without either it looks like an accident."], on: ["custom"], o: {"mem":{"l":"Chaining","c":["KeyError: 7 in the shelf","raise ParcelNotFound(7) from e","the caller sees its own word, the cause is kept"],"hl":[2]}},
+      f: [["custom","mem","good","raise ParcelNotFound(7) from e"]], note: "__context__: set automatically · __cause__: set by from · __suppress_context__: set by from", m: ["KeyError: 7 in the shelf","raise ParcelNotFound(7) from e","the caller sees its own word, the cause is kept"] },
+    { tag: "CONCEPT", n: "Raise again", h: "raise or raise e?", 
+      p: ["Sometimes you only want to look at an exception: log it, count it, add something, and then pass it on. For this there is the bare `raise`: it sends the current exception on, with the traceback it already has. `raise e` does nearly the same, but adds the present line once more, so the traceback shows your function twice. Worse is `raise type(e)(str(e))` or `raise Exception(f\"failed: {e}\")`: that is a new exception of a weaker class, and a caller who caught `KeyError` does not catch it any more.",
+          "A bare `raise` works only while an exception is being handled, and also in a function that the handler calls. Elsewhere it gives `RuntimeError: No active exception to reraise`. If a handler catches too much because the class is too coarse, look at the details and send the rest on: `except OSError as e: if e.errno != errno.ENOSPC: raise`. For many such cases there are classes by now: `FileExistsError` instead of `EEXIST`."],
+      c: ["key","Send it on with a bare `raise`: same object, same class, clean traceback."], on: ["exc"], o: {"mem":{"l":"Raise again","c":["except KeyError: log(); raise","the same object goes on","find_parcel appears once in the traceback, with raise e twice"],"hl":[2]}},
+      f: [["exc","mem","good","the same object goes on"]], note: "except OSError as e: · if e.errno != errno.ENOSPC: raise · make_room()", m: ["except KeyError: log(); raise","the same object goes on","find_parcel appears once in the traceback, with raise e twice"] },
+    { tag: "CONCEPT", n: "Your own", h: "How do you cut your own exceptions?", 
+      p: ["A library or an application gets **one** base class: `class ParcelError(Exception)`. Below it stand classes sorted not by the place where they arise but by **what the caller can do**: `ParcelNotFound` (say so, 404), `NotAllowed` (403), `BadInput` (correct it, 422), `CarrierDown` (try again later, 503). So a caller can catch one kind, or with the base class everything that comes from you, and a web layer needs one table from class to status.",
+          "Data belongs into attributes, not into the text: `e.number` can be used, whereas a number in a sentence would have to be cut out again. Inherit additionally from a built-in class if it really fits: `class ParcelNotFound(ParcelError, LookupError)` is then caught by code that knows nothing of you. Do not overdo it: three to eight classes are enough for most programs. If nobody will ever catch a class separately, a `ValueError` with a good text does the job."],
+      c: ["key","One base class, a few kinds according to the reaction, data as attributes."], on: ["custom"], o: {"mem":{"l":"Your own","c":["ParcelNotFound(7)","except LookupError / except ParcelError / table: 404","each caller finds the net that suits it"],"hl":[2]}},
+      f: [["custom","mem","good","except LookupError / except ParcelError / table: 404"]], note: "class ParcelNotFound(ParcelError, LookupError): status = 404", m: ["ParcelNotFound(7)","except LookupError / except ParcelError / table: 404","each caller finds the net that suits it"], hub: [["rest","error-responses"]] },
+    { tag: "PROBLEM", n: "args and pickle", h: "Why does it break only in the process pool?", 
+      p: ["Your exception works everywhere, until it crosses a process border: in a `ProcessPoolExecutor`, in Celery, in pytest-xdist. There it is pickled, and the other side creates it anew by calling the class with `e.args`. `args` is what reached `BaseException`. If your `__init__(self, number, shelf)` only passes one finished sentence to `super().__init__(text)`, then the other side calls it with one argument instead of two, and instead of your message you get `TypeError: missing 1 required positional argument`.",
+          "The simplest way out: pass **all** the arguments on and build the sentence only in `__str__`. `super().__init__(number, shelf)` and `def __str__(self): return f\"parcel {self.number} …\"`. Now `args` is complete, copying and pickling work, and nobody has to remember anything. The alternative is `__reduce__`. And put nothing into an exception that cannot be pickled or should not be seen: no open connection, no password, for the text ends up in logs."],
+      c: ["warn","`args` must be what `__init__` needs. Pass everything to `super().__init__` and build the text in `__str__`."], bad: ["custom"], o: {"mem":{"l":"args and pickle","c":["args == (\"parcel 7 not in B\",)","ParcelNotFound(*args)","TypeError: one argument is missing"],"hl":[2]}},
+      f: [["custom","mem","bad","ParcelNotFound(*args)"]], note: "super().__init__(number, shelf)  ·  def __str__(self): return f\"parcel {self.number} not in {self.shelf}\"", m: ["args == (\"parcel 7 not in B\",)","ParcelNotFound(*args)","TypeError: one argument is missing"] },
+    { tag: "CONCEPT", n: "Traceback & notes", h: "How do you read 40 lines of traceback?", v: "Python 3.11", 
+      p: ["From the bottom. The last line says **what**: class and text. Above it stands **where** it was raised, and further up who called whom, with the oldest on top, “most recent call last”. Now look for the lowest line that belongs to *your* code; below it there is often only library. Since 3.11 markers show the exact part of the line: in `order[\"address\"][\"city\"]` you see which of the two was `None`. With chained exceptions read the **first** block: there it began.",
+          "Also since 3.11 you can write something on an exception without changing it: `e.add_note(f\"line {n} of {path}\")`, then `raise`. The note is printed below the message and lies in `e.__notes__`. It is ideal where the function at the bottom knows what is wrong but only the loop further up knows *with which record*. Class and `str(e)` stay the same, so every `except` still works, and each level may add its own note."],
+      c: ["key","Read from the bottom; the first block of a chain is the origin. `add_note` adds what only the upper level knows."], on: ["exc"], o: {"mem":{"l":"Traceback & notes","c":["ValueError: invalid literal for int(): 'x'","add_note(\"line 3 of parcels.csv\")","the same error, and you know where to look"],"hl":[2]}},
+      f: [["exc","mem","good","add_note(\"line 3 of parcels.csv\")"]], note: "except ValueError as e: e.add_note(f\"line {n}: {row!r}\"); raise", m: ["ValueError: invalid literal for int(): 'x'","add_note(\"line 3 of parcels.csv\")","the same error, and you know where to look"] },
+    { tag: "CASE", n: "Where to catch", h: "Who should catch it?", 
+      p: ["The one who can **do** something: try again, take a substitute, translate it, or tell a person. All others let it pass. In a service that is mostly the border of a unit of work: the request handler makes an answer out of it, the worker marks the job as failed, `main()` of a command prints a sentence and ends with code 1. There `except Exception` is right, together with one `logger.exception(\"…\")`, which writes the whole traceback.",
+          "Three habits cost the most time. `except Exception: pass` makes errors invisible, and you find them weeks later in the data. Logging and raising again at **each** level gives five reports of one error. And `return None` in the handler moves the problem: later something fails with `'NoneType' object has no attribute …`, far away from the cause. How layers should divide this among themselves is the subject of “Designing for Errors” in the module on clean code."],
+      c: ["key","Catch where you can act, and at the border of a unit of work. Log once, there."], on: ["custom"], o: {"mem":{"l":"Where to catch","c":["error in the shelf, 4 levels up","three let it pass, the handler catches","one log entry, one answer 404"],"hl":[2]}},
+      f: [["custom","mem","good","three let it pass, the handler catches"]], note: "except ParcelError as e: answer(e.status, str(e))  ·  except Exception: logger.exception(\"unexpected\"); answer(500)", m: ["error in the shelf, 4 levels up","three let it pass, the handler catches","one log entry, one answer 404"] },
+    { tag: "TRADE-OFF", n: "Or return None?", h: "Exception or return value?", 
+      p: ["Ask whether the caller may overlook it. An exception cannot be overlooked; a `None` can. “The customer asks whether there is a parcel for him” has two normal answers, so `find(name)` returns `Parcel or None`. “Hand out parcel 7” cannot go on without parcel 7, so `get(7)` raises. Many libraries have both, with different names: `dict.get` and `d[k]`, `str.find` and `str.index`. What you should not do is return `None` for *failed*: nobody can tell it from *not there*.",
+          "The price: a `try` that nothing happens in costs practically nothing since 3.11, as the jump targets lie in a table beside the code. Raising and catching takes well below a microsecond at best and grows with the depth of the stack, several times as much as an `if`. That is why trying first (EAFP) pays when failures are rare, and it avoids the gap between “the file exists” and opening it. In a hot loop where every second key is missing, take `dict.get`."],
+      c: ["key","A normal answer is returned, a failure is raised. `try` is nearly free, raising is not."], on: ["exc"], o: {"mem":{"l":"Or return None?","c":["every second key is missing, a million times","d.get(k) instead of try/except KeyError","several times faster"],"hl":[2]}},
+      f: [["exc","mem","good","d.get(k) instead of try/except KeyError"]], note: "find(name) -> Parcel | None      ·      get(number) -> Parcel   # raises ParcelNotFound", m: ["every second key is missing, a million times","d.get(k) instead of try/except KeyError","several times faster"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["An exception is an object that leaves one function after the other until an `except` fits, and on its way `finally` and `with` do their work. You catch the narrowest class that says what you mean, keep the `try` small, and let everything through that wants to end the program. In `finally` you only clean up. Translate at the borders with `from e`, send on with a bare `raise`, and add with `add_note` what only you know.",
+          "At the parcel counter it now looks like this: the shelf raises `KeyError`, `find_parcel` makes `ParcelNotFound` with the number out of it, `serve` has nothing to contribute and lets it pass, and the counter says “I have no parcel 7”. In the log stands one entry with both tracebacks. One question is left open: what if ten carriers are asked at the same time, and three of them fail? One `raise` carries only one exception. That is the subject of the next lesson."],
+      c: ["key","Raise precisely, catch where you can act, lose nothing on the way."], on: ["base"], o: {"mem":{"l":"Recap","c":["shelf[7]","KeyError → ParcelNotFound from e → counter","“I have no parcel 7”, and one log entry with the cause"],"hl":[2]}},
+      f: [["base","mem","good","KeyError → ParcelNotFound from e → counter"]], note: "try small · else success · finally cleanup · raise … from e", m: ["shelf[7]","KeyError → ParcelNotFound from e → counter","“I have no parcel 7”, and one log entry with the cause"],
+      table: [["Topic","Rule"],["Hierarchy","at most except Exception; never a bare except"],["Order","subclasses first, the first fitting clause wins"],["else, finally","success path in else; finally without return"],["Chaining","from e translates, from None hides a detail"],["Raise again","bare raise, not raise e"],["Your own","one base class, kinds by reaction, args complete"],["Notes","add_note for what only the upper level knows (3.11)"]] },
+  ],
+  code: { title: 'PYTHON', name: "parcels.py", src: `import traceback
+
+class ParcelError(Exception): status = 500
+class ParcelNotFound(ParcelError, LookupError):
+    status = 404
+    def __init__(self, number, shelf):
+        super().__init__(number, shelf)                 # everything goes into args: pickling works
+        self.number, self.shelf = number, shelf
+    def __str__(self): return f"parcel {self.number} is not in shelf {self.shelf}"
+
+SHELF = {1: "books", 2: "shoes"}
+
+def find_parcel(number):
+    try: return SHELF[number]
+    except KeyError as e: raise ParcelNotFound(number, "B") from e
+
+def serve(number):
+    try: what = find_parcel(number)
+    except LookupError as e: print(f"{type(e).__name__}: {e} | cause {e.__cause__!r} | status {e.status}")
+    else: print("here you are:", what)                  # only after success
+    finally: print("next, please")                      # always
+
+serve(1); serve(7)
+
+def read(lines):
+    for n, line in enumerate(lines, 1):
+        try: yield int(line)
+        except ValueError as e:
+            e.add_note(f"line {n} of parcels.csv")      # same object, same class
+            raise
+try: print(sum(read(["1", "2", "x"])))
+except ValueError as e: print("".join(traceback.format_exception_only(e)).strip())
+
+def connect():
+    try: raise ConnectionError("carrier does not answer")
+    except ConnectionError: log = undefined_name        # a bug in the handler: chained automatically
+try: connect()
+except NameError as e: print(type(e).__name__, "| context:", type(e.__context__).__name__, "| cause:", e.__cause__)`, out: `here you are: books
+next, please
+ParcelNotFound: parcel 7 is not in shelf B | cause KeyError(7) | status 404
+next, please
+ValueError: invalid literal for int() with base 10: 'x'
+line 3 of parcels.csv
+NameError | context: ConnectionError | cause: None
+` },
+  codes: [{ title: 'PYTHON', name: "traps.py", src: `import pickle, traceback, warnings
+from abc import ABCMeta
+
+SOURCE = '''
+def job():
+    try: raise ValueError("lost")
+    finally: return "ok"
+print("the caller sees:", job())
+'''
+with warnings.catch_warnings(record=True) as seen:       # 3.14: a warning when it is compiled
+    warnings.simplefilter("always")
+    exec(compile(SOURCE, "job.py", "exec"))
+
+def deep(): raise KeyError(7)
+def bare():
+    try: deep()
+    except KeyError: raise
+def named():
+    try: deep()
+    except KeyError as e: raise e
+for f in bare, named:
+    try: f()
+    except KeyError as e: print(f"{f.__name__:6}", [frame.name for frame in traceback.extract_tb(e.__traceback__)][1:])
+
+class Bad(Exception):
+    def __init__(self, number, shelf): super().__init__(f"parcel {number} not in {shelf}")
+class Good(Exception):
+    def __init__(self, number, shelf): super().__init__(number, shelf); self.number, self.shelf = number, shelf
+    def __str__(self): return f"parcel {self.number} not in {self.shelf}"
+for cls in Bad, Good:
+    e = cls(7, "B")
+    try: print(f"{cls.__name__:5} args {e.args} -> again: {cls(*e.args)}")         # what pickle does on the other side
+    except TypeError as why: print(f"{cls.__name__:5} args {e.args} -> {str(why).split('() ')[1]}")
+
+class Net(Exception, metaclass=ABCMeta): pass
+Net.register(ValueError)
+try:
+    try: int("x")
+    except Net: print("caught by the ABC")
+except ValueError: print("issubclass says", issubclass(ValueError, Net), "but except wants real inheritance")
+
+e = "my own variable"
+try: deep()
+except KeyError as e: pass
+try: print(e)
+except NameError as gone: print("afterwards:", gone)`, out: `the caller sees: ok
+bare   ['bare', 'deep']
+named  ['named', 'named', 'deep']
+Bad   args ('parcel 7 not in B',) -> missing 1 required positional argument: 'shelf'
+Good  args (7, 'B') -> again: parcel 7 not in B
+issubclass says True but except wants real inheritance
+afterwards: name 'e' is not defined
+` }, { title: 'PYTHON', name: "cost.py", src: `import timeit
+
+full, empty = {"k": 1}, {}
+
+def ask(d):
+    return d.get("k")
+def try_it(d):
+    try: return d["k"]
+    except KeyError: return None
+
+def best(f, d): return min(timeit.repeat(lambda: f(d), number=20_000, repeat=5))
+
+hit, miss, get = best(try_it, full), best(try_it, empty), best(ask, empty)
+print("no exception: try costs about as much as get:", hit < 2 * get)
+print("with an exception it costs clearly more:", miss > 1.5 * hit)
+
+# where the jump targets are: a table beside the code, nothing in the normal path
+import dis, io
+text = io.StringIO(); dis.dis(try_it, file=text)
+print("ExceptionTable in the code object:", "ExceptionTable" in text.getvalue())`, out: `no exception: try costs about as much as get: True
+with an exception it costs clearly more: True
+ExceptionTable in the code object: True
+` }],
+  quiz: [["Why no bare except: ?",["It is slow","It also catches KeyboardInterrupt, SystemExit and CancelledError","It is a syntax error since 3.14"],1,"Nothing can be stopped or cancelled any more. At most `except Exception`."],["A function raises ValueError in try and has return \"ok\" in finally. What does the caller get?",["ValueError","Both","\"ok\", and the exception is gone"],2,"The return discards it. Python 3.14 warns when compiling."],["You want to log an exception and pass it on. What do you write?",["raise","raise Exception(str(e))","return e"],0,"The same object goes on, with class and traceback."]],
+  cheat: ["Widest net: `except Exception`. Beside it: `SystemExit`, `KeyboardInterrupt`, `GeneratorExit`, `CancelledError`.","First fitting clause wins, subclasses first. Tuple for several; without parentheses and `as` from 3.14.","`else`: only after success, not covered by the clauses above. `finally`: always, never with `return`.","`raise New(…) from e` translates; `from None` hides; without from it is `__context__`.","Pass on: bare `raise`. `e` is deleted after the clause.","Your own: one base class, 3–8 kinds by reaction, attributes; all arguments to `super().__init__`.","`e.add_note(\"line 3\")` (3.11). Read a traceback from the bottom, a chain from its first block.","Normal answer: return. Failure: raise. Catch and log once at the border of the unit of work."],
+}),
+/* == end exceptions-deep == */
 };
