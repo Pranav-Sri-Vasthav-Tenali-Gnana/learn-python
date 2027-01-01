@@ -1,127 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == decorator-arguments == */
-'decorator-arguments': lesson({
-  learn: ['Write decorator factories with three levels of nesting', 'Support both @deco and @deco(...) syntax', 'Keep state per decorated function or per decorator call', 'Read the decorated function’s arguments with signature.bind', 'Validate decorator arguments early', 'Explain each level’s lifetime'],
-  met: ['Levels', 'State', 'Syntax'],
-  boxes: [['fac', 'Factory', 'gear', 'retry(times=3)'], ['deco', 'Decorator', 'layers', 'deco(fn)'], ['wrap', 'Wrapper', 'code', 'wrapper(*a, **k)'], ['fn', 'Function', 'flag', 'the original']],
-  extra: { lv: { k: 'chips', x: 500, y: 330, w: 860, l: '@retry(times=3) ABOVE def fetch MEANS', c: ['1 retry(times=3) → deco', '2 deco(fetch) → wrapper', '3 fetch = wrapper', 'each level is a closure over the one above'] } },
-  steps: [
-    { tag: 'SETUP', n: 'Parameters', h: 'Decorators that need configuration',
-      p: ['`@retry` with a fixed 3 attempts is limiting; you want `@retry(times=5, exceptions=(ConnectionError,))`. Look at what `@` expects: an expression that evaluates to a **decorator**. So `retry(times=5)` must **return a decorator**. That decorator receives the function and returns the wrapper.',
-        'Result: three nested functions. The outer one is a **decorator factory** (takes configuration), the middle one is the **decorator** (takes the function), the inner one is the **wrapper** (takes the call’s arguments).'],
-      c: ['key', '@retry(times=5) means fn = retry(times=5)(fn): a factory that returns a decorator.'], on: ['fac', 'deco', 'wrap'], o: { lv: { hl: [0, 1, 2] } }, note: '@retry(times=5)\ndef fetch(): ...      ≡      fetch = retry(times=5)(fetch)', f: [['fac', 'deco', 'good', 'returns'], ['deco', 'wrap', 'good', 'returns']], m: ['3 levels', '—', '—'] },
-    { tag: 'CONCEPT', n: 'Three levels', h: 'Writing the three levels',
-      p: ['`def retry(times=3, exceptions=(Exception,)):\n    def deco(fn):\n        @functools.wraps(fn)\n        def wrapper(*args, **kwargs):\n            for attempt in range(1, times + 1):\n                try:\n                    return fn(*args, **kwargs)\n                except exceptions:\n                    if attempt == times:\n                        raise\n        return wrapper\n    return deco`.',
-        'Each level is a **closure** over the level above: `wrapper` sees `fn` (from `deco`) and `times`/`exceptions` (from `retry`). The playground exercise “retry(times, exceptions)” has you write exactly this with tests, including the rule that exceptions not listed are **not** retried.'],
-      c: ['tip', 'Factory returns deco; deco returns wrapper; wrapper sees both fn and the configuration through closures.'], on: ['fac', 'deco', 'wrap', 'fn'], note: 'retry(...) → deco · deco(fn) → wrapper · wrapper(*a, **k) → result', m: ['3 levels', '—', '—'] },
-    { tag: 'THEORY', n: 'Lifetimes', h: 'Theory: what each level’s variables live for',
-      p: ['**Factory variables** (`times`, `exceptions`) are created once per `@retry(...)` expression, i.e. once per decorated function, and are shared by all calls of that function. **Decorator variables** (anything defined in `deco` before `wrapper`) are also once per decorated function. **Wrapper locals** are fresh on every call.',
-        'This tells you where to put state: per-function counters or caches belong in `deco` (or as attributes on `wrapper`, which are visible to callers: `wrapper.calls = 0`); per-call state belongs in `wrapper`. A cache dict placed at module level would be shared across **all** functions using the decorator, which is usually a bug.'],
-      c: ['key', 'Factory/deco variables: once per decorated function, shared by its calls. Wrapper locals: per call.'], on: ['deco', 'wrap'], note: 'def deco(fn): cache = {}   # one cache per decorated function\n    def wrapper(*a): ...      # per-call locals', m: ['3 levels', 'scoped', '—'] },
-    { tag: 'PROBLEM', n: 'Forgot ()', h: 'The @retry vs @retry() mistake',
-      p: ['With a three-level factory, writing `@retry` (no parentheses) calls `retry(fetch)`: `times` becomes the **function**, and `fetch` becomes `deco`, the inner decorator. Calling `fetch()` then fails with a confusing error (missing argument `fn`). Writing `@timed()` on a two-level decorator fails the other way.',
-        'Two remedies: be consistent (factories always with parentheses) and make the factory **validate** its arguments: `if callable(times): raise TypeError("use @retry() with parentheses")`, or support both forms (next step).'],
-      c: ['warn', '@factory without () passes the function as the first config argument: confusing errors later.'], bad: ['fac'], note: '@retry\ndef fetch(): ...    →  retry(fetch): times = fetch  ✗', m: ['3 levels', 'scoped', 'ambiguous'] },
-    { tag: 'SOLUTION', n: 'Optional args', h: 'Supporting both @deco and @deco(...)',
-      p: ['The standard pattern makes the function the first **optional** parameter and all configuration **keyword-only**: `def log(fn=None, *, prefix="call"):\n    def deco(f):\n        @functools.wraps(f)\n        def wrapper(*a, **k): ...\n        return wrapper\n    return deco(fn) if fn is not None else deco`.',
-        '`@log` calls `log(fn)` → decorates immediately. `@log(prefix=">>")` calls `log(prefix=">>")` with `fn=None` → returns `deco`. The keyword-only `*` is essential: it makes `@log(">>")` a TypeError instead of silently treating the string as the function. This is how libraries like `pytest.fixture` and `dataclasses.dataclass` accept both forms.'],
-      c: ['key', 'fn=None first, configuration keyword-only, return deco(fn) if fn else deco.'], on: ['fac', 'deco'], note: 'def log(fn=None, *, prefix="call"): ... return deco(fn) if fn is not None else deco', m: ['2 or 3', 'scoped', 'both forms'] },
-    { tag: 'CONCEPT', n: 'Reading arguments', h: 'Reading the decorated function’s arguments properly',
-      p: ['Decorators often need a specific argument: validate `user_id`, include `account_id` in a log line, build a cache key. Grabbing `args[0]` breaks when the caller uses keywords. The robust approach binds the call to the original signature: `sig = inspect.signature(fn)` (computed once in `deco`), then in the wrapper `bound = sig.bind(*args, **kwargs); bound.apply_defaults(); user_id = bound.arguments["user_id"]`.',
-        'Binding also validates the call (missing or extra arguments raise TypeError before your logic runs). Compute the signature once per function (in `deco`), not on every call, because `inspect.signature` is relatively slow.'],
-      c: ['tip', 'Bind calls with inspect.signature(fn).bind(...) and apply_defaults(); compute the signature once in deco.'], on: ['wrap', 'fn'], note: 'sig = inspect.signature(fn)          # once\nb = sig.bind(*args, **kwargs); b.apply_defaults(); b.arguments["user_id"]', m: ['2 or 3', 'scoped', 'bound'] },
-    { tag: 'SOLUTION', n: 'Validation decorator', h: 'Example: @require(role="admin")',
-      p: ['A realistic factory: `def require(*, role):\n    def deco(fn):\n        sig = inspect.signature(fn)\n        if "user" not in sig.parameters: raise TypeError(f"{fn.__name__} needs a user parameter")\n        @functools.wraps(fn)\n        def wrapper(*a, **k):\n            user = sig.bind(*a, **k).arguments["user"]\n            if role not in user.roles: raise PermissionError(role)\n            return fn(*a, **k)\n        return wrapper\n    return deco`.',
-        'Notice the **definition-time check** in `deco`: decorating a function without a `user` parameter fails at import, not in production on the first request. Fail early wherever the decorator can know something is wrong.'],
-      c: ['key', 'Check what you can at decoration time (missing parameters, bad config) so mistakes fail at import.'], on: ['fac', 'deco', 'wrap'], note: '@require(role="admin")\ndef delete_account(user, account_id): ...', m: ['3 levels', 'scoped', 'validated'] },
-    { tag: 'CONCEPT', n: 'Exposing state', h: 'Exposing state and controls on the wrapper',
-      p: ['Because the wrapper is an object, you can attach attributes that give callers control: `wrapper.calls = []` (metrics), `wrapper.cache_clear = cache.clear` (like `lru_cache`), `wrapper.disable = lambda: …`. Callers then write `fetch.cache_clear()` in tests.',
-        'Keep these attributes small and documented. If the wrapper needs a lot of state and methods, a **class-based decorator** (next lesson) is cleaner.'],
-      c: ['tip', 'Attach controls to the wrapper (cache_clear, calls) like functools.lru_cache does.'], on: ['wrap'], note: 'wrapper.cache = {};  wrapper.cache_clear = wrapper.cache.clear;  return wrapper', m: ['3 levels', 'exposed', 'validated'] },
-    { tag: 'THEORY', n: 'Why closures', h: 'Theory: decorator factories are partial application',
-      p: ['A decorator factory is **partial application** of a two-argument idea, `decorate(config, fn)`, split into `factory(config)(fn)`. Functional programmers call this **currying**. You could even build one with `functools.partial`: `retry = lambda **cfg: partial(_retry, **cfg)` where `_retry(fn, *, times, exceptions)` returns the wrapper.',
-        'Seeing it this way removes the mystery of the three levels: the outer level just remembers configuration until the function arrives. It also suggests the alternative in the next lesson: a class whose `__init__` takes configuration and whose `__call__` takes the function.'],
-      c: ['key', 'factory(config)(fn) is currying: the outer level just holds configuration until fn arrives.'], on: ['fac'], note: 'def _retry(fn, *, times, exceptions): ...;  retry = lambda **cfg: partial(_retry, **cfg)', m: ['3 levels', 'curried', 'validated'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: decorators with arguments',
-      table: [['Topic', 'Rule'], ['Shape', 'factory(config) → deco(fn) → wrapper(*a, **k)'], ['Lifetimes', 'factory/deco: per function; wrapper: per call'], ['Both syntaxes', 'fn=None + keyword-only config'], ['Arguments', 'inspect.signature(fn).bind, computed once'], ['Fail early', 'validate config and signature in deco'], ['Controls', 'attributes on wrapper (cache_clear)']],
-      c: ['tip', 'Next: class-based decorators and decorating classes.'], on: ['fac', 'deco', 'wrap', 'fn'], note: 'Three levels, each a closure, each with a clear lifetime.', m: ['3 levels', 'curried', 'validated'] },
-  ],
-  code: { title: 'PYTHON', src: `import functools, inspect
-
-def retry(times=3, exceptions=(Exception,)):
-    if callable(times):
-        raise TypeError("use @retry() with parentheses")
-    def deco(fn):
-        @functools.wraps(fn)
-        def wrapper(*args, **kwargs):
-            for attempt in range(1, times + 1):
-                try:
-                    return fn(*args, **kwargs)
-                except exceptions as e:
-                    print(f"  attempt {attempt} failed: {e}")
-                    if attempt == times:
-                        raise
-        return wrapper
-    return deco
-
-calls = 0
-@retry(times=3, exceptions=(ConnectionError,))
-def fetch():
-    global calls
-    calls += 1
-    if calls < 3:
-        raise ConnectionError("network down")
-    return "data"
-print(fetch(), "after", calls, "calls")
-
-def log(fn=None, *, prefix="call"):
-    def deco(f):
-        @functools.wraps(f)
-        def wrapper(*a, **k):
-            print(prefix, f.__name__, a, k)
-            return f(*a, **k)
-        return wrapper
-    return deco(fn) if fn is not None else deco
-
-@log
-def add(a, b): return a + b
-@log(prefix=">>")
-def mul(a, b): return a * b
-print(add(2, 3), mul(a=4, b=5))
-
-class User:
-    def __init__(self, roles): self.roles = roles
-
-def require(*, role):
-    def deco(fn):
-        sig = inspect.signature(fn)
-        if "user" not in sig.parameters:
-            raise TypeError(f"{fn.__name__} needs a 'user' parameter")
-        @functools.wraps(fn)
-        def wrapper(*a, **k):
-            user = sig.bind(*a, **k).arguments["user"]
-            if role not in user.roles:
-                raise PermissionError(f"needs role {role!r}")
-            return fn(*a, **k)
-        return wrapper
-    return deco
-
-@require(role="admin")
-def delete_account(account_id, user):
-    return f"deleted {account_id}"
-
-print(delete_account(7, user=User({"admin"})))
-try:
-    delete_account(7, User({"viewer"}))
-except PermissionError as e:
-    print("PermissionError:", e)` },
-  quiz: [
-    ['@retry(times=5) def f(): …  is…', ['f = retry(f, times=5)', 'f = retry(times=5)(f)', 'f = retry(times=5)'], 1, 'A factory returning a decorator.'],
-    ['How do you support both @log and @log(prefix=…)?', ['Two different functions', 'fn=None first + keyword-only config', 'Impossible'], 1, 'Return deco(fn) if fn else deco.'],
-    ['Robust way to read a “user” argument in a wrapper?', ['args[0]', 'inspect.signature(fn).bind(*a, **k)', 'kwargs["user"]'], 1, 'Works for positional and keyword calls.'],
-  ] }),
-/* == end decorator-arguments == */
 /* == class-decorators == */
 'class-decorators': lesson({
   learn: ['Write decorators as classes with __call__', 'Fix the method-binding problem with __get__', 'Decorate classes (and know what to return)', 'Compare class decorators, __init_subclass__ and metaclasses', 'Decorate methods with staticmethod/classmethod correctly', 'Choose between function and class decorators'],
@@ -523,4 +401,229 @@ hasty: 'str' object is not callable
   cheat: ["`@d` over `def f` = `f = d(f)`, once, at the definition (for a module: at import).","Wrapper: `def wrapper(*args, **kwargs)`, and `return fn(*args, **kwargs)`.","`@functools.wraps(fn)`: name, doc, annotations, `__dict__`, `__wrapped__` (signature, unwrap).","`@a @b def f` = `a(b(f))`: applied bottom-up, called top-down. `@app.route` outermost.","State: decorator body = per function, wrapper = per call, module = shared by all.","Registration: return the original function, no wrapper needed.","Generators and coroutines: the work starts after the call; the wrapper must be one too.","Tests: `inspect.unwrap(f)`. Old functions: `@warnings.deprecated(\"…\")` (3.13)."],
 }),
 /* == end decorator-basics == */
+/* == decorator-arguments == */
+'decorator-arguments': lesson({
+  min: 34,
+  learn: ["Write decorator factories with three levels","Say when each level runs and how long its variables live","Support both `@deco` and `@deco(...)`","Read the arguments of a call by name with `signature.bind`","Let wrong settings fail at import","Make a decorator controllable and testable"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["fac","Factory","gear","retry(times=3)"],["deco","Decorator","layers","deco(fn)"],["wrap","Wrapper","code","wrapper(*a, **k)"],["fn","Function","flag","the original"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Settings", h: "How do you tell a decorator what to do?", 
+      p: ["A call over the network fails now and then, and `@retry` tries it again, three times. For another function you want five attempts, and only for connection errors. So you want to write `@retry(times=5, on=(ConnectionError,))`. Look at what stands behind the `@`: an expression, and Python uses its **value** as the decorator. Here the expression is a call. Hence `retry(times=5)` must return a decorator, and only this decorator receives the function.",
+          "This gives three functions, one inside the other. The outer one takes the settings and is called a **decorator factory**. The middle one is the decorator you know: it takes the function. The inner one is the wrapper: it takes the arguments of each call. The name `fetch` finally points to the wrapper, as before. Nothing in the language is new, there is only one call more: `fetch = retry(times=5)(fetch)`."],
+      c: ["key","`@retry(times=5)` means `fetch = retry(times=5)(fetch)`: a factory that returns a decorator."], on: ["fac"], o: {"mem":{"l":"Settings","c":["@retry(times=5)","retry(times=5) → deco;  deco(fetch) → wrapper","fetch is the wrapper"],"hl":[2]}},
+      f: [["fac","mem","good","retry(times=5) → deco;  deco(fetch) → wrapper"]], note: "@retry(times=5) · def fetch(): ...      ≡      fetch = retry(times=5)(fetch)", m: ["@retry(times=5)","retry(times=5) → deco;  deco(fetch) → wrapper","fetch is the wrapper"] },
+    { tag: "CONCEPT", n: "Three levels", h: "How do you write it down?", 
+      p: ["Write it from the inside to the outside. First the wrapper, as if the settings were there already: a loop over `range(1, times + 1)`, in it `try: return fn(*args, **kwargs)`, and `except on:` raises again if it was the last attempt. Around it comes `def deco(fn):` with `return wrapper`, and around that `def retry(times=3, on=(Exception,)):` with `return deco`. Each level ends with the `return` of the next one. If one of them is missing, the name becomes None.",
+          "The wrapper uses three variables that are not its own: `fn` from the middle level, `times` and `on` from the outer one. All of them come through closure cells. `functools.wraps(fn)` still stands directly above the wrapper, since only there both functions are known. And give the three levels the same names everywhere in your project: the name of the factory, `deco`, `wrapper`. Then everybody sees at a glance which level a line belongs to."],
+      c: ["key","Three levels, three returns: factory → `deco` → `wrapper`. `wraps` stands above the wrapper."], on: ["fac"], o: {"mem":{"l":"Three levels","c":["fetch()","wrapper sees fn, times and on through cells","attempt 1, attempt 2, result"],"hl":[2]}},
+      f: [["fac","mem","good","wrapper sees fn, times and on through cells"]], note: "def retry(times=3): · def deco(fn): · def wrapper(*a, **k): ... · return wrapper · return deco", m: ["fetch()","wrapper sees fn, times and on through cells","attempt 1, attempt 2, result"] },
+    { tag: "THEORY", n: "Lifetimes", h: "How long do the variables of each level live?", 
+      p: ["Each level has its time. The body of the **factory** runs once for each `@retry(...)` line, at the definition. The body of **deco** runs once for each function that is decorated, directly afterwards. The body of the **wrapper** runs at every call. Normally the first two run together, one factory call for one function. But if you store a decorator, `slow = retry(times=10)`, and use `@slow` on five functions, the factory has run once and `deco` five times.",
+          "So the place decides who shares something. A cache in `deco` belongs to one function. The same cache one level higher, in the factory, is shared by all five functions decorated with `@slow`, and then `f(1)` gets the result of `g(1)`: a bug which you never see with a single function. Put settings into the factory, everything that belongs to a function (cache, counter, signature, lock) into `deco`, and everything for one call into the wrapper."],
+      c: ["key","Factory: settings. `deco`: state per function. Wrapper: state per call."], on: ["deco"], o: {"mem":{"l":"Lifetimes","c":["slow = retry(10); @slow on f and g","factory once, deco twice","state in deco: separate. In the factory: shared"],"hl":[2]}},
+      f: [["deco","mem","good","factory once, deco twice"]], note: "def deco(fn): cache = {}   # one per function · def wrapper(*a): start = clock()   # one per call", m: ["slow = retry(10); @slow on f and g","factory once, deco twice","state in deco: separate. In the factory: shared"] },
+    { tag: "THEORY", n: "Two factories", h: "In which order do @a(1) and @b(2) run?", 
+      p: ["With plain decorators you learnt: applied from the bottom up. With factories there is a first phase before that. Python evaluates the expressions behind the `@` **from the top down**: first `a(1)`, then `b(2)`. Only then the function is created, and the two decorators that have come out are applied **from the bottom up**: first that of `b`, then that of `a`. And at a call, the wrapper of `a` runs first, as always.",
+          "Usually you notice none of this, since a factory only remembers its settings. It matters if a factory does something: opens a connection, checks a licence, takes the next number from a counter. So a factory should have no effects besides checking its arguments. For reading code the formula is enough: `f = a(1)(b(2)(f))`. Calculate it like any expression: the calls of `a` and `b` on the left come first, and the function goes through from the inside to the outside."],
+      c: ["key","Factories run from the top down, decorators from the bottom up, wrappers from the top down."], on: ["fac"], o: {"mem":{"l":"Two factories","c":["@a(1) over @b(2)","a(1), b(2), then deco of b, deco of a","call: wrapper a → wrapper b → f"],"hl":[2]}},
+      f: [["fac","mem","good","a(1), b(2), then deco of b, deco of a"]], note: "@a(1) · @b(2) · def f()   ≡   f = a(1)(b(2)(f))", m: ["@a(1) over @b(2)","a(1), b(2), then deco of b, deco of a","call: wrapper a → wrapper b → f"] },
+    { tag: "PROBLEM", n: "Forgot ()", h: "What happens with @retry without brackets?", 
+      p: ["Then Python calls `retry(fetch)`. The function lands in the first parameter: `times` is now a function. No error yet. The factory returns `deco`, and the name `fetch` points to `deco`. Only when somebody calls `fetch()`, perhaps days later, you read “missing 1 required positional argument: 'fn'”, and nothing in this text speaks of forgotten brackets. The opposite case, `@timed()` with a plain decorator, at least fails at once, at import.",
+          "Protect the user of your decorator. Make the settings keyword-only, `def retry(*, times=3)`: then `@retry` without brackets is a TypeError at import, “takes 0 positional arguments but 1 was given”. Or check it with a better text: `if callable(times): raise TypeError(\"write @retry() with brackets\")`. The third possibility is to allow both forms, as `dataclass` and `pytest.fixture` do. That costs one more line and is the next step."],
+      c: ["warn","Without brackets the function lands in the first setting, and the error comes only at the first call."], bad: ["fac"], o: {"mem":{"l":"Forgot ()","c":["@retry, no brackets","retry(fetch): times is the function, the result is deco","fetch() → missing argument 'fn'"],"hl":[2]}},
+      f: [["fac","mem","bad","retry(fetch): times is the function, the result is deco"]], note: "def retry(*, times=3): ...      # @retry without brackets → TypeError at import", m: ["@retry, no brackets","retry(fetch): times is the function, the result is deco","fetch() → missing argument 'fn'"] },
+    { tag: "SOLUTION", n: "Both forms", h: "How does one decorator work with and without brackets?", 
+      p: ["The standard pattern makes the function the first **optional** parameter and all configuration **keyword-only**: `def log(fn=None, *, prefix=\"call\"): def deco(f): @functools.wraps(f) def wrapper(*a, **k): ... return wrapper return deco(fn) if fn is not None else deco`. That is the whole trick: one parameter which either is the function or is missing, and one line at the end which decides.",
+          "`@log` calls `log(fn)` → decorates immediately. `@log(prefix=\">>\")` calls `log(prefix=\">>\")` with `fn=None` → returns `deco`. The keyword-only `*` is essential: it makes `@log(\">>\")` a TypeError instead of silently treating the string as the function. This is how libraries like `pytest.fixture` and `dataclasses.dataclass` accept both forms. A factory whose settings are all required does not need this: there nobody forgets the brackets, since the import fails at once."],
+      c: ["key","`def log(fn=None, *, prefix=\"call\")`, and at the end `return deco(fn) if fn is not None else deco`."], on: ["fac"], o: {"mem":{"l":"Both forms","c":["@log · @log(prefix=\">>\")","fn is the function · fn is None","deco(fn) · deco"],"hl":[2]}},
+      f: [["fac","mem","good","fn is the function · fn is None"]], note: "def log(fn=None, *, prefix=\"call\"): ... return deco(fn) if fn is not None else deco", m: ["@log · @log(prefix=\">>\")","fn is the function · fn is None","deco(fn) · deco"] },
+    { tag: "CONCEPT", n: "Reading arguments", h: "How do you find user_id in *args?", 
+      p: ["Decorators often need a specific argument: validate `user_id`, include `account_id` in a log line, build a cache key. Grabbing `args[0]` breaks when the caller uses keywords. The robust approach binds the call to the original signature: `sig = inspect.signature(fn)` (computed once in `deco`), then in the wrapper `bound = sig.bind(*args, **kwargs); bound.apply_defaults(); user_id = bound.arguments[\"user_id\"]`.",
+          "Binding also validates the call (missing or extra arguments raise TypeError before your logic runs). Compute the signature once per function (in `deco`), not on every call, because `inspect.signature` is relatively slow. For a hot function even `bind` may cost too much; then let the decorated function hand over the value by itself, or agree on a fixed first parameter."],
+      c: ["key","`inspect.signature(fn)` once in `deco`, `sig.bind(*args, **kwargs)` in the wrapper, then read by name."], on: ["wrap"], o: {"mem":{"l":"Reading arguments","c":["pay(7, amount=5)","bind: user_id → 7, amount → 5, defaults filled in","bound.arguments[\"user_id\"] is 7"],"hl":[2]}},
+      f: [["wrap","mem","good","bind: user_id → 7, amount → 5, defaults filled in"]], note: "b = sig.bind(*args, **kwargs); b.apply_defaults(); b.arguments[\"user_id\"]", m: ["pay(7, amount=5)","bind: user_id → 7, amount → 5, defaults filled in","bound.arguments[\"user_id\"] is 7"] },
+    { tag: "SOLUTION", n: "Fail early", h: "Which mistakes can you report at import?", 
+      p: ["Two of your three levels run at import, and that is a gift: what you check there fails when the program starts, and not on the first request on Saturday night. The factory checks the **settings**: `times` at least 1, `on` contains only exception classes, the role exists. `deco` checks the **function**: does it have the parameter `user` that the wrapper will need? Is it a coroutine function, though this decorator can only do normal ones?",
+          "The example is `@require(role=\"admin\")`. `deco` reads the signature, and if `user` is missing, it raises a TypeError with the name of the function. The wrapper then has just one job: find the user in the call, compare the roles, and raise PermissionError or go on. A nice side effect: your tests need no case for a wrong setting, because the import of the module already is this test. And the message should say what to write instead."],
+      c: ["key","Check settings in the factory and the function in `deco`. Mistakes then fail at import."], on: ["fac"], o: {"mem":{"l":"Fail early","c":["@require(role=\"admin\") on a function without user","deco sees the signature","TypeError at import, with the function’s name"],"hl":[2]}},
+      f: [["fac","mem","good","deco sees the signature"]], note: "if \"user\" not in sig.parameters: raise TypeError(f\"{fn.__name__} needs a 'user' parameter\")", m: ["@require(role=\"admin\") on a function without user","deco sees the signature","TypeError at import, with the function’s name"] },
+    { tag: "CONCEPT", n: "Controls", h: "How does the caller reach the cache inside?", 
+      p: ["Because the wrapper is an object, you can attach attributes that give callers control: `wrapper.calls = []` (metrics), `wrapper.cache_clear = cache.clear` (like `lru_cache`), `wrapper.disable = lambda: …`. Callers then write `fetch.cache_clear()` in tests. The caller does not need to know how the decorator works inside, only these few names, and they belong in the docstring of the decorator.",
+          "Choose the names as in the standard library, then nobody has to learn them: `cache_clear()`, `cache_info()`, `calls`, `reset()`. Do not hang on the mutable dict itself, for then callers change it. Note that `wraps` merges the `__dict__` of the inner function into the outer wrapper: if `fetch` has two decorators, `fetch.cache_clear` still works, though the cache is the inner one. If the wrapper gets more than two or three such attributes, it wants to be an object with methods, and the next lesson shows that form."],
+      c: ["key","Hang small functions on the wrapper: `cache_clear`, `reset`. Use the names of the standard library."], on: ["wrap"], o: {"mem":{"l":"Controls","c":["fetch.cache_clear()","an attribute of the wrapper, a method of its dict","the next call asks again"],"hl":[2]}},
+      f: [["wrap","mem","good","an attribute of the wrapper, a method of its dict"]], note: "wrapper.cache_clear = cache.clear;  wrapper.calls = 0;  return wrapper", m: ["fetch.cache_clear()","an attribute of the wrapper, a method of its dict","the next call asks again"] },
+    { tag: "SOLUTION", n: "Testable", h: "How do you test a retry without waiting?", 
+      p: ["A `retry` with a pause of 1, 2 and 4 seconds would make each test seven seconds long, and a limiter “5 per minute” cannot be tested at all in this way. So make time itself a setting: `def retry(*, times=3, base=1.0, sleep=time.sleep)`, and for a limiter `clock=time.monotonic`. Production never mentions them. A test passes `sleep=pauses.append` and gets a list with all the pauses, `[1.0, 2.0]`, in no time.",
+          "That is better than patching `time.sleep` from outside: a patch has to know where your decorator looks the name up, and a default value has been fixed since the import, so a patch of `time.sleep` no longer reaches it. Test the decorator itself with a tiny function that fails twice and then succeeds, and check three things: the result, the number of calls, and the pauses. Test the decorated functions separately, through `__wrapped__`."],
+      c: ["key","Hand in `sleep` and `clock` as settings with a default. Then tests take no time."], on: ["fac"], o: {"mem":{"l":"Testable","c":["retry(times=3, base=1.0, sleep=pauses.append)","fails, fails, succeeds","pauses == [1.0, 2.0]"],"hl":[2]}},
+      f: [["fac","mem","good","fails, fails, succeeds"]], note: "def retry(*, times=3, base=1.0, sleep=time.sleep): ...", m: ["retry(times=3, base=1.0, sleep=pauses.append)","fails, fails, succeeds","pauses == [1.0, 2.0]"] },
+    { tag: "THEORY", n: "Without the @", h: "Can you use a factory without the @?", 
+      p: ["A decorator factory is **partial application** of a two-argument idea, `decorate(config, fn)`, split into `factory(config)(fn)`. Functional programmers call this **currying**. You could even build one with `functools.partial`: `retry = lambda **cfg: partial(_retry, **cfg)` where `_retry(fn, *, times, exceptions)` returns the wrapper. So nobody forces you to write three levels by hand; they are only the most usual way to remember the settings.",
+          "Since it is only a call, you can also use it for functions that you have not written: `get = retry(times=5)(requests.get)`. The library stays as it is, and your name `get` has the retries. In the same way you choose the settings at run time, `fetch = retry(times=cfg.retries)(fetch)`, in a function that builds the application. And you can give a ready-made decorator a name: `db_retry = retry(times=5, on=(OperationalError,))`, then write `@db_retry` everywhere, and the policy stands in one place."],
+      c: ["key","`factory(settings)(fn)` works with any function and at any time. Name frequent settings: `@db_retry`."], on: ["fac"], o: {"mem":{"l":"Without the @","c":["db_retry = retry(times=5)","a ready decorator with its settings","@db_retry on twenty functions"],"hl":[2]}},
+      f: [["fac","mem","good","a ready decorator with its settings"]], note: "db_retry = retry(times=5, on=(OperationalError,)) · @db_retry · def load(): ...", m: ["db_retry = retry(times=5)","a ready decorator with its settings","@db_retry on twenty functions"] },
+    { tag: "CASE", n: "Rate limit", h: "How do you build “2 calls per second, for each user”?", 
+      p: ["Now all parts at once. `@limit(calls=2, per=1.0, key=\"user_id\")`. The **factory** takes the settings, checks `calls >= 1` and has `clock=time.monotonic`. **deco** reads the signature, checks that the parameter `user_id` exists, and makes the state: a dict from user to a deque of times. The **wrapper** finds the user with `bind`, removes the times older than `per`, and if there are still two left, it raises `TooManyCalls`. Otherwise it notes the time and calls the function.",
+          "Then ask the questions of a code review. Does the dict grow for ever? Yes, one entry per user, so remove empty deques. Threads? Checking and noting are two steps, so a lock around both. Several processes? Each has its own dict, so with four workers a user gets four times as much; then the state has to go to Redis. The module “Rate Limiter” does this in detail. Here the form counts: settings, state per function, work per call."],
+      c: ["key","Settings in the factory, state and signature in `deco`, the decision in the wrapper."], on: ["wrap"], o: {"mem":{"l":"Rate limit","c":["user 7 calls three times in a second","two times in the deque","the third: TooManyCalls. User 8 is not affected"],"hl":[2]}},
+      f: [["wrap","mem","good","two times in the deque"]], note: "@limit(calls=2, per=1.0, key=\"user_id\") · def send(user_id, text): ...", m: ["user 7 calls three times in a second","two times in the deque","the third: TooManyCalls. User 8 is not affected"] },
+    { tag: "TRADE-OFF", n: "Wrong tool", h: "When should it not be a decorator?", 
+      p: ["A decorator fixes a behaviour for **all** calls of a function, and it does so at the definition. Sometimes that is too much. If only three lines need the lock or the transaction, use a context manager: `with transaction():`. If one caller wants five attempts and another none, the policy belongs to the call: `call_with_retry(fetch, times=5)`, or a parameter. If the setting is only known at run time, a decorator at import comes too early.",
+          "And count the layers. Four decorators above a function of five lines mean: the reader sees the five lines, and the behaviour lies in the four. A debugger steps through each wrapper, a traceback shows them all. Keep decorators for things that do not belong to the task of the function: logging, measuring, rights, retries, caching. What belongs to the task, such as the discount for a customer, should stand visibly in the body."],
+      c: ["key","All calls and not part of the task → decorator. A few lines → context manager. Different per call → parameter."], on: ["fn"], o: {"mem":{"l":"Wrong tool","c":["only the last three lines need a lock","with lock:","no decorator"],"hl":[2]}},
+      f: [["fn","mem","good","with lock:"]], note: "with transaction(): ...      # for a part   ·   @transactional      # for the complete function", m: ["only the last three lines need a lock","with lock:","no decorator"] },
+    { tag: "RECAP", n: "Recap", h: "What belongs to which level?", 
+      p: ["Three functions, three times, three tasks. The factory runs at the definition, takes the settings, checks them and remembers them. `deco` runs directly afterwards, takes the function, reads its signature and makes the state that belongs to it. The wrapper runs at each call, finds its arguments with `bind`, does the work and returns the result. If something has the wrong lifetime, it is on the wrong level, and you only need to move it.",
+          "For your users: settings by keyword only, a clear error if the brackets are missing, or both forms. Small controls on the wrapper, and `sleep` and `clock` as settings, so that tests are fast. If a decorator has many settings and much state, three nested functions become hard to read. Then a class does the same: `__init__` takes the settings or the function, and `__call__` does the work. That is the next lesson, with a trap that hits every class of this kind."],
+      c: ["key","Settings → factory. Per function → `deco`. Per call → wrapper."], on: ["fac"], o: {"mem":{"l":"Recap","c":["cache shared by mistake?","it lies in the factory","move it into deco"],"hl":[2]}},
+      f: [["fac","mem","good","it lies in the factory"]], note: "Three levels, each a closure, each with a clear lifetime.", m: ["cache shared by mistake?","it lies in the factory","move it into deco"],
+      table: [["Topic","Rule"],["Shape","factory(config) → deco(fn) → wrapper(*a, **k)"],["Lifetimes","factory/deco: per function; wrapper: per call"],["Both syntaxes","fn=None + keyword-only config"],["Arguments","inspect.signature(fn).bind, computed once"],["Fail early","validate config and signature in deco"],["Controls","attributes on wrapper (cache_clear)"],["Order of two factories","factories top-down, decorators bottom-up"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `import functools, inspect
+
+def retry(times=3, exceptions=(Exception,)):
+    if callable(times):
+        raise TypeError("use @retry() with parentheses")
+    def deco(fn):
+        @functools.wraps(fn)
+        def wrapper(*args, **kwargs):
+            for attempt in range(1, times + 1):
+                try:
+                    return fn(*args, **kwargs)
+                except exceptions as e:
+                    print(f"  attempt {attempt} failed: {e}")
+                    if attempt == times:
+                        raise
+        return wrapper
+    return deco
+
+calls = 0
+@retry(times=3, exceptions=(ConnectionError,))
+def fetch():
+    global calls
+    calls += 1
+    if calls < 3:
+        raise ConnectionError("network down")
+    return "data"
+print(fetch(), "after", calls, "calls")
+
+def log(fn=None, *, prefix="call"):
+    def deco(f):
+        @functools.wraps(f)
+        def wrapper(*a, **k):
+            print(prefix, f.__name__, a, k)
+            return f(*a, **k)
+        return wrapper
+    return deco(fn) if fn is not None else deco
+
+@log
+def add(a, b): return a + b
+@log(prefix=">>")
+def mul(a, b): return a * b
+print(add(2, 3), mul(a=4, b=5))
+
+class User:
+    def __init__(self, roles): self.roles = roles
+
+def require(*, role):
+    def deco(fn):
+        sig = inspect.signature(fn)
+        if "user" not in sig.parameters:
+            raise TypeError(f"{fn.__name__} needs a 'user' parameter")
+        @functools.wraps(fn)
+        def wrapper(*a, **k):
+            user = sig.bind(*a, **k).arguments["user"]
+            if role not in user.roles:
+                raise PermissionError(f"needs role {role!r}")
+            return fn(*a, **k)
+        return wrapper
+    return deco
+
+@require(role="admin")
+def delete_account(account_id, user):
+    return f"deleted {account_id}"
+
+print(delete_account(7, user=User({"admin"})))
+try:
+    delete_account(7, User({"viewer"}))
+except PermissionError as e:
+    print("refused:", e)`, out: `  attempt 1 failed: network down
+  attempt 2 failed: network down
+data after 3 calls
+call add (2, 3) {}
+>> mul () {'a': 4, 'b': 5}
+5 20
+deleted 7
+refused: needs role 'admin'
+` },
+  codes: [{ title: 'PYTHON', name: "limiter.py", src: `import functools, inspect
+from collections import deque
+
+class TooManyCalls(Exception): pass
+
+def limit(*, calls, per, key, clock):
+    if calls < 1:
+        raise ValueError("calls must be at least 1")          # wrong setting: at import
+    def deco(fn):
+        sig = inspect.signature(fn)
+        if key not in sig.parameters:
+            raise TypeError(f"{fn.__name__} has no parameter {key!r}")
+        seen = {}                                             # state per function
+        @functools.wraps(fn)
+        def wrapper(*args, **kwargs):
+            who = sig.bind(*args, **kwargs).arguments[key]
+            now = clock()
+            times = seen.setdefault(who, deque())
+            while times and now - times[0] >= per:
+                times.popleft()
+            if len(times) >= calls:
+                raise TooManyCalls(who)
+            times.append(now)
+            return fn(*args, **kwargs)
+        wrapper.reset = seen.clear                            # a control for the caller
+        return wrapper
+    return deco
+
+now = 0.0                                                     # a clock for the test
+two_per_second = functools.partial(limit, calls=2, per=1.0, clock=lambda: now)
+
+@two_per_second(key="user_id")
+def send(user_id, text):
+    return f"sent to {user_id}"
+
+print(send(7, "a"), "|", send(text="b", user_id=7), "|", send(8, "c"))
+try:
+    send(7, "d")
+except TooManyCalls as e:
+    print("refused: user", e)
+now = 1.5
+print("later:", send(7, "e"))
+
+try:
+    @two_per_second(key="user")
+    def post(user_id): pass
+except TypeError as e:
+    print("at import:", e)
+
+def factory(name):
+    print("factory", name, end=" · ")
+    def deco(fn):
+        print("deco", name, end=" · ")
+        return fn
+    return deco
+@factory("a")
+@factory("b")
+def f(): pass
+print("defined")`, out: `sent to 7 | sent to 7 | sent to 8
+refused: user 7
+later: sent to 7
+at import: post has no parameter 'user'
+factory a · factory b · deco b · deco a · defined
+` }],
+  quiz: [["@retry(times=5) def f(): …  is…",["f = retry(f, times=5)","f = retry(times=5)(f)","f = retry(times=5)"],1,"A factory returning a decorator."],["@a(1) above @b(2): which factory runs first?",["a, factories run top-down","b, like the decorators","It is not defined"],0,"The expressions are evaluated from the top, the decorators applied from the bottom."],["Robust way to read a “user” argument in a wrapper?",["args[0]","inspect.signature(fn).bind(*a, **k)","kwargs[\"user\"]"],1,"Works for positional and keyword calls."]],
+  cheat: ["`@f(x)` over `def g` = `g = f(x)(g)`: factory → `deco` → `wrapper`.","Factory: settings. `deco`: state per function. Wrapper: per call.","`@a(1) @b(2)`: factories top-down, decorators bottom-up, wrappers top-down.","Both forms: `def d(fn=None, *, opt=…)` … `return deco(fn) if fn is not None else deco`.","Arguments by name: `sig = inspect.signature(fn)` once, then `sig.bind(*a, **k)`.","Check settings in the factory and the signature in `deco`: errors at import.","Controls: `wrapper.cache_clear`, `wrapper.reset`. Tests: hand in `sleep=` and `clock=`.","Foreign functions: `get = retry(times=5)(requests.get)`."],
+}),
+/* == end decorator-arguments == */
 };

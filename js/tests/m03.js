@@ -1,294 +1,4 @@
 export default {
-/* == decorator-arguments == */
-'decorator-arguments': [
-  ['m', '`@retry(times=3)` evaluates to…', ['retry(fn, times=3)', 'retry.times = 3', 'a SyntaxError', 'retry(times=3)(fn): a factory returning a decorator'], 3, 'Three levels: factory, decorator, wrapper.'],
-  ['m', 'How many nested functions does a decorator factory usually have?', ['1', '2', '3', '4'], 2, 'factory → decorator → wrapper.'],
-  ['m', 'Writing `@retry` (no parentheses) on a factory `retry(times=3)` passes the function as…', ['fn', 'nothing', 'kwargs', 'times'], 3, 'The function lands in the first config parameter.'],
-  ['m', 'The standard pattern to support both @deco and @deco(...)?', ['Two functions', 'Metaclasses', 'Not possible', 'def deco(fn=None, *, opt=...): return deco_impl(fn) if fn else deco_impl'], 3, 'Keyword-only options plus optional first argument.'],
-  ['m', 'Variables defined in the factory body live for…', ['each call', 'the whole program', 'each decorated function (shared by its calls)', 'nothing'], 2, 'One factory call per @ application.'],
-  ['m', 'Where should per-call state be kept?', ['Factory body', 'Decorator body', 'Inside the wrapper (locals)', 'Module globals'], 2, 'Fresh each call.'],
-  ['m', 'Where should a per-function cache live?', ['Module global', 'In the wrapper locals', 'In kwargs', 'In the decorator body (closure) or as an attribute of wrapper'], 3, 'One cache per decorated function.'],
-  ['m', 'How can a decorator inspect arguments by name regardless of how they were passed?', ['args[0]', 'locals()', 'inspect.signature(fn).bind(*args, **kwargs)', 'fn.__code__.co_varnames'], 2, 'Bind applies real rules.'],
-  ['m', 'When should decorator arguments be validated?', ['On each call', 'Never', 'At exit', 'At decoration time, in the factory'], 3, 'Fail fast at import.'],
-  ['m', 'What is a decorator with arguments implemented as a class?', ['Impossible', 'A metaclass', 'A class whose __init__ takes config and __call__(fn) returns the wrapper', 'A property'], 2, 'Alternative to the 3-level closure.'],
-  ['m', 'retry should NOT retry which errors by default?', ['ConnectionError', 'TimeoutError', 'Programming errors like TypeError/KeyError', 'Transient network errors'], 2, 'Retrying bugs hides them.'],
-  ['m', 'Factory parameters should be…', ['positional only', 'globals', '*args', 'keyword-only (clear call sites, avoids @deco vs @deco() confusion)'], 3, 'Readable and safer.'],
-  ['m', 'A decorator factory that accepts a list default `def tags(extra=[])`…', ['is fine', 'shares the list across all decorations', 'raises', 'copies it'], 1, 'Mutable default bug applies at factory level.'],
-  ['m', 'Which library popularised `@retry(stop=..., wait=...)` with strategy objects?', ['requests', 'tenacity', 'pytest', 'click'], 1, 'tenacity composes stop/wait/retry strategies.'],
-  ['m', 'What is a sensible backoff for retries?', ['Fixed 0s', 'Exponential with jitter and a cap', 'Random 0-60s', 'Linear 1s forever'], 1, 'Avoids thundering herds.'],
-  ['m', 'If a factory returns `deco` but you forget to return `wrapper` inside deco, the decorated name becomes…', ['wrapper', 'None', 'the original', 'deco'], 1, 'Calling it raises TypeError: NoneType not callable.'],
-  ['m', 'How do you detect at runtime that `@deco` was used without parentheses in the optional-args pattern?', ['isinstance(first_arg, str)', 'len(kwargs) == 0', 'callable(first_arg) and no other args', 'Impossible'], 2, 'Combine with keyword-only options to avoid ambiguity.'],
-  ['m', 'A rate-limit decorator `@limit(calls=5, per=1.0)` should keep timestamps…', ['per call', 'per decorated function (closure), possibly per key', 'globally for all functions', 'in kwargs'], 1, 'Lifetime matches the decorated function.'],
-  ['m', 'Can decorator factories be used without @ syntax?', ['No', 'Yes: wrapped = retry(times=3)(fn)', 'Only in classes', 'Only for lambdas'], 1, 'Useful for decorating third-party functions.'],
-  ['m', 'What happens if a factory reads config at decoration time from a global that changes later?', ['Uses new value automatically', 'Uses the value captured at decoration time', 'Raises', 'Undefined'], 1, 'Read inside the wrapper for dynamic config.'],
-  ['o', `def repeat(n):
-    def deco(fn):
-        def w(*a):
-            return [fn(*a) for _ in range(n)]
-        return w
-    return deco
-@repeat(3)
-def hi(x): return x
-print(hi("a"))`, ["['a', 'a', 'a']", "a", "['a']", "TypeError"], 0, 'Factory with three levels.'],
-  ['o', `def tag(label="x"):
-    def deco(fn):
-        def w(): return label + ":" + fn()
-        return w
-    return deco
-@tag
-def f(): return "f"
-print(callable(f), f.__name__)`, ["True w", "True deco", "False f", "True f"], 1, 'Without (), tag(f) returned deco; f is now deco.'],
-  ['o', `import functools
-def log(fn=None, *, prefix="call"):
-    def deco(f):
-        @functools.wraps(f)
-        def w(*a):
-            return prefix + " " + f.__name__ + str(f(*a))
-        return w
-    return deco(fn) if fn is not None else deco
-@log
-def a(): return 1
-@log(prefix="run")
-def b(): return 2
-print(a(), b())`, ["call a1 run b2", "call a1 call b2", "TypeError", "a1 b2"], 0, 'Both forms supported.'],
-  ['o', `def counter():
-    def deco(fn):
-        n = 0
-        def w():
-            nonlocal n
-            n += 1
-            return fn.__name__ + str(n)
-        return w
-    return deco
-c = counter()
-@c
-def x(): pass
-@c
-def y(): pass
-print(x(), x(), y())`, ["x1 x2 y1", "x1 x2 y3", "x1 x1 y1", "y1 y2 y3"], 0, 'n lives in deco: one per decorated function.'],
-  ['o', `attempts = []
-def retry(times, on=(ValueError,)):
-    def deco(fn):
-        def w():
-            for i in range(times):
-                try:
-                    return fn()
-                except on:
-                    attempts.append(i)
-            return "gave up"
-        return w
-    return deco
-@retry(3)
-def flaky():
-    raise ValueError
-print(flaky(), attempts)`, ["gave up [0, 1, 2]", "None [0, 1, 2]", "ValueError", "gave up [1, 2, 3]"], 0, 'Three attempts, then the fallback return.'],
-  ['o', `def retry(times, on=(ValueError,)):
-    def deco(fn):
-        def w():
-            for _ in range(times):
-                try:
-                    return fn()
-                except on:
-                    pass
-        return w
-    return deco
-@retry(2)
-def bug():
-    raise KeyError("k")
-try:
-    bug()
-except KeyError:
-    print("not retried")`, ["not retried", "None", "KeyError", "(no output)"], 0, 'Only listed exceptions are retried.'],
-  ['o', `def prefix(p):
-    print("factory", p)
-    def deco(fn):
-        print("decorate", fn.__name__)
-        return fn
-    return deco
-@prefix("a")
-def f(): pass
-print("done")`, ["factory a\ndecorate f\ndone", "done\nfactory a\ndecorate f", "decorate f\nfactory a\ndone", "factory a\ndone"], 0, 'Both outer levels run at definition time.'],
-  ['o', `import inspect
-def validate(**rules):
-    def deco(fn):
-        sig = inspect.signature(fn)
-        def w(*a, **k):
-            b = sig.bind(*a, **k)
-            for name, check in rules.items():
-                if not check(b.arguments[name]):
-                    return "bad " + name
-            return fn(*a, **k)
-        return w
-    return deco
-@validate(qty=lambda v: v > 0)
-def order(item, qty): return item * qty
-print(order("x", 2), order("x", qty=0))`, ["xx bad qty", "xx xx", "bad qty bad qty", "TypeError"], 0, 'bind maps positional and keyword arguments.'],
-  ['o', `def deco_factory(msg):
-    def deco(fn):
-        def w(): return msg + fn()
-        return w
-    return deco
-shout = deco_factory("!")
-f = shout(lambda: "a")
-g = deco_factory("?")(lambda: "b")
-print(f(), g())`, ["!a ?b", "a! b?", "!a !b", "TypeError"], 0, 'Factories used without @ syntax.'],
-  ['o', `def cache(maxsize):
-    def deco(fn):
-        store = {}
-        def w(x):
-            if x not in store:
-                if len(store) >= maxsize:
-                    store.pop(next(iter(store)))
-                store[x] = fn(x)
-            return store[x]
-        w.store = store
-        return w
-    return deco
-@cache(2)
-def sq(x): return x * x
-for v in [1, 2, 3, 2]:
-    sq(v)
-print(sorted(sq.store))`, ["[2, 3]", "[1, 2, 3]", "[1, 2]", "[3]"], 0, 'Oldest key 1 evicted when 3 is added.'],
-  ['o', `class Repeat:
-    def __init__(self, n): self.n = n
-    def __call__(self, fn):
-        def w(*a): return [fn(*a) for _ in range(self.n)]
-        return w
-@Repeat(2)
-def one(): return 1
-print(one())`, ["[1, 1]", "1", "<Repeat>", "TypeError"], 0, 'A class-based decorator factory.'],
-  ['o', `def flag(**opts):
-    def deco(fn):
-        fn.opts = opts
-        return fn
-    return deco
-@flag(admin=True, cached=False)
-def view(): return "ok"
-print(view(), view.opts)`, ["ok {'admin': True, 'cached': False}", "ok {}", "TypeError", "None {'admin': True, 'cached': False}"], 0, 'Annotating the original function.'],
-  ['t', 'Explain the three levels of a decorator factory and what each level’s variables live for.', 'The factory (`retry(times=3)`) receives configuration and returns a decorator; it runs once per `@retry(...)` application. The decorator (`deco(fn)`) receives the function and returns the wrapper; it also runs once per decorated function. The wrapper receives each call’s arguments and runs per call.\nVariables in the factory and decorator bodies are therefore shared by all calls of one decorated function (good for per-function caches, counters, compiled regexes), while wrapper locals are per call. Module-level variables would be shared across every decorated function, usually a bug.'],
-  ['t', 'How do you implement a decorator usable both as @deco and @deco(option=1)? What are the pitfalls?', 'Make the function the first optional positional parameter and all options keyword-only: `def deco(fn=None, *, option=1): ... return impl(fn) if fn is not None else impl`. With bare @deco Python calls deco(fn); with @deco(option=1) it calls deco(option=1) and then the returned impl(fn).\nPitfalls: positional options would be confused with the function (hence keyword-only); a callable configuration value could be mistaken for the function; documentation must show both forms; type hints need overloads to describe the two return types precisely.'],
-  ['t', 'Design a production retry decorator. What parameters and behaviours does it need?', 'Parameters: number of attempts (or a total deadline), which exceptions are retryable (transient errors only, never programming errors), backoff strategy (exponential base with a cap) with jitter, an optional predicate on results (retry on HTTP 503), and hooks for logging/metrics. Use an injectable sleep (and async sleep for coroutines) so tests are fast.\nBehaviour: re-raise the last exception (or a RetryError chaining it) after the final attempt; preserve metadata with wraps; ensure idempotency of the wrapped operation (retrying a non-idempotent POST can double-charge); respect cancellation and timeouts; log attempt numbers with context.'],
-  ['t', 'Why validate decorator arguments in the factory rather than in the wrapper?', 'Factory code runs at import/definition time, so a bad configuration (`times=0`, negative delay, a non-exception class in `on=`) fails immediately with a clear traceback pointing at the decorated definition, instead of surfacing later on the first call in production (possibly in an error path that rarely runs).\nIt also keeps the wrapper fast, since checks are not repeated per call. Typical checks: types, ranges, and detecting misuse such as `@retry` without parentheses (`if callable(times): raise TypeError("use @retry()")`).'],
-  ['t', 'Compare closure-based and class-based decorator factories.', 'Closure-based factories are concise and idiomatic: configuration and state live in cells, the wrapper is a plain function (works naturally as a method), and functools.wraps applies directly.\nClass-based factories (`__init__` takes options, `__call__(fn)` returns a wrapper) shine when the decorator has many options, needs methods (reset, stats), or benefits from inheritance to create variants. If the class instance itself becomes the wrapper (`__call__(*args)` runs per call), it must implement `__get__` to work on methods. Choose by complexity.'],
-  ['t', 'How do you write a decorator that uses the decorated function’s arguments by name (e.g. audit the user_id argument)?', 'Compute `sig = inspect.signature(fn)` once in the decorator body; in the wrapper call `bound = sig.bind(*args, **kwargs)` and `bound.apply_defaults()`, then read `bound.arguments["user_id"]`. This works whether the caller passed the argument positionally, by keyword, or relied on a default, and raises the same TypeError as a real call for invalid calls.\nValidate at decoration time that the parameter exists (`if "user_id" not in sig.parameters: raise TypeError`) so misconfiguration fails at import.'],
-  ['t', 'Describe a rate-limiting decorator and where its state should live.', 'A decorator factory `@rate_limit(calls=10, per=1.0)` can keep a token bucket or a deque of recent call timestamps in the decorator closure (one limiter per decorated function), or a dict of limiters keyed by an argument (per user). The wrapper checks the limiter and either waits (sleep until a slot frees) or raises a RateLimited error.\nUse a monotonic clock, guard state with a lock for threads (asyncio.Lock for async), bound per-key dicts with eviction, and for multi-process deployments move state to Redis.'],
-  ['t', 'What are common mistakes with decorator factories and parentheses?', 'Using `@factory` without parentheses passes the function as the first config argument (confusing errors on call); using `@plain_decorator()` with parentheses calls the decorator with no function (TypeError: missing argument); forgetting to return the inner decorator or wrapper (name becomes None); and placing mutable defaults in factory parameters (shared across decorations).\nPrevent with keyword-only options, the optional-argument pattern, runtime checks (`callable(first)`), type hints with overloads, and tests that exercise both forms.'],
-  ['t', 'How would you make a configurable decorator easy to test?', 'Inject side-effectful dependencies as factory parameters with production defaults: `sleep=time.sleep`, `clock=time.monotonic`, `logger=log`. Tests pass fakes (a sleep that records delays, a clock you advance). Expose state on the wrapper (`wrapper.stats`, `wrapper.reset()`), keep `__wrapped__` via wraps so the undecorated function can be tested alone.\nTest the decorator with tiny functions that fail N times then succeed, assert on attempts and delays, and test configuration validation errors.'],
-  ['t', 'When is a decorator the wrong tool compared with a context manager or explicit call?', 'Decorators fix behaviour for every call of a function at definition time. If the behaviour should apply only to part of a function (a block needing a lock or transaction), use a context manager. If the policy varies per call site (different retry counts for different callers), pass a policy object or call a helper explicitly.\nDecorators also hide control flow: heavy stacks of decorators make debugging and reading harder. Many libraries offer both forms (contextlib.ContextDecorator) so users can choose.'],
-  ['c', 'retry with backoff', 'Write `retry(times=3, on=(Exception,), base=0.0, sleep=time.sleep)`: retries the call on the listed exceptions, sleeping `base * 2 ** attempt` between attempts (attempt starts at 0), re-raising the last error after `times` attempts. Other exceptions propagate immediately. Validate `times >= 1` at decoration time (ValueError). Use wraps.', `import time
-
-def retry(times=3, on=(Exception,), base=0.0, sleep=time.sleep):
-    def deco(fn):
-        def wrapper(*a, **k):
-            return fn(*a, **k)
-        return wrapper
-    return deco`, `slept = []
-n = {"c": 0}
-@retry(times=4, on=(ConnectionError,), base=0.5, sleep=slept.append)
-def flaky():
-    n["c"] += 1
-    if n["c"] < 3:
-        raise ConnectionError
-    return "ok"
-assert flaky() == "ok" and n["c"] == 3 and slept == [0.5, 1.0], slept
-@retry(times=2, on=(ConnectionError,), sleep=slept.append)
-def bug():
-    raise KeyError
-try:
-    bug()
-except KeyError:
-    pass
-@retry(times=2, on=(ValueError,), sleep=lambda s: None)
-def always():
-    raise ValueError("last")
-try:
-    always()
-except ValueError as e:
-    assert str(e) == "last"
-try:
-    retry(times=0)
-    raise AssertionError("times=0 must raise ValueError")
-except ValueError:
-    pass
-assert flaky.__name__ == "flaky"`, `import time, functools
-
-def retry(times=3, on=(Exception,), base=0.0, sleep=time.sleep):
-    if times < 1:
-        raise ValueError("times must be >= 1")
-    def deco(fn):
-        @functools.wraps(fn)
-        def wrapper(*a, **k):
-            for attempt in range(times):
-                try:
-                    return fn(*a, **k)
-                except on:
-                    if attempt == times - 1:
-                        raise
-                    sleep(base * 2 ** attempt)
-        return wrapper
-    return deco`],
-  ['c', 'Optional-argument decorator', 'Write `log_calls(fn=None, *, prefix="call")` usable as `@log_calls` and `@log_calls(prefix="x")`; each call appends `f"{prefix} {name}"` to the list `LOG` and returns the function’s result.', `LOG = []
-
-def log_calls(fn, prefix="call"):
-    def wrapper(*a, **k):
-        LOG.append(prefix + " " + fn.__name__)
-        return fn(*a, **k)
-    return wrapper`, `LOG.clear()
-@log_calls
-def a(): return 1
-@log_calls(prefix="run")
-def b(x): return x
-assert a() == 1 and b(5) == 5
-assert LOG == ["call a", "run b"], LOG
-assert a.__name__ == "a"`, `import functools
-LOG = []
-
-def log_calls(fn=None, *, prefix="call"):
-    def deco(f):
-        @functools.wraps(f)
-        def wrapper(*a, **k):
-            LOG.append(prefix + " " + f.__name__)
-            return f(*a, **k)
-        return wrapper
-    return deco(fn) if fn is not None else deco`],
-  ['c', 'Argument validator factory', 'Write `require(**checks)` where each check is a predicate for a named parameter; before calling, bind arguments (with defaults applied) and raise `ValueError("<name> failed check")` for the first failing predicate. Raise `TypeError` at decoration time if a check names a parameter the function does not have.', `def require(**checks):
-    def deco(fn):
-        def wrapper(*args, **kwargs):
-            return fn(*args, **kwargs)
-        return wrapper
-    return deco`, `@require(qty=lambda q: q > 0, price=lambda p: p >= 0)
-def total(price, qty=1): return price * qty
-assert total(10) == 10 and total(2, qty=3) == 6
-for call in [lambda: total(10, 0), lambda: total(-1)]:
-    try:
-        call(); raise AssertionError("expected ValueError")
-    except ValueError as e:
-        assert "failed check" in str(e)
-try:
-    @require(nope=lambda v: True)
-    def f(x): return x
-    raise AssertionError("unknown parameter must raise TypeError")
-except TypeError:
-    pass`, `import inspect, functools
-
-def require(**checks):
-    def deco(fn):
-        sig = inspect.signature(fn)
-        unknown = set(checks) - set(sig.parameters)
-        if unknown:
-            raise TypeError("unknown parameters: " + ", ".join(sorted(unknown)))
-        @functools.wraps(fn)
-        def wrapper(*args, **kwargs):
-            bound = sig.bind(*args, **kwargs)
-            bound.apply_defaults()
-            for name, check in checks.items():
-                if not check(bound.arguments[name]):
-                    raise ValueError(name + " failed check")
-            return fn(*args, **kwargs)
-        return wrapper
-    return deco`],
-],
-/* == end decorator-arguments == */
 /* == class-decorators == */
 'class-decorators': [
   ['m', 'What makes an instance usable as a decorator wrapper?', ['__init__', '__get__', '__call__', '__wrap__'], 2, 'Callable instances.'],
@@ -1068,4 +778,300 @@ def deprecated(fn):
     return wrapper`],
 ],
 /* == end decorator-basics == */
+/* == decorator-arguments == */
+'decorator-arguments': [
+  ["m", "`@retry(times=3)` evaluates to…", ["retry(fn, times=3)","retry.times = 3","a SyntaxError","retry(times=3)(fn): a factory returning a decorator"], 3, "Three levels: factory, decorator, wrapper."],
+  ["m", "`@a(1)` stands above `@b(2)`. In which order do the factories and the decorators run at the definition?", ["b(2), a(1), then a’s decorator, b’s decorator","a(1), a’s decorator, b(2), b’s decorator","Everything from the bottom up","a(1), b(2), then b’s decorator, a’s decorator"], 3, "The expressions behind the @ are evaluated from the top, the results applied from the bottom."],
+  ["m", "Writing `@retry` (no parentheses) on a factory `retry(times=3)` passes the function as…", ["fn","nothing","times","kwargs"], 2, "The function lands in the first config parameter."],
+  ["m", "The standard pattern to support both @deco and @deco(...)?", ["Two functions","Metaclasses","Not possible","def deco(fn=None, *, opt=...): return deco_impl(fn) if fn else deco_impl"], 3, "Keyword-only options plus optional first argument."],
+  ["m", "`slow = retry(times=10)` is stored and used as `@slow` on five functions. A cache lies in the body of the **factory**. Who shares it?", ["Nobody, each call has its own","Each function has its own","All five functions, since the factory ran only once","All functions of the program"], 2, "State per function belongs into deco, which ran five times."],
+  ["m", "Where should per-call state be kept?", ["Factory body","Decorator body","Inside the wrapper (locals)","Module globals"], 2, "Locals of the wrapper are new at each call."],
+  ["m", "Where should a per-function cache live?", ["Module global","In the wrapper locals","In kwargs","In the decorator body (closure) or as an attribute of wrapper"], 3, "One cache per decorated function."],
+  ["m", "How can a decorator inspect arguments by name regardless of how they were passed?", ["args[0]","locals()","inspect.signature(fn).bind(*args, **kwargs)","fn.__code__.co_varnames"], 2, "Bind applies real rules."],
+  ["m", "When should decorator arguments be validated?", ["On each call","Never","At exit","At decoration time, in the factory"], 3, "Fail fast at import."],
+  ["m", "What is a decorator with arguments implemented as a class?", ["Impossible","A metaclass","A class whose __init__ takes config and __call__(fn) returns the wrapper","A property"], 2, "Alternative to the 3-level closure."],
+  ["m", "retry should NOT retry which errors by default?", ["ConnectionError","TimeoutError","Programming errors like TypeError/KeyError","Transient network errors"], 2, "Retrying bugs hides them."],
+  ["m", "Factory parameters should be…", ["positional only","globals","*args","keyword-only (clear call sites, avoids @deco vs @deco() confusion)"], 3, "Each call says what it sets, and a missing pair of brackets is noticed at import."],
+  ["m", "A decorator factory that accepts a list default `def tags(extra=[])`…", ["is fine","raises","shares the list across all decorations","copies it"], 2, "Mutable default bug applies at factory level."],
+  ["m", "Why does `retry` take `sleep=time.sleep` as a setting?", ["It is faster than a global lookup","A test passes its own function and needs no waiting","time.sleep cannot be called in a closure","So that wraps can copy it"], 1, "With `sleep=pauses.append` the test even sees all the pauses in a list."],
+  ["m", "What is a sensible backoff for retries?", ["Fixed 0s","Exponential with jitter and a cap","Random 0-60s","Linear 1s forever"], 1, "Avoids thundering herds."],
+  ["m", "If a factory returns `deco` but you forget to return `wrapper` inside deco, the decorated name becomes…", ["wrapper","None","the original","deco"], 1, "Calling it raises TypeError: NoneType not callable."],
+  ["m", "How do you detect at runtime that `@deco` was used without parentheses in the optional-args pattern?", ["isinstance(first_arg, str)","len(kwargs) == 0","Impossible","callable(first_arg) and no other args"], 3, "Combine with keyword-only options to avoid ambiguity."],
+  ["m", "A rate-limit decorator `@limit(calls=5, per=1.0)` should keep timestamps…", ["per call","per decorated function (closure), possibly per key","globally for all functions","in kwargs"], 1, "Lifetime matches the decorated function."],
+  ["m", "Can decorator factories be used without @ syntax?", ["No","Yes: wrapped = retry(times=3)(fn)","Only in classes","Only for lambdas"], 1, "Useful for decorating third-party functions."],
+  ["m", "What happens if a factory reads config at decoration time from a global that changes later?", ["Uses new value automatically","Uses the value captured at decoration time","Raises","Undefined"], 1, "Read inside the wrapper for dynamic config."],
+  ["o", `def repeat(n):
+    def deco(fn):
+        def w(*a):
+            return [fn(*a) for _ in range(n)]
+        return w
+    return deco
+@repeat(3)
+def hi(x): return x
+print(hi("a"))`, ["['a', 'a', 'a']","a","['a']","TypeError"], 0, "Factory with three levels."],
+  ["o", `def tag(label="x"):
+    def deco(fn):
+        def w(): return label + ":" + fn()
+        return w
+    return deco
+@tag
+def f(): return "f"
+print(callable(f), f.__name__)`, ["True w","True deco","False f","True f"], 1, "Without (), tag(f) returned deco; f is now deco."],
+  ["o", `import functools
+def log(fn=None, *, prefix="call"):
+    def deco(f):
+        @functools.wraps(f)
+        def w(*a):
+            return prefix + " " + f.__name__ + str(f(*a))
+        return w
+    return deco(fn) if fn is not None else deco
+@log
+def a(): return 1
+@log(prefix="run")
+def b(): return 2
+print(a(), b())`, ["call a1 run b2","call a1 call b2","TypeError","a1 b2"], 0, "Both forms supported."],
+  ["o", `def counter():
+    def deco(fn):
+        n = 0
+        def w():
+            nonlocal n
+            n += 1
+            return fn.__name__ + str(n)
+        return w
+    return deco
+c = counter()
+@c
+def x(): pass
+@c
+def y(): pass
+print(x(), x(), y())`, ["x1 x2 y1","x1 x2 y3","x1 x1 y1","y1 y2 y3"], 0, "n lives in deco: one per decorated function."],
+  ["o", `attempts = []
+def retry(times, on=(ValueError,)):
+    def deco(fn):
+        def w():
+            for i in range(times):
+                try:
+                    return fn()
+                except on:
+                    attempts.append(i)
+            return "gave up"
+        return w
+    return deco
+@retry(3)
+def flaky():
+    raise ValueError
+print(flaky(), attempts)`, ["gave up [0, 1, 2]","None [0, 1, 2]","ValueError","gave up [1, 2, 3]"], 0, "Three attempts, then the fallback return."],
+  ["o", `def retry(times, on=(ValueError,)):
+    def deco(fn):
+        def w():
+            for _ in range(times):
+                try:
+                    return fn()
+                except on:
+                    pass
+        return w
+    return deco
+@retry(2)
+def bug():
+    raise KeyError("k")
+try:
+    bug()
+except KeyError:
+    print("not retried")`, ["not retried","None","KeyError","(no output)"], 0, "Only listed exceptions are retried."],
+  ["o", `def prefix(p):
+    print("factory", p, end=" ")
+    def deco(fn):
+        print("decorate", fn.__name__, end=" ")
+        return fn
+    return deco
+@prefix("a")
+def f(): pass
+print("done")`, ["factory a decorate f done","done factory a decorate f","decorate f factory a done","factory a done"], 0, "Both outer levels run at definition time."],
+  ["o", `import inspect
+def validate(**rules):
+    def deco(fn):
+        sig = inspect.signature(fn)
+        def w(*a, **k):
+            b = sig.bind(*a, **k)
+            for name, check in rules.items():
+                if not check(b.arguments[name]):
+                    return "bad " + name
+            return fn(*a, **k)
+        return w
+    return deco
+@validate(qty=lambda v: v > 0)
+def order(item, qty): return item * qty
+print(order("x", 2), order("x", qty=0))`, ["xx bad qty","xx xx","bad qty bad qty","TypeError"], 0, "bind maps positional and keyword arguments."],
+  ["o", `log = []
+def fac(n):
+    log.append("F" + n)
+    def deco(fn):
+        log.append("D" + n)
+        def w():
+            log.append("W" + n)
+            return fn()
+        return w
+    return deco
+@fac("1")
+@fac("2")
+def f(): pass
+f()
+print(*log)`, ["F2 F1 D2 D1 W1 W2","F1 F2 D2 D1 W1 W2","F1 D1 F2 D2 W1 W2","F1 F2 D1 D2 W2 W1"], 1, "Factories from the top, decorators from the bottom, wrappers from the top."],
+  ["o", `def cache(maxsize):
+    def deco(fn):
+        store = {}
+        def w(x):
+            if x not in store:
+                if len(store) >= maxsize:
+                    store.pop(next(iter(store)))
+                store[x] = fn(x)
+            return store[x]
+        w.store = store
+        return w
+    return deco
+@cache(2)
+def sq(x): return x * x
+for v in [1, 2, 3, 2]:
+    sq(v)
+print(sorted(sq.store))`, ["[2, 3]","[1, 2, 3]","[1, 2]","[3]"], 0, "Oldest key 1 evicted when 3 is added."],
+  ["o", `class Repeat:
+    def __init__(self, n): self.n = n
+    def __call__(self, fn):
+        def w(*a): return [fn(*a) for _ in range(self.n)]
+        return w
+@Repeat(2)
+def one(): return 1
+print(one())`, ["[1, 1]","1","<Repeat>","TypeError"], 0, "A class-based decorator factory."],
+  ["o", `def flag(**opts):
+    def deco(fn):
+        fn.opts = opts
+        return fn
+    return deco
+@flag(admin=True, cached=False)
+def view(): return "ok"
+print(view(), view.opts)`, ["ok {'admin': True, 'cached': False}","ok {}","TypeError","None {'admin': True, 'cached': False}"], 0, "Annotating the original function."],
+  ["t", "Explain the three levels of a decorator factory and what each level’s variables live for.", "The factory (`retry(times=3)`) receives configuration and returns a decorator; it runs once per `@retry(...)` application. The decorator (`deco(fn)`) receives the function and returns the wrapper; it also runs once per decorated function. The wrapper receives each call’s arguments and runs per call. Variables in the factory and decorator bodies are therefore shared by all calls of one decorated function (good for per-function caches, counters, compiled regexes), while wrapper locals are per call. Module-level variables would be shared across every decorated function, usually a bug."],
+  ["t", "How do you implement a decorator usable both as @deco and @deco(option=1)? What are the pitfalls?", "Make the function the first optional positional parameter and all options keyword-only: `def deco(fn=None, *, option=1): ... return impl(fn) if fn is not None else impl`. With bare @deco Python calls deco(fn); with @deco(option=1) it calls deco(option=1) and then the returned impl(fn). Pitfalls: positional options would be confused with the function (hence keyword-only); a callable configuration value could be mistaken for the function; documentation must show both forms; type hints need overloads to describe the two return types precisely."],
+  ["t", "Design a production retry decorator. What parameters and behaviours does it need?", "Parameters: number of attempts (or a total deadline), which exceptions are retryable (transient errors only, never programming errors), backoff strategy (exponential base with a cap) with jitter, an optional predicate on results (retry on HTTP 503), and hooks for logging/metrics. Use an injectable sleep (and async sleep for coroutines) so tests are fast. Behaviour: re-raise the last exception (or a RetryError chaining it) after the final attempt; preserve metadata with wraps; ensure idempotency of the wrapped operation (retrying a non-idempotent POST can double-charge); respect cancellation and timeouts; log attempt numbers with context."],
+  ["t", "Why validate decorator arguments in the factory rather than in the wrapper?", "Factory code runs at import/definition time, so a bad configuration (`times=0`, negative delay, a non-exception class in `on=`) fails immediately with a clear traceback pointing at the decorated definition, instead of surfacing later on the first call in production (possibly in an error path that rarely runs). It also keeps the wrapper fast, since checks are not repeated per call. Typical checks: types, ranges, and detecting misuse such as `@retry` without parentheses (`if callable(times): raise TypeError(\"use @retry()\")`)."],
+  ["t", "Compare closure-based and class-based decorator factories.", "Closure-based factories are concise and idiomatic: configuration and state live in cells, the wrapper is a plain function (works naturally as a method), and functools.wraps applies directly. Class-based factories (`__init__` takes options, `__call__(fn)` returns a wrapper) shine when the decorator has many options, needs methods (reset, stats), or benefits from inheritance to create variants. If the class instance itself becomes the wrapper (`__call__(*args)` runs per call), it must implement `__get__` to work on methods. Choose by complexity."],
+  ["t", "How do you write a decorator that uses the decorated function’s arguments by name (e.g. audit the user_id argument)?", "Compute `sig = inspect.signature(fn)` once in the decorator body; in the wrapper call `bound = sig.bind(*args, **kwargs)` and `bound.apply_defaults()`, then read `bound.arguments[\"user_id\"]`. This works whether the caller passed the argument positionally, by keyword, or relied on a default, and raises the same TypeError as a real call for invalid calls. Validate at decoration time that the parameter exists (`if \"user_id\" not in sig.parameters: raise TypeError`) so misconfiguration fails at import."],
+  ["t", "Describe a rate-limiting decorator and where its state should live.", "A decorator factory `@rate_limit(calls=10, per=1.0)` can keep a token bucket or a deque of recent call timestamps in the decorator closure (one limiter per decorated function), or a dict of limiters keyed by an argument (per user). The wrapper checks the limiter and either waits (sleep until a slot frees) or raises a RateLimited error. Use a monotonic clock, guard state with a lock for threads (asyncio.Lock for async), bound per-key dicts with eviction, and for multi-process deployments move state to Redis."],
+  ["t", "What are common mistakes with decorator factories and parentheses?", "Using `@factory` without parentheses passes the function as the first config argument (confusing errors on call); using `@plain_decorator()` with parentheses calls the decorator with no function (TypeError: missing argument); forgetting to return the inner decorator or wrapper (name becomes None); and placing mutable defaults in factory parameters (shared across decorations). Prevent with keyword-only options, the optional-argument pattern, runtime checks (`callable(first)`), type hints with overloads, and tests that exercise both forms."],
+  ["t", "How would you make a configurable decorator easy to test?", "Inject side-effectful dependencies as factory parameters with production defaults: `sleep=time.sleep`, `clock=time.monotonic`, `logger=log`. Tests pass fakes (a sleep that records delays, a clock you advance). Expose state on the wrapper (`wrapper.stats`, `wrapper.reset()`), keep `__wrapped__` via wraps so the undecorated function can be tested alone. Test the decorator with tiny functions that fail N times then succeed, assert on attempts and delays, and test configuration validation errors."],
+  ["t", "When is a decorator the wrong tool compared with a context manager or explicit call?", "Decorators fix behaviour for every call of a function at definition time. If the behaviour should apply only to part of a function (a block needing a lock or transaction), use a context manager. If the policy varies per call site (different retry counts for different callers), pass a policy object or call a helper explicitly. Decorators also hide control flow: heavy stacks of decorators make debugging and reading harder. Many libraries offer both forms (contextlib.ContextDecorator) so users can choose."],
+  ["c", "retry with backoff", "Write `retry(times=3, on=(Exception,), base=0.0, sleep=time.sleep)`: retries the call on the listed exceptions, sleeping `base * 2 ** attempt` between attempts (attempt starts at 0), re-raising the last error after `times` attempts. Other exceptions propagate immediately. Validate `times >= 1` at decoration time (ValueError). Use wraps.", `import time
+
+def retry(times=3, on=(Exception,), base=0.0, sleep=time.sleep):
+    def deco(fn):
+        def wrapper(*a, **k):
+            return fn(*a, **k)
+        return wrapper
+    return deco`, `slept = []
+n = {"c": 0}
+@retry(times=4, on=(ConnectionError,), base=0.5, sleep=slept.append)
+def flaky():
+    n["c"] += 1
+    if n["c"] < 3:
+        raise ConnectionError
+    return "ok"
+assert flaky() == "ok" and n["c"] == 3 and slept == [0.5, 1.0], slept
+@retry(times=2, on=(ConnectionError,), sleep=slept.append)
+def bug():
+    raise KeyError
+try:
+    bug()
+except KeyError:
+    pass
+@retry(times=2, on=(ValueError,), sleep=lambda s: None)
+def always():
+    raise ValueError("last")
+try:
+    always()
+except ValueError as e:
+    assert str(e) == "last"
+try:
+    retry(times=0)
+    raise AssertionError("times=0 must raise ValueError")
+except ValueError:
+    pass
+assert flaky.__name__ == "flaky"`, `import time, functools
+
+def retry(times=3, on=(Exception,), base=0.0, sleep=time.sleep):
+    if times < 1:
+        raise ValueError("times must be >= 1")
+    def deco(fn):
+        @functools.wraps(fn)
+        def wrapper(*a, **k):
+            for attempt in range(times):
+                try:
+                    return fn(*a, **k)
+                except on:
+                    if attempt == times - 1:
+                        raise
+                    sleep(base * 2 ** attempt)
+        return wrapper
+    return deco`],
+  ["c", "Optional-argument decorator", "Write `log_calls(fn=None, *, prefix=\"call\")` usable as `@log_calls` and `@log_calls(prefix=\"x\")`; each call appends `f\"{prefix} {name}\"` to the list `LOG` and returns the function’s result.", `LOG = []
+
+def log_calls(fn, prefix="call"):
+    def wrapper(*a, **k):
+        LOG.append(prefix + " " + fn.__name__)
+        return fn(*a, **k)
+    return wrapper`, `LOG.clear()
+@log_calls
+def a(): return 1
+@log_calls(prefix="run")
+def b(x): return x
+assert a() == 1 and b(5) == 5
+assert LOG == ["call a", "run b"], LOG
+assert a.__name__ == "a"`, `import functools
+LOG = []
+
+def log_calls(fn=None, *, prefix="call"):
+    def deco(f):
+        @functools.wraps(f)
+        def wrapper(*a, **k):
+            LOG.append(prefix + " " + f.__name__)
+            return f(*a, **k)
+        return wrapper
+    return deco(fn) if fn is not None else deco`],
+  ["c", "Argument validator factory", "Write `require(**checks)` where each check is a predicate for a named parameter; before calling, bind arguments (with defaults applied) and raise `ValueError(\"<name> failed check\")` for the first failing predicate. Raise `TypeError` at decoration time if a check names a parameter the function does not have.", `def require(**checks):
+    def deco(fn):
+        def wrapper(*args, **kwargs):
+            return fn(*args, **kwargs)
+        return wrapper
+    return deco`, `@require(qty=lambda q: q > 0, price=lambda p: p >= 0)
+def total(price, qty=1): return price * qty
+assert total(10) == 10 and total(2, qty=3) == 6
+for call in [lambda: total(10, 0), lambda: total(-1)]:
+    try:
+        call(); raise AssertionError("expected ValueError")
+    except ValueError as e:
+        assert "failed check" in str(e)
+try:
+    @require(nope=lambda v: True)
+    def f(x): return x
+    raise AssertionError("unknown parameter must raise TypeError")
+except TypeError:
+    pass`, `import inspect, functools
+
+def require(**checks):
+    def deco(fn):
+        sig = inspect.signature(fn)
+        unknown = set(checks) - set(sig.parameters)
+        if unknown:
+            raise TypeError("unknown parameters: " + ", ".join(sorted(unknown)))
+        @functools.wraps(fn)
+        def wrapper(*args, **kwargs):
+            bound = sig.bind(*args, **kwargs)
+            bound.apply_defaults()
+            for name, check in checks.items():
+                if not check(bound.arguments[name]):
+                    raise ValueError(name + " failed check")
+            return fn(*args, **kwargs)
+        return wrapper
+    return deco`],
+],
+/* == end decorator-arguments == */
 };
