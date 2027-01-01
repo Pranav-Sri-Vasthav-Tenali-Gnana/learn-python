@@ -1,251 +1,4 @@
 export default {
-/* == init-subclass == */
-'init-subclass': [
-  ['m', 'When is `__init_subclass__` called?', ['On instance creation', 'When a subclass is defined', 'At import of the base', 'Never for direct subclasses'], 1, 'Definition time.'],
-  ['m', 'Is `__init_subclass__` called for the base class itself?', ['Yes', 'No', 'Only with metaclass', 'Only once'], 1, 'Only for subclasses.'],
-  ['m', 'What kind of method is `__init_subclass__`?', ['Instance method', 'Implicit classmethod receiving the new subclass', 'Staticmethod', 'Property'], 1, 'No decorator needed.'],
-  ['m', 'How are class keyword arguments delivered?', ['As class attributes', 'As keyword arguments to __init_subclass__', 'Ignored', 'To __init__'], 1, 'class X(Base, flag=True).'],
-  ['m', 'Why call `super().__init_subclass__(**kw)`?', ['Required syntax', 'So other bases in a multiple-inheritance chain also run their hooks', 'Speed', 'Pickling'], 1, 'Cooperation.'],
-  ['m', 'What does `__set_name__(owner, name)` receive?', ['The instance', 'The owning class and the attribute name', 'The value', 'The module'], 1, 'Called during class creation.'],
-  ['m', 'Order during class creation?', ['__init_subclass__ then __set_name__', '__set_name__ on descriptors, then parent __init_subclass__, then decorators', 'decorators first', 'random'], 1, 'Know the order.'],
-  ['m', 'What does `__class_getitem__` support?', ['Instance indexing', 'Cls[x] subscription on the class (generics)', 'Slicing', 'Iteration'], 1, 'list[int] uses it.'],
-  ['m', 'Does `__init_subclass__` run for grandchildren?', ['No', 'Yes, for every descendant (unless an intermediate class overrides without super)', 'Only once', 'Only with metaclass'], 1, 'Every subclass definition.'],
-  ['m', 'Validation in `__init_subclass__` fails…', ['at instantiation', 'at import/definition time', 'never', 'at call time'], 1, 'Earlier than abstractmethod.'],
-  ['m', 'What is the risk of relying on implicit registration via subclassing?', ['Speed', 'Subclasses in modules never imported are never registered', 'Memory', 'None'], 1, 'Discovery requires imports.'],
-  ['m', '`cls.count += 1` inside __init_subclass__ where count is inherited…', ['updates the base', 'creates an attribute on the subclass', 'raises', 'is ignored'], 1, 'Reads inherited, writes on cls.'],
-  ['m', 'Which hook replaced most metaclass-based registries?', ['__new__', '__init_subclass__ (PEP 487)', '__del__', '__getattr__'], 1, 'Python 3.6.'],
-  ['m', 'If a subclass passes an unexpected class keyword…', ['ignored', 'TypeError from object.__init_subclass__', 'stored', 'warning'], 1, 'Catches typos.'],
-  ['m', 'A decorator like @dataclass applied to a subclass runs…', ['before __init_subclass__', 'after __init_subclass__', 'never', 'at instantiation'], 1, 'Generated methods are not visible to the hook.'],
-  ['m', 'To give each sub-hierarchy its own registry you can…', ['share one dict', 'create cls.registry = {} for direct children in the hook', 'use globals', 'not possible'], 1, 'Decide per design.'],
-  ['m', 'Is __set_name__ called when assigning a descriptor after class creation?', ['Yes', 'No: call it manually', 'Only for properties', 'Only with slots'], 1, 'Only during type.__new__.'],
-  ['m', 'Which built-in uses __set_name__?', ['property', 'functools.cached_property', 'staticmethod', 'list'], 1, 'Learns its attribute name.'],
-  ['m', 'A metaclass `__getitem__` vs `__class_getitem__`: which wins for Cls[x]?', ['__class_getitem__', 'The metaclass __getitem__', 'Neither', 'Random'], 1, 'Enum uses metaclass __getitem__.'],
-  ['m', 'Explicit registration with a decorator is often preferred because…', ['it is faster', 'registration is visible and greppable at the definition site', 'it is required', 'it avoids imports'], 1, 'Explicit over implicit.'],
-  ['o', `class Plugin:
-    registry = {}
-    def __init_subclass__(cls, **kw):
-        super().__init_subclass__(**kw)
-        Plugin.registry[cls.__name__] = cls
-class A(Plugin): pass
-class B(A): pass
-print(sorted(Plugin.registry))`, ["['A', 'B']", "['A']", "['A', 'B', 'Plugin']", "[]"], 0, 'Descendants register; base does not.'],
-  ['o', `class Ser:
-    def __init_subclass__(cls, /, fmt, **kw):
-        super().__init_subclass__(**kw)
-        cls.fmt = fmt
-class Json(Ser, fmt="json"): pass
-try:
-    class Bad(Ser): pass
-except TypeError:
-    print("fmt required")
-print(Json.fmt)`, ["fmt required\njson", "json", "fmt required", "TypeError"], 0, 'Required class keyword.'],
-  ['o', `class Field:
-    def __set_name__(self, owner, name):
-        print("set_name", name)
-class Base:
-    def __init_subclass__(cls, **kw):
-        print("init_subclass", cls.__name__)
-def deco(cls):
-    print("decorator", cls.__name__)
-    return cls
-@deco
-class M(Base):
-    f = Field()`, ["set_name f\ninit_subclass M\ndecorator M", "init_subclass M\nset_name f\ndecorator M", "decorator M\nset_name f\ninit_subclass M", "set_name f\ndecorator M"], 0, 'Hook order.'],
-  ['o', `class Base:
-    def __init_subclass__(cls, **kw):
-        super().__init_subclass__(**kw)
-        if "save" in vars(cls):
-            raise TypeError(cls.__name__ + ": override _save")
-    def save(self): return self._save()
-    def _save(self): return "saved"
-class Ok(Base):
-    def _save(self): return "custom"
-try:
-    class Bad(Base):
-        def save(self): return "x"
-except TypeError as e:
-    print(e)
-print(Ok().save())`, ["Bad: override _save\ncustom", "custom", "Bad: override _save", "saved"], 0, 'A lightweight final method.'],
-  ['o', `class A:
-    def __init_subclass__(cls, **kw):
-        print("A hook", cls.__name__)
-        super().__init_subclass__(**kw)
-class B:
-    def __init_subclass__(cls, **kw):
-        print("B hook", cls.__name__)
-        super().__init_subclass__(**kw)
-class C(A, B): pass`, ["A hook C\nB hook C", "A hook C", "B hook C\nA hook C", ""], 0, 'Cooperative hooks run along the MRO.'],
-  ['o', `class A:
-    def __init_subclass__(cls, **kw):
-        print("A hook", cls.__name__)
-class B:
-    def __init_subclass__(cls, **kw):
-        print("B hook", cls.__name__)
-class C(A, B): pass`, ["A hook C", "A hook C\nB hook C", "B hook C", ""], 0, 'Without super, B’s hook never runs.'],
-  ['o', `class Vec:
-    def __class_getitem__(cls, n):
-        return type(f"Vec{n}", (cls,), {"dim": n})
-V3 = Vec[3]
-print(V3.__name__, V3.dim, issubclass(V3, Vec))`, ["Vec3 3 True", "Vec 3 True", "TypeError", "Vec3 3 False"], 0, 'Class subscription.'],
-  ['o', `class Counted:
-    count = 0
-    def __init_subclass__(cls, **kw):
-        super().__init_subclass__(**kw)
-        cls.count = 0
-    def __init__(self):
-        type(self).count += 1
-class X(Counted): pass
-class Y(Counted): pass
-X(); X(); Y()
-print(Counted.count, X.count, Y.count)`, ["0 2 1", "3 2 1", "0 3 3", "AttributeError"], 0, 'Per-subclass counters.'],
-  ['o', `class Model:
-    def __init_subclass__(cls, table=None, **kw):
-        super().__init_subclass__(**kw)
-        cls.table = table or cls.__name__.lower() + "s"
-class User(Model): pass
-class Person(Model, table="people"): pass
-print(User.table, Person.table)`, ["users people", "user people", "users persons", "None people"], 0, 'Defaults from the class name.'],
-  ['o', `from functools import cached_property
-c = cached_property(lambda self: 1)
-class A:
-    x = c
-try:
-    class B:
-        y = c
-except (TypeError, RuntimeError) as e:
-    print(type(e).__name__)`, ["TypeError", "RuntimeError", "", "AttributeError"], 0, 'cached_property refuses being assigned to two names (TypeError in 3.12).'],
-  ['o', `class Desc:
-    def __set_name__(self, owner, name): self.name = name
-    def __get__(self, obj, t=None): return self.name
-class C: pass
-d = Desc()
-C.late = d
-try:
-    print(C().late)
-except AttributeError:
-    print("no name")
-d.__set_name__(C, "late")
-print(C().late)`, ["no name\nlate", "late\nlate", "no name\nno name", "TypeError"], 0, '__set_name__ not called automatically after creation.'],
-  ['o', `class Handler:
-    handlers = {}
-    def __init_subclass__(cls, /, event, **kw):
-        super().__init_subclass__(**kw)
-        Handler.handlers.setdefault(event, []).append(cls.__name__)
-class Email(Handler, event="signup"): pass
-class Welcome(Handler, event="signup"): pass
-class Audit(Handler, event="login"): pass
-print(Handler.handlers)`, ["{'signup': ['Email', 'Welcome'], 'login': ['Audit']}", "{'signup': ['Welcome'], 'login': ['Audit']}", "{}", "TypeError"], 0, 'Grouped registration.'],
-  ['t', 'Explain __init_subclass__ and give three practical uses.', '`__init_subclass__(cls, **kwargs)` is an implicit classmethod defined on a base class that Python calls whenever a subclass is created, with `cls` set to the new subclass and keyword arguments from the class statement. It replaces most metaclass uses since 3.6 and composes through super().\nUses: (1) registries of plugins/handlers keyed by name or class keyword; (2) validation of subclass contracts at import time (required attributes or methods, forbidden overrides); (3) per-subclass configuration from class keywords (`class JsonExporter(Exporter, format="json")`), including computing derived class attributes (table names, field maps).'],
-  ['t', 'What is __set_name__ and why was it added?', 'When a class is created, `type.__new__` calls `value.__set_name__(owner, name)` for every object in the class namespace that defines it. Descriptors can thus learn the attribute name they were assigned to and their owner class, removing the old duplication `age = Positive("age")` and enabling better error messages and storage keys.\nIt runs before `__init_subclass__`, only during class creation (not for later setattr), and powers cached_property, dataclass-like field descriptors and ORM fields.'],
-  ['t', 'Compare __init_subclass__ with metaclasses and class decorators.', '`__init_subclass__` runs for every subclass of a base, receives class keywords, composes via super with mixins, and never causes metaclass conflicts: ideal for hierarchy-wide registration and validation. Class decorators apply explicitly to one class at a time and can replace or transform it; not inherited. Metaclasses can do everything (custom namespaces, class-level operators, instantiation control) but compose poorly and add complexity.\nOrder: `__set_name__`, then `__init_subclass__` (inside type.__new__), then decorators after the class exists.'],
-  ['t', 'What pitfalls exist with __init_subclass__ in multiple inheritance?', 'If any class in the MRO defines `__init_subclass__` without calling `super().__init_subclass__(**kwargs)`, hooks of classes later in the MRO never run. Keyword arguments must be consumed by the class that understands them and the rest forwarded; leftover keywords reaching `object.__init_subclass__` raise TypeError.\nAlso watch shared mutable state on the base (one registry for every branch) and attribute writes that create subclass attributes instead of updating the base.'],
-  ['t', 'How does implicit registration interact with imports, and how do you make discovery reliable?', 'A subclass registers itself only when its module is imported, because the class statement must execute. If nothing imports `plugins/csv.py`, the CSV exporter silently does not exist. Reliability options: an explicit import list (`from . import csv, json` in the package __init__), importing all modules in a package with `pkgutil.iter_modules` and `importlib.import_module`, or entry points declared by installed packages (`importlib.metadata.entry_points`).\nLog which plugins were registered at start-up and fail fast on duplicates or missing required plugins.'],
-  ['t', 'How do you write a mini-ORM with __init_subclass__ and __set_name__?', 'Fields are descriptors with `__set_name__` storing their name and validation in `__set__`. The Model base’s `__init_subclass__` collects fields from the class and its bases (walking the MRO) into `cls._fields`, reads a `table=` keyword (default derived from the class name) and registers the model. `__init__(**values)` checks keys against `_fields` and assigns through the descriptors; `to_row()`/`from_row()` convert in field order.\nThis mirrors how Django, SQLAlchemy and Pydantic structure models, without a metaclass.'],
-  ['t', 'What is __class_getitem__ for, and how does it differ from __getitem__?', '`Cls[x]` on a class object calls `type(Cls).__getitem__` if the metaclass defines it, otherwise `Cls.__class_getitem__(x)` (an implicit classmethod). It exists to support generic aliases (`list[int]`, `MyGeneric[T]`) returning `types.GenericAlias`-like objects for type hints. `__getitem__` defined in the class body handles `instance[x]`.\nUsing `__class_getitem__` for runtime behaviour (creating specialised classes) works but surprises readers and type checkers; prefer explicit factories.'],
-  ['t', 'How would you prevent subclasses from overriding a method?', 'At runtime: check in `__init_subclass__` whether the subclass’s own namespace (`vars(cls)`) defines the protected name and raise TypeError at definition time. Statically: decorate with `typing.final` (`@final def save(self)`), which type checkers enforce but the runtime ignores.\nOften the better design is the template method: make the public method non-overridable by convention and provide a protected hook (`_save`) for customisation.'],
-  ['t', 'Why might a framework use class keywords instead of class attributes for configuration?', 'Class keywords (`class JsonExporter(Exporter, format="json")`) are delivered to `__init_subclass__` as real parameters: they can be required (missing → TypeError at definition), validated, and misspellings are rejected because unknown keywords reach `object.__init_subclass__`. Class attributes can be forgotten, misspelled silently (`fromat = "json"`), or inherited unintentionally from a parent.\nKeywords also make configuration visually distinct from regular attributes.'],
-  ['t', 'Describe how dataclasses interact with __init_subclass__ hooks.', 'A `@dataclass` decorator runs after the class is created, so a base class’s `__init_subclass__` sees the subclass before dataclass adds `__init__`, `__repr__` and field metadata (`__dataclass_fields__`). Hooks relying on those generated attributes will not find them.\nOptions: make the hook lazy (validate on first use), apply the dataclass transformation inside the hook itself (call `dataclasses.dataclass(cls)` there, as some libraries do, though it may return a new class with slots=True), or use `typing.dataclass_transform` (PEP 681) to tell type checkers that your base behaves like a dataclass.'],
-  ['c', 'Command registry with aliases', 'Write base `Command` whose subclasses register via `class Hello(Command, name="hello", aliases=("hi",))`. `Command.get(name)` returns the class by name or alias; duplicate names/aliases raise `TypeError` at definition; subclasses must define `run(self, *args)` (TypeError otherwise).', `class Command:
-    @classmethod
-    def get(cls, name):
-        return None`, `class Hello(Command, name="hello", aliases=("hi", "hey")):
-    def run(self, who): return "hello " + who
-assert Command.get("hi") is Hello and Command.get("hello")().run("ada") == "hello ada"
-try:
-    class Dup(Command, name="hey"):
-        def run(self): pass
-    raise AssertionError("duplicate")
-except TypeError:
-    pass
-try:
-    class NoRun(Command, name="norun"): pass
-    raise AssertionError("missing run")
-except TypeError:
-    pass
-try:
-    Command.get("nope"); raise AssertionError
-except KeyError:
-    pass`, `class Command:
-    _registry = {}
-    def __init_subclass__(cls, /, name, aliases=(), **kw):
-        super().__init_subclass__(**kw)
-        if not callable(getattr(cls, "run", None)):
-            raise TypeError(cls.__name__ + " must define run()")
-        keys = (name, *aliases)
-        clash = [k for k in keys if k in Command._registry]
-        if clash:
-            raise TypeError("duplicate command names: " + ", ".join(clash))
-        for k in keys:
-            Command._registry[k] = cls
-    @classmethod
-    def get(cls, name):
-        return Command._registry[name]`],
-  ['c', 'Mini ORM fields', 'Write descriptor `Field(kind, default=None)` using `__set_name__`, converting values with `kind` on set, and base `Model` whose `__init_subclass__` collects fields (including inherited ones, in definition order) into `cls._fields`. `Model(**kw)` must reject unknown keys (TypeError) and `to_dict()` returns fields in order with defaults applied.', `class Field:
-    def __init__(self, kind, default=None):
-        self.kind, self.default = kind, default
-
-class Model:
-    def __init__(self, **kw):
-        self.__dict__.update(kw)`, `class Base(Model):
-    id = Field(int)
-class User(Base):
-    name = Field(str, "anon")
-    age = Field(int, 0)
-u = User(id="5", age="30")
-assert u.to_dict() == {"id": 5, "name": "anon", "age": 30} and list(User._fields) == ["id", "name", "age"]
-try:
-    User(colour="red"); raise AssertionError
-except TypeError:
-    pass`, `class Field:
-    def __init__(self, kind, default=None):
-        self.kind, self.default = kind, default
-    def __set_name__(self, owner, name):
-        self.name = name
-    def __get__(self, obj, objtype=None):
-        if obj is None:
-            return self
-        return obj.__dict__.get(self.name, self.default)
-    def __set__(self, obj, value):
-        obj.__dict__[self.name] = self.kind(value)
-
-class Model:
-    _fields = {}
-    def __init_subclass__(cls, **kw):
-        super().__init_subclass__(**kw)
-        fields = {}
-        for klass in reversed(cls.__mro__):
-            for k, v in vars(klass).items():
-                if isinstance(v, Field):
-                    fields[k] = v
-        cls._fields = fields
-    def __init__(self, **kw):
-        unknown = set(kw) - set(self._fields)
-        if unknown:
-            raise TypeError("unknown fields: " + ", ".join(sorted(unknown)))
-        for k, v in kw.items():
-            setattr(self, k, v)
-    def to_dict(self):
-        return {k: getattr(self, k) for k in self._fields}`],
-  ['c', 'Per-branch registries', 'Write `Node` so each **direct** subclass of Node (a “kind”, e.g. `Shape`) gets its own `registry` dict, and every deeper subclass registers itself (by lower-cased class name) in its kind’s registry only.', `class Node:
-    registry = {}
-    def __init_subclass__(cls, **kw):
-        super().__init_subclass__(**kw)
-        cls.registry[cls.__name__.lower()] = cls`, `class Shape(Node): pass
-class Circle(Shape): pass
-class Square(Shape): pass
-class Event(Node): pass
-class Click(Event): pass
-assert Shape.registry == {"circle": Circle, "square": Square}
-assert Event.registry == {"click": Click}
-assert "shape" not in Shape.registry and Circle.registry is Shape.registry`, `class Node:
-    def __init_subclass__(cls, **kw):
-        super().__init_subclass__(**kw)
-        if Node in cls.__bases__:
-            cls.registry = {}
-        else:
-            cls.registry[cls.__name__.lower()] = cls`],
-],
-/* == end init-subclass == */
 /* == introspection == */
 'introspection': [
   ['m', 'What does `vars(obj)` return?', ['All attributes including inherited', 'obj.__dict__ (own attributes)', 'Methods only', 'A sorted list'], 1, 'TypeError for objects without __dict__.'],
@@ -639,4 +392,255 @@ for bad in (dict(id=1), dict(id=1, name="a", age=3)):
     return type(name, (), {"__init__": __init__, "__repr__": __repr__, "__module__": "models", "_fields": dict(fields)})`],
 ],
 /* == end metaclasses == */
+/* == init-subclass == */
+'init-subclass': [
+  ["m", "Your `__init_subclass__` looks at `cls.__init__` of a `@dataclass` subclass. What does it see?", ["The `__init__` that @dataclass generated","An inherited `__init__`, because the decorator has not run yet","None","An AttributeError"], 1, "Class decorators run after the hook, so nothing generated is there yet."],
+  ["m", "Is `__init_subclass__` called for the base class itself?", ["Yes","Only with metaclass","Only once","No"], 3, "Only for subclasses."],
+  ["m", "What kind of method is `__init_subclass__`?", ["Implicit classmethod receiving the new subclass","Instance method","Staticmethod","Property"], 0, "You write no @classmethod, Python converts the function while the class is built."],
+  ["m", "How are class keyword arguments delivered?", ["As class attributes","Ignored","As keyword arguments to __init_subclass__","To __init__"], 2, "class X(Base, flag=True)."],
+  ["m", "Why call `super().__init_subclass__(**kw)`?", ["Required syntax","Speed","Pickling","So other bases in a multiple-inheritance chain also run their hooks"], 3, "A hook that does not call super() ends the chain without an error message."],
+  ["m", "What does `__set_name__(owner, name)` receive?", ["The instance","The owning class and the attribute name","The value","The module"], 1, "Called during class creation."],
+  ["m", "Order during class creation?", ["__init_subclass__ then __set_name__","decorators first","__set_name__ on descriptors, then parent __init_subclass__, then decorators","random"], 2, "Names first, so that the parent hook can already rely on them."],
+  ["m", "What does `__class_getitem__` support?", ["Cls[x] subscription on the class (generics)","Instance indexing","Slicing","Iteration"], 0, "list[int] and your own Generic classes work through it."],
+  ["m", "Does `__init_subclass__` run for grandchildren?", ["No","Yes, for every descendant (unless an intermediate class overrides without super)","Only once","Only with metaclass"], 1, "Every subclass definition."],
+  ["m", "Validation in `__init_subclass__` fails…", ["at instantiation","never","at call time","at import/definition time"], 3, "Earlier than abstractmethod."],
+  ["m", "`plugins/csv.py` defines `class Csv(Plugin)`, but `Plugin.registry` has no entry. What is the most likely reason?", ["Nobody has imported the module","The class has no instance yet","__init_subclass__ needs a metaclass","The registry must be a list"], 0, "The hook runs when the class statement runs, and that happens at import."],
+  ["m", "`cls.count += 1` inside __init_subclass__ where count is inherited…", ["updates the base","raises","creates an attribute on the subclass","is ignored"], 2, "Reads inherited, writes on cls."],
+  ["m", "Which hook replaced most metaclass-based registries?", ["__new__","__del__","__getattr__","__init_subclass__ (PEP 487)"], 3, "PEP 487 came with Python 3.6, together with __set_name__."],
+  ["m", "If a subclass passes an unexpected class keyword…", ["ignored","TypeError from object.__init_subclass__","stored","warning"], 1, "The leftover keyword reaches object.__init_subclass__, which takes none. Typos show up at import."],
+  ["m", "`@dataclass(slots=True) class A(Base)`: how often does `Base.__init_subclass__` run?", ["Never","Once","Twice: the decorator builds a second class with `__slots__`","Once per instance"], 2, "Slots can only be set while a class is built, so the class is copied. Register under a key."],
+  ["m", "To give each sub-hierarchy its own registry you can…", ["create cls.registry = {} for direct children in the hook","share one dict","use globals","not possible"], 0, "Test `Node in cls.__bases__` in the hook to recognise the direct children."],
+  ["m", "Is __set_name__ called when assigning a descriptor after class creation?", ["Yes","No: call it manually","Only for properties","Only with slots"], 1, "Only during type.__new__."],
+  ["m", "Which built-in uses __set_name__?", ["property","staticmethod","list","functools.cached_property"], 3, "Learns its attribute name."],
+  ["m", "A metaclass `__getitem__` vs `__class_getitem__`: which wins for Cls[x]?", ["The metaclass __getitem__","__class_getitem__","Neither","Random"], 0, "Enum uses metaclass __getitem__."],
+  ["m", "A base class in the middle, `class HttpPlugin(Plugin)`, must not be registered. Which solution is not inherited by its children?", ["`abstract = True` as a class attribute","Deleting it from the registry later","A class keyword: `class HttpPlugin(Plugin, abstract=True)`","Naming it with an underscore"], 2, "A keyword belongs to one class statement. An attribute would also be True for every child."],
+  ["o", `class Plugin:
+    registry = {}
+    def __init_subclass__(cls, **kw):
+        super().__init_subclass__(**kw)
+        Plugin.registry[cls.__name__] = cls
+class A(Plugin): pass
+class B(A): pass
+print(sorted(Plugin.registry))`, ["['A']","['A', 'B', 'Plugin']","[]","['A', 'B']"], 3, "Descendants register; base does not."],
+  ["o", `class Ser:
+    def __init_subclass__(cls, /, fmt, **kw):
+        super().__init_subclass__(**kw)
+        cls.fmt = fmt
+class Json(Ser, fmt="json"): pass
+try:
+    class Bad(Ser): pass
+except TypeError:
+    print("fmt required")
+print(Json.fmt)`, ["json","fmt required\njson","fmt required","TypeError"], 1, "Required class keyword."],
+  ["o", `class Field:
+    def __set_name__(self, owner, name):
+        print("set_name", name)
+class Base:
+    def __init_subclass__(cls, **kw):
+        print("init_subclass", cls.__name__)
+def deco(cls):
+    print("decorator", cls.__name__)
+    return cls
+@deco
+class M(Base):
+    f = Field()`, ["init_subclass M\nset_name f\ndecorator M","decorator M\nset_name f\ninit_subclass M","set_name f\ninit_subclass M\ndecorator M","set_name f\ndecorator M"], 2, "Names of descriptors, then the hook of the parent, then the decorator above the class."],
+  ["o", `class Base:
+    def __init_subclass__(cls, **kw):
+        super().__init_subclass__(**kw)
+        if "save" in vars(cls):
+            raise TypeError(cls.__name__ + ": override _save")
+    def save(self): return self._save()
+    def _save(self): return "saved"
+class Ok(Base):
+    def _save(self): return "custom"
+try:
+    class Bad(Base):
+        def save(self): return "x"
+except TypeError as e:
+    print(e)
+print(Ok().save())`, ["Bad: override _save\ncustom","custom","Bad: override _save","saved"], 0, "A lightweight final method."],
+  ["o", `class A:
+    def __init_subclass__(cls, **kw):
+        print("A hook", cls.__name__)
+        super().__init_subclass__(**kw)
+class B:
+    def __init_subclass__(cls, **kw):
+        print("B hook", cls.__name__)
+        super().__init_subclass__(**kw)
+class C(A, B): pass`, ["A hook C","A hook C\nB hook C","B hook C\nA hook C","Nothing is printed"], 1, "Cooperative hooks run along the MRO."],
+  ["o", `class A:
+    def __init_subclass__(cls, **kw):
+        print("A hook", cls.__name__)
+class B:
+    def __init_subclass__(cls, **kw):
+        print("B hook", cls.__name__)
+class C(A, B): pass`, ["A hook C\nB hook C","B hook C","Nothing is printed","A hook C"], 3, "Without super(), the hook of B never runs."],
+  ["o", `class Vec:
+    def __class_getitem__(cls, n):
+        return type(f"Vec{n}", (cls,), {"dim": n})
+V3 = Vec[3]
+print(V3.__name__, V3.dim, issubclass(V3, Vec))`, ["Vec3 3 True","Vec 3 True","TypeError","Vec3 3 False"], 0, "The subscript on the class builds a subclass with a fixed dimension."],
+  ["o", `class Counted:
+    count = 0
+    def __init_subclass__(cls, **kw):
+        super().__init_subclass__(**kw)
+        cls.count = 0
+    def __init__(self):
+        type(self).count += 1
+class X(Counted): pass
+class Y(Counted): pass
+X(); X(); Y()
+print(Counted.count, X.count, Y.count)`, ["3 2 1","0 3 3","0 2 1","AttributeError"], 2, "Per-subclass counters."],
+  ["o", `class Model:
+    def __init_subclass__(cls, table=None, **kw):
+        super().__init_subclass__(**kw)
+        cls.table = table or cls.__name__.lower() + "s"
+class User(Model): pass
+class Person(Model, table="people"): pass
+print(User.table, Person.table)`, ["user people","users persons","None people","users people"], 3, "Defaults from the class name."],
+  ["o", `from dataclasses import dataclass
+seen = []
+class Base:
+    def __init_subclass__(cls, **kw):
+        super().__init_subclass__(**kw)
+        seen.append(cls)
+@dataclass
+class A(Base):
+    x: int
+@dataclass(slots=True)
+class B(Base):
+    x: int
+print(len(seen), seen[0] is A, seen[1] is B, seen[2] is B)`, ["2 True True True","3 True False True","3 True True False","4 True False True"], 1, "With slots=True a second class is built. The name B belongs to the second one."],
+  ["o", `class Desc:
+    def __set_name__(self, owner, name): self.name = name
+    def __get__(self, obj, t=None): return self.name
+class C: pass
+d = Desc()
+C.late = d
+try:
+    print(C().late)
+except AttributeError:
+    print("no name")
+d.__set_name__(C, "late")
+print(C().late)`, ["late\nlate","no name\nno name","no name\nlate","TypeError"], 2, "__set_name__ not called automatically after creation."],
+  ["o", `class Handler:
+    handlers = {}
+    def __init_subclass__(cls, /, event, **kw):
+        super().__init_subclass__(**kw)
+        Handler.handlers.setdefault(event, []).append(cls.__name__)
+class Email(Handler, event="signup"): pass
+class Welcome(Handler, event="signup"): pass
+class Audit(Handler, event="login"): pass
+print(Handler.handlers)`, ["{'signup': ['Email', 'Welcome'], 'login': ['Audit']}","{'signup': ['Welcome'], 'login': ['Audit']}","{}","TypeError"], 0, "Grouped registration."],
+  ["t", "Explain __init_subclass__ and give three practical uses.", "`__init_subclass__(cls, **kwargs)` is an implicit classmethod defined on a base class that Python calls whenever a subclass is created, with `cls` set to the new subclass and keyword arguments from the class statement. It replaces most metaclass uses since 3.6 and composes through super(). Uses: (1) registries of plugins/handlers keyed by name or class keyword; (2) validation of subclass contracts at import time (required attributes or methods, forbidden overrides); (3) per-subclass configuration from class keywords (`class JsonExporter(Exporter, format=\"json\")`), including computing derived class attributes (table names, field maps)."],
+  ["t", "What is __set_name__ and why was it added?", "When a class is created, `type.__new__` calls `value.__set_name__(owner, name)` for every object in the class namespace that defines it. Descriptors can thus learn the attribute name they were assigned to and their owner class, removing the old duplication `age = Positive(\"age\")` and enabling better error messages and storage keys. It runs before `__init_subclass__`, only during class creation (not for later setattr), and powers cached_property, dataclass-like field descriptors and ORM fields."],
+  ["t", "Compare __init_subclass__ with metaclasses and class decorators.", "`__init_subclass__` runs for every subclass of a base, receives class keywords, composes via super with mixins, and never causes metaclass conflicts: ideal for hierarchy-wide registration and validation. Class decorators apply explicitly to one class at a time and can replace or transform it; not inherited. Metaclasses can do everything (custom namespaces, class-level operators, instantiation control) but compose poorly and add complexity. Order: `__set_name__`, then `__init_subclass__` (inside type.__new__), then decorators after the class exists."],
+  ["t", "What pitfalls exist with __init_subclass__ in multiple inheritance?", "If any class in the MRO defines `__init_subclass__` without calling `super().__init_subclass__(**kwargs)`, hooks of classes later in the MRO never run. Keyword arguments must be consumed by the class that understands them and the rest forwarded; leftover keywords reaching `object.__init_subclass__` raise TypeError. Also watch shared mutable state on the base (one registry for every branch) and attribute writes that create subclass attributes instead of updating the base."],
+  ["t", "How does implicit registration interact with imports, and how do you make discovery reliable?", "A subclass registers itself only when its module is imported, because the class statement must execute. If nothing imports `plugins/csv.py`, the CSV exporter silently does not exist. Reliability options: an explicit import list (`from . import csv, json` in the package __init__), importing all modules in a package with `pkgutil.iter_modules` and `importlib.import_module`, or entry points declared by installed packages (`importlib.metadata.entry_points`). Log which plugins were registered at start-up and fail fast on duplicates or missing required plugins."],
+  ["t", "How do you write a mini-ORM with __init_subclass__ and __set_name__?", "Fields are descriptors with `__set_name__` storing their name and validation in `__set__`. The Model base’s `__init_subclass__` collects fields from the class and its bases (walking the MRO) into `cls._fields`, reads a `table=` keyword (default derived from the class name) and registers the model. `__init__(**values)` checks keys against `_fields` and assigns through the descriptors; `to_row()`/`from_row()` convert in field order. This mirrors how Django, SQLAlchemy and Pydantic structure models, without a metaclass."],
+  ["t", "What is __class_getitem__ for, and how does it differ from __getitem__?", "`Cls[x]` on a class object calls `type(Cls).__getitem__` if the metaclass defines it, otherwise `Cls.__class_getitem__(x)` (an implicit classmethod). It exists to support generic aliases (`list[int]`, `MyGeneric[T]`) returning `types.GenericAlias`-like objects for type hints. `__getitem__` defined in the class body handles `instance[x]`. Using `__class_getitem__` for runtime behaviour (creating specialised classes) works but surprises readers and type checkers; prefer explicit factories."],
+  ["t", "How would you prevent subclasses from overriding a method?", "At runtime: check in `__init_subclass__` whether the subclass’s own namespace (`vars(cls)`) defines the protected name and raise TypeError at definition time. Statically: decorate with `typing.final` (`@final def save(self)`), which type checkers enforce but the runtime ignores. Often the better design is the template method: make the public method non-overridable by convention and provide a protected hook (`_save`) for customisation."],
+  ["t", "Why might a framework use class keywords instead of class attributes for configuration?", "Class keywords (`class JsonExporter(Exporter, format=\"json\")`) are delivered to `__init_subclass__` as real parameters: they can be required (missing → TypeError at definition), validated, and misspellings are rejected because unknown keywords reach `object.__init_subclass__`. Class attributes can be forgotten, misspelled silently (`fromat = \"json\"`), or inherited unintentionally from a parent. Keywords also make configuration visually distinct from regular attributes."],
+  ["t", "Describe how dataclasses interact with __init_subclass__ hooks.", "A `@dataclass` decorator runs after the class is created, so a base class’s `__init_subclass__` sees the subclass before dataclass adds `__init__`, `__repr__` and field metadata (`__dataclass_fields__`). Hooks relying on those generated attributes will not find them. Options: make the hook lazy (validate on first use), apply the dataclass transformation inside the hook itself (call `dataclasses.dataclass(cls)` there, as some libraries do, though it may return a new class with slots=True), or use `typing.dataclass_transform` (PEP 681) to tell type checkers that your base behaves like a dataclass."],
+  ["c", "Command registry with aliases", "Write base `Command` whose subclasses register via `class Hello(Command, name=\"hello\", aliases=(\"hi\",))`. `Command.get(name)` returns the class by name or alias; duplicate names/aliases raise `TypeError` at definition; subclasses must define `run(self, *args)` (TypeError otherwise).", `class Command:
+    @classmethod
+    def get(cls, name):
+        return None`, `class Hello(Command, name="hello", aliases=("hi", "hey")):
+    def run(self, who): return "hello " + who
+assert Command.get("hi") is Hello and Command.get("hello")().run("ada") == "hello ada"
+try:
+    class Dup(Command, name="hey"):
+        def run(self): pass
+    raise AssertionError("duplicate")
+except TypeError:
+    pass
+try:
+    class NoRun(Command, name="norun"): pass
+    raise AssertionError("missing run")
+except TypeError:
+    pass
+try:
+    Command.get("nope"); raise AssertionError
+except KeyError:
+    pass`, `class Command:
+    _registry = {}
+    def __init_subclass__(cls, /, name, aliases=(), **kw):
+        super().__init_subclass__(**kw)
+        if not callable(getattr(cls, "run", None)):
+            raise TypeError(cls.__name__ + " must define run()")
+        keys = (name, *aliases)
+        clash = [k for k in keys if k in Command._registry]
+        if clash:
+            raise TypeError("duplicate command names: " + ", ".join(clash))
+        for k in keys:
+            Command._registry[k] = cls
+    @classmethod
+    def get(cls, name):
+        return Command._registry[name]`],
+  ["c", "Mini ORM fields", "Write descriptor `Field(kind, default=None)` using `__set_name__`, converting values with `kind` on set, and base `Model` whose `__init_subclass__` collects fields (including inherited ones, in definition order) into `cls._fields`. `Model(**kw)` must reject unknown keys (TypeError) and `to_dict()` returns fields in order with defaults applied.", `class Field:
+    def __init__(self, kind, default=None):
+        self.kind, self.default = kind, default
+
+class Model:
+    def __init__(self, **kw):
+        self.__dict__.update(kw)`, `class Base(Model):
+    id = Field(int)
+class User(Base):
+    name = Field(str, "anon")
+    age = Field(int, 0)
+u = User(id="5", age="30")
+assert u.to_dict() == {"id": 5, "name": "anon", "age": 30} and list(User._fields) == ["id", "name", "age"]
+try:
+    User(colour="red"); raise AssertionError
+except TypeError:
+    pass`, `class Field:
+    def __init__(self, kind, default=None):
+        self.kind, self.default = kind, default
+    def __set_name__(self, owner, name):
+        self.name = name
+    def __get__(self, obj, objtype=None):
+        if obj is None:
+            return self
+        return obj.__dict__.get(self.name, self.default)
+    def __set__(self, obj, value):
+        obj.__dict__[self.name] = self.kind(value)
+
+class Model:
+    _fields = {}
+    def __init_subclass__(cls, **kw):
+        super().__init_subclass__(**kw)
+        fields = {}
+        for klass in reversed(cls.__mro__):
+            for k, v in vars(klass).items():
+                if isinstance(v, Field):
+                    fields[k] = v
+        cls._fields = fields
+    def __init__(self, **kw):
+        unknown = set(kw) - set(self._fields)
+        if unknown:
+            raise TypeError("unknown fields: " + ", ".join(sorted(unknown)))
+        for k, v in kw.items():
+            setattr(self, k, v)
+    def to_dict(self):
+        return {k: getattr(self, k) for k in self._fields}`],
+  ["c", "Per-branch registries", "Write `Node` so each **direct** subclass of Node (a “kind”, e.g. `Shape`) gets its own `registry` dict, and every deeper subclass registers itself (by lower-cased class name) in its kind’s registry only.", `class Node:
+    registry = {}
+    def __init_subclass__(cls, **kw):
+        super().__init_subclass__(**kw)
+        cls.registry[cls.__name__.lower()] = cls`, `class Shape(Node): pass
+class Circle(Shape): pass
+class Square(Shape): pass
+class Event(Node): pass
+class Click(Event): pass
+assert Shape.registry == {"circle": Circle, "square": Square}
+assert Event.registry == {"click": Click}
+assert "shape" not in Shape.registry and Circle.registry is Shape.registry`, `class Node:
+    def __init_subclass__(cls, **kw):
+        super().__init_subclass__(**kw)
+        if Node in cls.__bases__:
+            cls.registry = {}
+        else:
+            cls.registry[cls.__name__.lower()] = cls`],
+],
+/* == end init-subclass == */
 };
