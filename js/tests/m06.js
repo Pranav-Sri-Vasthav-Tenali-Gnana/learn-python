@@ -425,181 +425,6 @@ assert len(mailer.sent) == 1`, `class SignupService:
         return record`],
 ],
 /* == end composition-solid == */
-/* == classes-instances == */
-'classes-instances': [
-  ["m", "`ida.rent(2)` fails with “takes 1 positional argument but 2 were given”. The method is defined as `def rent(hours):`. What is the second argument?", ["The class","The return value","None","The boat itself: the dot hands it over as the first argument"], 3, "`ida.rent(2)` is `Boat.rent(ida, 2)`, so the `def` needs `self` first."],
-  ["m", "When does the code in a class body run?", ["Each time an instance is created","When the first method is called","Once, from top to bottom, when the class statement is reached","Never, it is only a description"], 2, "So a list written there exists once, for all instances."],
-  ["m", "`__init__` raises a ValueError. What does the caller have?", ["An object with empty attributes","None","No object, only the exception","The class"], 2, "The half-finished object is dropped. That is why checks belong there."],
-  ["m", "What does a @classmethod receive as its first argument?", ["The instance","Nothing","The module","The class (cls), even when called on an instance or subclass"], 3, "Ideal for alternative constructors."],
-  ["m", "A method reads the class attribute `HARBOUR` simply as `HARBOUR`. What happens?", ["It works","It gets None","SyntaxError","NameError: the class body is not a scope for its methods"], 3, "Write `self.HARBOUR` or `Boat.HARBOUR`. Methods see local, module and built-in names."],
-  ["m", "Best use of @classmethod?", ["Accessing instance data","Private helpers","Properties","Alternative constructors like from_json that respect subclasses"], 3, "cls(...) builds the right subclass."],
-  ["m", "Mutable class attribute `items = []` shared by instances leads to…", ["each instance having its own list","an error","all instances sharing one list","copy-on-write"], 2, "Initialise per-instance state in __init__."],
-  ["m", "What does `__repr__` aim to return?", ["A user-friendly message","The class name only","JSON","An unambiguous developer representation, ideally valid code to recreate the object"], 3, "__str__ is for users; repr falls back for str."],
-  ["m", "If only `__repr__` is defined, what does `str(obj)` use?", ["object.__str__ address","An error","__repr__","The class name"], 2, "object.__str__ calls __repr__."],
-  ["m", "What does `__new__` return?", ["None","The new instance (or any object)","The class","A bool"], 1, "If it is an instance of cls, `__init__` is called on it, otherwise not."],
-  ["m", "When is overriding `__new__` typically needed?", ["Always","Immutable subclasses (int, str, tuple), instance caching, singletons, factories","For properties","For methods"], 1, "Immutable values must be set at creation."],
-  ["m", "What does `type(self).__name__` give inside a method of a subclass instance?", ["The base class name","The actual subclass name","object","type"], 1, "Use it for reprs that work for subclasses."],
-  ["m", "What is `obj.__class__`?", ["A copy of the class","The object’s class (same as type(obj))","The metaclass","A string"], 1, "Usually identical to type(obj)."],
-  ["m", "Which is the Pythonic way to define a simple data-holding class?", ["A class with getters/setters","@dataclass","A dict always","A metaclass"], 1, "Generated __init__/__repr__/__eq__."],
-  ["m", "Which of these is a function in disguise?", ["A class that guards an account balance","A class for a database connection","An abstract base class with three implementations","A class with `__init__` and one method, used as `Price(hours).calculate()`"], 3, "No state between calls and no rules to guard: `price(hours)` says the same."],
-  ["m", "`ida.seat = 5` is a typing error for `seats`. What does Python do?", ["AttributeError","It changes `seats`","It creates a new attribute `seat`, silently","It warns at run time"], 2, "Ordinary instances take every name. A type checker finds it, or `__slots__` forbids it."],
-  ["m", "A class caches its objects in `__new__` and also has an `__init__`. What happens at the second `Colour(\"red\")`?", ["`__init__` is skipped, since the object exists","A second object is created","The old object comes back, and `__init__` runs on it again","RecursionError"], 2, "`type.__call__` runs `__init__` whenever an instance of the class is returned. State is set back."],
-  ["m", "What does `isinstance(x, (int, float))` check?", ["x is both","x is an instance of int or float (including subclasses)","x is a tuple","Exact type"], 1, "Tuples of types are allowed."],
-  ["m", "Why prefer isinstance over `type(x) == C`?", ["Faster","It respects inheritance and ABCs","It is required","No reason"], 1, "Liskov substitution."],
-  ["m", "What is an instance method’s `__self__` attribute (on the bound method)?", ["The class","The instance it is bound to","None","The function"], 1, "__func__ is the function."],
-  ["o", `class Dog:
-    species = "canis"
-    def __init__(self, name):
-        self.name = name
-a, b = Dog("a"), Dog("b")
-Dog.species = "lupus"
-b.species = "own"
-print(a.species, b.species, Dog.species)`, ["canis own lupus","lupus lupus lupus","lupus own lupus","canis canis canis"], 2, "a reads the class attribute; b has its own."],
-  ["o", `class Bag:
-    items = []
-    def add(self, x):
-        self.items.append(x)
-a, b = Bag(), Bag()
-a.add(1); b.add(2)
-print(a.items, Bag.items is b.items)`, ["[1] False","[1] True","[2] True","[1, 2] True"], 3, "Shared mutable class attribute."],
-  ["o", `class P:
-    def __init__(self, x): self.x = x
-    @classmethod
-    def origin(cls): return cls(0)
-class Q(P): pass
-print(type(Q.origin()).__name__, P.origin().x)`, ["P 0","Q None","Q 0","TypeError"], 2, "cls is the class it was called on."],
-  ["o", `class C:
-    count = 0
-    def hit(self):
-        self.count += 1
-a = C()
-a.hit(); a.hit()
-print(a.count, C.count, vars(C()))`, ["2 2 {}","1 0 {'count': 0}","2 0 {'count': 2}","2 0 {}"], 3, "Read from the class, written into the instance: the common value stays 0."],
-  ["o", `class A:
-    def __repr__(self): return "A()"
-print(str(A()), repr(A()), [A()])`, ["A() A() [A()]","<A object> A() [A()]","A() A() [<A>]","None"], 0, "str falls back to repr; containers use repr."],
-  ["o", `class A:
-    def __str__(self): return "friendly"
-    def __repr__(self): return "A()"
-a = A()
-print(a, [a], f"{a!r}")`, ["friendly [A()] A()","A() [A()] A()","friendly [friendly] friendly","friendly [A()] friendly"], 0, "print uses str; lists use repr."],
-  ["o", `class Up(str):
-    def __new__(cls, value):
-        return super().__new__(cls, value.upper())
-u = Up("hi")
-print(u, isinstance(u, str), type(u).__name__)`, ["HI True Up","hi True Up","HI True str","TypeError"], 0, "Immutable subclass customised in __new__."],
-  ["o", `class C:
-    def __new__(cls):
-        print("new", end=" ")
-        return super().__new__(cls)
-    def __init__(self):
-        print("init", end=" ")
-C()`, ["new init","init new","init","new"], 0, "__new__ then __init__."],
-  ["o", `class C:
-    def __new__(cls):
-        return 42
-    def __init__(self):
-        print("init")
-print(C())`, ["42","init 42","init","TypeError"], 0, "__init__ skipped when __new__ returns a non-instance."],
-  ["o", `class Counter:
-    count = 0
-    def __init__(self):
-        Counter.count += 1
-for _ in range(3): Counter()
-print(Counter.count)`, ["3","0","1","AttributeError"], 0, "The count is written through the class, so all instances share it."],
-  ["o", `class Boat:
-    def __init__(self, name):
-        if not name:
-            raise ValueError("no name")
-        self.name = name
-    def __repr__(self):
-        return f"{type(self).__name__}({self.name!r})"
-class Canoe(Boat): pass
-print([Boat("a"), Canoe("b")])`, ["[Boat('a'), Canoe('b')]","[Boat('a'), Boat('b')]","[Boat(a), Canoe(b)]","[a, b]"], 0, "`type(self).__name__` shows the real class, `!r` the quotes."],
-  ["o", `class Temp:
-    def __init__(self, c): self.c = c
-    @classmethod
-    def from_f(cls, f): return cls((f - 32) * 5 / 9)
-print(round(Temp.from_f(212).c), round(Temp.from_f(32).c))`, ["100 0","212 32","0 100","TypeError"], 0, "The classmethod converts first and then goes through `__init__`."],
-  ["t", "Explain the difference between class attributes and instance attributes, including the mutable class attribute trap.", "Class attributes live in the class `__dict__` and are shared by all instances; instance attributes live in each instance’s `__dict__`. Reading `obj.x` checks the instance first (for non-descriptors), then the class. Assigning `obj.x = v` always writes to the instance, shadowing the class attribute for that instance only. The trap: a mutable class attribute such as `items = []` is shared; `self.items.append(x)` mutates the single shared list, so every instance sees every item. Per-instance state must be created in `__init__` (`self.items = []`). Class attributes are right for constants, defaults and shared counters (updated through the class)."],
-  ["t", "Compare instance methods, classmethods and staticmethods with use cases.", "Instance methods take `self` and operate on instance state; they are the default. Classmethods take `cls` and are used for alternative constructors (`from_json`, `from_row`) that must build the correct subclass, and for operations on class-level state (registries, counters). Staticmethods take neither: a function grouped in the class namespace because it belongs conceptually (validation helpers, pure utilities). If a staticmethod does not need the class at all, consider a module-level function; if it needs the class, make it a classmethod."],
-  ["t", "What is the difference between __new__ and __init__?", "`__new__(cls, ...)` is a static method that creates and returns the instance (calling `super().__new__(cls)`); `__init__(self, ...)` initialises the already-created instance and must return None. `Cls(...)` calls `type(Cls).__call__`, which runs `__new__` then, if the result is an instance of Cls, `__init__` with the same arguments. Override `__new__` for immutable types (subclasses of int, str, tuple must set their value at creation), instance caching or interning, singletons, and factories returning subclasses. For everything else use `__init__`."],
-  ["t", "What makes a good __repr__ and how is it different from __str__?", "`__repr__` is for developers: unambiguous, ideally `ClassName(field=value, ...)` that could recreate the object, used in the REPL, logs, debuggers and inside containers. `__str__` is for end users (print, f-strings) and defaults to `__repr__`. Use `type(self).__name__` so subclasses show their own name, repr nested values with `!r`, keep it cheap and side-effect free, and avoid leaking secrets (passwords, tokens) since reprs end up in logs. Dataclasses generate a good repr automatically."],
-  ["t", "How does Python create an instance when you call a class?", "Calling `Cls(args)` invokes the metaclass `__call__` (type.__call__ by default), which calls `Cls.__new__(Cls, args)` to allocate the object, then, if the returned object is an instance of Cls, calls `obj.__init__(args)`, and finally returns the object. This is why `__init__` cannot return a value, why returning a different type from `__new__` skips `__init__`, and why metaclasses can intercept instantiation (singletons, validation after init) by overriding `__call__`."],
-  ["t", "When should you use a class versus functions and data structures?", "Use a class when data and the behaviour that maintains its invariants belong together (an Account whose balance cannot go negative), when you need multiple instances with independent state, polymorphism through a common interface, or lifecycle management (connections). Use plain functions for stateless transformations and dicts/dataclasses/NamedTuples for simple records. A class with only `__init__` and one method is often a function in disguise; a module of functions operating on the same dict is often a class in disguise."],
-  ["t", "Explain alternative constructors and why they should be classmethods.", "Alternative constructors build instances from other representations: `Date.fromisoformat(s)`, `dict.fromkeys(keys)`, `User.from_row(row)`. As classmethods they receive `cls`, so `cls(...)` constructs whichever class they were called on, letting subclasses inherit them correctly (`AdminUser.from_row(row)` returns an AdminUser). A staticmethod hard-coding the class name would always return the base class. Keep `__init__` simple and canonical, and put parsing/conversion logic in named classmethods."],
-  ["t", "What is the role of `self` and why is it explicit in Python?", "`self` is the instance passed as the first argument to methods; method binding (function.__get__) inserts it automatically when you call `obj.method()`. Python makes it explicit (“explicit is better than implicit”): attribute access on the instance is always visibly `self.x`, distinguishing instance attributes from locals and globals, and methods are ordinary functions that can be called as `Cls.method(obj)`, passed around, or decorated. The name self is a convention, not a keyword."],
-  ["t", "How do you count instances of a class correctly (including subclasses)?", "Increment a counter on the class explicitly, not via self: `type(self).created += 1` counts per concrete class (initialise `created = 0` per subclass, e.g. in `__init_subclass__`), while `Base.created += 1` counts all instances in one counter. `self.created += 1` would create an instance attribute and never update the class. For thread safety guard with a lock; to count only live instances, use a WeakSet of instances instead of an integer."],
-  ["t", "What problems do getters and setters cause in Python, and what is the alternative?", "Java-style `get_x()/set_x()` methods add boilerplate and make call sites noisy, with no benefit in Python because attribute access can be intercepted later: start with a plain public attribute, and if you later need validation or computation, convert it to a `@property` without changing any caller code (`obj.x` stays `obj.x`). This keeps APIs simple and preserves the option to add logic. Use explicit methods when an operation is expensive or has side effects, so it does not masquerade as cheap attribute access."],
-  ["c", "A well-behaved Money class", "Write `Money(amount, currency)` storing `amount` as `Decimal`, with `__repr__` `Money(\"10.50\", \"INR\")` style output (use the subclass name via type(self)), `__eq__` by value (other types → NotImplemented), `__hash__` consistent with eq, and a classmethod `parse(\"10.50 INR\")`.", `from decimal import Decimal
-
-class Money:
-    def __init__(self, amount, currency):
-        self.amount = amount
-        self.currency = currency`, `from decimal import Decimal
-m = Money("10.50", "INR")
-assert m.amount == Decimal("10.50") and repr(m) == "Money('10.50', 'INR')", repr(m)
-assert Money.parse("10.50 INR") == m and len({m, Money("10.5", "INR")}) == 1
-assert m != Money("10.50", "USD") and (m == "x") is False
-class Price(Money): pass
-assert repr(Price.parse("1 USD")) == "Price('1', 'USD')" and type(Price.parse("1 USD")) is Price`, `from decimal import Decimal
-
-class Money:
-    def __init__(self, amount, currency):
-        self.amount = Decimal(str(amount))
-        self.currency = currency
-    @classmethod
-    def parse(cls, text):
-        amount, currency = text.split()
-        return cls(amount, currency)
-    def __repr__(self):
-        return f"{type(self).__name__}({str(self.amount)!r}, {self.currency!r})"
-    def __eq__(self, other):
-        if not isinstance(other, Money):
-            return NotImplemented
-        return (self.amount, self.currency) == (other.amount, other.currency)
-    def __hash__(self):
-        return hash((self.amount, self.currency))`],
-  ["c", "Per-instance state", "Fix `Playlist` so each playlist has its own songs, `add` returns self (for chaining), `len(p)` works, and `Playlist.created` counts how many playlists were made.", `class Playlist:
-    songs = []
-    created = 0
-    def __init__(self, name):
-        self.name = name
-        self.created += 1
-    def add(self, song):
-        self.songs.append(song)`, `Playlist.created = 0
-a, b = Playlist("a"), Playlist("b")
-a.add("x").add("y"); b.add("z")
-assert a.songs == ["x", "y"] and b.songs == ["z"]
-assert len(a) == 2 and Playlist.created == 2`, `class Playlist:
-    created = 0
-    def __init__(self, name):
-        self.name = name
-        self.songs = []
-        type(self).created += 1
-    def add(self, song):
-        self.songs.append(song)
-        return self
-    def __len__(self):
-        return len(self.songs)`],
-  ["c", "Interned instances with __new__", "Write class `Color` whose instances are interned by lower-cased name: `Color(\"Red\") is Color(\"red\")`. Store `name` lower-cased. `__init__` must not reset anything on repeated construction.", `class Color:
-    def __init__(self, name):
-        self.name = name.lower()`, `a, b = Color("Red"), Color("red")
-assert a is b and a.name == "red"
-assert Color("blue") is not a
-a.extra = 1
-assert Color("RED").extra == 1`, `class Color:
-    _cache = {}
-    def __new__(cls, name):
-        key = name.lower()
-        obj = cls._cache.get(key)
-        if obj is None:
-            obj = super().__new__(cls)
-            obj.name = key
-            cls._cache[key] = obj
-        return obj`],
-],
-/* == end classes-instances == */
 /* == encapsulation-properties == */
 'encapsulation-properties': [
   ["m", "`ida._seats = -2` from another module. What happens?", ["AttributeError: protected","The interpreter warns","It creates a second attribute","It works; the underscore is a convention that only linters and readers enforce"], 3, "`_x` means internal: no promise, no lock."],
@@ -869,4 +694,179 @@ assert s.stats == {"mean": 4.0, "max": 10} and Series.computations == 2`, `class
         return dict(self._stats)`],
 ],
 /* == end encapsulation-properties == */
+/* == classes-instances == */
+'classes-instances': [
+  ["m", "`ida.rent(2)` fails with “takes 1 positional argument but 2 were given”. The method is defined as `def rent(hours):`. What is the second argument?", ["The class","The return value","None","The boat itself: the dot hands it over as the first argument"], 3, "`ida.rent(2)` is `Boat.rent(ida, 2)`, so the `def` needs `self` first."],
+  ["m", "When does the code in a class body run?", ["Each time an instance is created","When the first method is called","Once, from top to bottom, when the class statement is reached","Never, it is only a description"], 2, "So a list written there exists once, for all instances."],
+  ["m", "`__init__` raises a ValueError. What does the caller have?", ["An object with empty attributes","None","No object, only the exception","The class"], 2, "The half-finished object is dropped. That is why checks belong there."],
+  ["m", "What does a @classmethod receive as its first argument?", ["The instance","Nothing","The module","The class (cls), even when called on an instance or subclass"], 3, "Ideal for alternative constructors."],
+  ["m", "A method reads the class attribute `HARBOUR` simply as `HARBOUR`. What happens?", ["It works","It gets None","SyntaxError","NameError: the class body is not a scope for its methods"], 3, "Write `self.HARBOUR` or `Boat.HARBOUR`. Methods see local, module and built-in names."],
+  ["m", "Best use of @classmethod?", ["Accessing instance data","Private helpers","Properties","Alternative constructors like from_json that respect subclasses"], 3, "cls(...) builds the right subclass."],
+  ["m", "Mutable class attribute `items = []` shared by instances leads to…", ["each instance having its own list","an error","all instances sharing one list","copy-on-write"], 2, "Initialise per-instance state in __init__."],
+  ["m", "What does `__repr__` aim to return?", ["A user-friendly message","The class name only","JSON","An unambiguous developer representation, ideally valid code to recreate the object"], 3, "__str__ is for users; repr falls back for str."],
+  ["m", "If only `__repr__` is defined, what does `str(obj)` use?", ["object.__str__ address","An error","__repr__","The class name"], 2, "object.__str__ calls __repr__."],
+  ["m", "What does `__new__` return?", ["None","The new instance (or any object)","The class","A bool"], 1, "If it is an instance of cls, `__init__` is called on it, otherwise not."],
+  ["m", "When is overriding `__new__` typically needed?", ["Always","Immutable subclasses (int, str, tuple), instance caching, singletons, factories","For properties","For methods"], 1, "Immutable values must be set at creation."],
+  ["m", "What does `type(self).__name__` give inside a method of a subclass instance?", ["The base class name","The actual subclass name","object","type"], 1, "Use it for reprs that work for subclasses."],
+  ["m", "What is `obj.__class__`?", ["A copy of the class","The object’s class (same as type(obj))","The metaclass","A string"], 1, "Usually identical to type(obj)."],
+  ["m", "Which is the Pythonic way to define a simple data-holding class?", ["A class with getters/setters","@dataclass","A dict always","A metaclass"], 1, "Generated __init__/__repr__/__eq__."],
+  ["m", "Which of these is a function in disguise?", ["A class that guards an account balance","A class for a database connection","An abstract base class with three implementations","A class with `__init__` and one method, used as `Price(hours).calculate()`"], 3, "No state between calls and no rules to guard: `price(hours)` says the same."],
+  ["m", "`ida.seat = 5` is a typing error for `seats`. What does Python do?", ["AttributeError","It changes `seats`","It creates a new attribute `seat`, silently","It warns at run time"], 2, "Ordinary instances take every name. A type checker finds it, or `__slots__` forbids it."],
+  ["m", "A class caches its objects in `__new__` and also has an `__init__`. What happens at the second `Colour(\"red\")`?", ["`__init__` is skipped, since the object exists","A second object is created","The old object comes back, and `__init__` runs on it again","RecursionError"], 2, "`type.__call__` runs `__init__` whenever an instance of the class is returned. State is set back."],
+  ["m", "What does `isinstance(x, (int, float))` check?", ["x is both","x is an instance of int or float (including subclasses)","x is a tuple","Exact type"], 1, "Tuples of types are allowed."],
+  ["m", "Why prefer isinstance over `type(x) == C`?", ["Faster","It respects inheritance and ABCs","It is required","No reason"], 1, "Liskov substitution."],
+  ["m", "What is an instance method’s `__self__` attribute (on the bound method)?", ["The class","The instance it is bound to","None","The function"], 1, "__func__ is the function."],
+  ["o", `class Dog:
+    species = "canis"
+    def __init__(self, name):
+        self.name = name
+a, b = Dog("a"), Dog("b")
+Dog.species = "lupus"
+b.species = "own"
+print(a.species, b.species, Dog.species)`, ["canis own lupus","lupus lupus lupus","lupus own lupus","canis canis canis"], 2, "a reads the class attribute; b has its own."],
+  ["o", `class Bag:
+    items = []
+    def add(self, x):
+        self.items.append(x)
+a, b = Bag(), Bag()
+a.add(1); b.add(2)
+print(a.items, Bag.items is b.items)`, ["[1] False","[1] True","[2] True","[1, 2] True"], 3, "Shared mutable class attribute."],
+  ["o", `class P:
+    def __init__(self, x): self.x = x
+    @classmethod
+    def origin(cls): return cls(0)
+class Q(P): pass
+print(type(Q.origin()).__name__, P.origin().x)`, ["P 0","Q None","Q 0","TypeError"], 2, "cls is the class it was called on."],
+  ["o", `class C:
+    count = 0
+    def hit(self):
+        self.count += 1
+a = C()
+a.hit(); a.hit()
+print(a.count, C.count, vars(C()))`, ["2 2 {}","1 0 {'count': 0}","2 0 {'count': 2}","2 0 {}"], 3, "Read from the class, written into the instance: the common value stays 0."],
+  ["o", `class A:
+    def __repr__(self): return "A()"
+print(str(A()), repr(A()), [A()])`, ["A() A() [A()]","<A object> A() [A()]","A() A() [<A>]","None"], 0, "str falls back to repr; containers use repr."],
+  ["o", `class A:
+    def __str__(self): return "friendly"
+    def __repr__(self): return "A()"
+a = A()
+print(a, [a], f"{a!r}")`, ["friendly [A()] A()","A() [A()] A()","friendly [friendly] friendly","friendly [A()] friendly"], 0, "print uses str; lists use repr."],
+  ["o", `class Up(str):
+    def __new__(cls, value):
+        return super().__new__(cls, value.upper())
+u = Up("hi")
+print(u, isinstance(u, str), type(u).__name__)`, ["HI True Up","hi True Up","HI True str","TypeError"], 0, "Immutable subclass customised in __new__."],
+  ["o", `class C:
+    def __new__(cls):
+        print("new", end=" ")
+        return super().__new__(cls)
+    def __init__(self):
+        print("init", end=" ")
+C()`, ["new init","init new","init","new"], 0, "__new__ then __init__."],
+  ["o", `class C:
+    def __new__(cls):
+        return 42
+    def __init__(self):
+        print("init")
+print(C())`, ["42","init 42","init","TypeError"], 0, "__init__ skipped when __new__ returns a non-instance."],
+  ["o", `class Counter:
+    count = 0
+    def __init__(self):
+        Counter.count += 1
+for _ in range(3): Counter()
+print(Counter.count)`, ["3","0","1","AttributeError"], 0, "The count is written through the class, so all instances share it."],
+  ["o", `class Boat:
+    def __init__(self, name):
+        if not name:
+            raise ValueError("no name")
+        self.name = name
+    def __repr__(self):
+        return f"{type(self).__name__}({self.name!r})"
+class Canoe(Boat): pass
+print([Boat("a"), Canoe("b")])`, ["[Boat('a'), Canoe('b')]","[Boat('a'), Boat('b')]","[Boat(a), Canoe(b)]","[a, b]"], 0, "`type(self).__name__` shows the real class, `!r` the quotes."],
+  ["o", `class Temp:
+    def __init__(self, c): self.c = c
+    @classmethod
+    def from_f(cls, f): return cls((f - 32) * 5 / 9)
+print(round(Temp.from_f(212).c), round(Temp.from_f(32).c))`, ["100 0","212 32","0 100","TypeError"], 0, "The classmethod converts first and then goes through `__init__`."],
+  ["t", "Explain the difference between class attributes and instance attributes, including the mutable class attribute trap.", "Class attributes live in the class `__dict__` and are shared by all instances; instance attributes live in each instance’s `__dict__`. Reading `obj.x` checks the instance first (for non-descriptors), then the class. Assigning `obj.x = v` always writes to the instance, shadowing the class attribute for that instance only. The trap: a mutable class attribute such as `items = []` is shared; `self.items.append(x)` mutates the single shared list, so every instance sees every item. Per-instance state must be created in `__init__` (`self.items = []`). Class attributes are right for constants, defaults and shared counters (updated through the class)."],
+  ["t", "Compare instance methods, classmethods and staticmethods with use cases.", "Instance methods take `self` and operate on instance state; they are the default. Classmethods take `cls` and are used for alternative constructors (`from_json`, `from_row`) that must build the correct subclass, and for operations on class-level state (registries, counters). Staticmethods take neither: a function grouped in the class namespace because it belongs conceptually (validation helpers, pure utilities). If a staticmethod does not need the class at all, consider a module-level function; if it needs the class, make it a classmethod."],
+  ["t", "What is the difference between __new__ and __init__?", "`__new__(cls, ...)` is a static method that creates and returns the instance (calling `super().__new__(cls)`); `__init__(self, ...)` initialises the already-created instance and must return None. `Cls(...)` calls `type(Cls).__call__`, which runs `__new__` then, if the result is an instance of Cls, `__init__` with the same arguments. Override `__new__` for immutable types (subclasses of int, str, tuple must set their value at creation), instance caching or interning, singletons, and factories returning subclasses. For everything else use `__init__`."],
+  ["t", "What makes a good __repr__ and how is it different from __str__?", "`__repr__` is for developers: unambiguous, ideally `ClassName(field=value, ...)` that could recreate the object, used in the REPL, logs, debuggers and inside containers. `__str__` is for end users (print, f-strings) and defaults to `__repr__`. Use `type(self).__name__` so subclasses show their own name, repr nested values with `!r`, keep it cheap and side-effect free, and avoid leaking secrets (passwords, tokens) since reprs end up in logs. Dataclasses generate a good repr automatically."],
+  ["t", "How does Python create an instance when you call a class?", "Calling `Cls(args)` invokes the metaclass `__call__` (type.__call__ by default), which calls `Cls.__new__(Cls, args)` to allocate the object, then, if the returned object is an instance of Cls, calls `obj.__init__(args)`, and finally returns the object. This is why `__init__` cannot return a value, why returning a different type from `__new__` skips `__init__`, and why metaclasses can intercept instantiation (singletons, validation after init) by overriding `__call__`."],
+  ["t", "When should you use a class versus functions and data structures?", "Use a class when data and the behaviour that maintains its invariants belong together (an Account whose balance cannot go negative), when you need multiple instances with independent state, polymorphism through a common interface, or lifecycle management (connections). Use plain functions for stateless transformations and dicts/dataclasses/NamedTuples for simple records. A class with only `__init__` and one method is often a function in disguise; a module of functions operating on the same dict is often a class in disguise."],
+  ["t", "Explain alternative constructors and why they should be classmethods.", "Alternative constructors build instances from other representations: `Date.fromisoformat(s)`, `dict.fromkeys(keys)`, `User.from_row(row)`. As classmethods they receive `cls`, so `cls(...)` constructs whichever class they were called on, letting subclasses inherit them correctly (`AdminUser.from_row(row)` returns an AdminUser). A staticmethod hard-coding the class name would always return the base class. Keep `__init__` simple and canonical, and put parsing/conversion logic in named classmethods."],
+  ["t", "What is the role of `self` and why is it explicit in Python?", "`self` is the instance passed as the first argument to methods; method binding (function.__get__) inserts it automatically when you call `obj.method()`. Python makes it explicit (“explicit is better than implicit”): attribute access on the instance is always visibly `self.x`, distinguishing instance attributes from locals and globals, and methods are ordinary functions that can be called as `Cls.method(obj)`, passed around, or decorated. The name self is a convention, not a keyword."],
+  ["t", "How do you count instances of a class correctly (including subclasses)?", "Increment a counter on the class explicitly, not via self: `type(self).created += 1` counts per concrete class (initialise `created = 0` per subclass, e.g. in `__init_subclass__`), while `Base.created += 1` counts all instances in one counter. `self.created += 1` would create an instance attribute and never update the class. For thread safety guard with a lock; to count only live instances, use a WeakSet of instances instead of an integer."],
+  ["t", "What problems do getters and setters cause in Python, and what is the alternative?", "Java-style `get_x()/set_x()` methods add boilerplate and make call sites noisy, with no benefit in Python because attribute access can be intercepted later: start with a plain public attribute, and if you later need validation or computation, convert it to a `@property` without changing any caller code (`obj.x` stays `obj.x`). This keeps APIs simple and preserves the option to add logic. Use explicit methods when an operation is expensive or has side effects, so it does not masquerade as cheap attribute access."],
+  ["c", "A well-behaved Money class", "Write `Money(amount, currency)` storing `amount` as `Decimal`, with `__repr__` `Money(\"10.50\", \"INR\")` style output (use the subclass name via type(self)), `__eq__` by value (other types → NotImplemented), `__hash__` consistent with eq, and a classmethod `parse(\"10.50 INR\")`.", `from decimal import Decimal
+
+class Money:
+    def __init__(self, amount, currency):
+        self.amount = amount
+        self.currency = currency`, `from decimal import Decimal
+m = Money("10.50", "INR")
+assert m.amount == Decimal("10.50") and repr(m) == "Money('10.50', 'INR')", repr(m)
+assert Money.parse("10.50 INR") == m and len({m, Money("10.5", "INR")}) == 1
+assert m != Money("10.50", "USD") and (m == "x") is False
+class Price(Money): pass
+assert repr(Price.parse("1 USD")) == "Price('1', 'USD')" and type(Price.parse("1 USD")) is Price`, `from decimal import Decimal
+
+class Money:
+    def __init__(self, amount, currency):
+        self.amount = Decimal(str(amount))
+        self.currency = currency
+    @classmethod
+    def parse(cls, text):
+        amount, currency = text.split()
+        return cls(amount, currency)
+    def __repr__(self):
+        return f"{type(self).__name__}({str(self.amount)!r}, {self.currency!r})"
+    def __eq__(self, other):
+        if not isinstance(other, Money):
+            return NotImplemented
+        return (self.amount, self.currency) == (other.amount, other.currency)
+    def __hash__(self):
+        return hash((self.amount, self.currency))`],
+  ["c", "Per-instance state", "Fix `Playlist` so each playlist has its own songs, `add` returns self (for chaining), `len(p)` works, and `Playlist.created` counts how many playlists were made.", `class Playlist:
+    songs = []
+    created = 0
+    def __init__(self, name):
+        self.name = name
+        self.created += 1
+    def add(self, song):
+        self.songs.append(song)`, `Playlist.created = 0
+a, b = Playlist("a"), Playlist("b")
+a.add("x").add("y"); b.add("z")
+assert a.songs == ["x", "y"] and b.songs == ["z"]
+assert len(a) == 2 and Playlist.created == 2`, `class Playlist:
+    created = 0
+    def __init__(self, name):
+        self.name = name
+        self.songs = []
+        type(self).created += 1
+    def add(self, song):
+        self.songs.append(song)
+        return self
+    def __len__(self):
+        return len(self.songs)`],
+  ["c", "Interned instances with __new__", "Write class `Color` whose instances are interned by lower-cased name: `Color(\"Red\") is Color(\"red\")`. Store `name` lower-cased. `__init__` must not reset anything on repeated construction.", `class Color:
+    def __init__(self, name):
+        self.name = name.lower()`, `a, b = Color("Red"), Color("red")
+assert a is b and a.name == "red"
+assert Color("blue") is not a
+a.extra = 1
+assert Color("RED").extra == 1`, `class Color:
+    _cache = {}
+    def __new__(cls, name):
+        key = name.lower()
+        obj = cls._cache.get(key)
+        if obj is None:
+            obj = super().__new__(cls)
+            obj.name = key
+            cls._cache[key] = obj
+        return obj`],
+],
+/* == end classes-instances == */
 };
