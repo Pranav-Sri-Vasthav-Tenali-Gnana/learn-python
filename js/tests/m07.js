@@ -1,261 +1,4 @@
 export default {
-/* == operator-overloading == */
-'operator-overloading': [
-  ['m', 'How is `a + b` resolved?', ['b.__add__(a)', 'operator.add only', 'a.__add__(b); if NotImplemented, b.__radd__(a); else TypeError', 'a.__iadd__(b)'], 2, 'Reflected operands as fallback.'],
-  ['m', 'When does Python try `b.__radd__(a)` FIRST?', ['Never', 'Always', 'For ints only', 'When type(b) is a subclass of type(a) and overrides __radd__'], 3, 'Subclasses get priority.'],
-  ['m', 'What should an operator method return for unsupported types?', ['False', 'None', 'NotImplemented', 'raise TypeError immediately'], 2, 'Lets the other operand try.'],
-  ['m', 'What does `x += y` try first?', ['__add__', '__radd__', 'nothing', '__iadd__ (in-place), falling back to __add__ + rebinding'], 3, 'Mutable types implement __iadd__.'],
-  ['m', 'Which method defines truthiness?', ['__true__', '__nonzero__ only', '__bool__ (falls back to __len__)', '__eq__'], 2, 'Objects are truthy by default.'],
-  ['m', 'Which methods make `obj[key]` work?', ['__index__', '__getattr__', '__call__', '__getitem__ (and __setitem__/__delitem__)'], 3, 'Slices arrive as slice objects.'],
-  ['m', 'What does `__index__` do?', ['Indexing support', 'Ordering', 'Allows an object to be used as an integer index (lists, slices, bin(), range)', 'Hashing'], 2, 'NumPy ints implement it.'],
-  ['m', 'Which method supports `x in obj`?', ['__in__', '__has__', '__getitem__ only', '__contains__ (falls back to iteration)'], 3, 'Implement for efficiency.'],
-  ['m', 'What does `__call__` enable?', ['Iteration', 'Comparison', 'Calling instances like functions', 'Hashing'], 2, 'Stateful callables.'],
-  ['m', '`__matmul__` implements which operator?', ['*', '**', '//', '@'], 3, 'Matrix multiplication (PEP 465).'],
-  ['m', 'Which methods are needed for `<` between your objects?', ['__cmp__', '__compare__', '__lt__ (and ideally others or total_ordering)', '__order__'], 2, 'Python 3 has no __cmp__.'],
-  ['m', 'If `a < b` returns NotImplemented on both sides, Python…', ['returns False', 'compares ids', 'returns None', 'raises TypeError'], 3, 'Ordering has no identity fallback (equality does).'],
-  ['m', 'What do reflected comparison methods look like?', ['__rlt__', 'a < b falls back to b.__gt__(a)', '__rcmp__', 'none'], 1, 'Comparisons are mirrored.'],
-  ['m', 'Implementing `__eq__` without `__hash__` makes instances…', ['hashable by id', 'unhashable', 'hashable by value', 'immutable'], 1, '__hash__ = None.'],
-  ['m', 'Which method controls `len(obj)`?', ['__size__', '__len__ (must return a non-negative int)', '__count__', '__length__'], 1, 'Very large values may raise OverflowError.'],
-  ['m', 'What is `__format__` for?', ['repr', 'Custom format specs in f-strings/format()', 'Pickling', 'Logging'], 1, 'f"{money:.2f}" calls __format__.'],
-  ['m', 'Which is a good principle for operator overloading?', ['Overload everything', 'Only where the meaning is obvious and conventional (vectors, money, paths)', 'Never', 'Use for side effects'], 1, 'Surprising operators hurt readability.'],
-  ['m', 'pathlib’s `/` operator is implemented with…', ['__div__', '__truediv__ (and __rtruediv__)', '__floordiv__', '__path__'], 1, 'Path("a") / "b".'],
-  ['m', 'What does `__neg__` implement?', ['x - y', '-x', 'not x', '~x'], 1, '__invert__ is ~x.'],
-  ['m', 'Why return a new object from __add__ rather than mutating self?', ['Speed', 'a + b must not change a; mutation belongs in __iadd__', 'Required by Python', 'Memory'], 1, 'Value semantics.'],
-  ['o', `class V:
-    def __init__(self, x, y): self.x, self.y = x, y
-    def __add__(self, o):
-        if not isinstance(o, V): return NotImplemented
-        return V(self.x + o.x, self.y + o.y)
-    def __mul__(self, k): return V(self.x * k, self.y * k)
-    __rmul__ = __mul__
-    def __repr__(self): return f"V({self.x}, {self.y})"
-print(V(1, 2) + V(3, 4), V(1, 2) * 3, 2 * V(1, 1))`, ["V(4, 6) V(3, 6) V(2, 2)", "V(4, 6) V(3, 6) TypeError", "V(4, 6) V(1, 2, 1, 2, 1, 2) V(2, 2)", "TypeError"], 0, '__rmul__ handles 2 * v.'],
-  ['o', `class V:
-    def __add__(self, o): return NotImplemented
-try:
-    V() + 1
-except TypeError as e:
-    print("TypeError")`, ["TypeError", "NotImplemented", "None", "1"], 0, 'Both sides gave up.'],
-  ['o', `class Money:
-    def __init__(self, c): self.c = c
-    def __add__(self, o): return Money(self.c + (o.c if isinstance(o, Money) else o))
-    def __radd__(self, o): return self + o
-    def __repr__(self): return f"Money({self.c})"
-print(sum([Money(1), Money(2)]), 5 + Money(1))`, ["Money(3) Money(6)", "TypeError", "3 6", "Money(3) TypeError"], 0, 'sum starts with 0, needing __radd__.'],
-  ['o', `class Box:
-    def __init__(self, items): self.items = items
-    def __len__(self): return len(self.items)
-print(bool(Box([])), bool(Box([1])), "yes" if Box([]) else "no")`, ["False True no", "True True yes", "False False no", "TypeError"], 0, '__len__ drives truthiness.'],
-  ['o', `class Grid:
-    def __getitem__(self, key):
-        r, c = key
-        return f"r{r}c{c}"
-g = Grid()
-print(g[1, 2], g[0, 0])`, ["r1c2 r0c0", "TypeError", "r(1, 2) r0c0", "None None"], 0, 'Tuple keys.'],
-  ['o', `class S:
-    def __getitem__(self, i):
-        return i
-s = S()
-print(s[2], s[1:5:2], type(s[::]).__name__)`, ["2 slice(1, 5, 2) slice", "2 [1, 3] list", "2 (1, 5, 2) tuple", "TypeError"], 0, 'Slices arrive as slice objects.'],
-  ['o', `class L(list):
-    def __iadd__(self, other):
-        print("iadd")
-        return super().__iadd__(other)
-a = L([1]); b = a
-a += [2]
-print(a, a is b)`, ["iadd\n[1, 2] True", "[1, 2] False", "iadd\n[1, 2] False", "[1] True"], 0, 'In-place keeps identity.'],
-  ['o', `class Adder:
-    def __init__(self, n): self.n = n
-    def __call__(self, x): return x + self.n
-add5 = Adder(5)
-print(add5(10), callable(add5), list(map(add5, [1, 2])))`, ["15 True [6, 7]", "15 False [6, 7]", "TypeError", "10 True [1, 2]"], 0, 'Callable instances.'],
-  ['o', `from functools import total_ordering
-@total_ordering
-class Ver:
-    def __init__(self, s): self.t = tuple(map(int, s.split(".")))
-    def __eq__(self, o): return self.t == o.t
-    def __lt__(self, o): return self.t < o.t
-    def __repr__(self): return ".".join(map(str, self.t))
-print(max(Ver("1.10"), Ver("1.9")), Ver("2.0") >= Ver("2.0"), sorted([Ver("1.2"), Ver("1.10"), Ver("1.1")]))`, ["1.10 True [1.1, 1.2, 1.10]", "1.9 True [1.1, 1.10, 1.2]", "TypeError", "1.10 False [1.1, 1.2, 1.10]"], 0, 'Semantic version ordering.'],
-  ['o', `class Temp:
-    def __init__(self, c): self.c = c
-    def __format__(self, spec):
-        if spec.endswith("F"):
-            return format(self.c * 9 / 5 + 32, spec[:-1]) + "°F"
-        return format(self.c, spec) + "°C"
-t = Temp(21.456)
-print(f"{t:.1f}", f"{t:.0fF}")`, ["21.5°C 71°F", "21.456°C 70.6208°F", "TypeError", "21.5 71"], 0, 'Custom format specs.'],
-  ['o', `class A:
-    def __eq__(self, o): return "A says equal"
-class B(A):
-    def __eq__(self, o): return "B says equal"
-print(A() == B(), B() == A())`, ["B says equal B says equal", "A says equal B says equal", "A says equal A says equal", "False False"], 0, 'Reflected subclass method gets priority.'],
-  ['o', `class Neg:
-    def __init__(self, v): self.v = v
-    def __neg__(self): return Neg(-self.v)
-    def __abs__(self): return abs(self.v)
-    def __bool__(self): return self.v != 0
-n = Neg(-4)
-print((-n).v, abs(n), bool(Neg(0)))`, ["4 4 False", "-4 4 False", "4 -4 True", "TypeError"], 0, 'Unary operators.'],
-  ['t', 'Explain how Python dispatches binary operators, including NotImplemented and reflected methods.', 'For `a + b`, Python calls `type(a).__add__(a, b)`. If it is missing or returns NotImplemented, Python calls `type(b).__radd__(b, a)`. If that also returns NotImplemented (or is missing), TypeError is raised. Exception: if type(b) is a subclass of type(a) and provides a different `__radd__`, the reflected method is tried first, so subclasses can override behaviour with base instances.\nReturning NotImplemented (not raising TypeError, not returning False) is what lets the other operand participate; `sum()` relies on `__radd__` because it starts from 0.'],
-  ['t', 'What is the difference between __add__, __radd__ and __iadd__?', '`__add__` handles `a + b` and must return a new object without modifying a. `__radd__` handles `b + a` when b does not know how to add a (reflected). `__iadd__` handles `a += b`, may mutate a in place and must return the result (usually self); if absent, Python falls back to `a = a + b`.\nMutable containers implement `__iadd__` for efficiency (list extends in place, keeping identity, which affects aliases), immutable types leave it out so += creates a new object.'],
-  ['t', 'Which dunder methods make a class behave like a container?', '`__len__` (len, truthiness), `__getitem__` (indexing and slicing, legacy iteration), `__setitem__` and `__delitem__` (mutation), `__iter__` (iteration), `__contains__` (efficient `in`), `__reversed__` (reversed()), plus `__missing__` for dict subclasses. Inheriting from collections.abc.Sequence or MutableMapping fills in the rest consistently.\nHandle slices (`isinstance(key, slice)`) and negative indexes, raise IndexError/KeyError with the conventional semantics, and keep `__len__` consistent with iteration.'],
-  ['t', 'When is operator overloading appropriate, and when is it harmful?', 'Appropriate when the operator’s meaning is obvious and mathematically or conventionally established: vector arithmetic, Money addition with currency checks, matrix @, Path / for joining, set operations | & -, comparisons of versions or dates, ORM query expressions (where the domain expects it).\nHarmful when the meaning is surprising (using + to send a message, << to add to a database), when operators have side effects or are expensive, or when equality and hashing semantics are inconsistent. Unclear operators make code look simple while hiding behaviour; prefer named methods then.'],
-  ['t', 'How should equality and ordering interact for a custom class?', 'Equality (`__eq__`) should be an equivalence relation consistent with `__hash__` (equal objects hash equally; mutable objects should not be hashable by value). Ordering methods should form a consistent total (or partial) order compatible with equality: if a == b then neither a < b nor b < a.\nUse `functools.total_ordering` or `@dataclass(order=True)` to derive consistent methods, return NotImplemented for foreign types, and be careful mixing types (comparing Money in different currencies should raise or return NotImplemented, not silently compare amounts).'],
-  ['t', 'What are __bool__ and __len__ for truthiness, and what pitfalls exist?', 'Truth testing calls `__bool__` if defined (must return a bool), otherwise `__len__` (zero means False), otherwise the object is truthy. Containers are falsy when empty, numbers when zero.\nPitfalls: `if obj:` used to mean “is not None” fails for empty containers or zero values; objects like NumPy arrays and pandas Series raise on truthiness because it is ambiguous; ORM querysets may execute queries to evaluate length. Write `if obj is not None:` when that is what you mean.'],
-  ['t', 'How do you implement a class supporting slicing that returns the same type?', 'In `__getitem__`, check `isinstance(index, slice)`: compute the sliced underlying data (`self._items[index]`) and return `type(self)(sliced)` so subclasses get their own type; for integers, return the element (supporting negative indexes via the underlying list or `operator.index`). Raise TypeError for unsupported key types.\nOptionally use `index.indices(len(self))` to normalise start/stop/step for custom storage.'],
-  ['t', 'What is __call__ useful for, compared with closures?', 'Instances with `__call__` act as stateful functions: they hold configuration and state as attributes, can have extra methods (reset, stats), clear reprs, and can be inspected and pickled more easily than closures. Examples: class-based decorators, callable strategies, memoizers, model objects in ML libraries (`model(x)`).\nClosures are lighter for small cases; callable classes win when the state is rich or must be introspected.'],
-  ['t', 'Explain __format__, __str__ and __repr__ and how f-strings choose among them.', '`f"{x}"` calls `format(x, "")`, which calls `type(x).__format__(x, "")`; object.__format__ with an empty spec returns `str(x)`, which calls `__str__` (falling back to `__repr__`). `f"{x!r}"` uses repr, `f"{x!s}"` uses str. A non-empty spec (`f"{x:.2f}"`) is passed to `__format__`, which a class can implement to support custom mini-languages (dates use strftime-like specs).\nImplement `__repr__` always, `__str__` for user-facing text, and `__format__` when formatting options make sense.'],
-  ['t', 'How do ORMs and libraries like NumPy use operator overloading to build expressions?', 'Instead of computing a value, overloaded operators return expression objects: `User.age > 18` returns a SQL condition object, `(a + b) * 2` on NumPy arrays computes elementwise, and in libraries like SymPy or Polars builds lazy expression trees evaluated later. `__eq__` returning a non-bool object is what makes `Column == value` produce a filter.\nThis is powerful but has pitfalls: such objects cannot be used in plain if statements (ambiguous truth value), `in` on lists behaves oddly, and `==` cannot be used for identity checks of these objects.'],
-  ['c', 'A Vector type with full operator support', 'Write immutable `Vector(*components)` supporting `+`/`-` with another Vector of the same length (ValueError otherwise; NotImplemented for non-Vectors), scalar `*` on both sides, `abs()` (Euclidean length), `==`, hashing, `len`, indexing, iteration, truthiness (False only for all-zero), `@` (dot product), and repr `Vector(1, 2)`.', `class Vector:
-    def __init__(self, *components):
-        self.c = list(components)`, `v, w = Vector(3, 4), Vector(1, 2)
-assert v + w == Vector(4, 6) and v - w == Vector(2, 2)
-assert v * 2 == Vector(6, 8) and 2 * v == Vector(6, 8)
-assert abs(v) == 5.0 and v @ w == 11 and len(v) == 2 and v[1] == 4 and list(v) == [3, 4]
-assert not Vector(0, 0) and bool(v) and repr(v) == "Vector(3, 4)" and len({v, Vector(3, 4)}) == 1
-try:
-    v + Vector(1, 2, 3); raise AssertionError
-except ValueError:
-    pass
-try:
-    v + 1; raise AssertionError
-except TypeError:
-    pass`, `import math
-
-class Vector:
-    def __init__(self, *components):
-        self._c = tuple(components)
-    def __repr__(self):
-        return f"Vector({', '.join(map(repr, self._c))})"
-    def __len__(self):
-        return len(self._c)
-    def __getitem__(self, i):
-        return self._c[i]
-    def __iter__(self):
-        return iter(self._c)
-    def __eq__(self, other):
-        return isinstance(other, Vector) and self._c == other._c
-    def __hash__(self):
-        return hash(self._c)
-    def __bool__(self):
-        return any(self._c)
-    def __abs__(self):
-        return math.hypot(*self._c)
-    def _check(self, other):
-        if not isinstance(other, Vector):
-            return False
-        if len(other) != len(self):
-            raise ValueError("dimension mismatch")
-        return True
-    def __add__(self, other):
-        if not self._check(other):
-            return NotImplemented
-        return Vector(*(a + b for a, b in zip(self, other)))
-    def __sub__(self, other):
-        if not self._check(other):
-            return NotImplemented
-        return Vector(*(a - b for a, b in zip(self, other)))
-    def __mul__(self, k):
-        if not isinstance(k, (int, float)):
-            return NotImplemented
-        return Vector(*(a * k for a in self))
-    __rmul__ = __mul__
-    def __matmul__(self, other):
-        if not self._check(other):
-            return NotImplemented
-        return sum(a * b for a, b in zip(self, other))`],
-  ['c', 'Money with safe arithmetic', 'Write `Money(amount, currency)` (Decimal amounts) supporting `+` and `-` between same-currency Money (different currencies raise ValueError), `sum()` of a list of Money (hint: `__radd__` with 0), comparison `<` within a currency (TypeError across currencies), and `f"{m}"` → `"INR 10.50"` (two decimals).', `from decimal import Decimal
-
-class Money:
-    def __init__(self, amount, currency):
-        self.amount, self.currency = amount, currency
-    def __add__(self, other):
-        return Money(self.amount + other.amount, self.currency)`, `from decimal import Decimal
-a, b = Money("10.5", "INR"), Money("2", "INR")
-assert (a + b).amount == Decimal("12.5") and (a - b).amount == Decimal("8.5")
-assert sum([a, b, b]).amount == Decimal("14.5")
-assert b < a and f"{a}" == "INR 10.50"
-for bad in (lambda: a + Money(1, "USD"), ):
-    try:
-        bad(); raise AssertionError
-    except ValueError:
-        pass
-try:
-    a < Money(1, "USD"); raise AssertionError
-except TypeError:
-    pass`, `from decimal import Decimal
-
-class Money:
-    def __init__(self, amount, currency):
-        self.amount, self.currency = Decimal(str(amount)), currency
-    def _same(self, other):
-        if not isinstance(other, Money):
-            return False
-        if other.currency != self.currency:
-            raise ValueError("currency mismatch")
-        return True
-    def __add__(self, other):
-        if not self._same(other):
-            return NotImplemented
-        return Money(self.amount + other.amount, self.currency)
-    def __radd__(self, other):
-        if other == 0:
-            return self
-        return self.__add__(other)
-    def __sub__(self, other):
-        if not self._same(other):
-            return NotImplemented
-        return Money(self.amount - other.amount, self.currency)
-    def __lt__(self, other):
-        if not isinstance(other, Money) or other.currency != self.currency:
-            raise TypeError("cannot compare different currencies")
-        return self.amount < other.amount
-    def __eq__(self, other):
-        return isinstance(other, Money) and (self.amount, self.currency) == (other.amount, other.currency)
-    def __hash__(self):
-        return hash((self.amount, self.currency))
-    def __str__(self):
-        return f"{self.currency} {self.amount:.2f}"`],
-  ['c', 'A matrix with @ and indexing', 'Write `Matrix(rows)` (list of lists) supporting `m[i, j]` read and write, `@` with another Matrix (ValueError on shape mismatch), `==`, `.shape` property, and `.T` (transpose) property. `__repr__` should be `Matrix([[1, 2], [3, 4]])`.', `class Matrix:
-    def __init__(self, rows):
-        self.rows = rows`, `m = Matrix([[1, 2], [3, 4]])
-n = Matrix([[5], [6]])
-assert (m @ n) == Matrix([[17], [39]]) and m.shape == (2, 2) and n.shape == (2, 1)
-assert m.T == Matrix([[1, 3], [2, 4]]) and m[1, 0] == 3
-m[0, 0] = 9
-assert m[0, 0] == 9 and repr(m) == "Matrix([[9, 2], [3, 4]])"
-try:
-    n @ n; raise AssertionError
-except ValueError:
-    pass`, `class Matrix:
-    def __init__(self, rows):
-        self.rows = [list(r) for r in rows]
-    @property
-    def shape(self):
-        return (len(self.rows), len(self.rows[0]) if self.rows else 0)
-    @property
-    def T(self):
-        return Matrix([list(col) for col in zip(*self.rows)])
-    def __getitem__(self, key):
-        i, j = key
-        return self.rows[i][j]
-    def __setitem__(self, key, value):
-        i, j = key
-        self.rows[i][j] = value
-    def __matmul__(self, other):
-        if not isinstance(other, Matrix):
-            return NotImplemented
-        if self.shape[1] != other.shape[0]:
-            raise ValueError("shape mismatch")
-        cols = list(zip(*other.rows))
-        return Matrix([[sum(a * b for a, b in zip(row, col)) for col in cols] for row in self.rows])
-    def __eq__(self, other):
-        return isinstance(other, Matrix) and self.rows == other.rows
-    def __repr__(self):
-        return f"Matrix({self.rows})"`],
-],
-/* == end operator-overloading == */
 /* == descriptors == */
 'descriptors': [
   ["m", "What makes an object a descriptor?", ["Having __call__","Inheriting Descriptor","Having __slots__","Defining __get__, __set__ or __delete__ and being stored as a class attribute"], 3, "Must live on the class, not the instance."],
@@ -945,4 +688,264 @@ def make_token(user, clock, ttl=60):
     return {"user": user, "expires": clock.now() + ttl}`],
 ],
 /* == end abc-protocols == */
+/* == operator-overloading == */
+'operator-overloading': [
+  ["m", "How is `a + b` resolved?", ["b.__add__(a)","operator.add only","a.__iadd__(b)","a.__add__(b); if NotImplemented, b.__radd__(a); else TypeError"], 3, "Reflected operands as fallback."],
+  ["m", "When does Python try `b.__radd__(a)` FIRST?", ["Never","Always","For ints only","When type(b) is a subclass of type(a) and overrides __radd__"], 3, "Subclasses get priority."],
+  ["m", "What should an operator method return for unsupported types?", ["False","None","raise TypeError immediately","NotImplemented"], 3, "Lets the other operand try."],
+  ["m", "What does `x += y` try first?", ["__add__","__radd__","__iadd__ (in-place), falling back to __add__ + rebinding","nothing"], 2, "Mutable types implement __iadd__."],
+  ["m", "Which method defines truthiness?", ["__true__","__nonzero__ only","__eq__","__bool__ (falls back to __len__)"], 3, "Objects are truthy by default."],
+  ["m", "A class has no `__format__` of its own. What does `f\"{obj:>8}\"` do?", ["Aligns `str(obj)` to the right","Ignores the 8","Raises a TypeError: unsupported format string","Aligns `repr(obj)`"], 2, "`object.__format__` accepts only an empty specification. `f\"{obj!s:>8}\"` works."],
+  ["m", "What does `__index__` do?", ["Indexing support","Ordering","Allows an object to be used as an integer index (lists, slices, bin(), range)","Hashing"], 2, "NumPy ints implement it."],
+  ["m", "`User.age > 18` returns a condition object without `__bool__`. What does `18 < User.age < 30` give?", ["A condition with both limits","TypeError","True","Only the condition `User.age < 30`"], 3, "The chain is `(18 < age) and (age < 30)`. An object without `__bool__` is true, so `and` returns the right one."],
+  ["m", "`__iadd__` changes the list inside and has no `return`. What is `d` after `d += other`?", ["The changed object","The old object","`None`","A new object"], 2, "`+=` always assigns what `__iadd__` returns. So `return self`."],
+  ["m", "`__matmul__` implements which operator?", ["*","**","@","//"], 2, "Matrix multiplication (PEP 465)."],
+  ["m", "What does `sum([Span(45), Span(70)])` need if `Span.__add__` accepts only `Span`?", ["Nothing further","`__iadd__`","`__radd__` that accepts 0, or a starting value: `sum(spans, Span(0))`","`__sum__`"], 2, "`sum` begins with the number 0, so the first step is `0 + Span(45)`."],
+  ["m", "If `a < b` returns NotImplemented on both sides, Python…", ["returns False","compares ids","returns None","raises TypeError"], 3, "Ordering has no identity fallback (equality does)."],
+  ["m", "What do reflected comparison methods look like?", ["__rlt__","a < b falls back to b.__gt__(a)","__rcmp__","none"], 1, "Comparisons are mirrored."],
+  ["m", "Implementing `__eq__` without `__hash__` makes instances…", ["hashable by id","unhashable","hashable by value","immutable"], 1, "Python sets `__hash__ = None` in this class. Write a fitting `__hash__` too."],
+  ["m", "Which method controls `len(obj)`?", ["__size__","__len__ (must return a non-negative int)","__count__","__length__"], 1, "Very large values may raise OverflowError."],
+  ["m", "What is `__format__` for?", ["repr","Custom format specs in f-strings/format()","Pickling","Logging"], 1, "f\"{money:.2f}\" calls __format__."],
+  ["m", "Which is a good principle for operator overloading?", ["Overload everything","Only where the meaning is obvious and conventional (vectors, money, paths)","Never","Use for side effects"], 1, "Surprising operators hurt readability."],
+  ["m", "pathlib’s `/` operator is implemented with…", ["__div__","__truediv__ (and __rtruediv__)","__floordiv__","__path__"], 1, "`Path(\"a\") / \"b\"` and also `\"a\" / Path(\"b\")`, by the reflected method."],
+  ["m", "`@total_ordering` is used on a class with `__lt__` but without `__eq__`. What is `Span(45) <= Span(45)`?", ["True","False: “less, or equal”, and equality is by identity","TypeError","NotImplemented"], 1, "`__eq__` has to be written as well, or the result is silently wrong."],
+  ["m", "Why return a new object from __add__ rather than mutating self?", ["Speed","a + b must not change a; mutation belongs in __iadd__","Required by Python","Memory"], 1, "Nobody expects that `a + b` changes `a`; other names may refer to the same object."],
+  ["o", `class V:
+    def __init__(self, x, y): self.x, self.y = x, y
+    def __add__(self, o):
+        if not isinstance(o, V): return NotImplemented
+        return V(self.x + o.x, self.y + o.y)
+    def __mul__(self, k): return V(self.x * k, self.y * k)
+    __rmul__ = __mul__
+    def __repr__(self): return f"V({self.x}, {self.y})"
+print(V(1, 2) + V(3, 4), V(1, 2) * 3, 2 * V(1, 1))`, ["V(4, 6) V(3, 6) TypeError","V(4, 6) V(1, 2, 1, 2, 1, 2) V(2, 2)","V(4, 6) V(3, 6) V(2, 2)","TypeError"], 2, "__rmul__ handles 2 * v."],
+  ["o", `class Cond:
+    def __init__(self, t): self.t = t
+    def __and__(self, o): return Cond(self.t + " AND " + o.t)
+class Col:
+    def __gt__(self, v): return Cond(f"age > {v}")
+    def __lt__(self, v): return Cond(f"age < {v}")
+age = Col()
+print(((age > 18) & (age < 30)).t, "|", ((age > 18) and (age < 30)).t)`, ["age > 18 AND age < 30 | age > 18 AND age < 30","age > 18 AND age < 30 | age > 18","TypeError","age > 18 AND age < 30 | age < 30"], 3, "`and` cannot be overloaded; the left condition counts as true and is dropped."],
+  ["o", `class Money:
+    def __init__(self, c): self.c = c
+    def __add__(self, o): return Money(self.c + (o.c if isinstance(o, Money) else o))
+    def __radd__(self, o): return self + o
+    def __repr__(self): return f"Money({self.c})"
+print(sum([Money(1), Money(2)]), 5 + Money(1))`, ["TypeError","3 6","Money(3) Money(6)","Money(3) TypeError"], 2, "sum starts with 0, needing __radd__."],
+  ["o", `class Box:
+    def __init__(self, items): self.items = items
+    def __len__(self): return len(self.items)
+print(bool(Box([])), bool(Box([1])), "yes" if Box([]) else "no")`, ["True True yes","False False no","TypeError","False True no"], 3, "__len__ drives truthiness."],
+  ["o", `class Grid:
+    def __getitem__(self, key):
+        r, c = key
+        return f"r{r}c{c}"
+g = Grid()
+print(g[1, 2], g[0, 0])`, ["r1c2 r0c0","TypeError","r(1, 2) r0c0","None None"], 0, "`g[1, 2]` hands over one tuple, and the method takes it apart."],
+  ["o", `class S:
+    def __getitem__(self, i):
+        return i
+s = S()
+print(s[2], s[1:5:2], type(s[::]).__name__)`, ["2 slice(1, 5, 2) slice","2 [1, 3] list","2 (1, 5, 2) tuple","TypeError"], 0, "Slices arrive as slice objects."],
+  ["o", `class L(list):
+    def __iadd__(self, other):
+        print("iadd", end=" ")
+        return super().__iadd__(other)
+a = L([1]); b = a
+a += [2]
+print(a, a is b, end=" ")`, ["iadd [1, 2] True","[1, 2] False","iadd [1, 2] False","[1] True"], 0, "In-place keeps identity."],
+  ["o", `class Adder:
+    def __init__(self, n): self.n = n
+    def __call__(self, x): return x + self.n
+add5 = Adder(5)
+print(add5(10), callable(add5), list(map(add5, [1, 2])))`, ["15 True [6, 7]","15 False [6, 7]","TypeError","10 True [1, 2]"], 0, "The object is called like a function and keeps its setting in `n`."],
+  ["o", `from functools import total_ordering
+@total_ordering
+class Ver:
+    def __init__(self, s): self.t = tuple(map(int, s.split(".")))
+    def __eq__(self, o): return self.t == o.t
+    def __lt__(self, o): return self.t < o.t
+    def __repr__(self): return ".".join(map(str, self.t))
+print(max(Ver("1.10"), Ver("1.9")), Ver("2.0") >= Ver("2.0"), sorted([Ver("1.2"), Ver("1.10"), Ver("1.1")]))`, ["1.10 True [1.1, 1.2, 1.10]","1.9 True [1.1, 1.10, 1.2]","TypeError","1.10 False [1.1, 1.2, 1.10]"], 0, "Semantic version ordering."],
+  ["o", `class Temp:
+    def __init__(self, c): self.c = c
+    def __format__(self, spec):
+        if spec.endswith("F"):
+            return format(self.c * 9 / 5 + 32, spec[:-1]) + "°F"
+        return format(self.c, spec) + "°C"
+t = Temp(21.456)
+print(f"{t:.1f}", f"{t:.0fF}")`, ["21.5°C 71°F","21.456°C 70.6208°F","TypeError","21.5 71"], 0, "Custom format specs."],
+  ["o", `class A:
+    def __eq__(self, o): return "A says equal"
+class B(A):
+    def __eq__(self, o): return "B says equal"
+print(A() == B(), B() == A())`, ["B says equal B says equal","A says equal B says equal","A says equal A says equal","False False"], 0, "Reflected subclass method gets priority."],
+  ["o", `class Span:
+    def __init__(self, m): self.m = m
+    def __add__(self, o): return "span"
+class Interval(Span):
+    def __radd__(self, o): return "interval"
+class Other:
+    def __radd__(self, o): return "other"
+print(Span(1) + Interval(2), Span(1) + Other())`, ["interval span","span span","span other","interval other"], 0, "Only a subclass on the right is asked first. `Other` is not one, so `Span.__add__` answers."],
+  ["t", "Explain how Python dispatches binary operators, including NotImplemented and reflected methods.", "For `a + b`, Python calls `type(a).__add__(a, b)`. If it is missing or returns NotImplemented, Python calls `type(b).__radd__(b, a)`. If that also returns NotImplemented (or is missing), TypeError is raised. Exception: if type(b) is a subclass of type(a) and provides a different `__radd__`, the reflected method is tried first, so subclasses can override behaviour with base instances. Returning NotImplemented (not raising TypeError, not returning False) is what lets the other operand participate; `sum()` relies on `__radd__` because it starts from 0."],
+  ["t", "What is the difference between __add__, __radd__ and __iadd__?", "`__add__` handles `a + b` and must return a new object without modifying a. `__radd__` handles `b + a` when b does not know how to add a (reflected). `__iadd__` handles `a += b`, may mutate a in place and must return the result (usually self); if absent, Python falls back to `a = a + b`. Mutable containers implement `__iadd__` for efficiency (list extends in place, keeping identity, which affects aliases), immutable types leave it out so += creates a new object."],
+  ["t", "Which dunder methods make a class behave like a container?", "`__len__` (len, truthiness), `__getitem__` (indexing and slicing, legacy iteration), `__setitem__` and `__delitem__` (mutation), `__iter__` (iteration), `__contains__` (efficient `in`), `__reversed__` (reversed()), plus `__missing__` for dict subclasses. Inheriting from collections.abc.Sequence or MutableMapping fills in the rest consistently. Handle slices (`isinstance(key, slice)`) and negative indexes, raise IndexError/KeyError with the conventional semantics, and keep `__len__` consistent with iteration."],
+  ["t", "When is operator overloading appropriate, and when is it harmful?", "Appropriate when the operator’s meaning is obvious and mathematically or conventionally established: vector arithmetic, Money addition with currency checks, matrix @, Path / for joining, set operations | & -, comparisons of versions or dates, ORM query expressions (where the domain expects it). Harmful when the meaning is surprising (using + to send a message, << to add to a database), when operators have side effects or are expensive, or when equality and hashing semantics are inconsistent. Unclear operators make code look simple while hiding behaviour; prefer named methods then."],
+  ["t", "How should equality and ordering interact for a custom class?", "Equality (`__eq__`) should be an equivalence relation consistent with `__hash__` (equal objects hash equally; mutable objects should not be hashable by value). Ordering methods should form a consistent total (or partial) order compatible with equality: if a == b then neither a < b nor b < a. Use `functools.total_ordering` or `@dataclass(order=True)` to derive consistent methods, return NotImplemented for foreign types, and be careful mixing types (comparing Money in different currencies should raise or return NotImplemented, not silently compare amounts)."],
+  ["t", "What are __bool__ and __len__ for truthiness, and what pitfalls exist?", "Truth testing calls `__bool__` if defined (must return a bool), otherwise `__len__` (zero means False), otherwise the object is truthy. Containers are falsy when empty, numbers when zero. Pitfalls: `if obj:` used to mean “is not None” fails for empty containers or zero values; objects like NumPy arrays and pandas Series raise on truthiness because it is ambiguous; ORM querysets may execute queries to evaluate length. Write `if obj is not None:` when that is what you mean."],
+  ["t", "How do you implement a class supporting slicing that returns the same type?", "In `__getitem__`, check `isinstance(index, slice)`: compute the sliced underlying data (`self._items[index]`) and return `type(self)(sliced)` so subclasses get their own type; for integers, return the element (supporting negative indexes via the underlying list or `operator.index`). Raise TypeError for unsupported key types. Optionally use `index.indices(len(self))` to normalise start/stop/step for custom storage."],
+  ["t", "What is __call__ useful for, compared with closures?", "Instances with `__call__` act as stateful functions: they hold configuration and state as attributes, can have extra methods (reset, stats), clear reprs, and can be inspected and pickled more easily than closures. Examples: class-based decorators, callable strategies, memoizers, model objects in ML libraries (`model(x)`). Closures are lighter for small cases; callable classes win when the state is rich or must be introspected."],
+  ["t", "Explain __format__, __str__ and __repr__ and how f-strings choose among them.", "`f\"{x}\"` calls `format(x, \"\")`, which calls `type(x).__format__(x, \"\")`; object.__format__ with an empty spec returns `str(x)`, which calls `__str__` (falling back to `__repr__`). `f\"{x!r}\"` uses repr, `f\"{x!s}\"` uses str. A non-empty spec (`f\"{x:.2f}\"`) is passed to `__format__`, which a class can implement to support custom mini-languages (dates use strftime-like specs). Implement `__repr__` always, `__str__` for user-facing text, and `__format__` when formatting options make sense."],
+  ["t", "How do ORMs and libraries like NumPy use operator overloading to build expressions?", "Instead of computing a value, overloaded operators return expression objects: `User.age > 18` returns a SQL condition object, `(a + b) * 2` on NumPy arrays computes elementwise, and in libraries like SymPy or Polars builds lazy expression trees evaluated later. `__eq__` returning a non-bool object is what makes `Column == value` produce a filter. This is powerful but has pitfalls: such objects cannot be used in plain if statements (ambiguous truth value), `in` on lists behaves oddly, and `==` cannot be used for identity checks of these objects."],
+  ["c", "A Vector type with full operator support", "Write immutable `Vector(*components)` supporting `+`/`-` with another Vector of the same length (ValueError otherwise; NotImplemented for non-Vectors), scalar `*` on both sides, `abs()` (Euclidean length), `==`, hashing, `len`, indexing, iteration, truthiness (False only for all-zero), `@` (dot product), and repr `Vector(1, 2)`.", `class Vector:
+    def __init__(self, *components):
+        self.c = list(components)`, `v, w = Vector(3, 4), Vector(1, 2)
+assert v + w == Vector(4, 6) and v - w == Vector(2, 2)
+assert v * 2 == Vector(6, 8) and 2 * v == Vector(6, 8)
+assert abs(v) == 5.0 and v @ w == 11 and len(v) == 2 and v[1] == 4 and list(v) == [3, 4]
+assert not Vector(0, 0) and bool(v) and repr(v) == "Vector(3, 4)" and len({v, Vector(3, 4)}) == 1
+try:
+    v + Vector(1, 2, 3); raise AssertionError
+except ValueError:
+    pass
+try:
+    v + 1; raise AssertionError
+except TypeError:
+    pass`, `import math
+
+class Vector:
+    def __init__(self, *components):
+        self._c = tuple(components)
+    def __repr__(self):
+        return f"Vector({', '.join(map(repr, self._c))})"
+    def __len__(self):
+        return len(self._c)
+    def __getitem__(self, i):
+        return self._c[i]
+    def __iter__(self):
+        return iter(self._c)
+    def __eq__(self, other):
+        return isinstance(other, Vector) and self._c == other._c
+    def __hash__(self):
+        return hash(self._c)
+    def __bool__(self):
+        return any(self._c)
+    def __abs__(self):
+        return math.hypot(*self._c)
+    def _check(self, other):
+        if not isinstance(other, Vector):
+            return False
+        if len(other) != len(self):
+            raise ValueError("dimension mismatch")
+        return True
+    def __add__(self, other):
+        if not self._check(other):
+            return NotImplemented
+        return Vector(*(a + b for a, b in zip(self, other)))
+    def __sub__(self, other):
+        if not self._check(other):
+            return NotImplemented
+        return Vector(*(a - b for a, b in zip(self, other)))
+    def __mul__(self, k):
+        if not isinstance(k, (int, float)):
+            return NotImplemented
+        return Vector(*(a * k for a in self))
+    __rmul__ = __mul__
+    def __matmul__(self, other):
+        if not self._check(other):
+            return NotImplemented
+        return sum(a * b for a, b in zip(self, other))`],
+  ["c", "Money with safe arithmetic", "Write `Money(amount, currency)` (Decimal amounts) supporting `+` and `-` between same-currency Money (different currencies raise ValueError), `sum()` of a list of Money (hint: `__radd__` with 0), comparison `<` within a currency (TypeError across currencies), and `f\"{m}\"` → `\"INR 10.50\"` (two decimals).", `from decimal import Decimal
+
+class Money:
+    def __init__(self, amount, currency):
+        self.amount, self.currency = amount, currency
+    def __add__(self, other):
+        return Money(self.amount + other.amount, self.currency)`, `from decimal import Decimal
+a, b = Money("10.5", "INR"), Money("2", "INR")
+assert (a + b).amount == Decimal("12.5") and (a - b).amount == Decimal("8.5")
+assert sum([a, b, b]).amount == Decimal("14.5")
+assert b < a and f"{a}" == "INR 10.50"
+for bad in (lambda: a + Money(1, "USD"), ):
+    try:
+        bad(); raise AssertionError
+    except ValueError:
+        pass
+try:
+    a < Money(1, "USD"); raise AssertionError
+except TypeError:
+    pass`, `from decimal import Decimal
+
+class Money:
+    def __init__(self, amount, currency):
+        self.amount, self.currency = Decimal(str(amount)), currency
+    def _same(self, other):
+        if not isinstance(other, Money):
+            return False
+        if other.currency != self.currency:
+            raise ValueError("currency mismatch")
+        return True
+    def __add__(self, other):
+        if not self._same(other):
+            return NotImplemented
+        return Money(self.amount + other.amount, self.currency)
+    def __radd__(self, other):
+        if other == 0:
+            return self
+        return self.__add__(other)
+    def __sub__(self, other):
+        if not self._same(other):
+            return NotImplemented
+        return Money(self.amount - other.amount, self.currency)
+    def __lt__(self, other):
+        if not isinstance(other, Money) or other.currency != self.currency:
+            raise TypeError("cannot compare different currencies")
+        return self.amount < other.amount
+    def __eq__(self, other):
+        return isinstance(other, Money) and (self.amount, self.currency) == (other.amount, other.currency)
+    def __hash__(self):
+        return hash((self.amount, self.currency))
+    def __str__(self):
+        return f"{self.currency} {self.amount:.2f}"`],
+  ["c", "A matrix with @ and indexing", "Write `Matrix(rows)` (list of lists) supporting `m[i, j]` read and write, `@` with another Matrix (ValueError on shape mismatch), `==`, `.shape` property, and `.T` (transpose) property. `__repr__` should be `Matrix([[1, 2], [3, 4]])`.", `class Matrix:
+    def __init__(self, rows):
+        self.rows = rows`, `m = Matrix([[1, 2], [3, 4]])
+n = Matrix([[5], [6]])
+assert (m @ n) == Matrix([[17], [39]]) and m.shape == (2, 2) and n.shape == (2, 1)
+assert m.T == Matrix([[1, 3], [2, 4]]) and m[1, 0] == 3
+m[0, 0] = 9
+assert m[0, 0] == 9 and repr(m) == "Matrix([[9, 2], [3, 4]])"
+try:
+    n @ n; raise AssertionError
+except ValueError:
+    pass`, `class Matrix:
+    def __init__(self, rows):
+        self.rows = [list(r) for r in rows]
+    @property
+    def shape(self):
+        return (len(self.rows), len(self.rows[0]) if self.rows else 0)
+    @property
+    def T(self):
+        return Matrix([list(col) for col in zip(*self.rows)])
+    def __getitem__(self, key):
+        i, j = key
+        return self.rows[i][j]
+    def __setitem__(self, key, value):
+        i, j = key
+        self.rows[i][j] = value
+    def __matmul__(self, other):
+        if not isinstance(other, Matrix):
+            return NotImplemented
+        if self.shape[1] != other.shape[0]:
+            raise ValueError("shape mismatch")
+        cols = list(zip(*other.rows))
+        return Matrix([[sum(a * b for a, b in zip(row, col)) for col in cols] for row in self.rows])
+    def __eq__(self, other):
+        return isinstance(other, Matrix) and self.rows == other.rows
+    def __repr__(self):
+        return f"Matrix({self.rows})"`],
+],
+/* == end operator-overloading == */
 };

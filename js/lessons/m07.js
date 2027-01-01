@@ -1,120 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == operator-overloading == */
-'operator-overloading': lesson({
-  learn: ['Implement arithmetic dunders with NotImplemented and reflected operands', 'Implement in-place operators correctly', 'Implement rich comparisons consistently', 'Make objects behave like containers and callables', 'Use __bool__, __len__, __contains__, __format__', 'Design operators users will find intuitive'],
-  met: ['Arithmetic', 'Comparison', 'Containers'],
-  boxes: [['add', '__add__ / __radd__', 'sparkle', 'a + b'], ['iadd', '__iadd__', 'tool', 'a += b'], ['cmp', '__eq__ / __lt__', 'scale', 'comparisons'], ['cont', '__len__ / __getitem__', 'grid', 'container'], ['call', '__call__', 'play', 'callable objects']],
-  extra: { dispatch: { k: 'chips', x: 500, y: 330, w: 860, l: 'a + b  IS RESOLVED AS', c: ['1 a.__add__(b)', '2 if NotImplemented → b.__radd__(a)', '3 if NotImplemented → TypeError', '(subclass of a’s type on the right goes first)'] } },
-  steps: [
-    { tag: 'SETUP', n: 'Data model', h: 'Operators are method calls',
-      p: ['Every operator and many built-ins call a special method: `a + b` → `a.__add__(b)`, `a[k]` → `a.__getitem__(k)`, `len(a)` → `a.__len__()`, `a < b` → `a.__lt__(b)`, `f(x)` → `f.__call__(x)`, `bool(a)` → `a.__bool__()`, `format(a, spec)` → `a.__format__(spec)`. This is the **Python data model**, and implementing it is how your classes feel built-in (Money that adds, Vectors that multiply, Carts that `len()`).',
-        'The lookup happens on the **type**, not the instance: assigning `obj.__add__ = …` on an instance does not change `obj + x`. That is both a performance optimisation and a frequent surprise.'],
-      c: ['key', 'Operators call dunder methods looked up on the type: a + b → type(a).__add__(a, b).'], on: ['add', 'cmp', 'cont', 'call'], note: 'Money(10) + Money(5)  →  Money.__add__(Money(10), Money(5))', m: ['data model', '—', '—'] },
-    { tag: 'THEORY', n: 'Binary dispatch', h: 'Theory: NotImplemented and reflected operands',
-      p: ['For `a + b`, Python calls `a.__add__(b)`. If that returns the singleton **`NotImplemented`** (meaning “I don’t know how to add that type”), Python tries the **reflected** method `b.__radd__(a)`; if that also returns NotImplemented, it raises TypeError. Special rule: if `type(b)` is a **subclass** of `type(a)` and overrides the reflected method, `b.__radd__` is tried **first**, so subclasses can take control.',
-        'This is why returning `NotImplemented` (not raising, not returning False) matters: it lets the other operand cooperate. Implement `__radd__` to support `0 + money` (and therefore `sum([...])`, which starts at 0) and `int * vector`.'],
-      c: ['key', 'Return NotImplemented for unknown types; implement __radd__ so sum() and reversed operands work.'], on: ['add'], o: { dispatch: { hl: [0, 1, 2, 3] } }, note: 'def __radd__(self, other):\n    return self if other == 0 else self.__add__(other)     # makes sum(moneys) work', m: ['reflected', '—', '—'] },
-    { tag: 'CONCEPT', n: 'In-place', h: 'In-place operators: mutate or return new',
-      p: ['`a += b` calls `a.__iadd__(b)` if defined and **rebinds** `a` to its return value; if not defined, falls back to `a = a + b`. For **mutable** types, `__iadd__` should mutate `self` and return `self` (like list). For **immutable** types, do not define `__iadd__` at all: the fallback creates a new object, which is the correct semantics.',
-        'Forgetting `return self` in `__iadd__` rebinds the name to **None**, a nasty bug. And remember module “Objects & the Data Model”’s tuple puzzle: `t[0] += [x]` calls the list’s `__iadd__` (mutates) and then fails to store into the tuple.'],
-      c: ['warn', '__iadd__ must return self (mutable types); immutable types should not define it at all.'], on: ['iadd'], note: 'def __iadd__(self, other): self.items.extend(other.items); return self', m: ['reflected', 'in-place', '—'] },
-    { tag: 'CONCEPT', n: 'Comparisons', h: 'Rich comparisons',
-      p: ['Six methods: `__eq__`, `__ne__`, `__lt__`, `__le__`, `__gt__`, `__ge__`. Reflection pairs `<` with `>` (if `a.__lt__(b)` returns NotImplemented, Python tries `b.__gt__(a)`). `__ne__` defaults to the inverse of `__eq__`. Define `__eq__` plus `__lt__` and use `functools.total_ordering` (module “Functions & Closures”), or `@dataclass(order=True)`.',
-        'Comparisons may return non-bool values: NumPy arrays and SQLAlchemy columns return arrays and SQL expressions (`User.age > 18`), which is why `if array == other:` raises “truth value is ambiguous”. Remember the hashing rule: defining `__eq__` without `__hash__` makes instances unhashable.'],
-      c: ['tip', 'Define __eq__ + __lt__ with total_ordering (or dataclass order=True); comparisons can return non-bools.'], on: ['cmp'], note: 'User.age > 18 → SQL expression   ·   np.array([1, 2]) == 1 → array([True, False])', m: ['reflected', 'in-place', 'ordered'] },
-    { tag: 'CONCEPT', n: 'Containers', h: 'Container protocols',
-      p: ['`__len__` (len, and truthiness fallback), `__getitem__` (indexing, slicing: you receive a `slice` object for `obj[1:3]`; also the old iteration fallback), `__setitem__`/`__delitem__`, `__contains__` (`in`; falls back to iteration if missing), `__iter__`, `__reversed__`. Implementing `__getitem__` with integer **and** slice support makes your class feel like a real sequence.',
-        'For full, consistent containers, subclass `collections.abc.Sequence` or `MutableMapping` (previous lesson) and get the rest for free. The playground exercise “container with rich protocols” builds a `Cart` with all of these plus `+`.'],
-      c: ['tip', '__getitem__ receives a slice object for obj[a:b]; collections.abc fills in the remaining methods.'], on: ['cont'], note: 'def __getitem__(self, i):\n    if isinstance(i, slice): return Cart(self.items[i])\n    return self.items[i]', m: ['reflected', 'in-place', 'containers'] },
-    { tag: 'CONCEPT', n: 'Truthiness & format', h: '__bool__, __format__ and friends',
-      p: ['`bool(obj)` calls `__bool__`; if missing, `__len__` (non-zero is True); if both missing, objects are always True. Define `__bool__` when “empty” has a meaning (an empty Cart, a failed Result). `format(obj, spec)` and f-strings call `__format__(spec)`: `f"{money:.2f}"` can format your Money the way `float` does by delegating `format(self.amount, spec)`.',
-        'Others worth knowing: `__hash__` (module “Objects & the Data Model”), `__index__` (lets your object be used as a list index or in `bin()`), `__enter__/__exit__` (module “Context Managers & Exceptions”), `__fspath__` (accepted by `open()` and `pathlib`), `__class_getitem__` (generic syntax `MyType[int]`).'],
-      c: ['tip', '__bool__ for meaningful emptiness; __format__ to support format specs in f-strings.'], on: ['cont'], note: 'def __format__(self, spec): return f"{format(self.amount, spec)} {self.currency}"\nf"{price:.2f}" → "39.90 INR"', m: ['reflected', 'in-place', 'protocols'] },
-    { tag: 'CONCEPT', n: '__call__', h: 'Callable objects with __call__',
-      p: ['Instances of a class with `__call__` can be called like functions. Use them when a “function” needs configuration and state: a `Tokenizer(vocab)` called as `tok(text)`, a `RateLimiter(10, 1.0)` called before each request, a model wrapper `model(inputs)` (PyTorch `nn.Module.__call__` runs hooks and then your `forward`). They are also the basis of class-based decorators (module “Decorators Inside Out”).',
-        '`callable(obj)` reports whether something can be called. A callable object is the OOP twin of a closure: choose a class when you need inspection, several methods or pickling.'],
-      c: ['key', '__call__ makes instances callable: configured, stateful “functions” (tokenizers, models, limiters).'], on: ['call'], note: 'class Tokenizer:\n    def __init__(self, vocab): ...\n    def __call__(self, text): return [self.vocab[w] for w in text.split()]', m: ['reflected', 'in-place', 'callables'] },
-    { tag: 'TRADE-OFF', n: 'Intuition', h: 'Trade-off: when overloading helps and when it confuses',
-      p: ['Overload operators when the meaning is **obvious from mathematics or the domain**: `+` for Money of the same currency, `*` for scaling vectors, `/` for paths (`pathlib.Path("a") / "b"`), `|` for merging dicts or sets, `@` for matrix multiplication (PEP 465). Do not overload for clever shortcuts (`order << item`, `user - permission`) that readers must look up.',
-        'Keep semantics consistent with built-ins: `+` should not mutate, `==` should be symmetric and not raise, `__hash__` must match `__eq__`, comparisons should be transitive. Surprising operators are worse than method names.'],
-      c: ['tip', 'Overload only when meaning is obvious (math, paths, sets); keep built-in semantics (no mutation in +).'], on: ['add', 'cmp'], note: 'Path("data") / "file.csv" ✓   ·   order << item ✗ (use order.add(item))', m: ['reflected', 'judged', 'callables'] },
-    { tag: 'CASE', n: 'Money', h: 'Case: a Money type that behaves',
-      p: ['`Money(amount: Decimal, currency: str)` as a frozen dataclass: `__add__`/`__sub__` only for the same currency (different currency → ValueError, other types → NotImplemented), `__radd__` so `sum()` works, `__mul__`/`__rmul__` by numbers only (Money × Money is meaningless → NotImplemented), `__neg__`, `__bool__` (non-zero), `__format__` delegating to Decimal, ordering within the same currency.',
-        'Using `Decimal`, not float, avoids `0.1 + 0.2` rounding errors in money. This class appears in many interviews, and building it exercises every rule in this lesson.'],
-      c: ['key', 'Money: Decimal amounts, same-currency arithmetic, NotImplemented for nonsense, __radd__ for sum.'], on: ['add', 'cmp', 'cont'], note: 'sum([Money("10.50", "INR"), Money("4.50", "INR")]) → Money("15.00", "INR")', m: ['reflected', 'judged', 'applied'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: operator overloading',
-      table: [['Protocol', 'Methods'], ['Arithmetic', '__add__/__radd__/__iadd__, … return NotImplemented for unknown types'], ['Comparison', '__eq__ + __lt__ (+ total_ordering), hash consistency'], ['Container', '__len__, __getitem__ (slices), __contains__, __iter__'], ['Truth/format', '__bool__, __format__'], ['Callable', '__call__'], ['Rule', 'looked up on the type; keep built-in semantics']],
-      c: ['tip', 'Next module: design patterns in Python.'], on: ['add', 'iadd', 'cmp', 'cont', 'call'], note: 'Make objects feel built-in, but only where the meaning is obvious.', m: ['reflected', 'judged', 'applied'] },
-  ],
-  code: { title: 'PYTHON', src: `from dataclasses import dataclass
-from decimal import Decimal
-from functools import total_ordering
-
-@total_ordering
-@dataclass(frozen=True)
-class Money:
-    amount: Decimal
-    currency: str = "INR"
-
-    def __post_init__(self):
-        object.__setattr__(self, "amount", Decimal(str(self.amount)))
-
-    def _same(self, other):
-        if not isinstance(other, Money):
-            return False
-        if other.currency != self.currency:
-            raise ValueError(f"currency mismatch: {self.currency} vs {other.currency}")
-        return True
-
-    def __add__(self, other):
-        if not self._same(other):
-            return NotImplemented
-        return Money(self.amount + other.amount, self.currency)
-
-    def __radd__(self, other):                       # supports sum() starting at 0
-        return self if other == 0 else self.__add__(other)
-
-    def __mul__(self, k):
-        if isinstance(k, (int, Decimal)):
-            return Money(self.amount * k, self.currency)
-        return NotImplemented
-    __rmul__ = __mul__
-
-    def __lt__(self, other):
-        if not self._same(other):
-            return NotImplemented
-        return self.amount < other.amount
-
-    def __bool__(self):
-        return self.amount != 0
-
-    def __format__(self, spec):
-        return f"{format(self.amount, spec or '')} {self.currency}"
-
-prices = [Money("10.50"), Money("4.50"), Money("0.10")]
-print(sum(prices), 3 * Money("2.25"), max(prices), bool(Money(0)))
-print(f"{sum(prices):.2f}")
-try:
-    Money("1") + 5
-except TypeError as e:
-    print("TypeError:", e)
-try:
-    Money("1") + Money("1", "USD")
-except ValueError as e:
-    print("ValueError:", e)
-
-class Tokenizer:
-    def __init__(self, vocab): self.vocab = vocab
-    def __call__(self, text): return [self.vocab.get(w, 0) for w in text.split()]
-tok = Tokenizer({"hello": 1, "world": 2})
-print(tok("hello big world"), callable(tok))` },
-  quiz: [
-    ['What should __add__ return for an unsupported type?', ['False', 'NotImplemented', 'raise TypeError'], 1, 'Lets Python try __radd__.'],
-    ['Why implement __radd__ on Money?', ['Style', 'So sum() (which starts at 0) and reversed operands work', 'Required by dataclass'], 1, '0 + Money calls Money.__radd__.'],
-    ['What must a mutable type’s __iadd__ return?', ['None', 'self', 'A copy'], 1, 'Otherwise the name becomes None.'],
-  ] }),
-/* == end operator-overloading == */
 /* == descriptors == */
 'descriptors': lesson({
   min: 36,
@@ -776,4 +661,202 @@ list: 3.0 generator: 6.0 right: 3.0
   cheat: ["Duck typing notices a mistake at the call, an ABC at the creation, a Protocol in the type checker.","ABC: `@abstractmethod`, `__abstractmethods__`; only names are checked. May contain finished methods.","No effect without `ABC` as the parent, nor with `dict` or `Exception` as the other parent.","`@property` on top, `@abstractmethod` below. A class attribute fills the gap, `self.x` in `__init__` does not.","Protocol: belongs to the user, nobody inherits. `title: str` means writable, `@property` means read only.","`@runtime_checkable`: looks for names, nothing else.","`Sequence` (2 gaps), `MutableMapping` (5 gaps). `register` is a promise without a check.","Arguments wide (`Iterable`, `Mapping`), results exact (`list`). Generator: once only. `str` is a `Sequence[str]`."],
 }),
 /* == end abc-protocols == */
+/* == operator-overloading == */
+'operator-overloading': lesson({
+  min: 36,
+  learn: ["Say which method Python calls for an operator, and on what","Return NotImplemented and write __radd__, so that sum() works","Make += right for changeable and for fixed objects","Order objects without contradictions","Make a class behave like a list or a function","Explain how an ORM builds SQL from >, and where that fails"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["add","a + b","sparkle","__add__, __radd__"],["iadd","a += b","loop","__iadd__ or new"],["cmp","a < b","scale","__eq__, __lt__"],["cont","diary[0]","list","len, [ ], in"],["call","obj(…)","play","__call__, __format__"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Plus", h: "What does a + b call?", 
+      p: ["A training diary adds up times: 45 minutes of running, 1 hour 10 of cycling. With a class `Span` you could write `a.plus(b).times(2)`. `(a + b) * 2` reads better, and everybody knows at once what is meant. Python translates each operator into a method with two underscores on each side: `a + b` becomes `type(a).__add__(a, b)`, `a[0]` becomes `__getitem__`, `len(a)` becomes `__len__`, `a < b` becomes `__lt__`. Your classes may have these methods just like the built-in ones.",
+          "Python looks for them on the **type** and not on the object. `a.__add__ = …` on a single object has no effect, and neither has a `__getattr__` that passes everything on. This is how it stays quick, and it avoids the confusion between “the class can be called” and “the object can be called”. For real programs there is `datetime.timedelta`, which does all this already. We build a small one of our own, since it shows every rule that matters."],
+      c: ["key","Operators are method calls, and the method is looked for on the type."], on: ["add"], o: {"mem":{"l":"Plus","c":["Span(45) + Span(70)","type(a).__add__(a, b)","a new Span(115)"],"hl":[2]}},
+      f: [["add","mem","good","type(a).__add__(a, b)"]], note: "a + b  ·  a[0]  ·  len(a)  ·  a < b  ·  a(1)  ·  f\"{a:h}\"", m: ["Span(45) + Span(70)","type(a).__add__(a, b)","a new Span(115)"] },
+    { tag: "THEORY", n: "Two sides", h: "What if the left one does not know the right one?", 
+      p: ["`span + 15` is clear: `Span.__add__` gets a number and can decide. But `15 + span`? There `int.__add__(15, span)` is asked first, and it has never heard of a `Span`. It returns the special value **NotImplemented**, which means: “not me, ask the other one”. Then Python tries the mirrored method on the right, `span.__radd__(15)`, where `r` stands for *right* or *reflected*. Only if that one declines as well does the `TypeError` come.",
+          "For your own class this means two duties. If you do not know the type of the other one, `return NotImplemented`. Do not raise an exception, for with that you take away the chance of the other side: somebody else’s class might know how to deal with a `Span`. And write `__radd__` if the order may be the other way round. With `+` it is mostly enough to put `__radd__ = __add__`. With `-` it is not, since `15 - span` is something different from `span - 15`."],
+      c: ["key","Unknown type: `return NotImplemented`. Then the right side has its turn with `__radd__`."], on: ["add"], o: {"mem":{"l":"Two sides","c":["15 + span","int.__add__ → NotImplemented","span.__radd__(15)"],"hl":[2]}},
+      f: [["add","mem","good","int.__add__ → NotImplemented"]], note: "if not isinstance(other, Span): return NotImplemented", m: ["15 + span","int.__add__ → NotImplemented","span.__radd__(15)"] },
+    { tag: "SOLUTION", n: "sum()", h: "Why does sum(spans) fail?", 
+      p: ["`sum` begins with the number **0** and adds one after the other: `0 + a`, then the result plus `b`. So the very first step is `0 + Span(45)`, and without `__radd__` you get `TypeError: unsupported operand type(s) for +: 'int' and 'Span'`. It is the most frequent reason to write `__radd__` at all. Many write `if other == 0: return self`; the meaning is “adding nothing changes nothing”.",
+          "The alternative is to leave your class strict and to name the starting value: `sum(spans, Span(0))`. It is clearer if other numbers make no sense, as with money: 5 plus 10 euros is a mistake and should be one. And an empty list shows the difference once more: `sum([])` is the number 0 and no `Span`, so that `.minutes` fails on it. With the starting value the result is always a `Span`, also for a week without training."],
+      c: ["key","`sum` begins with 0. So either `__radd__`, or better a starting value of your own."], on: ["add"], o: {"mem":{"l":"sum()","c":["sum([a, b])","0 + a comes first","int does not know Span, so __radd__ is needed"],"hl":[2]}},
+      f: [["add","mem","good","0 + a comes first"]], note: "sum(spans, Span(0))        # right also for an empty list", m: ["sum([a, b])","0 + a comes first","int does not know Span, so __radd__ is needed"] },
+    { tag: "PROBLEM", n: "False return", h: "What can go wrong with NotImplemented?", 
+      p: ["First: `NotImplementedError` is something else, an exception for methods that are still missing. Second: whoever returns `None` or `False` instead has **answered**. `None` then goes through the program as the result of an addition. Third: NotImplemented is a value, and one may pass it on by mistake. `not self.__eq__(other)` used to be `False`, since the value counted as true. In 3.14 it is an error: `TypeError: NotImplemented should not be used in a boolean context`. So write `not self == other`, never the underscore method.",
+          "With `==` both sides declining is no error: in the end Python compares the identity, and the answer is `False`. So `Span(45) == \"45\"` is False and not an exception, as one expects. With `<` there is no such way out, so the `TypeError` comes, and that is right too. And do not catch too much: an `__eq__` with `other.minutes` and without a check raises an `AttributeError` as soon as someone looks for a `Span` in a mixed list."],
+      c: ["warn","Return `NotImplemented`, do not raise it, and do not return `False` or `None` in its place."], bad: ["add"], o: {"mem":{"l":"False return","c":["__add__ returns None for an unknown type","None counts as an answer","the error appears somewhere else, much later"],"hl":[2]}},
+      f: [["add","mem","bad","None counts as an answer"]], note: "Span(45) == \"45\" → False        Span(45) < \"45\" → TypeError", m: ["__add__ returns None for an unknown type","None counts as an answer","the error appears somewhere else, much later"] },
+    { tag: "THEORY", n: "The child first", h: "When is the right side asked first?", 
+      p: ["There is one exception to the order. If the type of the **right** one is a subclass of the type of the left one and has its own version of the mirrored method, then it is asked **first**. Say `Interval(Span)` also knows the pauses. `Span(45) + Interval(20, pause=5)` would otherwise be answered by `Span.__add__`, which knows nothing of pauses and would lose them. So the more specialised one decides, no matter on which side it stands.",
+          "The same holds for comparisons, whose mirror images are `<` and `>`, `<=` and `>=`, and `==` with itself. It makes another question important: of which class is the result? With `return Span(…)` even two intervals give a plain `Span`. With `return type(self)(…)` the class is kept, but then every child must be able to be created with the same arguments. Choose the first as a rule, and let the child override it if it knows better."],
+      c: ["key","If the right one is a child with its own `__radd__`, it is asked first."], on: ["add"], o: {"mem":{"l":"The child first","c":["Span(45) + Interval(20, pause=5)","the right type is a subclass","Interval.__radd__ goes first, the pause is kept"],"hl":[2]}},
+      f: [["add","mem","good","the right type is a subclass"]], note: "a < b  ↔  b > a        a == b  ↔  b == a", m: ["Span(45) + Interval(20, pause=5)","the right type is a subclass","Interval.__radd__ goes first, the pause is kept"] },
+    { tag: "CONCEPT", n: "In place", h: "What does a += b do?", 
+      p: ["It is an **assignment**, in any case. If the class has an `__iadd__`, this is called, and whatever it returns is stored under the name `a`. If it has none, Python computes `a + b` and stores the new object. For fixed values like `Span`, text or numbers you leave `__iadd__` out, and all is well. For things that can be changed, such as the diary, it may change the object itself and has to return **self**. If you forget that, `a` is `None` afterwards.",
+          "The difference is visible as soon as there is a second name. With lists, `b = a; a += [1]` also changes `b`, `a = a + [1]` does not. One and the same class should not surprise: `+` **never** changes its operands, `+=` may do so. The assignment itself also causes a well-known riddle: `t[0] += [1]` with a tuple `t` extends the list inside and then raises a `TypeError`, since storing into the tuple fails. Both have happened."],
+      c: ["key","`+=` always assigns. `__iadd__` changes the object and returns `self`; fixed values do not have one."], on: ["iadd"], o: {"mem":{"l":"In place","c":["diary += more","__iadd__ changes, and returns nothing","diary is None"],"hl":[2]}},
+      f: [["iadd","mem","good","__iadd__ changes, and returns nothing"]], note: "def __iadd__(self, other): self.days += other.days; return self", m: ["diary += more","__iadd__ changes, and returns nothing","diary is None"] },
+    { tag: "CONCEPT", n: "Comparing", h: "How many comparison methods do I need?", 
+      p: ["Two: `__eq__` and `__lt__`. `!=` is derived from `==` by itself, `a > b` is answered by `b < a`, and `sorted`, `min` and `max` need nothing but `<`. For `<=` and `>=`, `functools.total_ordering` adds the rest. Do not forget `__eq__` here: without it `<=` means “less, or the same object”, and then `Span(45) <= Span(45)` is **False**, with no error message at all. If you write `__eq__`, think of `__hash__` as well, or the objects can no longer go into a set.",
+          "The order has to be free of contradictions: whatever is equal must not be smaller at the same time, and from a < b and b < c follows a < c. Otherwise `sorted` gives a different result for each order of the input. Do not compare what cannot be compared: 5 kilometres and 30 minutes should give a `TypeError`, by `return NotImplemented`. And for a dataclass `order=True` is usually enough. If you sort only once, you need no method, just `key=`."],
+      c: ["key","`__eq__` and `__lt__`, then `@total_ordering`. Without `__eq__`, `<=` is wrong without a message."], on: ["cmp"], o: {"mem":{"l":"Comparing","c":["@total_ordering with __lt__ only","a <= b means a < b or a is the same object","Span(45) <= Span(45) → False"],"hl":[2]}},
+      f: [["cmp","mem","good","a <= b means a < b or a is the same object"]], note: "sorted(days, key=lambda d: d.span)        # needs __lt__ of Span only", m: ["@total_ordering with __lt__ only","a <= b means a < b or a is the same object","Span(45) <= Span(45) → False"], hub: [["java","comparable-comparator"]] },
+    { tag: "CONCEPT", n: "True or false", h: "When is an object false?", 
+      p: ["`if diary:` asks `__bool__`, which must return True or False. If there is none, `__len__` is asked, and length 0 is false. If neither exists, every object is true. So a class gets a second meaning with its `__len__` that you may not have intended: an empty diary is now false, and `diary = diary or Diary()` replaces an empty diary that somebody has handed in. `if diary is not None:` is the right question there.",
+          "Should `Span(0)` be false? For numbers it is the custom, and so it is with `timedelta(0)`. But Python has burnt its fingers on this: until 3.5 midnight, `time(0, 0)`, was false, and `if start:` skipped everything that began at midnight. So define `__bool__` only if “nothing” is a real meaning of your class. NumPy arrays refuse to answer at all and raise, since with many values it is not clear which is meant. That is a good answer as well."],
+      c: ["key","`__bool__`, else `__len__`, else true. To find out whether something is there, ask `is None`."], on: ["cont"], o: {"mem":{"l":"True or false","c":["Diary with __len__, empty","if diary: → False","“not handed in” and “empty” are mixed up"],"hl":[2]}},
+      f: [["cont","mem","good","if diary: → False"]], note: "if start is not None: …        # not: if start:", m: ["Diary with __len__, empty","if diary: → False","“not handed in” and “empty” are mixed up"] },
+    { tag: "CONCEPT", n: "Like a list", h: "What arrives in diary[1:3]?", 
+      p: ["`__getitem__` gets whatever stands in the brackets, and that is one object in each case. With `diary[2]` the number 2, with `diary[-1]` the −1, which Python does not convert for you. With `diary[1:3]` a **slice** object with `start`, `stop` and `step`. With `table[1, \"km\"]` a tuple. The simplest way: pass it on to an inner list, which can do all of this. For a slice return an object of your own class, as texts and lists do, so that `diary[1:3].total()` works.",
+          "Which exception you raise is part of the agreement. `IndexError` for a number that is too large, `KeyError` for a missing key, `TypeError` for a kind of index you do not know. The old way of walking through with `for` relies on the `IndexError` in order to stop. `in` without a `__contains__` goes through everything one by one. Everything together, correctly, is given by `collections.abc.Sequence` from the last lesson, if you write these two methods."],
+      c: ["key","A slice arrives as one object. For a slice return your own class, for a number an element."], on: ["cont"], o: {"mem":{"l":"Like a list","c":["diary[1:3]","__getitem__(slice(1, 3, None))","Diary(self.days[1:3])"],"hl":[2]}},
+      f: [["cont","mem","good","__getitem__(slice(1, 3, None))"]], note: "if isinstance(i, slice): return Diary(self.days[i])", m: ["diary[1:3]","__getitem__(slice(1, 3, None))","Diary(self.days[1:3])"] },
+    { tag: "CONCEPT", n: "Like a function", h: "What is __call__ good for?", 
+      p: ["An object with `__call__` can be used like a function: `zone = PulseZone(120, 150)`, and then `zone(133)` gives True. You can hand it over wherever a function is expected, to `filter(zone, pulses)` for instance. In contrast to a function it carries its settings **visibly** with it: `zone.low` can be read, changed and tested, and it has a `repr`. In contrast to a closure it can be pickled and sent to another process.",
+          "This is the custom in many libraries. Every layer in PyTorch is an object that is called, a class-based decorator is one, and so are limiters and caches with state. For one or two fixed values `functools.partial` or a closure is shorter. Take `__call__` if the object has **one** main task. If it has three, they deserve names: `zone.contains(133)` says more than `zone(133)`, and nobody has to look into the class to find out."],
+      c: ["key","A function with visible settings and a state. Only if there is one single main task."], on: ["call"], o: {"mem":{"l":"Like a function","c":["zone = PulseZone(120, 150)","filter(zone, pulses) calls zone(p)","settings stay readable: zone.low"],"hl":[2]}},
+      f: [["call","mem","good","filter(zone, pulses) calls zone(p)"]], note: "callable(zone) → True        PulseZone itself is callable too: type.__call__", m: ["zone = PulseZone(120, 150)","filter(zone, pulses) calls zone(p)","settings stay readable: zone.low"] },
+    { tag: "CONCEPT", n: "In the text", h: "How does f\"{span:h}\" work?", 
+      p: ["In an f-string everything after the colon is handed on **unread**: `f\"{span:h}\"` calls `span.__format__(\"h\")`. What “h” means is for you to decide: 1.9 hours here, 1:55 for “clock”. Without a colon the text is empty, and then the object is to behave as with `str()`. If you do not know the text, pass it on to a built-in type, `format(str(self), spec)`. Then `f\"{span:>8}\"` works for tables too, without a line of effort on your part.",
+          "Who has no `__format__` gets the one of `object`, and it accepts nothing but an empty text: `TypeError: unsupported format string passed to Span.__format__`. It is a surprise for many that even `:>8` fails there. Do not mix up the three: `__repr__` for developers, exact; `__str__` for people; `__format__` for people with a wish. `f\"{span!r}\"` asks for the repr, and `f\"{span!s:>8}\"` first makes a text and then aligns that."],
+      c: ["key","What stands after the colon arrives as a text in `__format__`. Pass on what you do not know."], on: ["call"], o: {"mem":{"l":"In the text","c":["f\"{span:>8}\" without a __format__ of its own","object.__format__(\">8\")","TypeError; with !s it works"],"hl":[2]}},
+      f: [["call","mem","good","object.__format__(\">8\")"]], note: "def __format__(self, spec): · if spec == \"h\": return f\"{self.minutes / 60:.1f} h\"", m: ["f\"{span:>8}\" without a __format__ of its own","object.__format__(\">8\")","TypeError; with !s it works"] },
+    { tag: "CASE", n: "Expressions", h: "How does > become SQL, and where does it fail?", 
+      p: ["An operator does not have to compute. `User.age > 30` returns an object that remembers the column, the sign and the 30, as you saw with the descriptors. Combined with `&` and `|`, whole conditions arise: `(User.age > 30) & (User.city == \"Ulm\")`. That is how SQLAlchemy, pandas, Polars and NumPy work. The round brackets are necessary, because `&` binds **stronger** than `>` and `==`.",
+          "What cannot be overloaded are `and`, `or` and `not`, since they decide which side is evaluated at all. They ask for the truth of the left object, and a condition without a `__bool__` is always true. So `cond1 and cond2` is simply `cond2`, and half of the filter is missing, without an error. The same happens in a chain: `18 < User.age < 30` means `(18 < User.age) and (User.age < 30)`. This is why good libraries make `__bool__` raise. Do that as well if your operators build expressions."],
+      c: ["key","`&` and `|` with brackets, never `and`/`or`. `__bool__` should raise for expressions."], on: ["cmp"], o: {"mem":{"l":"Expressions","c":["18 < age < 30","(18 < age) and (age < 30), the left one is true","only age < 30 is left"],"hl":[2]}},
+      f: [["cmp","mem","good","(18 < age) and (age < 30), the left one is true"]], note: "def __bool__(self): raise TypeError(\"use & and | instead of and/or\")", m: ["18 < age < 30","(18 < age) and (age < 30), the left one is true","only age < 30 is left"] },
+    { tag: "TRADE-OFF", n: "When not?", h: "Is an operator clearer than a name?", 
+      p: ["Use one if the reader knows the meaning without looking it up: `+` for sums, `*` for “so many times”, `<` for an order, `/` with paths, `|` for combining sets and dicts, `[ ]` for access. And then keep what people expect of it. `+` changes nothing. `==` never raises. `a + b` and `b + a` are of the same kind. If `a < b` is allowed, so is `sorted`. A network request behind `+` is a bad joke.",
+          "Do not invent a language: `order << item`, `user - permission`, `menu @ 7`. It saves three characters and costs every reader a search, and you cannot even search for `-`. A name such as `grant` can be found, has a docstring and takes further arguments. In interviews the task “write a Money class” is a favourite. Say there what you leave **out**, too: money times money makes no sense, and euros plus dollars is a mistake and no zero."],
+      c: ["key","Only where everybody knows the meaning. Otherwise a method with a name."], on: ["add"], o: {"mem":{"l":"When not?","c":["user - permission","takes away? until when? by whom?","user.revoke(permission, until=…)"],"hl":[2]}},
+      f: [["add","mem","good","takes away? until when? by whom?"]], note: "path / \"a.txt\" ✓     vector * 2 ✓     order << item ✗", m: ["user - permission","takes away? until when? by whom?","user.revoke(permission, until=…)"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["Each operator is a method on the type. Unknown types get `NotImplemented`, then the other side is asked, and `sum` needs `__radd__` or a starting value. A subclass on the right goes first. `+` makes something new, `+=` may change and returns `self`. For an order `__eq__` and `__lt__` are enough, but both have to be there. `__len__` also decides about true and false.",
+          "The diary now reads like a built-in type: `sum(d.span for d in diary[1:3])`, `f\"{total:h}\"`, `if zone(133)`. Operators can also build expressions, and then `and`, `or` and chains are the trap. With this the module is complete: descriptors control access, slots and dataclasses the shape, ABCs and protocols the promises, and these methods the language. The next module uses all of it for the classic design patterns."],
+      c: ["key","Return `NotImplemented`, change nothing with `+`, and do not invent a language."], on: ["add"], o: {"mem":{"l":"Recap","c":["sum(spans, Span(0)) * 2 < goal","__add__, __mul__, __lt__","reads like arithmetic, and it is"],"hl":[2]}},
+      f: [["add","mem","good","__add__, __mul__, __lt__"]], note: "unknown type → NotImplemented · += → return self · slice → own class", m: ["sum(spans, Span(0)) * 2 < goal","__add__, __mul__, __lt__","reads like arithmetic, and it is"],
+      table: [["Written","Called","Mind"],["a + b","__add__, then __radd__","NotImplemented, never None"],["a += b","__iadd__ or a = a + b","return self"],["a <= b","__le__, or by total_ordering","needs __eq__"],["if a","__bool__, then __len__","empty is false"],["a[1:3]","__getitem__(slice)","return the own class"],["f\"{a:h}\"","__format__(\"h\")","pass on what is unknown"],["a and b","cannot be overloaded","take & with brackets"]] },
+  ],
+  code: { title: 'PYTHON', name: "span.py", src: `from functools import total_ordering
+
+@total_ordering
+class Span:
+    __slots__ = ("minutes",)
+    def __init__(self, minutes): self.minutes = minutes
+    def __repr__(self): return f"Span({self.minutes})"
+    def __str__(self): return f"{self.minutes // 60}:{self.minutes % 60:02}"
+    def __format__(self, spec):
+        return f"{self.minutes / 60:.1f} h" if spec == "h" else format(str(self), spec)
+    def __add__(self, other):
+        if not isinstance(other, Span): return NotImplemented
+        return Span(self.minutes + other.minutes)
+    def __radd__(self, other): return self if other == 0 else NotImplemented     # for sum()
+    def __mul__(self, n): return Span(self.minutes * n) if isinstance(n, int) else NotImplemented
+    __rmul__ = __mul__
+    def __eq__(self, other): return self.minutes == other.minutes if isinstance(other, Span) else NotImplemented
+    def __lt__(self, other): return self.minutes < other.minutes if isinstance(other, Span) else NotImplemented
+    def __hash__(self): return hash(self.minutes)
+
+class Interval(Span):
+    def __init__(self, minutes, pause): super().__init__(minutes); self.pause = pause
+    def __radd__(self, other):
+        return Interval(other.minutes + self.minutes, self.pause) if isinstance(other, Span) else super().__radd__(other)
+    def __repr__(self): return f"Interval({self.minutes}, pause={self.pause})"
+
+run, ride = Span(45), Span(70)
+print(repr(run + ride), 2 * run, f"{ride:h}|{ride:>6}|", sum([run, ride]), sum([], Span(0)))
+print("child first:", repr(run + Interval(20, pause=5)))
+print(run <= Span(45), max(run, ride), run == "45", len({run, Span(45)}))
+for bad in (lambda: run + 5), (lambda: run < "45"), (lambda: run * 1.5):
+    try: bad()
+    except TypeError as e: print("TypeError:", e)`, out: `Span(115) 1:30 1.2 h|  1:10| 1:55 0:00
+child first: Interval(65, pause=5)
+True 1:10 False 1
+TypeError: unsupported operand type(s) for +: 'Span' and 'int'
+TypeError: '<' not supported between instances of 'Span' and 'str'
+TypeError: unsupported operand type(s) for *: 'Span' and 'float'
+` },
+  codes: [{ title: 'PYTHON', name: "diary.py", src: `class Diary:
+    def __init__(self, days): self.days = list(days)
+    def __len__(self): return len(self.days)
+    def __getitem__(self, i): return Diary(self.days[i]) if isinstance(i, slice) else self.days[i]
+    def __iadd__(self, other): self.days += other.days; return self
+    def __repr__(self): return f"Diary({self.days})"
+class Forgetful(Diary):
+    def __iadd__(self, other): self.days += other.days                   # no return self
+
+d = Diary([45, 70, 30, 20]); same = d
+print(d[-1], d[1:3], [x for x in d], 30 in d, list(reversed(d)))
+d += Diary([60]); print("same object:", d is same, len(same))
+f = Forgetful([1]); f += Forgetful([2]); print("forgotten:", f)
+empty = Diary([]); print("or replaces an empty one:", (empty or "another") is empty)
+
+class PulseZone:
+    def __init__(self, low, high): self.low, self.high = low, high
+    def __call__(self, pulse): return self.low <= pulse <= self.high
+zone = PulseZone(120, 150)
+print(list(filter(zone, [95, 133, 148, 171])), zone.low, callable(zone))
+
+t = ([1],)
+try: t[0] += [2]
+except TypeError as e: print("TypeError, and yet:", t)
+class Plain: pass
+for spec in "", ">8":
+    try: print(repr(spec), format(Plain(), spec)[:10])
+    except TypeError as e: print(repr(spec), e)
+a = Plain(); a.__len__ = lambda: 3
+try: len(a)
+except TypeError as e: print("on the object, no effect:", e)`, out: `20 Diary([70, 30]) [45, 70, 30, 20] True [20, 30, 70, 45]
+same object: True 5
+forgotten: None
+or replaces an empty one: False
+[133, 148] 120 True
+TypeError, and yet: ([1, 2],)
+'' <__main__.
+'>8' unsupported format string passed to Plain.__format__
+on the object, no effect: object of type 'Plain' has no len()
+` }, { title: 'PYTHON', name: "conditions.py", src: `from functools import total_ordering
+
+class Cond:
+    def __init__(self, text): self.text = text
+    def __and__(self, other): return Cond(f"({self.text} AND {other.text})")
+    def __or__(self, other): return Cond(f"({self.text} OR {other.text})")
+class Col:
+    def __init__(self, name): self.name = name
+    def __gt__(self, v): return Cond(f"{self.name} > {v!r}")
+    def __lt__(self, v): return Cond(f"{self.name} < {v!r}")
+    def __eq__(self, v): return Cond(f"{self.name} = {v!r}")
+age, city = Col("age"), Col("city")
+print("&     ", ((age > 18) & (city == "Ulm")).text)
+print("and   ", ((age > 18) and (city == "Ulm")).text)
+print("chain ", (18 < age < 30).text)
+Cond.__bool__ = lambda self: (_ for _ in ()).throw(TypeError("use & and | instead of and/or"))
+try: 18 < age < 30
+except TypeError as e: print("better:", e)
+
+@total_ordering
+class Half:                                             # no __eq__
+    def __init__(self, n): self.n = n
+    def __lt__(self, other): return self.n < other.n
+print("equal spans, <= :", Half(45) <= Half(45))
+
+class Strange:
+    def __eq__(self, other): return NotImplemented
+    def __ne__(self, other): return not self.__eq__(other)
+try: print(Strange() != 1)
+except TypeError as e: print("3.14:", e)`, out: `&      (age > 18 AND city = 'Ulm')
+and    city = 'Ulm'
+chain  age < 30
+better: use & and | instead of and/or
+equal spans, <= : False
+3.14: NotImplemented should not be used in a boolean context
+` }],
+  quiz: [["sum([Span(45), Span(70)]) without __radd__ and without a starting value?",["Span(115)","TypeError, because sum begins with 0","0"],1,"The first step is 0 + Span(45), and int does not know Span."],["18 < User.age < 30, where the comparisons return condition objects. What is left?",["Both conditions","Only User.age < 30","Only 18 < User.age"],1,"A chain contains a hidden and; the left object is true, so the right one is returned."],["@total_ordering with __lt__ but without __eq__. Span(45) <= Span(45)?",["True","False","TypeError"],1,"<= becomes: less, or equal by identity. Two objects are not identical."]],
+  cheat: ["Operators are methods on the **type**: `a + b` → `type(a).__add__(a, b)`.","Unknown type: `return NotImplemented`. Then `b.__radd__(a)`, then `TypeError`. A child on the right goes first.","`sum` begins with 0: `__radd__`, or `sum(x, Span(0))`.","`+` changes nothing. `__iadd__` changes and returns `self`; leave it out for fixed values.","`__eq__` + `__lt__` + `@total_ordering`; `__hash__` along with `__eq__`.","Truth: `__bool__`, else `__len__`, else true. “Is it there?” → `is not None`.","`a[1:3]` → `__getitem__(slice)`: return the own class. `f\"{a:h}\"` → `__format__(\"h\")`.","Conditions: `&` and `|` with brackets. `and`, `or`, `not` and chains cannot be overloaded."],
+}),
+/* == end operator-overloading == */
 };
