@@ -739,11 +739,11 @@ async def main():
     print("not in the cache:", miss.done(), await miss, await normal)
 
     heard = []                                                          # an error nobody asks for
-    asyncio.get_running_loop().set_exception_handler(lambda *args: heard.append(args[-1]["message"]))
+    asyncio.get_running_loop().set_exception_handler(lambda *args: heard.append(repr(args[-1]["exception"])))
     async def lost(): raise ConnectionError("no mail server")
     asyncio.create_task(lost())
     await asyncio.sleep(0.01); gc.collect()
-    print(heard)
+    print("only the loop hears:", heard)
 
     tasks, errors = set(), []                                           # the same with an owner
     def done(t):
@@ -755,7 +755,7 @@ async def main():
 
 await main()`, out: `normal done: False  eager done: True
 not in the cache: False 2 1
-['Task exception was never retrieved']
+only the loop hears: ["ConnectionError('no mail server')"]
 ["ConnectionError('no mail server')"] 0
 ` }],
   quiz: [["What does calling an async def function do?",["Runs it to the first await","Returns a coroutine object without running the body","Starts a Task"],1,"Nothing runs until awaited or wrapped in a task."],["for u in urls: await fetch(u) runs the fetches…",["concurrently","one after another","in threads"],1,"Create tasks first: gather or TaskGroup."],["When one TaskGroup task fails, the others…",["keep running","are cancelled; errors raised as ExceptionGroup","are retried"],1,"Structured concurrency."]],
