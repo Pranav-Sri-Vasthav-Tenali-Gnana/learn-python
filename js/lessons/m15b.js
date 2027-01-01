@@ -1,153 +1,6 @@
 import { lesson } from '../mk.js';
 // Module “Complete Design Patterns” "Complete Design Patterns", part B: the 7 structural patterns.
 export default {
-/* == dp-proxy == */
-'dp-proxy': lesson({
-  learn: ['Recognise when access to an object must be controlled, deferred or remote', 'Name the participants: Subject, RealSubject, Proxy, Client', 'Implement virtual, protection, caching, logging and remote proxies', 'Write a generic proxy with __getattr__ and know the dunder trap', 'Explain transparency limits: identity, isinstance, latency', 'Recognise proxies in weakref, mock, Django lazy objects and ORMs'],
-  met: ['Control', 'Transparency', 'Cost'],
-  boxes: [['client', 'Client', 'user', 'uses Subject'], ['subject', 'Subject', 'layers', 'interface'], ['proxy', 'Proxy', 'shield', 'controls access'], ['real', 'RealSubject', 'server', 'expensive / remote'], ['cache', 'Cache / policy', 'lock', 'state of control']],
-  steps: [
-    { tag: 'PROBLEM', n: 'Access', h: 'Problem: you need control between clients and an object',
-      p: ['A high-resolution image takes 2 seconds to load, but most pages never display it. A report service must be callable only by admins. A pricing API is slow and returns the same answer for an hour. An object lives on another machine. In each case clients should use the object normally, yet something must happen **around** access: delay creation, check permission, cache, log, or forward over the network.',
-        'Putting that logic into the real class mixes concerns; putting it into every client duplicates it.'],
-      c: ['warn', 'Lazy loading, permissions, caching and remoting do not belong in the real class or in every client.'], bad: ['client', 'real'], f: [['client', 'real', 'bad', 'load 2 s eagerly']], note: 'img = HighResImage("big.png")   # loads now, even if never displayed', m: ['none', '—', 'paid eagerly'] },
-    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: a surrogate that controls access to another object',
-      p: ['Proxy provides a **surrogate or placeholder** for another object to control access to it. The proxy implements the **same interface** as the real subject, so clients cannot tell the difference; internally it decides when and whether to create the real subject and forward each call.',
-        'The proxy usually **manages the subject’s lifecycle** (creates it lazily, connects to it remotely), which is a key difference from Decorator, where the client builds and passes in the wrapped object.'],
-      c: ['key', 'Same interface as the real subject; the proxy decides when/whether/how to forward and often creates the subject.'], on: ['proxy', 'subject'], f: [['client', 'proxy', 'good', 'display()'], ['proxy', 'real', 'acc', 'forward when needed']], note: 'img = ImageProxy("big.png")   # instant\nimg.display()                 # loads on first use only', m: ['full', 'transparent', 'deferred'] },
-    { tag: 'CONCEPT', n: 'Kinds', h: 'Kinds of proxy',
-      p: ['**Virtual proxy**: creates an expensive object on demand (lazy loading). **Protection proxy**: checks permissions before forwarding. **Caching proxy**: stores results of expensive calls. **Remote proxy**: represents an object in another process or machine and turns calls into network messages (RPC stubs). **Logging / monitoring proxy**: records calls and timings. **Smart reference**: adds bookkeeping on access (reference counting, locking, weak references).',
-        'Several kinds are often combined: a remote proxy with caching and retries is what most API client classes are.'],
-      c: ['tip', 'Virtual, protection, caching, remote, logging, smart reference: same structure, different control.'], on: ['proxy', 'cache'], note: 'virtual (lazy) · protection (authz) · caching · remote (RPC) · logging · smart reference', m: ['full', 'transparent', 'varies'] },
-    { tag: 'CONCEPT', n: 'Participants', h: 'Participants and collaborations',
-      p: ['**Subject**: the common interface. **RealSubject**: the real object. **Proxy**: implements Subject, keeps a reference (or a way to obtain one) to the RealSubject, and controls access. **Client**: works with Subject and is unaware of the proxy.',
-        'Collaboration: the client calls the proxy; the proxy performs its control step (check, look up cache, create subject, serialise a request) and then forwards to the real subject, possibly post-processing the result (storing it in the cache, logging the timing).'],
-      c: ['tip', 'Control step first, then forward, then optional post-processing.'], on: ['client', 'subject', 'proxy', 'real', 'cache'], f: [['client', 'proxy', 'acc', 'request'], ['proxy', 'cache', 'good', 'check'], ['proxy', 'real', 'good', 'forward']], note: 'Client → Proxy (check/cache/create) → RealSubject', m: ['full', 'transparent', 'controlled'] },
-    { tag: 'SOLUTION', n: 'Virtual', h: 'Virtual proxy: lazy loading',
-      p: ['`ImageProxy(path)` stores only the path. Its `display()` creates the `HighResImage(path)` on first call (`if self._real is None: self._real = HighResImage(self._path)`) and forwards. Cheap metadata (`path`, file name) can be answered without loading at all.',
-        'In Python, `functools.cached_property` is a tiny virtual proxy for one attribute. For thread safety, guard the creation with a lock (check-then-act again), as in Singleton.'],
-      c: ['tip', 'Virtual proxy: hold the recipe, create the real object on first real use; lock if threads share it.'], on: ['proxy', 'real'], f: [['proxy', 'real', 'good', 'create on first use']], note: 'def display(self):\n    if self._real is None: self._real = HighResImage(self._path)\n    return self._real.display()', m: ['full', 'transparent', 'deferred'] },
-    { tag: 'SOLUTION', n: 'Protection & cache', h: 'Protection and caching proxies',
-      p: ['A **protection proxy** receives the current user and the real service: `ReportsProxy(service, user)`; each method checks `user.role` (or a permission policy) and raises `PermissionError` before forwarding. Authorisation lives in one place and the real service stays policy-free.',
-        'A **caching proxy** keeps `{args: (value, expires_at)}` and returns cached values until they expire. It needs an **invalidation** story (TTL, explicit `invalidate()`, or event-driven) and a **bound** on size. Caches must be **keyed by everything that affects the result**, including the user when results are user-specific.'],
-      c: ['warn', 'Caching proxies need TTL/invalidation, a size bound, and keys that include the user when results differ per user.'], on: ['proxy', 'cache'], note: 'key = (user.id, "monthly", month)   # forget user.id and you leak one user’s report to another', m: ['full', 'transparent', 'controlled'] },
-    { tag: 'SOLUTION', n: 'Generic proxy', h: 'A generic proxy with __getattr__ (and the dunder trap)',
-      p: ['To proxy **any** object, implement `__getattr__(self, name)`: fetch the attribute from the real subject and, if it is callable, wrap it (log, time, check). This forwards every method without listing them, which is how logging proxies and lazy objects are written.',
-        'The trap: Python looks up **special methods on the type**, not the instance, so `len(proxy)`, `proxy[0]`, `iter(proxy)`, `with proxy:` and operators do **not** go through `__getattr__`. Libraries such as `wrapt` and Django’s `LazyObject` define the dunders explicitly for this reason.'],
-      c: ['warn', '__getattr__ forwards normal attributes only; special methods (len, [], iter, with, +) must be defined on the proxy class.'], on: ['proxy'], bad: [], note: 'class LoggingProxy:\n    def __getattr__(self, name):\n        attr = getattr(self._real, name)\n        return self._wrap(name, attr) if callable(attr) else attr', m: ['full', 'mostly', 'controlled'] },
-    { tag: 'THEORY', n: 'Remote', h: 'Theory: remote proxies and the fallacies of distributed computing',
-      p: ['A **remote proxy** makes a network call look like a method call: `xmlrpc.client.ServerProxy(url).add(2, 3)`, gRPC stubs, `multiprocessing.Manager` proxies, ORM lazy relationships that issue SQL on attribute access. That convenience hides what makes remote calls different: **latency**, **partial failure**, **timeouts**, **retries and idempotency**, **serialisation costs**.',
-        'Good remote proxies make those visible: explicit timeouts, typed errors (`RemoteUnavailable`), batch methods to avoid N chatty calls, and no remote calls hidden behind innocent-looking properties in loops (the ORM **N+1 query** problem is a remote-proxy problem).'],
-      c: ['warn', 'Remote proxies hide latency and failure; expose timeouts and errors, avoid chatty calls (N+1).'], on: ['proxy', 'real'], bad: ['real'], note: 'for order in orders:\n    print(order.customer.name)   # lazy relationship: 1 SQL query per order (N+1)', m: ['full', 'leaky', 'network'] },
-    { tag: 'THEORY', n: 'Consequences', h: 'Consequences and transparency limits',
-      p: ['Gains: control without touching the real class or clients (open/closed), lifecycle management (lazy creation, connection handling), and a single place for cross-cutting concerns (authorisation, caching, metrics).',
-        'Costs and limits: added **latency** and complexity; **identity** (`proxy is real` is False); `type()`/`isinstance` checks against the concrete class fail unless the proxy fakes `__class__`; error messages and tracebacks get an extra layer; and stale caches or hidden remote calls create surprising behaviour.'],
-      c: ['tip', 'Proxies are almost transparent: identity, type checks and performance reveal them.'], on: ['proxy'], note: 'gain: control, lifecycle, cross-cutting in one place   ·   cost: latency, identity, isinstance, staleness', m: ['full', 'almost', 'added'] },
-    { tag: 'CASE', n: 'Real uses', h: 'Proxy in real code',
-      p: ['**weakref.proxy(obj)**: a smart reference that does not keep `obj` alive and raises `ReferenceError` after it dies. **unittest.mock.Mock/MagicMock**: stand-ins recording calls (MagicMock defines the dunders). **Django** `request.user` is a `SimpleLazyObject` (virtual proxy, loaded on first access); `django.conf.settings` is a `LazySettings` proxy. **SQLAlchemy/Django ORM** lazy-loaded relationships are virtual/remote proxies.',
-        '**xmlrpc.client.ServerProxy**, gRPC stubs and `multiprocessing.managers` proxies are remote proxies. API client SDKs with retries and caching, and LLM gateways that add auth, rate limiting and caching in front of a model API, are proxies too.'],
-      c: ['tip', 'weakref.proxy, Mock, SimpleLazyObject, lazy ORM relations, ServerProxy: proxies everywhere.'], on: ['proxy', 'real'], note: 'import weakref\nr = weakref.proxy(obj); r.method()   # ReferenceError once obj is gone', m: ['full', 'almost', 'controlled'] },
-    { tag: 'CASE', n: 'Compare', h: 'Proxy versus Decorator, Adapter and Facade',
-      p: ['**Decorator** and **Proxy** have the same structure. Proxy **controls access** and usually **manages the subject’s lifecycle** (it creates or connects to it); its relationship to the subject is typically fixed. Decorator **adds behaviour**, is given its component by the client, and is designed to be **stacked**. **Adapter** offers a **different** interface; Proxy offers the **same** one. **Facade** offers a **new, simpler** interface over **many** objects.',
-        'In practice the names blur (a caching wrapper is called both); use the name that communicates intent: “controls access to” → proxy, “adds” → decorator.'],
-      c: ['key', 'Proxy controls access and lifecycle; Decorator adds stackable behaviour; Adapter changes the interface.'], on: ['proxy'], table: [['Pattern', 'Interface', 'Who creates the inner object', 'Purpose'], ['Proxy', 'same', 'usually the proxy', 'control access'], ['Decorator', 'same', 'the client', 'add behaviour'], ['Adapter', 'different', 'the client', 'make it fit'], ['Facade', 'new, simpler', 'the facade', 'simplify many']], note: 'control → Proxy · enhance → Decorator · convert → Adapter · simplify → Facade', m: ['full', 'almost', 'compare'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: Proxy',
-      table: [['Aspect', 'Summary'], ['Intent', 'a surrogate controlling access to another object'], ['Participants', 'Subject, RealSubject, Proxy, Client'], ['Kinds', 'virtual, protection, caching, remote, logging, smart reference'], ['Python', '__getattr__ forwarding + explicit dunders; cached_property; weakref.proxy'], ['Watch', 'dunders, identity/isinstance, stale caches, hidden remote calls'], ['Seen in', 'SimpleLazyObject, Mock, lazy ORM relations, ServerProxy']],
-      c: ['tip', 'Structural patterns done. Next: Chain of Responsibility.'], on: ['client', 'subject', 'proxy', 'real', 'cache'], note: 'same interface, controlled access', m: ['full', 'almost', 'controlled'] },
-  ],
-  code: { title: 'PYTHON', src: `import time, weakref
-from abc import ABC, abstractmethod
-
-class Image(ABC):
-    @abstractmethod
-    def display(self) -> str: ...
-
-class HighResImage(Image):                    # RealSubject: expensive to create
-    def __init__(self, path):
-        print(f"  loading {path} from disk (slow)")
-        self.path = path
-    def display(self): return f"showing {self.path}"
-
-class ImageProxy(Image):                      # virtual proxy
-    def __init__(self, path):
-        self.path, self._real = path, None
-    def display(self):
-        if self._real is None:
-            self._real = HighResImage(self.path)
-        return self._real.display()
-
-gallery = [ImageProxy(f"photo{i}.png") for i in range(3)]
-print("gallery built, nothing loaded yet")
-print(gallery[1].display())
-print(gallery[1].display(), "(second call: no reload)")
-
-# protection + caching proxy around a report service
-class ReportService:
-    def __init__(self): self.calls = 0
-    def monthly(self, month):
-        self.calls += 1
-        return f"report for {month}"
-
-class ReportProxy:
-    def __init__(self, service, user, ttl=60):
-        self._service, self._user, self._ttl, self._cache = service, user, ttl, {}
-    def monthly(self, month):
-        if self._user["role"] != "admin":
-            raise PermissionError(f"{self._user['name']} may not read reports")
-        key = (self._user["name"], month)
-        hit = self._cache.get(key)
-        if hit and hit[1] > time.monotonic():
-            return hit[0] + " (cached)"
-        value = self._service.monthly(month)
-        self._cache[key] = (value, time.monotonic() + self._ttl)
-        return value
-
-svc = ReportService()
-admin = ReportProxy(svc, {"name": "ada", "role": "admin"})
-print(admin.monthly("2026-11"), "|", admin.monthly("2026-11"), "| real calls:", svc.calls)
-try:
-    ReportProxy(svc, {"name": "bob", "role": "viewer"}).monthly("2026-11")
-except PermissionError as e:
-    print("denied:", e)
-
-# generic logging proxy and the dunder trap
-class LoggingProxy:
-    def __init__(self, real): self._real = real
-    def __getattr__(self, name):
-        attr = getattr(self._real, name)
-        if callable(attr):
-            def logged(*args, **kwargs):
-                print(f"  call {name}{args}")
-                return attr(*args, **kwargs)
-            return logged
-        return attr
-
-items = LoggingProxy([3, 1, 2])
-items.append(5)
-items.sort()
-print(items._real)
-try:
-    len(items)
-except TypeError as e:
-    print("len() bypasses __getattr__:", e)
-
-# smart reference: weakref.proxy
-class Session:
-    def user(self): return "ada"
-s = Session()
-p = weakref.proxy(s)
-print("via weak proxy:", p.user())
-del s
-try:
-    p.user()
-except ReferenceError as e:
-    print("after the object died:", e)` },
-  quiz: [
-    ['What usually distinguishes a Proxy from a Decorator?', ['Different interface', 'The proxy controls access and often creates/manages the subject', 'Proxies cannot forward calls'], 1, 'Control and lifecycle.'],
-    ['Why does len(proxy) fail with only __getattr__?', ['A bug in Python', 'Special methods are looked up on the type, not via __getattr__', 'len is not a method'], 1, 'Define dunders explicitly.'],
-    ['The ORM N+1 query problem is caused by…', ['Caching proxies', 'Lazy (remote) proxies hiding a query per access', 'Protection proxies'], 1, 'Hidden remote calls in loops.'],
-  ] }),
-/* == end dp-proxy == */
 /* == dp-adapter == */
 'dp-adapter': lesson({
   min: 34,
@@ -1361,4 +1214,233 @@ list: 500 · generator: True
   cheat: ["Shared part (same for many, unchangeable) + own part (small) + a reference.","Factory: `@functools.cache def design(kind)`, or a dict. Nobody creates directly.","`@dataclass(frozen=True, slots=True)`, tuples inside. Another variant: `replace(...)`.","Key: complete, normalised. `1 == 1.0 == True` is one key.","Keys from outside: `lru_cache(maxsize)` or `WeakValueDictionary` (`weakref_slot=True`; not for str, int).","Texts: `sys.intern(s)`. Other things: `seen.setdefault(x, x)`.","Small ints are shared up to 256 (3.15: 1024): never `is` for values.","Order: measure (`tracemalloc`), stream, share, shrink (slots, `array`, category)."],
 }),
 /* == end dp-flyweight == */
+/* == dp-proxy == */
+'dp-proxy': lesson({
+  min: 35,
+  learn: ["Put a stand-in before an object that decides whether and when it is used","Load late: a stand-in, cached_property, and lazy import in 3.15","Check permissions so that a new method is closed and not open","Write one proxy for all methods, and know where the real object gets out","See the network behind an innocent call, and the N+1 queries","Recognise proxies in weakref, mock, ORMs and in front of servers"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["client","Client","user","looks at the logo"],["subject","Interface","layers","the same for both"],["proxy","Stand-in","shield","decides"],["real","Real object","server","heavy, far away or secret"],["cache","Remembered","lock","results, rules"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Nobody looks", h: "Why do two seconds pass for a logo that is not needed?", 
+      p: ["`Design(\"reminder\")` loads its logo when it is created, from a server at the other end of the world. Five designs, ten seconds, at each start. Today only receipts are sent, and four of the five logos are never looked at. The simple answer is “then load later”. But where? Everywhere that `design.logo` is used you would have to ask `if design.logo is None: …`, and that is in nineteen places. One will be forgotten, and then a receipt goes out without a logo.",
+          "The users of the logo do not want to know anything of this. They call `logo.width()` and `logo.bytes()`, and that is how it should stay. What you need is something that has the same methods as the logo, costs nothing, and only becomes active when it is asked. Like the receptionist of a doctor: you speak to them as you would to the practice, and most questions never reach the doctor at all."],
+      c: ["warn","Expensive things that are created “just in case” cost time at every start, even if nobody uses them."], bad: ["real"], o: {"mem":{"l":"Nobody looks","c":["5 logos × 2 seconds","1 is looked at","10 seconds for nothing"],"hl":[2]}},
+      f: [["real","mem","bad","1 is looked at"]], note: "if design.logo is None: design.logo = load(…)   # in nineteen places", m: ["5 logos × 2 seconds","1 is looked at","10 seconds for nothing"] },
+    { tag: "SOLUTION", n: "A stand-in", h: "Who pretends to be the logo?", 
+      p: ["A small class with the same methods. `LateLogo(url)` stores only the address. At the first call of `width()` it loads the real logo, keeps it, and passes the call on; from the second call on it only passes on. Whoever holds the object notices nothing but the time. It can be put into lists, handed over, and stored in a design, and as long as nobody looks, nothing happens. This is **Proxy**: a stand-in with the same interface that decides about the access to the real thing.",
+          "Note who creates the real object. With Decorator you hand it in, finished. Here the proxy **creates it itself**, at a moment of its own choosing, and possibly never. This is exactly the difference, although both look the same as a drawing. The form with the late creation is called *virtual proxy* in the book. The name does not matter much, but the sentence does: same interface, and somebody at the door who decides *whether* and *when*."],
+      c: ["key","Same methods, small, and the real thing is created only at the first real question, by the stand-in itself."], on: ["proxy"], o: {"mem":{"l":"A stand-in","c":["LateLogo(url)","first width() → load · then pass on","nobody asks: nothing is loaded"],"hl":[2]}},
+      f: [["proxy","mem","good","first width() → load · then pass on"]], note: "def _real(self): if self._logo is None: self._logo = Logo(self._url); return self._logo", m: ["LateLogo(url)","first width() → load · then pass on","nobody asks: nothing is loaded"], hub: [["java","dp-proxy"]] },
+    { tag: "CONCEPT", n: "Four doorkeepers", h: "What else can somebody at the door decide?", 
+      p: ["**When?** That is the late loading which you have just seen. **Whether you may?** It looks at who is asking, and refuses. **Whether it is needed at all?** It remembers earlier answers and gives them itself. **Where?** The real object is not here at all but in another process or on another computer, and the stand-in turns the call into a message. Four reasons, one structure: same interface outside, one object behind it, and a decision in between.",
+          "There are smaller ones too: counting who still uses an object, keeping a lock while somebody writes, noting who has read a secret file. In one and the same program you often find several, one behind the other, for example permission first, then memory, then the network. You know from Decorator what matters there: the order. Whoever puts the memory in front of the permission serves the answers of others."],
+      c: ["key","When, whether you may, whether it is necessary, where. The same structure with four different decisions."], on: ["subject"], o: {"mem":{"l":"Four doorkeepers","c":["late · permission · memory · far away","the same interface each time","the client sees no difference"],"hl":[2]}},
+      f: [["subject","mem","good","the same interface each time"]], note: "virtual · protection · caching · remote   # the names in the books", m: ["late · permission · memory · far away","the same interface each time","the client sees no difference"] },
+    { tag: "SOLUTION", n: "Only one value", h: "Is there something smaller than a class?", 
+      p: ["Often it is not a whole object that is expensive, but **one attribute**. For that Python has `functools.cached_property`. The function below it runs at the first access, and the result is stored in the object under the same name. At the second access Python finds the ordinary attribute, and the function is not asked any more. `design.logo` stays `design.logo`, for all nineteen places, and the change is one line above a method.",
+          "Three details. `del design.logo` throws the value away, and the next access computes it anew, which is practical for tests and after changes. It needs a `__dict__`, so it does not get on with `slots=True`. And since Python 3.12 it has no lock any more: if two threads ask for the first time at the same moment, the function may run twice. Mostly that is harmless, and if it is not, take a lock yourself. Before you write a proxy class, ask whether this one line is enough."],
+      c: ["key","cached_property is the small proxy for one value: computed at the first access, stored in the object."], on: ["proxy"], o: {"mem":{"l":"Only one value","c":["design.logo, first time","runs, stores it in __dict__","afterwards an ordinary attribute"],"hl":[2]}},
+      f: [["proxy","mem","good","runs, stores it in __dict__"]], note: "@functools.cached_property def logo(self): return load_logo(self.kind)", m: ["design.logo, first time","runs, stores it in __dict__","afterwards an ordinary attribute"] },
+    { tag: "VERSION", n: "lazy import", h: "Can a whole module have a stand-in?", v: "3.15", 
+      p: ["Yes, since Python 3.15 even with its own word. `lazy import pandas` puts a tiny stand-in object under the name `pandas`, and the module is found, executed and stored only when somebody uses the name. A command-line tool that imports twenty libraries for forty commands, and needs two of them for `--help`, starts noticeably faster. Before that people wrote the `import` inside the function, which is allowed and works, but hides at the top of the file what it needs.",
+          "Here you can study the price of every late stand-in, in the language itself. If the module is missing, the `ImportError` no longer comes in the line with `import` but at the **first use**, perhaps an hour later. And what a module does when it is executed, registering plugins for example, does not happen for the time being. So it stands only at the top level of a file and not in functions, and it is a decision for each import, no general switch that you turn on without thinking."],
+      c: ["key","lazy import x: a stand-in until the first use. The start is faster, and errors and side effects come later."], on: ["real"], o: {"mem":{"l":"lazy import","c":["lazy import pandas","first pandas.read_csv(…)","only then is it loaded"],"hl":[2]}},
+      f: [["real","mem","good","first pandas.read_csv(…)"]], note: "lazy import pandas   # Python 3.15; top level only", m: ["lazy import pandas","first pandas.read_csv(…)","only then is it loaded"] },
+    { tag: "SOLUTION", n: "May you?", h: "What happens if somebody adds a method next year?", 
+      p: ["Take a stand-in that protects reports. `Guarded(reports, user)` has `read` and `delete`, and each checks first whether the user may. So that it does not have to repeat thirty methods, somebody adds `__getattr__` and passes the rest on. It is comfortable, and next year `Reports` gets a method `export_all`. Nobody touches the proxy, as it “passes on everything”. And now everybody can export everything, **without a check**, and no test turns red.",
+          "With protection the rule is turned round: what is not expressly allowed is closed. So use a table, `NEEDS = {\"read\": \"viewer\", \"delete\": \"admin\"}`, and a name that is not in it raises an error. A new method is thus unusable until somebody has thought about who may use it. And remember the limit. In Python `proxy._reports` is always reachable. This helps against mistakes, not against an attacker in the same process; real protection stands at the border of the process."],
+      c: ["warn","Passing on everything unknown means: every new method is open. For permissions, unknown must mean forbidden."], bad: ["proxy"], o: {"mem":{"l":"May you?","c":["Reports gets export_all()","__getattr__ passes it on","open to everybody, unnoticed"],"hl":[2]}},
+      f: [["proxy","mem","bad","__getattr__ passes it on"]], note: "def __getattr__(self, name): if NEEDS[name] not in self._roles: raise PermissionError(name)", m: ["Reports gets export_all()","__getattr__ passes it on","open to everybody, unnoticed"] },
+    { tag: "SOLUTION", n: "An answer from memory", h: "When is a remembered answer wrong?", 
+      p: ["As soon as the real one has changed. A caching proxy answers from its memory and asks behind only if it has nothing. It is the cheapest way to make a slow service fast, and the questions begin afterwards. **How old may it be?** An exchange rate one minute, a country list one day, a balance not at all. So every entry has an expiry time, and how long that is is a question for the expert department, not for you alone.",
+          "**Who else writes?** If all changes go through the same proxy, then it can delete the affected entry when writing, and you are always up to date. But if a second program changes the database directly, then your proxy knows nothing of it, and only the expiry time saves you. **What belongs in the key?** Everything the answer depends on, and that is often the user as well. And keep failures in mind: whoever stores “not found” or an error for a day has made a small failure into a long one."],
+      c: ["key","Expiry time, delete when writing, a complete key, and no long memory for errors."], on: ["cache"], o: {"mem":{"l":"An answer from memory","c":["price(\"tea\") twice","memory: 1 real call","a write through the proxy deletes the entry"],"hl":[2]}},
+      f: [["cache","mem","good","memory: 1 real call"]], note: "hit = self._known.get(key); if hit and hit.until > now(): return hit.value", m: ["price(\"tea\") twice","memory: 1 real call","a write through the proxy deletes the entry"] },
+    { tag: "THEORY", n: "One for all", h: "How does a proxy for any object work, and where does it leak?", 
+      p: ["With `__getattr__` you can write one that fits everything: fetch the attribute from the real object, and if it is callable, return a function that notes the call and passes it on. Twelve lines, and you can watch what a library does with your object. The special methods are missing again, `len`, `[]`, `with`, and they have to be written on the class. Up to here you know it from Adapter.",
+          "New is the **leak**. Many methods return `self` so that you can chain: `query.filter(a).order(b)`. This `self` is the real object, not your stand-in. So the first call is noted, the second goes straight past you. It is the same if a method hands `self` to somebody else, such as a callback. The remedy for the first case: compare the result, and if it *is* the real object, return yourself. For a stand-in that protects something this is no detail but a hole, and one that is easily forgotten."],
+      c: ["warn","If a method returns self, the real object gets out past the stand-in. Exchange it for the proxy."], on: ["proxy"], o: {"mem":{"l":"One for all","c":["watched.filter(a).order(b)","filter returns the real self","order() is not seen"],"hl":[2]}},
+      f: [["proxy","mem","good","filter returns the real self"]], note: "result = attr(*args); return self if result is self._real else result", m: ["watched.filter(a).order(b)","filter returns the real self","order() is not seen"] },
+    { tag: "PROBLEM", n: "It looks near", h: "What is behind `stock.count(\"tea\")`?", 
+      p: ["Perhaps a network. A stand-in for something far away looks like an ordinary object, and that is the charm and the danger. In reality a local call takes less than a millionth of a second, and one over the network many thousand times as much. A local one comes back or raises an error; over the network there is a third case, **no answer**, and then you do not know whether it has worked. Whoever reads `stock.reserve(\"tea\")` cannot see any of this.",
+          "So a good remote stand-in does *not* pretend. It has a timeout at every call, errors of its own such as `Unavailable`, and methods that ask for **many** at once, `counts([\"tea\", \"cup\", …])`, as a loop with a hundred calls is a hundred journeys. Its interface is thus coarser than that of a local object. The libraries of cloud providers, `gRPC` stubs and the old `xmlrpc.client.ServerProxy` are all of this kind. And in asynchronous code the `await` at least shows that time passes here."],
+      c: ["warn","Far away is not near with a little delay. Timeout, errors of its own, and calls that fetch many things."], bad: ["real"], o: {"mem":{"l":"It looks near","c":["for x in 100 things: stock.count(x)","100 journeys","stock.counts(things): 1"],"hl":[2]}},
+      f: [["real","mem","bad","100 journeys"]], note: "def counts(self, names: list[str], *, timeout: float = 2) -> dict[str, int]: …", m: ["for x in 100 things: stock.count(x)","100 journeys","stock.counts(things): 1"] },
+    { tag: "PROBLEM", n: "One query too many", h: "Why does a page with 50 orders need 51 queries?", 
+      p: ["Because of a late stand-in where nobody expects it. An ORM loads the orders with one query. `order.customer` is not loaded with it, but a stand-in is there, which fetches the customer at the first access. For one order that is ideal. In a loop over fifty it makes fifty queries, one each, and the template in which `{{ order.customer.name }}` stands looks perfectly harmless. This is called the **N+1 problem**, and it is the most frequent reason for slow pages.",
+          "Here the virtual proxy and the remote one meet: late *and* far away. You solve it by saying beforehand what you will need, in Django with `select_related(\"customer\")`, in SQLAlchemy with `selectinload(Order.customer)`. And you find it by counting: a test that says “this page may make at most three queries” and turns red when somebody adds a harmless field. SQLAlchemy can also forbid the late loading, with `raiseload`, and then the error comes in development and not in the evening with the customers."],
+      c: ["key","Loading late in a loop = one query per element. Say beforehand what you need, and count queries in tests."], bad: ["cache"], o: {"mem":{"l":"One query too many","c":["1 query for 50 orders","order.customer in the loop: 50 more","fetched along: 2 in all"],"hl":[2]}},
+      f: [["cache","mem","bad","order.customer in the loop: 50 more"]], note: "Order.objects.select_related(\"customer\")      # Django", m: ["1 query for 50 orders","order.customer in the loop: 50 more","fetched along: 2 in all"] },
+    { tag: "PROBLEM", n: "The error comes late", h: "What have you postponed along with the work?", 
+      p: ["The failures. If the logo file is missing, `Logo(url)` would have raised an error at the start, where everybody is looking. With the stand-in it comes in the night, in the middle of sending, in a place that has nothing to do with the logo. Likewise “the database session is already closed”: the stand-in was created while it was open, and is asked only when the page is being built. Time has passed between creating and using, and in that time the world has changed.",
+          "So decide for each case. What is **always** needed, load at once, for then an error at the start is a gift. For the rest, check cheaply at the start, for instance whether the file exists, without loading it. The second thing is the race that you know from Singleton: two threads ask for the first time, both see `None`, both load. With a logo it is a wasted second, with a connection it is one without an owner. Look, lock, look again helps here too."],
+      c: ["warn","Whoever loads late also fails late. What is always needed belongs at the start, and the first access needs a lock."], bad: ["real"], o: {"mem":{"l":"The error comes late","c":["file missing","at once: an error at the start · late: in the night","check cheaply at the start"],"hl":[2]}},
+      f: [["real","mem","bad","at once: an error at the start · late: in the night"]], note: "with self._lock: if self._logo is None: self._logo = Logo(self._url)", m: ["file missing","at once: an error at the start · late: in the night","check cheaply at the start"] },
+    { tag: "CASE", n: "In the library", h: "Where do you already use stand-ins?", 
+      p: ["`weakref.proxy(x)` behaves like `x` but does not keep it alive; if it is gone, a `ReferenceError` comes. `unittest.mock.Mock` is a stand-in with *no* real object behind it: it answers everything and notes what it was asked, and with `wraps=x` it passes the calls on to a real one. A `Manager` of `multiprocessing` gives you a dict that in truth lives in another process. Each access is a message, and so a changed list *inside* this dict is not noticed by the others.",
+          "`request.user` in Django is a stand-in that asks the database only when you look at it, and `flask.request` is one that finds the right request for each thread and each task. There you meet the small differences. `proxy is real` is false, `type(proxy)` names the stand-in, and only `isinstance` can be deceived, since a proxy may set `__class__`. Libraries do this; for your own code, a check for the ability instead of the class is the better way."],
+      c: ["key","weakref.proxy, Mock(wraps=…), Manager, request.user, flask.request. `is` and type() see through them all."], on: ["subject"], o: {"mem":{"l":"In the library","c":["Mock(wraps=real)","passes on and notes","real answers, and a list of the calls"],"hl":[2]}},
+      f: [["subject","mem","good","passes on and notes"]], note: "spy = Mock(wraps=mailer); …; spy.send.assert_called_once_with(\"Ada\", \"hi\")", m: ["Mock(wraps=real)","passes on and notes","real answers, and a list of the calls"] },
+    { tag: "CASE", n: "In front of the whole server", h: "And what does nginx have to do with it?", 
+      p: ["The same thing, a few sizes larger. A *reverse proxy* such as nginx speaks the same language as the server behind it, HTTP. The browser notices nothing of it. And it decides: it remembers images and answers them itself, refuses too many requests, takes over encryption, and chooses which of the four servers gets the request. An API gateway additionally checks who you are. All four doorkeepers from the beginning are there, only as programs.",
+          "In systems with language models it has become a building block of its own. All requests go through a *gateway* with the same interface as the provider: it keeps the key so that it does not lie in each service, counts the tokens per team, answers repeated questions from memory, and goes to a second provider if the first does not respond. Draw one in an interview and say the word “proxy”, and you have connected a pattern from 1994 with the architecture of today. What you gain is always the same: the rule stands in *one* place, and nobody behind or in front of it has to be changed."],
+      c: ["key","Reverse proxy, API gateway, model gateway: the same interface, and memory, limits, permission in one place."], on: ["client"], o: {"mem":{"l":"In front of the whole server","c":["browser → nginx → 4 servers","remember, limit, encrypt, distribute","both sides unchanged"],"hl":[2]}},
+      f: [["client","mem","good","remember, limit, encrypt, distribute"]], note: "client = OpenAI(base_url=\"https://gateway.internal/v1\")   # same interface, other door", m: ["browser → nginx → 4 servers","remember, limit, encrypt, distribute","both sides unchanged"] },
+    { tag: "INTERVIEW", n: "Same drawing", h: "How do you tell it apart from Decorator?", 
+      p: ["Say honestly that the code may be identical, and then give the two questions. **Who brings the real object?** With Decorator the caller hands it in; a proxy often creates it itself, or it is somewhere else, or does not exist at all. **What is it for?** Adding something, or deciding whether, when and where. A cache lies exactly on the border: as a function `@cache` it is called decorator, in front of a service proxy. Nobody will fail you for this if you name the reason.",
+          "Then come the practical questions, and there you can shine. “Your page is slow”: N+1. “The cache shows old data”: who writes past it? “How do you protect a method?”: closed by default. “What are the disadvantages?”: errors come later, a call hides its price, `is` and `type` see through it. And since this is the last of the seven structural patterns, have the overview ready. Each holds other objects, and the question is always *what for*."],
+      c: ["key","Who brings the object, and what for? Then N+1, old data, closed by default, late errors."], on: ["proxy"], o: {"mem":{"l":"Same drawing","c":["Decorator or Proxy?","handed in, adds · created itself, decides","a cache lies on the border"],"hl":[2]}},
+      f: [["proxy","mem","good","handed in, adds · created itself, decides"]], note: "seven times “holds another object”, seven reasons", m: ["Decorator or Proxy?","handed in, adds · created itself, decides","a cache lies on the border"],
+      table: [["Pattern","One word","What for"],["Adapter","fits","a finished part into an existing interface"],["Bridge","separates","two families that both grow"],["Composite","contains","many like one"],["Decorator","adds","an ability around it"],["Facade","simplifies","one door for many parts"],["Flyweight","shares","the same part for very many"],["Proxy","decides","whether, when and where"]] },
+    { tag: "RECAP", n: "In short", h: "What do you take with you?", 
+      p: ["A proxy has the same interface as the real object and stands in front of it. It decides when this is created, who may use it, whether it has to be asked at all, and where it is. Often a smaller form is enough: `cached_property`, `lazy import`, a function. And each stand-in hides something, a time, a network, an error. So let the important things show, by a timeout, by a typed error, by a name.",
+          "With this the seven structural patterns are complete. They were about **how objects are put together**: what fits, what is separated, what contains what, and who stands in front of whom. Your notification system now stands. But what happens when it runs? Who decides which rule applies, who tells whom that something has changed, and who takes over a request if the first one cannot? This is the work of the third and largest group, the behavioural patterns."],
+      c: ["key","Same interface, one decision at the door. And show what the stand-in hides."], on: ["client"], o: {"mem":{"l":"In short","c":["how objects are put together","seven structural patterns","now: how they work together"],"hl":[2]}},
+      f: [["client","mem","good","seven structural patterns"]], note: "when · may you · from memory · where", m: ["how objects are put together","seven structural patterns","now: how they work together"],
+      table: [["Question","Answer"],["Only one value late?","functools.cached_property"],["A module late?","lazy import (3.15)"],["Permissions?","a table, and unknown means forbidden"],["Far away?","timeout, own errors, fetch many at once"],["In a loop?","look out for N+1"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `import functools, weakref
+from unittest.mock import Mock
+
+class Logo:
+    def __init__(self, url):
+        if "missing" in url: raise FileNotFoundError(url)
+        print("  loading", url); self.url = url
+    def width(self): return 120
+class LateLogo:                                           # the same methods, and it costs nothing
+    def __init__(self, url): self._url, self._logo = url, None
+    def _real(self):
+        if self._logo is None: self._logo = Logo(self._url)
+        return self._logo
+    def width(self): return self._real().width()
+logos = [LateLogo(f"logo{i}.png") for i in range(5)]
+print("five logos created, nothing loaded"); print(logos[2].width(), logos[2].width())
+late = LateLogo("missing.png"); print("no error yet")
+try: late.width()
+except FileNotFoundError as e: print("FileNotFoundError only now:", e)
+
+class Design:                                             # the small form, for one value
+    @functools.cached_property
+    def logo(self): return Logo("receipt.png")
+d = Design(); d.logo; print("the second time the same:", d.logo is d.logo, "· stored in:", list(vars(d)))
+
+# ---- permissions: unknown means forbidden
+class Reports:
+    def read(self, n): return f"report {n}"
+    def delete(self, n): return f"{n} deleted"
+    def export_all(self): return "everything"             # added later
+class Open:
+    def __init__(self, real, roles): self._real, self._roles = real, roles
+    def delete(self, n):
+        if "admin" not in self._roles: raise PermissionError("delete")
+        return self._real.delete(n)
+    def __getattr__(self, name): return getattr(self._real, name)
+class Closed:
+    NEEDS = {"read": "viewer", "delete": "admin"}
+    def __init__(self, real, roles): self._real, self._roles = real, roles
+    def __getattr__(self, name):
+        if self.NEEDS.get(name) not in self._roles: raise PermissionError(name)
+        return getattr(self._real, name)
+print("passes on everything:", Open(Reports(), {"viewer"}).export_all())
+guard = Closed(Reports(), {"viewer"}); print(guard.read(7))
+for name in ("delete", "export_all"):
+    try: getattr(guard, name)
+    except PermissionError as e: print("PermissionError:", e)
+
+# ---- one for all objects, and the leak when a method returns self
+class Query:
+    def __init__(self): self.parts = []
+    def where(self, x): self.parts.append(x); return self
+class Watched:
+    def __init__(self, real, seen, tight): self._real, self._seen, self._tight = real, seen, tight
+    def __getattr__(self, name):
+        attr = getattr(self._real, name)
+        if not callable(attr): return attr
+        def call(*args):
+            self._seen.append((name, *args)); result = attr(*args)
+            return self if self._tight and result is self._real else result
+        return call
+for tight in (False, True):
+    seen = []; q = Watched(Query(), seen, tight).where("a").where("b"); print("seen:", seen, "· done:", q.parts)
+
+# ---- stand-ins of the library
+class Mailer:
+    def send(self, to): return f"sent to {to}"
+spy = Mock(wraps=Mailer()); print(spy.send("Ada"), spy.send.call_args_list)
+m = Mailer(); p = weakref.proxy(m); print(p.send("Bo"), p is m, isinstance(p, Mailer)); del m
+try: p.send("Bo")
+except ReferenceError as e: print("ReferenceError:", e)`, out: `five logos created, nothing loaded
+  loading logo2.png
+120 120
+no error yet
+FileNotFoundError only now: missing.png
+  loading receipt.png
+the second time the same: True · stored in: ['logo']
+passes on everything: everything
+report 7
+PermissionError: delete
+PermissionError: export_all
+seen: [('where', 'a')] · done: ['a', 'b']
+seen: [('where', 'a'), ('where', 'b')] · done: ['a', 'b']
+sent to Ada [call('Ada')]
+sent to Bo False True
+ReferenceError: weakly-referenced object no longer exists
+` },
+  codes: [{ title: 'PYTHON', name: "far_away.py", src: `# A cache that forgets when writing, and the N+1 queries counted
+class Prices:
+    def __init__(self): self.data, self.calls = {"tea": 4}, 0
+    def get(self, name): self.calls += 1; return self.data.get(name)
+    def set(self, name, value): self.data[name] = value
+class Remembering:
+    def __init__(self, real, seconds, clock): self._real, self._seconds, self._clock, self._known = real, seconds, clock, {}
+    def get(self, name):
+        value, until = self._known.get(name, (None, -1))
+        if self._clock() < until: return value
+        value = self._real.get(name)
+        if value is not None: self._known[name] = (value, self._clock() + self._seconds)   # “not found” is not kept
+        return value
+    def set(self, name, value): self._real.set(name, value); self._known.pop(name, None)
+now = 0
+real = Prices(); shop = Remembering(real, 60, lambda: now)
+print([shop.get("tea") for _ in range(3)], "real calls:", real.calls)
+shop.set("tea", 5); print("written through the proxy:", shop.get("tea"))
+real.set("tea", 6); print("written past it:", shop.get("tea")); now = 61; print("after a minute:", shop.get("tea"))
+
+class Db:
+    def __init__(self): self.queries = 0
+    def orders(self): self.queries += 1; return [Order(self, i, i % 10) for i in range(50)]
+    def customer(self, n): self.queries += 1; return f"customer {n}"
+    def customers(self, ns): self.queries += 1; return {n: f"customer {n}" for n in ns}
+class Order:
+    def __init__(self, db, n, who): self._db, self.n, self.who, self._customer = db, n, who, None
+    @property
+    def customer(self):
+        if self._customer is None: self._customer = self._db.customer(self.who)   # late, and far away
+        return self._customer
+db = Db(); late = [o.customer for o in db.orders()]; print("late in a loop:", db.queries, "queries")
+db = Db(); orders = db.orders(); found = db.customers({o.who for o in orders})
+for o in orders: o._customer = found[o.who]
+print("fetched along:", [o.customer for o in orders] == late, db.queries, "queries")`, out: `[4, 4, 4] real calls: 1
+written through the proxy: 5
+written past it: 5
+after a minute: 6
+late in a loop: 51 queries
+fetched along: True 2 queries
+` }, { title: 'PYTHON', name: "lazy.py", py: "3.15", src: `# Python 3.15: a stand-in for a module
+import sys
+lazy import colorsys
+lazy import not_installed_anywhere
+
+print("loaded:", "colorsys" in sys.modules, "· the stand-in:", type(globals()["colorsys"]).__name__)
+print(colorsys.rgb_to_hsv(1, 0, 0), "· loaded:", "colorsys" in sys.modules, "·", type(globals()["colorsys"]).__name__)
+try: not_installed_anywhere.start
+except ModuleNotFoundError as e: print("only at the first use:", e)`, out: `loaded: False · the stand-in: lazy_import
+(0.0, 1.0, 1) · loaded: True · module
+only at the first use: No module named 'not_installed_anywhere'
+` }],
+  quiz: [["A proxy for permissions passes on all unknown methods with `__getattr__`. What is wrong?",["It is too slow","Every method added later is open to everybody","`__getattr__` does not work with methods"],1,"Unknown must mean forbidden here."],["A page shows 50 orders with their customers and makes 51 queries. What is the reason?",["The index is missing","A late stand-in fetches each customer in the loop","The cache has expired"],1,"The N+1 problem. Say beforehand what you need."],["`lazy import x`, and x is not installed. When does the error come?",["At the import line","At the first use of x","Never"],1,"Whoever loads late also fails late."]],
+  cheat: ["Proxy: the same interface, and it decides when, whether you may, from memory, and where.","Late: a stand-in, `cached_property` for one value, `lazy import` (3.15). Errors come late too.","Permissions: a table, unknown name = `PermissionError`. Never pass on everything.","Memory: expiry time, delete when writing, complete key (user!), do not keep errors for long.","General proxy: `__getattr__`. Special methods are missing, and `return self` lets the real object out.","Far away: timeout, own errors, methods for many things at once.","N+1: late loading in a loop. `select_related`, `selectinload`, count queries in tests.","Decorator gets the object and adds; Proxy often creates it and decides."],
+}),
+/* == end dp-proxy == */
 };

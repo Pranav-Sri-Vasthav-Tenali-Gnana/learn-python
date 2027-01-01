@@ -1,243 +1,5 @@
 // Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part B (structural).
 export default {
-/* == dp-proxy == */
-'dp-proxy': [
-  ['m', 'What is the intent of Proxy?', ['Add stackable behaviour', 'Convert interfaces', 'Provide a surrogate that controls access to another object', 'Simplify a subsystem'], 2, 'Same interface, controlled access.'],
-  ['m', 'A virtual proxy…', ['checks permissions', 'caches results', 'calls a remote server', 'creates the expensive real object on first use'], 3, 'Lazy loading.'],
-  ['m', 'A protection proxy…', ['loads lazily', 'compresses data', 'checks permissions before forwarding', 'renders HTML'], 2, 'Authorisation in one place.'],
-  ['m', 'A remote proxy…', ['runs in the same object', 'is a cache', 'is a decorator', 'represents an object in another process/machine and turns calls into messages'], 3, 'RPC stubs.'],
-  ['m', 'Which usually distinguishes Proxy from Decorator?', ['Different interface', 'Proxies cannot forward', 'The proxy controls access and often creates/manages the subject', 'Decorators manage lifecycle'], 2, 'Control and lifecycle.'],
-  ['m', 'Why does len(proxy) fail with only __getattr__?', ['A Python bug', 'len is not a method', 'It does not fail', 'Special methods are looked up on the type, not via __getattr__'], 3, 'Define dunders explicitly.'],
-  ['m', 'The ORM N+1 query problem is caused by…', ['caching proxies', 'protection proxies', 'lazy (remote) proxies issuing a query per attribute access in a loop', 'flyweights'], 2, 'Hidden remote calls.'],
-  ['m', 'A caching proxy must key results by…', ['the method name only', 'time only', 'nothing', 'everything that affects the result, including the user if results differ per user'], 3, 'Otherwise data leaks across users.'],
-  ['m', 'functools.cached_property is a tiny…', ['protection proxy', 'remote proxy', 'virtual proxy for one attribute', 'adapter'], 2, 'Computed once on first access.'],
-  ['m', 'weakref.proxy(obj)…', ['keeps obj alive', 'copies obj', 'serialises obj', 'does not keep obj alive and raises ReferenceError after it dies'], 3, 'A smart reference.'],
-  ['m', 'Django’s request.user is a…', ['Flyweight', 'Singleton', 'SimpleLazyObject (virtual proxy)', 'Builder'], 2, 'Loaded on first access.'],
-  ['m', 'unittest.mock.MagicMock differs from Mock because it…', ['is slower', 'cannot record calls', 'is remote', 'pre-configures magic (dunder) methods'], 3, 'Dunders must be defined on the type.'],
-  ['m', 'Which is a transparency limit of proxies?', ['They change the interface', 'proxy is real is False, and isinstance against the concrete class may fail', 'They cannot forward', 'They are always slower than 1 s'], 1, 'Identity and type checks reveal them.'],
-  ['m', 'Lazy initialisation in a proxy shared by threads needs…', ['nothing', 'a lock around check-then-create', 'a Flyweight', 'deepcopy'], 1, 'Same race as lazy singletons.'],
-  ['m', 'xmlrpc.client.ServerProxy is a…', ['virtual proxy', 'remote proxy', 'protection proxy', 'flyweight'], 1, 'Method calls become HTTP requests.'],
-  ['m', 'Good remote proxies should expose…', ['nothing about the network', 'timeouts, typed errors and batch methods', 'only properties', 'global state'], 1, 'Distributed computing is not local.'],
-  ['m', 'Proxy vs Adapter?', ['Same', 'Proxy keeps the same interface; Adapter changes it', 'Adapter keeps it', 'Both change it'], 1, 'Control vs convert.'],
-  ['m', 'Proxy vs Facade?', ['Same', 'Proxy stands in for one object with the same interface; Facade simplifies many', 'Facade controls access', 'Proxy simplifies many'], 1, 'One vs many.'],
-  ['m', 'An LLM gateway adding auth, rate limiting and caching in front of a model API is…', ['a Visitor', 'a proxy', 'a Memento', 'an Interpreter'], 1, 'Controlled access.'],
-  ['m', 'A logging proxy built with __getattr__ wraps callables to…', ['change their results', 'record calls (name, args) before forwarding', 'copy them', 'cache them forever'], 1, 'Generic proxies.'],
-  ['o', `class Real:
-    def __init__(self): print("load")
-    def show(self): return "shown"
-class Lazy:
-    def __init__(self): self._r = None
-    def show(self):
-        if self._r is None:
-            self._r = Real()
-        return self._r.show()
-p = Lazy()
-print("created")
-print(p.show(), p.show())`, ["created\nload\nshown shown", "load\ncreated\nshown shown", "created\nload\nload\nshown shown", "created\nshown shown"], 0, 'Loaded once, on first use.'],
-  ['o', `class Svc:
-    def secret(self): return "data"
-class Guard:
-    def __init__(self, svc, role): self.svc, self.role = svc, role
-    def secret(self):
-        if self.role != "admin":
-            raise PermissionError("denied")
-        return self.svc.secret()
-try:
-    Guard(Svc(), "viewer").secret()
-except PermissionError as e:
-    print(e, Guard(Svc(), "admin").secret())`, ["denied data", "data denied", "denied", "PermissionError"], 0, 'Protection proxy.'],
-  ['o', `calls = []
-class Slow:
-    def price(self, sku): calls.append(sku); return len(sku) * 10
-class Cache:
-    def __init__(self, inner): self.inner, self.memo = inner, {}
-    def price(self, sku):
-        if sku not in self.memo:
-            self.memo[sku] = self.inner.price(sku)
-        return self.memo[sku]
-c = Cache(Slow())
-print(c.price("ab"), c.price("ab"), c.price("abc"), calls)`, ["20 20 30 ['ab', 'abc']", "20 20 30 ['ab', 'ab', 'abc']", "20 20 30 []", "TypeError"], 0, 'Caching proxy.'],
-  ['o', `class P:
-    def __init__(self, real): self._real = real
-    def __getattr__(self, n): return getattr(self._real, n)
-p = P([1, 2, 3])
-print(p.count(2))
-try:
-    print(len(p))
-except TypeError:
-    print("TypeError")`, ["1\nTypeError", "1\n3", "TypeError", "2\n3"], 0, 'Ordinary methods forward; dunders do not.'],
-  ['o', `import weakref
-class S:
-    def hi(self): return "hi"
-s = S()
-p = weakref.proxy(s)
-print(p.hi())
-del s
-try:
-    p.hi()
-except ReferenceError:
-    print("gone")`, ["hi\ngone", "hi\nhi", "gone", "ReferenceError"], 0, 'Weak proxies do not keep the object alive.'],
-  ['o', `from functools import cached_property
-class Report:
-    runs = 0
-    @cached_property
-    def data(self):
-        Report.runs += 1
-        return [1, 2]
-r = Report()
-r.data; r.data
-print(Report.runs, r.data)`, ["1 [1, 2]", "2 [1, 2]", "0 [1, 2]", "AttributeError"], 0, 'Computed once per instance.'],
-  ['o', `from unittest.mock import Mock
-m = Mock()
-m.send("a", 1)
-m.send("b", 2)
-print(m.send.call_count, m.send.call_args)`, ["2 call('b', 2)", "2 ('b', 2)", "1 call('a', 1)", "0 None"], 0, 'Mocks record calls like a logging proxy.'],
-  ['o', `from unittest.mock import MagicMock
-m = MagicMock()
-m.__len__.return_value = 7
-print(len(m))`, ["7", "0", "TypeError", "1"], 0, 'MagicMock configures dunders on its type.'],
-  ['o', `class LogProxy:
-    def __init__(self, real): self._real, self.log = real, []
-    def __getattr__(self, name):
-        attr = getattr(self._real, name)
-        if callable(attr):
-            def w(*a):
-                self.log.append(name)
-                return attr(*a)
-            return w
-        return attr
-items = LogProxy([])
-items.append(3); items.append(1); items.sort()
-print(items._real, items.log)`, ["[1, 3] ['append', 'append', 'sort']", "[3, 1] ['append', 'append', 'sort']", "[1, 3] []", "AttributeError"], 0, 'A generic logging proxy.'],
-  ['o', `class Real:
-    def total(self): return 10
-class Proxy:
-    def __init__(self): self._r = Real()
-    def total(self): return self._r.total()
-p = Proxy()
-print(p.total(), isinstance(p, Real), type(p).__name__)`, ["10 False Proxy", "10 True Real", "10 True Proxy", "AttributeError"], 0, 'Same interface, different type.'],
-  ['o', `queries = []
-class Customer:
-    def __init__(self, i): self.i = i
-class Order:
-    def __init__(self, i): self.i = i
-    @property
-    def customer(self):
-        queries.append(f"SELECT customer {self.i}")
-        return Customer(self.i)
-orders = [Order(i) for i in range(5)]
-names = [o.customer.i for o in orders]
-print(len(queries))`, ["5", "1", "0", "6"], 0, 'One hidden query per order: the N+1 problem.'],
-  ['o', `import time
-class TTLCache:
-    def __init__(self, fn, ttl): self.fn, self.ttl, self.store = fn, ttl, {}
-    def __call__(self, k):
-        v = self.store.get(k)
-        if v and v[1] > time.monotonic():
-            return v[0], "hit"
-        val = self.fn(k)
-        self.store[k] = (val, time.monotonic() + self.ttl)
-        return val, "miss"
-c = TTLCache(str.upper, ttl=60)
-print(c("a"), c("a"))`, ["('A', 'miss') ('A', 'hit')", "('A', 'hit') ('A', 'hit')", "('A', 'miss') ('A', 'miss')", "TypeError"], 0, 'A TTL caching proxy.'],
-  ['t', 'Explain the Proxy pattern and its kinds.', 'Proxy provides a surrogate with the same interface as a real subject to control access to it. Participants: Subject (interface), RealSubject, Proxy (holds or knows how to obtain the real subject and controls access), Client. Kinds: virtual (lazy creation of expensive objects), protection (permission checks), caching (store results), remote (represent an object in another process and turn calls into messages), logging/monitoring, and smart references (extra bookkeeping such as weak references or locking).'],
-  ['t', 'How does Proxy differ from Decorator?', 'Both wrap one object with the same interface. A proxy’s purpose is to control access, and it usually manages the subject’s lifecycle: it creates it lazily, connects to it remotely or decides whether to forward at all; its relationship to the subject is typically fixed. A decorator’s purpose is to add behaviour; the client creates the component and passes it in, and decorators are designed to be stacked. Name by intent: control vs enhance.'],
-  ['t', 'How do you write a generic proxy in Python, and what is the dunder trap?', 'Hold the real object and implement __getattr__ to fetch attributes from it, wrapping callables to add logging, timing, checks or lazy loading; this forwards every ordinary method without listing them. The trap: special methods (__len__, __getitem__, __iter__, __enter__, operators) are looked up on the type, not the instance, so they bypass __getattr__. Define the needed dunders explicitly on the proxy class, as Django LazyObject, wrapt.ObjectProxy and MagicMock do.'],
-  ['t', 'What are the risks of remote proxies?', 'They make network calls look like local method calls, hiding latency, partial failures, timeouts, retries and idempotency, and serialisation costs (the fallacies of distributed computing). Innocent-looking attribute access can trigger remote calls in loops, as in the ORM N+1 query problem. Good remote proxies expose explicit timeouts, typed errors, batch operations and documentation of costs, and code reviews watch for remote calls inside loops.'],
-  ['t', 'Design a caching proxy for a pricing API.', 'PricingProxy implements the same interface as the PricingClient. It keys the cache by every input that affects the result (sku, currency, customer segment), stores (value, expires_at) using time.monotonic for TTLs, bounds the cache size (LRU), supports explicit invalidation when prices change, protects concurrent misses (a lock or single-flight per key to avoid a stampede), and falls back to stale values with a warning if the API is down, if business rules allow.'],
-  ['t', 'Give real-world examples of proxies in Python.', 'weakref.proxy (smart reference), unittest.mock Mock/MagicMock (recording stand-ins), Django SimpleLazyObject for request.user and LazySettings for django.conf.settings (virtual proxies), ORM lazy-loaded relationships (virtual/remote proxies issuing SQL on access), xmlrpc.client.ServerProxy and gRPC stubs and multiprocessing.managers proxies (remote), functools.cached_property (virtual for one attribute), and API gateways or LLM gateways adding auth, rate limiting and caching.'],
-  ['t', 'What are the consequences of Proxy?', 'Benefits: control without changing the real class or the clients (open/closed), lifecycle management (lazy creation, connection handling), and one place for cross-cutting concerns such as authorisation, caching and metrics. Costs: added latency and complexity; transparency limits (identity, isinstance, special methods, error messages); stale caches; hidden remote costs; and thread-safety requirements for lazy initialisation.'],
-  ['t', 'Why must caches in proxies include the user in the key when results are user-specific?', 'If a protection or personalisation decision affects the result (a report filtered by permissions, prices per customer segment), caching only by the request parameters lets one user receive another user’s cached data, a confidentiality bug. The cache key must include every input that influences the result, or the cache must sit behind the authorisation check and only cache user-independent data.'],
-  ['t', 'How do you make a virtual proxy thread-safe?', 'Lazy creation is check-then-act: two threads can both see that the real object is missing and both create it. Use a threading.Lock with double-checked locking (check without the lock, then lock, check again, create) or create the subject eagerly. In async code, use an asyncio.Lock, and for caches prevent stampedes by letting only one caller compute a missing value while others wait for it.'],
-  ['t', 'How is unittest.mock related to Proxy?', 'Mock objects stand in for real collaborators with a compatible interface and record every interaction (calls, arguments, counts) so tests can assert on them, much like a logging proxy. patch replaces a real object with a mock for the duration of a test. MagicMock adds preconfigured special methods because, as with any proxy, dunders cannot be provided by __getattr__ alone.'],
-  ['c', 'Virtual proxy with lazy loading', 'Write `ImageProxy(path, loader)` implementing `display()` and `size()`. `loader(path)` creates the expensive real image (with `display()` and `size()`), and must be called only on the first real use, at most once. `path` must be available without loading.', `class ImageProxy:
-    def __init__(self, path, loader):
-        self.path = path
-        self.real = loader(path)
-    def display(self): return self.real.display()
-    def size(self): return self.real.size()`, `loads = []
-class Real:
-    def __init__(self, p): loads.append(p); self.p = p
-    def display(self): return "showing " + self.p
-    def size(self): return 42
-imgs = [ImageProxy(f"p{i}.png", Real) for i in range(3)]
-assert loads == [] and imgs[2].path == "p2.png"
-assert imgs[1].display() == "showing p1.png"
-assert imgs[1].size() == 42 and imgs[1].display() == "showing p1.png"
-assert loads == ["p1.png"]`, `class ImageProxy:
-    def __init__(self, path, loader):
-        self.path, self._loader, self._real = path, loader, None
-    def _subject(self):
-        if self._real is None:
-            self._real = self._loader(self.path)
-        return self._real
-    def display(self): return self._subject().display()
-    def size(self): return self._subject().size()`],
-  ['c', 'Protection + caching proxy', 'Write `ReportProxy(service, user)` where user is a dict with "name" and "role". `monthly(month)` raises PermissionError unless role is "admin" or "analyst"; results are cached per (user name, month) so the service is called once per user and month; `invalidate(month)` drops cached entries for that month for all users.', `class ReportProxy:
-    def __init__(self, service, user):
-        self.service, self.user = service, user
-    def monthly(self, month):
-        return self.service.monthly(month)`, `class Service:
-    def __init__(self): self.calls = []
-    def monthly(self, m): self.calls.append(m); return f"report {m} v{len(self.calls)}"
-s = Service()
-ada = ReportProxy(s, {"name": "ada", "role": "admin"})
-bo = ReportProxy(s, {"name": "bo", "role": "analyst"})
-assert ada.monthly("11") == "report 11 v1" and ada.monthly("11") == "report 11 v1"
-assert bo.monthly("11") == "report 11 v2"
-try:
-    ReportProxy(s, {"name": "x", "role": "viewer"}).monthly("11")
-    raise AssertionError
-except PermissionError:
-    pass
-ada.invalidate("11")
-assert ada.monthly("11") == "report 11 v3"
-assert len(s.calls) == 3`, `class ReportProxy:
-    _cache = {}
-    ALLOWED = {"admin", "analyst"}
-    def __init__(self, service, user):
-        self._service, self._user = service, user
-    def monthly(self, month):
-        if self._user["role"] not in self.ALLOWED:
-            raise PermissionError(f"{self._user['name']} may not read reports")
-        key = (id(self._service), self._user["name"], month)
-        if key not in self._cache:
-            self._cache[key] = self._service.monthly(month)
-        return self._cache[key]
-    def invalidate(self, month):
-        for key in [k for k in self._cache if k[0] == id(self._service) and k[2] == month]:
-            del self._cache[key]`],
-  ['c', 'Generic logging proxy with explicit dunders', 'Write `LoggingProxy(real)` that records the names of called methods in `.calls` (ordinary attributes forwarded via __getattr__, non-callables returned as-is), and supports `len()`, iteration and indexing by defining `__len__`, `__iter__` and `__getitem__` (also recorded as "__len__", "__iter__", "__getitem__").', `class LoggingProxy:
-    def __init__(self, real):
-        self.real = real
-        self.calls = []
-    def __getattr__(self, name):
-        return getattr(self.real, name)`, `p = LoggingProxy([3, 1])
-p.append(2); p.sort()
-assert p.real == [1, 2, 3]
-assert len(p) == 3 and [x for x in p] == [1, 2, 3] and p[0] == 1
-assert p.calls == ["append", "sort", "__len__", "__iter__", "__getitem__"]
-d = LoggingProxy({"a": 1})
-assert d.get("a") == 1 and d.calls == ["get"]`, `class LoggingProxy:
-    def __init__(self, real):
-        self.real = real
-        self.calls = []
-    def __getattr__(self, name):
-        attr = getattr(self.real, name)
-        if callable(attr):
-            def logged(*args, **kwargs):
-                self.calls.append(name)
-                return attr(*args, **kwargs)
-            return logged
-        return attr
-    def __len__(self):
-        self.calls.append("__len__"); return len(self.real)
-    def __iter__(self):
-        self.calls.append("__iter__"); return iter(self.real)
-    def __getitem__(self, i):
-        self.calls.append("__getitem__"); return self.real[i]`],
-],
-/* == end dp-proxy == */
 /* == dp-adapter == */
 'dp-adapter': [
   ["m", "What is the intent of Adapter?", ["Add behaviour to an object","Convert an interface into another one that the client already expects","Simplify a subsystem of many classes","Control the access to an object"], 1, "It makes a finished part fit, without changing either side."],
@@ -1712,4 +1474,242 @@ class GlyphFactory:
     def live(self): return len(self._pool)`],
 ],
 /* == end dp-flyweight == */
+/* == dp-proxy == */
+'dp-proxy': [
+  ["m", "What is the intent of Proxy?", ["Add stackable behaviour","Convert interfaces","Simplify a subsystem","Provide a surrogate that controls access to another object"], 3, "Same interface, controlled access."],
+  ["m", "A virtual proxy…", ["creates the expensive real object only when it is first used","checks permissions","remembers results for other users","calls a server on another machine"], 0, "If nobody asks, the real object is never created at all."],
+  ["m", "A protection proxy…", ["loads lazily","compresses data","checks permissions before forwarding","renders HTML"], 2, "Authorisation in one place."],
+  ["m", "A remote proxy…", ["keeps a copy of the real object","stands for an object in another process or on another machine, and turns calls into messages","is always a cache","is a decorator for classes"], 1, "It should not hide this: timeouts, errors of its own, calls that fetch many things."],
+  ["m", "Which usually distinguishes Proxy from Decorator?", ["The proxy controls access and often creates/manages the subject","Different interface","Proxies cannot forward","Decorators manage lifecycle"], 0, "Control and lifecycle."],
+  ["m", "Why does len(proxy) fail with only __getattr__?", ["A Python bug","Special methods are looked up on the type, not via __getattr__","len is not a method","It does not fail"], 1, "Define dunders explicitly."],
+  ["m", "The ORM N+1 query problem is caused by…", ["caching proxies","protection proxies","flyweights","lazy (remote) proxies issuing a query per attribute access in a loop"], 3, "Hidden remote calls."],
+  ["m", "A caching proxy must key results by…", ["the method name only","time only","everything that affects the result, including the user if results differ per user","nothing"], 2, "Otherwise data leaks across users."],
+  ["m", "functools.cached_property is a tiny…", ["protection proxy","virtual proxy for one attribute","remote proxy","adapter"], 1, "Computed once on first access."],
+  ["m", "What does `weakref.proxy(obj)` do?", ["It keeps obj alive","It copies obj","It makes obj unchangeable","It behaves like obj without keeping it alive, and raises a ReferenceError when obj is gone"], 3, "A stand-in that lets go of the real object."],
+  ["m", "Django’s request.user is a…", ["Flyweight","Singleton","SimpleLazyObject (virtual proxy)","Builder"], 2, "Loaded on first access."],
+  ["m", "unittest.mock.MagicMock differs from Mock because it…", ["pre-configures magic (dunder) methods","is slower","cannot record calls","is remote"], 0, "Dunders must be defined on the type."],
+  ["m", "Which is a transparency limit of proxies?", ["They change the interface","They cannot forward","proxy is real is False, and isinstance against the concrete class may fail","They are always slower than 1 s"], 2, "Identity and type checks reveal them."],
+  ["m", "Lazy initialisation in a proxy shared by threads needs…", ["a lock around check-then-create","nothing","a Flyweight","deepcopy"], 0, "Same race as lazy singletons."],
+  ["m", "xmlrpc.client.ServerProxy is a…", ["virtual proxy","remote proxy","protection proxy","flyweight"], 1, "Method calls become HTTP requests."],
+  ["m", "Good remote proxies should expose…", ["nothing about the network","only properties","global state","timeouts, typed errors and batch methods"], 3, "Distributed computing is not local."],
+  ["m", "A proxy for permissions forwards unknown names with `__getattr__`. What is the danger?", ["A method added to the real class later is open to everybody, without a check","Methods cannot be forwarded like this","The proxy becomes too slow","Python raises a TypeError for it"], 0, "For protection unknown has to mean forbidden: a table of allowed names."],
+  ["m", "What distinguishes Proxy from Facade?", ["Nothing, both hide something","Facade stands for one object, Proxy for many","Only Facade may create objects","Proxy stands for one object and has its interface; Facade invents a simpler one for many"], 3, "One object and the same methods, against many objects and new methods."],
+  ["m", "A watched object records each call. `w.where(\"a\").where(\"b\")` records only the first. Why?", ["`__getattr__` runs only once per object","The second call is cached","`where` returns `self`, and that is the real object, not the proxy","Strings are not recorded"], 2, "The proxy has to exchange the real object for itself in the result."],
+  ["m", "`lazy import x` (Python 3.15), and the module x is not installed. When does the error come?", ["When the file is compiled","At the first use of x","At the line with the import","Never, x is then None"], 1, "Whoever loads late also fails late."],
+  ["o", `class Real:
+    def __init__(self): print("load", end=" ")
+    def show(self): return "shown"
+class Lazy:
+    def __init__(self): self._r = None
+    def show(self):
+        if self._r is None:
+            self._r = Real()
+        return self._r.show()
+p = Lazy()
+print("created", end=" ")
+print(p.show(), p.show())`, ["load created shown shown","created load load shown shown","created load shown shown","created shown shown"], 2, "Loaded once, on first use."],
+  ["o", `class Reports:
+    def read(self): return "data"
+    def export(self): return "all"
+class Guard:
+    NEEDS = {"read": "viewer"}
+    def __init__(self, real, role): self._real, self._role = real, role
+    def __getattr__(self, name):
+        if self.NEEDS.get(name) != self._role: raise PermissionError(name)
+        return getattr(self._real, name)
+g = Guard(Reports(), "viewer")
+try: print(g.read(), g.export())
+except PermissionError as e: print("denied:", e)`, ["denied: export","data all","data denied: export","denied: read"], 0, "export is not in the table, so it is closed. The print never happens, as its arguments fail first."],
+  ["o", `calls = []
+class Slow:
+    def price(self, sku): calls.append(sku); return len(sku) * 10
+class Cache:
+    def __init__(self, inner): self.inner, self.memo = inner, {}
+    def price(self, sku):
+        if sku not in self.memo:
+            self.memo[sku] = self.inner.price(sku)
+        return self.memo[sku]
+c = Cache(Slow())
+print(c.price("ab"), c.price("ab"), c.price("abc"), calls)`, ["20 20 30 ['ab', 'ab', 'abc']","20 20 30 ['ab', 'abc']","20 20 30 []","TypeError"], 1, "The second question for \"ab\" is answered from memory and never reaches the slow one."],
+  ["o", `class P:
+    def __init__(self, real): self._real = real
+    def __getattr__(self, n): return getattr(self._real, n)
+p = P([1, 2, 3])
+print(p.count(2), end=" ")
+try:
+    print(len(p))
+except TypeError:
+    print("TypeError")`, ["1 3","TypeError","2 3","1 TypeError"], 3, "Ordinary methods forward; dunders do not."],
+  ["o", `import weakref
+class S:
+    def hi(self): return "hi"
+s = S()
+p = weakref.proxy(s)
+print(p.hi(), end=" ")
+del s
+try:
+    p.hi()
+except ReferenceError:
+    print("gone")`, ["hi hi","gone","ReferenceError","hi gone"], 3, "Weak proxies do not keep the object alive."],
+  ["o", `from functools import cached_property
+class Report:
+    runs = 0
+    @cached_property
+    def data(self):
+        Report.runs += 1
+        return [1, 2]
+r = Report()
+r.data; r.data
+print(Report.runs, r.data)`, ["1 [1, 2]","2 [1, 2]","0 [1, 2]","AttributeError"], 0, "Computed once per instance."],
+  ["o", `from unittest.mock import Mock
+m = Mock()
+m.send("a", 1)
+m.send("b", 2)
+print(m.send.call_count, m.send.call_args)`, ["2 ('b', 2)","1 call('a', 1)","2 call('b', 2)","0 None"], 2, "Mocks record calls like a logging proxy."],
+  ["o", `from unittest.mock import MagicMock
+m = MagicMock()
+m.__len__.return_value = 7
+print(len(m))`, ["0","7","TypeError","1"], 1, "MagicMock configures dunders on its type."],
+  ["o", `class LogProxy:
+    def __init__(self, real): self._real, self.log = real, []
+    def __getattr__(self, name):
+        attr = getattr(self._real, name)
+        if callable(attr):
+            def w(*a):
+                self.log.append(name)
+                return attr(*a)
+            return w
+        return attr
+items = LogProxy([])
+items.append(3); items.append(1); items.sort()
+print(items._real, items.log)`, ["[3, 1] ['append', 'append', 'sort']","[1, 3] ['append', 'append', 'sort']","[1, 3] []","AttributeError"], 1, "A generic logging proxy."],
+  ["o", `class Real:
+    def total(self): return 10
+class Proxy:
+    def __init__(self): self._r = Real()
+    def total(self): return self._r.total()
+p = Proxy()
+print(p.total(), isinstance(p, Real), type(p).__name__)`, ["10 False Proxy","10 True Real","10 True Proxy","AttributeError"], 0, "Same interface, different type."],
+  ["o", `queries = []
+class Customer:
+    def __init__(self, i): self.i = i
+class Order:
+    def __init__(self, i): self.i = i
+    @property
+    def customer(self):
+        queries.append(f"SELECT customer {self.i}")
+        return Customer(self.i)
+orders = [Order(i) for i in range(5)]
+names = [o.customer.i for o in orders]
+print(len(queries))`, ["1","0","5","6"], 2, "One hidden query per order: the N+1 problem."],
+  ["o", `import time
+class TTLCache:
+    def __init__(self, fn, ttl): self.fn, self.ttl, self.store = fn, ttl, {}
+    def __call__(self, k):
+        v = self.store.get(k)
+        if v and v[1] > time.monotonic():
+            return v[0], "hit"
+        val = self.fn(k)
+        self.store[k] = (val, time.monotonic() + self.ttl)
+        return val, "miss"
+c = TTLCache(str.upper, ttl=60)
+print(c("a"), c("a"))`, ["('A', 'hit') ('A', 'hit')","('A', 'miss') ('A', 'miss')","TypeError","('A', 'miss') ('A', 'hit')"], 3, "A TTL caching proxy."],
+  ["t", "Explain the Proxy pattern and its kinds.", "Proxy provides a surrogate with the same interface as a real subject to control access to it. Participants: Subject (interface), RealSubject, Proxy (holds or knows how to obtain the real subject and controls access), Client. Kinds: virtual (lazy creation of expensive objects), protection (permission checks), caching (store results), remote (represent an object in another process and turn calls into messages), logging/monitoring, and smart references (extra bookkeeping such as weak references or locking)."],
+  ["t", "How does Proxy differ from Decorator?", "Both wrap one object with the same interface. A proxy’s purpose is to control access, and it usually manages the subject’s lifecycle: it creates it lazily, connects to it remotely or decides whether to forward at all; its relationship to the subject is typically fixed. A decorator’s purpose is to add behaviour; the client creates the component and passes it in, and decorators are designed to be stacked. Name by intent: control vs enhance."],
+  ["t", "How do you write a generic proxy in Python, and what is the dunder trap?", "Hold the real object and implement __getattr__ to fetch attributes from it, wrapping callables to add logging, timing, checks or lazy loading; this forwards every ordinary method without listing them. The trap: special methods (__len__, __getitem__, __iter__, __enter__, operators) are looked up on the type, not the instance, so they bypass __getattr__. Define the needed dunders explicitly on the proxy class, as Django LazyObject, wrapt.ObjectProxy and MagicMock do."],
+  ["t", "What are the risks of remote proxies?", "They make network calls look like local method calls, hiding latency, partial failures, timeouts, retries and idempotency, and serialisation costs (the fallacies of distributed computing). Innocent-looking attribute access can trigger remote calls in loops, as in the ORM N+1 query problem. Good remote proxies expose explicit timeouts, typed errors, batch operations and documentation of costs, and code reviews watch for remote calls inside loops."],
+  ["t", "Design a caching proxy for a pricing API.", "PricingProxy implements the same interface as the PricingClient. It keys the cache by every input that affects the result (sku, currency, customer segment), stores (value, expires_at) using time.monotonic for TTLs, bounds the cache size (LRU), supports explicit invalidation when prices change, protects concurrent misses (a lock or single-flight per key to avoid a stampede), and falls back to stale values with a warning if the API is down, if business rules allow."],
+  ["t", "Give real-world examples of proxies in Python.", "weakref.proxy (smart reference), unittest.mock Mock/MagicMock (recording stand-ins), Django SimpleLazyObject for request.user and LazySettings for django.conf.settings (virtual proxies), ORM lazy-loaded relationships (virtual/remote proxies issuing SQL on access), xmlrpc.client.ServerProxy and gRPC stubs and multiprocessing.managers proxies (remote), functools.cached_property (virtual for one attribute), and API gateways or LLM gateways adding auth, rate limiting and caching."],
+  ["t", "What are the consequences of Proxy?", "Benefits: control without changing the real class or the clients (open/closed), lifecycle management (lazy creation, connection handling), and one place for cross-cutting concerns such as authorisation, caching and metrics. Costs: added latency and complexity; transparency limits (identity, isinstance, special methods, error messages); stale caches; hidden remote costs; and thread-safety requirements for lazy initialisation."],
+  ["t", "Why must caches in proxies include the user in the key when results are user-specific?", "If a protection or personalisation decision affects the result (a report filtered by permissions, prices per customer segment), caching only by the request parameters lets one user receive another user’s cached data, a confidentiality bug. The cache key must include every input that influences the result, or the cache must sit behind the authorisation check and only cache user-independent data."],
+  ["t", "How do you make a virtual proxy thread-safe?", "Lazy creation is check-then-act: two threads can both see that the real object is missing and both create it. Use a threading.Lock with double-checked locking (check without the lock, then lock, check again, create) or create the subject eagerly. In async code, use an asyncio.Lock, and for caches prevent stampedes by letting only one caller compute a missing value while others wait for it."],
+  ["t", "How is unittest.mock related to Proxy?", "Mock objects stand in for real collaborators with a compatible interface and record every interaction (calls, arguments, counts) so tests can assert on them, much like a logging proxy. patch replaces a real object with a mock for the duration of a test. MagicMock adds preconfigured special methods because, as with any proxy, dunders cannot be provided by __getattr__ alone."],
+  ["c", "Virtual proxy with lazy loading", "Write `ImageProxy(path, loader)` implementing `display()` and `size()`. `loader(path)` creates the expensive real image (with `display()` and `size()`), and must be called only on the first real use, at most once. `path` must be available without loading.", `class ImageProxy:
+    def __init__(self, path, loader):
+        self.path = path
+        self.real = loader(path)
+    def display(self): return self.real.display()
+    def size(self): return self.real.size()`, `loads = []
+class Real:
+    def __init__(self, p): loads.append(p); self.p = p
+    def display(self): return "showing " + self.p
+    def size(self): return 42
+imgs = [ImageProxy(f"p{i}.png", Real) for i in range(3)]
+assert loads == [] and imgs[2].path == "p2.png"
+assert imgs[1].display() == "showing p1.png"
+assert imgs[1].size() == 42 and imgs[1].display() == "showing p1.png"
+assert loads == ["p1.png"]`, `class ImageProxy:
+    def __init__(self, path, loader):
+        self.path, self._loader, self._real = path, loader, None
+    def _subject(self):
+        if self._real is None:
+            self._real = self._loader(self.path)
+        return self._real
+    def display(self): return self._subject().display()
+    def size(self): return self._subject().size()`],
+  ["c", "Protection + caching proxy", "Write `ReportProxy(service, user)` where user is a dict with \"name\" and \"role\". `monthly(month)` raises PermissionError unless role is \"admin\" or \"analyst\"; results are cached per (user name, month) so the service is called once per user and month; `invalidate(month)` drops cached entries for that month for all users.", `class ReportProxy:
+    def __init__(self, service, user):
+        self.service, self.user = service, user
+    def monthly(self, month):
+        return self.service.monthly(month)`, `class Service:
+    def __init__(self): self.calls = []
+    def monthly(self, m): self.calls.append(m); return f"report {m} v{len(self.calls)}"
+s = Service()
+ada = ReportProxy(s, {"name": "ada", "role": "admin"})
+bo = ReportProxy(s, {"name": "bo", "role": "analyst"})
+assert ada.monthly("11") == "report 11 v1" and ada.monthly("11") == "report 11 v1"
+assert bo.monthly("11") == "report 11 v2"
+try:
+    ReportProxy(s, {"name": "x", "role": "viewer"}).monthly("11")
+    raise AssertionError
+except PermissionError:
+    pass
+ada.invalidate("11")
+assert ada.monthly("11") == "report 11 v3"
+assert len(s.calls) == 3`, `class ReportProxy:
+    _cache = {}
+    ALLOWED = {"admin", "analyst"}
+    def __init__(self, service, user):
+        self._service, self._user = service, user
+    def monthly(self, month):
+        if self._user["role"] not in self.ALLOWED:
+            raise PermissionError(f"{self._user['name']} may not read reports")
+        key = (id(self._service), self._user["name"], month)
+        if key not in self._cache:
+            self._cache[key] = self._service.monthly(month)
+        return self._cache[key]
+    def invalidate(self, month):
+        for key in [k for k in self._cache if k[0] == id(self._service) and k[2] == month]:
+            del self._cache[key]`],
+  ["c", "Generic logging proxy with explicit dunders", "Write `LoggingProxy(real)` that records the names of called methods in `.calls` (ordinary attributes forwarded via __getattr__, non-callables returned as-is), and supports `len()`, iteration and indexing by defining `__len__`, `__iter__` and `__getitem__` (also recorded as \"__len__\", \"__iter__\", \"__getitem__\").", `class LoggingProxy:
+    def __init__(self, real):
+        self.real = real
+        self.calls = []
+    def __getattr__(self, name):
+        return getattr(self.real, name)`, `p = LoggingProxy([3, 1])
+p.append(2); p.sort()
+assert p.real == [1, 2, 3]
+assert len(p) == 3 and [x for x in p] == [1, 2, 3] and p[0] == 1
+assert p.calls == ["append", "sort", "__len__", "__iter__", "__getitem__"]
+d = LoggingProxy({"a": 1})
+assert d.get("a") == 1 and d.calls == ["get"]`, `class LoggingProxy:
+    def __init__(self, real):
+        self.real = real
+        self.calls = []
+    def __getattr__(self, name):
+        attr = getattr(self.real, name)
+        if callable(attr):
+            def logged(*args, **kwargs):
+                self.calls.append(name)
+                return attr(*args, **kwargs)
+            return logged
+        return attr
+    def __len__(self):
+        self.calls.append("__len__"); return len(self.real)
+    def __iter__(self):
+        self.calls.append("__iter__"); return iter(self.real)
+    def __getitem__(self, i):
+        self.calls.append("__getitem__"); return self.real[i]`],
+],
+/* == end dp-proxy == */
 };
