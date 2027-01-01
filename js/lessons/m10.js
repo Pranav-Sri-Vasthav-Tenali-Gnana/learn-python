@@ -739,7 +739,7 @@ async def main():
     print("not in the cache:", miss.done(), await miss, await normal)
 
     heard = []                                                          # an error nobody asks for
-    asyncio.get_running_loop().set_exception_handler(lambda loop, ctx: heard.append(ctx["message"]))
+    asyncio.get_running_loop().set_exception_handler(lambda *args: heard.append(args[-1]["message"]))
     async def lost(): raise ConnectionError("no mail server")
     asyncio.create_task(lost())
     await asyncio.sleep(0.01); gc.collect()
