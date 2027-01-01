@@ -1,177 +1,4 @@
 export default {
-/* == threads-processes == */
-'threads-processes': [
-  ['m', 'What happens to an exception raised in a Thread’s target?', ['Re-raised at join()', 'Goes to threading.excepthook (printed); the caller is not notified', 'Crashes the process', 'Ignored silently always'], 1, 'Use futures to propagate.'],
-  ['m', 'What does `t.join(timeout)` do?', ['Kills the thread', 'Waits for it to finish (up to timeout)', 'Starts it', 'Pauses it'], 1, 'Check t.is_alive() after a timeout.'],
-  ['m', 'Daemon threads…', ['keep the process alive', 'are killed abruptly at interpreter exit without cleanup', 'run with higher priority', 'cannot use locks'], 1, 'Never for must-complete work.'],
-  ['m', 'How do you stop a thread from outside?', ['t.kill()', 'Cooperatively: set an Event the thread checks', 't.stop()', 'del t'], 1, 'No safe forced kill.'],
-  ['m', 'What does `queue.Queue(maxsize=10).put()` do when full?', ['Raises', 'Blocks until space is available (backpressure)', 'Drops the item', 'Grows'], 1, 'put_nowait raises Full.'],
-  ['m', 'What does `q.join()` wait for?', ['The queue to be empty', 'task_done() to be called for every put item', 'Threads to exit', 'Nothing'], 1, 'Unfinished task counter.'],
-  ['m', 'RLock vs Lock?', ['Same', 'RLock can be acquired again by the thread holding it', 'Lock is faster always and reentrant', 'RLock is for processes'], 1, 'Re-entrant.'],
-  ['m', 'A Semaphore(5) is used to…', ['protect one variable', 'limit concurrent access to 5', 'signal events', 'join threads'], 1, 'Connection limits.'],
-  ['m', 'What does `future.result()` do if the task raised?', ['Returns None', 'Re-raises the exception', 'Returns the exception', 'Hangs'], 1, 'Errors are not lost.'],
-  ['m', '`executor.map(fn, items)` yields results…', ['as they finish', 'in input order', 'randomly', 'only on success'], 1, 'as_completed yields by finish order.'],
-  ['m', 'Default max_workers for ThreadPoolExecutor (3.8+)?', ['cpu_count', 'min(32, cpu_count + 4)', '10', 'unlimited'], 1, 'Tuned for I/O.'],
-  ['m', 'Why must ProcessPoolExecutor targets be top-level functions?', ['Speed', 'They are pickled by reference (module + name)', 'Style', 'GIL'], 1, 'Lambdas fail.'],
-  ['m', 'What does the `spawn` start method do?', ['Copies the parent memory', 'Starts a fresh interpreter that re-imports the main module', 'Uses threads', 'Uses fork'], 1, 'Default on macOS/Windows.'],
-  ['m', 'Why is fork unsafe with threads?', ['Slow', 'The child inherits locks held by other parent threads which never release in the child (deadlocks)', 'Memory', 'It is safe'], 1, 'Prefer spawn/forkserver.'],
-  ['m', 'Deadlock with two locks is prevented by…', ['more locks', 'acquiring locks in a consistent global order (or using timeouts)', 'sleeping', 'daemon threads'], 1, 'Lock ordering.'],
-  ['m', 'What is `threading.local()` for?', ['Global data', 'Per-thread storage (e.g. a non-thread-safe client per thread)', 'Locks', 'Processes'], 1, 'Each thread sees its own attributes.'],
-  ['m', 'cancel_futures=True in executor.shutdown (3.9) does…', ['kills running tasks', 'cancels pending (not started) futures', 'nothing', 'restarts'], 1, 'Running tasks continue.'],
-  ['m', 'Which is the safest way to share results between threads?', ['Global lists without locks', 'Return values via futures or pass messages through queues', 'Shared dicts', 'Environment variables'], 1, 'Avoid shared mutable state.'],
-  ['m', 'A Condition variable is used to…', ['limit concurrency', 'wait until a predicate becomes true, with notify from other threads', 'kill threads', 'sleep'], 1, 'Queue is built on it.'],
-  ['m', 'Submitting tasks from inside a pool worker and waiting on them can…', ['speed up', 'deadlock when all workers wait for tasks that cannot be scheduled', 'nothing', 'crash Python'], 1, 'Pool starvation.'],
-  ['o', `import queue
-q = queue.Queue(maxsize=2)
-q.put("a"); q.put("b")
-try:
-    q.put_nowait("c")
-except queue.Full:
-    print("full", q.qsize())`, ["full 2", "full 3", "c", "Empty"], 0, 'Bounded queue.'],
-  ['o', `import queue
-q = queue.Queue()
-for x in ["a", "b", None]: q.put(x)
-handled = []
-while (item := q.get()) is not None:
-    handled.append(item)
-    q.task_done()
-q.task_done()
-q.join()
-print(handled)`, ["['a', 'b']", "['a', 'b', None]", "[]", "deadlock"], 0, 'Sentinel stops the consumer; join returns.'],
-  ['o', `import queue
-pq = queue.PriorityQueue()
-for prio, job in [(3, "low"), (1, "urgent"), (2, "normal")]:
-    pq.put((prio, job))
-print([pq.get()[1] for _ in range(3)])`, ["['urgent', 'normal', 'low']", "['low', 'urgent', 'normal']", "['low', 'normal', 'urgent']", "TypeError"], 0, 'Smallest priority first.'],
-  ['o', `from concurrent.futures import Future
-f = Future()
-f.set_exception(ValueError("boom"))
-try:
-    f.result()
-except ValueError as e:
-    print("re-raised", e, f.done())`, ["re-raised boom True", "boom False", "None", "TimeoutError"], 0, 'Futures carry exceptions.'],
-  ['o', `from concurrent.futures import Future
-f = Future()
-seen = []
-f.add_done_callback(lambda fut: seen.append(fut.result()))
-f.set_result(42)
-print(seen, f.cancel())`, ["[42] False", "[] True", "[42] True", "TypeError"], 0, 'Done futures cannot be cancelled.'],
-  ['o', `import threading
-sem = threading.Semaphore(2)
-print(sem.acquire(blocking=False), sem.acquire(blocking=False), sem.acquire(blocking=False))
-sem.release(); sem.release()`, ["True True False", "True False False", "True True True", "False False False"], 0, 'Two permits.'],
-  ['o', `import threading
-b = threading.BoundedSemaphore(1)
-b.acquire(); b.release()
-try:
-    b.release()
-except ValueError:
-    print("released too many times")`, ["released too many times", "", "RuntimeError", "None"], 0, 'BoundedSemaphore catches bugs.'],
-  ['o', `import threading
-local = threading.local()
-local.x = 1
-def read():
-    return getattr(local, "x", "unset")
-print(read())`, ["1", "unset", "AttributeError", "None"], 0, 'Same thread sees its own value.'],
-  ['o', `import threading
-cond = threading.Condition()
-items = ["job"]
-with cond:
-    ok = cond.wait_for(lambda: len(items) > 0, timeout=0.01)
-print(ok)`, ["True", "False", "None", "RuntimeError"], 0, 'Predicate already true.'],
-  ['o', `import pickle, operator
-print(len(pickle.dumps(operator.mul)) > 0)   # importable by module + name
-try:
-    pickle.dumps(lambda x: x)
-except (pickle.PicklingError, AttributeError) as e:
-    print("lambda not picklable")`, ["True\nlambda not picklable", "True", "lambda not picklable", "False"], 0, 'Functions pickle by reference (module + qualified name); lambdas have no importable name.'],
-  ['o', `import threading
-a, b = threading.Lock(), threading.Lock()
-order = sorted([a, b], key=id)
-with order[0]:
-    with order[1]:
-        print("both acquired in a fixed order")`, ["both acquired in a fixed order", "deadlock", "RuntimeError", ""], 0, 'Consistent ordering avoids deadlock.'],
-  ['o', `from concurrent.futures import Future, as_completed
-fs = [Future() for _ in range(3)]
-fs[2].set_result("c"); fs[0].set_result("a"); fs[1].set_result("b")
-print(sorted(f.result() for f in as_completed(fs)))`, ["['a', 'b', 'c']", "['c', 'a', 'b']", "[]", "TimeoutError"], 0, 'as_completed over finished futures.'],
-  ['t', 'Describe three strategies for dealing with shared state between threads, in order of preference.', '(1) Do not share: give each thread its own data (thread confinement) and combine results at the end, e.g. via futures returned from an executor. (2) Communicate: pass messages through a thread-safe `queue.Queue`, so only the queue is shared and each object is owned by one thread at a time. (3) Synchronise: protect shared mutable state with locks around minimal critical sections, use RLock for re-entrant cases, and Conditions/Events for coordination.\nImmutable data can be shared freely. The further down the list you go, the more care and testing you need.'],
-  ['t', 'Explain producer/consumer with queue.Queue, including shutdown.', 'Producers `put` work items into a bounded `Queue(maxsize)`; consumers loop on `get()`, process, and call `task_done()`. A bounded queue gives backpressure: fast producers block when consumers fall behind. The main thread can `q.join()` to wait until every item is processed.\nShutdown: after producers finish, put one sentinel (`None`) per consumer so each loop exits (or use `q.shutdown()` in 3.13), then join the consumer threads. Handle exceptions inside consumers per item (log and continue) so one bad item does not kill a worker, and always call task_done in a finally.'],
-  ['t', 'What are futures and why are executors preferable to raw threads?', 'A Future represents a pending result: `submit(fn, *args)` returns one immediately; `result(timeout)` waits and returns the value or re-raises the worker’s exception; callbacks can be attached; `cancel` works before start. Executors manage a reusable pool of workers, bound concurrency, queue tasks, propagate exceptions, and shut down cleanly with a context manager.\nRaw threads lose exceptions (only printed), require manual result passing and joins, cannot be pooled, and make concurrency limits ad hoc.'],
-  ['t', 'Explain how deadlocks happen and how to prevent them.', 'A deadlock occurs when threads wait for each other in a cycle: thread A holds lock 1 and waits for lock 2 while thread B holds lock 2 and waits for lock 1. Other forms: a non-reentrant lock acquired twice by the same thread, a pool worker waiting on tasks that cannot run because all workers are blocked, or forked children inheriting held locks.\nPrevention: acquire multiple locks in a global consistent order, keep critical sections small and never call unknown code (callbacks, I/O) while holding a lock, use `acquire(timeout=...)` and back off, use RLock where re-entry is legitimate, prefer queues over locks, and avoid fork with threads.'],
-  ['t', 'Compare fork, spawn and forkserver start methods.', '`fork` (Unix) duplicates the parent process: very fast start, children inherit memory (copy-on-write), but unsafe when the parent has threads or holds locks (children can deadlock), and inherited resources (sockets, DB connections) can be shared accidentally. `spawn` starts a fresh interpreter that imports the main module and receives pickled arguments: slower and requires `if __name__ == "__main__"` guards, but safe and the default on macOS and Windows (and on Linux from 3.14). `forkserver` forks children from a clean single-threaded server process: safer than fork with lower overhead than spawn.\nChoose spawn or forkserver for robustness; be explicit with `multiprocessing.get_context(...)`.'],
-  ['t', 'How do you share large data with worker processes efficiently?', 'Avoid pickling large objects for every task. Options: have workers load data themselves from files or databases given small identifiers; use `multiprocessing.shared_memory.SharedMemory` or NumPy arrays backed by shared memory or memmapped files; initialise each worker once with `initializer=`/`initargs=` to load read-only data; with fork, global read-only data is shared copy-on-write (but refcount updates touch pages; gc.freeze can help).\nAlso batch tasks (chunksize) to reduce per-task overhead.'],
-  ['t', 'What are the pitfalls of thread pools in web servers?', 'Blocking calls without timeouts hold workers forever and exhaust the pool; unbounded queues of pending tasks hide overload until memory runs out; non-thread-safe clients shared across threads cause corruption; CPU-heavy tasks in the pool hit the GIL and starve I/O; thread-local state leaks between requests if not reset; and exceptions in fire-and-forget tasks are lost.\nMitigate with timeouts everywhere, bounded queues and load shedding, per-thread clients or thread-safe sessions, process pools for CPU work, explicit context propagation (contextvars), and collecting futures’ errors.'],
-  ['t', 'How do you implement cooperative cancellation for threads?', 'Threads cannot be forcibly stopped safely, so the thread must check for a stop request. Pass a `threading.Event` to the worker; the loop checks `stop.is_set()` between units of work and uses `stop.wait(timeout)` instead of `time.sleep` so it wakes immediately when stopped. Blocking calls should use timeouts so the check happens regularly. For queue consumers, a sentinel item works too.\nOn shutdown: set the event, join threads with a timeout, and log any thread that did not exit.'],
-  ['t', 'When would you use threading.local or contextvars?', '`threading.local()` gives each thread its own attribute namespace: useful for non-thread-safe resources reused within a thread (a database connection, a requests.Session) in thread-pool servers. `contextvars.ContextVar` stores values per execution context: per thread and per asyncio task (tasks copy the context at creation), propagated by `asyncio.to_thread` and `contextvars.copy_context().run`.\nUse ContextVar for request-scoped data (request id, user, tracing span) in code that may be async; use threading.local for per-thread resources in purely threaded code.'],
-  ['t', 'How would you design a parallel file processor that is robust to failures?', 'List input files; process them with a ProcessPoolExecutor (CPU-bound parsing) or ThreadPoolExecutor (I/O-bound uploads) using `submit` and `as_completed`. Each task takes a path and returns a small result or raises; the main thread collects results and errors per file (with the exception and traceback), shows progress, and continues on failures. Write outputs atomically (write to temp then rename) so partial results are never visible; make tasks idempotent so a re-run skips completed files.\nAdd a global timeout or cancellation via Event, bound memory by streaming within each task, and report a summary at the end.'],
-  ['c', 'Bounded producer/consumer (single-threaded protocol)', 'Write `drain(q, handler)` that consumes items from a `queue.Queue` until it gets the sentinel `None`, calls `handler(item)` for each, records failures as `(item, exception_type_name)` in a returned list without stopping, and calls `task_done()` for every item including the sentinel (so `q.join()` returns).', `def drain(q, handler):
-    while True:
-        handler(q.get())`, `import queue
-q = queue.Queue()
-for x in [1, 0, 2, "a", None]:
-    q.put(x)
-seen = []
-errors = drain(q, lambda x: seen.append(10 // x))
-q.join()
-assert seen == [10, 5] and errors == [(0, "ZeroDivisionError"), ("a", "TypeError")], (seen, errors)`, `def drain(q, handler):
-    errors = []
-    while True:
-        item = q.get()
-        try:
-            if item is None:
-                return errors
-            try:
-                handler(item)
-            except Exception as e:
-                errors.append((item, type(e).__name__))
-        finally:
-            q.task_done()`],
-  ['c', 'Collect futures robustly', 'Write `collect(futures_by_key)` that takes a dict key → Future and returns `(results, errors)` where results maps key → result for successful futures and errors maps key → exception type name, handling cancelled futures as `"cancelled"`. Use only the Future API.', `def collect(futures_by_key):
-    return {k: f.result() for k, f in futures_by_key.items()}, {}`, `from concurrent.futures import Future
-a, b, c = Future(), Future(), Future()
-a.set_result(1); b.set_exception(KeyError("x")); c.cancel()
-res, err = collect({"a": a, "b": b, "c": c})
-assert res == {"a": 1} and err == {"b": "KeyError", "c": "cancelled"}, (res, err)`, `def collect(futures_by_key):
-    results, errors = {}, {}
-    for key, fut in futures_by_key.items():
-        if fut.cancelled():
-            errors[key] = "cancelled"
-            continue
-        exc = fut.exception()
-        if exc is not None:
-            errors[key] = type(exc).__name__
-        else:
-            results[key] = fut.result()
-    return results, errors`],
-  ['c', 'Lazy thread-safe singleton factory', 'Write `make_once(factory)` returning `get()` that calls `factory()` only once (double-checked locking with a `threading.Lock`) and returns the same object afterwards; `get.reset()` clears it. Works even if `factory` returns None (use a sentinel).', `def make_once(factory):
-    def get():
-        return factory()
-    return get`, `calls = []
-get = make_once(lambda: calls.append(1))
-assert get() is None and get() is None and len(calls) == 1
-obj = make_once(object)
-assert obj() is obj()
-get.reset(); get()
-assert len(calls) == 2`, `import threading
-
-def make_once(factory):
-    lock = threading.Lock()
-    missing = object()
-    state = {"value": missing}
-    def get():
-        if state["value"] is missing:
-            with lock:
-                if state["value"] is missing:
-                    state["value"] = factory()
-        return state["value"]
-    def reset():
-        with lock:
-            state["value"] = missing
-    get.reset = reset
-    return get`],
-],
-/* == end threads-processes == */
 /* == asyncio-internals == */
 'asyncio-internals': [
   ['m', 'What does calling an `async def` function return?', ['Its result', 'A coroutine object; the body has not started', 'A Task', 'A Future'], 1, 'Await or schedule it.'],
@@ -796,4 +623,184 @@ except ValueError:
             "pool_size": {"threads": min(32, 4 * cores, len(io)), "processes": min(cores, len(cpu))}}`],
 ],
 /* == end gil-deep == */
+/* == threads-processes == */
+'threads-processes': [
+  ["m", "What happens to an exception raised in a Thread’s target?", ["Re-raised at join()","Goes to threading.excepthook (printed); the caller is not notified","Crashes the process","Ignored silently always"], 1, "join() returns normally. A Future would bring the exception back to the caller."],
+  ["m", "What does `t.join(timeout)` do?", ["Kills the thread","Starts it","Pauses it","Waits for it to finish (up to timeout)"], 3, "Check t.is_alive() after a timeout."],
+  ["m", "Daemon threads…", ["are killed abruptly at interpreter exit without cleanup","keep the process alive","run with higher priority","cannot use locks"], 0, "Never for must-complete work."],
+  ["m", "How do you stop a thread from outside?", ["t.kill()","t.stop()","Cooperatively: set an Event the thread checks","del t"], 2, "Python offers no forced stop, for the thread might hold a lock at that moment."],
+  ["m", "What does `queue.Queue(maxsize=10).put()` do when full?", ["Raises","Drops the item","Grows","Blocks until space is available (backpressure)"], 3, "put_nowait raises Full."],
+  ["m", "What does `q.join()` wait for?", ["The queue to be empty","task_done() to be called for every put item","Threads to exit","Nothing"], 1, "Unfinished task counter."],
+  ["m", "RLock vs Lock?", ["Same","Lock is faster always and reentrant","RLock can be acquired again by the thread holding it","RLock is for processes"], 2, "It counts how often its owner has acquired it. A plain Lock would block its own thread."],
+  ["m", "A Semaphore(5) is used to…", ["limit concurrent access to 5","protect one variable","signal events","join threads"], 0, "For example at most five connections to a database that allows no more."],
+  ["m", "What does `future.result()` do if the task raised?", ["Returns None","Re-raises the exception","Returns the exception","Hangs"], 1, "The error of the worker is raised where you ask for the result."],
+  ["m", "`executor.map(fn, items)` yields results…", ["as they finish","randomly","only on success","in input order"], 3, "as_completed yields by finish order."],
+  ["m", "Default max_workers for ThreadPoolExecutor (3.8+)?", ["min(32, cpu_count + 4)","cpu_count","10","unlimited"], 0, "A few more than cores, because threads mostly wait, and never more than 32."],
+  ["m", "Why must ProcessPoolExecutor targets be top-level functions?", ["Speed","Style","They are pickled by reference (module + name)","GIL"], 2, "Only module and name travel. A lambda has no name that the worker could import."],
+  ["m", "What does the `spawn` start method do?", ["Copies the parent memory","Uses threads","Uses fork","Starts a fresh interpreter that re-imports the main module"], 3, "It is the default on macOS and Windows, and needs the guard `if __name__ == \"__main__\":`."],
+  ["m", "Which start method does `ProcessPoolExecutor` use by default on Linux since Python 3.14?", ["fork","forkserver","spawn","threads"], 1, "fork copies locks that other threads hold, and the child may hang. forkserver forks from a clean helper process."],
+  ["m", "Deadlock with two locks is prevented by…", ["more locks","sleeping","acquiring locks in a consistent global order (or using timeouts)","daemon threads"], 2, "A common order makes a circle of waiting threads impossible."],
+  ["m", "What is `threading.local()` for?", ["Per-thread storage (e.g. a non-thread-safe client per thread)","Global data","Locks","Processes"], 0, "Each thread sees its own attributes."],
+  ["m", "cancel_futures=True in executor.shutdown (3.9) does…", ["kills running tasks","cancels pending (not started) futures","nothing","restarts"], 1, "Running tasks continue."],
+  ["m", "`for r in pool.map(fetch, million_urls): save(r)` fills the memory. What helps on Python 3.14?", ["pool.map(fetch, million_urls, timeout=1)","more workers","chunksize=1","pool.map(fetch, million_urls, buffersize=100)"], 3, "Without it map reads the whole input and creates a future for each item at once."],
+  ["m", "A Condition variable is used to…", ["wait until a predicate becomes true, with notify from other threads","limit concurrency","kill threads","sleep"], 0, "Queue is built on it."],
+  ["m", "Submitting tasks from inside a pool worker and waiting on them can…", ["speed up","nothing","deadlock when all workers wait for tasks that cannot be scheduled","crash Python"], 2, "Each worker waits for a free worker, and none is free. Submit from outside, or use a second pool."],
+  ["o", `import queue
+q = queue.Queue(maxsize=2)
+q.put("a"); q.put("b")
+try:
+    q.put_nowait("c")
+except queue.Full:
+    print("full", q.qsize())`, ["full 3","c","Empty","full 2"], 3, "The queue holds at most two. put() would wait here, put_nowait() raises queue.Full."],
+  ["o", `import queue
+q = queue.Queue()
+for x in ["a", "b", None]: q.put(x)
+handled = []
+while (item := q.get()) is not None:
+    handled.append(item)
+    q.task_done()
+q.task_done()
+q.join()
+print(handled)`, ["['a', 'b', None]","['a', 'b']","[]","deadlock"], 1, "Sentinel stops the consumer; join returns."],
+  ["o", `import queue
+pq = queue.PriorityQueue()
+for prio, job in [(3, "low"), (1, "urgent"), (2, "normal")]:
+    pq.put((prio, job))
+print([pq.get()[1] for _ in range(3)])`, ["['low', 'urgent', 'normal']","['low', 'normal', 'urgent']","['urgent', 'normal', 'low']","TypeError"], 2, "Smallest priority first."],
+  ["o", `from concurrent.futures import Future
+f = Future()
+f.set_exception(ValueError("boom"))
+try:
+    f.result()
+except ValueError as e:
+    print("re-raised", e, f.done())`, ["re-raised boom True","boom False","None","TimeoutError"], 0, "Futures carry exceptions."],
+  ["o", `from concurrent.futures import Future
+f = Future()
+seen = []
+f.add_done_callback(lambda fut: seen.append(fut.result()))
+f.set_result(42)
+print(seen, f.cancel())`, ["[] True","[42] False","[42] True","TypeError"], 1, "Done futures cannot be cancelled."],
+  ["o", `import threading
+sem = threading.Semaphore(2)
+print(sem.acquire(blocking=False), sem.acquire(blocking=False), sem.acquire(blocking=False))
+sem.release(); sem.release()`, ["True False False","True True True","False False False","True True False"], 3, "Two permits were given out. The third attempt does not wait and returns False."],
+  ["o", `import threading
+b = threading.BoundedSemaphore(1)
+b.acquire(); b.release()
+try:
+    b.release()
+except ValueError:
+    print("released too many times")`, ["released too many times","Nothing is printed","RuntimeError","None"], 0, "BoundedSemaphore notices that it is released more often than acquired."],
+  ["o", `import threading
+local = threading.local()
+local.x = 1
+def read():
+    return getattr(local, "x", "unset")
+print(read())`, ["unset","AttributeError","1","None"], 2, "The main thread wrote the value and reads it again. Another thread would not see it."],
+  ["o", `import threading
+cond = threading.Condition()
+items = ["job"]
+with cond:
+    ok = cond.wait_for(lambda: len(items) > 0, timeout=0.01)
+print(ok)`, ["False","None","RuntimeError","True"], 3, "Predicate already true."],
+  ["o", `import pickle, operator
+print(len(pickle.dumps(operator.mul)) > 0)   # importable by module + name
+try:
+    pickle.dumps(lambda x: x)
+except (pickle.PicklingError, AttributeError) as e:
+    print("lambda not picklable")`, ["True","True\nlambda not picklable","lambda not picklable","False"], 1, "Functions pickle by reference (module + qualified name); lambdas have no importable name."],
+  ["o", `import queue
+q = queue.Queue()
+q.put("a")
+q.shutdown()
+try:
+    q.put("b")
+except queue.ShutDown:
+    print("closed", end=" ")
+print(q.get(), end=" ")
+try:
+    q.get()
+except queue.ShutDown:
+    print("empty")`, ["closed empty","a b empty","closed a empty","closed a b"], 2, "After shutdown (3.13) no put is allowed, the rest can still be taken, then get raises too."],
+  ["o", `from concurrent.futures import Future, as_completed
+fs = [Future() for _ in range(3)]
+fs[2].set_result("c"); fs[0].set_result("a"); fs[1].set_result("b")
+print(sorted(f.result() for f in as_completed(fs)))`, ["['a', 'b', 'c']","['c', 'a', 'b']","[]","TimeoutError"], 0, "as_completed over finished futures."],
+  ["t", "Describe three strategies for dealing with shared state between threads, in order of preference.", "(1) Do not share: give each thread its own data (thread confinement) and combine results at the end, e.g. via futures returned from an executor. (2) Communicate: pass messages through a thread-safe `queue.Queue`, so only the queue is shared and each object is owned by one thread at a time. (3) Synchronise: protect shared mutable state with locks around minimal critical sections, use RLock for re-entrant cases, and Conditions/Events for coordination. Immutable data can be shared freely. The further down the list you go, the more care and testing you need."],
+  ["t", "Explain producer/consumer with queue.Queue, including shutdown.", "Producers `put` work items into a bounded `Queue(maxsize)`; consumers loop on `get()`, process, and call `task_done()`. A bounded queue gives backpressure: fast producers block when consumers fall behind. The main thread can `q.join()` to wait until every item is processed. Shutdown: after producers finish, put one sentinel (`None`) per consumer so each loop exits (or use `q.shutdown()` in 3.13), then join the consumer threads. Handle exceptions inside consumers per item (log and continue) so one bad item does not kill a worker, and always call task_done in a finally."],
+  ["t", "What are futures and why are executors preferable to raw threads?", "A Future represents a pending result: `submit(fn, *args)` returns one immediately; `result(timeout)` waits and returns the value or re-raises the worker’s exception; callbacks can be attached; `cancel` works before start. Executors manage a reusable pool of workers, bound concurrency, queue tasks, propagate exceptions, and shut down cleanly with a context manager. Raw threads lose exceptions (only printed), require manual result passing and joins, cannot be pooled, and make concurrency limits ad hoc."],
+  ["t", "Explain how deadlocks happen and how to prevent them.", "A deadlock occurs when threads wait for each other in a cycle: thread A holds lock 1 and waits for lock 2 while thread B holds lock 2 and waits for lock 1. Other forms: a non-reentrant lock acquired twice by the same thread, a pool worker waiting on tasks that cannot run because all workers are blocked, or forked children inheriting held locks. Prevention: acquire multiple locks in a global consistent order, keep critical sections small and never call unknown code (callbacks, I/O) while holding a lock, use `acquire(timeout=...)` and back off, use RLock where re-entry is legitimate, prefer queues over locks, and avoid fork with threads."],
+  ["t", "Compare the start methods fork, spawn and forkserver.", "`fork` (Unix) duplicates the running process: a quick start, memory shared by copy-on-write, but only the calling thread exists in the child, so a lock that another thread held stays locked forever, and sockets or database connections are shared by accident. `spawn` starts a fresh interpreter that imports the main module and receives its work by pickle: slower, but clean; it is the default on Windows and macOS. `forkserver` starts one clean helper process and forks the workers from it: nearly as safe as spawn and quicker for many workers. It is the default on Linux since Python 3.14; before that it was fork. With spawn and forkserver you need the guard `if __name__ == \"__main__\"`, and globals changed at run time do not reach the workers."],
+  ["t", "How do you share large data with worker processes efficiently?", "Avoid pickling large objects for every task. Options: have workers load data themselves from files or databases given small identifiers; use `multiprocessing.shared_memory.SharedMemory` or NumPy arrays backed by shared memory or memmapped files; initialise each worker once with `initializer=`/`initargs=` to load read-only data; with fork, global read-only data is shared copy-on-write (but refcount updates touch pages; gc.freeze can help). Also batch tasks (chunksize) to reduce per-task overhead."],
+  ["t", "What are the pitfalls of thread pools in web servers?", "Blocking calls without timeouts hold workers forever and exhaust the pool; unbounded queues of pending tasks hide overload until memory runs out; non-thread-safe clients shared across threads cause corruption; CPU-heavy tasks in the pool hit the GIL and starve I/O; thread-local state leaks between requests if not reset; and exceptions in fire-and-forget tasks are lost. Mitigate with timeouts everywhere, bounded queues and load shedding, per-thread clients or thread-safe sessions, process pools for CPU work, explicit context propagation (contextvars), and collecting futures’ errors."],
+  ["t", "How do you implement cooperative cancellation for threads?", "Threads cannot be forcibly stopped safely, so the thread must check for a stop request. Pass a `threading.Event` to the worker; the loop checks `stop.is_set()` between units of work and uses `stop.wait(timeout)` instead of `time.sleep` so it wakes immediately when stopped. Blocking calls should use timeouts so the check happens regularly. For queue consumers, a sentinel item works too. On shutdown: set the event, join threads with a timeout, and log any thread that did not exit."],
+  ["t", "When would you use threading.local or contextvars?", "`threading.local()` gives each thread its own attribute namespace: useful for non-thread-safe resources reused within a thread (a database connection, a requests.Session) in thread-pool servers. `contextvars.ContextVar` stores values per execution context: per thread and per asyncio task (tasks copy the context at creation), propagated by `asyncio.to_thread` and `contextvars.copy_context().run`. Use ContextVar for request-scoped data (request id, user, tracing span) in code that may be async; use threading.local for per-thread resources in purely threaded code."],
+  ["t", "How would you design a parallel file processor that is robust to failures?", "List input files; process them with a ProcessPoolExecutor (CPU-bound parsing) or ThreadPoolExecutor (I/O-bound uploads) using `submit` and `as_completed`. Each task takes a path and returns a small result or raises; the main thread collects results and errors per file (with the exception and traceback), shows progress, and continues on failures. Write outputs atomically (write to temp then rename) so partial results are never visible; make tasks idempotent so a re-run skips completed files. Add a global timeout or cancellation via Event, bound memory by streaming within each task, and report a summary at the end."],
+  ["c", "Bounded producer/consumer (single-threaded protocol)", "Write `drain(q, handler)` that consumes items from a `queue.Queue` until it gets the sentinel `None`, calls `handler(item)` for each, records failures as `(item, exception_type_name)` in a returned list without stopping, and calls `task_done()` for every item including the sentinel (so `q.join()` returns).", `def drain(q, handler):
+    while True:
+        handler(q.get())`, `import queue
+q = queue.Queue()
+for x in [1, 0, 2, "a", None]:
+    q.put(x)
+seen = []
+errors = drain(q, lambda x: seen.append(10 // x))
+q.join()
+assert seen == [10, 5] and errors == [(0, "ZeroDivisionError"), ("a", "TypeError")], (seen, errors)`, `def drain(q, handler):
+    errors = []
+    while True:
+        item = q.get()
+        try:
+            if item is None:
+                return errors
+            try:
+                handler(item)
+            except Exception as e:
+                errors.append((item, type(e).__name__))
+        finally:
+            q.task_done()`],
+  ["c", "Collect futures robustly", "Write `collect(futures_by_key)` that takes a dict key → Future and returns `(results, errors)` where results maps key → result for successful futures and errors maps key → exception type name, handling cancelled futures as `\"cancelled\"`. Use only the Future API.", `def collect(futures_by_key):
+    return {k: f.result() for k, f in futures_by_key.items()}, {}`, `from concurrent.futures import Future
+a, b, c = Future(), Future(), Future()
+a.set_result(1); b.set_exception(KeyError("x")); c.cancel()
+res, err = collect({"a": a, "b": b, "c": c})
+assert res == {"a": 1} and err == {"b": "KeyError", "c": "cancelled"}, (res, err)`, `def collect(futures_by_key):
+    results, errors = {}, {}
+    for key, fut in futures_by_key.items():
+        if fut.cancelled():
+            errors[key] = "cancelled"
+            continue
+        exc = fut.exception()
+        if exc is not None:
+            errors[key] = type(exc).__name__
+        else:
+            results[key] = fut.result()
+    return results, errors`],
+  ["c", "Lazy thread-safe singleton factory", "Write `make_once(factory)` returning `get()` that calls `factory()` only once (double-checked locking with a `threading.Lock`) and returns the same object afterwards; `get.reset()` clears it. Works even if `factory` returns None (use a sentinel).", `def make_once(factory):
+    def get():
+        return factory()
+    return get`, `calls = []
+get = make_once(lambda: calls.append(1))
+assert get() is None and get() is None and len(calls) == 1
+obj = make_once(object)
+assert obj() is obj()
+get.reset(); get()
+assert len(calls) == 2`, `import threading
+
+def make_once(factory):
+    lock = threading.Lock()
+    missing = object()
+    state = {"value": missing}
+    def get():
+        if state["value"] is missing:
+            with lock:
+                if state["value"] is missing:
+                    state["value"] = factory()
+        return state["value"]
+    def reset():
+        with lock:
+            state["value"] = missing
+    get.reset = reset
+    return get`],
+],
+/* == end threads-processes == */
 };
