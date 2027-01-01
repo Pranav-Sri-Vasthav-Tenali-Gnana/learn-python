@@ -1,119 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == decorator-patterns == */
-'decorator-patterns': lesson({
-  learn: ['Build retry with back-off and jitter', 'Build caching and memoisation decorators safely', 'Build registration and routing decorators', 'Build validation and authorization decorators', 'Write decorators that work for sync and async functions', 'Type decorators correctly with ParamSpec'],
-  met: ['Patterns', 'Async', 'Typing'],
-  boxes: [['retry', 'Retry', 'bolt', 'back-off + jitter'], ['cache', 'Cache', 'layers', 'memoise'], ['reg', 'Register', 'flag', 'routes, plugins'], ['guard', 'Guard', 'shield', 'validate, authorise'], ['async', 'Async-aware', 'clock', 'await inside'], ['types', 'Typed', 'code', 'ParamSpec']],
-  steps: [
-    { tag: 'SETUP', n: 'Patterns', h: 'The decorators real codebases use',
-      p: ['Most production decorators fall into a few families: **resilience** (retry, timeout, circuit breaker), **performance** (cache, memoise, rate limit), **wiring** (register routes, tasks, plugins, CLI commands), **guards** (validate input, check permissions, require login), **observability** (log, time, trace) and **transactions** (wrap in a DB transaction).',
-        'This lesson builds the hard parts of each: back-off with jitter, safe caching, registration, guards, async support and typing. They also cover the decorator questions asked in senior interviews.'],
-      c: ['key', 'Resilience, performance, wiring, guards, observability, transactions: the decorator families.'], on: ['retry', 'cache', 'reg', 'guard', 'async', 'types'], note: '@retry · @cache · @app.route · @require(role) · @timed · @transactional', m: ['6', '—', '—'] },
-    { tag: 'SOLUTION', n: 'Back-off', h: 'Retry with exponential back-off and jitter',
-      p: ['Retrying immediately hammers a struggling service. **Exponential back-off** waits `base * 2 ** (attempt - 1)` seconds between attempts (0.1, 0.2, 0.4, 0.8…), capped at a maximum. **Jitter** adds randomness (`random.uniform(0, delay)`, “full jitter”) so that thousands of clients that failed at the same moment do not all retry at the same moment (the thundering herd).',
-        'Retry only **transient** errors (timeouts, connection resets, 503/429), never programming errors or 4xx validation failures, and only **idempotent** operations, or you may charge a customer twice. Libraries such as `tenacity` implement all of this; know the principles to configure them well.'],
-      c: ['warn', 'Retry only transient errors on idempotent operations, with exponential back-off, a cap and jitter.'], on: ['retry'], note: 'delay = min(cap, base * 2 ** (attempt - 1));  time.sleep(random.uniform(0, delay))', m: ['6', '—', '—'] },
-    { tag: 'SOLUTION', n: 'Caching', h: 'A caching decorator done right',
-      p: ['Key design questions: **key** (build from bound arguments: `sig.bind(*a, **k)`, `apply_defaults()`, then a tuple of sorted items, so `f(1, b=2)` and `f(1, 2)` share an entry), **expiry** (store `(value, expires_at)` and check `time.monotonic()`), **size** (bound it, evict oldest), **errors** (do not cache exceptions unless you mean to), **mutability** (return copies or immutable values).',
-        'For methods prefer `functools.cached_property` or a cache keyed by a stable ID, not `self` (module “Functions & Closures”’s leak). In services, process-local caches go stale across instances: a shared cache (Redis) or short TTLs keep data consistent.'],
-      c: ['tip', 'Cache keys from bound arguments, add TTL with time.monotonic, bound the size, never cache errors by accident.'], on: ['cache'], note: 'key = tuple(sorted(sig.bind(*a, **k).arguments.items()));  value, exp = cache.get(key, (None, 0))', m: ['6', '—', '—'] },
-    { tag: 'SOLUTION', n: 'Registration', h: 'Registration decorators: routes, tasks, plugins',
-      p: ['Frameworks map names to functions with decorators: Flask/FastAPI `@app.get("/items/{id}")`, Celery `@app.task`, Click `@cli.command()`, pytest `@pytest.fixture`. The core is tiny: the decorator stores `fn` in a registry under a key and **returns `fn` unchanged**: `def route(path): def deco(fn): ROUTES[path] = fn; return fn; return deco`.',
-        'Because registration happens at **import time**, the modules containing decorated functions must be imported for the registry to fill: the reason apps import their routers/tasks modules explicitly, and a classic “my route is not found” bug when a module is never imported.'],
-      c: ['key', 'Registration = store fn in a registry and return fn. It only works if the module is imported.'], on: ['reg'], note: 'def route(path):\n    def deco(fn): ROUTES[path] = fn; return fn\n    return deco', m: ['6', '—', '—'] },
-    { tag: 'SOLUTION', n: 'Guards', h: 'Guards: validation and authorization',
-      p: ['Guards run **before** the call and refuse it if conditions fail: `@require(role="admin")` (bind arguments, check `user.roles`, raise PermissionError), `@validate(schema=OrderIn)` (parse input with Pydantic and pass a model instead of a dict), `@login_required` (check the request’s session).',
-        'Rules: fail with specific exceptions that the framework turns into the right HTTP status (403, 422), check at definition time whatever can be checked then, and keep business logic out of the decorator: a guard decides **whether** to call, not **what** the function does. Your RAG assistant’s clearance filter is the same principle applied to data instead of calls.'],
-      c: ['tip', 'Guards decide whether to call, with specific exceptions; they never contain business logic.'], on: ['guard'], note: '@require(role="admin")\n@validate(OrderIn)\ndef create_order(user, payload: OrderIn): ...', m: ['6', '—', '—'] },
-    { tag: 'PROBLEM', n: 'Async trap', h: 'The async trap: sync wrappers around coroutines',
-      p: ['Decorate an `async def` with a plain wrapper and it silently breaks: calling the original returns a **coroutine object** immediately, so `wrapper` measures nothing, catches no exceptions, and retries nothing; the real work runs later when someone awaits the coroutine. Also `inspect.iscoroutinefunction(decorated)` becomes False, which confuses frameworks (FastAPI then runs your async endpoint in a thread pool).',
-        'A wrapper for coroutine functions must itself be `async def` and must `await fn(...)` inside: `async def wrapper(*a, **k): t = perf_counter(); try: return await fn(*a, **k) finally: log(perf_counter() - t)`.'],
-      c: ['warn', 'Wrapping async def with a sync wrapper times and catches nothing. The wrapper must be async and await.'], bad: ['async'], note: 'def wrapper(*a, **k): return fn(*a, **k)   # returns an un-awaited coroutine ✗', m: ['6', 'trap', '—'] },
-    { tag: 'SOLUTION', n: 'Sync + async', h: 'One decorator for both sync and async functions',
-      p: ['Detect the kind at decoration time and return the matching wrapper: `def timed(fn):\n    if inspect.iscoroutinefunction(fn):\n        @functools.wraps(fn)\n        async def awrapper(*a, **k):\n            t = perf_counter()\n            try: return await fn(*a, **k)\n            finally: record(fn, perf_counter() - t)\n        return awrapper\n    @functools.wraps(fn)\n    def wrapper(*a, **k): ...\n    return wrapper`.',
-        'For async **retry**, sleep with `await asyncio.sleep(delay)`, never `time.sleep` (which blocks the whole event loop). The playground exercise “async-aware timeout decorator” practises this with `asyncio.wait_for`.'],
-      c: ['key', 'Choose the wrapper type at decoration time with inspect.iscoroutinefunction; use await asyncio.sleep in async paths.'], on: ['async'], note: 'if inspect.iscoroutinefunction(fn): return async_wrapper   # keeps iscoroutinefunction True', m: ['6', 'both', '—'] },
-    { tag: 'THEORY', n: 'Typing decorators', h: 'Theory: typing decorators with ParamSpec',
-      p: ['A naïve type hint `def timed(fn: Callable) -> Callable` erases the signature: type checkers then accept any arguments to the decorated function. **`ParamSpec`** (PEP 612, Python 3.10) captures a function’s parameters: `P = ParamSpec("P"); R = TypeVar("R")\ndef timed(fn: Callable[P, R]) -> Callable[P, R]:\n    @functools.wraps(fn)\n    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R: ...`. Now mypy and pyright check calls against the original signature.',
-        '`Concatenate[Request, P]` types decorators that add or remove a leading parameter (for example injecting a `user`). Python 3.12 adds the shorter syntax `def timed[**P, R](fn: Callable[P, R]) -> Callable[P, R]`. Module “Typing” covers generics in depth.'],
-      c: ['key', 'Type decorators with ParamSpec and TypeVar so checkers keep the original signature.'], on: ['types'], note: 'def timed(fn: Callable[P, R]) -> Callable[P, R]:\n    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R: ...', m: ['6', 'both', 'typed'] },
-    { tag: 'CASE', n: 'Transactions', h: 'Case: @transactional and context-manager duality',
-      p: ['A `@transactional` decorator begins a database transaction, calls the function, commits on success and rolls back on any exception. It is the same logic as a context manager (`with transaction():`), and `contextlib.ContextDecorator` lets one class serve as **both**: define `__enter__`/`__exit__`, inherit `ContextDecorator`, and `@atomic` and `with atomic():` both work. Django’s `transaction.atomic` is exactly this.',
-        'Design point: decorators are best when the whole function is the unit (a request handler, a job); context managers are best when only part of a function needs it. Offering both is friendly API design.'],
-      c: ['tip', 'contextlib.ContextDecorator lets one class work as @decorator and as with-block (like transaction.atomic).'], on: ['guard'], note: 'class atomic(ContextDecorator):\n    def __enter__(self): begin()\n    def __exit__(self, et, e, tb): rollback() if et else commit()', m: ['6', 'both', 'typed'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: real-world decorator patterns',
-      table: [['Pattern', 'Key points'], ['Retry', 'transient errors, idempotent ops, back-off + cap + jitter'], ['Cache', 'bound-argument keys, TTL, size limit, no error caching'], ['Register', 'store and return fn; module must be imported'], ['Guards', 'specific exceptions, fail early, no business logic'], ['Async', 'async wrapper with await; detect at decoration time'], ['Typing', 'ParamSpec + TypeVar']],
-      c: ['tip', 'Do the decorator exercises in the Playground. Next module: iteration and generators.'], on: ['retry', 'cache', 'reg', 'guard', 'async', 'types'], note: 'Small closures, big leverage.', m: ['6', 'both', 'typed'] },
-  ],
-  code: { title: 'PYTHON', src: `import asyncio, functools, inspect, random, time
-from typing import Callable, ParamSpec, TypeVar
-from contextlib import ContextDecorator
-
-P = ParamSpec("P")
-R = TypeVar("R")
-
-def timed(fn: Callable[P, R]) -> Callable[P, R]:
-    if inspect.iscoroutinefunction(fn):
-        @functools.wraps(fn)
-        async def awrapper(*args: P.args, **kwargs: P.kwargs):
-            t = time.perf_counter()
-            try:
-                return await fn(*args, **kwargs)
-            finally:
-                print(f"{fn.__name__} (async) {time.perf_counter() - t:.3f}s")
-        return awrapper
-    @functools.wraps(fn)
-    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
-        t = time.perf_counter()
-        try:
-            return fn(*args, **kwargs)
-        finally:
-            print(f"{fn.__name__} {time.perf_counter() - t:.3f}s")
-    return wrapper
-
-def backoff_delays(attempts, base=0.1, cap=2.0):
-    return [round(random.uniform(0, min(cap, base * 2 ** (a - 1))), 3) for a in range(1, attempts + 1)]
-print("full-jitter delays:", backoff_delays(5))
-
-ROUTES = {}
-def route(path):
-    def deco(fn):
-        ROUTES[path] = fn
-        return fn
-    return deco
-
-@route("/hello")
-@timed
-def hello():
-    return "hello"
-
-@timed
-async def slow():
-    await asyncio.sleep(0.2)
-    return "slow done"
-
-class atomic(ContextDecorator):
-    def __enter__(self):
-        print("BEGIN"); return self
-    def __exit__(self, et, e, tb):
-        print("ROLLBACK" if et else "COMMIT"); return False
-
-@atomic()
-def transfer():
-    print("  moving money")
-
-print(ROUTES["/hello"](), inspect.iscoroutinefunction(slow))
-print(await slow())
-transfer()
-with atomic():
-    print("  partial work")` },
-  quiz: [
-    ['Why add jitter to retry delays?', ['Faster retries', 'Avoid many clients retrying at the same instant', 'Required by HTTP'], 1, 'Thundering herd.'],
-    ['A sync wrapper around an async def…', ['Works fine', 'Returns an un-awaited coroutine; timing/errors are missed', 'Raises SyntaxError'], 1, 'Wrapper must be async and await.'],
-    ['Which typing tool preserves a decorated function’s parameters?', ['Any', 'ParamSpec', 'Callable[..., Any]'], 1, 'PEP 612.'],
-  ] }),
-/* == end decorator-patterns == */
 /* == decorator-basics == */
 'decorator-basics': lesson({
   min: 33,
@@ -713,4 +599,228 @@ decorator: ['Csv'] __init_subclass__: ['Csv', 'FastCsv']
   cheat: ["Class as decorator: `__init__(self, fn)` + `__call__(self, *a, **k)`; its object replaces the function.","First line: `functools.update_wrapper(self, fn)`. The type is no longer “function”.","Methods: `def __get__(self, obj, owner=None): return self if obj is None else types.MethodType(self, obj)`.","One object per decorated function: all instances of the class share its state.","With settings: `__init__(settings)`, `__call__(fn)` returns a normal wrapper function.","Stacks: `classmethod`, `staticmethod`, `property` on top, your own decorators below.","Decorator for a class: `C = deco(C)`; change it and return the same class.","One class → decorator. All subclasses → `__init_subclass__`. Creation itself → metaclass."],
 }),
 /* == end class-decorators == */
+/* == decorator-patterns == */
+'decorator-patterns': lesson({
+  min: 36,
+  learn: ["Build a retry with back-off, a cap and jitter, and know what must not be retried","Build a cache decorator with a sound key","Write registration, guard and circuit breaker decorators","Write one decorator for normal and async functions","Keep the types of a decorated function with `ParamSpec`","Put several decorators into the right order"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["retry","Retry","bolt","back-off + jitter"],["cache","Cache","layers","remember results"],["reg","Register","flag","routes, plugins"],["guard","Guard","shield","check, then call"],["async","Async-aware","clock","await inside"],["types","Typed","code","ParamSpec"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Patterns", h: "Which decorators do real projects use?", 
+      p: ["Most production decorators fall into a few families: **resilience** (retry, timeout, circuit breaker), **performance** (cache, memoise, rate limit), **wiring** (register routes, tasks, plugins, CLI commands), **guards** (validate input, check permissions, require login), **observability** (log, time, trace) and **transactions** (wrap in a DB transaction). Most projects have one of each, and after a year somebody has added five more without need.",
+          "Look for the three places that you know from the first lesson, and each family explains itself. Guards work **before** the call and can prevent it. Measuring and tracing work **before and after**. Retry and cache decide **how often** the function runs: several times, or not at all. Registration does nothing at the call, only at the import. We take a small order service through the lesson: it has routes, rights, a payment provider that fails now and then, and functions that are `async`."],
+      c: ["key","Six families: resilience, speed, wiring, guards, observation, transactions. Each uses one place around the call."], on: ["retry"], o: {"mem":{"l":"Patterns","c":["@retry · @cache · @route · @require · @timed · @atomic","before, after, instead of, or only at import","the same three lines around fn"],"hl":[2]}},
+      f: [["retry","mem","good","before, after, instead of, or only at import"]], note: "@app.route(\"/orders\") · @require(role=\"sales\") · @timed · def orders(user): ...", m: ["@retry · @cache · @route · @require · @timed · @atomic","before, after, instead of, or only at import","the same three lines around fn"] },
+    { tag: "SOLUTION", n: "Back-off", h: "How long do you wait before the next attempt?", 
+      p: ["Retrying immediately hammers a struggling service. **Exponential back-off** waits `base * 2 ** (attempt - 1)` seconds between attempts (0.1, 0.2, 0.4, 0.8…), capped at a maximum. **Jitter** adds randomness (`random.uniform(0, delay)`, “full jitter”) so that thousands of clients that failed at the same moment do not all retry at the same moment (the thundering herd).",
+          "Look at the numbers with `base=0.1`: the pauses are at most 0.1, 0.2, 0.4, 0.8 seconds. Without the cap, attempt 12 would wait more than three minutes. With full jitter each client draws a number between 0 and this limit, so a thousand clients spread over the whole interval and no longer knock all at once. If the server itself says how long to wait, in the header `Retry-After`, believe the server and not your formula. And set a limit for the total time too, since the user is waiting."],
+      c: ["key","`min(cap, base * 2 ** n)`, and of that a random part. Plus a limit for attempts and total time."], on: ["retry"], o: {"mem":{"l":"Back-off","c":["attempts 1, 2, 3, 4 with base 0.1","at most 0.1 · 0.2 · 0.4 · 0.8 s, each drawn at random","1000 clients no longer come together"],"hl":[2]}},
+      f: [["retry","mem","good","at most 0.1 · 0.2 · 0.4 · 0.8 s, each drawn at random"]], note: "delay = min(cap, base * 2 ** (attempt - 1));  time.sleep(random.uniform(0, delay))", m: ["attempts 1, 2, 3, 4 with base 0.1","at most 0.1 · 0.2 · 0.4 · 0.8 s, each drawn at random","1000 clients no longer come together"] },
+    { tag: "PROBLEM", n: "What not to retry", h: "When does a retry make it worse?", 
+      p: ["**Wrong errors**: a TypeError or “422 invalid” fails the tenth time as well. Retry only what may pass: timeouts, lost connections, 429 and 503. **Operations with an effect**: a payment request runs into a timeout, but the money has been taken; the answer was lost, not the request. A second attempt pays twice. So retry only operations that may run twice without harm, or send an **idempotency key**, with which the other side recognises the repetition.",
+          "**Nested retries**: if the client, the service and the database driver each try three times, one click becomes 3 × 3 × 3 = 27 queries, and just when the database is already struggling. Retry in **one** layer, usually the one nearest to the failing call or the outermost one, and nowhere else. Ready libraries such as `tenacity` give you all the switches, but these three decisions they cannot make for you. They belong in the review of every `@retry`."],
+      c: ["warn","Retry only passing errors, only repeatable operations, and only in one layer."], bad: ["retry"], o: {"mem":{"l":"What not to retry","c":["three layers with three attempts each","3 × 3 × 3","27 queries for one click"],"hl":[2]}},
+      f: [["retry","mem","bad","3 × 3 × 3"]], note: "@retry(on=(TimeoutError, ConnectionError))      # never: on=(Exception,)", m: ["three layers with three attempts each","3 × 3 × 3","27 queries for one click"] },
+    { tag: "SOLUTION", n: "Caching", h: "What belongs in a cache decorator?", 
+      p: ["Key design questions: **key** (build from bound arguments: `sig.bind(*a, **k)`, `apply_defaults()`, then a tuple of sorted items, so `f(1, b=2)` and `f(1, 2)` share an entry), **expiry** (store `(value, expires_at)` and check `time.monotonic()`), **size** (bound it, evict oldest), **errors** (do not cache exceptions unless you mean to), **mutability** (return copies or immutable values). Each of these five points is a bug that somebody has already had.",
+          "Now think of errors and lifetime. If the function raises, store nothing, otherwise one short failure stays for ten minutes. If the result may be None, `if cached is None` mixes up “not there” and “the answer is None”; use `if key in cache`. For methods do not put `self` into the key, as the lesson on `functools` has shown. And remember that this cache lives in one process: with four workers there are four, and each is out of date in its own way. A short lifetime or a shared cache is the usual answer."],
+      c: ["key","Key from `bind`, lifetime with a monotonic clock, a limited size, no errors in the cache."], on: ["cache"], o: {"mem":{"l":"Caching","c":["f(1, b=2) and f(1, 2)","bind + apply_defaults → the same pairs of names and values","one entry instead of two"],"hl":[2]}},
+      f: [["cache","mem","good","bind + apply_defaults → the same pairs of names and values"]], note: "b = sig.bind(*a, **k); b.apply_defaults(); key = tuple(b.arguments.items())", m: ["f(1, b=2) and f(1, 2)","bind + apply_defaults → the same pairs of names and values","one entry instead of two"] },
+    { tag: "CONCEPT", n: "Circuit breaker", h: "What if the provider is down for an hour?", 
+      p: ["Then each request waits for its timeout, threads and connections pile up, and your own service falls too. A **circuit breaker** is the fuse for this. It counts failures in a row. After, for example, five it opens: for thirty seconds every call is refused **at once**, without asking the provider. Then it lets one call through as a test (“half open”). If this one succeeds, the circuit closes again, if not, it stays open for another thirty seconds.",
+          "As a decorator it has state per function, in `deco`, and a `clock` as a setting. Two decisions are yours. What does the caller get when it is open: an error, an older value, a simpler answer? And what counts as a failure: a timeout does, a “not found” does not. Retry and breaker complete each other: retry helps with an error of a second, the breaker with one of an hour. In this order: `@retry` outside must not retry “circuit open”."],
+      c: ["key","Count failures in a row; then refuse at once for a while; then one test call."], on: ["retry"], o: {"mem":{"l":"Circuit breaker","c":["five timeouts in a row","open: refuse at once for 30 s, then one test","the service stays alive, the provider can recover"],"hl":[2]}},
+      f: [["retry","mem","good","open: refuse at once for 30 s, then one test"]], note: "closed → (5 failures) → open → (30 s) → half open → one test → closed or open", m: ["five timeouts in a row","open: refuse at once for 30 s, then one test","the service stays alive, the provider can recover"] },
+    { tag: "SOLUTION", n: "Registration", h: "How does a framework find your functions?", 
+      p: ["Frameworks map names to functions with decorators: Flask/FastAPI `@app.get(\"/items/{id}\")`, Celery `@app.task`, Click `@cli.command()`, pytest `@pytest.fixture`. The core is tiny: the decorator stores `fn` in a registry under a key and **returns `fn` unchanged**: `def route(path): def deco(fn): ROUTES[path] = fn; return fn; return deco`. That is why `orders` can still be called and tested like any normal function.",
+          "Because registration happens at **import time**, the modules containing decorated functions must be imported for the registry to fill: the reason apps import their routers/tasks modules explicitly, and a classic “my route is not found” bug when a module is never imported. Importing them in one list is dull, but everybody can see what is there."],
+      c: ["key","Store `fn` and return `fn`. It works only if the module is imported."], on: ["reg"], o: {"mem":{"l":"Registration","c":["@route(\"/orders\")","ROUTES[\"/orders\"] = orders, at import","no wrapper, no cost per call"],"hl":[2]}},
+      f: [["reg","mem","good","ROUTES[\"/orders\"] = orders, at import"]], note: "def route(path): · def deco(fn): ROUTES[path] = fn; return fn · return deco", m: ["@route(\"/orders\")","ROUTES[\"/orders\"] = orders, at import","no wrapper, no cost per call"] },
+    { tag: "SOLUTION", n: "Guards", h: "Who may call this function?", 
+      p: ["Guards run **before** the call and refuse it if conditions fail: `@require(role=\"admin\")` (bind arguments, check `user.roles`, raise PermissionError), `@validate(schema=OrderIn)` (parse input with Pydantic and pass a model instead of a dict), `@login_required` (check the request’s session). The function below can then rely on it: whoever arrives there has the right role and valid data, and it needs no second check.",
+          "Rules: fail with specific exceptions that the framework turns into the right HTTP status (403, 422), check at definition time whatever can be checked then, and keep business logic out of the decorator: a guard decides **whether** to call, not **what** the function does. Your RAG assistant’s clearance filter is the same principle applied to data instead of calls. It is checked at each call, since rights can change between two calls."],
+      c: ["key","A guard decides whether to call, with a precise exception. It contains no business rules."], on: ["guard"], o: {"mem":{"l":"Guards","c":["orders(user) with role \"guest\"","the wrapper checks before the call","PermissionError, orders never ran"],"hl":[2]}},
+      f: [["guard","mem","good","the wrapper checks before the call"]], note: "@require(role=\"sales\") · def orders(user): ...", m: ["orders(user) with role \"guest\"","the wrapper checks before the call","PermissionError, orders never ran"] },
+    { tag: "PROBLEM", n: "Async trap", h: "Why does @retry not retry an async function?", 
+      p: ["Calling an `async def` function does **not** run it. It returns a coroutine, at once and without an error. A plain wrapper, `return fn(*args, **kwargs)`, is finished at that moment: its clock shows 0.000 s, its `try/except` has seen no error, its loop has returned at the first attempt. The work happens later, when the caller writes `await`, and by then the wrapper has long been gone. Nothing warns you: the function still works, only the decorator has no effect.",
+          "A second damage is less visible. `inspect.iscoroutinefunction(decorated)` is now False, since the wrapper is a normal function. FastAPI then thinks it has a blocking function and runs it in a thread pool. You notice the trap with one simple test: decorate an async function that always fails, and check that your retry has called it three times. Every decorator that does something **after** the call needs this test."],
+      c: ["warn","A plain wrapper around `async def` is finished before the work begins. It measures, catches and repeats nothing."], bad: ["async"], o: {"mem":{"l":"Async trap","c":["@retry above async def pay","fn() returns a coroutine without an error","“success” at the first attempt, the error comes at the await"],"hl":[2]}},
+      f: [["async","mem","bad","fn() returns a coroutine without an error"]], note: "def wrapper(*a, **k): return fn(*a, **k)   # returns an un-awaited coroutine ✗", m: ["@retry above async def pay","fn() returns a coroutine without an error","“success” at the first attempt, the error comes at the await"] },
+    { tag: "SOLUTION", n: "Sync + async", h: "How do you write one decorator for both?", 
+      p: ["Ask once, when decorating: `if inspect.iscoroutinefunction(fn):` and then return an `async def` wrapper which does `return await fn(*args, **kwargs)` inside its `try`. Otherwise return the normal one. Both stand below each other in `deco`, and the same lines appear twice; that is the price, and it is smaller than all tricks to avoid it. Put the common part, such as calculating the pause or storing the time, into a small helper function.",
+          "In the async version everything that waits must wait with `await`: `await asyncio.sleep(pause)` and not `time.sleep`, which would stop the event loop and with it all other requests. Instead of a `threading.Lock` use an `asyncio.Lock`. And be careful with `except BaseException`: a cancelled task raises `CancelledError`, and a retry must never swallow that. Use `inspect.iscoroutinefunction`; the function of the same name in `asyncio` has been deprecated since 3.14."],
+      c: ["key","Decide at decoration time. The async wrapper awaits inside the `try` and sleeps with `asyncio.sleep`."], on: ["async"], o: {"mem":{"l":"Sync + async","c":["@timed on get (async) and put (normal)","iscoroutinefunction? yes → async wrapper, no → normal wrapper","both measured correctly"],"hl":[2]}},
+      f: [["async","mem","good","iscoroutinefunction? yes → async wrapper, no → normal wrapper"]], note: "if inspect.iscoroutinefunction(fn): · async def wrapper(*a, **k): ... return await fn(*a, **k)", m: ["@timed on get (async) and put (normal)","iscoroutinefunction? yes → async wrapper, no → normal wrapper","both measured correctly"] },
+    { tag: "THEORY", n: "Typing decorators", h: "Does the editor still know the parameters?", 
+      p: ["With the obvious hint `def timed(fn: Callable) -> Callable` it does not. For the type checker, `orders` is then “some callable”: every call is accepted, and completion shows nothing. `wraps` helps at run time, not here. The right form says “what goes in comes out again”, and for that it needs two type variables: **`P`** for all the parameters together (a `ParamSpec`) and **`R`** for the result. Since Python 3.12 you write them directly: `def timed[**P, R](fn: Callable[P, R]) -> Callable[P, R]:`.",
+          "In the wrapper they appear as `*args: P.args, **kwargs: P.kwargs`, always both together, and `-> R`. Before 3.12 you define them first, `P = ParamSpec(\"P\")` and `R = TypeVar(\"R\")`. If your decorator passes something extra to the function, a session or a user, use `Concatenate[Session, P]`: the function takes a session and P, the decorated one only P. And for an async function the result type is `Awaitable[R]`, so a decorator for both kinds needs two `@overload` lines."],
+      c: ["key","`def deco[**P, R](fn: Callable[P, R]) -> Callable[P, R]`: the checker keeps the original signature."], on: ["types"], o: {"mem":{"l":"Typing decorators","c":["orders(usr=ada)","with Callable: accepted · with ParamSpec: unknown name “usr”","the mistake is seen in the editor"],"hl":[2]}},
+      f: [["types","mem","good","with Callable: accepted · with ParamSpec: unknown name “usr”"]], note: "def timed[**P, R](fn: Callable[P, R]) -> Callable[P, R]: · def wrapper(*args: P.args, **kwargs: P.kwargs) -> R: ...", m: ["orders(usr=ada)","with Callable: accepted · with ParamSpec: unknown name “usr”","the mistake is seen in the editor"] },
+    { tag: "CASE", n: "Transactions", h: "Can a decorator also be a with block?", 
+      p: ["`@atomic()` starts a database transaction, calls the function, and ends with COMMIT or, after an error, with ROLLBACK. The same logic is useful for a **part** of a function, as `with atomic():`. You need not write it twice. Write a context manager with `__enter__` and `__exit__` and let it inherit from `contextlib.ContextDecorator`: then the object can also be used as a decorator. What you make with `@contextmanager` has this ability already. Django’s `transaction.atomic` works in this way.",
+          "Two traps. As a decorator without brackets, `@atomic`, the class would receive the function as its first setting, so write `@atomic()`. And with async functions the old problem came back: up to Python 3.14 the block ended **before** the coroutine was awaited, so COMMIT came first and the work after it. Python 3.15 recognises coroutine and generator functions here and keeps the block open. For older versions use `@asynccontextmanager`, whose objects decorate async functions correctly."],
+      c: ["key","`ContextDecorator`: one class for `@atomic()` and `with atomic():`. Async functions only from 3.15 on."], on: ["guard"], o: {"mem":{"l":"Transactions","c":["@atomic() above async def move, Python 3.14","BEGIN, COMMIT, and then the work","in 3.15: BEGIN, work, COMMIT"],"hl":[2]}},
+      f: [["guard","mem","good","BEGIN, COMMIT, and then the work"]], note: "class atomic(ContextDecorator): · def __enter__(self): begin() · def __exit__(self, et, e, tb): rollback() if et else commit()", m: ["@atomic() above async def move, Python 3.14","BEGIN, COMMIT, and then the work","in 3.15: BEGIN, work, COMMIT"] },
+    { tag: "TRADE-OFF", n: "Right order", h: "In which order do five decorators stand?", 
+      p: ["Write down what each layer must see, then the order follows. **Registration** is at the top: the framework must get the completely wrapped function, otherwise requests go past the guard. Then the **guard**: whoever may not call should cost nothing and must not get anything out of the cache. Then **measuring**, if you want to know what the user feels, including all attempts. Then the **cache**: a hit makes the rest unnecessary. Then **retry**, and right above the function the **transaction**, so that each attempt gets a fresh one.",
+          "Change two lines, and the meaning changes. With the cache above the guard, a guest receives the answer that was stored for the boss. With the transaction above the retry, all attempts run in the same transaction, which after the first error is already broken. With the clock below the retry, you measure single attempts, and the report looks fine although users wait for seconds. So treat the order like code: it deserves a comment and a test."],
+      c: ["key","Register → guard → measure → cache → retry → transaction → function."], on: ["reg"], o: {"mem":{"l":"Right order","c":["@cache above @require","a hit answers before the guard is asked","the guest sees the data of the boss"],"hl":[2]}},
+      f: [["reg","mem","good","a hit answers before the guard is asked"]], note: "@route(\"/orders\") · @require(role=\"sales\") · @timed · @cached(ttl=60) · @retry(times=3) · @atomic()", m: ["@cache above @require","a hit answers before the guard is asked","the guest sees the data of the boss"] },
+    { tag: "CONCEPT", n: "Checklist", h: "When is a decorator ready for production?", 
+      p: ["Go through these points. **Identity**: `wraps`, and the types with `ParamSpec`. **Results and errors**: the result is returned, exceptions go through unchanged or as a documented type, and nothing is swallowed. **Kinds of functions**: normal, async, methods, generators, or a clear TypeError at decoration time for a kind that is not supported. **State**: one per function, limited in size, protected by a lock if threads use it.",
+          "**Settings**: keyword-only, checked at import, with `clock` and `sleep` for tests. **Visibility**: a log line or a counter for everything unusual: a retry, an open circuit, a refused call. Otherwise your service hides its problems from you; a retry that always helps at the second attempt is an error nobody knows of. And the hardest point: could a plain call, `call_with_retry(fn)`, do the same more clearly? A decorator hides something. It should be worth it."],
+      c: ["key","Identity, errors, async, state, settings, visibility. And the question whether it must be a decorator."], on: ["guard"], o: {"mem":{"l":"Checklist","c":["a retry that always succeeds at attempt 2","no log line: nobody knows · a counter: seen on the first day","a real fault is found"],"hl":[2]}},
+      f: [["guard","mem","good","no log line: nobody knows · a counter: seen on the first day"]], note: "log.warning(\"retry %s: attempt %d after %r\", fn.__name__, attempt, error)", m: ["a retry that always succeeds at attempt 2","no log line: nobody knows · a counter: seen on the first day","a real fault is found"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["The patterns look different, but they are the same few lines: something before the call, after it, or instead of it. What makes them good are decisions, not code. A retry needs to know which errors pass and which operations may run twice. A cache needs a key that means the call, and a lifetime. A guard must stand where nothing can go past it. And with an `async` function everything after the call must happen after the `await`.",
+          "That completes the module. You can take a decorator apart into three levels, know when each runs, can make it bind to methods, and can put several into the right order. For libraries look first at what exists: `functools`, `tenacity`, `contextlib`, your framework. In the next module, “Iteration & Generators”, you get to know the other great tool for hiding work from the caller: functions that can pause in the middle."],
+      c: ["key","The code is short. The decisions are the work: which errors, which key, which order."], on: ["retry"], o: {"mem":{"l":"Recap","c":["a new decorator","before, after or instead of? which errors? which order? async too?","write the test, then the wrapper"],"hl":[2]}},
+      f: [["retry","mem","good","before, after or instead of? which errors? which order? async too?"]], note: "Small closures, big leverage.", m: ["a new decorator","before, after or instead of? which errors? which order? async too?","write the test, then the wrapper"],
+      table: [["Pattern","Key points"],["Retry","transient errors, idempotent ops, back-off + cap + jitter"],["Cache","bound-argument keys, TTL, size limit, no error caching"],["Register","store and return fn; module must be imported"],["Guards","specific exceptions, fail early, no business logic"],["Async","async wrapper with await; detect at decoration time"],["Typing","ParamSpec + TypeVar"],["Order","register · guard · measure · cache · retry · transaction"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `import asyncio, functools, inspect
+
+def backoff(attempt, base=0.1, cap=2.0):
+    return min(cap, base * 2 ** (attempt - 1))
+print("upper limits:", [backoff(n) for n in range(1, 8)])
+
+def retry(*, times, on, sleep, asleep=None):
+    def deco(fn):
+        def pause(attempt, error):             # the part that both wrappers share
+            if attempt == times:
+                raise error
+            return backoff(attempt)
+        if inspect.iscoroutinefunction(fn):
+            @functools.wraps(fn)
+            async def awrapper(*args, **kwargs):
+                for attempt in range(1, times + 1):
+                    try:
+                        return await fn(*args, **kwargs)
+                    except on as e:
+                        await asleep(pause(attempt, e))
+            return awrapper
+        @functools.wraps(fn)
+        def wrapper(*args, **kwargs):
+            for attempt in range(1, times + 1):
+                try:
+                    return fn(*args, **kwargs)
+                except on as e:
+                    sleep(pause(attempt, e))
+        return wrapper
+    return deco
+
+pauses, calls = [], []
+async def fake_sleep(seconds): pauses.append(seconds)
+policy = retry(times=3, on=(ConnectionError,), sleep=pauses.append, asleep=fake_sleep)
+
+@policy
+def load():
+    calls.append("load")
+    if calls.count("load") < 3: raise ConnectionError("down")
+    return "data"
+@policy
+async def pay():
+    calls.append("pay")
+    if calls.count("pay") < 2: raise ConnectionError("down")
+    return "paid"
+async def main():
+    print(load(), "|", await pay(), "|", calls, pauses)
+    try:
+        print(await broken())
+    except ConnectionError as e:
+        print("the plain wrapper caught nothing:", e)
+print("still a coroutine function:", inspect.iscoroutinefunction(pay))
+
+def naive(fn):                                 # the async trap
+    def wrapper():
+        try:
+            return fn()
+        except ConnectionError:
+            return "caught"
+    return wrapper
+@naive
+async def broken(): raise ConnectionError("down")
+await main()`, out: `upper limits: [0.1, 0.2, 0.4, 0.8, 1.6, 2.0, 2.0]
+still a coroutine function: True
+data | paid | ['load', 'load', 'load', 'pay', 'pay'] [0.1, 0.2, 0.1]
+the plain wrapper caught nothing: down
+` },
+  codes: [{ title: 'PYTHON', name: "stack.py", src: `import functools, inspect, sys
+from contextlib import ContextDecorator
+
+ROUTES, log = {}, []
+
+def route(path):
+    def deco(fn):
+        ROUTES[path] = fn                      # gets the completely wrapped function
+        return fn
+    return deco
+
+def require(*, role):
+    def deco(fn):
+        @functools.wraps(fn)
+        def wrapper(user, *args):
+            if role not in user["roles"]:
+                raise PermissionError(f"needs {role}")
+            return fn(user, *args)
+        return wrapper
+    return deco
+
+def cached(fn):
+    store = {}
+    sig = inspect.signature(fn)
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        b = sig.bind(*args, **kwargs)
+        b.apply_defaults()
+        key = tuple((k, v) for k, v in b.arguments.items() if k != "user")
+        if key not in store:
+            store[key] = fn(*args, **kwargs)
+        return store[key]
+    wrapper.store = store
+    return wrapper
+
+class atomic(ContextDecorator):
+    def __enter__(self): log.append("BEGIN")
+    def __exit__(self, et, e, tb): log.append("ROLLBACK" if et else "COMMIT")
+
+@route("/orders")
+@require(role="sales")
+@cached
+@atomic()
+def orders(user, limit=10):
+    log.append("query")
+    return f"{limit} orders"
+
+boss, guest = {"roles": ["sales"]}, {"roles": []}
+handler = ROUTES["/orders"]
+print(handler(boss), "|", handler(boss, 10), "|", log)
+try:
+    handler(guest)
+except PermissionError as e:
+    print("guest:", e)
+
+wrong = cached(require(role="sales")(lambda user, limit=10: "secret"))
+print(wrong(boss), "| cache above the guard, guest gets:", wrong(guest))
+
+with atomic():                                 # the same class as a block
+    log.append("partial work")
+print(log[-3:])
+
+log.clear()
+@atomic()
+async def move(): log.append("work")
+await move()
+right_order = log == ["BEGIN", "work", "COMMIT"]
+print("async: right order only from 3.15 on:", right_order == (sys.version_info >= (3, 15)))`, out: `10 orders | 10 orders | ['BEGIN', 'query', 'COMMIT']
+guest: needs sales
+secret | cache above the guard, guest gets: secret
+['BEGIN', 'partial work', 'COMMIT']
+async: right order only from 3.15 on: True
+` }],
+  quiz: [["Why add jitter to retry delays?",["Faster retries","Avoid many clients retrying at the same instant","Required by HTTP"],1,"Thundering herd."],["A plain wrapper around an async def…",["Works fine","Returns an un-awaited coroutine; timing and errors are missed","Raises SyntaxError"],1,"Wrapper must be async and await."],["Where does the guard stand relative to the cache?",["Above it","Below it","It makes no difference"],0,"Otherwise a hit answers without any check."]],
+  cheat: ["Retry: passing errors only, repeatable operations only, one layer, `min(cap, base * 2 ** n)` with jitter.","Cache: key from `sig.bind` + `apply_defaults`, a lifetime, a limit, no errors stored.","Circuit breaker: n failures in a row → refuse at once for a while → one test call.","Registration: store and return `fn`; the module must be imported.","Async: decide with `inspect.iscoroutinefunction(fn)`; `await` in the `try`, `asyncio.sleep`.","Types: `def deco[**P, R](fn: Callable[P, R]) -> Callable[P, R]`.","`ContextDecorator`: `@atomic()` and `with atomic():`; async functions only since 3.15.","Order: register · guard · measure · cache · retry · transaction · function."],
+}),
+/* == end decorator-patterns == */
 };

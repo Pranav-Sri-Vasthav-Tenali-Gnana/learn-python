@@ -1,319 +1,4 @@
 export default {
-/* == decorator-patterns == */
-'decorator-patterns': [
-  ['m', 'Which pattern does `@app.route("/x")` implement?', ['Caching', 'Retry', 'Registration', 'Timing'], 2, 'It records the view function.'],
-  ['m', 'An authorization decorator should check permissions…', ['at import time', 'in __init__', 'never', 'inside the wrapper on every call'], 3, 'Per-request state.'],
-  ['m', 'How should a decorator handle an async function?', ['Wrap with a sync wrapper', 'Use asyncio.run in the wrapper', 'Detect it (inspect.iscoroutinefunction) and return an async wrapper that awaits', 'It cannot'], 2, 'Sync wrappers return an unawaited coroutine.'],
-  ['m', 'Wrapping an async function with a plain sync timing wrapper measures…', ['the full await time', 'nothing', 'an error', 'only coroutine creation (almost zero)'], 3, 'The body runs when awaited later.'],
-  ['m', 'A validation decorator that uses type hints should read them with…', ['fn.__annotations__ raw always', 'dir(fn)', 'typing.get_type_hints(fn) (resolves strings/forward refs)', 'eval'], 2, 'Handles postponed annotations.'],
-  ['m', 'What does a “circuit breaker” decorator do?', ['Retries forever', 'Caches results', 'Logs calls', 'Stops calling a failing dependency for a cool-down period after repeated failures'], 3, 'Fail fast instead of piling up timeouts.'],
-  ['m', 'What is `contextlib.ContextDecorator` for?', ['Async only', 'Caching', 'Making a context manager usable as a decorator too', 'Classes only'], 2, 'with-block or @decorator.'],
-  ['m', 'Signature-preserving decorators matter for which frameworks most?', ['NumPy', 'requests', 'logging', 'FastAPI, pytest, Click, Typer'], 3, 'They build behaviour from signatures.'],
-  ['m', 'A caching decorator for methods should usually key on…', ['self (the object) only', 'id(self) without care', 'an explicit, hashable identity plus arguments, without keeping self alive', 'nothing'], 2, 'Avoid leaks; consider cached_property or per-instance caches.'],
-  ['m', 'What does a “trace/observability” decorator typically add?', ['Retries', 'Caching', 'Validation', 'Spans/metrics with function name, duration and outcome'], 3, 'OpenTelemetry provides such decorators.'],
-  ['m', 'Where should the decision “is the user an admin?” come from in a decorator?', ['A global set at import', 'The decorator arguments only', 'The request/context available at call time (argument or ContextVar)', 'Environment variables'], 2, 'Decorator args configure the rule; call context supplies the user.'],
-  ['m', 'A `@timeout(seconds)` decorator is straightforward to implement correctly for…', ['sync CPU code', 'async code via asyncio.timeout', 'any code with signals on all platforms', 'threads'], 1, 'Killing sync code safely is hard; async has cancellation.'],
-  ['m', 'Which is a risk of decorators that swallow exceptions (e.g. @suppress)?', ['Speed', 'Hidden bugs and None results flowing onward', 'Memory', 'None'], 1, 'Return explicit results or log loudly.'],
-  ['m', 'What does `@functools.singledispatchmethod` do?', ['Caches methods', 'Dispatches a method on the type of its first non-self argument', 'Makes methods static', 'Retries'], 1, 'singledispatch for methods.'],
-  ['m', 'Which decorator from contextlib turns a generator into a context manager?', ['@closing', '@contextmanager', '@suppress', '@nullcontext'], 1, 'yield splits setup and teardown.'],
-  ['m', 'Idempotency matters for which decorator?', ['@timed', '@retry', '@register', '@deprecated'], 1, 'Retrying non-idempotent operations duplicates effects.'],
-  ['m', 'A decorator that injects a database session into the function is an example of…', ['Strategy', 'Dependency injection (Concatenate in typing)', 'Singleton', 'Visitor'], 1, 'It adds a leading parameter.'],
-  ['m', 'Why log with `stacklevel=2` (or more) in decorator-based logging helpers?', ['Faster', 'So the log record points at the caller, not the wrapper', 'Required', 'Prevents duplicates'], 1, 'Same idea as warnings stacklevel.'],
-  ['m', 'Best way to make a decorator configurable per environment (prod vs test)?', ['if statements on globals at import', 'Read configuration at call time or inject dependencies', 'Monkeypatch after import', 'Two copies of code'], 1, 'Decorator bodies run once at import.'],
-  ['m', 'What do “hookwrapper” style decorators (pluggy) or middleware chains resemble?', ['Metaclasses', 'Descriptors', 'Generators only', 'Stacked decorators wrapping calls'], 3, 'Layers around a core call.'],
-  ['o', `import asyncio, inspect, functools
-def timed(fn):
-    if inspect.iscoroutinefunction(fn):
-        @functools.wraps(fn)
-        async def aw(*a): return "async " + await fn(*a)
-        return aw
-    @functools.wraps(fn)
-    def w(*a): return "sync " + fn(*a)
-    return w
-@timed
-async def get(): return "a"
-@timed
-def put(): return "p"
-async def main():
-    print(await get(), put(), inspect.iscoroutinefunction(get))
-await main()`, ["async a sync p True", "sync a sync p False", "async a sync p False", "TypeError"], 0, 'Separate async wrapper keeps it a coroutine function.'],
-  ['o', `def sync_wrapper(fn):
-    def w(*a): return fn(*a)
-    return w
-@sync_wrapper
-async def job(): return 1
-import inspect
-r = job()
-print(type(r).__name__, inspect.iscoroutinefunction(job))
-r.close()`, ["coroutine False", "int False", "coroutine True", "int True"], 0, 'The sync wrapper returns an unawaited coroutine.'],
-  ['o', `ROUTES = {}
-def route(path):
-    def deco(fn):
-        ROUTES[path] = fn
-        return fn
-    return deco
-@route("/")
-def home(): return "home"
-@route("/about")
-def about(): return "about"
-print({p: f() for p, f in ROUTES.items()})`, ["{'/': 'home', '/about': 'about'}", "{}", "{'home': '/', 'about': '/about'}", "TypeError"], 0, 'Registration pattern.'],
-  ['o', `import functools
-def requires(role):
-    def deco(fn):
-        @functools.wraps(fn)
-        def w(user, *a):
-            if role not in user["roles"]:
-                return "403"
-            return fn(user, *a)
-        return w
-    return deco
-@requires("admin")
-def delete(user, item): return "deleted " + item
-print(delete({"roles": ["admin"]}, "x"), delete({"roles": []}, "y"))`, ["deleted x 403", "403 403", "deleted x deleted y", "TypeError"], 0, 'Checked per call.'],
-  ['o', `from contextlib import ContextDecorator
-class tag(ContextDecorator):
-    def __init__(self, name): self.name = name
-    def __enter__(self): print("enter", self.name); return self
-    def __exit__(self, *exc): print("exit", self.name); return False
-@tag("deco")
-def f(): print("body")
-f()
-with tag("with"):
-    print("block")`, ["enter deco\nbody\nexit deco\nenter with\nblock\nexit with", "body\nenter deco\nexit deco\nblock", "enter deco\nexit deco\nbody\nblock", "TypeError"], 0, 'Works both ways.'],
-  ['o', `import functools
-def suppress(*errs):
-    def deco(fn):
-        @functools.wraps(fn)
-        def w(*a):
-            try:
-                return fn(*a)
-            except errs:
-                return None
-        return w
-    return deco
-@suppress(ZeroDivisionError)
-def div(a, b): return a / b
-print(div(4, 2), div(1, 0))`, ["2.0 None", "2 None", "2.0 ZeroDivisionError", "None None"], 0, 'Swallowed errors become None.'],
-  ['o', `state = {"fails": 0, "open": False}
-def breaker(limit):
-    def deco(fn):
-        def w():
-            if state["open"]:
-                return "fast-fail"
-            try:
-                return fn()
-            except IOError:
-                state["fails"] += 1
-                if state["fails"] >= limit:
-                    state["open"] = True
-                return "error"
-        return w
-    return deco
-@breaker(2)
-def call(): raise IOError
-print([call() for _ in range(4)])`, ["['error', 'error', 'fast-fail', 'fast-fail']", "['error', 'error', 'error', 'error']", "['error', 'fast-fail', 'fast-fail', 'fast-fail']", "IOError"], 0, 'Opens after 2 failures.'],
-  ['o', `import functools, typing
-def typed(fn):
-    hints = typing.get_type_hints(fn)
-    @functools.wraps(fn)
-    def w(**kw):
-        for k, v in kw.items():
-            if not isinstance(v, hints[k]):
-                return "bad " + k
-        return fn(**kw)
-    return w
-@typed
-def mk(name: str, age: int): return name + str(age)
-print(mk(name="a", age=3), mk(name="a", age="3"))`, ["a3 bad age", "a3 a3", "bad name bad age", "TypeError"], 0, 'Runtime type checks from hints.'],
-  ['o', `import asyncio, functools
-def timeout(sec):
-    def deco(fn):
-        @functools.wraps(fn)
-        async def w(*a):
-            try:
-                async with asyncio.timeout(sec):
-                    return await fn(*a)
-            except TimeoutError:
-                return "timeout"
-        return w
-    return deco
-@timeout(0.05)
-async def slow(d):
-    await asyncio.sleep(d)
-    return "done"
-print(await slow(0.01), await slow(1))`, ["done timeout", "timeout timeout", "done done", "TimeoutError"], 0, 'Async-aware timeout via cancellation.'],
-  ['o', `from functools import singledispatchmethod
-class Fmt:
-    @singledispatchmethod
-    def show(self, x): return "obj"
-    @show.register
-    def _(self, x: int): return "int"
-    @show.register
-    def _(self, x: str): return "str"
-f = Fmt()
-print(f.show(1), f.show("s"), f.show(1.5))`, ["int str obj", "obj obj obj", "int str float", "TypeError"], 0, 'Dispatch on the first argument after self.'],
-  ['o', `import functools
-def memo(fn):
-    cache = {}
-    @functools.wraps(fn)
-    def w(*a):
-        if a not in cache:
-            cache[a] = fn(*a)
-        return cache[a]
-    w.cache = cache
-    return w
-@memo
-def slow_sq(x):
-    print("computing", x)
-    return x * x
-print(slow_sq(3) + slow_sq(3), len(slow_sq.cache))`, ["computing 3\n18 1", "computing 3\ncomputing 3\n18 2", "18 1", "computing 3\n9 1"], 0, 'Second call is a cache hit.'],
-  ['o', `def once(fn):
-    done = []
-    def w(*a):
-        if not done:
-            done.append(fn(*a))
-        return done[0]
-    return w
-@once
-def init(x):
-    print("init", x)
-    return x
-print(init(1), init(2))`, ["init 1\n1 1", "init 1\ninit 2\n1 2", "1 1", "init 2\n2 2"], 0, 'Runs only the first time.'],
-  ['t', 'How do you write a decorator that works correctly for both sync and async functions?', 'Inspect the function at decoration time with `inspect.iscoroutinefunction(fn)`. If it is async, define and return an `async def wrapper(*args, **kwargs)` that awaits `fn(*args, **kwargs)` and does the before/after work around the await (timing, error handling, timeouts with asyncio.timeout); otherwise return a normal sync wrapper. Apply functools.wraps to both.\nA single sync wrapper around an async function would return the coroutine immediately: timing measures nothing, try/except never sees errors, and the result is an unawaited coroutine. Also mark the wrapper as a coroutine function (since the async def wrapper is one, introspection keeps working).'],
-  ['t', 'Describe how authorization decorators in web frameworks work and their pitfalls.', 'A decorator like `@requires("admin")` wraps a view; on each call it obtains the current user from the request (argument, framework global like flask.g, or a ContextVar), checks the role or permission, and either calls the view or returns/raises 401/403.\nPitfalls: decorator order (route registration must receive the protected function), forgetting the decorator on new endpoints (prefer deny-by-default middleware or router-level dependencies), checking only roles instead of object-level permissions (can this user edit this record?), and leaking existence of resources through different error codes. Centralised policy functions plus tests for every endpoint help.'],
-  ['t', 'What is a circuit breaker, and how would you implement it as a decorator?', 'A circuit breaker stops calling a failing dependency after repeated failures (open state), fails fast for a cool-down period, then lets a trial call through (half-open); success closes the circuit, failure reopens it. It prevents piling up timeouts and gives the dependency time to recover.\nImplementation: decorator factory with `failure_threshold`, `reset_timeout`, which exceptions count, an injected clock; state (failures, state, opened_at) kept per decorated function (or per dependency key) with a lock for threads; raise a CircuitOpen error in open state; expose state for metrics. Libraries: pybreaker, or resilience features in service meshes.'],
-  ['t', 'How do you keep decorated functions compatible with frameworks that inspect signatures?', 'Always use functools.wraps so `__wrapped__` is set; inspect.signature then reports the original parameters (FastAPI builds request parsing, pytest injects fixtures, Click builds options from it). If the decorator changes the signature (injects or removes a parameter), set `wrapper.__signature__` explicitly to the new signature (e.g. drop the injected parameter with `sig.replace(parameters=...)`).\nAlso preserve async-ness (async wrapper for async functions) and type hints (ParamSpec in annotations) so static tools see the right shape.'],
-  ['t', 'What are the dangers of a @suppress or @safe decorator that returns None on exceptions?', 'It converts errors into None values that propagate far from the cause, producing confusing failures later (AttributeError on None) or silently wrong results (missing data treated as empty). It hides bugs that should be fixed and can mask security problems.\nIf you need graceful degradation, catch specific expected exceptions, log them with context, return an explicit fallback value or a Result object, and count them in metrics. contextlib.suppress is acceptable for narrow, expected cases (FileNotFoundError when deleting).'],
-  ['t', 'Compare decorators with middleware for cross-cutting concerns.', 'Decorators apply to individual functions, are explicit at the definition site and allow per-function configuration (a specific rate limit or cache TTL). Middleware (WSGI/ASGI middleware, framework dependencies, interceptors) applies to every request centrally, which is better for concerns that must never be forgotten (authentication, request ids, error handling, CORS, compression).\nA common design: middleware for universal concerns, decorators (or framework dependencies) for endpoint-specific policies, keeping each layer small and tested.'],
-  ['t', 'How would you implement a caching decorator safe for methods and concurrent use?', 'Key the cache by an explicit, hashable representation of the arguments; for methods avoid keeping `self` alive: store per-instance caches on the instance (`instance.__dict__` like cached_property) or in a `WeakKeyDictionary` keyed by instance. Add a maxsize with LRU eviction and optional TTL.\nFor threads protect the dict with a lock, and add single-flight: the first caller computes while others wait on a Future for the same key, avoiding duplicate expensive work. For async use asyncio.Lock/asyncio.Future similarly. Expose cache_clear and stats.'],
-  ['t', 'What does ContextDecorator enable, and when would you use it?', '`contextlib.ContextDecorator` (and `@contextmanager`-generated objects, which inherit its behaviour) lets one object work both as a context manager and as a function decorator: `@timer()` wraps the whole function in `with timer():`.\nUse it for concerns that sometimes apply to a whole function and sometimes to a block: timing, tracing spans, transactions, temporarily changing settings, suppressing specific warnings. Note that one instance is reused across calls when used as a decorator, so state must be reset in `__enter__` or created per call (contextmanager handles this by recreating the generator).'],
-  ['t', 'How do decorators support plugin and event systems?', 'Registration decorators record functions or classes in a registry at import time: `@bus.on("order_placed")`, `@app.route`, `@cli.command`, `@pytest.fixture`. They return the original object, so there is no runtime overhead, and the registry can store metadata (priority, filters) passed as decorator arguments.\nDiscovery then requires that modules be imported (explicit imports, entry points). Tests can create isolated registries; unregistration can be supported for dynamic plugins. Typed decorators (ParamSpec, type[E]) keep handler signatures checked.'],
-  ['t', 'What makes a decorator production-ready? Give a checklist.', 'functools.wraps (metadata, __wrapped__, signature); forwards *args/**kwargs and returns the result; async-aware; configuration validated at decoration time; injectable dependencies (clock, sleep, logger) for tests; state scoped correctly (per function or per instance, bounded, thread-safe); exceptions handled deliberately (no silent swallowing, CancelledError never caught by Exception handlers); minimal per-call overhead; documented ordering requirements; type hints with ParamSpec; tests for success, failure and metadata.\nAlso consider observability: log with stacklevel so records point at the caller, and emit metrics.'],
-  ['c', 'Async-aware timing decorator', 'Write `timed(fn)` that works for sync and async functions: it stores the last duration (seconds, float >= 0) on `wrapper.last` and returns the result. For async functions the wrapper must itself be a coroutine function and measure the awaited time.', `import time
-
-def timed(fn):
-    def wrapper(*a, **k):
-        t = time.perf_counter()
-        r = fn(*a, **k)
-        wrapper.last = time.perf_counter() - t
-        return r
-    return wrapper`, `import asyncio, inspect
-@timed
-def s(x): return x * 2
-@timed
-async def a(d):
-    await asyncio.sleep(d)
-    return "ok"
-assert s(2) == 4 and s.last >= 0
-assert inspect.iscoroutinefunction(a), "async wrapper required"
-assert await a(0.05) == "ok" and a.last >= 0.04, a.last
-assert a.__name__ == "a"`, `import time, functools, inspect
-
-def timed(fn):
-    if inspect.iscoroutinefunction(fn):
-        @functools.wraps(fn)
-        async def awrapper(*a, **k):
-            t = time.perf_counter()
-            try:
-                return await fn(*a, **k)
-            finally:
-                awrapper.last = time.perf_counter() - t
-        awrapper.last = None
-        return awrapper
-    @functools.wraps(fn)
-    def wrapper(*a, **k):
-        t = time.perf_counter()
-        try:
-            return fn(*a, **k)
-        finally:
-            wrapper.last = time.perf_counter() - t
-    wrapper.last = None
-    return wrapper`],
-  ['c', 'Circuit breaker', 'Write `breaker(threshold, reset_after, clock)`: after `threshold` consecutive failures the circuit opens and calls raise `CircuitOpen` without calling the function, until `reset_after` seconds pass; then one trial call is allowed (success closes and resets the count, failure reopens). Successful calls reset the failure count.', `class CircuitOpen(Exception):
-    pass
-
-def breaker(threshold, reset_after, clock):
-    def deco(fn):
-        return fn
-    return deco`, `now = [0.0]
-calls = []
-ok = {"v": False}
-@breaker(2, 10, clock=lambda: now[0])
-def svc():
-    calls.append(now[0])
-    if not ok["v"]:
-        raise IOError("down")
-    return "up"
-for _ in range(2):
-    try: svc()
-    except IOError: pass
-try:
-    svc(); raise AssertionError("should be open")
-except CircuitOpen:
-    pass
-assert len(calls) == 2
-now[0] = 11; ok["v"] = True
-assert svc() == "up" and len(calls) == 3
-ok["v"] = False
-try: svc()
-except IOError: pass
-assert svc.__name__ == "svc"`, `import functools
-
-class CircuitOpen(Exception):
-    pass
-
-def breaker(threshold, reset_after, clock):
-    def deco(fn):
-        state = {"fails": 0, "opened": None}
-        @functools.wraps(fn)
-        def wrapper(*a, **k):
-            if state["opened"] is not None:
-                if clock() - state["opened"] < reset_after:
-                    raise CircuitOpen(fn.__name__)
-                state["opened"] = None          # half-open: allow one trial
-                state["fails"] = threshold - 1
-            try:
-                result = fn(*a, **k)
-            except Exception:
-                state["fails"] += 1
-                if state["fails"] >= threshold:
-                    state["opened"] = clock()
-                raise
-            state["fails"] = 0
-            return result
-        return wrapper
-    return deco`],
-  ['c', 'Event registry with priorities', 'Write `Registry` with `on(event, priority=0)` (a registration decorator returning the function unchanged) and `emit(event, payload)` that calls handlers for that event in descending priority (ties keep registration order) and returns their results as a list.', `class Registry:
-    def __init__(self):
-        self.handlers = {}
-    def on(self, event, priority=0):
-        def deco(fn):
-            self.handlers[event] = fn
-        return deco
-    def emit(self, event, payload):
-        return [self.handlers[event](payload)]`, `r = Registry()
-@r.on("save")
-def audit(p): return "audit " + p
-@r.on("save", priority=10)
-def validate(p): return "validate " + p
-@r.on("save")
-def notify(p): return "notify " + p
-assert r.emit("save", "x") == ["validate x", "audit x", "notify x"], r.emit("save", "x")
-assert r.emit("other", "y") == []
-assert audit("z") == "audit z"`, `class Registry:
-    def __init__(self):
-        self.handlers = {}
-        self._seq = 0
-    def on(self, event, priority=0):
-        def deco(fn):
-            self._seq += 1
-            self.handlers.setdefault(event, []).append((-priority, self._seq, fn))
-            return fn
-        return deco
-    def emit(self, event, payload):
-        return [fn(payload) for _, _, fn in sorted(self.handlers.get(event, []), key=lambda t: t[:2])]`],
-],
-/* == end decorator-patterns == */
 /* == decorator-basics == */
 'decorator-basics': [
   ["m", "`@d` above `def f` is equivalent to…", ["f = d","d(f) on every call","f.decorate(d)","f = d(f) right after the def"], 3, "Pure shorthand: the name is bound to whatever d returns."],
@@ -1077,4 +762,321 @@ assert q.x == 3`, `def frozen_after_init(cls):
     return cls`],
 ],
 /* == end class-decorators == */
+/* == decorator-patterns == */
+'decorator-patterns': [
+  ["m", "Which pattern does `@app.route(\"/x\")` implement?", ["Caching","Retry","Timing","Registration"], 3, "It records the view function."],
+  ["m", "An authorization decorator should check permissions…", ["at import time","in __init__","inside the wrapper on every call","never"], 2, "Rights belong to the request, and they can change between two calls."],
+  ["m", "How should a decorator handle an async function?", ["Wrap with a sync wrapper","Use asyncio.run in the wrapper","It cannot","Detect it (inspect.iscoroutinefunction) and return an async wrapper that awaits"], 3, "Sync wrappers return an unawaited coroutine."],
+  ["m", "Wrapping an async function with a plain sync timing wrapper measures…", ["the full await time","nothing","only coroutine creation (almost zero)","an error"], 2, "The body runs when awaited later."],
+  ["m", "A validation decorator that uses type hints should read them with…", ["fn.__annotations__ raw always","dir(fn)","eval","typing.get_type_hints(fn) (resolves strings/forward refs)"], 3, "Handles postponed annotations."],
+  ["m", "What does a “circuit breaker” decorator do?", ["Retries forever","Caches results","Stops calling a failing dependency for a cool-down period after repeated failures","Logs calls"], 2, "Fail fast instead of piling up timeouts."],
+  ["m", "What is `contextlib.ContextDecorator` for?", ["Async only","Caching","Classes only","Making a context manager usable as a decorator too"], 3, "with-block or @decorator."],
+  ["m", "Signature-preserving decorators matter for which frameworks most?", ["NumPy","requests","FastAPI, pytest, Click, Typer","logging"], 2, "They build behaviour from signatures."],
+  ["m", "A caching decorator for methods should usually key on…", ["self (the object) only","id(self) without care","nothing","an explicit, hashable identity plus arguments, without keeping self alive"], 3, "Avoid leaks; consider cached_property or per-instance caches."],
+  ["m", "What does a “trace/observability” decorator typically add?", ["Retries","Caching","Spans/metrics with function name, duration and outcome","Validation"], 2, "OpenTelemetry provides such decorators."],
+  ["m", "Where should the decision “is the user an admin?” come from in a decorator?", ["A global set at import","The request/context available at call time (argument or ContextVar)","The decorator arguments only","Environment variables"], 1, "Decorator args configure the rule; call context supplies the user."],
+  ["m", "A `@timeout(seconds)` decorator is straightforward to implement correctly for…", ["sync CPU code","async code via asyncio.timeout","any code with signals on all platforms","threads"], 1, "Killing sync code safely is hard; async has cancellation."],
+  ["m", "Which is a risk of decorators that swallow exceptions (e.g. @suppress)?", ["Speed","Hidden bugs and None results flowing onward","Memory","None"], 1, "Return explicit results or log loudly."],
+  ["m", "What does `@functools.singledispatchmethod` do?", ["Caches methods","Dispatches a method on the type of its first non-self argument","Makes methods static","Retries"], 1, "singledispatch for methods."],
+  ["m", "Client, service and database driver each retry three times. How many queries can one click cause?", ["3","9","27","6"], 2, "The attempts multiply: 3 × 3 × 3. So retry in one layer only."],
+  ["m", "Idempotency matters for which decorator?", ["@timed","@retry","@register","@deprecated"], 1, "Retrying non-idempotent operations duplicates effects."],
+  ["m", "A decorator that injects a database session into the function is an example of…", ["Strategy","Dependency injection (Concatenate in typing)","Singleton","Visitor"], 1, "It adds a leading parameter."],
+  ["m", "Why log with `stacklevel=2` (or more) in decorator-based logging helpers?", ["Faster","So the log record points at the caller, not the wrapper","Required","Prevents duplicates"], 1, "Same idea as warnings stacklevel."],
+  ["m", "Best way to make a decorator configurable per environment (prod vs test)?", ["if statements on globals at import","Read configuration at call time or inject dependencies","Monkeypatch after import","Two copies of code"], 1, "Decorator bodies run once at import."],
+  ["m", "`@cached` stands **above** `@require(role=\"admin\")`. What can happen?", ["The guard runs twice","Nothing is ever stored","The guard raises at import","A guest gets the stored answer that was made for an admin"], 3, "A hit answers before the guard is asked. The guard belongs above the cache."],
+  ["o", `import asyncio, inspect, functools
+def timed(fn):
+    if inspect.iscoroutinefunction(fn):
+        @functools.wraps(fn)
+        async def aw(*a): return "async " + await fn(*a)
+        return aw
+    @functools.wraps(fn)
+    def w(*a): return "sync " + fn(*a)
+    return w
+@timed
+async def get(): return "a"
+@timed
+def put(): return "p"
+async def main():
+    print(await get(), put(), inspect.iscoroutinefunction(get))
+await main()`, ["async a sync p True","sync a sync p False","async a sync p False","TypeError"], 0, "Separate async wrapper keeps it a coroutine function."],
+  ["o", `def sync_wrapper(fn):
+    def w(*a): return fn(*a)
+    return w
+@sync_wrapper
+async def job(): return 1
+import inspect
+r = job()
+print(type(r).__name__, inspect.iscoroutinefunction(job))
+r.close()`, ["coroutine False","int False","coroutine True","int True"], 0, "The sync wrapper returns an unawaited coroutine."],
+  ["o", `ROUTES = {}
+def route(path):
+    def deco(fn):
+        ROUTES[path] = fn
+        return fn
+    return deco
+@route("/")
+def home(): return "home"
+@route("/about")
+def about(): return "about"
+print({p: f() for p, f in ROUTES.items()})`, ["{'/': 'home', '/about': 'about'}","{}","{'home': '/', 'about': '/about'}","TypeError"], 0, "The decorator stores each function and returns it unchanged."],
+  ["o", `import functools
+def requires(role):
+    def deco(fn):
+        @functools.wraps(fn)
+        def w(user, *a):
+            if role not in user["roles"]:
+                return "403"
+            return fn(user, *a)
+        return w
+    return deco
+@requires("admin")
+def delete(user, item): return "deleted " + item
+print(delete({"roles": ["admin"]}, "x"), delete({"roles": []}, "y"))`, ["deleted x 403","403 403","deleted x deleted y","TypeError"], 0, "The wrapper checks the role at each call."],
+  ["o", `from contextlib import ContextDecorator
+log = []
+class tag(ContextDecorator):
+    def __init__(self, name): self.name = name
+    def __enter__(self): log.append("+" + self.name)
+    def __exit__(self, *exc): log.append("-" + self.name)
+@tag("deco")
+def f(): log.append("body")
+f()
+with tag("with"):
+    log.append("block")
+print(*log)`, ["+deco body -deco +with block -with","body +deco -deco +with block -with","+deco -deco body +with -with block","TypeError"], 0, "One class for both: around a function as a decorator, around a part as a with block."],
+  ["o", `import functools
+def suppress(*errs):
+    def deco(fn):
+        @functools.wraps(fn)
+        def w(*a):
+            try:
+                return fn(*a)
+            except errs:
+                return None
+        return w
+    return deco
+@suppress(ZeroDivisionError)
+def div(a, b): return a / b
+print(div(4, 2), div(1, 0))`, ["2.0 None","2 None","2.0 ZeroDivisionError","None None"], 0, "Swallowed errors become None."],
+  ["o", `state = {"fails": 0, "open": False}
+def breaker(limit):
+    def deco(fn):
+        def w():
+            if state["open"]:
+                return "fast-fail"
+            try:
+                return fn()
+            except IOError:
+                state["fails"] += 1
+                if state["fails"] >= limit:
+                    state["open"] = True
+                return "error"
+        return w
+    return deco
+@breaker(2)
+def call(): raise IOError
+print([call() for _ in range(4)])`, ["['error', 'error', 'fast-fail', 'fast-fail']","['error', 'error', 'error', 'error']","['error', 'fast-fail', 'fast-fail', 'fast-fail']","IOError"], 0, "Opens after 2 failures."],
+  ["o", `import functools, typing
+def typed(fn):
+    hints = typing.get_type_hints(fn)
+    @functools.wraps(fn)
+    def w(**kw):
+        for k, v in kw.items():
+            if not isinstance(v, hints[k]):
+                return "bad " + k
+        return fn(**kw)
+    return w
+@typed
+def mk(name: str, age: int): return name + str(age)
+print(mk(name="a", age=3), mk(name="a", age="3"))`, ["a3 bad age","a3 a3","bad name bad age","TypeError"], 0, "Runtime type checks from hints."],
+  ["o", `import asyncio, functools
+def timeout(sec):
+    def deco(fn):
+        @functools.wraps(fn)
+        async def w(*a):
+            try:
+                async with asyncio.timeout(sec):
+                    return await fn(*a)
+            except TimeoutError:
+                return "timeout"
+        return w
+    return deco
+@timeout(0.05)
+async def slow(d):
+    await asyncio.sleep(d)
+    return "done"
+print(await slow(0.01), await slow(1))`, ["done timeout","timeout timeout","done done","TimeoutError"], 0, "Async-aware timeout via cancellation."],
+  ["o", `from functools import singledispatchmethod
+class Fmt:
+    @singledispatchmethod
+    def show(self, x): return "obj"
+    @show.register
+    def _(self, x: int): return "int"
+    @show.register
+    def _(self, x: str): return "str"
+f = Fmt()
+print(f.show(1), f.show("s"), f.show(1.5))`, ["int str obj","obj obj obj","int str float","TypeError"], 0, "Dispatch on the first argument after self."],
+  ["o", `import functools
+def memo(fn):
+    cache = {}
+    @functools.wraps(fn)
+    def w(*a):
+        if a not in cache:
+            cache[a] = fn(*a)
+        return cache[a]
+    w.cache = cache
+    return w
+@memo
+def slow_sq(x):
+    print("computing", x, end=" ")
+    return x * x
+print(slow_sq(3) + slow_sq(3), len(slow_sq.cache))`, ["computing 3 18 1","computing 3 computing 3 18 2","18 1","computing 3 9 1"], 0, "Second call is a cache hit."],
+  ["o", `def once(fn):
+    done = []
+    def w(*a):
+        if not done:
+            done.append(fn(*a))
+        return done[0]
+    return w
+@once
+def init(x):
+    print("init", x, end=" ")
+    return x
+print(init(1), init(2))`, ["init 1 1 1","init 1 init 2 1 2","1 1","init 2 2 2"], 0, "Runs only the first time."],
+  ["t", "How do you write a decorator that works correctly for both sync and async functions?", "Inspect the function at decoration time with `inspect.iscoroutinefunction(fn)`. If it is async, define and return an `async def wrapper(*args, **kwargs)` that awaits `fn(*args, **kwargs)` and does the before/after work around the await (timing, error handling, timeouts with asyncio.timeout); otherwise return a normal sync wrapper. Apply functools.wraps to both. A single sync wrapper around an async function would return the coroutine immediately: timing measures nothing, try/except never sees errors, and the result is an unawaited coroutine. Also mark the wrapper as a coroutine function (since the async def wrapper is one, introspection keeps working)."],
+  ["t", "Describe how authorization decorators in web frameworks work and their pitfalls.", "A decorator like `@requires(\"admin\")` wraps a view; on each call it obtains the current user from the request (argument, framework global like flask.g, or a ContextVar), checks the role or permission, and either calls the view or returns/raises 401/403. Pitfalls: decorator order (route registration must receive the protected function), forgetting the decorator on new endpoints (prefer deny-by-default middleware or router-level dependencies), checking only roles instead of object-level permissions (can this user edit this record?), and leaking existence of resources through different error codes. Centralised policy functions plus tests for every endpoint help."],
+  ["t", "What is a circuit breaker, and how would you implement it as a decorator?", "A circuit breaker stops calling a failing dependency after repeated failures (open state), fails fast for a cool-down period, then lets a trial call through (half-open); success closes the circuit, failure reopens it. It prevents piling up timeouts and gives the dependency time to recover. Implementation: decorator factory with `failure_threshold`, `reset_timeout`, which exceptions count, an injected clock; state (failures, state, opened_at) kept per decorated function (or per dependency key) with a lock for threads; raise a CircuitOpen error in open state; expose state for metrics. Libraries: pybreaker, or resilience features in service meshes."],
+  ["t", "How do you keep decorated functions compatible with frameworks that inspect signatures?", "Always use functools.wraps so `__wrapped__` is set; inspect.signature then reports the original parameters (FastAPI builds request parsing, pytest injects fixtures, Click builds options from it). If the decorator changes the signature (injects or removes a parameter), set `wrapper.__signature__` explicitly to the new signature (e.g. drop the injected parameter with `sig.replace(parameters=...)`). Also preserve async-ness (async wrapper for async functions) and type hints (ParamSpec in annotations) so static tools see the right shape."],
+  ["t", "What are the dangers of a @suppress or @safe decorator that returns None on exceptions?", "It converts errors into None values that propagate far from the cause, producing confusing failures later (AttributeError on None) or silently wrong results (missing data treated as empty). It hides bugs that should be fixed and can mask security problems. If you need graceful degradation, catch specific expected exceptions, log them with context, return an explicit fallback value or a Result object, and count them in metrics. contextlib.suppress is acceptable for narrow, expected cases (FileNotFoundError when deleting)."],
+  ["t", "Compare decorators with middleware for cross-cutting concerns.", "Decorators apply to individual functions, are explicit at the definition site and allow per-function configuration (a specific rate limit or cache TTL). Middleware (WSGI/ASGI middleware, framework dependencies, interceptors) applies to every request centrally, which is better for concerns that must never be forgotten (authentication, request ids, error handling, CORS, compression). A common design: middleware for universal concerns, decorators (or framework dependencies) for endpoint-specific policies, keeping each layer small and tested."],
+  ["t", "How would you implement a caching decorator safe for methods and concurrent use?", "Key the cache by an explicit, hashable representation of the arguments; for methods avoid keeping `self` alive: store per-instance caches on the instance (`instance.__dict__` like cached_property) or in a `WeakKeyDictionary` keyed by instance. Add a maxsize with LRU eviction and optional TTL. For threads protect the dict with a lock, and add single-flight: the first caller computes while others wait on a Future for the same key, avoiding duplicate expensive work. For async use asyncio.Lock/asyncio.Future similarly. Expose cache_clear and stats."],
+  ["t", "What does ContextDecorator enable, and when would you use it?", "`contextlib.ContextDecorator` (and `@contextmanager`-generated objects, which inherit its behaviour) lets one object work both as a context manager and as a function decorator: `@timer()` wraps the whole function in `with timer():`. Use it for concerns that sometimes apply to a whole function and sometimes to a block: timing, tracing spans, transactions, temporarily changing settings, suppressing specific warnings. Note that one instance is reused across calls when used as a decorator, so state must be reset in `__enter__` or created per call (contextmanager handles this by recreating the generator)."],
+  ["t", "How do decorators support plugin and event systems?", "Registration decorators record functions or classes in a registry at import time: `@bus.on(\"order_placed\")`, `@app.route`, `@cli.command`, `@pytest.fixture`. They return the original object, so there is no runtime overhead, and the registry can store metadata (priority, filters) passed as decorator arguments. Discovery then requires that modules be imported (explicit imports, entry points). Tests can create isolated registries; unregistration can be supported for dynamic plugins. Typed decorators (ParamSpec, type[E]) keep handler signatures checked."],
+  ["t", "What makes a decorator production-ready? Give a checklist.", "functools.wraps (metadata, __wrapped__, signature); forwards *args/**kwargs and returns the result; async-aware; configuration validated at decoration time; injectable dependencies (clock, sleep, logger) for tests; state scoped correctly (per function or per instance, bounded, thread-safe); exceptions handled deliberately (no silent swallowing, CancelledError never caught by Exception handlers); minimal per-call overhead; documented ordering requirements; type hints with ParamSpec; tests for success, failure and metadata. Also consider observability: log with stacklevel so records point at the caller, and emit metrics."],
+  ["c", "Async-aware timing decorator", "Write `timed(fn)` that works for sync and async functions: it stores the last duration (seconds, float >= 0) on `wrapper.last` and returns the result. For async functions the wrapper must itself be a coroutine function and measure the awaited time.", `import time
+
+def timed(fn):
+    def wrapper(*a, **k):
+        t = time.perf_counter()
+        r = fn(*a, **k)
+        wrapper.last = time.perf_counter() - t
+        return r
+    return wrapper`, `import asyncio, inspect
+@timed
+def s(x): return x * 2
+@timed
+async def a(d):
+    await asyncio.sleep(d)
+    return "ok"
+assert s(2) == 4 and s.last >= 0
+assert inspect.iscoroutinefunction(a), "async wrapper required"
+assert await a(0.05) == "ok" and a.last >= 0.04, a.last
+assert a.__name__ == "a"`, `import time, functools, inspect
+
+def timed(fn):
+    if inspect.iscoroutinefunction(fn):
+        @functools.wraps(fn)
+        async def awrapper(*a, **k):
+            t = time.perf_counter()
+            try:
+                return await fn(*a, **k)
+            finally:
+                awrapper.last = time.perf_counter() - t
+        awrapper.last = None
+        return awrapper
+    @functools.wraps(fn)
+    def wrapper(*a, **k):
+        t = time.perf_counter()
+        try:
+            return fn(*a, **k)
+        finally:
+            wrapper.last = time.perf_counter() - t
+    wrapper.last = None
+    return wrapper`],
+  ["c", "Circuit breaker", "Write `breaker(threshold, reset_after, clock)`: after `threshold` consecutive failures the circuit opens and calls raise `CircuitOpen` without calling the function, until `reset_after` seconds pass; then one trial call is allowed (success closes and resets the count, failure reopens). Successful calls reset the failure count.", `class CircuitOpen(Exception):
+    pass
+
+def breaker(threshold, reset_after, clock):
+    def deco(fn):
+        return fn
+    return deco`, `now = [0.0]
+calls = []
+ok = {"v": False}
+@breaker(2, 10, clock=lambda: now[0])
+def svc():
+    calls.append(now[0])
+    if not ok["v"]:
+        raise IOError("down")
+    return "up"
+for _ in range(2):
+    try: svc()
+    except IOError: pass
+try:
+    svc(); raise AssertionError("should be open")
+except CircuitOpen:
+    pass
+assert len(calls) == 2
+now[0] = 11; ok["v"] = True
+assert svc() == "up" and len(calls) == 3
+ok["v"] = False
+try: svc()
+except IOError: pass
+assert svc.__name__ == "svc"`, `import functools
+
+class CircuitOpen(Exception):
+    pass
+
+def breaker(threshold, reset_after, clock):
+    def deco(fn):
+        state = {"fails": 0, "opened": None}
+        @functools.wraps(fn)
+        def wrapper(*a, **k):
+            if state["opened"] is not None:
+                if clock() - state["opened"] < reset_after:
+                    raise CircuitOpen(fn.__name__)
+                state["opened"] = None          # half-open: allow one trial
+                state["fails"] = threshold - 1
+            try:
+                result = fn(*a, **k)
+            except Exception:
+                state["fails"] += 1
+                if state["fails"] >= threshold:
+                    state["opened"] = clock()
+                raise
+            state["fails"] = 0
+            return result
+        return wrapper
+    return deco`],
+  ["c", "Event registry with priorities", "Write `Registry` with `on(event, priority=0)` (a registration decorator returning the function unchanged) and `emit(event, payload)` that calls handlers for that event in descending priority (ties keep registration order) and returns their results as a list.", `class Registry:
+    def __init__(self):
+        self.handlers = {}
+    def on(self, event, priority=0):
+        def deco(fn):
+            self.handlers[event] = fn
+        return deco
+    def emit(self, event, payload):
+        return [self.handlers[event](payload)]`, `r = Registry()
+@r.on("save")
+def audit(p): return "audit " + p
+@r.on("save", priority=10)
+def validate(p): return "validate " + p
+@r.on("save")
+def notify(p): return "notify " + p
+assert r.emit("save", "x") == ["validate x", "audit x", "notify x"], r.emit("save", "x")
+assert r.emit("other", "y") == []
+assert audit("z") == "audit z"`, `class Registry:
+    def __init__(self):
+        self.handlers = {}
+        self._seq = 0
+    def on(self, event, priority=0):
+        def deco(fn):
+            self._seq += 1
+            self.handlers.setdefault(event, []).append((-priority, self._seq, fn))
+            return fn
+        return deco
+    def emit(self, event, payload):
+        return [fn(payload) for _, _, fn in sorted(self.handlers.get(event, []), key=lambda t: t[:2])]`],
+],
+/* == end decorator-patterns == */
 };
