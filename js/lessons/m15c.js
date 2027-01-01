@@ -1,146 +1,6 @@
 import { lesson } from '../mk.js';
 // Module “Complete Design Patterns” "Complete Design Patterns", part C: behavioural patterns 1-6.
 export default {
-/* == dp-mediator == */
-'dp-mediator': lesson({
-  learn: ['Recognise many-to-many dependencies between peer objects', 'Name the participants: Mediator, ConcreteMediator, Colleagues', 'Implement a dialog/workflow mediator that colleagues notify', 'Use event-based mediators and avoid notification loops', 'Contrast Mediator with Facade and Observer, orchestration with choreography', 'Recognise mediators in UI controllers, brokers and agent supervisors'],
-  met: ['Links', 'Reuse', 'Central risk'],
-  boxes: [['mediator', 'Mediator', 'gear', 'coordinates'], ['c1', 'Checkbox', 'check', 'colleague'], ['c2', 'Email field', 'doc', 'colleague'], ['c3', 'Submit button', 'play', 'colleague'], ['client', 'Client', 'user', 'builds the dialog']],
-  steps: [
-    { tag: 'PROBLEM', n: 'n² links', h: 'Problem: peers that all know each other',
-      p: ['A sign-up dialog: ticking “send me updates” enables the email field; a valid email enables the submit button; submitting disables the form and shows a spinner; an error re-enables it. If each widget calls the others directly (`checkbox.on_change → email.enable(); button.recheck()`), every widget depends on several others. With n colleagues there are up to n·(n−1) connections, and widgets can no longer be reused in another dialog.',
-        'Services can be tangled the same way: orders calls payments, payments calls notifications and orders back, inventory calls orders...'],
-      c: ['warn', 'Peers that reference each other directly create up to n² links and cannot be reused elsewhere.'], bad: ['c1', 'c2', 'c3'], f: [['c1', 'c2', 'bad', 'enable()'], ['c2', 'c3', 'bad', 'recheck()'], ['c3', 'c1', 'bad', 'disable()']], note: 'checkbox.on_change = lambda: (email.enable(), button.recheck(), spinner.hide())', m: ['n²', 'none', '—'] },
-    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: encapsulate how a set of objects interact',
-      p: ['Mediator defines an object that **encapsulates how a set of objects interact**. Colleagues no longer refer to each other; they **notify the mediator** (“my value changed”) and the mediator decides what happens to the others. The many-to-many web becomes a **star**: n colleagues, n links.',
-        'The interaction rules (which change enables what) now live in one place you can read, test and replace, and colleagues become reusable components that only know a mediator interface.'],
-      c: ['key', 'Colleagues talk only to the mediator; the mediator holds the interaction rules. n² links become n.'], on: ['mediator'], f: [['c1', 'mediator', 'good', 'changed'], ['mediator', 'c2', 'acc', 'enable()']], note: 'self.mediator.notify(self, "changed")   # colleague doesn’t know who reacts', m: ['n', 'high', 'central'] },
-    { tag: 'CONCEPT', n: 'Participants', h: 'Participants and collaborations',
-      p: ['**Mediator**: interface for colleagues to communicate with (`notify(sender, event)`). **ConcreteMediator**: knows and maintains its colleagues and implements the cooperative behaviour. **Colleague classes**: each knows its mediator and communicates with it instead of with other colleagues.',
-        'Collaboration: a colleague changes and calls `mediator.notify(self, "changed")`; the mediator inspects the sender and event and calls methods on other colleagues. Colleagues receive commands from the mediator but never initiate contact with each other.'],
-      c: ['tip', 'Colleague → mediator.notify(); mediator → other colleagues. Never colleague → colleague.'], on: ['mediator', 'c1', 'c2', 'c3', 'client'], f: [['c2', 'mediator', 'good', 'valid email'], ['mediator', 'c3', 'acc', 'enable()']], note: 'def notify(self, sender, event):\n    if sender is self.email and event == "changed": self.submit.enabled = self.email.valid', m: ['n', 'high', 'central'] },
-    { tag: 'SOLUTION', n: 'Classic', h: 'Classic implementation: a dialog mediator',
-      p: ['`Component` base class stores `self.mediator` and has `changed()` → `self.mediator.notify(self, "changed")`. `Checkbox`, `TextField` and `Button` extend it. `SignupDialog` (the ConcreteMediator) creates the components, passes itself as their mediator, and implements `notify` with the rules: updates checkbox → enable/disable email; email changed → submit enabled only if updates are wanted and the email is valid; submit clicked → “submitted”.',
-        'The Build-it tab simulates a user ticking, typing an invalid then valid email, and submitting, printing the dialog state after each event.'],
-      c: ['tip', 'The concrete mediator creates and wires colleagues, and owns every cross-widget rule.'], on: ['mediator', 'c1', 'c2', 'c3'], note: 'dialog.updates.toggle(); dialog.email.type("ada@"); dialog.email.type("ada@example.com"); dialog.submit.click()', m: ['n', 'high', 'central'] },
-    { tag: 'SOLUTION', n: 'Event-based', h: 'Event-based mediators and the chat-room example',
-      p: ['A mediator can be generic: an **event hub** where colleagues publish named events and register handlers (`hub.on("email.changed", handler)`). That is Mediator implemented with **Observer**. A **chat room** is the textbook case: users send messages to the room, the room relays them to other members (and can filter, log, or rate-limit), and users never hold references to each other.',
-        'Air-traffic control is the physical analogy: planes talk to the tower, not to every other plane.'],
-      c: ['key', 'A mediator may be implemented as an event hub (Observer inside); the chat room relays between members.'], on: ['mediator'], f: [['c1', 'mediator', 'good', 'send'], ['mediator', 'c2', 'good', 'relay'], ['mediator', 'c3', 'good', 'relay']], note: 'room.send(alice, "hi")  → bob.receive("alice: hi"), carol.receive("alice: hi")', m: ['n', 'high', 'central'] },
-    { tag: 'THEORY', n: 'Loops', h: 'Theory: notification loops and re-entrancy',
-      p: ['A mediator that reacts to “email changed” by normalising the email (`email.set(value.strip())`) triggers another “changed” notification, which normalises again... an **infinite loop** or deep recursion. Guard against it: only notify when the value actually changes, use a `_updating` flag while the mediator applies changes, or distinguish user-originated events from programmatic updates.',
-        'In service orchestration the equivalent is a workflow that triggers itself; idempotent steps and explicit states (State pattern) keep it sane.'],
-      c: ['warn', 'Mediator updates can re-trigger notifications: notify only on real change, or guard with an updating flag.'], on: ['mediator'], bad: ['c2'], note: 'def set(self, v):\n    if v == self.value: return      # no change → no notify\n    self.value = v; self.changed()', m: ['n', 'high', 'guard loops'] },
-    { tag: 'THEORY', n: 'Orchestration', h: 'Theory: orchestration versus choreography',
-      p: ['In distributed systems, a **mediator** is an **orchestrator**: one component (a saga orchestrator, a workflow engine such as Temporal or Airflow, a supervisor agent) tells each service what to do next and handles failures and compensation. The alternative, **choreography**, has services react to each other’s events with no central coordinator (Observer at system scale).',
-        'Orchestration gives one readable place for the workflow and easier error handling, at the cost of a central dependency; choreography gives looser coupling but the overall flow is implicit and harder to trace.'],
-      c: ['key', 'Mediator at system scale = orchestration (central workflow); Observer at system scale = choreography (events).'], on: ['mediator'], note: 'orchestrator: reserve → charge → ship (compensate on failure)   ·   choreography: OrderPlaced → Payment reacts → PaymentDone → Shipping reacts', m: ['n', 'high', 'central'] },
-    { tag: 'THEORY', n: 'Consequences', h: 'Consequences',
-      p: ['Gains: **decoupled, reusable colleagues**; **centralised control** of interaction rules (single responsibility for coordination); **simpler object protocols** (many-to-many becomes one-to-many); easy to change behaviour by changing or subclassing the mediator.',
-        'Costs: the mediator can become a **god object** that knows everything and is hard to maintain; it is a **single point of failure** (and, in distributed systems, a bottleneck); the flow of control is less obvious when reading a colleague in isolation.'],
-      c: ['warn', 'A mediator trades n² links for one central object that can grow into a god object.'], on: ['mediator'], note: 'gain: reusable colleagues, central rules, simpler protocols   ·   cost: god object, single point of failure', m: ['n', 'high', 'god-object risk'] },
-    { tag: 'TRADE-OFF', n: 'Pitfalls', h: 'Pitfalls',
-      p: ['**God mediator** for the whole application (split by dialog, workflow or bounded context). **Colleagues bypassing the mediator** “just this once”, reintroducing direct links. **Business logic in the mediator** that belongs in colleagues or domain objects (the mediator should coordinate, not compute prices). **Notification loops**.',
-        'In distributed orchestration: **non-idempotent steps** and missing compensation when a step fails half-way.'],
-      c: ['warn', 'One mediator per interaction context; no bypassing; coordinate, don’t compute; guard loops.'], bad: ['mediator'], note: 'class AppMediator:   # 80 notify branches for every screen = god object', m: ['n', 'careful', 'split it'] },
-    { tag: 'CASE', n: 'Real uses', h: 'Mediator in real code',
-      p: ['GUI dialog controllers and MVC/MVP controllers or presenters coordinate views; form libraries coordinate dependent fields. **Message brokers** (RabbitMQ exchanges, Kafka) mediate between producers and consumers. **Workflow engines** (Airflow scheduler, Temporal, Celery canvas chords) orchestrate tasks. Chat servers relay between clients.',
-        '**Multi-agent LLM systems**: a supervisor (for example a LangGraph supervisor node) routes messages between specialist agents and tools, so agents never call each other directly. Django signals and event buses are closer to Observer, but used as a central dispatcher they act as mediators.'],
-      c: ['tip', 'Dialog controllers, brokers, workflow engines, chat servers, multi-agent supervisors.'], on: ['mediator'], note: 'supervisor → research_agent → supervisor → writer_agent → supervisor → END', m: ['n', 'high', 'common'] },
-    { tag: 'CASE', n: 'Compare', h: 'Mediator versus Facade, Observer and Chain',
-      p: ['**Facade**: one-way simplification; subsystem classes do not know the facade. **Mediator**: colleagues **know** the mediator and communicate **through** it in both directions; it adds cooperative behaviour. **Observer**: distributes communication via subscriptions, often used to **implement** a mediator; with plain Observer there is no central coordinator deciding what happens. **Chain of Responsibility**: routing is distributed along links instead of centralised.',
-        'Mediator and **Command** combine well: colleagues send command objects to the mediator, which decides where to dispatch them.'],
-      c: ['key', 'Facade: one-way, unaware subsystems. Mediator: two-way, colleagues know it. Observer: broadcast, no coordinator.'], on: ['mediator'], table: [['Pattern', 'Who knows whom', 'Control'], ['Mediator', 'colleagues know the mediator', 'central, two-way'], ['Facade', 'client knows facade; subsystems unaware', 'central, one-way'], ['Observer', 'subject knows observer interface', 'distributed broadcast'], ['Chain', 'each link knows next', 'distributed routing']], note: 'coordinate peers → Mediator', m: ['n', 'high', 'compare'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: Mediator',
-      table: [['Aspect', 'Summary'], ['Intent', 'encapsulate how a set of objects interact'], ['Participants', 'Mediator, ConcreteMediator, Colleagues'], ['Effect', 'n² links → n; reusable colleagues; central rules'], ['Watch', 'god object, bypassing, notification loops'], ['System scale', 'orchestration (vs choreography with events)'], ['Seen in', 'dialog controllers, brokers, workflow engines, agent supervisors']],
-      c: ['tip', 'Next: Memento.'], on: ['mediator', 'c1', 'c2', 'c3', 'client'], note: 'talk to the hub, not to each other', m: ['n', 'high', 'central'] },
-  ],
-  code: { title: 'PYTHON', src: `import re
-
-class Component:                                  # Colleague base
-    def __init__(self, mediator, name):
-        self.mediator, self.name, self.enabled = mediator, name, True
-    def changed(self, event="changed"):
-        self.mediator.notify(self, event)
-
-class Checkbox(Component):
-    def __init__(self, mediator, name):
-        super().__init__(mediator, name)
-        self.checked = False
-    def toggle(self):
-        self.checked = not self.checked
-        self.changed()
-
-class TextField(Component):
-    def __init__(self, mediator, name):
-        super().__init__(mediator, name)
-        self.value = ""
-    def type(self, text):
-        if text == self.value:                    # no change, no notify (avoids loops)
-            return
-        self.value = text
-        self.changed()
-
-class Button(Component):
-    def click(self):
-        if self.enabled:
-            self.changed("clicked")
-
-class SignupDialog:                               # ConcreteMediator
-    EMAIL = re.compile(r"^[^@\\s]+@[^@\\s]+\\.[a-z]{2,}$")
-    def __init__(self):
-        self.updates = Checkbox(self, "updates")
-        self.email = TextField(self, "email")
-        self.submit = Button(self, "submit")
-        self.status = "editing"
-        self._sync()
-    def notify(self, sender, event):
-        if sender is self.submit and event == "clicked":
-            self.status = f"submitted ({self.email.value or 'no email'})"
-            for c in (self.updates, self.email, self.submit):
-                c.enabled = False
-            return
-        self._sync()
-    def _sync(self):                              # all cross-widget rules live here
-        self.email.enabled = self.updates.checked
-        valid = bool(self.EMAIL.match(self.email.value))
-        self.submit.enabled = (not self.updates.checked) or valid
-    def show(self, step):
-        print(f"{step:<26} email.enabled={self.email.enabled!s:<5} submit.enabled={self.submit.enabled!s:<5} status={self.status}")
-
-d = SignupDialog()
-d.show("start")
-d.updates.toggle();              d.show("tick 'send updates'")
-d.email.type("ada@");            d.show("type invalid email")
-d.email.type("ada@example.com"); d.show("type valid email")
-d.submit.click();                d.show("click submit")
-
-# chat room: users never reference each other
-class ChatRoom:
-    def __init__(self): self.members = []
-    def join(self, user):
-        self.members.append(user); user.room = self
-    def send(self, sender, text):
-        for m in self.members:
-            if m is not sender:
-                m.inbox.append(f"{sender.name}: {text}")
-
-class User:
-    def __init__(self, name): self.name, self.inbox, self.room = name, [], None
-    def say(self, text): self.room.send(self, text)
-
-room = ChatRoom()
-alice, bob, carol = User("alice"), User("bob"), User("carol")
-for u in (alice, bob, carol):
-    room.join(u)
-alice.say("hi all"); bob.say("hey alice")
-print("carol's inbox:", carol.inbox)` },
-  quiz: [
-    ['What do colleagues reference in Mediator?', ['Each other', 'Only the mediator', 'The client'], 1, 'n² links become n.'],
-    ['Mediator vs Facade?', ['Same', 'Colleagues know the mediator and talk through it both ways; subsystems are unaware of a facade', 'Facade is two-way'], 1, 'Awareness and direction.'],
-    ['How do you stop mediator notification loops?', ['Use threads', 'Notify only on real change or guard with an updating flag', 'Add more colleagues'], 1, 'Re-entrancy guard.'],
-  ] }),
-/* == end dp-mediator == */
 /* == dp-memento == */
 'dp-memento': lesson({
   learn: ['Recognise the undo/snapshot problem and why exposing internals is bad', 'Name the participants: Originator, Memento, Caretaker', 'Implement opaque, immutable mementos and a bounded history', 'Choose between full snapshots, diffs and structural sharing', 'Persist mementos safely (versioning, no unpickling untrusted data)', 'Recognise mementos in savepoints, checkpoints and state_dict'],
@@ -1446,4 +1306,243 @@ every number exactly once: True
   cheat: ["Collection: `__iter__` makes a new iterator. Iterator: `__next__`, and `__iter__` returns itself.","Shortest form: write `__iter__` as a generator; other orders are methods with a name.","Iterators work once: `iter(x) is x` finds them; for two rounds `list(x)`.","Pages: one generator with `yield from page`; requests only when somebody asks.","Lists skip in silence when changed during the loop; dicts and sets raise RuntimeError.","Half read: `with contextlib.closing(gen)`; clean up in `finally`.","External (next) can be stopped and merged, internal (callback) cannot.","Small and read several times: return a list."],
 }),
 /* == end dp-iterator == */
+/* == dp-mediator == */
+'dp-mediator': lesson({
+  min: 37,
+  learn: ["See when parts that call each other become a web","Put the rules between the parts into one object","Keep parts ignorant with plain callbacks","Stop echoes and endless loops of notifications","Run a mediator as one asyncio task with a queue","Split a mediator before it knows everything"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["btn","The button","zap","says: pressed"],["hub","The room","gear","knows the rules"],["lamp","The lamp","star","gets told"],["disp","The display","chart","gets told"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Film evening", h: "Who tells the lamp?", 
+      p: ["Noor presses “film” on the remote. The screen comes down, the lamp dims, the music stops, the telephone goes quiet. Somebody has programmed that, and in the first version the button did it: `lamp.dim(); music.stop(); screen.down(); phone.mute()`. Then the doorbell rings, and the film should pause, the lamp should come on a little. So the bell got its own calls. Then the telephone wanted to pause the film as well, and the lamp wanted to know whether the screen is down, because then it must not go to full brightness.",
+          "After a few weeks each thing in this room calls each other. Nobody can say any more what happens when the bell rings *during* a film while the telephone is muted, since the answer is spread over six files. What is missing is no device. It is someone who knows the **room**: a place where it is written what goes together. This someone is called Mediator."],
+      c: ["key","The parts can do something. What belongs together should be known by somebody else."], on: ["btn"], o: {"mem":{"l":"Film evening","c":["the bell rings during the film","six parts call each other","the rule stands in six files"],"hl":[2]}},
+      f: [["btn","mem","good","six parts call each other"]], note: "button → lamp, music, screen, phone · bell → screen, lamp · phone → …", m: ["the bell rings during the film","six parts call each other","the rule stands in six files"] },
+    { tag: "PROBLEM", n: "The web", h: "What does it cost when all know all?", 
+      p: ["Count the lines. With six parts of which each may call each other there are 6 · 5 = 30 connections; with ten parts there are 90. Not every one exists, but every one *could*, and so you have to look everywhere when you search for an effect. To test the lamp you need a screen, and the screen needs the music. And if you want to sell the button for the kitchen as well, it drags the whole living room along, because its code says `self.screen.down()`.",
+          "The second evil is the order. The button dims the lamp, the lamp asks the screen, the screen reports to the music, and the music calls the lamp. Which one comes first? It depends on who was written first. Such code is not complicated anywhere; each class is short and tidy. The complication sits **between** the classes, where no file stands for it. You see it by constructors with five other parts as parameters, and by imports that run in circles."],
+      c: ["warn","n parts know each other: up to n · (n − 1) connections, and the rules belong to nobody."], bad: ["btn"], o: {"mem":{"l":"The web","c":["6 parts","6 · 5 = 30 possible connections","with someone in the middle: 6"],"hl":[2]}},
+      f: [["btn","mem","bad","6 · 5 = 30 possible connections"]], note: "class Button: def __init__(self, lamp, music, screen, phone, bell): …", m: ["6 parts","6 · 5 = 30 possible connections","with someone in the middle: 6"] },
+    { tag: "CONCEPT", n: "The tower", h: "How do planes avoid each other?", 
+      p: ["Planes over an airport do not talk to each other about who lands first. Each talks to the **tower**, and the tower tells each one what to do. The pattern does exactly this. The **Mediator** holds the rules of how the parts work together. The parts, in the book *colleagues*, know only the mediator. They report “I was pressed”, “somebody rang”, and they can do something when they are told. A star has come out of the web: n connections, not n².",
+          "Watch the direction of the knowledge. A part reports *what happened to it*, never what should follow from that. “Pressed” is a report; “dim the lamp” would be a decision, and that belongs in the middle. If you keep to this, the button fits into any room, and you read the room’s behaviour from top to bottom in one class. The complication has not disappeared. It has got an address."],
+      c: ["key","Parts report what happened. Only the one in the middle decides what follows from it."], on: ["hub"], o: {"mem":{"l":"The tower","c":["button: “pressed”","the room: film mode","lamp.dim(), music.stop(), screen.down()"],"hl":[2]}},
+      f: [["hub","mem","good","the room: film mode"]], note: "colleague → mediator.notify(self, \"pressed\") → other colleagues", m: ["button: “pressed”","the room: film mode","lamp.dim(), music.stop(), screen.down()"], hub: [["java","dp-mediator"]] },
+    { tag: "SOLUTION", n: "The room decides", h: "What does the classic form look like?", 
+      p: ["Each part gets the mediator in its constructor and calls `self.room.notify(self, \"pressed\")`. The room creates the parts, holds them as attributes and has one method `notify(sender, event)`. In it the rules stand, best as a `match (sender, event)` or as one small method per rule: `on_bell`, `on_film`. Who wants to know what a ring at the door does opens this file and reads four lines.",
+          "In the book there is an abstract class `Mediator` as well, so that the same button can work in different rooms. In Python this is not needed as a base class, because any object with a `notify` is good enough; for the type checker you may write a small `Protocol`. What matters more: a part must never fetch its neighbour *through* the room. `self.room.lamp.dim()` in the button is the old web with a detour, only harder to see."],
+      c: ["key","One class holds the parts and the rules. `self.room.lamp.dim()` in a part is the old web again."], on: ["hub"], o: {"mem":{"l":"The room decides","c":["room.notify(bell, \"rang\")","film is running","screen.pause(), lamp.set(30)"],"hl":[2]}},
+      f: [["hub","mem","good","film is running"]], note: "def notify(self, sender, event): match sender, event: …", m: ["room.notify(bell, \"rang\")","film is running","screen.pause(), lamp.set(30)"] },
+    { tag: "SOLUTION", n: "Parts without a boss", h: "Must the button know the mediator at all?", 
+      p: ["In Python you can go a step further. The button takes a function: `Button(on_press=…)`. When it is pressed, it calls this function, and that is all it knows. The room plugs its methods in: `self.film = Button(on_press=self.start_film)`. No `notify`, no sender to be told apart, no event names as texts with typing errors. The rule “film button starts the film” is visible in the line where the button is built. This is how tkinter does it, `command=self.save`, and so do most modern interfaces.",
+          "In a test the button gets `calls.append`, and the lamp needs nothing at all. Compare the two forms: with `notify` all events run through one place, which is good for a log and for “ignore everything while the film is loading”. With callbacks each event has its own way, which is shorter and safer to rename. The pattern is in both of them, for what counts is that the **rules** stand in the middle, not what the method is called."],
+      c: ["key","Give a part a function, not a boss. The room plugs in its own methods."], on: ["btn"], o: {"mem":{"l":"Parts without a boss","c":["Button(on_press=self.start_film)","a press calls one method","the button knows no room"],"hl":[2]}},
+      f: [["btn","mem","good","a press calls one method"]], note: "self.film = Button(on_press=self.start_film)", m: ["Button(on_press=self.start_film)","a press calls one method","the button knows no room"] },
+    { tag: "THEORY", n: "One state, one rule", h: "Why do rules per event go wrong?", 
+      p: ["Rules such as “when the film starts, dim the lamp” and “when the bell rings, lamp to 30” seem harmless. But what should the lamp do if the film ends *while* somebody is at the door? Each event changes a bit, and the result depends on which order they came in. With four switches there are 16 situations, and nobody has thought of all of them. This is the reason why forms have a button that stays grey although everything has been filled in.",
+          "It is better to turn it round. The room keeps the **facts**, `film_on`, `at_door`, `night`, and has *one* method that calculates from them how everything must be: `lamp = 30 if at_door else 5 if film_on else 80`. Each event changes a fact and then calls `self.sync()`. Now the order does not matter; the same facts always give the same room. You may call `sync()` twice without harm, and a test is a table of facts and results. The web frameworks React and Vue live on this idea."],
+      c: ["key","An event changes a fact, and `sync()` calculates everything anew from the facts."], on: ["hub"], o: {"mem":{"l":"One state, one rule","c":["film_on and at_door, in any order","sync()","lamp = 30, every time"],"hl":[2]}},
+      f: [["hub","mem","good","sync()"]], note: "def sync(self): self.lamp.set(30 if self.at_door else 5 if self.film_on else 80)", m: ["film_on and at_door, in any order","sync()","lamp = 30, every time"],
+      table: [["film_on","at_door","lamp"],["no","no","80"],["yes","no","5"],["no","yes","30"],["yes","yes","30"]] },
+    { tag: "PROBLEM", n: "The echo", h: "Why does the program hang after one click?", 
+      p: ["The lamp reports every change, “I am at 30 now”. The room hears it, calls `sync()`, and that sets the lamp, and the lamp reports again. The two talk to each other until Python raises `RecursionError`. With two fields that convert into each other, euros and dollars, it is the same: one changes the other, which changes the first. Such echoes belong to this pattern like rust to iron, because the parts report *and* are told.",
+          "Three remedies, from the best to the most makeshift. **Report only real changes**: `if value == self.value: return` at the top of the setter, and most echoes die after one round. **Separate the two ways**: a click by a person reports, an order from the room does not; so there are two methods, `turned_by_hand()` and `set()`. And the flag: `if self.busy: return`, set at the beginning and taken back in `finally`. It works, but it also swallows real events that arrive in between. For those a queue is the clean answer."],
+      c: ["warn","The room sets, the part reports, the room sets … Report only when something has really changed."], bad: ["hub"], o: {"mem":{"l":"The echo","c":["lamp.set(30) twice","the second time nothing changes","no report, the echo dies"],"hl":[2]}},
+      f: [["hub","mem","bad","the second time nothing changes"]], note: "def set(self, value): if value == self.value: return", m: ["lamp.set(30) twice","the second time nothing changes","no report, the echo dies"] },
+    { tag: "SOLUTION", n: "The chat room", h: "What if the parts are all the same?", 
+      p: ["In a chat nobody has the addresses of the others. Alice sends her line to the room, and the room hands it to all except Alice. It is the same pattern, with one difference: here the one in the middle does not decide on rules between *different* parts, it **passes on** between equal ones. Yet it can do a lot that no single user could: refuse strangers, keep a history for latecomers, send a private line to one only, slow down somebody who writes too fast.",
+          "Two details come up in any real chat. Who leaves must be taken out of the list, or the room holds on to a dead user and sends into the void. Forgetting this is a slow memory leak; a `WeakSet` helps if nobody says goodbye reliably. And walk over a **copy** of the members while sending, for one of them may react to a message by leaving, and then the set would change under the loop. Both we have met before: the floor moves."],
+      c: ["key","Equal parts, and a room that passes on: it also holds the door, the history and the limits."], on: ["hub"], o: {"mem":{"l":"The chat room","c":["alice: “hi”","the room: everybody except alice","bob and carol get it"],"hl":[2]}},
+      f: [["hub","mem","good","the room: everybody except alice"]], note: "for m in list(self.members): if m is not sender: m.receive(text)", m: ["alice: “hi”","the room: everybody except alice","bob and carol get it"] },
+    { tag: "CONCEPT", n: "A hub by name", h: "Is an event bus a mediator?", 
+      p: ["Many projects have a central object with `bus.publish(\"film.started\")` and `bus.subscribe(\"film.started\", fn)`. Everybody knows only the bus, so the web is gone. Is that a Mediator? Only half. The bus stands in the middle, but it **decides nothing**; it is a telephone exchange. What follows from a film start is again spread over those who have subscribed. In its spirit this is the pattern Observer, with a common letterbox.",
+          "Both are useful, for different things. If the reactions are independent of each other, the statistics count, the mail goes out, a bus is ideal; new ones come without anybody noticing. If the reactions belong *together*, first this, then that, and if it fails the other back, you need somebody who knows the whole. In the .NET world there is a well-known library called MediatR: you send a request object, and exactly one handler gets it. This is closer to a command bus. So in a discussion ask not for the name but: **where does the rule stand?**"],
+      c: ["key","A bus passes on, a mediator decides. Ask where the rule stands."], on: ["hub"], o: {"mem":{"l":"A hub by name","c":["“film.started” on the bus","three subscribers react, independently","nobody knows the whole"],"hl":[2]}},
+      f: [["hub","mem","good","three subscribers react, independently"]], note: "bus.publish(\"film.started\")   versus   room.start_film()", m: ["“film.started” on the bus","three subscribers react, independently","nobody knows the whole"] },
+    { tag: "SOLUTION", n: "One task, one queue", h: "What if many report at the same time?", 
+      p: ["In an async program bell, telephone and timer report while the room is still busy with an `await`. If each report calls a method of the room directly, two of them run interleaved: the one has read `film_on`, waits, and meanwhile the other changes it. Instead of distributing locks, let everybody put their reports into an `asyncio.Queue`, and let **one task** take them out, one after the other. Each is finished before the next one begins. The state belongs to this task alone.",
+          "This also cures the echo: a report that arises during the work simply goes to the back of the queue and is not a call within a call. The price is that the sender gets no answer straight away. If it needs one, it puts a `Future` into the message and waits for it. In Erlang and in the library Akka this form is called an *actor*. Pay attention to the end: a special message `STOP`, or a `TaskGroup` which ends the task, and since Python 3.13 also `queue.shutdown()`."],
+      c: ["key","Reports into a queue, one task takes them out: a fixed order and no locks."], on: ["hub"], o: {"mem":{"l":"One task, one queue","c":["bell, phone and timer at once","queue: bell, phone, timer","each is finished before the next begins"],"hl":[2]}},
+      f: [["hub","mem","good","queue: bell, phone, timer"]], note: "async for … : event = await queue.get(); await self.handle(event)", m: ["bell, phone and timer at once","queue: bell, phone, timer","each is finished before the next begins"] },
+    { tag: "PROBLEM", n: "It knows too much", h: "When does the one in the middle become a problem?", 
+      p: ["All the rules land in the middle, and so it grows. After a year `Room` has 2,000 lines, knows 30 parts, calculates the price of the film rental and stores the settings. We have exchanged a web for a **god object**, in which each change by each team collides. So look at what stands there. Rules *between* parts belong in it. What a part can know by itself does not: that a lamp cannot be brighter than 100 is the lamp’s business, and prices belong to the billing.",
+          "And cut by **conversations**, not by devices: a `FilmEvening` with screen, lamp and sound, an `Entrance` with bell, camera and lock. If the two must talk, each of them is a colleague of something bigger, or they exchange one event. A good test for the size: can you describe its task in one sentence without “and”? A second one: can you test it with five simple fake parts? If you need thirty, it is not one mediator."],
+      c: ["warn","Rules between parts belong here, rules within a part do not. Cut by conversation."], bad: ["hub"], o: {"mem":{"l":"It knows too much","c":["Room, 2,000 lines","FilmEvening, Entrance, Heating","each in one sentence without “and”"],"hl":[2]}},
+      f: [["hub","mem","bad","FilmEvening, Entrance, Heating"]], note: "class FilmEvening: def __init__(self, screen, lamp, sound): …", m: ["Room, 2,000 lines","FilmEvening, Entrance, Heating","each in one sentence without “and”"] },
+    { tag: "CASE", n: "Between servers", h: "What is it called in the large?", 
+      p: ["An order needs four services: stock, payment, shipping, mail. Either each reacts to the events of the others, “payment received”, “parcel packed”, and nobody has the whole in view. This is called **choreography**, a dance without a director. Or a service *order process* calls one after the other, remembers how far it has got, and if the payment fails, it has the goods put back. This is called **orchestration**, and it is a mediator between servers.",
+          "The choice is the same as in the living room. Two or three independent reactions: events, for they are loose and survive when one of them is down. A process with an order, time limits and compensations: one who leads it, for otherwise you look for the reason of a lost order in five logs. Tools for this, such as Temporal, Airflow or AWS Step Functions, store the state after each step, so that the leader can be restarted in the middle. That is the one thing our small class cannot do."],
+      c: ["key","Orchestration is a mediator between services, choreography is observers between services."], on: ["disp"], o: {"mem":{"l":"Between servers","c":["payment refused at step 2","the order process knows step 1 was done","stock is released again"],"hl":[2]}},
+      f: [["disp","mem","good","the order process knows step 1 was done"]], note: "reserve → charge ✗ → release · state stored after each step", m: ["payment refused at step 2","the order process knows step 1 was done","stock is released again"], hub: [["kafka","sagas"]] },
+    { tag: "CASE", n: "In Python", h: "Where does Python have someone in the middle?", 
+      p: ["A `TaskGroup` is one. Its tasks do not know each other, and yet all the others are cancelled when one of them fails; the group decides that. A `concurrent.futures` executor stands between those who have work and the threads that do it. In tkinter or Qt the dialog class is the classic case from the book: the fields report, the dialog decides which button is grey. In Django’s admin the `ModelAdmin` connects form, list and database, without one of them knowing the others.",
+          "With AI agents the pattern has come back under a new name: a **supervisor** receives the task, asks the researcher, hands the result to the writer, lets the critic look at it, and decides when it is enough. The agents never speak to each other directly. So you have one place for the log, for the limit of costs and for the emergency stop. All the warnings of this lesson hold there as well, the echo above all: two agents that politely answer each other are an endless loop that costs money."],
+      c: ["key","TaskGroup, executors, dialogs, supervisors: parts that do not know each other, and one that decides."], on: ["hub"], o: {"mem":{"l":"In Python","c":["one task in the group fails","the group cancels the others","no task knew of another"],"hl":[2]}},
+      f: [["hub","mem","good","the group cancels the others"]], note: "async with asyncio.TaskGroup() as tg: tg.create_task(a()); tg.create_task(b())", m: ["one task in the group fails","the group cancels the others","no task knew of another"], hub: [["ai","planning-patterns"]] },
+    { tag: "INTERVIEW", n: "Three in the middle", h: "How do Facade and Observer differ from it?", 
+      p: ["All three make a web smaller, so you get asked about it. A **Facade** is a simple front door to a complicated house: the client calls it, and the rooms inside know nothing of the door. It works in one direction. With a **Mediator** the parts know that they have to report, and it works in both directions: they report, it directs them. An **Observer** has nobody in the middle who decides; one says what happened, and each listener thinks for itself.",
+          "When not to use it? With two or three parts that plainly belong together, let one call the other; a middle with one rule is only a detour. And not in order to avoid a clean direction: if A needs B, but B never needs A, then an ordinary dependency is right. The pattern pays off when the connections run in **both** directions and a rule concerns more than two. A good closing sentence: “It does not make the complexity smaller, it gives it an address.”"],
+      c: ["key","Facade: in front, one way. Mediator: in between, both ways. Observer: no one decides."], on: ["btn"], o: {"mem":{"l":"Three in the middle","c":["A needs B, B never needs A","no middle needed","A simply gets B as a parameter"],"hl":[2]}},
+      f: [["btn","mem","good","no middle needed"]], note: "three or more parts + rules in both directions → Mediator", m: ["A needs B, B never needs A","no middle needed","A simply gets B as a parameter"],
+      table: [["Pattern","Who knows whom","Who decides"],["Facade","client knows the facade","the facade, one way"],["Mediator","the parts know it or its callback","the mediator"],["Observer","the source knows only “listeners”","each listener"],["Chain","each knows the next","each link"]] },
+    { tag: "RECAP", n: "The room knows", h: "What do you take along?", 
+      p: ["If parts call each other in all directions, put the rules between them into an object of its own. The parts report what happened, best through a plain callback, and do what they are told. Keep facts in the middle and calculate everything from them in one method. Report only real changes, or the echo comes. With many senders at once: a queue and one task. And cut it by conversations before it knows everything.",
+          "The bell rings during the film: the film stops, the lamp goes to 30, and the rule for it stands in one line. Noor likes the room as it is now: lamp at 5, sound at 40, the screen down. Tomorrow others will play with it, and then she would like to have *exactly this* back at the press of a button. So the room has to be able to hand out its state without opening its inside to everybody. That is the Memento."],
+      c: ["key","Parts report, the middle decides, facts give the result."], on: ["lamp"], o: {"mem":{"l":"The room knows","c":["30 connections","one room","6 connections and one file with the rules"],"hl":[2]}},
+      f: [["lamp","mem","good","one room"]], note: "event → fact → sync() → parts", m: ["30 connections","one room","6 connections and one file with the rules"],
+      table: [["Trouble","Remedy"],["web of calls","rules into one object"],["order of events matters","facts + sync()"],["echo","report only real changes"],["too big","one mediator per conversation"]] },
+  ],
+  code: { title: 'PYTHON', name: "room.py", src: `class Lamp:
+    def __init__(self, on_change=lambda value: None): self.value, self.on_change = 80, on_change
+    def set(self, value):
+        if value == self.value: return       # nothing changed: no report, no echo
+        self.value = value
+        self.on_change(value)
+
+class Screen:
+    def __init__(self): self.state = "up"
+    def show(self, state): self.state = state
+
+class Button:                                # knows a function and nothing else
+    def __init__(self, on_press): self.press = on_press
+
+class Room:
+    """All rules between the parts stand here."""
+    def __init__(self):
+        self.film_on = self.at_door = False          # the facts
+        self.syncs = 0
+        self.lamp = Lamp(on_change=lambda value: self.sync())
+        self.screen = Screen()
+        self.film = Button(self.toggle_film)
+        self.bell = Button(self.someone_rings)
+        self.door = Button(self.door_closed)
+    def toggle_film(self): self.film_on = not self.film_on; self.sync()
+    def someone_rings(self): self.at_door = True; self.sync()
+    def door_closed(self): self.at_door = False; self.sync()
+    def sync(self):                                  # everything follows from the facts
+        self.syncs += 1
+        self.lamp.set(30 if self.at_door else 5 if self.film_on else 80)
+        self.screen.show("up" if not self.film_on else "paused" if self.at_door else "playing")
+
+room = Room()
+def show(label): print(f"{label:22} lamp {room.lamp.value:2}  screen {room.screen.state}")
+show("start")
+room.film.press(); show("film")
+room.bell.press(); show("bell during the film")
+room.door.press(); show("door closed")
+room.film.press(); show("film over")
+print("syncs for 4 events:", room.syncs, "(each real change of the lamp echoes once)")
+
+def result(*buttons):                                # the order must not matter
+    r = Room()
+    for name in buttons: getattr(r, name).press()
+    return r.lamp.value, r.screen.state
+print("film, bell:", result("film", "bell"), "| bell, film:", result("bell", "film"))
+
+calls = []                                           # a part is tested without any room
+Button(lambda: calls.append("pressed")).press()
+print("button alone:", calls)`, out: `start                  lamp 80  screen up
+film                   lamp  5  screen playing
+bell during the film   lamp 30  screen paused
+door closed            lamp  5  screen playing
+film over              lamp 80  screen up
+syncs for 4 events: 8 (each real change of the lamp echoes once)
+film, bell: (30, 'paused') | bell, film: (30, 'paused')
+button alone: ['pressed']
+` },
+  codes: [{ title: 'PYTHON', name: "chat.py", src: `class Room:
+    def __init__(self, keep=2): self.members, self.history, self.keep = {}, [], keep
+    def join(self, user):
+        self.members[user.name] = user
+        user.room = self
+        for line in self.history: user.receive("(earlier) " + line)
+    def leave(self, user): self.members.pop(user.name, None)
+    def send(self, sender, text, to=None):
+        if self.members.get(sender.name) is not sender:
+            raise PermissionError(f"{sender.name} is not in the room")
+        if to is not None:
+            if to not in self.members: raise LookupError(f"no {to} here")
+            return self.members[to].receive(f"(private) {sender.name}: {text}")
+        line = f"{sender.name}: {text}"
+        self.history = (self.history + [line])[-self.keep:]
+        for m in list(self.members.values()):        # a copy: somebody may leave now
+            if m is not sender: m.receive(line)
+
+class User:
+    def __init__(self, name): self.name, self.inbox, self.room = name, [], None
+    def say(self, text, to=None): self.room.send(self, text, to)
+    def receive(self, line):
+        self.inbox.append(line)
+        if "bye all" in line: self.room.leave(self)  # leaves in the middle of a message
+
+room = Room()
+alice, bob, carol = User("alice"), User("bob"), User("carol")
+room.join(alice); room.join(bob)
+alice.say("hi"); bob.say("hello"); alice.say("film at eight?")
+room.join(carol)
+bob.say("only for you", to="carol")
+print("carol:", carol.inbox)
+alice.say("bye all")
+print("still here:", list(room.members))
+try: bob.say("anybody?")
+except PermissionError as e: print("PermissionError:", e)`, out: `carol: ['(earlier) bob: hello', '(earlier) alice: film at eight?', '(private) bob: only for you']
+still here: ['alice']
+PermissionError: bob is not in the room
+` }, { title: 'PYTHON', name: "queue_room.py", src: `import asyncio
+
+class Direct:
+    """Every report runs at once: they interleave at each await."""
+    def __init__(self): self.log = []
+    async def handle(self, event):
+        self.log.append(f"begin {event}")
+        await asyncio.sleep(0)                       # talks to a device
+        self.log.append(f"end {event}")
+
+class Queued(Direct):
+    """Reports go into a queue, and one task owns the state."""
+    def __init__(self):
+        super().__init__()
+        self.queue = asyncio.Queue()
+    def report(self, event): self.queue.put_nowait(event)
+    async def run(self):
+        while (event := await self.queue.get()) != "STOP":
+            await self.handle(event)
+            if event == "bell": self.report("lamp 30")      # an echo: goes to the back
+
+async def main():
+    direct = Direct()
+    await asyncio.gather(*(direct.handle(e) for e in ("bell", "phone")))
+    print("direct:", direct.log)
+    room = Queued()
+    for e in ("bell", "phone"): room.report(e)
+    task = asyncio.create_task(room.run())
+    await asyncio.sleep(0.05)
+    room.report("STOP")
+    await task
+    print("queued:", room.log)
+
+    async def sensor(name, fails):
+        try:
+            if fails: raise OSError(f"{name} broken")
+            await asyncio.sleep(60)
+        except asyncio.CancelledError:
+            print(f"  {name} was cancelled by the group")
+            raise
+    try:
+        async with asyncio.TaskGroup() as group:     # a mediator in the standard library
+            group.create_task(sensor("camera", False))
+            group.create_task(sensor("bell", True))
+    except* OSError as e:
+        print("group reports:", e.exceptions[0])
+
+await main()`, out: `direct: ['begin bell', 'begin phone', 'end bell', 'end phone']
+queued: ['begin bell', 'end bell', 'begin phone', 'end phone', 'begin lamp 30', 'end lamp 30']
+  camera was cancelled by the group
+group reports: bell broken
+` }],
+  quiz: [["Where should “the lamp goes to 30 when the bell rings” stand?",["In the bell","In the lamp","In the mediator"],2,"It is a rule between two parts, so neither of them should know it."],["The room sets the lamp, the lamp reports, the room sets it again … What stops this best?",["A longer pause","The lamp reports only real changes","A second room"],1,"The second time nothing changes, so there is no report."],["What is the difference between an event bus and a mediator?",["A bus passes on, a mediator decides","A bus is faster","None"],0,"With a bus the rules stand in the subscribers."]],
+  cheat: ["Parts report what happened; the mediator decides what follows.","n · (n − 1) connections become n.","Python: give a part a callback, `Button(on_press=self.start_film)`.","Keep facts and calculate everything in one `sync()`: the order of events no longer matters.","Echo: report only real changes, `if value == self.value: return`.","Many senders: `asyncio.Queue` and one task that owns the state.","Too big? Cut by conversation; rules within a part stay in the part.","Facade: one way. Observer or bus: nobody decides. Orchestration: a mediator between services."],
+}),
+/* == end dp-mediator == */
 };

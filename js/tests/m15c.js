@@ -1,278 +1,5 @@
 // Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part C (behavioural 1-6).
 export default {
-/* == dp-mediator == */
-'dp-mediator': [
-  ['m', 'What is the intent of Mediator?', ['Simplify a subsystem one-way', 'Notify observers', 'Encapsulate how a set of objects interact so they do not refer to each other', 'Convert interfaces'], 2, 'n² links become n.'],
-  ['m', 'What do colleagues reference in Mediator?', ['Each other', 'The client', 'Nothing', 'Only the mediator'], 3, 'Communication goes through the hub.'],
-  ['m', 'With n colleagues all talking directly, links grow like…', ['n', 'log n', 'n² (n·(n−1))', '1'], 2, 'The many-to-many web.'],
-  ['m', 'With a mediator, links grow like…', ['n²', 'n³', 'constant', 'n'], 3, 'A star topology.'],
-  ['m', 'Who holds the interaction rules?', ['Each colleague', 'The client', 'The concrete mediator', 'A global'], 2, 'Readable in one place.'],
-  ['m', 'A colleague notifies the mediator by…', ['calling other colleagues', 'raising exceptions', 'editing globals', 'calling mediator.notify(self, event)'], 3, 'It does not know who reacts.'],
-  ['m', 'How do you stop mediator notification loops?', ['Use threads', 'Add more colleagues', 'Notify only on real change, or guard with an updating flag', 'Use recursion'], 2, 'Re-entrancy guard.'],
-  ['m', 'Mediator vs Facade?', ['Same', 'Facade is two-way', 'Mediator is one-way', 'Colleagues know the mediator and talk through it both ways; subsystems are unaware of a facade'], 3, 'Awareness and direction.'],
-  ['m', 'Mediator vs Observer?', ['Same', 'Observer centralises', 'A mediator centralises decisions; plain observers decide reactions themselves', 'Mediator broadcasts blindly'], 2, 'A mediator can be implemented with observer machinery.'],
-  ['m', 'Orchestration in distributed systems corresponds to…', ['Observer', 'Flyweight', 'Prototype', 'Mediator'], 3, 'A central workflow coordinator.'],
-  ['m', 'Choreography corresponds to…', ['Mediator', 'Observer (services reacting to events)', 'Singleton', 'Builder'], 1, 'No central coordinator.'],
-  ['m', 'Main risk of a mediator?', ['Too many links', 'It grows into a god object and a single point of failure', 'Colleagues become coupled', 'No reuse'], 1, 'Split by context.'],
-  ['m', 'Colleagues bypassing the mediator “just once”…', ['is harmless', 're-introduces direct links and scatters rules again', 'speeds things up safely', 'is required'], 1, 'Keep the star.'],
-  ['m', 'A chat room relaying messages between users is…', ['a Flyweight', 'a Builder', 'a Mediator', 'a Visitor'], 2, 'Users never reference each other.'],
-  ['m', 'A multi-agent supervisor routing between specialist agents is…', ['a Memento', 'a Prototype', 'an Adapter', 'a Mediator'], 3, 'Agents never call each other directly.'],
-  ['m', 'What should a mediator NOT contain?', ['Coordination rules', 'Business computations like pricing that belong in domain objects', 'References to colleagues', 'A notify method'], 1, 'Coordinate, do not compute.'],
-  ['m', 'Air-traffic control is the analogy for…', ['Observer', 'Mediator', 'Iterator', 'Proxy'], 1, 'Planes talk to the tower.'],
-  ['m', 'Colleagues become more reusable because…', ['they are bigger', 'they depend only on a mediator interface, not on specific peers', 'they are singletons', 'they use inheritance'], 1, 'Same widget in another dialog.'],
-  ['m', 'In a saga orchestrator, what must failed steps trigger?', ['Nothing', 'Compensation of completed steps', 'A restart of the server', 'More events'], 1, 'Undo what succeeded.'],
-  ['m', 'Mediator combines well with Command because…', ['commands are singletons', 'colleagues can send command objects that the mediator dispatches', 'it removes the mediator', 'it avoids interfaces'], 1, 'Intent objects to a hub.'],
-  ['o', `class Room:
-    def __init__(self): self.members = []
-    def join(self, u): self.members.append(u); u.room = self
-    def send(self, sender, text):
-        for m in self.members:
-            if m is not sender:
-                m.inbox.append(f"{sender.name}: {text}")
-class User:
-    def __init__(self, n): self.name, self.inbox, self.room = n, [], None
-    def say(self, t): self.room.send(self, t)
-r = Room(); a, b, c = User("a"), User("b"), User("c")
-for u in (a, b, c): r.join(u)
-a.say("hi"); b.say("yo")
-print(a.inbox, c.inbox)`, ["['b: yo'] ['a: hi', 'b: yo']", "['a: hi', 'b: yo'] ['a: hi', 'b: yo']", "[] ['a: hi']", "AttributeError"], 0, 'The room relays; senders do not receive their own messages.'],
-  ['o', `class Dialog:
-    def __init__(self): self.checked, self.email, self.submit_enabled = False, "", False
-    def notify(self, sender, event):
-        self.submit_enabled = (not self.checked) or ("@" in self.email)
-d = Dialog()
-d.checked = True; d.notify("checkbox", "changed")
-first = d.submit_enabled
-d.email = "a@b.c"; d.notify("email", "changed")
-print(first, d.submit_enabled)`, ["False True", "True True", "False False", "True False"], 0, 'Rules live in the mediator.'],
-  ['o', `class Field:
-    def __init__(self, m): self.m, self.value = m, ""
-    def set(self, v):
-        if v == self.value: return
-        self.value = v
-        self.m.notify(self)
-class M:
-    def __init__(self): self.f, self.calls = Field(self), 0
-    def notify(self, sender):
-        self.calls += 1
-        sender.set(sender.value.strip())
-m = M()
-m.f.set("  ada  ")
-print(repr(m.f.value), m.calls)`, ["'ada' 2", "'  ada  ' 1", "'ada' 1", "RecursionError"], 0, 'The change guard stops the loop after one re-notification.'],
-  ['o', `from collections import defaultdict
-class Hub:
-    def __init__(self): self.h = defaultdict(list)
-    def on(self, ev, fn): self.h[ev].append(fn)
-    def emit(self, ev, data): return [fn(data) for fn in self.h[ev]]
-hub = Hub()
-hub.on("order", lambda d: f"bill {d}")
-hub.on("order", lambda d: f"ship {d}")
-print(hub.emit("order", 7), hub.emit("refund", 7))`, ["['bill 7', 'ship 7'] []", "['bill 7'] []", "['ship 7', 'bill 7'] []", "KeyError"], 0, 'An event-hub mediator.'],
-  ['o', `steps = []
-def reserve(): steps.append("reserve")
-def charge(): raise RuntimeError("declined")
-def release(): steps.append("release")
-def orchestrate():
-    reserve()
-    try:
-        charge()
-    except RuntimeError as e:
-        release()
-        return f"failed: {e}"
-    return "ok"
-print(orchestrate(), steps)`, ["failed: declined ['reserve', 'release']", "ok ['reserve']", "failed: declined ['reserve']", "RuntimeError"], 0, 'An orchestrator compensates.'],
-  ['o', `class Tower:
-    def __init__(self): self.runway_free, self.log = True, []
-    def request(self, plane):
-        if self.runway_free:
-            self.runway_free = False
-            self.log.append(f"{plane} cleared")
-        else:
-            self.log.append(f"{plane} hold")
-    def landed(self): self.runway_free = True
-t = Tower()
-t.request("A"); t.request("B"); t.landed(); t.request("B")
-print(t.log)`, ["['A cleared', 'B hold', 'B cleared']", "['A cleared', 'B cleared']", "['A hold', 'B hold']", "[]"], 0, 'Planes coordinate only through the tower.'],
-  ['o', `n = 5
-print(n * (n - 1), n)`, ["20 5", "25 5", "10 5", "5 20"], 0, 'Direct links vs mediator links for 5 colleagues.'],
-  ['o', `class Mediator:
-    def __init__(self): self.log = []
-    def notify(self, sender, ev): self.log.append((type(sender).__name__, ev))
-class Button:
-    def __init__(self, m): self.m = m
-    def click(self): self.m.notify(self, "click")
-class Slider:
-    def __init__(self, m): self.m = m
-    def move(self): self.m.notify(self, "move")
-m = Mediator()
-Button(m).click(); Slider(m).move()
-print(m.log)`, ["[('Button', 'click'), ('Slider', 'move')]", "[('click',), ('move',)]", "[]", "AttributeError"], 0, 'Colleagues only know the mediator.'],
-  ['o', `agents = {"research": lambda t: t + " +facts", "writer": lambda t: t + " +draft"}
-def supervisor(task):
-    out = task
-    for name in ("research", "writer"):
-        out = agents[name](out)
-    return out
-print(supervisor("topic"))`, ["topic +facts +draft", "topic +draft +facts", "topic", "KeyError"], 0, 'A supervisor routes work between agents.'],
-  ['o', `class M:
-    def __init__(self): self.updating, self.count = False, 0
-    def notify(self):
-        if self.updating: return
-        self.updating = True
-        try:
-            self.count += 1
-            self.notify()
-        finally:
-            self.updating = False
-m = M(); m.notify(); m.notify()
-print(m.count)`, ["2", "1", "RecursionError", "0"], 0, 'An updating flag blocks re-entrant notifications.'],
-  ['o', `class Field:
-    def __init__(self, name, m): self.name, self.m, self.enabled = name, m, True
-class Form:
-    def __init__(self):
-        self.a, self.b = Field("a", self), Field("b", self)
-    def notify(self, sender):
-        other = self.b if sender is self.a else self.a
-        other.enabled = not other.enabled
-f = Form()
-f.notify(f.a); f.notify(f.a); f.notify(f.b)
-print(f.a.enabled, f.b.enabled)`, ["False True", "True True", "True False", "False False"], 0, 'The mediator decides which colleague changes.'],
-  ['o', `class Mediator:
-    def __init__(self): self.handlers = {}
-    def register(self, name, fn): self.handlers[name] = fn
-    def send(self, to, msg):
-        if to not in self.handlers:
-            return f"undeliverable: {to}"
-        return self.handlers[to](msg)
-m = Mediator()
-m.register("billing", lambda msg: f"billing got {msg}")
-print(m.send("billing", "invoice"), "|", m.send("legal", "contract"))`, ["billing got invoice | undeliverable: legal", "billing got invoice | legal got contract", "undeliverable: billing | undeliverable: legal", "KeyError"], 0, 'Colleagues address each other only by name through the mediator.'],
-  ['t', 'Explain the Mediator pattern and its participants.', 'Mediator defines an object that encapsulates how a set of objects interact, promoting loose coupling by keeping objects from referring to each other explicitly. Participants: Mediator (interface colleagues use, e.g. notify(sender, event)), ConcreteMediator (knows the colleagues and implements the cooperative rules), and Colleagues (each knows only the mediator and notifies it of changes). The many-to-many web of n² links becomes a star of n links.'],
-  ['t', 'How would you implement a sign-up dialog with Mediator?', 'Components (Checkbox, TextField, Button) inherit a base that stores the mediator and calls mediator.notify(self, event) on change. SignupDialog, the concrete mediator, creates the components, passes itself as their mediator, and implements notify with all cross-widget rules: the updates checkbox enables the email field, a valid email (or no updates) enables submit, clicking submit disables everything. Widgets stay reusable because they know no other widget.'],
-  ['t', 'How do you prevent notification loops in a mediator?', 'A mediator reacting to a change may change a colleague, which notifies again, potentially forever. Guards: colleagues notify only when the value actually changes; the mediator uses an updating flag to ignore re-entrant notifications while it applies changes; or events distinguish user-originated changes from programmatic updates. Test the rules to ensure they converge.'],
-  ['t', 'Compare Mediator, Facade and Observer.', 'Facade gives a client a simpler one-way interface to a subsystem whose classes do not know it exists. Mediator coordinates peer colleagues that know the mediator and communicate through it in both directions; it contains cooperative rules. Observer broadcasts notifications to subscribers who decide their own reactions without a central coordinator; it is often used to implement a mediator’s plumbing.'],
-  ['t', 'Explain orchestration versus choreography.', 'Orchestration is Mediator at system scale: a central orchestrator (a saga coordinator, Temporal, Airflow, a supervisor agent) tells each service what to do next and handles failures and compensation; the workflow is explicit and easy to follow but the orchestrator is a central dependency. Choreography is Observer at system scale: services react to each other’s events without a coordinator; coupling is looser but the end-to-end flow is implicit and harder to trace and change.'],
-  ['t', 'What are the consequences of Mediator?', 'Benefits: decoupled, reusable colleagues; interaction rules centralised in one readable and testable place; many-to-many relationships replaced by one-to-many; behaviour changed by changing or subclassing the mediator. Costs: the mediator can become a complex god object and a single point of failure (or bottleneck in distributed systems); reading a colleague alone no longer shows the full flow.'],
-  ['t', 'Give real-world examples of Mediator.', 'GUI dialog controllers and MVC/MVP controllers/presenters coordinating views; form libraries coordinating dependent fields; chat servers relaying messages; message brokers (RabbitMQ exchanges, Kafka) between producers and consumers; workflow engines (Airflow, Temporal, Celery canvas) orchestrating tasks; air-traffic control; LangGraph supervisor nodes routing messages between specialist agents and tools.'],
-  ['t', 'How do you keep a mediator from becoming a god object?', 'Create one mediator per interaction context (a dialog, a workflow, a bounded context) rather than one for the whole application; keep it focused on coordination and delegate computations to domain objects or services; split complex workflows into sub-mediators or explicit state machines; and make the rules data-driven where possible (tables of event → reactions) so they stay readable.'],
-  ['t', 'How would you design a multi-agent LLM system with a mediator?', 'A supervisor (mediator) receives the user task and maintains the shared state. Specialist agents (researcher, coder, writer) and tools never call each other; they return results to the supervisor, which decides the next agent based on the state, enforces budgets and step limits, handles failures and loops, and decides when to finish. Every hop is logged for tracing, and the supervisor can require human approval for risky actions.'],
-  ['t', 'Why is a saga orchestrator a mediator, and what must it handle?', 'The orchestrator coordinates services (inventory, payment, shipping) that do not call each other; each step’s result goes back to the orchestrator, which decides the next step. It must handle failures by running compensating actions for already-completed steps (release stock, refund), make steps idempotent because messages can be redelivered, persist its own state so it can resume after crashes, and enforce timeouts.'],
-  ['c', 'Chat room mediator', 'Write `ChatRoom` with `join(user)` (sets `user.room`), `leave(user)`, and `send(sender, text)` delivering `"<sender>: <text>"` to every other member’s `inbox`, ignoring messages from non-members (raise PermissionError). Write `User(name)` with `say(text)` that goes through its room. Also support `send_private(sender, to_name, text)` delivering `"(private) <sender>: <text>"` only to that member (LookupError if absent).', `class ChatRoom:
-    def __init__(self): self.members = []
-    def join(self, user): self.members.append(user)
-    def send(self, sender, text):
-        for m in self.members:
-            m.inbox.append(text)
-
-class User:
-    def __init__(self, name): self.name, self.inbox, self.room = name, [], None
-    def say(self, text): self.room.send(self, text)`, `room = ChatRoom()
-a, b, c = User("a"), User("b"), User("c")
-for u in (a, b, c): room.join(u)
-a.say("hi"); b.say("yo")
-assert a.inbox == ["b: yo"] and c.inbox == ["a: hi", "b: yo"]
-room.send_private(a, "c", "psst")
-assert c.inbox[-1] == "(private) a: psst" and b.inbox == ["a: hi"]
-room.leave(c)
-try:
-    c.say("still here?"); raise AssertionError
-except PermissionError:
-    pass
-try:
-    room.send_private(a, "zed", "x"); raise AssertionError
-except LookupError:
-    pass`, `class ChatRoom:
-    def __init__(self): self.members = []
-    def join(self, user):
-        self.members.append(user); user.room = self
-    def leave(self, user):
-        self.members.remove(user)
-    def send(self, sender, text):
-        if sender not in self.members:
-            raise PermissionError(f"{sender.name} is not in the room")
-        for m in self.members:
-            if m is not sender:
-                m.inbox.append(f"{sender.name}: {text}")
-    def send_private(self, sender, to_name, text):
-        for m in self.members:
-            if m.name == to_name:
-                m.inbox.append(f"(private) {sender.name}: {text}")
-                return
-        raise LookupError(to_name)
-
-class User:
-    def __init__(self, name): self.name, self.inbox, self.room = name, [], None
-    def say(self, text): self.room.send(self, text)`],
-  ['c', 'Form mediator with loop protection', 'Write `Field(form, name)` with `value` and `set(v)` (notifies `form.changed(self)` only if the value changed) and `Form` (the mediator) with fields `country`, `state` and `zip`. Rules in `changed`: when country changes, clear state and zip (set to ""); when zip is set for country "US", normalise it to its first 5 characters (this re-sets zip, which must not loop forever). `Form.valid()` is True when all three are non-empty.', `class Field:
-    def __init__(self, form, name): self.form, self.name, self.value = form, name, ""
-    def set(self, v):
-        self.value = v
-        self.form.changed(self)
-
-class Form:
-    def __init__(self):
-        self.country, self.state, self.zip = Field(self, "country"), Field(self, "state"), Field(self, "zip")
-    def changed(self, field):
-        pass
-    def valid(self):
-        return True`, `f = Form()
-f.country.set("US"); f.state.set("CA"); f.zip.set("94105-1234")
-assert f.zip.value == "94105" and f.valid()
-f.country.set("IN")
-assert f.state.value == "" and f.zip.value == "" and not f.valid()
-f.zip.set("560001-99")
-assert f.zip.value == "560001-99"
-f.country.set("IN")
-assert f.zip.value == "560001-99"`, `class Field:
-    def __init__(self, form, name): self.form, self.name, self.value = form, name, ""
-    def set(self, v):
-        if v == self.value:
-            return
-        self.value = v
-        self.form.changed(self)
-
-class Form:
-    def __init__(self):
-        self.country, self.state, self.zip = Field(self, "country"), Field(self, "state"), Field(self, "zip")
-    def changed(self, field):
-        if field is self.country:
-            self.state.set("")
-            self.zip.set("")
-        elif field is self.zip and self.country.value == "US":
-            self.zip.set(self.zip.value[:5])
-    def valid(self):
-        return all(f.value for f in (self.country, self.state, self.zip))`],
-  ['c', 'Workflow orchestrator with compensation', 'Write `Orchestrator(steps)` where steps is a list of `(name, do, undo)` callables. `run()` executes `do()` in order, recording names in `self.log` as "do:<name>"; if a step raises, it runs `undo()` for completed steps in reverse (logging "undo:<name>") and returns `"failed at <name>: <error>"`; otherwise returns "ok".', `class Orchestrator:
-    def __init__(self, steps):
-        self.steps, self.log = steps, []
-    def run(self):
-        for name, do, undo in self.steps:
-            do()
-            self.log.append("do:" + name)
-        return "ok"`, `def ok(): pass
-def boom(): raise RuntimeError("card declined")
-o = Orchestrator([("reserve", ok, ok), ("charge", ok, ok), ("ship", ok, ok)])
-assert o.run() == "ok" and o.log == ["do:reserve", "do:charge", "do:ship"]
-o2 = Orchestrator([("reserve", ok, ok), ("charge", boom, ok), ("ship", ok, ok)])
-assert o2.run() == "failed at charge: card declined"
-assert o2.log == ["do:reserve", "undo:reserve"]`, `class Orchestrator:
-    def __init__(self, steps):
-        self.steps, self.log = steps, []
-    def run(self):
-        done = []
-        for name, do, undo in self.steps:
-            try:
-                do()
-            except Exception as e:
-                for n, _, u in reversed(done):
-                    u()
-                    self.log.append("undo:" + n)
-                return f"failed at {name}: {e}"
-            self.log.append("do:" + name)
-            done.append((name, do, undo))
-        return "ok"`],
-],
-/* == end dp-mediator == */
 /* == dp-memento == */
 'dp-memento': [
   ['m', 'What is the intent of Memento?', ['Copy objects to create new ones', 'Share state', 'Capture and restore an object’s state without breaking encapsulation', 'Undo by inverse operations'], 2, 'Snapshot now, restore later.'],
@@ -1601,4 +1328,276 @@ def windows(iterable, n):
         yield tuple(window)`],
 ],
 /* == end dp-iterator == */
+/* == dp-mediator == */
+'dp-mediator': [
+  ["m", "What is the intent of Mediator?", ["Simplify a subsystem one-way","Notify observers","Encapsulate how a set of objects interact so they do not refer to each other","Convert interfaces"], 2, "The rules between the parts move into one object, and the parts no longer know each other."],
+  ["m", "What do colleagues reference in Mediator?", ["Each other","Only the mediator","The client","Nothing"], 1, "They report to the middle and are told what to do."],
+  ["m", "With n colleagues all talking directly, links grow like…", ["n","n² (n·(n−1))","log n","1"], 1, "Each may call each other, so look for an effect everywhere."],
+  ["m", "With a mediator, links grow like…", ["n²","n³","constant","n"], 3, "A star instead of a web: one connection per part."],
+  ["m", "Who holds the interaction rules?", ["Each colleague","The client","A global","The concrete mediator"], 3, "So you can read the behaviour of the whole from one class."],
+  ["m", "A colleague notifies the mediator by…", ["calling other colleagues","calling mediator.notify(self, event)","raising exceptions","editing globals"], 1, "It reports what happened and does not know who will react."],
+  ["m", "How do you stop mediator notification loops?", ["Use threads","Add more colleagues","Notify only on real change, or guard with an updating flag","Use recursion"], 2, "If nothing has changed there is no report, and the echo dies."],
+  ["m", "Mediator vs Facade?", ["Same","Facade is two-way","Colleagues know the mediator and talk through it both ways; subsystems are unaware of a facade","Mediator is one-way"], 2, "The facade works in one direction, the mediator in both."],
+  ["m", "Mediator vs Observer?", ["Same","Observer centralises","Mediator broadcasts blindly","A mediator centralises decisions; plain observers decide reactions themselves"], 3, "With an observer every listener decides for itself."],
+  ["m", "Orchestration in distributed systems corresponds to…", ["Observer","Mediator","Flyweight","Prototype"], 1, "One service leads the process and remembers how far it has got."],
+  ["m", "Choreography corresponds to…", ["Mediator","Singleton","Observer (services reacting to events)","Builder"], 2, "Nobody leads; each service reacts to the events of the others."],
+  ["m", "Main risk of a mediator?", ["Too many links","Colleagues become coupled","No reuse","It grows into a god object and a single point of failure"], 3, "Cut it by conversations and leave rules within a part to the part."],
+  ["m", "Colleagues bypassing the mediator “just once”…", ["is harmless","re-introduces direct links and scatters rules again","speeds things up safely","is required"], 1, "Nobody can read the whole behaviour from the middle any more."],
+  ["m", "A chat room relaying messages between users is…", ["a Mediator","a Flyweight","a Builder","a Visitor"], 0, "It also holds the door, the history and the limits."],
+  ["m", "A multi-agent supervisor routing between specialist agents is…", ["a Mediator","a Memento","a Prototype","an Adapter"], 0, "One place for the log, the cost limit and the emergency stop."],
+  ["m", "What should a mediator NOT contain?", ["Coordination rules","Business computations like pricing that belong in domain objects","References to colleagues","A notify method"], 1, "It coordinates; calculations belong to the objects that know the data."],
+  ["m", "Air-traffic control is the analogy for…", ["Observer","Mediator","Iterator","Proxy"], 1, "Planes talk to the tower and never to each other about landing."],
+  ["m", "Why should a mediator calculate everything from stored facts instead of reacting to each event with a small change?", ["It saves memory","Events can then be dropped","The same facts always give the same result, in whatever order the events came","Python optimises it"], 2, "Small changes per event depend on their order; one sync() over the facts does not."],
+  ["m", "In a saga orchestrator, what must failed steps trigger?", ["Nothing","A restart of the server","Compensation of completed steps","More events"], 2, "The leader knows which steps were done and takes them back in reverse."],
+  ["m", "Three async sources report to one mediator whose handler contains an `await`. What keeps its state consistent without locks?", ["Calling the handler directly from each source","A queue from which a single task takes the events one by one","A second mediator","More await statements"], 1, "Each event is finished before the next one begins, because only one task touches the state."],
+  ["o", `class Room:
+    def __init__(self): self.members = []
+    def join(self, u): self.members.append(u); u.room = self
+    def send(self, sender, text):
+        for m in self.members:
+            if m is not sender:
+                m.inbox.append(f"{sender.name}: {text}")
+class User:
+    def __init__(self, n): self.name, self.inbox, self.room = n, [], None
+    def say(self, t): self.room.send(self, t)
+r = Room(); a, b, c = User("a"), User("b"), User("c")
+for u in (a, b, c): r.join(u)
+a.say("hi"); b.say("yo")
+print(a.inbox, c.inbox)`, ["['a: hi', 'b: yo'] ['a: hi', 'b: yo']","[] ['a: hi']","AttributeError","['b: yo'] ['a: hi', 'b: yo']"], 3, "The room passes each line to everybody except its sender."],
+  ["o", `class Room:
+    def __init__(self): self.film = self.door = False; self.lamp = 80
+    def sync(self): self.lamp = 30 if self.door else 5 if self.film else 80
+    def event(self, **facts): self.__dict__.update(facts); self.sync()
+a, b = Room(), Room()
+a.event(film=True); a.event(door=True); a.event(film=False)
+b.event(door=True); b.event(film=True); b.event(door=False)
+print(a.lamp, b.lamp)`, ["30 5","80 80","30 30","5 5"], 0, "The result follows from the facts alone: in a somebody is at the door, in b only the film is on."],
+  ["o", `class Field:
+    def __init__(self, m): self.m, self.value = m, ""
+    def set(self, v):
+        if v == self.value: return
+        self.value = v
+        self.m.notify(self)
+class M:
+    def __init__(self): self.f, self.calls = Field(self), 0
+    def notify(self, sender):
+        self.calls += 1
+        sender.set(sender.value.strip())
+m = M()
+m.f.set("  ada  ")
+print(repr(m.f.value), m.calls)`, ["'  ada  ' 1","'ada' 1","RecursionError","'ada' 2"], 3, "set strips the blanks once; the second set changes nothing and is silent."],
+  ["o", `from collections import defaultdict
+class Hub:
+    def __init__(self): self.h = defaultdict(list)
+    def on(self, ev, fn): self.h[ev].append(fn)
+    def emit(self, ev, data): return [fn(data) for fn in self.h[ev]]
+hub = Hub()
+hub.on("order", lambda d: f"bill {d}")
+hub.on("order", lambda d: f"ship {d}")
+print(hub.emit("order", 7), hub.emit("refund", 7))`, ["['bill 7', 'ship 7'] []","['bill 7'] []","['ship 7', 'bill 7'] []","KeyError"], 0, "An event-hub mediator."],
+  ["o", `steps = []
+def reserve(): steps.append("reserve")
+def charge(): raise RuntimeError("declined")
+def release(): steps.append("release")
+def orchestrate():
+    reserve()
+    try:
+        charge()
+    except RuntimeError as e:
+        release()
+        return f"failed: {e}"
+    return "ok"
+print(orchestrate(), steps)`, ["failed: declined ['reserve', 'release']","ok ['reserve']","failed: declined ['reserve']","RuntimeError"], 0, "An orchestrator compensates."],
+  ["o", `class Lamp:
+    def __init__(self, room): self.v, self.room, self.reports = 0, room, 0
+    def set(self, v):
+        if v == self.v: return
+        self.v = v; self.reports += 1
+        self.room.changed(self)
+class Room:
+    def __init__(self): self.a, self.b = Lamp(self), Lamp(self)
+    def changed(self, who):
+        (self.b if who is self.a else self.a).set(who.v)
+r = Room()
+r.a.set(5); r.b.set(7)
+print(r.a.v, r.b.v, r.a.reports, r.b.reports)`, ["5 7 1 1","7 7 1 2","RecursionError","7 7 2 2"], 3, "Each change reaches the other lamp, whose report comes back to an equal value and ends there."],
+  ["o", `n = 5
+print(n * (n - 1), n)`, ["25 5","10 5","20 5","5 20"], 2, "Each of five may call four others; with a middle there are five connections."],
+  ["o", `class Button:
+    def __init__(self, on_press): self.press = on_press
+class Dialog:
+    def __init__(self):
+        self.saved = 0
+        self.save = Button(self.store)
+        self.twice = Button(lambda: (self.store(), self.store()))
+    def store(self): self.saved += 1
+d = Dialog()
+d.save.press(); d.twice.press()
+print(d.saved, hasattr(d.save, "dialog"))`, ["3 False","3 True","1 False","2 False"], 0, "The buttons know only a function. The dialog plugged in its own methods."],
+  ["o", `agents = {"research": lambda t: t + " +facts", "writer": lambda t: t + " +draft"}
+def supervisor(task):
+    out = task
+    for name in ("research", "writer"):
+        out = agents[name](out)
+    return out
+print(supervisor("topic"))`, ["topic +draft +facts","topic","topic +facts +draft","KeyError"], 2, "A supervisor routes work between agents."],
+  ["o", `class M:
+    def __init__(self): self.updating, self.count = False, 0
+    def notify(self):
+        if self.updating: return
+        self.updating = True
+        try:
+            self.count += 1
+            self.notify()
+        finally:
+            self.updating = False
+m = M(); m.notify(); m.notify()
+print(m.count)`, ["2","1","RecursionError","0"], 0, "The inner call returns at once, and finally takes the flag back for the next event."],
+  ["o", `class Field:
+    def __init__(self, name, m): self.name, self.m, self.enabled = name, m, True
+class Form:
+    def __init__(self):
+        self.a, self.b = Field("a", self), Field("b", self)
+    def notify(self, sender):
+        other = self.b if sender is self.a else self.a
+        other.enabled = not other.enabled
+f = Form()
+f.notify(f.a); f.notify(f.a); f.notify(f.b)
+print(f.a.enabled, f.b.enabled)`, ["False True","True True","True False","False False"], 0, "The mediator decides which colleague changes."],
+  ["o", `class Mediator:
+    def __init__(self): self.handlers = {}
+    def register(self, name, fn): self.handlers[name] = fn
+    def send(self, to, msg):
+        if to not in self.handlers:
+            return f"undeliverable: {to}"
+        return self.handlers[to](msg)
+m = Mediator()
+m.register("billing", lambda msg: f"billing got {msg}")
+print(m.send("billing", "invoice"), "|", m.send("legal", "contract"))`, ["billing got invoice | legal got contract","undeliverable: billing | undeliverable: legal","KeyError","billing got invoice | undeliverable: legal"], 3, "Colleagues address each other only by name through the mediator."],
+  ["t", "Explain the Mediator pattern and its participants.", "Mediator defines an object that encapsulates how a set of objects interact, promoting loose coupling by keeping objects from referring to each other explicitly. Participants: Mediator (interface colleagues use, e.g. notify(sender, event)), ConcreteMediator (knows the colleagues and implements the cooperative rules), and Colleagues (each knows only the mediator and notifies it of changes). The many-to-many web of n² links becomes a star of n links."],
+  ["t", "How would you implement a sign-up dialog with Mediator?", "Components (Checkbox, TextField, Button) inherit a base that stores the mediator and calls mediator.notify(self, event) on change. SignupDialog, the concrete mediator, creates the components, passes itself as their mediator, and implements notify with all cross-widget rules: the updates checkbox enables the email field, a valid email (or no updates) enables submit, clicking submit disables everything. Widgets stay reusable because they know no other widget."],
+  ["t", "Where do notification loops in a mediator come from, and how do you stop them?", "The parts do both: they report and they are told. So an order from the mediator changes a part, the part reports the change, and the mediator gives an order again. Best remedy: a part reports only if its value has really changed, then the echo dies after one round. Second: separate the ways, so that only a person’s action reports and an order from the mediator does not. A busy flag with try/finally works too, but it swallows real events that arrive meanwhile; a queue processed by one task does not."],
+  ["t", "Compare Mediator, Facade and Observer.", "Facade gives a client a simpler one-way interface to a subsystem whose classes do not know it exists. Mediator coordinates peer colleagues that know the mediator and communicate through it in both directions; it contains cooperative rules. Observer broadcasts notifications to subscribers who decide their own reactions without a central coordinator; it is often used to implement a mediator’s plumbing."],
+  ["t", "Explain orchestration versus choreography.", "Orchestration is Mediator at system scale: a central orchestrator (a saga coordinator, Temporal, Airflow, a supervisor agent) tells each service what to do next and handles failures and compensation; the workflow is explicit and easy to follow but the orchestrator is a central dependency. Choreography is Observer at system scale: services react to each other’s events without a coordinator; coupling is looser but the end-to-end flow is implicit and harder to trace and change."],
+  ["t", "What are the consequences of Mediator?", "Benefits: decoupled, reusable colleagues; interaction rules centralised in one readable and testable place; many-to-many relationships replaced by one-to-many; behaviour changed by changing or subclassing the mediator. Costs: the mediator can become a complex god object and a single point of failure (or bottleneck in distributed systems); reading a colleague alone no longer shows the full flow."],
+  ["t", "Is an event bus a mediator? Where do you draw the line?", "It stands in the middle and removes the direct links, but it decides nothing: it passes an event to whoever has subscribed, and the rules are again spread over the subscribers, so in spirit it is an Observer with a common letterbox. A mediator knows the whole and decides what follows, in which order, and what is taken back if something fails. Independent reactions suit a bus; a process with an order, time limits or compensation needs somebody who leads it. The question to ask is where the rule stands."],
+  ["t", "How do you keep a mediator from becoming a god object?", "Create one mediator per interaction context (a dialog, a workflow, a bounded context) rather than one for the whole application; keep it focused on coordination and delegate computations to domain objects or services; split complex workflows into sub-mediators or explicit state machines; and make the rules data-driven where possible (tables of event → reactions) so they stay readable."],
+  ["t", "How would you design a multi-agent LLM system with a mediator?", "A supervisor (mediator) receives the user task and maintains the shared state. Specialist agents (researcher, coder, writer) and tools never call each other; they return results to the supervisor, which decides the next agent based on the state, enforces budgets and step limits, handles failures and loops, and decides when to finish. Every hop is logged for tracing, and the supervisor can require human approval for risky actions."],
+  ["t", "Why is a saga orchestrator a mediator, and what must it handle?", "The orchestrator coordinates services (inventory, payment, shipping) that do not call each other; each step’s result goes back to the orchestrator, which decides the next step. It must handle failures by running compensating actions for already-completed steps (release stock, refund), make steps idempotent because messages can be redelivered, persist its own state so it can resume after crashes, and enforce timeouts."],
+  ["c", "Chat room mediator", "Write `ChatRoom` with `join(user)` (sets `user.room`), `leave(user)`, and `send(sender, text)` delivering `\"<sender>: <text>\"` to every other member’s `inbox`, ignoring messages from non-members (raise PermissionError). Write `User(name)` with `say(text)` that goes through its room. Also support `send_private(sender, to_name, text)` delivering `\"(private) <sender>: <text>\"` only to that member (LookupError if absent).", `class ChatRoom:
+    def __init__(self): self.members = []
+    def join(self, user): self.members.append(user)
+    def send(self, sender, text):
+        for m in self.members:
+            m.inbox.append(text)
+
+class User:
+    def __init__(self, name): self.name, self.inbox, self.room = name, [], None
+    def say(self, text): self.room.send(self, text)`, `room = ChatRoom()
+a, b, c = User("a"), User("b"), User("c")
+for u in (a, b, c): room.join(u)
+a.say("hi"); b.say("yo")
+assert a.inbox == ["b: yo"] and c.inbox == ["a: hi", "b: yo"]
+room.send_private(a, "c", "psst")
+assert c.inbox[-1] == "(private) a: psst" and b.inbox == ["a: hi"]
+room.leave(c)
+try:
+    c.say("still here?"); raise AssertionError
+except PermissionError:
+    pass
+try:
+    room.send_private(a, "zed", "x"); raise AssertionError
+except LookupError:
+    pass`, `class ChatRoom:
+    def __init__(self): self.members = []
+    def join(self, user):
+        self.members.append(user); user.room = self
+    def leave(self, user):
+        self.members.remove(user)
+    def send(self, sender, text):
+        if sender not in self.members:
+            raise PermissionError(f"{sender.name} is not in the room")
+        for m in self.members:
+            if m is not sender:
+                m.inbox.append(f"{sender.name}: {text}")
+    def send_private(self, sender, to_name, text):
+        for m in self.members:
+            if m.name == to_name:
+                m.inbox.append(f"(private) {sender.name}: {text}")
+                return
+        raise LookupError(to_name)
+
+class User:
+    def __init__(self, name): self.name, self.inbox, self.room = name, [], None
+    def say(self, text): self.room.send(self, text)`],
+  ["c", "Form mediator with loop protection", "Write `Field(form, name)` with `value` and `set(v)` (notifies `form.changed(self)` only if the value changed) and `Form` (the mediator) with fields `country`, `state` and `zip`. Rules in `changed`: when country changes, clear state and zip (set to \"\"); when zip is set for country \"US\", normalise it to its first 5 characters (this re-sets zip, which must not loop forever). `Form.valid()` is True when all three are non-empty.", `class Field:
+    def __init__(self, form, name): self.form, self.name, self.value = form, name, ""
+    def set(self, v):
+        self.value = v
+        self.form.changed(self)
+
+class Form:
+    def __init__(self):
+        self.country, self.state, self.zip = Field(self, "country"), Field(self, "state"), Field(self, "zip")
+    def changed(self, field):
+        pass
+    def valid(self):
+        return True`, `f = Form()
+f.country.set("US"); f.state.set("CA"); f.zip.set("94105-1234")
+assert f.zip.value == "94105" and f.valid()
+f.country.set("IN")
+assert f.state.value == "" and f.zip.value == "" and not f.valid()
+f.zip.set("560001-99")
+assert f.zip.value == "560001-99"
+f.country.set("IN")
+assert f.zip.value == "560001-99"`, `class Field:
+    def __init__(self, form, name): self.form, self.name, self.value = form, name, ""
+    def set(self, v):
+        if v == self.value:
+            return
+        self.value = v
+        self.form.changed(self)
+
+class Form:
+    def __init__(self):
+        self.country, self.state, self.zip = Field(self, "country"), Field(self, "state"), Field(self, "zip")
+    def changed(self, field):
+        if field is self.country:
+            self.state.set("")
+            self.zip.set("")
+        elif field is self.zip and self.country.value == "US":
+            self.zip.set(self.zip.value[:5])
+    def valid(self):
+        return all(f.value for f in (self.country, self.state, self.zip))`],
+  ["c", "Workflow orchestrator with compensation", "Write `Orchestrator(steps)` where steps is a list of `(name, do, undo)` callables. `run()` executes `do()` in order, recording names in `self.log` as \"do:<name>\"; if a step raises, it runs `undo()` for completed steps in reverse (logging \"undo:<name>\") and returns `\"failed at <name>: <error>\"`; otherwise returns \"ok\".", `class Orchestrator:
+    def __init__(self, steps):
+        self.steps, self.log = steps, []
+    def run(self):
+        for name, do, undo in self.steps:
+            do()
+            self.log.append("do:" + name)
+        return "ok"`, `def ok(): pass
+def boom(): raise RuntimeError("card declined")
+o = Orchestrator([("reserve", ok, ok), ("charge", ok, ok), ("ship", ok, ok)])
+assert o.run() == "ok" and o.log == ["do:reserve", "do:charge", "do:ship"]
+o2 = Orchestrator([("reserve", ok, ok), ("charge", boom, ok), ("ship", ok, ok)])
+assert o2.run() == "failed at charge: card declined"
+assert o2.log == ["do:reserve", "undo:reserve"]`, `class Orchestrator:
+    def __init__(self, steps):
+        self.steps, self.log = steps, []
+    def run(self):
+        done = []
+        for name, do, undo in self.steps:
+            try:
+                do()
+            except Exception as e:
+                for n, _, u in reversed(done):
+                    u()
+                    self.log.append("undo:" + n)
+                return f"failed at {name}: {e}"
+            self.log.append("do:" + name)
+            done.append((name, do, undo))
+        return "ok"`],
+],
+/* == end dp-mediator == */
 };
