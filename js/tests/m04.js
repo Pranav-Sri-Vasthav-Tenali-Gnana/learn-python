@@ -1,124 +1,4 @@
 export default {
-/* == itertools-pipelines == */
-'itertools-pipelines': [
-  ['m', 'What does `itertools.chain(a, b)` do?', ['Concatenates into a list', 'Zips them', 'Lazily yields items from a, then from b', 'Sorts them'], 2, 'chain.from_iterable for an iterable of iterables.'],
-  ['m', '`itertools.islice(it, 5)` …', ['slices lists only', 'copies the iterator', 'supports negative indexes', 'lazily takes the first 5 items from any iterator'], 3, 'No negative indexes.'],
-  ['m', 'What must be true for `groupby` to group all equal keys together?', ['Nothing', 'Keys must be ints', 'The input must be sorted (or grouped) by the same key', 'Input must be a list'], 2, 'groupby groups consecutive runs.'],
-  ['m', 'What does `itertools.tee(it, 2)` return?', ['Two copies made eagerly', 'A list of lists', 'A tuple of lists', 'Two independent iterators backed by a buffer'], 3, 'Buffer grows if they drift apart.'],
-  ['m', 'Which tool produces the cartesian product of iterables?', ['combinations', 'permutations', 'product', 'chain'], 2, 'product(a, b) == nested loops.'],
-  ['m', 'combinations("abc", 2) yields…', ['ab ba ac ca bc cb', 'aa ab ac', 'abc', 'ab ac bc (unordered, no repeats)'], 3, 'permutations yields ordered pairs.'],
-  ['m', 'What does `accumulate([1, 2, 3])` yield?', ['6', '1, 2, 3', '1, 3, 6', '3, 2, 1'], 2, 'Running totals (or any binary func).'],
-  ['m', 'What does `itertools.batched(it, 3)` (3.12) yield?', ['Lists of 3', 'Strings', 'Generators', 'Tuples of up to 3 items'], 3, 'The last batch may be shorter.'],
-  ['m', 'Which is infinite?', ['islice', 'chain', 'count, cycle, repeat (without times)', 'accumulate on a list'], 2, 'Combine with islice or takewhile.'],
-  ['m', 'What does `takewhile(pred, it)` do?', ['Filters all', 'Skips first items', 'Sorts', 'Yields items while pred is true, then stops'], 3, 'dropwhile is the complement.'],
-  ['m', 'What does `pairwise("abcd")` (3.10) yield?', ['ab, cd', 'ab, bc, cd', 'a, b, c, d', 'abcd'], 1, 'Overlapping pairs.'],
-  ['m', 'Why do pipelines of generators keep memory flat?', ['They compress data', 'Each stage processes one item at a time on demand', 'They use disk', 'They run in C'], 1, 'Pull-based streaming.'],
-  ['m', 'What does `starmap(pow, [(2, 3), (3, 2)])` yield?', ['(2, 3), (3, 2)', '6, 6', '8, 9', '5, 5'], 2, 'Unpacks argument tuples.'],
-  ['m', 'Using groupby on unsorted data gives…', ['an error', 'multiple groups for the same key', 'sorted output', 'one group'], 1, 'Sort first.'],
-  ['m', 'After advancing the outer groupby iterator, the previous group’s sub-iterator…', ['still works', 'is invalid (empty) because groups share the underlying iterator', 'restarts', 'raises'], 1, 'Materialise groups you need: list(g).'],
-  ['m', 'Which module provides heap-based merging of sorted iterables?', ['itertools.merge', 'heapq.merge', 'bisect.merge', 'collections.merge'], 1, 'Lazy k-way merge.'],
-  ['m', 'What does `zip(*matrix)` do?', ['Flattens', 'Transposes rows to columns', 'Sorts', 'Copies'], 1, 'Unpacking rows as arguments.'],
-  ['m', 'Which is the most memory-efficient way to sum squares of a huge file of numbers?', ['sum([int(l)**2 for l in f])', 'sum(int(l)**2 for l in f)', 'list then sum', 'pandas'], 1, 'Generator expression streams.'],
-  ['m', '`itertools.compress("abcd", [1, 0, 1, 0])` yields…', ['b, d', 'a, b', 'abcd', 'a, c'], 3, 'Selectors pick items.'],
-  ['m', 'Which tool repeats an iterable forever?', ['repeat', 'cycle', 'count', 'chain'], 1, 'cycle saves a copy of items internally.'],
-  ['o', `from itertools import groupby
-data = "aabbbcaa"
-print([(k, len(list(g))) for k, g in groupby(data)])`, ["[('a', 2), ('b', 3), ('c', 1), ('a', 2)]", "[('a', 4), ('b', 3), ('c', 1)]", "[('a', 2), ('b', 3), ('c', 1)]", "TypeError"], 0, 'Consecutive runs only.'],
-  ['o', `from itertools import islice, count
-print(list(islice(count(10, 5), 3)), list(islice("abcdef", 1, None, 2)))`, ["[10, 15, 20] ['b', 'd', 'f']", "[10, 11, 12] ['b', 'd', 'f']", "[10, 15, 20] ['a', 'c', 'e']", "TypeError"], 0, 'count(start, step); islice(start, stop, step).'],
-  ['o', `from itertools import accumulate, pairwise
-print(list(accumulate([1, 2, 3, 4])), list(pairwise([1, 4, 9])))`, ["[1, 3, 6, 10] [(1, 4), (4, 9)]", "[10] [(1, 4), (9,)]", "[1, 2, 3, 4] [(1, 4), (4, 9)]", "[1, 3, 6, 10] [(1, 4)]"], 0, 'Running totals; overlapping pairs.'],
-  ['o', `from itertools import chain
-print(list(chain([1, 2], "ab")), list(chain.from_iterable([[1], [2, 3]])))`, ["[1, 2, 'a', 'b'] [1, 2, 3]", "[[1, 2], 'ab'] [[1], [2, 3]]", "[1, 2, 'ab'] [1, 2, 3]", "TypeError"], 0, 'Lazy concatenation.'],
-  ['o', `from itertools import product, combinations, permutations
-print(len(list(product("ab", repeat=2))), len(list(combinations(range(4), 2))), len(list(permutations(range(3)))))`, ["4 6 6", "4 6 3", "2 6 6", "4 4 6"], 0, '2², C(4,2)=6, 3!=6.'],
-  ['o', `from itertools import takewhile, dropwhile
-xs = [1, 3, 5, 2, 7]
-print(list(takewhile(lambda x: x < 4, xs)), list(dropwhile(lambda x: x < 4, xs)))`, ["[1, 3] [5, 2, 7]", "[1, 3, 2] [5, 7]", "[1, 3] [5, 7]", "[1, 3, 2] [5, 2, 7]"], 0, 'They stop/start at the first failure.'],
-  ['o', `from itertools import batched
-print(list(batched(range(7), 3)))`, ["[(0, 1, 2), (3, 4, 5), (6,)]", "[[0, 1, 2], [3, 4, 5], [6]]", "[(0, 1, 2), (3, 4, 5)]", "TypeError"], 0, 'Tuples; last batch shorter.'],
-  ['o', `from itertools import tee
-a, b = tee(iter([1, 2, 3]))
-print(next(a), next(a), list(b), list(a))`, ["1 2 [1, 2, 3] [3]", "1 2 [3] [3]", "1 2 [1, 2, 3] []", "1 2 [] [3]"], 0, 'Independent iterators.'],
-  ['o', `from itertools import groupby
-rows = [("x", 1), ("y", 2), ("x", 3)]
-rows.sort(key=lambda r: r[0])
-print({k: sum(v for _, v in g) for k, g in groupby(rows, key=lambda r: r[0])})`, ["{'x': 4, 'y': 2}", "{'x': 1, 'y': 2, 'x2': 3}", "{'x': 3, 'y': 2}", "TypeError"], 0, 'Sort then group.'],
-  ['o', `import heapq
-print(list(heapq.merge([1, 4, 9], [2, 3, 10], [5])))`, ["[1, 2, 3, 4, 5, 9, 10]", "[1, 4, 9, 2, 3, 10, 5]", "[[1, 4, 9], [2, 3, 10], [5]]", "TypeError"], 0, 'Lazy merge of sorted inputs.'],
-  ['o', `matrix = [[1, 2, 3], [4, 5, 6]]
-print(list(zip(*matrix)))`, ["[(1, 4), (2, 5), (3, 6)]", "[(1, 2, 3), (4, 5, 6)]", "[[1, 4], [2, 5], [3, 6]]", "TypeError"], 0, 'Transpose.'],
-  ['o', `def read(lines):
-    for l in lines:
-        print("read", l)
-        yield l
-def upper(it):
-    for x in it:
-        yield x.upper()
-pipe = upper(read(["a", "b"]))
-print(next(pipe))`, ["read a\nA", "read a\nread b\nA", "A", "read a\nA\nread b"], 0, 'Pull-based: only one item flows.'],
-  ['t', 'Explain why itertools.groupby requires sorted input and a common bug with its groups.', 'groupby scans the input once and starts a new group every time the key changes; it never looks back, so equal keys that are not adjacent produce separate groups. To group all equal keys together, sort by the same key first (O(n log n)) or use a dict of lists (`defaultdict(list)`) in one pass when order does not matter.\nThe second bug: each group is an iterator sharing the underlying input; advancing to the next group invalidates the previous one, so storing groups for later (`groups = list(groupby(...))`) gives empty groups. Materialise each group with list(g) while iterating.'],
-  ['t', 'Design a memory-efficient pipeline to process a 20 GB log file. What would each stage be?', 'Stage 1: open the file and iterate lines lazily (`for line in f`). Stage 2: parse each line into a record with a generator, skipping or counting malformed lines. Stage 3: filter (generator expression). Stage 4: aggregate incrementally (Counter, running sums, heaps for top-k) without storing all records. Optional: islice for sampling, batched for bulk writes, `heapq.merge` to combine pre-sorted shards.\nThe whole pipeline holds only one line (or one batch) at a time. Use `with` to close the file, handle encoding errors explicitly, and add progress counters. For parallelism, split the file by byte ranges or shards and run pipelines in processes.'],
-  ['t', 'What is tee and why can it consume lots of memory?', '`itertools.tee(it, n)` returns n independent iterators over one source iterator by buffering items: each item read from the source is stored until every tee’d iterator has consumed it. If one iterator advances far ahead of another, the buffer grows to hold all items in between, potentially the entire input.\nUse tee only when the consumers advance roughly together (lookahead by one, pairwise patterns). Otherwise just materialise to a list. Also never use the original iterator after tee-ing it.'],
-  ['t', 'Compare product, permutations and combinations with examples of when you would use each.', '`product(a, b)` gives every pair (a cartesian product, equivalent to nested loops): grid searches over hyperparameters, all test-case combinations. `permutations(items, r)` gives ordered arrangements without repetition: route orderings, scheduling (n! grows explosively). `combinations(items, r)` gives unordered subsets: choosing pairs to compare, team selection. `combinations_with_replacement` allows repeats.\nAll are lazy, but their counts grow fast, so consider early filtering or a smarter algorithm before enumerating.'],
-  ['t', 'How do accumulate, pairwise and batched replace common hand-written loops?', '`accumulate` replaces running-total loops (cumulative sums, running max with `func=max`, compound interest). `pairwise` replaces index-based comparisons of neighbours (`for a, b in pairwise(xs)` to compute deltas or detect changes) without index errors. `batched` replaces chunking loops for bulk API calls or database inserts.\nThey are implemented in C, lazy, and express intent clearly, which reduces off-by-one errors.'],
-  ['t', 'What are the downsides of very long lazy pipelines?', 'Errors surface far from where data is consumed and tracebacks run through many generator frames; nothing executes until the final consumer pulls, which surprises readers; stages cannot be inspected without consuming data; and some operations silently break streaming (sorted(), list(), len()).\nMitigate with small, named, individually tested stage functions, logging or counters per stage, explicit error handling per item (skip and record bad rows), and occasional materialisation at checkpoints where debugging matters more than memory.'],
-  ['t', 'When would you use heapq.merge, and what does it assume?', 'heapq.merge lazily merges several already-sorted iterables into one sorted stream using a heap of the current head of each input: O(n log k) time and O(k) memory for k inputs. Use it for external sorting (sort chunks that fit in memory, write them, then merge), combining sorted log shards by timestamp, or merging sorted database cursors.\nIt assumes each input is sorted by the same key (pass key= and reverse= consistently); otherwise the output is not sorted and no error is raised.'],
-  ['t', 'Explain the difference between eager and lazy evaluation in comprehensions vs generator expressions.', 'A list comprehension builds the whole list immediately, using memory proportional to the input, but the result can be reused, indexed and measured. A generator expression produces items on demand, using constant memory, and can only be consumed once.\nUse generator expressions as arguments to reducing functions (`sum(x*x for x in xs)`, `any(...)`, `"".join(...)`) and in pipelines; use list comprehensions when you need the data more than once or need len/sorting. Set and dict comprehensions are eager too.'],
-  ['t', 'How would you implement a sliding window over an iterator?', 'Keep a `collections.deque(maxlen=n)`: append each item from the iterator; once the deque is full, yield `tuple(window)` for each new item. This is O(1) per step and works on any iterator, including infinite streams. `itertools.pairwise` covers n=2. For numeric windows (moving average) maintain a running sum: add the new item and subtract the one falling out instead of summing the window each time.'],
-  ['t', 'Why are itertools functions usually faster than equivalent Python loops?', 'They are implemented in C: the per-item loop, function calls and object handling happen without executing Python bytecode for each step. Combined with builtins like map, sum and sorted, they push hot loops out of the interpreter.\nThe gain is largest for simple per-item operations; if each item requires a Python-level lambda or function call, that call dominates and the advantage shrinks. Readability is often the bigger win.'],
-  ['c', 'Sliding window', 'Write generator `windows(iterable, n)` yielding tuples of `n` consecutive items using a `collections.deque(maxlen=n)`. Yield nothing if there are fewer than n items. Raise ValueError if n < 1.', `def windows(iterable, n):
-    items = list(iterable)
-    return [tuple(items[i:i + n]) for i in range(len(items))]`, `import inspect
-assert list(windows([1, 2, 3, 4], 2)) == [(1, 2), (2, 3), (3, 4)]
-assert list(windows("abc", 3)) == [("a", "b", "c")]
-assert list(windows([1], 2)) == []
-from itertools import count, islice
-assert list(islice(windows(count(), 3), 2)) == [(0, 1, 2), (1, 2, 3)]
-try:
-    list(windows([1], 0)); raise AssertionError("n < 1 must raise")
-except ValueError:
-    pass`, `from collections import deque
-
-def windows(iterable, n):
-    if n < 1:
-        raise ValueError("n must be >= 1")
-    window = deque(maxlen=n)
-    for item in iterable:
-        window.append(item)
-        if len(window) == n:
-            yield tuple(window)`],
-  ['c', 'Group totals from a stream', 'Write `totals_by(records, key, value)` returning a dict of key → sum of values, in **first-seen key order**, for an unsorted iterable of dicts, in a single pass (no sorting).', `from itertools import groupby
-
-def totals_by(records, key, value):
-    return {k: sum(r[value] for r in g) for k, g in groupby(records, key=lambda r: r[key])}`, `rows = [{"c": "x", "v": 1}, {"c": "y", "v": 2}, {"c": "x", "v": 3}]
-assert totals_by(rows, "c", "v") == {"x": 4, "y": 2}
-assert list(totals_by(rows, "c", "v")) == ["x", "y"]
-assert totals_by(iter(rows), "c", "v") == {"x": 4, "y": 2}`, `def totals_by(records, key, value):
-    out = {}
-    for r in records:
-        out[r[key]] = out.get(r[key], 0) + r[value]
-    return out`],
-  ['c', 'Lazy log pipeline', 'Implement a lazy pipeline `error_rate(lines)` → for lines like `"2026-01-01 GET /x 200"`, skip blank/malformed lines (fewer than 4 fields or non-numeric status), and return `(errors, total)` where errors are status >= 500. Use generator stages; it must work on an infinite-safe iterator (consume each line once).', `def error_rate(lines):
-    rows = [l.split() for l in lines]
-    total = len(rows)
-    errors = len([r for r in rows if int(r[3]) >= 500])
-    return errors, total`, `lines = iter(["d GET /a 200", "", "d GET /b 503", "garbage", "d POST /c 500", "d GET /d abc"])
-assert error_rate(lines) == (2, 3)
-assert error_rate([]) == (0, 0)`, `def parse(lines):
-    for line in lines:
-        parts = line.split()
-        if len(parts) >= 4 and parts[3].isdigit():
-            yield int(parts[3])
-
-def error_rate(lines):
-    errors = total = 0
-    for status in parse(lines):
-        total += 1
-        errors += status >= 500
-    return errors, total`],
-],
-/* == end itertools-pipelines == */
 /* == iterator-protocol == */
 'iterator-protocol': [
   ["m", "Which methods define an iterator?", ["__getitem__ only","__len__ and __iter__","__iter__ and __next__","__next__ only"], 2, "__next__ gives the items, and the __iter__ of an iterator returns the iterator itself."],
@@ -455,4 +335,127 @@ assert log == ["open", "closed"]`, `def read_records(source, log):
         log.append("closed")`],
 ],
 /* == end generators-deep == */
+/* == itertools-pipelines == */
+'itertools-pipelines': [
+  ["m", "What does `itertools.chain(a, b)` do?", ["Concatenates into a list","Zips them","Sorts them","Lazily yields items from a, then from b"], 3, "chain.from_iterable for an iterable of iterables."],
+  ["m", "`itertools.islice(it, 5)` …", ["slices lists only","copies the iterator","lazily takes the first 5 items from any iterator","supports negative indexes"], 2, "No negative indexes."],
+  ["m", "What must be true for `groupby` to group all equal keys together?", ["Nothing","Keys must be ints","Input must be a list","The input must be sorted (or grouped) by the same key"], 3, "groupby groups consecutive runs."],
+  ["m", "What does `itertools.tee(it, 2)` return?", ["Two copies made eagerly","A list of lists","Two independent iterators backed by a buffer","A tuple of lists"], 2, "Buffer grows if they drift apart."],
+  ["m", "Which tool produces the cartesian product of iterables?", ["combinations","permutations","chain","product"], 3, "product(a, b) == nested loops."],
+  ["m", "combinations(\"abc\", 2) yields…", ["ab ba ac ca bc cb","aa ab ac","ab ac bc (unordered, no repeats)","abc"], 2, "permutations yields ordered pairs."],
+  ["m", "What does `accumulate([1, 2, 3])` yield?", ["6","1, 2, 3","3, 2, 1","1, 3, 6"], 3, "Running totals (or any binary func)."],
+  ["m", "What does `itertools.batched(it, 3)` (3.12) yield?", ["Lists of 3","Strings","Tuples of up to 3 items","Generators"], 2, "The last batch may be shorter."],
+  ["m", "Which is infinite?", ["islice","chain","accumulate on a list","count, cycle, repeat (without times)"], 3, "Combine with islice or takewhile."],
+  ["m", "What does `takewhile(pred, it)` do?", ["Filters all","Skips first items","Yields items while pred is true, then stops","Sorts"], 2, "dropwhile is the complement."],
+  ["m", "What does `pairwise(\"abcd\")` (3.10) yield?", ["ab, cd","ab, bc, cd","a, b, c, d","abcd"], 1, "Each item is paired with its neighbour, so the pairs overlap."],
+  ["m", "Why do pipelines of generators keep memory flat?", ["They compress data","Each stage processes one item at a time on demand","They use disk","They run in C"], 1, "Pull-based streaming."],
+  ["m", "What does `starmap(pow, [(2, 3), (3, 2)])` yield?", ["(2, 3), (3, 2)","6, 6","5, 5","8, 9"], 3, "Unpacks argument tuples."],
+  ["m", "Using groupby on unsorted data gives…", ["an error","multiple groups for the same key","sorted output","one group"], 1, "groupby only compares neighbours, so sort by the same key first."],
+  ["m", "After advancing the outer groupby iterator, the previous group’s sub-iterator…", ["still works","is invalid (empty) because groups share the underlying iterator","restarts","raises"], 1, "Materialise groups you need: list(g)."],
+  ["m", "Which module provides heap-based merging of sorted iterables?", ["itertools.merge","heapq.merge","bisect.merge","collections.merge"], 1, "heapq.merge holds only the front item of each source."],
+  ["m", "What does `zip(*matrix)` do?", ["Flattens","Transposes rows to columns","Sorts","Copies"], 1, "Unpacking rows as arguments."],
+  ["m", "`map(save, rows)` stands on a line of its own. What happens?", ["All the rows are saved","Nothing: map is lazy, and nobody asks for its items","Only the first row is saved","TypeError, since the result is not used"], 1, "A pipeline needs an end that pulls. For effects write a for loop."],
+  ["m", "`itertools.compress(\"abcd\", [1, 0, 1, 0])` yields…", ["b, d","a, b","a, c","abcd"], 2, "Selectors pick items."],
+  ["m", "Which tool repeats an iterable forever?", ["repeat","cycle","count","chain"], 1, "cycle saves a copy of items internally."],
+  ["o", `from itertools import groupby
+data = "aabbbcaa"
+print([(k, len(list(g))) for k, g in groupby(data)])`, ["[('a', 2), ('b', 3), ('c', 1), ('a', 2)]","[('a', 4), ('b', 3), ('c', 1)]","[('a', 2), ('b', 3), ('c', 1)]","TypeError"], 0, "Consecutive runs only."],
+  ["o", `from itertools import islice, count
+print(list(islice(count(10, 5), 3)), list(islice("abcdef", 1, None, 2)))`, ["[10, 15, 20] ['b', 'd', 'f']","[10, 11, 12] ['b', 'd', 'f']","[10, 15, 20] ['a', 'c', 'e']","TypeError"], 0, "count(start, step); islice(start, stop, step)."],
+  ["o", `from itertools import accumulate, pairwise
+print(list(accumulate([1, 2, 3, 4])), list(pairwise([1, 4, 9])))`, ["[1, 3, 6, 10] [(1, 4), (4, 9)]","[10] [(1, 4), (9,)]","[1, 2, 3, 4] [(1, 4), (4, 9)]","[1, 3, 6, 10] [(1, 4)]"], 0, "Running totals; overlapping pairs."],
+  ["o", `from itertools import chain
+print(list(chain([1, 2], "ab")), list(chain.from_iterable([[1], [2, 3]])))`, ["[1, 2, 'a', 'b'] [1, 2, 3]","[[1, 2], 'ab'] [[1], [2, 3]]","[1, 2, 'ab'] [1, 2, 3]","TypeError"], 0, "chain reads one source after the other, without a list in between."],
+  ["o", `from itertools import product, combinations, permutations
+print(len(list(product("ab", repeat=2))), len(list(combinations(range(4), 2))), len(list(permutations(range(3)))))`, ["4 6 6","4 6 3","2 6 6","4 4 6"], 0, "product: 2 times 2, combinations: 6 pairs of 4, permutations: 3 times 2 times 1."],
+  ["o", `from itertools import takewhile, dropwhile
+xs = [1, 3, 5, 2, 7]
+print(list(takewhile(lambda x: x < 4, xs)), list(dropwhile(lambda x: x < 4, xs)))`, ["[1, 3] [5, 2, 7]","[1, 3, 2] [5, 7]","[1, 3] [5, 7]","[1, 3, 2] [5, 2, 7]"], 0, "They stop/start at the first failure."],
+  ["o", `from itertools import batched
+print(list(batched(range(7), 3)))`, ["[(0, 1, 2), (3, 4, 5), (6,)]","[[0, 1, 2], [3, 4, 5], [6]]","[(0, 1, 2), (3, 4, 5)]","TypeError"], 0, "Tuples; last batch shorter."],
+  ["o", `from itertools import tee
+a, b = tee(iter([1, 2, 3]))
+print(next(a), next(a), list(b), list(a))`, ["1 2 [1, 2, 3] [3]","1 2 [3] [3]","1 2 [1, 2, 3] []","1 2 [] [3]"], 0, "Independent iterators."],
+  ["o", `from itertools import groupby
+rows = [("x", 1), ("y", 2), ("x", 3)]
+rows.sort(key=lambda r: r[0])
+print({k: sum(v for _, v in g) for k, g in groupby(rows, key=lambda r: r[0])})`, ["{'x': 4, 'y': 2}","{'x': 1, 'y': 2, 'x2': 3}","{'x': 3, 'y': 2}","TypeError"], 0, "After sorting, equal keys are neighbours and form one group."],
+  ["o", `import heapq
+print(list(heapq.merge([1, 4, 9], [2, 3, 10], [5])))`, ["[1, 2, 3, 4, 5, 9, 10]","[1, 4, 9, 2, 3, 10, 5]","[[1, 4, 9], [2, 3, 10], [5]]","TypeError"], 0, "Lazy merge of sorted inputs."],
+  ["o", `matrix = [[1, 2, 3], [4, 5, 6]]
+print(list(zip(*matrix)))`, ["[(1, 4), (2, 5), (3, 6)]","[(1, 2, 3), (4, 5, 6)]","[[1, 4], [2, 5], [3, 6]]","TypeError"], 0, "zip(*matrix) turns rows into columns."],
+  ["o", `log = []
+def read(lines):
+    for l in lines:
+        log.append("read " + l)
+        yield l
+def upper(it):
+    for x in it:
+        yield x.upper()
+pipe = upper(read(["a", "b"]))
+log.append("built")
+log.append(next(pipe))
+print(log)`, ["['read a', 'read b', 'built', 'A']","['built', 'read a', 'read b', 'A']","['built', 'read a', 'A']","['built', 'A']"], 2, "Building reads nothing, and one next() pulls exactly one item through both steps."],
+  ["t", "Explain why itertools.groupby requires sorted input and a common bug with its groups.", "groupby scans the input once and starts a new group every time the key changes; it never looks back, so equal keys that are not adjacent produce separate groups. To group all equal keys together, sort by the same key first (O(n log n)) or use a dict of lists (`defaultdict(list)`) in one pass when order does not matter. The second bug: each group is an iterator sharing the underlying input; advancing to the next group invalidates the previous one, so storing groups for later (`groups = list(groupby(...))`) gives empty groups. Materialise each group with list(g) while iterating."],
+  ["t", "Design a memory-efficient pipeline to process a 20 GB log file. What would each stage be?", "Stage 1: open the file and iterate lines lazily (`for line in f`). Stage 2: parse each line into a record with a generator, skipping or counting malformed lines. Stage 3: filter (generator expression). Stage 4: aggregate incrementally (Counter, running sums, heaps for top-k) without storing all records. Optional: islice for sampling, batched for bulk writes, `heapq.merge` to combine pre-sorted shards. The whole pipeline holds only one line (or one batch) at a time. Use `with` to close the file, handle encoding errors explicitly, and add progress counters. For parallelism, split the file by byte ranges or shards and run pipelines in processes."],
+  ["t", "What is tee and why can it consume lots of memory?", "`itertools.tee(it, n)` returns n independent iterators over one source iterator by buffering items: each item read from the source is stored until every tee’d iterator has consumed it. If one iterator advances far ahead of another, the buffer grows to hold all items in between, potentially the entire input. Use tee only when the consumers advance roughly together (lookahead by one, pairwise patterns). Otherwise just materialise to a list. Also never use the original iterator after tee-ing it."],
+  ["t", "Compare product, permutations and combinations with examples of when you would use each.", "`product(a, b)` gives every pair (a cartesian product, equivalent to nested loops): grid searches over hyperparameters, all test-case combinations. `permutations(items, r)` gives ordered arrangements without repetition: route orderings, scheduling (n! grows explosively). `combinations(items, r)` gives unordered subsets: choosing pairs to compare, team selection. `combinations_with_replacement` allows repeats. All are lazy, but their counts grow fast, so consider early filtering or a smarter algorithm before enumerating."],
+  ["t", "How do accumulate, pairwise and batched replace common hand-written loops?", "`accumulate` replaces running-total loops (cumulative sums, running max with `func=max`, compound interest). `pairwise` replaces index-based comparisons of neighbours (`for a, b in pairwise(xs)` to compute deltas or detect changes) without index errors. `batched` replaces chunking loops for bulk API calls or database inserts. They are implemented in C, lazy, and express intent clearly, which reduces off-by-one errors."],
+  ["t", "What are the downsides of very long lazy pipelines?", "Errors surface far from where data is consumed and tracebacks run through many generator frames; nothing executes until the final consumer pulls, which surprises readers; stages cannot be inspected without consuming data; and some operations silently break streaming (sorted(), list(), len()). Mitigate with small, named, individually tested stage functions, logging or counters per stage, explicit error handling per item (skip and record bad rows), and occasional materialisation at checkpoints where debugging matters more than memory."],
+  ["t", "When would you use heapq.merge, and what does it assume?", "heapq.merge lazily merges several already-sorted iterables into one sorted stream using a heap of the current head of each input: O(n log k) time and O(k) memory for k inputs. Use it for external sorting (sort chunks that fit in memory, write them, then merge), combining sorted log shards by timestamp, or merging sorted database cursors. It assumes each input is sorted by the same key (pass key= and reverse= consistently); otherwise the output is not sorted and no error is raised."],
+  ["t", "Explain the difference between eager and lazy evaluation in comprehensions vs generator expressions.", "A list comprehension builds the whole list immediately, using memory proportional to the input, but the result can be reused, indexed and measured. A generator expression produces items on demand, using constant memory, and can only be consumed once. Use generator expressions as arguments to reducing functions (`sum(x*x for x in xs)`, `any(...)`, `\"\".join(...)`) and in pipelines; use list comprehensions when you need the data more than once or need len/sorting. Set and dict comprehensions are eager too."],
+  ["t", "How would you implement a sliding window over an iterator?", "Keep a `collections.deque(maxlen=n)`: append each item from the iterator; once the deque is full, yield `tuple(window)` for each new item. This is O(1) per step and works on any iterator, including infinite streams. `itertools.pairwise` covers n=2. For numeric windows (moving average) maintain a running sum: add the new item and subtract the one falling out instead of summing the window each time."],
+  ["t", "Why are itertools functions usually faster than equivalent Python loops?", "They are implemented in C: the per-item loop, function calls and object handling happen without executing Python bytecode for each step. Combined with builtins like map, sum and sorted, they push hot loops out of the interpreter. The gain is largest for simple per-item operations; if each item requires a Python-level lambda or function call, that call dominates and the advantage shrinks. Readability is often the bigger win."],
+  ["c", "Sliding window", "Write generator `windows(iterable, n)` yielding tuples of `n` consecutive items using a `collections.deque(maxlen=n)`. Yield nothing if there are fewer than n items. Raise ValueError if n < 1.", `def windows(iterable, n):
+    items = list(iterable)
+    return [tuple(items[i:i + n]) for i in range(len(items))]`, `import inspect
+assert list(windows([1, 2, 3, 4], 2)) == [(1, 2), (2, 3), (3, 4)]
+assert list(windows("abc", 3)) == [("a", "b", "c")]
+assert list(windows([1], 2)) == []
+from itertools import count, islice
+assert list(islice(windows(count(), 3), 2)) == [(0, 1, 2), (1, 2, 3)]
+try:
+    list(windows([1], 0)); raise AssertionError("n < 1 must raise")
+except ValueError:
+    pass`, `from collections import deque
+
+def windows(iterable, n):
+    if n < 1:
+        raise ValueError("n must be >= 1")
+    window = deque(maxlen=n)
+    for item in iterable:
+        window.append(item)
+        if len(window) == n:
+            yield tuple(window)`],
+  ["c", "Group totals from a stream", "Write `totals_by(records, key, value)` returning a dict of key → sum of values, in **first-seen key order**, for an unsorted iterable of dicts, in a single pass (no sorting).", `from itertools import groupby
+
+def totals_by(records, key, value):
+    return {k: sum(r[value] for r in g) for k, g in groupby(records, key=lambda r: r[key])}`, `rows = [{"c": "x", "v": 1}, {"c": "y", "v": 2}, {"c": "x", "v": 3}]
+assert totals_by(rows, "c", "v") == {"x": 4, "y": 2}
+assert list(totals_by(rows, "c", "v")) == ["x", "y"]
+assert totals_by(iter(rows), "c", "v") == {"x": 4, "y": 2}`, `def totals_by(records, key, value):
+    out = {}
+    for r in records:
+        out[r[key]] = out.get(r[key], 0) + r[value]
+    return out`],
+  ["c", "Lazy log pipeline", "Implement a lazy pipeline `error_rate(lines)` → for lines like `\"2026-01-01 GET /x 200\"`, skip blank/malformed lines (fewer than 4 fields or non-numeric status), and return `(errors, total)` where errors are status >= 500. Use generator stages; it must work on an infinite-safe iterator (consume each line once).", `def error_rate(lines):
+    rows = [l.split() for l in lines]
+    total = len(rows)
+    errors = len([r for r in rows if int(r[3]) >= 500])
+    return errors, total`, `lines = iter(["d GET /a 200", "", "d GET /b 503", "garbage", "d POST /c 500", "d GET /d abc"])
+assert error_rate(lines) == (2, 3)
+assert error_rate([]) == (0, 0)`, `def parse(lines):
+    for line in lines:
+        parts = line.split()
+        if len(parts) >= 4 and parts[3].isdigit():
+            yield int(parts[3])
+
+def error_rate(lines):
+    errors = total = 0
+    for status in parse(lines):
+        total += 1
+        errors += status >= 500
+    return errors, total`],
+],
+/* == end itertools-pipelines == */
 };

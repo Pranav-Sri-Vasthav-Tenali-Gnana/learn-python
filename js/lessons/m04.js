@@ -1,85 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == itertools-pipelines == */
-'itertools-pipelines': lesson({
-  learn: ['Build lazy pipelines from generator expressions', 'Use itertools: chain, islice, takewhile, groupby, accumulate, product, pairwise, batched', 'Avoid the groupby sorting trap', 'Use tee safely', 'Measure memory: list vs generator', 'Compose pipelines that stop early'],
-  met: ['Memory', 'Laziness', 'Tools'],
-  boxes: [['src', 'Source', 'doc', 'file / API / range'], ['map', 'Transform', 'gear', 'map / genexp'], ['filt', 'Filter', 'filter', 'filter / takewhile'], ['group', 'Group', 'layers', 'groupby / batched'], ['sink', 'Sink', 'check', 'sum / list / write']],
-  steps: [
-    { tag: 'SETUP', n: 'Pipelines', h: 'Pipelines that never hold everything in memory',
-      p: ['Chain lazy steps and each item flows through the whole pipeline before the next is read: `lines = open(path)` → `records = (parse(l) for l in lines)` → `errors = (r for r in records if r.level == "ERROR")` → `first_10 = islice(errors, 10)`. Nothing runs until the sink (`list`, a for loop, `sum`) pulls items, and it stops pulling after 10 errors.',
-        'Memory stays constant whether the file is 1 KB or 100 GB. This is the Unix-pipe idea in Python, and `itertools` provides the standard building blocks.'],
-      c: ['key', 'Lazy pipeline: each item flows through all steps; the sink pulls; stopping early stops reading.'], on: ['src', 'map', 'filt', 'sink'], f: [['src', 'map', 'good'], ['map', 'filt', 'good'], ['filt', 'group', 'good'], ['group', 'sink', 'good']], note: 'islice((r for r in map(parse, open(path)) if r.level == "ERROR"), 10)', m: ['O(1)', 'lazy', '—'] },
-    { tag: 'THEORY', n: 'Memory', h: 'Theory: list vs generator memory',
-      p: ['`[x * x for x in range(10**6)]` builds a list of a million ints: the list itself is about 8 MB of pointers plus the int objects (~28 bytes each), so well over 30 MB. `(x * x for x in range(10**6))` is a generator object of about 200 bytes regardless of size. `sys.getsizeof` shows the container sizes; `tracemalloc` (module “CPython Internals & Performance”) shows total allocation.',
-        'Choose lists when you need random access, `len`, multiple passes or sorting; choose generators for one pass over large or unbounded data. The comprehension syntax is the same; only `[]` vs `()` changes.'],
-      c: ['key', 'List comprehension: all items now (memory ∝ n). Generator expression: one at a time (constant memory).'], on: ['map'], note: 'sys.getsizeof([x for x in range(10**6)]) ≈ 8 MB   ·   sys.getsizeof((x for x in range(10**6))) ≈ 200 B', m: ['O(1)', 'lazy', '—'] },
-    { tag: 'CONCEPT', n: 'Slicing & chaining', h: 'chain, islice, takewhile, dropwhile, compress',
-      p: ['`chain(a, b, c)` iterates several iterables as one (and `chain.from_iterable(list_of_lists)` flattens one level). `islice(it, start, stop, step)` slices any iterator lazily (iterators cannot be indexed). `takewhile(pred, it)` yields while the predicate holds then stops; `dropwhile(pred, it)` skips the leading items that match, then yields the rest. `compress(data, selectors)` filters by a parallel iterable of booleans.',
-        '`takewhile` is the lazy “stop when condition fails”: `takewhile(lambda r: r.date < cutoff, sorted_rows)` reads only the needed prefix of sorted data.'],
-      c: ['tip', 'islice for slicing iterators; takewhile to stop at the first failing item.'], on: ['filt'], note: 'chain.from_iterable([[1, 2], [3]]) → 1 2 3   ·   islice(gen, 5)   ·   takewhile(lambda x: x < 10, nums)', m: ['O(1)', 'lazy', 'slice/chain'] },
-    { tag: 'PROBLEM', n: 'groupby trap', h: 'The groupby trap: it groups consecutive items',
-      p: ['`itertools.groupby(data, key)` groups **consecutive** items with equal keys, like the Unix `uniq` command. On unsorted data, `["a", "b", "a"]` produces **three** groups (`a`, `b`, `a`), not two. Sort by the same key first (`sorted(data, key=key)`) when you want SQL-like grouping, or use a `defaultdict(list)` if you do not need laziness.',
-        'Second trap: each group is an iterator that shares the underlying iterator; advancing to the next group invalidates the previous one. Materialise groups you want to keep: `{k: list(g) for k, g in groupby(...)}`.'],
-      c: ['warn', 'groupby only merges consecutive equal keys: sort first. Consume each group before moving on.'], bad: ['group'], note: '[k for k, _ in groupby("aabaa")] → ["a", "b", "a"]   ·   groupby(sorted(rows, key=f), key=f)', m: ['O(1)', 'lazy', 'groupby'] },
-    { tag: 'CONCEPT', n: 'Aggregation', h: 'accumulate, pairwise, batched',
-      p: ['`accumulate(nums)` yields running totals (or any binary function: `accumulate(prices, max)` for a running maximum). `pairwise(it)` (3.10) yields overlapping pairs `(a, b), (b, c)…`, ideal for differences between consecutive readings. `batched(it, n)` (3.12) yields tuples of up to n items, ideal for bulk inserts and API calls with batch limits.',
-        'These replace index arithmetic (`for i in range(1, len(xs)): xs[i] - xs[i - 1]`), work on any iterable, and stay lazy.'],
-      c: ['tip', 'accumulate = running totals; pairwise = consecutive pairs; batched = chunks of n (3.12).'], on: ['group'], note: 'list(accumulate([1, 2, 3])) → [1, 3, 6]   ·   pairwise("abc") → ab bc   ·   batched(rows, 500)', m: ['O(1)', 'lazy', 'aggregate'] },
-    { tag: 'CONCEPT', n: 'Combinatorics', h: 'product, permutations, combinations',
-      p: ['`product(a, b)` is the Cartesian product (nested loops in one expression; `product(range(3), repeat=2)` for grids); `permutations(it, r)` yields ordered arrangements; `combinations(it, r)` unordered selections; `combinations_with_replacement` allows repeats. All are lazy, which matters because their sizes explode (permutations of 12 items: 479 million).',
-        'Use them for test-case generation, grid search of hyperparameters (`product(learning_rates, batch_sizes)`), and brute-force checks in interviews, always mindful of the count.'],
-      c: ['tip', 'product replaces nested loops; combinations/permutations explode in size, so keep them lazy.'], on: ['map'], note: 'for lr, bs in product([1e-3, 1e-4], [16, 32]): train(lr, bs)', m: ['O(1)', 'lazy', 'combinatorics'] },
-    { tag: 'PROBLEM', n: 'tee', h: 'tee: splitting an iterator, with a cost',
-      p: ['`a, b = tee(it, 2)` gives two independent iterators over one source. Internally it **buffers** every item that one copy has seen and the other has not, so if one copy runs far ahead the buffer can grow to the whole input, defeating laziness. After calling tee, never use the original iterator again.',
-        'If you need two passes over large data, either re-create the source (re-open the file, re-run the query) or compute both results in **one** pass (track count and sum together in a single loop).'],
-      c: ['warn', 'tee buffers the gap between its copies; never touch the original iterator afterwards.'], bad: ['src'], note: 'a, b = tee(rows); avg = mean(a); spread = max(b) - min(b)   # buffers ALL rows', m: ['O(n)!', 'lazy', 'tee'] },
-    { tag: 'SOLUTION', n: 'Generator functions', h: 'When to write your own generator step',
-      p: ['Generator **expressions** are perfect for one-line map/filter steps. For anything with state (deduplicating, sessionising, parsing multi-line records, enforcing a rate) write a generator **function**: `def dedupe(it, key=None):\n    seen = set()\n    for x in it:\n        k = key(x) if key else x\n        if k not in seen: seen.add(k); yield x`.',
-        'Small named steps compose into readable pipelines and are trivially unit-tested with lists: `assert list(dedupe([1, 1, 2])) == [1, 2]`. The playground exercise “lazy generator pipeline” tests that your pipeline stops reading an infinite source early.'],
-      c: ['tip', 'Stateful steps → small named generator functions; test them with plain lists.'], on: ['map', 'filt'], note: 'pipeline = take(10, dedupe(errors(parse(read(path)))))', m: ['O(1)', 'lazy', 'composed'] },
-    { tag: 'CASE', n: 'Log analysis', h: 'Case: top error types from a huge log',
-      p: ['Goal: the 5 most common error types in a 20 GB log without loading it. `lines = open(path)`; `errors = (l for l in lines if " ERROR " in l)`; `types = (l.split(" ERROR ", 1)[1].split(":", 1)[0] for l in errors)`; `Counter(types).most_common(5)`. The Counter holds one entry per **type**, not per line, so memory stays small.',
-        'This is the shape of most real data-processing scripts, and of interview questions like “process a file that doesn’t fit in memory”.'],
-      c: ['key', 'Stream lines, filter lazily, aggregate into a small structure (Counter) at the end.'], on: ['src', 'filt', 'sink'], note: 'Counter(err_type(l) for l in open(path) if " ERROR " in l).most_common(5)', m: ['O(types)', 'lazy', 'applied'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: itertools and pipelines',
-      table: [['Tool', 'Use'], ['genexp', 'lazy map/filter'], ['chain / islice', 'join / slice iterators'], ['takewhile / dropwhile', 'stop / skip by condition'], ['groupby', 'consecutive groups: sort first'], ['accumulate / pairwise / batched', 'running totals / pairs / chunks'], ['tee', 'split, but buffers'], ['Counter', 'small aggregate at the end']],
-      c: ['tip', 'Next module: context managers and exceptions.'], on: ['src', 'map', 'filt', 'group', 'sink'], note: 'Pull-based, lazy, constant memory.', m: ['O(1)', 'lazy', 'applied'] },
-  ],
-  code: { title: 'PYTHON', src: `import sys
-from itertools import chain, islice, takewhile, groupby, accumulate, pairwise, product, tee
-from collections import Counter
-
-print(sys.getsizeof([x * x for x in range(10**5)]), sys.getsizeof((x * x for x in range(10**5))))
-
-print(list(chain.from_iterable([[1, 2], [3], [4, 5]])))
-print(list(islice((n * n for n in range(10**9)), 5)))          # lazy: instant
-print(list(takewhile(lambda x: x < 10, [1, 5, 9, 12, 3])))
-
-print([k for k, _ in groupby("aabaa")])                         # consecutive only!
-rows = [("a", 1), ("b", 2), ("a", 3)]
-key = lambda r: r[0]
-print({k: [v for _, v in g] for k, g in groupby(sorted(rows, key=key), key=key)})
-
-print(list(accumulate([3, 1, 4, 1, 5])), list(accumulate([3, 1, 4, 1, 5], max)))
-print([b - a for a, b in pairwise([10, 13, 19, 20])])
-print(list(product([1e-3, 1e-4], [16, 32])))
-
-try:
-    from itertools import batched                                # Python 3.12+
-    print(list(batched(range(7), 3)))
-except ImportError:
-    print("batched needs Python 3.12")
-
-log = ["x ERROR Timeout: a", "x INFO ok", "x ERROR KeyError: b", "x ERROR Timeout: c"]
-types = (l.split(" ERROR ", 1)[1].split(":", 1)[0] for l in log if " ERROR " in l)
-print(Counter(types).most_common(2))` },
-  quiz: [
-    ['groupby on ["a","b","a"] gives how many groups?', ['2', '3', '1'], 1, 'Consecutive keys only.'],
-    ['Why can tee use lots of memory?', ['It copies the source', 'It buffers items one copy has seen and the other has not', 'It is eager'], 1, 'Buffer grows with the gap.'],
-    ['Best structure to find the top 5 error types in a 20 GB log?', ['Read all lines into a list', 'Stream lines and update a Counter', 'Sort the file'], 1, 'Constant memory per line, small aggregate.'],
-  ] }),
-/* == end itertools-pipelines == */
 /* == iterator-protocol == */
 'iterator-protocol': lesson({
   min: 34,
@@ -504,4 +424,178 @@ broken off, but logged: Write
   cheat: ["A call runs nothing. `next(g)` runs to the next `yield`; variables and position are kept.","Check arguments in a normal function that returns the generator.","`x = yield v`: `v` goes out, `x` is what `g.send(x)` brings. First `next(g)`.","`g.throw(e)`: error at the `yield`. `g.close()`: GeneratorExit there, `finally` runs.","Leaving early: `with contextlib.closing(gen) as rows:`; async: `aclosing`.","`return r` → `r = yield from part()`. `yield from` also passes `send`, `throw`, `close`.","Trees: `yield from walk(child)`. Batches: `itertools.batched` (3.12).","Threads: one user at a time; a queue, or `threading.serialize_iterator` (3.15)."],
 }),
 /* == end generators-deep == */
+/* == itertools-pipelines == */
+'itertools-pipelines': lesson({
+  min: 34,
+  learn: ["Build a pipeline in which each item passes through alone","Explain why the last step drives everything","Use `chain`, `islice`, `takewhile`, `accumulate`, `pairwise`, `batched`","Avoid the two traps of `groupby` and the hidden memory of `tee`","Write steps of your own and look into a running pipeline","Evaluate a file that does not fit into memory"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["src","Source","doc","file / API / range"],["map","Transform","gear","map / genexp"],["filt","Filter","filter","filter / takewhile"],["group","Group","layers","groupby / batched"],["sink","Sink","check","sum / list / write"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Pipelines", h: "How do you find ten errors in a file of 20 GB?", 
+      p: ["Not with `readlines()`, which would want to hold all 20 GB. You put small lazy steps one behind the other. `lines = open(path)`, then `records = (parse(l) for l in lines)`, then `errors = (r for r in records if r.level == \"ERROR\")`, then `first = islice(errors, 10)`. Up to here **nothing** has been read. Only `list(first)` at the end pulls, and it stops after the tenth error. If that is in line 3000, only these 3000 lines are read.",
+          "Each line goes through the whole chain alone before the next one is fetched, so there is never more than one in memory. It is the idea of the Unix command line, `cat | grep | head`, in Python. The building blocks are ready: `itertools` has about twenty of them, written in C. In this lesson we go through a log file again and again, meet the useful ones, and the three that have a trap."],
+      c: ["key","Put lazy steps in a row. Nothing runs until the last step asks for something."], on: ["src"], o: {"mem":{"l":"Pipelines","c":["islice(errors, 10)","pulls line by line through all the steps","reads only up to the tenth error"],"hl":[2]}},
+      f: [["src","mem","good","pulls line by line through all the steps"]], note: "islice((r for r in map(parse, open(path)) if r.level == \"ERROR\"), 10)", m: ["islice(errors, 10)","pulls line by line through all the steps","reads only up to the tenth error"] },
+    { tag: "THEORY", n: "Who pulls", h: "Which step drives the pipeline?", 
+      p: ["The **last** one. Think of a chain of people, each of whom asks their neighbour only when asked themselves. `sum` asks the filter for a number. The filter asks the transformer, the transformer asks the file, and the file reads a line. The line comes back step by step. If the filter does not like it, it asks for another one at once, without `sum` noticing. So the order of the work is: one line through everything, then the next. It is not: all lines through step one, then all through step two.",
+          "Two things follow. First, a pipeline without an end does nothing at all. `map(save, rows)` in a line of its own saves nothing, and there is no error; you need a `for` loop. Second, everything that needs **all** items stops the flow: `sorted`, `reversed(list(...))`, `max`. `sorted` in the middle collects everything in memory. So filter first, then sort what little is left."],
+      c: ["warn","`map(save, rows)` alone saves nothing. Somebody has to pull: a `for` loop, `sum`, `list`."], on: ["sink"], o: {"mem":{"l":"Who pulls","c":["sum ← filter ← map ← file","each step asks the one before it","one item at a time, driven from the end"],"hl":[2]}},
+      f: [["sink","mem","good","each step asks the one before it"]], note: "for row in rows: save(row)      # not: map(save, rows)", m: ["sum ← filter ← map ← file","each step asks the one before it","one item at a time, driven from the end"] },
+    { tag: "THEORY", n: "Memory", h: "How much does a generator really save?", 
+      p: ["`[x * x for x in range(10**6)]` makes a list with a million entries: about 8 MB for the references alone, and the number objects themselves come on top, together around 40 MB. With round brackets, `(x * x for x in range(10**6))`, you get a generator of about 200 bytes, and for a billion numbers it is the same 200. `sys.getsizeof` shows only the container itself; for the whole truth there is `tracemalloc`.",
+          "The saving is real only as long as nobody collects. One `list()` in the middle, one `sorted`, one `Counter` with a million different keys, and the memory is back. And a generator is not faster as such: for small data a list comprehension is usually even a little quicker. So take square brackets when you need the length, an index, or a second pass, and round ones for large data and one pass. In the call of a function the double brackets may be left out: `sum(x * x for x in data)`."],
+      c: ["key","A list costs memory for each item, a generator always the same. Until somebody collects."], on: ["map"], o: {"mem":{"l":"Memory","c":["a million squares","list: about 8 MB of references plus the numbers · generator: about 200 bytes","`()` instead of `[]`"],"hl":[2]}},
+      f: [["map","mem","good","list: about 8 MB of references plus the numbers · generator: about 200 bytes"]], note: "sum(x * x for x in data)      # no list in between", m: ["a million squares","list: about 8 MB of references plus the numbers · generator: about 200 bytes","`()` instead of `[]`"] },
+    { tag: "CONCEPT", n: "Join and cut", h: "How do you take a slice of something without an index?", 
+      p: ["An iterator has no `it[:5]`, so **`islice(it, 5)`** does it, by counting. `islice(it, 10, 20)` also works, but the first ten are read and thrown away. **`chain(a, b)`** puts several sources behind one another, as if they were one, and `chain.from_iterable(files)` takes them from an iterable, so the second file is opened only when the first is finished. That makes a flat stream out of a list of lists, for exactly one level.",
+          "**`takewhile(test, it)`** hands out items as long as the test holds, and then it ends for good, even if later ones would fit. **`dropwhile`** skips the beginning and then lets everything through. They are not filters: a filter looks at every item, these two look only for one border. For a log sorted by time they are ideal: `takewhile(lambda r: r.time < end, rows)` does not read the rest of the day. The item at which `takewhile` stops has already been taken, and is lost."],
+      c: ["key","`islice` counts, `chain` joins, `takewhile` stops at the first miss, `dropwhile` starts there."], on: ["filt"], o: {"mem":{"l":"Join and cut","c":["takewhile(x < 10, [1, 5, 9, 12, 3])","12 does not fit: the end, 3 is never looked at","1, 5, 9"],"hl":[2]}},
+      f: [["filt","mem","good","12 does not fit: the end, 3 is never looked at"]], note: "chain.from_iterable([[1, 2], [3]]) → 1 2 3   ·   islice(gen, 5)   ·   takewhile(lambda x: x < 10, nums)", m: ["takewhile(x < 10, [1, 5, 9, 12, 3])","12 does not fit: the end, 3 is never looked at","1, 5, 9"] },
+    { tag: "PROBLEM", n: "groupby", h: "Why does groupby give the same key twice?", 
+      p: ["Because it does not collect, it only looks at neighbours. `groupby(data, key)` starts a new group whenever the key **changes**, like the Unix command `uniq`. For `\"aabaa\"` you get three groups: a, b and a again. Whoever knows `GROUP BY` from SQL expects two. And if you write the result into a dict, the second `a` overwrites the first, without a warning. So sort by the **same** key before, or take `defaultdict(list)`, which needs no order.",
+          "The second trap: each group is itself an iterator over the same source. As soon as you go on to the next group, the items of the old one have been passed over, and it is empty. `list(groupby(...))` therefore gives the right keys with empty groups. Use each group at once, or turn it into a list: `{k: list(g) for k, g in groupby(rows, key)}`. When the data is already sorted, for example from a database, `groupby` is excellent: it holds only one group."],
+      c: ["warn","`groupby` joins only neighbours. Sort first, and use each group before the next one comes."], bad: ["group"], o: {"mem":{"l":"groupby","c":["groupby(\"aabaa\")","the key changes twice","a, b, a: three groups"],"hl":[2]}},
+      f: [["group","mem","bad","the key changes twice"]], note: "[k for k, _ in groupby(\"aabaa\")] → [\"a\", \"b\", \"a\"]   ·   groupby(sorted(rows, key=f), key=f)", m: ["groupby(\"aabaa\")","the key changes twice","a, b, a: three groups"] },
+    { tag: "CONCEPT", n: "Neighbours", h: "How do you get rid of range(len(xs))?", 
+      p: ["Most loops with an index want one of three things. **The difference to the one before**: `pairwise(xs)` gives `(x0, x1), (x1, x2), …`, so `[b - a for a, b in pairwise(xs)]`. **A running value**: `accumulate(xs)` gives the sums so far, and with a second argument any other rule, `accumulate(prices, max)` for the highest price so far. Unlike `reduce` it hands out every step on the way, not only the end.",
+          "**Packets**: `batched(rows, 500)` gives tuples of at most 500, for a database or an API with a limit; the last one may be shorter. It has existed since Python 3.12, and since 3.13 it takes `strict=True`, which reports an incomplete last packet as an error. All three work with everything that can be looped over, also with a stream that has no length. And they cannot be wrong by one, which is the most frequent mistake with an index."],
+      c: ["key","`pairwise` for differences, `accumulate` for running values, `batched` for packets."], on: ["group"], o: {"mem":{"l":"Neighbours","c":["pairwise([10, 13, 19, 20])","(10, 13), (13, 19), (19, 20)","differences 3, 6, 1"],"hl":[2]}},
+      f: [["group","mem","good","(10, 13), (13, 19), (19, 20)"]], note: "list(accumulate([1, 2, 3])) → [1, 3, 6]   ·   pairwise(\"abc\") → ab bc   ·   batched(rows, 500)", m: ["pairwise([10, 13, 19, 20])","(10, 13), (13, 19), (19, 20)","differences 3, 6, 1"] },
+    { tag: "CONCEPT", n: "Combinations", h: "How do you try out all the variants?", 
+      p: ["`product(a, b)` gives every pair, exactly like two nested loops, in the same order; `product(a, repeat=3)` is three loops over the same. `permutations(xs, 2)` gives all ordered selections, AB and BA; `combinations(xs, 2)` counts AB only once. So: does the order matter? Then permutations. Is it a selection, a team, a pair to compare? Then combinations. Typical uses are test cases, settings of a model, and the brute-force solution in an interview, with which you check the clever one.",
+          "All of them are lazy, and that is necessary, since the numbers explode. Ten items have 3.6 million permutations, twelve have 479 million. Memory is not the problem, but time is. Calculate the number **before** you start the loop: `math.perm(12)`, `math.comb(49, 6)`. And note that `product` reads its inputs completely into memory at the start, so an endless source in it hangs for ever."],
+      c: ["key","`product` = nested loops. Order matters → `permutations`, otherwise `combinations`."], on: ["map"], o: {"mem":{"l":"Combinations","c":["\"ABC\", two at a time","permutations: AB AC BA BC CA CB · combinations: AB AC BC","6 and 3"],"hl":[2]}},
+      f: [["map","mem","good","permutations: AB AC BA BC CA CB · combinations: AB AC BC"]], note: "for lr, size in product([1e-3, 1e-4], [16, 32]): train(lr, size)", m: ["\"ABC\", two at a time","permutations: AB AC BA BC CA CB · combinations: AB AC BC","6 and 3"] },
+    { tag: "PROBLEM", n: "tee", h: "Can you go through a stream twice?", 
+      p: ["`a, b = tee(rows)` makes two iterators out of one, and that sounds like the answer. But the source can still be read only once. So `tee` keeps every item that one of them has already got and the other has not. If both run side by side, that is one or two items. If you first do `mean(a)` and then `max(b)`, everything has been stored in between, and you have built a hidden list that is slower than an honest one.",
+          "There are three better ways. **One pass for both**: a loop that keeps count, sum and maximum together. **Read the source again**: call the function a second time, open the file again. **A list**, if it fits. `tee` is right where the two stay close together, for example to look one item ahead; `pairwise` is built on this idea. Afterwards never touch the original iterator: whatever you take out of it is missing in both copies. And it is not safe for threads."],
+      c: ["warn","`tee` stores everything that lies between the two. Never use the original iterator afterwards."], bad: ["src"], o: {"mem":{"l":"tee","c":["a, b = tee(rows); sum(a); max(b)","after sum(a) all rows are in the buffer of tee","a hidden list"],"hl":[2]}},
+      f: [["src","mem","bad","after sum(a) all rows are in the buffer of tee"]], note: "for x in rows: n += 1; total += x; top = max(top, x)      # one pass, three results", m: ["a, b = tee(rows); sum(a); max(b)","after sum(a) all rows are in the buffer of tee","a hidden list"] },
+    { tag: "SOLUTION", n: "Your own steps", h: "When do you write a step yourself?", 
+      p: ["Generator expressions are enough for “change each” and “only these”. As soon as a step must **remember** something, write a generator function: leave out repetitions, join lines that belong together, count, report progress. `def dedupe(items): seen = set()`, then for each item: if it is not in `seen`, add it and `yield` it. The name says what the step does, and the pipeline reads like a description: `top(10, dedupe(errors(parse(lines))))`.",
+          "Each step takes an iterable and gives an iterator, and it knows nothing about the others. So you can test it with a small list, `assert list(dedupe([1, 1, 2])) == [1, 2]`, without a file and without the rest. Two rules keep it clean: a step must not change the objects that pass through, but make new ones, and it says in its docstring what it keeps in memory. `dedupe` holds all the different values, so with a billion different ones it is no longer small."],
+      c: ["key","State needed → generator function. Iterable in, iterator out, tested alone with a list."], on: ["map"], o: {"mem":{"l":"Your own steps","c":["dedupe([3, 1, 3, 2, 1])","remembers what it has seen","3, 1, 2"],"hl":[2]}},
+      f: [["map","mem","good","remembers what it has seen"]], note: "def dedupe(items): · seen = set() · for x in items: · if x not in seen: seen.add(x); yield x", m: ["dedupe([3, 1, 3, 2, 1])","remembers what it has seen","3, 1, 2"] },
+    { tag: "SOLUTION", n: "Merging", h: "How do you join two sorted logs?", 
+      p: ["Two servers have each written a log, sorted by time, and you want one common log in the right order. `sorted(chain(a, b))` is correct and reads everything into memory. `heapq.merge(a, b, key=…)` needs only the **front** line of each file: it compares them, hands out the smaller one and fetches the next one from that file. With two files there are two lines in memory, however long they are. The one condition: each source must be sorted already.",
+          "Some small helpers often stand at the edge of a pipeline. `count(1)` numbers without an end, as in `zip(count(1), lines)`, but `enumerate(lines, 1)` says it better. `repeat(x)` gives the same value for ever, `cycle(\"abc\")` goes round and round, for example to deal out jobs in turn. `starmap(f, pairs)` calls `f(*pair)`. Never pull an endless source with `list`: always put `islice`, `takewhile` or a `zip` with something finite around it."],
+      c: ["key","`heapq.merge` joins sorted streams and holds only one item of each."], on: ["src"], o: {"mem":{"l":"Merging","c":["merge([1, 4, 9], [2, 3, 10])","compares only the front items","1, 2, 3, 4, 9, 10"],"hl":[2]}},
+      f: [["src","mem","good","compares only the front items"]], note: "for line in heapq.merge(log_a, log_b, key=timestamp): ...", m: ["merge([1, 4, 9], [2, 3, 10])","compares only the front items","1, 2, 3, 4, 9, 10"] },
+    { tag: "PROBLEM", n: "Looking inside", h: "How do you debug something that flows?", 
+      p: ["If the result is empty, you do not see where the items were lost, and a `print(list(step2))` to look **uses up** the stream, so the next step finds nothing: the search itself creates a new bug. Put a step in between which only looks: `def peek(items, name): for x in items: print(name, x); yield x`. It hands everything on unchanged, and you can take it out again. In the real program the same step counts, and at the end you know: 3000 read, 12 errors, 2 unreadable.",
+          "An error in the middle ends the whole pipeline: if `parse` fails at line 1,204,311, the generator is finished, and you cannot “go on with the next line”. So decide in the step itself what happens to a bad line: count it and skip it, or raise a better error with the line number: `raise ValueError(f\"line {n}: {line!r}\") from e`. And remember that the traceback begins at the sink, since that is where the pulling is done."],
+      c: ["warn","`list(step)` to have a look uses up the stream. Put a `peek` step in between."], bad: ["filt"], o: {"mem":{"l":"Looking inside","c":["peek(errors, \"error\")","prints each item and hands it on","the pipeline goes on as before"],"hl":[2]}},
+      f: [["filt","mem","bad","prints each item and hands it on"]], note: "def peek(items, name): · for x in items: · print(name, x) · yield x", m: ["peek(errors, \"error\")","prints each item and hands it on","the pipeline goes on as before"] },
+    { tag: "CASE", n: "Log analysis", h: "Which five errors are the most frequent in 20 GB?", 
+      p: ["The task comes up in interviews as “process a file that does not fit into memory”. Source: `with open(path) as lines:`. Filter: `errors = (l for l in lines if \" ERROR \" in l)`. Transform: `kinds = (l.split(\" ERROR \", 1)[1].split(\":\", 1)[0] for l in errors)`. Sink: `Counter(kinds).most_common(5)`. Four lines, and the whole file flows through them without ever being in memory. The cheap filter stands first, so that the more expensive splitting is done only for the few error lines.",
+          "Then say what stays in memory, for that is the real question: the `Counter` holds one entry per **kind** of error, perhaps fifty, and not one per line. If you counted user IDs, there could be a hundred million, and you would need another way: split into parts, sort externally, or estimate. And an honest word about speed: reading 20 GB takes minutes in any case. If you need it every day, several processes, each with a part of the file, or a real log database are the next step."],
+      c: ["key","Filter cheaply first, then transform, count at the end. Say what remains in memory."], on: ["sink"], o: {"mem":{"l":"Log analysis","c":["20 GB of lines","filter → kind → Counter","about 50 entries in memory"],"hl":[2]}},
+      f: [["sink","mem","good","filter → kind → Counter"]], note: "Counter(kind(l) for l in lines if \" ERROR \" in l).most_common(5)", m: ["20 GB of lines","filter → kind → Counter","about 50 entries in memory"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["A pipeline consists of a source, some lazy steps and **one** end that pulls. Each item passes through alone, so the memory does not depend on the amount of data, and if the end stops, everything stops. The blocks are in `itertools`: join, cut, neighbours, running values, packets, combinations. Three of them need care: `groupby` sees only neighbours, `tee` stores the gap, and endless sources need a border.",
+          "For each step ask: what does it keep? Nothing, like a filter; one item, like `pairwise`; everything, like `sorted`. The most hungry step decides about the memory of the whole chain. With this you have finished the module: from `iter` and `next`, through functions that pause, to pipelines that read like a sentence. You will meet the same picture again, in pandas with chunks, in asyncio with streams, and in every system that moves data from one place to another."],
+      c: ["key","One item at a time, driven from the end. The hungriest step decides about the memory."], on: ["sink"], o: {"mem":{"l":"Recap","c":["source → filter → transform → sink","what does each step keep?","the biggest answer is your memory"],"hl":[2]}},
+      f: [["sink","mem","good","what does each step keep?"]], note: "Pull-based, lazy, constant memory.", m: ["source → filter → transform → sink","what does each step keep?","the biggest answer is your memory"],
+      table: [["Tool","Use"],["genexp","lazy map/filter"],["chain / islice","join / slice iterators"],["takewhile / dropwhile","stop / skip by condition"],["groupby","consecutive groups: sort first"],["accumulate / pairwise / batched","running totals / pairs / chunks"],["tee","split, but buffers"],["Counter","small aggregate at the end"],["heapq.merge","joins sorted streams"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `import sys
+from itertools import (accumulate, batched, chain, combinations, groupby, islice,
+                       pairwise, permutations, product, takewhile)
+from heapq import merge
+
+big = [x * x for x in range(10**5)]
+lazy = (x * x for x in range(10**5))
+print("list at least 1000 times larger:", sys.getsizeof(big) > 1000 * sys.getsizeof(lazy))
+
+print(list(chain.from_iterable([[1, 2], [3], [4, 5]])))
+print(list(islice((n * n for n in range(10**9)), 5)))          # lazy: only five are calculated
+print(list(takewhile(lambda x: x < 10, [1, 5, 9, 12, 3])))
+
+print([k for k, _ in groupby("aabaa")], "only neighbours")
+rows = [("a", 1), ("b", 2), ("a", 3)]
+key = lambda r: r[0]
+print({k: [v for _, v in g] for k, g in groupby(rows, key=key)}, "unsorted: a 1 is lost")
+print({k: [v for _, v in g] for k, g in groupby(sorted(rows, key=key), key=key)})
+print([(k, list(g)) for k, g in list(groupby("aab"))], "groups used too late")
+
+print(list(accumulate([3, 1, 4, 1, 5])), list(accumulate([3, 1, 4, 1, 5], max)))
+print([b - a for a, b in pairwise([10, 13, 19, 20])], list(batched(range(7), 3)))
+print(len(list(permutations("ABC", 2))), len(list(combinations("ABC", 2))),
+      list(product([1e-3, 1e-4], [16, 32])))
+print(list(merge([1, 4, 9], [2, 3, 10])))`, out: `list at least 1000 times larger: True
+[1, 2, 3, 4, 5]
+[0, 1, 4, 9, 16]
+[1, 5, 9]
+['a', 'b', 'a'] only neighbours
+{'a': [3], 'b': [2]} unsorted: a 1 is lost
+{'a': [1, 3], 'b': [2]}
+[('a', []), ('b', [])] groups used too late
+[3, 4, 8, 9, 14] [3, 3, 4, 4, 5]
+[3, 6, 1] [(0, 1, 2), (3, 4, 5), (6,)]
+6 3 [(0.001, 16), (0.001, 32), (0.0001, 16), (0.0001, 32)]
+[1, 2, 3, 4, 9, 10]
+` },
+  codes: [{ title: 'PYTHON', name: "log_pipeline.py", src: `import io
+from collections import Counter
+from itertools import islice, tee
+
+log = io.StringIO("""10:00 INFO start
+10:01 ERROR Timeout: db
+10:02 ERROR KeyError: user
+10:03 broken line
+10:04 ERROR Timeout: api
+10:05 INFO ok
+10:06 ERROR Timeout: db
+""")
+seen = Counter()
+def counted(items, name):                       # a step that only looks
+    for x in items:
+        seen[name] += 1
+        yield x
+def kinds(lines):
+    for n, line in enumerate(lines, 1):
+        try:
+            yield line.split(" ERROR ", 1)[1].split(":", 1)[0]
+        except IndexError as e:
+            raise ValueError(f"line {n}: {line!r}") from e
+
+lines = counted(log, "read")
+errors = counted((l for l in lines if " ERROR " in l), "errors")
+print("nothing has been read yet:", dict(seen))
+print(list(islice(kinds(errors), 2)), dict(seen))
+print(Counter(kinds(errors)).most_common(1), dict(seen))
+
+try:
+    list(kinds(["10:03 broken line"]))
+except ValueError as e:
+    print("with a line number:", e)
+
+saved = []
+map(saved.append, [1, 2, 3])                    # nobody pulls
+print("map alone:", saved)
+
+def dedupe(items):
+    known = set()
+    for x in items:
+        if x not in known:
+            known.add(x)
+            yield x
+print(list(dedupe([3, 1, 3, 2, 1])))
+
+source = iter(range(6))
+a, b = tee(source)
+next(source)                                    # the original must not be used any more
+print("after tee:", list(a), list(b))`, out: `nothing has been read yet: {}
+['Timeout', 'KeyError'] {'read': 3, 'errors': 2}
+[('Timeout', 2)] {'read': 7, 'errors': 4}
+with a line number: line 1: '10:03 broken line'
+map alone: []
+[3, 1, 2]
+after tee: [1, 2, 3, 4, 5] [1, 2, 3, 4, 5]
+` }],
+  quiz: [["groupby on unsorted data gives…",["One group per key","One group per run of equal neighbours","An error"],1,"It only compares neighbours."],["map(save, rows) on a line of its own…",["saves all the rows","saves nothing","raises TypeError"],1,"map is lazy, and nobody pulls."],["a, b = tee(rows); sum(a) and then max(b): what is in memory in between?",["One row","Nothing","All the rows"],2,"tee keeps what b has not read yet."]],
+  cheat: ["Source → lazy steps → one sink. The sink pulls; one item at a time passes through.","`()` instead of `[]`. `map(f, xs)` alone does nothing.","`chain`, `chain.from_iterable`, `islice(it, n)`, `takewhile`, `dropwhile`.","`groupby`: only neighbours. Sort by the same key first, and use each group at once.","`pairwise` (neighbours), `accumulate` (running values), `batched(it, n)` (3.12).","`product` = nested loops; `permutations` with order, `combinations` without.","`tee` stores the gap. Better: one pass for everything. `heapq.merge` for sorted streams.","Debugging: a `peek` step, never `list(step)`. Ask each step: what do you keep?"],
+}),
+/* == end itertools-pipelines == */
 };
