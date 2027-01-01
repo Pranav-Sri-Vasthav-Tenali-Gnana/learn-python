@@ -318,3 +318,11 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - No `=o` question may count how many short sleeps fit into a time limit: under load it is often fewer. Print only whether at least one happened.
 - No LLM, key or network was used in m60: the real SDK code (`*_real.py`) is `norun` and was never run; beside each one is a small version with a fake client that runs.
 - Dated facts to look at again in m60: model names and prices (the factor for cache reads differs per model), MCP specification 2026-07-28 and Python SDK 2 (`MCPServer`, formerly `FastMCP`), LangGraph and Pydantic AI versions, pgvector's iterative scan.
+
+## Gotchas from S27 (m01-m04, deepening)
+- `drafts/bin/s27.sh <module> <lesson> "<message>"` builds from the worktree sources, runs every check and commits only when clean. In a lesson text `@1 Name` / `@2 Name` takes over an old paragraph, ` ++ ` appends, ` ~~ a => b` replaces. Exported paragraphs are mostly under 55 words: append a sentence or two.
+- `balance.mjs` does not read an authored bank: `rq.mjs` does. Exported `=o` questions that print several lines are compared only by the first: `olines.mjs <ids>` lists them.
+- Top-level `await` in a lesson program must stand at the start of a line (`await main()`), or the local run fails.
+- `r.hot` lasts one beat, `r.set(id, { s })` stays. A large bend of `r.edge` leaves the canvas: use a cell in between. `results(...)` needs code as its source, it is no table.
+- Never `python -` with a heredoc in Git Bash here, it hangs: write a file and run `py -3.14 file </dev/null`.
+- Facts new in 3.15 used here: `threading.serialize_iterator`, `synchronized_iterator`, `concurrent_tee`, `[*x for x in xs]`, `ContextDecorator` on coroutine and generator functions. The browser has 3.14: programs print comparisons, never the version-dependent value.

@@ -51,7 +51,7 @@ Model hint: **O** = use Opus, **S** = Sonnet is fine. The number in brackets is 
 ## Deepen the 72 existing lessons
 Each goes from 10–12 to 13–15 steps, gets a verified `out` on every code block, a second code tab where it helps, version tags and
 hub links, and new facts up to Python 3.15. Lesson ids stay. Add the module ids to `DEEP` in js/course.js.
-- [ ] **S27** · O · Deepen m01 Objects & the Data Model, m02 Functions & Closures, m03 Decorators Inside Out, m04 Iteration & Generators (13)
+- [x] **S27** · O · Deepen m01 Objects & the Data Model, m02 Functions & Closures, m03 Decorators Inside Out, m04 Iteration & Generators (13) · 13 lessons deepened, hand-made scenes for all of them, 585 questions · done 2027-01-01
 - [ ] **S28** · O · Deepen m05 Context Managers & Exceptions, m06 OOP Foundations, m07 Advanced OOP, m08 Design Patterns in Python (16)
 - [ ] **S29a** · O · Deepen m15 Complete Design Patterns, files m15a + m15b (13)
 - [ ] **S29b** · O · Deepen m15 Complete Design Patterns, files m15c + m15d (11); the last of S29a and S29b does the whole-module check
