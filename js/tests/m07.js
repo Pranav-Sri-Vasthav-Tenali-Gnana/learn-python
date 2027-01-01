@@ -1,245 +1,18 @@
 export default {
-/* == descriptors == */
-'descriptors': [
-  ['m', 'What makes an object a descriptor?', ['Having __call__', 'Defining __get__, __set__ or __delete__ and being stored as a class attribute', 'Inheriting Descriptor', 'Having __slots__'], 1, 'Must live on the class, not the instance.'],
-  ['m', 'A data descriptor defines…', ['only __get__', '__set__ and/or __delete__ (usually with __get__)', '__call__', '__init__'], 1, 'Data descriptors beat the instance dict.'],
-  ['m', 'Which built-ins are descriptors?', ['int, str', 'functions, property, classmethod, staticmethod, slots members', 'list, dict', 'None'], 1, 'Methods bind via function.__get__.'],
-  ['m', 'What are the arguments of `__get__(self, obj, objtype)` when accessed on the class?', ['obj is the instance', 'obj is None, objtype is the class', 'Both None', 'obj is the class'], 1, 'Return self in that case, typically.'],
-  ['m', 'What does `__set_name__(self, owner, name)` provide?', ['The value', 'The owner class and the attribute name the descriptor was assigned to', 'The instance', 'Nothing'], 1, 'Called during class creation (3.6+).'],
-  ['m', 'Where should a descriptor store per-instance values?', ['On the descriptor itself (self.value)', 'In the instance’s __dict__ (or a WeakKeyDictionary)', 'In the class', 'In a global'], 1, 'Storing on the descriptor shares state across instances.'],
-  ['m', 'Why is storing a value on the descriptor instance a bug?', ['Slower', 'The descriptor is shared by all instances of the class', 'Not allowed', 'Pickling'], 1, 'Every instance would see the same value.'],
-  ['m', 'Non-data descriptors (only __get__) can be overridden by…', ['Nothing', 'An entry in the instance __dict__', 'The metaclass', 'Slots'], 1, 'cached_property uses this.'],
-  ['m', 'How does `property` relate to descriptors?', ['Unrelated', 'property is a data descriptor class implemented in C', 'property is a metaclass', 'property is a decorator only'], 1, 'fget/fset/fdel stored inside.'],
-  ['m', 'How do methods become bound?', ['By the metaclass', 'function.__get__(obj, cls) returns a bound method', 'At class creation', 'By __call__'], 1, 'Descriptor protocol.'],
-  ['m', 'What does `classmethod.__get__` return?', ['The function', 'A method bound to the class', 'None', 'The instance'], 1, 'Works on instances and classes.'],
-  ['m', 'Typical use cases for custom descriptors?', ['Loops', 'Reusable validated fields, ORM columns, lazy attributes, type conversion', 'Logging only', 'Imports'], 1, 'Django/SQLAlchemy fields.'],
-  ['m', 'When accessing `Model.field` (on the class), an ORM descriptor typically returns…', ['None', 'The descriptor/column object itself (for building queries)', 'An error', 'The first row'], 1, 'obj is None branch.'],
-  ['m', 'Data descriptor precedence means…', ['instance dict always wins', 'a data descriptor on the class wins over the instance dict', 'metaclass always wins', 'last assignment wins'], 1, 'That is why property cannot be shadowed by obj.__dict__.'],
-  ['m', 'Which hook do you call manually if you attach a descriptor after class creation?', ['__init__', '__set_name__(owner, name)', '__get__', '__init_subclass__'], 1, 'Only automatic during class creation.'],
-  ['m', 'Why might a descriptor use a WeakKeyDictionary keyed by instance?', ['Speed', 'To store per-instance data without a __dict__ (slots) and without keeping instances alive', 'Pickling', 'Required'], 1, 'Instances must be hashable and weakref-able.'],
-  ['m', 'What does `__delete__` handle?', ['del obj.attr', 'gc', 'del Class', 'del descriptor'], 0, 'Data descriptor method.'],
-  ['m', 'Does `functools.cached_property` define __set__?', ['Yes', 'No: it is a non-data descriptor so the cached value in the instance dict wins afterwards', 'Only in 3.12', 'Only with slots'], 1, 'That is how caching works.'],
-  ['m', '`staticmethod.__get__` returns…', ['A bound method', 'The underlying function unchanged', 'None', 'The class'], 1, 'No binding.'],
-  ['m', 'Descriptors are invoked by…', ['object.__getattribute__ / type.__getattribute__ during attribute lookup', 'The compiler', 'The GC', 'Imports'], 0, 'Overriding __getattribute__ without super bypasses them.'],
-  ['o', `class Loud:
-    def __get__(self, obj, objtype=None):
-        return "class access" if obj is None else "instance access"
-class C:
-    x = Loud()
-print(C.x, C().x)`, ["class access instance access", "instance access instance access", "<Loud> instance access", "TypeError"], 0, 'obj is None on the class.'],
-  ['o', `class Positive:
-    def __set_name__(self, owner, name):
-        self.name = "_" + name
-    def __get__(self, obj, objtype=None):
-        return getattr(obj, self.name)
-    def __set__(self, obj, value):
-        if value <= 0: raise ValueError(self.name[1:] + " must be > 0")
-        setattr(obj, self.name, value)
-class Order:
-    qty = Positive()
-    def __init__(self, q): self.qty = q
-o = Order(2)
-try:
-    o.qty = 0
-except ValueError as e:
-    print(o.qty, e)`, ["2 qty must be > 0", "0 qty must be > 0", "2", "ValueError"], 0, 'Validated reusable field.'],
-  ['o', `class Shared:
-    def __get__(self, obj, objtype=None): return self.value
-    def __set__(self, obj, v): self.value = v
-class C:
-    x = Shared()
-a, b = C(), C()
-a.x = 1; b.x = 2
-print(a.x, b.x)`, ["2 2", "1 2", "1 1", "AttributeError"], 0, 'State stored on the shared descriptor.'],
-  ['o', `class NonData:
-    def __get__(self, obj, objtype=None): return "descriptor"
-class C:
-    x = NonData()
-c = C()
-c.__dict__["x"] = "instance"
-print(c.x)`, ["instance", "descriptor", "AttributeError", "None"], 0, 'Instance dict beats non-data descriptors.'],
-  ['o', `class Data:
-    def __get__(self, obj, objtype=None): return "descriptor"
-    def __set__(self, obj, v): pass
-class C:
-    x = Data()
-c = C()
-c.__dict__["x"] = "instance"
-print(c.x)`, ["descriptor", "instance", "AttributeError", "None"], 0, 'Data descriptor wins.'],
-  ['o', `class C:
-    def m(self): return "m"
-f = C.__dict__["m"]
-bound = f.__get__(C(), C)
-print(type(f).__name__, type(bound).__name__, bound())`, ["function method m", "method method m", "function function m", "TypeError"], 0, 'Functions bind via __get__.'],
-  ['o', `class Named:
-    def __set_name__(self, owner, name):
-        print("named", owner.__name__, name)
-class A:
-    first = Named()
-    second = Named()`, ["named A first\nnamed A second", "named A second\nnamed A first", "", "TypeError"], 0, 'Called in definition order during class creation.'],
-  ['o', `class Typed:
-    def __init__(self, kind): self.kind = kind
-    def __set_name__(self, o, n): self.n = n
-    def __get__(self, obj, t=None):
-        return self if obj is None else obj.__dict__.get(self.n)
-    def __set__(self, obj, v):
-        obj.__dict__[self.n] = self.kind(v)
-class Row:
-    id = Typed(int)
-    price = Typed(float)
-r = Row()
-r.id, r.price = "7", "2.5"
-print(r.id + 1, r.price * 2, type(Row.id).__name__)`, ["8 5.0 Typed", "71 2.52.5 Typed", "8 5.0 int", "TypeError"], 0, 'Converting descriptor.'],
-  ['o', `class Counter:
-    def __init__(self): self.reads = 0
-    def __get__(self, obj, t=None):
-        self.reads += 1
-        return self.reads
-class C:
-    n = Counter()
-c = C()
-c.n; c.n
-print(C.__dict__["n"].reads, hasattr(c, "n"), C.__dict__["n"].reads)`, ["2 True 3", "2 True 2", "0 True 1", "2 False 2"], 0, 'hasattr triggers __get__.'],
-  ['o', `class Lazy:
-    def __init__(self, fn): self.fn = fn
-    def __set_name__(self, o, n): self.n = n
-    def __get__(self, obj, t=None):
-        if obj is None: return self
-        v = self.fn(obj)
-        obj.__dict__[self.n] = v
-        return v
-class Report:
-    @Lazy
-    def data(self):
-        print("load")
-        return [1, 2]
-r = Report()
-print(r.data, r.data)`, ["load\n[1, 2] [1, 2]", "load\nload\n[1, 2] [1, 2]", "[1, 2] [1, 2]", "TypeError"], 0, 'A hand-made cached_property.'],
-  ['o', `class C:
-    @property
-    def p(self): return 1
-print(type(C.__dict__["p"]).__name__, hasattr(C.__dict__["p"], "__set__"))`, ["property True", "function False", "property False", "method True"], 0, 'property defines __set__ (raising if no setter).'],
-  ['o', `class C:
-    __slots__ = ("x",)
-print(type(C.__dict__["x"]).__name__)`, ["member_descriptor", "property", "str", "slot"], 0, 'Slots are implemented with member descriptors.'],
-  ['t', 'Explain the descriptor protocol and the lookup precedence for data vs non-data descriptors.', 'A descriptor is a class attribute whose type defines `__get__(self, obj, objtype)`, and optionally `__set__(self, obj, value)` and `__delete__(self, obj)`. During `obj.attr`, `object.__getattribute__` finds `attr` on the class MRO; if it is a data descriptor (has __set__ or __delete__) its `__get__` is called immediately; otherwise the instance `__dict__` is checked first, and only if absent is a non-data descriptor’s `__get__` called (or a plain class value returned).\nAssignment calls a data descriptor’s `__set__` if present, otherwise stores in the instance dict. This precedence explains why properties cannot be shadowed, why methods can be, and how cached_property caches.'],
-  ['t', 'How do functions become methods? Explain binding through descriptors.', 'Functions implement `__get__`. Accessing a function through an instance (`obj.f`) triggers `function.__get__(obj, type(obj))`, which returns a bound method object storing `__func__` and `__self__`; calling it invokes `__func__(__self__, *args)`. Accessing through the class (`Cls.f`) calls `__get__(None, Cls)`, which returns the plain function.\nclassmethod’s `__get__` binds the class instead of the instance, staticmethod’s returns the raw function, and property’s `__get__` calls the getter. All method-like behaviour in Python is built on this one protocol.'],
-  ['t', 'Write (in words) a reusable validated field descriptor and explain each part.', 'Class `Bounded(min, max)`: `__set_name__(owner, name)` records the public name and a private storage key (`"_" + name`); `__get__(obj, objtype)` returns self when obj is None (class access, useful for introspection) and otherwise reads the private key from the instance dict; `__set__(obj, value)` validates type and range, raising ValueError with the attribute name, then stores into the instance dict.\nBecause it is a data descriptor, assignments always go through validation, including inside `__init__`. One descriptor class serves every model field, removing repeated property boilerplate.'],
-  ['t', 'Where should descriptors store per-instance data and why?', 'In the instance: typically `obj.__dict__[self.name]` (using the name learned in `__set_name__`) or a private attribute. Storing on the descriptor (`self.value`) is wrong because one descriptor instance is shared by all instances of the owner class.\nFor classes with `__slots__` and no `__dict__`, use a slot for storage or a `weakref.WeakKeyDictionary` keyed by instance (requires hashable, weak-referenceable instances). A plain dict keyed by instance would leak memory by keeping instances alive.'],
-  ['t', 'How do ORMs like Django or SQLAlchemy use descriptors?', 'Model fields are descriptors on the class. Accessed on the class (`User.email`), they return column/field objects used to build queries (`User.email == "x"` produces SQL expressions via operator overloading). Accessed on an instance, they return the loaded value, possibly loading lazily from the database (related objects, deferred columns), and assignment marks the attribute dirty for the unit of work.\n`__set_name__` (or the metaclass in older code) tells each field its column name. This is why ORM models feel like plain classes while doing a lot behind the scenes.'],
-  ['t', 'Explain how cached_property is implemented and its limitations.', 'cached_property is a non-data descriptor storing the function and its attribute name (via __set_name__). On first instance access its `__get__` calls the function and writes the result into `obj.__dict__[name]`; because the descriptor has no `__set__`, later lookups find the instance dict entry first and never call the descriptor again. Deleting the attribute removes the cached value so it recomputes.\nLimitations: needs a writable `__dict__` (fails with pure __slots__), the same instance cannot be assigned to two names, it is not thread-safe since 3.12 (two threads may compute concurrently), and it caches forever unless invalidated manually.'],
-  ['t', 'What is the difference between __getattr__-based dynamic attributes and descriptors?', 'Descriptors are declared per attribute name on the class: explicit, discoverable by introspection, participate in normal lookup precedence and work for both read and write. `__getattr__` is a per-class fallback for any missing name: flexible for dynamic or unknown names (proxies, attribute-style dicts) but invisible to IDEs and type checkers, read-only unless paired with `__setattr__`, and only called on failure.\nUse descriptors for a known set of managed attributes, `__getattr__` for open-ended delegation.'],
-  ['t', 'Why does overriding __getattribute__ affect descriptors?', 'The descriptor protocol is implemented inside `object.__getattribute__` (and `type.__getattribute__` for classes). If a class overrides `__getattribute__` and does not delegate to `super().__getattribute__`, descriptors (methods, properties, slots) stop working for that class because nothing calls their `__get__`.\nSpecial method lookups by the interpreter (len, operators) bypass `__getattribute__` entirely, going straight to the type. So overriding it is powerful and risky; delegate to super for everything you do not intercept.'],
-  ['t', 'How would you implement a typed attribute system for many classes without repeating code?', 'Write a family of descriptors (`Typed(kind)`, `Bounded(lo, hi)`, `Choice(*options)`, `Regex(pattern)`), composable through subclassing or by chaining validators, using `__set_name__` for names. Optionally a base class with `__init_subclass__` collects them into a `_fields` mapping to auto-generate `__init__`, `__repr__` and serialisation.\nThis is essentially what dataclass-like libraries and Pydantic do; for production code, consider attrs or Pydantic rather than reinventing, but understanding the mechanism helps debugging.'],
-  ['t', 'What is the role of `__set_name__` and when is it not called?', 'During class creation, `type.__new__` iterates over the class namespace and calls `value.__set_name__(owner, name)` for each value whose type defines it, before `__init_subclass__`. It lets descriptors (and other objects) learn the attribute name and owner without repeating the name as an argument.\nIt is not called when an object is attached to a class after creation (`setattr(Cls, "x", Desc())`) or when the same descriptor is reused under another name later; call it manually in those cases.'],
-  ['c', 'Validated field descriptors', 'Write descriptor `Bounded(lo, hi)` (numbers only, inclusive range, ValueError otherwise, message includes the attribute name) that stores values in the instance `__dict__`, returns itself on class access, and uses `__set_name__`. Use it in class `Order` with `qty = Bounded(1, 100)` and `discount = Bounded(0, 0.5)`.', `class Bounded:
-    def __init__(self, lo, hi):
-        self.lo, self.hi = lo, hi
-
-class Order:
-    qty = Bounded(1, 100)
-    discount = Bounded(0, 0.5)
-    def __init__(self, qty, discount=0):
-        self.qty, self.discount = qty, discount`, `o = Order(3, 0.1)
-assert (o.qty, o.discount) == (3, 0.1)
-for bad in [lambda: Order(0), lambda: Order(5, 0.9), lambda: setattr(o, "qty", "3")]:
-    try:
-        bad(); raise AssertionError("must reject")
-    except ValueError as e:
-        assert "qty" in str(e) or "discount" in str(e), e
-assert isinstance(Order.qty, Bounded) and Order(2).qty == 2 and o.qty == 3`, `class Bounded:
-    def __init__(self, lo, hi):
-        self.lo, self.hi = lo, hi
-    def __set_name__(self, owner, name):
-        self.name = name
-    def __get__(self, obj, objtype=None):
-        if obj is None:
-            return self
-        return obj.__dict__[self.name]
-    def __set__(self, obj, value):
-        if not isinstance(value, (int, float)) or isinstance(value, bool) or not self.lo <= value <= self.hi:
-            raise ValueError(f"{self.name} must be a number in [{self.lo}, {self.hi}], got {value!r}")
-        obj.__dict__[self.name] = value
-
-class Order:
-    qty = Bounded(1, 100)
-    discount = Bounded(0, 0.5)
-    def __init__(self, qty, discount=0):
-        self.qty, self.discount = qty, discount`],
-  ['c', 'A cached_property clone', 'Write descriptor `lazy` (used as a decorator) that computes the method once per instance, stores the result in the instance dict, returns itself on class access, and recomputes after `del obj.attr`.', `class lazy:
-    def __init__(self, fn):
-        self.fn = fn
-    def __get__(self, obj, objtype=None):
-        return self.fn(obj)`, `calls = []
-class R:
-    @lazy
-    def total(self):
-        calls.append(1)
-        return 42
-r = R()
-assert r.total == 42 and r.total == 42 and len(calls) == 1
-del r.total
-assert r.total == 42 and len(calls) == 2
-assert isinstance(R.total, lazy) and R().total == 42 and len(calls) == 3`, `class lazy:
-    def __init__(self, fn):
-        self.fn = fn
-    def __set_name__(self, owner, name):
-        self.name = name
-    def __get__(self, obj, objtype=None):
-        if obj is None:
-            return self
-        value = self.fn(obj)
-        obj.__dict__[self.name] = value
-        return value`],
-  ['c', 'Read-only after set', 'Write data descriptor `WriteOnce` that allows an attribute to be assigned exactly once per instance; a second assignment raises `AttributeError("<name> already set")`; reading before setting raises `AttributeError`. Store values per instance.', `class WriteOnce:
-    def __set_name__(self, owner, name):
-        self.name = name
-    def __get__(self, obj, objtype=None):
-        return self.value
-    def __set__(self, obj, value):
-        self.value = value`, `class User:
-    id = WriteOnce()
-a, b = User(), User()
-a.id = 1; b.id = 2
-assert (a.id, b.id) == (1, 2)
-try:
-    a.id = 5; raise AssertionError
-except AttributeError as e:
-    assert "id" in str(e)
-try:
-    User().id; raise AssertionError
-except AttributeError:
-    pass`, `class WriteOnce:
-    def __set_name__(self, owner, name):
-        self.name = name
-        self.key = "_wo_" + name
-    def __get__(self, obj, objtype=None):
-        if obj is None:
-            return self
-        try:
-            return obj.__dict__[self.key]
-        except KeyError:
-            raise AttributeError(self.name + " not set") from None
-    def __set__(self, obj, value):
-        if self.key in obj.__dict__:
-            raise AttributeError(self.name + " already set")
-        obj.__dict__[self.key] = value`],
-],
-/* == end descriptors == */
 /* == slots-dataclasses == */
 'slots-dataclasses': [
-  ['m', 'What does `__slots__ = ("x", "y")` do?', ['Makes the class immutable', 'Stores attributes in fixed slots instead of a per-instance __dict__', 'Creates properties', 'Speeds up methods only'], 1, 'Saves memory, prevents new attributes.'],
-  ['m', 'Main benefit of __slots__?', ['Immutability', 'Lower memory per instance and slightly faster attribute access', 'Thread safety', 'Pickling'], 1, 'Matters for millions of instances.'],
-  ['m', 'What happens when assigning an attribute not listed in __slots__?', ['It works', 'AttributeError', 'A warning', 'It goes to the class'], 1, 'No __dict__ to store it.'],
-  ['m', 'How do slots interact with inheritance?', ['Inherited automatically fully', 'A subclass without __slots__ gets a __dict__ again; each class must declare only its new slots', 'Slots cannot be inherited', 'Error'], 1, 'Declare __slots__ in every class of the hierarchy.'],
-  ['m', 'Which must you add to __slots__ to allow weak references?', ['"__dict__"', '"__weakref__"', '"__ref__"', 'nothing'], 1, 'Otherwise weakref.ref(obj) fails.'],
-  ['m', 'What does @dataclass generate by default?', ['__init__, __repr__, __eq__', '__hash__ always', '__lt__', 'Properties'], 0, 'Ordering and hashing are opt-in/derived.'],
-  ['m', 'What does `frozen=True` do?', ['Makes fields class attributes', 'Prevents assignment after creation and enables value hashing', 'Uses slots', 'Freezes the class'], 1, 'FrozenInstanceError on assignment.'],
-  ['m', 'Why use `field(default_factory=list)`?', ['Speed', 'A plain `= []` default is rejected (mutable default); the factory makes a new list per instance', 'Required for all fields', 'Typing'], 1, 'dataclass refuses list/dict/set defaults.'],
-  ['m', 'What is `__post_init__` for?', ['Teardown', 'Validation and derived fields after the generated __init__', 'Pickling', 'Ordering'], 1, 'Runs at the end of __init__.'],
-  ['m', 'What does `order=True` add?', ['__hash__', '__lt__, __le__, __gt__, __ge__ comparing fields as tuples', 'Sorting of fields', 'Nothing'], 1, 'In field definition order.'],
+  ['m', 'What does `__slots__ = ("x", "y")` do?', ['Makes the class immutable', 'Creates properties', 'Speeds up methods only', 'Stores attributes in fixed slots instead of a per-instance __dict__'], 3, 'Saves memory, prevents new attributes.'],
+  ['m', 'Main benefit of __slots__?', ['Immutability', 'Thread safety', 'Lower memory per instance and slightly faster attribute access', 'Pickling'], 2, 'Matters for millions of instances.'],
+  ['m', 'What happens when assigning an attribute not listed in __slots__?', ['It works', 'A warning', 'It goes to the class', 'AttributeError'], 3, 'No __dict__ to store it.'],
+  ['m', 'How do slots interact with inheritance?', ['Inherited automatically fully', 'Slots cannot be inherited', 'A subclass without __slots__ gets a __dict__ again; each class must declare only its new slots', 'Error'], 2, 'Declare __slots__ in every class of the hierarchy.'],
+  ['m', 'Which must you add to __slots__ to allow weak references?', ['"__dict__"', '"__ref__"', 'nothing', '"__weakref__"'], 3, 'Otherwise weakref.ref(obj) fails.'],
+  ['m', 'What does @dataclass generate by default?', ['__hash__ always', '__lt__', '__init__, __repr__, __eq__', 'Properties'], 2, 'Ordering and hashing are opt-in/derived.'],
+  ['m', 'What does `frozen=True` do?', ['Makes fields class attributes', 'Uses slots', 'Freezes the class', 'Prevents assignment after creation and enables value hashing'], 3, 'FrozenInstanceError on assignment.'],
+  ['m', 'Why use `field(default_factory=list)`?', ['Speed', 'Required for all fields', 'A plain `= []` default is rejected (mutable default); the factory makes a new list per instance', 'Typing'], 2, 'dataclass refuses list/dict/set defaults.'],
+  ['m', 'What is `__post_init__` for?', ['Teardown', 'Pickling', 'Ordering', 'Validation and derived fields after the generated __init__'], 3, 'Runs at the end of __init__.'],
+  ['m', 'What does `order=True` add?', ['__hash__', 'Sorting of fields', '__lt__, __le__, __gt__, __ge__ comparing fields as tuples', 'Nothing'], 2, 'In field definition order.'],
   ['m', 'What does `slots=True` (3.10) do in a dataclass?', ['Nothing', 'Generates __slots__ for the fields (creating a new class)', 'Freezes', 'Adds ordering'], 1, 'Memory savings with dataclass convenience.'],
-  ['m', 'What does `kw_only=True` do?', ['Fields become keyword-only in __init__', 'Fields become private', 'Removes __init__', 'Sorts fields'], 0, 'Also per field with field(kw_only=True) or KW_ONLY.'],
+  ['m', 'What does `kw_only=True` do?', ['Fields become private', 'Removes __init__', 'Sorts fields', 'Fields become keyword-only in __init__'], 3, 'Also per field with field(kw_only=True) or KW_ONLY.'],
   ['m', 'Can a field without a default follow a field with a default?', ['Yes always', 'No (TypeError) unless the later field is keyword-only', 'Only in frozen', 'Only with slots'], 1, 'Same rule as function parameters.'],
   ['m', 'How do you mutate fields in __post_init__ of a frozen dataclass?', ['self.x = v', 'object.__setattr__(self, "x", v)', 'Impossible', 'dataclasses.set'], 1, 'Bypass the generated __setattr__.'],
   ['m', 'What does `dataclasses.replace(obj, x=1)` do?', ['Mutates obj', 'Returns a new instance with x replaced (runs __init__/__post_init__)', 'Deep copy', 'Error for frozen'], 1, 'Works with frozen dataclasses.'],
@@ -464,18 +237,18 @@ class RetryConfig:
 /* == end slots-dataclasses == */
 /* == abc-protocols == */
 'abc-protocols': [
-  ['m', 'What does `abc.ABC` with `@abstractmethod` enforce?', ['Type hints', 'Classes with unimplemented abstract methods cannot be instantiated', 'Method signatures', 'Nothing'], 1, 'TypeError at instantiation.'],
-  ['m', 'When is a missing abstract method detected?', ['At import', 'At instantiation of the subclass', 'At first call', 'Never'], 1, 'Not at class definition.'],
-  ['m', 'What is a `typing.Protocol`?', ['A runtime base class', 'A structural type: any class with matching methods satisfies it, no inheritance needed', 'A network protocol', 'An ABC alias'], 1, 'Static duck typing (PEP 544).'],
-  ['m', 'What does `@runtime_checkable` allow?', ['Static checks', 'isinstance() checks against the Protocol (method presence only)', 'Signature checks at runtime', 'Nothing'], 1, 'Does not check signatures or types.'],
-  ['m', 'What is duck typing?', ['Checking type() exactly', 'Using an object based on what it can do (methods), not what it is', 'Inheritance', 'A design pattern'], 1, '“If it quacks like a duck…”.'],
-  ['m', 'What does `ABC.register(SomeClass)` do?', ['Copies methods', 'Makes SomeClass a virtual subclass for isinstance/issubclass without inheritance or checks', 'Instantiates', 'Validates methods'], 1, 'No enforcement of abstract methods.'],
-  ['m', 'Which ABC lets you implement `__getitem__` and `__len__` and get many methods free?', ['collections.abc.Sequence', 'abc.ABC', 'typing.Protocol', 'object'], 0, 'Mixin methods: __contains__, __iter__, index, count…'],
-  ['m', 'What does `__subclasshook__` enable?', ['Metaclasses', 'Custom isinstance/issubclass logic, e.g. structural checks in ABCs like Iterable', 'Pickling', 'Ordering'], 1, 'collections.abc uses it.'],
-  ['m', 'Can abstract methods have an implementation?', ['No', 'Yes; subclasses can call it via super()', 'Only static', 'Only in Protocols'], 1, 'Useful as a default building block.'],
-  ['m', 'Abstract property syntax?', ['@abstractproperty only', '@property above @abstractmethod', '@abstractmethod above @property', 'Not possible'], 1, '@property must be outermost.'],
-  ['m', 'When is a Protocol preferable to an ABC?', ['When you want runtime enforcement', 'When implementers should not need to import or inherit your base (structural typing)', 'Never', 'For performance'], 1, 'Great for third-party types and fakes.'],
-  ['m', 'When is an ABC preferable?', ['For structural typing', 'When you want enforced implementation at instantiation, shared default methods, and explicit registration', 'Never', 'For dataclasses'], 1, 'Nominal typing with behaviour.'],
+  ['m', 'What does `abc.ABC` with `@abstractmethod` enforce?', ['Type hints', 'Method signatures', 'Classes with unimplemented abstract methods cannot be instantiated', 'Nothing'], 2, 'TypeError at instantiation.'],
+  ['m', 'When is a missing abstract method detected?', ['At import', 'At first call', 'Never', 'At instantiation of the subclass'], 3, 'Not at class definition.'],
+  ['m', 'What is a `typing.Protocol`?', ['A runtime base class', 'A network protocol', 'A structural type: any class with matching methods satisfies it, no inheritance needed', 'An ABC alias'], 2, 'Static duck typing (PEP 544).'],
+  ['m', 'What does `@runtime_checkable` allow?', ['Static checks', 'Signature checks at runtime', 'Nothing', 'isinstance() checks against the Protocol (method presence only)'], 3, 'Does not check signatures or types.'],
+  ['m', 'What is duck typing?', ['Checking type() exactly', 'Inheritance', 'Using an object based on what it can do (methods), not what it is', 'A design pattern'], 2, '“If it quacks like a duck…”.'],
+  ['m', 'What does `ABC.register(SomeClass)` do?', ['Copies methods', 'Instantiates', 'Validates methods', 'Makes SomeClass a virtual subclass for isinstance/issubclass without inheritance or checks'], 3, 'No enforcement of abstract methods.'],
+  ['m', 'Which ABC lets you implement `__getitem__` and `__len__` and get many methods free?', ['abc.ABC', 'typing.Protocol', 'collections.abc.Sequence', 'object'], 2, 'Mixin methods: __contains__, __iter__, index, count…'],
+  ['m', 'What does `__subclasshook__` enable?', ['Metaclasses', 'Pickling', 'Ordering', 'Custom isinstance/issubclass logic, e.g. structural checks in ABCs like Iterable'], 3, 'collections.abc uses it.'],
+  ['m', 'Can abstract methods have an implementation?', ['No', 'Only static', 'Yes; subclasses can call it via super()', 'Only in Protocols'], 2, 'Useful as a default building block.'],
+  ['m', 'Abstract property syntax?', ['@abstractproperty only', '@abstractmethod above @property', 'Not possible', '@property above @abstractmethod'], 3, '@property must be outermost.'],
+  ['m', 'When is a Protocol preferable to an ABC?', ['When you want runtime enforcement', 'Never', 'When implementers should not need to import or inherit your base (structural typing)', 'For performance'], 2, 'Great for third-party types and fakes.'],
+  ['m', 'When is an ABC preferable?', ['For structural typing', 'Never', 'For dataclasses', 'When you want enforced implementation at instantiation, shared default methods, and explicit registration'], 3, 'Nominal typing with behaviour.'],
   ['m', 'What does `isinstance([], collections.abc.Iterable)` return and why?', ['False', 'True: Iterable’s __subclasshook__ checks for __iter__', 'Error', 'True only because list inherits Iterable'], 1, 'list is registered/structurally checked.'],
   ['m', 'Is a class with only `__iter__` considered `Iterable`?', ['No', 'Yes, structurally', 'Only with register', 'Only if it subclasses'], 1, 'Same for Sized (__len__), Container (__contains__).'],
   ['m', 'Which is a downside of runtime_checkable protocols?', ['Slow at import', 'isinstance checks only attribute presence, not signatures; can be slow and give false positives', 'They cannot be used statically', 'None'], 1, 'Use sparingly.'],
@@ -674,18 +447,18 @@ def make_token(user, clock, ttl=60):
 /* == end abc-protocols == */
 /* == operator-overloading == */
 'operator-overloading': [
-  ['m', 'How is `a + b` resolved?', ['b.__add__(a)', 'a.__add__(b); if NotImplemented, b.__radd__(a); else TypeError', 'operator.add only', 'a.__iadd__(b)'], 1, 'Reflected operands as fallback.'],
-  ['m', 'When does Python try `b.__radd__(a)` FIRST?', ['Never', 'When type(b) is a subclass of type(a) and overrides __radd__', 'Always', 'For ints only'], 1, 'Subclasses get priority.'],
-  ['m', 'What should an operator method return for unsupported types?', ['False', 'NotImplemented', 'None', 'raise TypeError immediately'], 1, 'Lets the other operand try.'],
-  ['m', 'What does `x += y` try first?', ['__add__', '__iadd__ (in-place), falling back to __add__ + rebinding', '__radd__', 'nothing'], 1, 'Mutable types implement __iadd__.'],
-  ['m', 'Which method defines truthiness?', ['__true__', '__bool__ (falls back to __len__)', '__nonzero__ only', '__eq__'], 1, 'Objects are truthy by default.'],
-  ['m', 'Which methods make `obj[key]` work?', ['__index__', '__getitem__ (and __setitem__/__delitem__)', '__getattr__', '__call__'], 1, 'Slices arrive as slice objects.'],
-  ['m', 'What does `__index__` do?', ['Indexing support', 'Allows an object to be used as an integer index (lists, slices, bin(), range)', 'Ordering', 'Hashing'], 1, 'NumPy ints implement it.'],
-  ['m', 'Which method supports `x in obj`?', ['__in__', '__contains__ (falls back to iteration)', '__has__', '__getitem__ only'], 1, 'Implement for efficiency.'],
-  ['m', 'What does `__call__` enable?', ['Iteration', 'Calling instances like functions', 'Comparison', 'Hashing'], 1, 'Stateful callables.'],
-  ['m', '`__matmul__` implements which operator?', ['*', '@', '**', '//'], 1, 'Matrix multiplication (PEP 465).'],
-  ['m', 'Which methods are needed for `<` between your objects?', ['__lt__ (and ideally others or total_ordering)', '__cmp__', '__compare__', '__order__'], 0, 'Python 3 has no __cmp__.'],
-  ['m', 'If `a < b` returns NotImplemented on both sides, Python…', ['returns False', 'raises TypeError', 'compares ids', 'returns None'], 1, 'Ordering has no identity fallback (equality does).'],
+  ['m', 'How is `a + b` resolved?', ['b.__add__(a)', 'operator.add only', 'a.__add__(b); if NotImplemented, b.__radd__(a); else TypeError', 'a.__iadd__(b)'], 2, 'Reflected operands as fallback.'],
+  ['m', 'When does Python try `b.__radd__(a)` FIRST?', ['Never', 'Always', 'For ints only', 'When type(b) is a subclass of type(a) and overrides __radd__'], 3, 'Subclasses get priority.'],
+  ['m', 'What should an operator method return for unsupported types?', ['False', 'None', 'NotImplemented', 'raise TypeError immediately'], 2, 'Lets the other operand try.'],
+  ['m', 'What does `x += y` try first?', ['__add__', '__radd__', 'nothing', '__iadd__ (in-place), falling back to __add__ + rebinding'], 3, 'Mutable types implement __iadd__.'],
+  ['m', 'Which method defines truthiness?', ['__true__', '__nonzero__ only', '__bool__ (falls back to __len__)', '__eq__'], 2, 'Objects are truthy by default.'],
+  ['m', 'Which methods make `obj[key]` work?', ['__index__', '__getattr__', '__call__', '__getitem__ (and __setitem__/__delitem__)'], 3, 'Slices arrive as slice objects.'],
+  ['m', 'What does `__index__` do?', ['Indexing support', 'Ordering', 'Allows an object to be used as an integer index (lists, slices, bin(), range)', 'Hashing'], 2, 'NumPy ints implement it.'],
+  ['m', 'Which method supports `x in obj`?', ['__in__', '__has__', '__getitem__ only', '__contains__ (falls back to iteration)'], 3, 'Implement for efficiency.'],
+  ['m', 'What does `__call__` enable?', ['Iteration', 'Comparison', 'Calling instances like functions', 'Hashing'], 2, 'Stateful callables.'],
+  ['m', '`__matmul__` implements which operator?', ['*', '**', '//', '@'], 3, 'Matrix multiplication (PEP 465).'],
+  ['m', 'Which methods are needed for `<` between your objects?', ['__cmp__', '__compare__', '__lt__ (and ideally others or total_ordering)', '__order__'], 2, 'Python 3 has no __cmp__.'],
+  ['m', 'If `a < b` returns NotImplemented on both sides, Python…', ['returns False', 'compares ids', 'returns None', 'raises TypeError'], 3, 'Ordering has no identity fallback (equality does).'],
   ['m', 'What do reflected comparison methods look like?', ['__rlt__', 'a < b falls back to b.__gt__(a)', '__rcmp__', 'none'], 1, 'Comparisons are mirrored.'],
   ['m', 'Implementing `__eq__` without `__hash__` makes instances…', ['hashable by id', 'unhashable', 'hashable by value', 'immutable'], 1, '__hash__ = None.'],
   ['m', 'Which method controls `len(obj)`?', ['__size__', '__len__ (must return a non-negative int)', '__count__', '__length__'], 1, 'Very large values may raise OverflowError.'],
@@ -929,4 +702,240 @@ except ValueError:
         return f"Matrix({self.rows})"`],
 ],
 /* == end operator-overloading == */
+/* == descriptors == */
+'descriptors': [
+  ["m", "What makes an object a descriptor?", ["Having __call__","Inheriting Descriptor","Having __slots__","Defining __get__, __set__ or __delete__ and being stored as a class attribute"], 3, "Must live on the class, not the instance."],
+  ["m", "A data descriptor defines…", ["only __get__","__call__","__init__","__set__ and/or __delete__ (usually with __get__)"], 3, "Data descriptors beat the instance dict."],
+  ["m", "`self.temp = Between(-60, 60)` stands in `__init__`. What does `station.temp` return?", ["The checked value","None","The `Between` object itself","AttributeError"], 2, "Python calls `__get__` only for objects found in the class."],
+  ["m", "What are the arguments of `__get__(self, obj, objtype)` when accessed on the class?", ["obj is the instance","Both None","obj is None, objtype is the class","obj is the class"], 2, "Return self in that case, typically."],
+  ["m", "What does `__set_name__(self, owner, name)` provide?", ["The value","The instance","Nothing","The owner class and the attribute name the descriptor was assigned to"], 3, "Called during class creation (3.6+)."],
+  ["m", "Where should a descriptor store per-instance values?", ["On the descriptor itself (self.value)","In the class","In the instance’s __dict__ (or a WeakKeyDictionary)","In a global"], 2, "Storing on the descriptor shares state across instances."],
+  ["m", "Why is storing a value on the descriptor instance a bug?", ["Slower","Not allowed","Pickling","The descriptor is shared by all instances of the class"], 3, "Every instance would see the same value."],
+  ["m", "Non-data descriptors (only __get__) can be overridden by…", ["Nothing","The metaclass","An entry in the instance __dict__","Slots"], 2, "cached_property uses this."],
+  ["m", "A property has no setter. Why can an entry in `obj.__dict__` still not hide it?", ["The dict is locked","The entry is deleted","It can hide it","`property` always has a `__set__`, so it is a data descriptor and asked first"], 3, "Its `__set__` raises, but it exists, and that decides the order."],
+  ["m", "How do methods become bound?", ["By the metaclass","At class creation","function.__get__(obj, cls) returns a bound method","By __call__"], 2, "Descriptor protocol."],
+  ["m", "What does `classmethod.__get__` return?", ["The function","A method bound to the class","None","The instance"], 1, "Works on instances and classes."],
+  ["m", "`hasattr(station, \"temp\")` breaks off with a `KeyError` before the first value has been set. What is the right repair?", ["Call `hasattr` in a try block everywhere","In `__get__` turn the KeyError into an AttributeError","Return 0 by default","Remove `__get__`"], 1, "`hasattr` and `getattr` with a default only understand AttributeError."],
+  ["m", "When accessing `Model.field` (on the class), an ORM descriptor typically returns…", ["None","The descriptor/column object itself (for building queries)","An error","The first row"], 1, "Through the class `obj` is None, so the column itself comes back and can build a query."],
+  ["m", "Data descriptor precedence means…", ["instance dict always wins","a data descriptor on the class wins over the instance dict","metaclass always wins","last assignment wins"], 1, "That is why property cannot be shadowed by obj.__dict__."],
+  ["m", "Which hook do you call manually if you attach a descriptor after class creation?", ["__init__","__set_name__(owner, name)","__get__","__init_subclass__"], 1, "Only automatic during class creation."],
+  ["m", "Why might a descriptor use a WeakKeyDictionary keyed by instance?", ["Speed","To store per-instance data without a __dict__ (slots) and without keeping instances alive","Pickling","Required"], 1, "Instances must be hashable and weakref-able."],
+  ["m", "`Station.temp` is a data descriptor. What does `Station.temp = 5` do?", ["Calls `__set__(None, 5)`","Replaces the descriptor in the class; nothing is checked any more","Raises an AttributeError","Sets 5 in every instance"], 1, "Only writing through an **instance** asks the descriptor."],
+  ["m", "Does `functools.cached_property` define __set__?", ["Yes","No: it is a non-data descriptor so the cached value in the instance dict wins afterwards","Only in 3.12","Only with slots"], 1, "That is how caching works."],
+  ["m", "A decorator written as a class with only `__call__` is put on a method. The call complains of a missing argument. Why?", ["Decorators are forbidden on methods","`__call__` must be a classmethod","The object has no `__get__`, so nobody binds `self`","The method has to be static"], 2, "Functions bind through `function.__get__`. Your object needs its own."],
+  ["m", "Descriptors are invoked by…", ["The compiler","The GC","Imports","object.__getattribute__ / type.__getattribute__ during attribute lookup"], 3, "Overriding __getattribute__ without super bypasses them."],
+  ["o", `class Loud:
+    def __get__(self, obj, objtype=None):
+        return "class access" if obj is None else "instance access"
+class C:
+    x = Loud()
+print(C.x, C().x)`, ["instance access instance access","<Loud> instance access","class access instance access","TypeError"], 2, "obj is None on the class."],
+  ["o", `class Positive:
+    def __set_name__(self, owner, name):
+        self.name = "_" + name
+    def __get__(self, obj, objtype=None):
+        return getattr(obj, self.name)
+    def __set__(self, obj, value):
+        if value <= 0: raise ValueError(self.name[1:] + " must be > 0")
+        setattr(obj, self.name, value)
+class Order:
+    qty = Positive()
+    def __init__(self, q): self.qty = q
+o = Order(2)
+try:
+    o.qty = 0
+except ValueError as e:
+    print(o.qty, e)`, ["0 qty must be > 0","2","ValueError","2 qty must be > 0"], 3, "Validated reusable field."],
+  ["o", `class Shared:
+    def __get__(self, obj, objtype=None): return self.value
+    def __set__(self, obj, v): self.value = v
+class C:
+    x = Shared()
+a, b = C(), C()
+a.x = 1; b.x = 2
+print(a.x, b.x)`, ["1 2","1 1","2 2","AttributeError"], 2, "State stored on the shared descriptor."],
+  ["o", `class NonData:
+    def __get__(self, obj, objtype=None): return "descriptor"
+class C:
+    x = NonData()
+c = C()
+c.__dict__["x"] = "instance"
+print(c.x)`, ["descriptor","AttributeError","None","instance"], 3, "Instance dict beats non-data descriptors."],
+  ["o", `class Data:
+    def __get__(self, obj, objtype=None): return "descriptor"
+    def __set__(self, obj, v): pass
+class C:
+    x = Data()
+c = C()
+c.__dict__["x"] = "instance"
+print(c.x)`, ["descriptor","instance","AttributeError","None"], 0, "Data descriptor wins."],
+  ["o", `class C:
+    def m(self): return "m"
+f = C.__dict__["m"]
+bound = f.__get__(C(), C)
+print(type(f).__name__, type(bound).__name__, bound())`, ["function method m","method method m","function function m","TypeError"], 0, "A function has a `__get__`; it returns the bound method that remembers `self`."],
+  ["o", `class Named:
+    def __set_name__(self, owner, name):
+        print("named", owner.__name__, name, end=" ")
+class A:
+    first = Named()
+    second = Named()`, ["named A first named A second","named A second named A first","","TypeError"], 0, "Called in definition order during class creation."],
+  ["o", `class Typed:
+    def __init__(self, kind): self.kind = kind
+    def __set_name__(self, o, n): self.n = n
+    def __get__(self, obj, t=None):
+        return self if obj is None else obj.__dict__.get(self.n)
+    def __set__(self, obj, v):
+        obj.__dict__[self.n] = self.kind(v)
+class Row:
+    id = Typed(int)
+    price = Typed(float)
+r = Row()
+r.id, r.price = "7", "2.5"
+print(r.id + 1, r.price * 2, type(Row.id).__name__)`, ["8 5.0 Typed","71 2.52.5 Typed","8 5.0 int","TypeError"], 0, "Converting descriptor."],
+  ["o", `class Guard:
+    def __set_name__(self, o, n): self.n = n
+    def __get__(self, obj, t=None): return obj.__dict__[self.n]
+    def __set__(self, obj, v):
+        if v < 0: raise ValueError
+        obj.__dict__[self.n] = v
+class Box:
+    size = Guard()
+b = Box()
+b.size = 3
+b.__dict__["size"] = -1
+print(b.size)`, ["-1","3","ValueError","KeyError"], 0, "Writing into the dict goes past `__set__`. A guard at the door, not in the room."],
+  ["o", `class Lazy:
+    def __init__(self, fn): self.fn = fn
+    def __set_name__(self, o, n): self.n = n
+    def __get__(self, obj, t=None):
+        if obj is None: return self
+        v = self.fn(obj)
+        obj.__dict__[self.n] = v
+        return v
+class Report:
+    @Lazy
+    def data(self):
+        print("load", end=" ")
+        return [1, 2]
+r = Report()
+print(r.data, r.data, end=" ")`, ["load [1, 2] [1, 2]","load load [1, 2] [1, 2]","[1, 2] [1, 2]","TypeError"], 0, "A hand-made cached_property."],
+  ["o", `class Col:
+    def __set_name__(self, o, n): self.n = n
+    def __get__(self, obj, t=None):
+        return self if obj is None else obj.__dict__[self.n]
+    def __set__(self, obj, v): obj.__dict__[self.n] = v
+    def __gt__(self, other): return f"{self.n} > {other}"
+class User:
+    age = Col()
+u = User()
+u.age = 41
+print(User.age > 30, "|", u.age > 30)`, ["age > 30 | True","True | True","age > 30 | age > 30","TypeError"], 0, "Through the class you get the column with its own `>`, through the object the number."],
+  ["o", `class C:
+    __slots__ = ("x",)
+print(type(C.__dict__["x"]).__name__)`, ["member_descriptor","property","str","slot"], 0, "Slots are implemented with member descriptors."],
+  ["t", "Explain the descriptor protocol and the lookup precedence for data vs non-data descriptors.", "A descriptor is a class attribute whose type defines `__get__(self, obj, objtype)`, and optionally `__set__(self, obj, value)` and `__delete__(self, obj)`. During `obj.attr`, `object.__getattribute__` finds `attr` on the class MRO; if it is a data descriptor (has __set__ or __delete__) its `__get__` is called immediately; otherwise the instance `__dict__` is checked first, and only if absent is a non-data descriptor’s `__get__` called (or a plain class value returned). Assignment calls a data descriptor’s `__set__` if present, otherwise stores in the instance dict. This precedence explains why properties cannot be shadowed, why methods can be, and how cached_property caches."],
+  ["t", "How do functions become methods? Explain binding through descriptors.", "Functions implement `__get__`. Accessing a function through an instance (`obj.f`) triggers `function.__get__(obj, type(obj))`, which returns a bound method object storing `__func__` and `__self__`; calling it invokes `__func__(__self__, *args)`. Accessing through the class (`Cls.f`) calls `__get__(None, Cls)`, which returns the plain function. classmethod’s `__get__` binds the class instead of the instance, staticmethod’s returns the raw function, and property’s `__get__` calls the getter. All method-like behaviour in Python is built on this one protocol."],
+  ["t", "Write (in words) a reusable validated field descriptor and explain each part.", "Class `Bounded(min, max)`: `__set_name__(owner, name)` records the public name and a private storage key (`\"_\" + name`); `__get__(obj, objtype)` returns self when obj is None (class access, useful for introspection) and otherwise reads the private key from the instance dict; `__set__(obj, value)` validates type and range, raising ValueError with the attribute name, then stores into the instance dict. Because it is a data descriptor, assignments always go through validation, including inside `__init__`. One descriptor class serves every model field, removing repeated property boilerplate."],
+  ["t", "Where should descriptors store per-instance data and why?", "In the instance: typically `obj.__dict__[self.name]` (using the name learned in `__set_name__`) or a private attribute. Storing on the descriptor (`self.value`) is wrong because one descriptor instance is shared by all instances of the owner class. For classes with `__slots__` and no `__dict__`, use a slot for storage or a `weakref.WeakKeyDictionary` keyed by instance (requires hashable, weak-referenceable instances). A plain dict keyed by instance would leak memory by keeping instances alive."],
+  ["t", "How do ORMs like Django or SQLAlchemy use descriptors?", "Model fields are descriptors on the class. Accessed on the class (`User.email`), they return column/field objects used to build queries (`User.email == \"x\"` produces SQL expressions via operator overloading). Accessed on an instance, they return the loaded value, possibly loading lazily from the database (related objects, deferred columns), and assignment marks the attribute dirty for the unit of work. `__set_name__` (or the metaclass in older code) tells each field its column name. This is why ORM models feel like plain classes while doing a lot behind the scenes."],
+  ["t", "Explain how cached_property is implemented and its limitations.", "cached_property is a non-data descriptor storing the function and its attribute name (via __set_name__). On first instance access its `__get__` calls the function and writes the result into `obj.__dict__[name]`; because the descriptor has no `__set__`, later lookups find the instance dict entry first and never call the descriptor again. Deleting the attribute removes the cached value so it recomputes. Limitations: needs a writable `__dict__` (fails with pure __slots__), the same instance cannot be assigned to two names, it is not thread-safe since 3.12 (two threads may compute concurrently), and it caches forever unless invalidated manually."],
+  ["t", "What is the difference between __getattr__-based dynamic attributes and descriptors?", "Descriptors are declared per attribute name on the class: explicit, discoverable by introspection, participate in normal lookup precedence and work for both read and write. `__getattr__` is a per-class fallback for any missing name: flexible for dynamic or unknown names (proxies, attribute-style dicts) but invisible to IDEs and type checkers, read-only unless paired with `__setattr__`, and only called on failure. Use descriptors for a known set of managed attributes, `__getattr__` for open-ended delegation."],
+  ["t", "Why does overriding __getattribute__ affect descriptors?", "The descriptor protocol is implemented inside `object.__getattribute__` (and `type.__getattribute__` for classes). If a class overrides `__getattribute__` and does not delegate to `super().__getattribute__`, descriptors (methods, properties, slots) stop working for that class because nothing calls their `__get__`. Special method lookups by the interpreter (len, operators) bypass `__getattribute__` entirely, going straight to the type. So overriding it is powerful and risky; delegate to super for everything you do not intercept."],
+  ["t", "How would you implement a typed attribute system for many classes without repeating code?", "Write a family of descriptors (`Typed(kind)`, `Bounded(lo, hi)`, `Choice(*options)`, `Regex(pattern)`), composable through subclassing or by chaining validators, using `__set_name__` for names. Optionally a base class with `__init_subclass__` collects them into a `_fields` mapping to auto-generate `__init__`, `__repr__` and serialisation. This is essentially what dataclass-like libraries and Pydantic do; for production code, consider attrs or Pydantic rather than reinventing, but understanding the mechanism helps debugging."],
+  ["t", "What is the role of `__set_name__` and when is it not called?", "During class creation, `type.__new__` iterates over the class namespace and calls `value.__set_name__(owner, name)` for each value whose type defines it, before `__init_subclass__`. It lets descriptors (and other objects) learn the attribute name and owner without repeating the name as an argument. It is not called when an object is attached to a class after creation (`setattr(Cls, \"x\", Desc())`) or when the same descriptor is reused under another name later; call it manually in those cases."],
+  ["c", "Validated field descriptors", "Write descriptor `Bounded(lo, hi)` (numbers only, inclusive range, ValueError otherwise, message includes the attribute name) that stores values in the instance `__dict__`, returns itself on class access, and uses `__set_name__`. Use it in class `Order` with `qty = Bounded(1, 100)` and `discount = Bounded(0, 0.5)`.", `class Bounded:
+    def __init__(self, lo, hi):
+        self.lo, self.hi = lo, hi
+
+class Order:
+    qty = Bounded(1, 100)
+    discount = Bounded(0, 0.5)
+    def __init__(self, qty, discount=0):
+        self.qty, self.discount = qty, discount`, `o = Order(3, 0.1)
+assert (o.qty, o.discount) == (3, 0.1)
+for bad in [lambda: Order(0), lambda: Order(5, 0.9), lambda: setattr(o, "qty", "3")]:
+    try:
+        bad(); raise AssertionError("must reject")
+    except ValueError as e:
+        assert "qty" in str(e) or "discount" in str(e), e
+assert isinstance(Order.qty, Bounded) and Order(2).qty == 2 and o.qty == 3`, `class Bounded:
+    def __init__(self, lo, hi):
+        self.lo, self.hi = lo, hi
+    def __set_name__(self, owner, name):
+        self.name = name
+    def __get__(self, obj, objtype=None):
+        if obj is None:
+            return self
+        return obj.__dict__[self.name]
+    def __set__(self, obj, value):
+        if not isinstance(value, (int, float)) or isinstance(value, bool) or not self.lo <= value <= self.hi:
+            raise ValueError(f"{self.name} must be a number in [{self.lo}, {self.hi}], got {value!r}")
+        obj.__dict__[self.name] = value
+
+class Order:
+    qty = Bounded(1, 100)
+    discount = Bounded(0, 0.5)
+    def __init__(self, qty, discount=0):
+        self.qty, self.discount = qty, discount`],
+  ["c", "A cached_property clone", "Write descriptor `lazy` (used as a decorator) that computes the method once per instance, stores the result in the instance dict, returns itself on class access, and recomputes after `del obj.attr`.", `class lazy:
+    def __init__(self, fn):
+        self.fn = fn
+    def __get__(self, obj, objtype=None):
+        return self.fn(obj)`, `calls = []
+class R:
+    @lazy
+    def total(self):
+        calls.append(1)
+        return 42
+r = R()
+assert r.total == 42 and r.total == 42 and len(calls) == 1
+del r.total
+assert r.total == 42 and len(calls) == 2
+assert isinstance(R.total, lazy) and R().total == 42 and len(calls) == 3`, `class lazy:
+    def __init__(self, fn):
+        self.fn = fn
+    def __set_name__(self, owner, name):
+        self.name = name
+    def __get__(self, obj, objtype=None):
+        if obj is None:
+            return self
+        value = self.fn(obj)
+        obj.__dict__[self.name] = value
+        return value`],
+  ["c", "Read-only after set", "Write data descriptor `WriteOnce` that allows an attribute to be assigned exactly once per instance; a second assignment raises `AttributeError(\"<name> already set\")`; reading before setting raises `AttributeError`. Store values per instance.", `class WriteOnce:
+    def __set_name__(self, owner, name):
+        self.name = name
+    def __get__(self, obj, objtype=None):
+        return self.value
+    def __set__(self, obj, value):
+        self.value = value`, `class User:
+    id = WriteOnce()
+a, b = User(), User()
+a.id = 1; b.id = 2
+assert (a.id, b.id) == (1, 2)
+try:
+    a.id = 5; raise AssertionError
+except AttributeError as e:
+    assert "id" in str(e)
+try:
+    User().id; raise AssertionError
+except AttributeError:
+    pass`, `class WriteOnce:
+    def __set_name__(self, owner, name):
+        self.name = name
+        self.key = "_wo_" + name
+    def __get__(self, obj, objtype=None):
+        if obj is None:
+            return self
+        try:
+            return obj.__dict__[self.key]
+        except KeyError:
+            raise AttributeError(self.name + " not set") from None
+    def __set__(self, obj, value):
+        if self.key in obj.__dict__:
+            raise AttributeError(self.name + " already set")
+        obj.__dict__[self.key] = value`],
+],
+/* == end descriptors == */
 };

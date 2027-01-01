@@ -1,115 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == descriptors == */
-'descriptors': lesson({
-  learn: ['Define the descriptor protocol (__get__, __set__, __delete__, __set_name__)', 'Tell data from non-data descriptors and predict precedence', 'Rebuild property, classmethod and staticmethod yourself', 'Write reusable validating descriptors', 'Store per-instance values correctly', 'Recognise descriptors in ORMs and frameworks'],
-  met: ['Protocol', 'Precedence', 'Reuse'],
-  boxes: [['get', '__get__', 'eye', 'read'], ['set', '__set__', 'tool', 'write'], ['name', '__set_name__', 'key', 'learns its name'], ['data', 'Data descriptor', 'shield', 'get + set'], ['nondata', 'Non-data', 'code', 'get only']],
-  extra: { where: { k: 'chips', x: 500, y: 330, w: 860, l: 'DESCRIPTORS YOU ALREADY USE', c: ['functions (methods)', 'property', 'classmethod / staticmethod', 'cached_property', 'Django/SQLAlchemy fields'] } },
-  steps: [
-    { tag: 'SETUP', n: 'The hidden engine', h: 'The protocol behind properties and methods',
-      p: ['A **descriptor** is an object stored as a **class attribute** that defines `__get__`, and optionally `__set__` and `__delete__`. When you access that attribute through an instance, Python calls the descriptor’s methods instead of returning the object itself. Methods, `property`, `classmethod`, `staticmethod`, `cached_property`, `__slots__` members and ORM model fields are all descriptors.',
-        'Understanding descriptors is the difference between “I use `@property`” and “I can build `@property`”, and it is the most common topic in senior Python interviews after decorators.'],
-      c: ['key', 'A descriptor is a class attribute with __get__ (and maybe __set__/__delete__) that intercepts instance access.'], on: ['get', 'set'], o: { where: { hl: [0, 1, 2, 3, 4] } }, note: 'class Positive:\n    def __get__(self, obj, objtype=None): ...\n    def __set__(self, obj, value): ...', m: ['3 hooks', '—', '—'] },
-    { tag: 'THEORY', n: 'Protocol', h: 'Theory: the exact signatures',
-      p: ['`__get__(self, obj, objtype=None)`: `self` is the descriptor, `obj` is the instance (or **None** when accessed on the class), `objtype` the owner class. Convention: return the descriptor itself when `obj is None`, so `Model.field` gives the descriptor for introspection. `__set__(self, obj, value)` handles `obj.attr = value`; `__delete__(self, obj)` handles `del obj.attr`.',
-        '`__set_name__(self, owner, name)` (Python 3.6+) is called once when the owning class is created, telling the descriptor the attribute name it was assigned to, so `qty = Positive()` knows it is called “qty” without repeating the name.'],
-      c: ['key', '__get__(self, obj, objtype): obj is None on class access → return self. __set_name__ tells the attribute name.'], on: ['get', 'set', 'name'], note: 'def __set_name__(self, owner, name): self.name = name\ndef __get__(self, obj, objtype=None): return self if obj is None else obj.__dict__[self.name]', m: ['3 hooks', 'signatures', '—'] },
-    { tag: 'THEORY', n: 'Precedence', h: 'Theory: data vs non-data descriptors',
-      p: ['A **data descriptor** defines `__set__` or `__delete__`; a **non-data descriptor** defines only `__get__`. The difference is lookup priority (module “Objects & the Data Model”): data descriptors beat the instance `__dict__`; the instance `__dict__` beats non-data descriptors. So a property cannot be bypassed by an instance attribute of the same name, while a method (function, non-data) can be shadowed per instance.',
-        'This rule is also what makes `cached_property` work: as a non-data descriptor it computes once and stores the value in the instance dict, which then wins on every later access, so the descriptor is never called again.'],
-      c: ['key', 'Data descriptor > instance __dict__ > non-data descriptor. That single rule explains property vs method vs cached_property.'], on: ['data', 'nondata'], note: 'property (data) can’t be shadowed · method (non-data) can be · cached_property stores into __dict__', m: ['3 hooks', 'precedence', '—'] },
-    { tag: 'SOLUTION', n: 'Storage', h: 'Where to store per-instance values',
-      p: ['The descriptor object is **shared by all instances** (it lives on the class), so storing the value on the descriptor (`self.value = v`) would make every instance share it: the classic descriptor bug. Store per instance: in `obj.__dict__[self.name]` (fast, works with `vars()`), under a private name (`setattr(obj, "_" + self.name, v)`), or in a `weakref.WeakKeyDictionary` keyed by instance (for classes without `__dict__`).',
-        'When storing in `obj.__dict__` under the **same** name, a **data** descriptor still wins on lookup (its `__get__` runs), so the descriptor stays in control. The playground exercise “reusable validating descriptor” tests that values are per instance.'],
-      c: ['warn', 'Never store instance values on the descriptor itself: it is shared by every instance.'], on: ['data', 'name'], bad: [], note: 'obj.__dict__[self.name] = value   ✓      self.value = value   ✗ (shared!)', m: ['3 hooks', 'precedence', 'per instance'] },
-    { tag: 'SOLUTION', n: 'Validators', h: 'Reusable validating descriptors',
-      p: ['Descriptors turn validation rules into reusable building blocks: `class Validated:\n    def __set_name__(self, owner, name): self.name = name\n    def __get__(self, obj, t=None): return self if obj is None else obj.__dict__[self.name]\n    def __set__(self, obj, value): self.validate(value); obj.__dict__[self.name] = value`, with subclasses `Positive`, `NonEmpty`, `OneOf("paid", "shipped")`, `Typed(float)`.',
-        'Then a model reads declaratively: `class Product:\n    name = NonEmpty()\n    price = Positive()\n    status = OneOf("draft", "live")`. Every assignment, including in `__init__`, is validated. This is the idea behind Django model fields, SQLAlchemy columns and attrs validators.'],
-      c: ['tip', 'Validation descriptors make rules declarative and reusable: name = NonEmpty(); price = Positive().'], on: ['set', 'name'], note: 'class Product:\n    name = NonEmpty(); price = Positive(); status = OneOf("draft", "live")', m: ['3 hooks', 'precedence', 'reusable'] },
-    { tag: 'CONCEPT', n: 'Rebuild property', h: 'Rebuilding property in 15 lines',
-      p: ['`class MyProperty:\n    def __init__(self, fget=None, fset=None): self.fget, self.fset = fget, fset\n    def __get__(self, obj, t=None): return self if obj is None else self.fget(obj)\n    def __set__(self, obj, v):\n        if self.fset is None: raise AttributeError("read-only")\n        self.fset(obj, v)\n    def setter(self, fset): return type(self)(self.fget, fset)`.',
-        'Used as `@MyProperty` then `@x.setter`, it behaves like the built-in. Note `setter` returns a **new** descriptor (which is why the setter function must have the same name: it rebinds the class attribute). This is an excellent interview exercise.'],
-      c: ['key', 'property = a data descriptor calling fget/fset; .setter returns a new property with fset added.'], on: ['get', 'set', 'data'], note: '@MyProperty\ndef area(self): ...\n@area.setter\ndef area(self, v): ...', m: ['3 hooks', 'rebuilt', 'reusable'] },
-    { tag: 'CONCEPT', n: 'Rebuild methods', h: 'How functions, classmethod and staticmethod bind',
-      p: ['A plain function is a non-data descriptor: `func.__get__(obj, type)` returns `types.MethodType(func, obj)`, a bound method. `classmethod` is a descriptor whose `__get__` returns `MethodType(func, type)` (bound to the **class**). `staticmethod`’s `__get__` returns the function unchanged (no binding).',
-        'You can write each in a few lines: `class MyClassMethod:\n    def __init__(self, f): self.f = f\n    def __get__(self, obj, t=None): return types.MethodType(self.f, t if t is not None else type(obj))`. Knowing this explains why decorators must sit **under** `@classmethod` (module “Decorators Inside Out”): classmethod expects a function to bind.'],
-      c: ['tip', 'function.__get__ → bound to instance; classmethod.__get__ → bound to class; staticmethod.__get__ → plain function.'], on: ['nondata', 'get'], note: 'types.MethodType(f, obj)   ·   types.MethodType(f, cls)   ·   f', m: ['3 hooks', 'rebuilt', 'reusable'] },
-    { tag: 'CASE', n: 'ORMs', h: 'Case: how ORM fields work',
-      p: ['In SQLAlchemy, `class User(Base): id = mapped_column(Integer, primary_key=True)` declares a descriptor-like **instrumented attribute**. On the class, `User.id` is an expression object you can compare (`User.id == 5` builds SQL rather than returning a bool). On an instance, `user.id` returns the loaded value, and assigning marks the object **dirty** for the unit of work.',
-        'The class-vs-instance behaviour is exactly the `obj is None` branch in `__get__`. Django’s `DeferredAttribute` (lazy loading of deferred fields) and `ForwardManyToOneDescriptor` (`order.customer` loading the related row) are descriptors too.'],
-      c: ['key', 'ORM fields: class access builds SQL expressions; instance access returns data and tracks changes.'], on: ['get', 'set'], o: { where: { hl: [4] } }, note: 'User.id == 5  → SQL expression      user.id  → 5      user.name = "x" → marks dirty', m: ['3 hooks', 'rebuilt', 'ORMs'] },
-    { tag: 'PROBLEM', n: 'Pitfalls', h: 'Descriptor pitfalls',
-      p: ['**Instance attribute, not class attribute**: assigning a descriptor to `self.x` in `__init__` does nothing special; descriptors only work as **class** attributes. **Shared state** on the descriptor (step 4). **Forgetting `obj is None`**: class access then crashes or returns nonsense, breaking `help()` and introspection. **`__slots__` without `__dict__`**: `obj.__dict__` storage fails; use slot-backed storage or a WeakKeyDictionary.',
-        'And do not reach for descriptors when a `property` or a dataclass validator would do; they are for **reusable** attribute behaviour across many fields or classes.'],
-      c: ['warn', 'Descriptors only work as class attributes, must handle obj is None, and must not keep per-instance state on self.'], bad: ['data'], note: 'self.price = Positive()   ✗ (instance attribute: no descriptor behaviour)', m: ['3 hooks', 'rebuilt', 'careful'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: descriptors',
-      table: [['Concept', 'Rule'], ['Protocol', '__get__(obj, type) / __set__ / __delete__ / __set_name__'], ['Class access', 'obj is None → return self'], ['Precedence', 'data > instance dict > non-data'], ['Storage', 'obj.__dict__[name], not on the descriptor'], ['Built-ins', 'functions, property, classmethod, staticmethod, cached_property'], ['Uses', 'validators, ORM fields, lazy attributes']],
-      c: ['tip', 'Next: __slots__, dataclasses and value objects.'], on: ['get', 'set', 'name', 'data', 'nondata'], note: 'Attribute access is programmable.', m: ['3 hooks', 'rebuilt', 'ORMs'] },
-  ],
-  code: { title: 'PYTHON', src: `import types
-
-class Validated:
-    def __set_name__(self, owner, name):
-        self.name = name
-    def __get__(self, obj, objtype=None):
-        if obj is None:
-            return self
-        return obj.__dict__[self.name]
-    def __set__(self, obj, value):
-        self.validate(value)
-        obj.__dict__[self.name] = value
-    def validate(self, value):
-        pass
-
-class Positive(Validated):
-    def validate(self, value):
-        if value <= 0:
-            raise ValueError(f"{self.name} must be > 0, got {value}")
-
-class OneOf(Validated):
-    def __init__(self, *options): self.options = options
-    def validate(self, value):
-        if value not in self.options:
-            raise ValueError(f"{self.name} must be one of {self.options}")
-
-class Product:
-    price = Positive()
-    status = OneOf("draft", "live")
-    def __init__(self, price, status="draft"):
-        self.price, self.status = price, status
-
-a, b = Product(499), Product(39.9, "live")
-print(a.price, b.price, b.status, Product.price.name)   # per instance; class access → descriptor
-for bad in (lambda: Product(-1), lambda: Product(10, "gone")):
-    try: bad()
-    except ValueError as e: print("ValueError:", e)
-
-class MyProperty:
-    def __init__(self, fget=None, fset=None): self.fget, self.fset = fget, fset
-    def __get__(self, obj, objtype=None): return self if obj is None else self.fget(obj)
-    def __set__(self, obj, value):
-        if self.fset is None: raise AttributeError("read-only")
-        self.fset(obj, value)
-    def setter(self, fset): return type(self)(self.fget, fset)
-
-class Circle:
-    def __init__(self, r): self.r = r
-    @MyProperty
-    def area(self): return round(3.14159 * self.r ** 2, 2)
-c = Circle(2)
-print(c.area)
-try: c.area = 5
-except AttributeError as e: print("AttributeError:", e)
-
-def hello(self): return f"hello from {self!r}"
-print(hello.__get__(c, Circle), type(hello.__get__(c, Circle)) is types.MethodType)` },
-  quiz: [
-    ['Which beats the instance __dict__ in lookup?', ['Non-data descriptors', 'Data descriptors (with __set__)', 'Class attributes'], 1, 'That is why property cannot be shadowed.'],
-    ['Where should a descriptor store per-instance values?', ['On self (the descriptor)', 'In obj.__dict__ or similar per-instance storage', 'In a global'], 1, 'The descriptor is shared.'],
-    ['What should __get__ return when obj is None?', ['None', 'The descriptor itself (usually)', 'Raise'], 1, 'Supports class access and introspection.'],
-  ] }),
-/* == end descriptors == */
 /* == slots-dataclasses == */
 'slots-dataclasses': lesson({
   learn: ['Explain what __slots__ changes and its trade-offs', 'Use dataclasses: fields, defaults, default_factory, post-init', 'Make frozen, ordered and slotted dataclasses', 'Choose between dataclass, NamedTuple, attrs and Pydantic', 'Model value objects and entities', 'Avoid dataclass pitfalls'],
@@ -420,4 +310,223 @@ print(tok("hello big world"), callable(tok))` },
     ['What must a mutable type’s __iadd__ return?', ['None', 'self', 'A copy'], 1, 'Otherwise the name becomes None.'],
   ] }),
 /* == end operator-overloading == */
+/* == descriptors == */
+'descriptors': lesson({
+  min: 36,
+  learn: ["Say when Python calls __get__, __set__ and __set_name__","Keep the value in the instance, never in the descriptor","Predict who wins: descriptor, instance or class","Write a family of checking fields","Rebuild property, classmethod and cached_property","Know the ways past a descriptor, and when a property is enough"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["desc","Between","shield","one object per field"],["inst","Station","gauge","holds the values"],["cls","class body","layers","where descriptors live"],["fn","function","code","a descriptor too"],["rule","Order","list","who is asked first"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "One rule, five times", h: "How do I avoid five equal properties?", 
+      p: ["A weather station stores temperature, humidity, wind, pressure and rain. Each value has a smallest and a largest sensible number: a humidity of 130 per cent is a broken sensor. With `property` you can check that, but you write ten methods, and they are the same except for the name and the limits. What you would like to write is `humidity = Between(0, 100)`, one line per field, and the rule exactly once.",
+          "This is possible, because `property` is no special case in the language. Behind it stands a small agreement: if a **class** attribute is an object with the method `__get__`, Python does not hand out the object itself, it calls this method. Such an object is called a *descriptor*. Methods, `classmethod`, `cached_property`, slots and the columns of an ORM are all built on it. Whoever knows the four methods of this agreement can build his own kind of attribute."],
+      c: ["key","A descriptor is an object in the class that answers when somebody reads or writes the attribute."], on: ["inst"], o: {"mem":{"l":"One rule, five times","c":["station.humidity = 130","humidity is a Between in the class","its __set__ runs: ValueError"],"hl":[2]}},
+      f: [["inst","mem","good","humidity is a Between in the class"]], note: "class Station: · temp = Between(-60, 60) · humidity = Between(0, 100)", m: ["station.humidity = 130","humidity is a Between in the class","its __set__ runs: ValueError"] },
+    { tag: "CONCEPT", n: "Three methods", h: "What exactly does Python call?", 
+      p: ["`station.temp` becomes `descr.__get__(station, Station)`, `station.temp = 21` becomes `descr.__set__(station, 21)`, and `del station.temp` becomes `descr.__delete__(station)`. Here `descr` is the object that lies in the class under the name `temp`. In these methods `self` is the **descriptor**, and the station comes as the second argument, mostly called `obj`. Confusing the two is the beginner’s mistake of the whole subject.",
+          "Two conditions apply. The object has to lie in the **class**, or in one of its parents; an object in `self.temp` of the instance is handed out as it is, and `__get__` is never called. And the methods are looked for on the **type** of the descriptor, as with all special methods. Not all three are necessary. What is missing has a meaning: with `__get__` alone it is a *non-data descriptor*, and as soon as `__set__` or `__delete__` exists, a *data descriptor*. We need that difference soon."],
+      c: ["key","The object must lie in the class. `self` is the descriptor, `obj` is the station."], on: ["desc"], o: {"mem":{"l":"Three methods","c":["station.temp","found in the class, has __get__","descr.__get__(station, Station)"],"hl":[2]}},
+      f: [["desc","mem","good","found in the class, has __get__"]], note: "__get__(self, obj, objtype=None)   __set__(self, obj, value)   __delete__(self, obj)", m: ["station.temp","found in the class, has __get__","descr.__get__(station, Station)"] },
+    { tag: "CONCEPT", n: "Without an object", h: "What does Station.temp give?", 
+      p: ["Reading through the class calls `__get__` as well, but there is no station: `obj` is **None**. If you do not think of it, `Station.temp` fails with a strange `AttributeError: 'NoneType' object has no attribute '__dict__'`, and with it `help(Station)`, many editors and every tool that looks through classes. By custom the descriptor returns itself in this case: `if obj is None: return self`. Then one gets at its limits by `Station.temp.hi`.",
+          "But it may also return something useful of its own, and libraries live on that. In SQLAlchemy `user.age` is a number, and `User.age` an object that can be compared: `User.age > 30` gives no `True`, it gives a piece of SQL. One name, two meanings, separated by this single `if`. Writing is different: `Station.temp = 5` does **not** call `__set__`. It replaces the descriptor in the class, and from then on nothing is checked any more."],
+      c: ["key","`if obj is None: return self`. Writing to the class replaces the descriptor."], on: ["cls"], o: {"mem":{"l":"Without an object","c":["Station.temp","__get__(None, Station)","the descriptor itself, with lo and hi"],"hl":[2]}},
+      f: [["cls","mem","good","__get__(None, Station)"]], note: "def __get__(self, obj, objtype=None): · if obj is None: return self", m: ["Station.temp","__get__(None, Station)","the descriptor itself, with lo and hi"] },
+    { tag: "CONCEPT", n: "Its own name", h: "How does Between know that it is “temp”?", 
+      p: ["For a good message, and for the place where the value is stored, the descriptor needs the name of the attribute. In old code you read `temp = Between(\"temp\", -60, 60)`, and after copying a line one name is wrong. Since 3.6 Python tells it: when the class statement is finished, `type` goes through the body and calls `__set_name__(owner, name)` on every object that has it, once and in the order of the lines.",
+          "It runs only then. If you attach a descriptor later, `Station.rain = Between(0, 500)`, nobody calls it, and you have to do it yourself: `Station.rain.__set_name__(Station, \"rain\")`. If the method raises, the class is not created at all. So it is a good place to refuse nonsense early, such as limits in the wrong order. Since 3.12 the error arrives as it is, with a note that says which class it was; before, it was wrapped in a `RuntimeError`."],
+      c: ["key","`__set_name__(owner, name)` is called once, when the class is created. Not when you attach something later."], on: ["desc"], o: {"mem":{"l":"Its own name","c":["class Station: temp = Between(-60, 60)","the class is being created","__set_name__(Station, \"temp\")"],"hl":[2]}},
+      f: [["desc","mem","good","the class is being created"]], note: "def __set_name__(self, owner, name): self.name = name", m: ["class Station: temp = Between(-60, 60)","the class is being created","__set_name__(Station, \"temp\")"] },
+    { tag: "PROBLEM", n: "One for all", h: "Why do all stations show the same value?", 
+      p: ["The first attempt is nearly always `self.value = value` in `__set__`. With one station it works, and so does the test. With two it goes wrong: the harbour reports 21 degrees, and the mountain shows 21 as well. There is only **one** `Between` object for `temp`, it lies in the class, and a thousand stations share it. Whatever you store in `self` is valid for everyone.",
+          "So the value belongs to the station: `obj.__dict__[self.name] = value`. You may use the same name for it, since a data descriptor is asked before the dict of the object, as you will see now. If the class has `__slots__` and no dict, take a second slot and `setattr(obj, \"_temp\", value)`. In old code you find a `WeakKeyDictionary` in the descriptor, from the object to its value. It works too, but demands that the objects can be hashed, and two **equal** stations would share one entry."],
+      c: ["warn","`self.value` in a descriptor is valid for all instances. The value belongs into `obj.__dict__`."], bad: ["desc"], o: {"mem":{"l":"One for all","c":["harbour.temp = 21, then mountain.temp","one Between for both, self.value","the mountain shows 21"],"hl":[2]}},
+      f: [["desc","mem","bad","one Between for both, self.value"]], note: "obj.__dict__[self.name] = value        # not: self.value = value", m: ["harbour.temp = 21, then mountain.temp","one Between for both, self.value","the mountain shows 21"] },
+    { tag: "THEORY", n: "Who comes first?", h: "Descriptor, instance or class?", 
+      p: ["For `station.temp` Python asks in this order. First: is there a **data** descriptor in the class or a parent? Then it answers, whatever the object has in its dict. Second: the dict of the **instance**. Third: what else lies in the class, a **non-data** descriptor by its `__get__`, or a simple value. If nothing is found, `__getattr__` is asked, and then the `AttributeError` comes.",
+          "Everything else follows from these three lines. A property cannot be hidden by an entry in the dict, for it is a data descriptor, even without a setter: its `__set__` exists and raises. A method can be replaced in a single object, `station.report = lambda: \"test\"`, since functions have only `__get__`. And our `Between` may store under its own name. It is the order that decides, and **not** the descriptor: it has no means to say “I go first” except by having a `__set__`."],
+      c: ["key","Data descriptor, then instance dict, then non-data descriptor or class value."], on: ["rule"], o: {"mem":{"l":"Who comes first?","c":["both the class and station.__dict__ have “temp”","Between has __set__","Between is asked, the dict is only its store"],"hl":[2]}},
+      f: [["rule","mem","good","Between has __set__"]], note: "data descriptor  >  obj.__dict__  >  non-data descriptor, class value  >  __getattr__", m: ["both the class and station.__dict__ have “temp”","Between has __set__","Between is asked, the dict is only its store"] },
+    { tag: "SOLUTION", n: "A family", h: "How do I get more kinds of fields?", 
+      p: ["Write the storing part once, in a base class `Field`, and leave one gap: `check(self, value)`. `Between` fills it with two limits, `OneOf` with a list, `Text` with a length. `__set__` calls `self.check(value)` and then stores. If `check` **returns** the value, a field may also convert, turning `\"21.5\"` into `21.5`. The station then reads like a form, and every assignment is checked, including the ones in `__init__`.",
+          "Mind the order within: check first, store afterwards. Otherwise the wrong value is in there, and the exception comes too late. Say in the message which field it was, which value came and what was allowed: “humidity: 130 is not between 0 and 100”. And a type checker sees only a `Between` object in the class. So that it knows `station.temp` is a `float`, annotate the return value of `__get__`, for both cases with `@overload`."],
+      c: ["key","Storing once in the base class, one gap per kind. Check first, then store."], on: ["desc"], o: {"mem":{"l":"A family","c":["station.humidity = 130","check raises before the store","old value is still there"],"hl":[2]}},
+      f: [["desc","mem","good","check raises before the store"]], note: "class Between(Field): def check(self, v): if not self.lo <= v <= self.hi: raise ValueError(…)", m: ["station.humidity = 130","check raises before the store","old value is still there"] },
+    { tag: "THEORY", n: "Methods too", h: "Why does self arrive in a method?", 
+      p: ["A function has a `__get__`. If it lies in a class and you read it through an object, `station.report`, Python calls `report.__get__(station, Station)`, and that returns a *bound method*: a small object that remembers the function and the station. When called, it puts the station in front. That is the whole secret of `self`. Read through the class, `Station.report`, there is nobody to be bound, and you get the plain function.",
+          "Now the other two are clear as well. `classmethod` is a descriptor that binds the **class** instead of the object. `staticmethod` is one that binds nothing and simply returns the function. And so you understand an odd error: a callable object of your own, such as a decorator written as a class, has no `__get__`. Put on a method, it does not receive `self`, and the call complains of a missing argument. The cure is one line: `def __get__(self, obj, t=None): return self if obj is None else MethodType(self, obj)`."],
+      c: ["key","`function.__get__(obj)` gives the bound method. `classmethod` binds the class, `staticmethod` nothing."], on: ["fn"], o: {"mem":{"l":"Methods too","c":["station.report()","function.__get__(station, Station)","bound method: self is station"],"hl":[2]}},
+      f: [["fn","mem","good","function.__get__(station, Station)"]], note: "Station.report.__get__(station)() == station.report()", m: ["station.report()","function.__get__(station, Station)","bound method: self is station"] },
+    { tag: "SOLUTION", n: "Build property", h: "What does @property do inside?", 
+      p: ["It is a data descriptor that holds up to three functions: `fget`, `fset` and `fdel`. Its `__get__` calls `fget(obj)`, its `__set__` calls `fset(obj, value)`, and if there is none, it raises “has no setter”. `@property` is an ordinary decorator, so `feels = property(feels)`. And `@feels.setter` calls a method that returns a **new** property with the same `fget` and the additional `fset`.",
+          "From this comes the rule that the setter has to have the same name. The decorated result is stored under the name of the function. If that is `set_feels`, then `feels` stays without a setter, and `set_feels` is the one that has both. In interviews you are often asked to write this class; it takes fifteen lines and shows that you know the agreement. Do not forget `obj is None`, and that `__set__` has to exist even without a setter, or else an entry in the dict could hide the property."],
+      c: ["key","`property` is a data descriptor with three functions. `.setter` returns a new one."], on: ["fn"], o: {"mem":{"l":"Build property","c":["@feels.setter def feels(…)","new property with fget and fset","stored under the same name"],"hl":[2]}},
+      f: [["fn","mem","good","new property with fget and fset"]], note: "def setter(self, fset): return type(self)(self.fget, fset)", m: ["@feels.setter def feels(…)","new property with fget and fset","stored under the same name"] },
+    { tag: "SOLUTION", n: "Compute once", h: "How does cached_property save the second call?", 
+      p: ["By the order from before. `cached_property` has **no** `__set__`, so it is a non-data descriptor and comes after the dict. On the first access there is nothing in the dict, its `__get__` runs, computes, and writes the result into `obj.__dict__` under the **same name**. On the second access the dict answers, and the descriptor is not even asked. No check, no flag, as fast as an ordinary attribute.",
+          "The same explains its limits. It needs a dict, so it does not work with `__slots__` alone. `del station.summary` removes the entry, and then it is computed afresh. Who assigns to it simply overwrites the value. It does not notice when the measured values change: it is for objects that stay as they are. And since 3.12 it has no lock any more: if two threads read at the same time for the first time, both may compute. Mostly that does no harm, as long as the function has no effects."],
+      c: ["key","No `__set__`, so the entry in the dict wins from the second access on."], on: ["rule"], o: {"mem":{"l":"Compute once","c":["station.summary, second access","the dict of the instance has “summary”","the descriptor is not called"],"hl":[2]}},
+      f: [["rule","mem","good","the dict of the instance has “summary”"]], note: "obj.__dict__[self.name] = value = self.fn(obj)", m: ["station.summary, second access","the dict of the instance has “summary”","the descriptor is not called"] },
+    { tag: "CASE", n: "Columns", h: "How does User.age > 30 become SQL?", 
+      p: ["With what you know you can build the core of an ORM. A `Column` is a descriptor. Read through an object it returns the value from the dict. Read through the class it returns itself, and it has the comparison operators: `__gt__` does not return `True` or `False`, it returns a text `age > ?` with the value 30 beside it. `select(User).where(User.age > 30)` only has to put these pieces together.",
+          "Writing has a second task: `__set__` notes the name in a set of changed fields. When saving, only these columns are written. That is the “dirty” of the unit of work in SQLAlchemy. And a field that has not been loaded yet can fetch its value in `__get__` at the first access. This is convenient and the source of the N+1 problem: an innocent looking `order.customer` in a loop is a query each time. Which one it is you cannot see from the line; that is the price of such attributes."],
+      c: ["key","Through the class a query, through the object a value. Writing notes what has changed."], on: ["cls"], o: {"mem":{"l":"Columns","c":["User.age > 30","__get__ with obj None, then __gt__","“age > ?” and 30, not a bool"],"hl":[2]}},
+      f: [["cls","mem","good","__get__ with obj None, then __gt__"]], note: "select(User).where(User.age > 30)        user.age → 41", m: ["User.age > 30","__get__ with obj None, then __gt__","“age > ?” and 30, not a bool"] },
+    { tag: "PROBLEM", n: "Ways past it", h: "When is nothing checked?", 
+      p: ["A descriptor guards the door, not the room. `station.__dict__[\"temp\"] = 999` writes past it, and so do `vars(station).update(row)`, and `pickle` and `copy`, which fill the dict directly. `Station.temp = 5` removes the guard itself. And a value that can be changed on the inside slips through: a field with a list is checked when it is assigned, not at `station.notes.append(…)`. For data from outside check at the border, and let the object be built only after that.",
+          "Then the usual mistakes. The descriptor is assigned in `__init__`, `self.temp = Between(…)`: now it is an ordinary object in the dict, and `station.temp` gives `<Between object>`. Reading before the first writing raises a `KeyError` from the inside of your class; turn it into an `AttributeError`, because `hasattr` and `getattr(…, default)` understand only that one. And one and the same descriptor object under two names shares one name, the last."],
+      c: ["warn","The dict, `pickle` and the class itself go past it. And it works only as a class attribute."], bad: ["inst"], o: {"mem":{"l":"Ways past it","c":["hasattr(station, \"temp\") before the first value","KeyError from __get__","the program breaks off, hasattr catches only AttributeError"],"hl":[2]}},
+      f: [["inst","mem","bad","KeyError from __get__"]], note: "except KeyError: raise AttributeError(f\"{self.name} has not been set\") from None", m: ["hasattr(station, \"temp\") before the first value","KeyError from __get__","the program breaks off, hasattr catches only AttributeError"] },
+    { tag: "TRADE-OFF", n: "Worth it?", h: "Property, descriptor or dataclass?", 
+      p: ["For **one** field with a rule take a `property`; everybody can read it. If the same rule is needed for several fields or in several classes, a descriptor saves repetition. If you only want to check when the object is created, `__post_init__` of a dataclass is enough, and it can also compare two fields with each other, which a descriptor cannot do well. For data that comes from outside, as JSON, take a library such as Pydantic.",
+          "A descriptor costs something too. Each access is a Python call and some ten times slower than a plain attribute, which you notice in hot loops and nowhere else. And whoever reads `station.temp = x` does not expect a file to be written. So keep `__get__` and `__set__` quick and without surprises. In daily work you write descriptors rarely, and use them every hour. Knowing them pays when you debug a framework, and in interviews, where “how does property work?” is a favourite."],
+      c: ["key","One field: property. The same rule many times: descriptor. Check at creation: `__post_init__`."], on: ["inst"], o: {"mem":{"l":"Worth it?","c":["five fields with limits","the same rule five times","one Between, five lines"],"hl":[2]}},
+      f: [["inst","mem","good","the same rule five times"]], note: "one field → property · many → descriptor · JSON → Pydantic", m: ["five fields with limits","the same rule five times","one Between, five lines"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["An object in the class with `__get__`, `__set__` or `__delete__` answers when the attribute is used. `__set_name__` tells it its name. The value belongs to the instance and not to the descriptor, for there is only one of these. With `__set__` it is asked before the dict of the object, without it only after that. This single rule explains `property`, methods that can be replaced, and `cached_property`.",
+          "The weather station now has five fields in five lines, and a broken sensor is noticed at the assignment, with the name of the field. If you are to explain it in an interview, begin with the order of the three places, and then derive from it why `property` needs a `__set__` and `cached_property` must not have one. That shows more than a definition. The next lesson deals with the room that an object takes up, and with classes that Python writes for you."],
+      c: ["key","In the class, the value in the instance, and `__set__` decides who goes first."], on: ["desc"], o: {"mem":{"l":"Recap","c":["station.temp = 21","Between.__set__(station, 21)","checked, stored in station.__dict__[\"temp\"]"],"hl":[2]}},
+      f: [["desc","mem","good","Between.__set__(station, 21)"]], note: "property · methods · classmethod · cached_property · slots · columns: all of them descriptors", m: ["station.temp = 21","Between.__set__(station, 21)","checked, stored in station.__dict__[\"temp\"]"],
+      table: [["Question","Answer"],["Where must it lie?","in the class, never in the instance"],["Station.temp","obj is None: return self"],["Name","__set_name__, when the class is created"],["Value","obj.__dict__[self.name]"],["Order","data > instance dict > non-data"],["property","data descriptor, .setter returns a new one"],["cached_property","no __set__, result goes into the dict"]] },
+  ],
+  code: { title: 'PYTHON', name: "station.py", src: `class Field:
+    def __set_name__(self, owner, name): self.name = name
+    def __get__(self, obj, objtype=None):
+        if obj is None: return self
+        try: return obj.__dict__[self.name]
+        except KeyError: raise AttributeError(f"{self.name} has not been set") from None
+    def __set__(self, obj, value): obj.__dict__[self.name] = self.check(value)   # check first
+    def check(self, value): return value
+
+class Between(Field):
+    def __init__(self, lo, hi): self.lo, self.hi = lo, hi
+    def check(self, value):
+        value = float(value)                            # "21.5" from a sensor is fine
+        if not self.lo <= value <= self.hi:
+            raise ValueError(f"{self.name}: {value:g} is not between {self.lo} and {self.hi}")
+        return value
+class OneOf(Field):
+    def __init__(self, *options): self.options = options
+    def check(self, value):
+        if value not in self.options: raise ValueError(f"{self.name}: {value!r} is not one of {self.options}")
+        return value
+
+class Station:
+    temp = Between(-60, 60)
+    humidity = Between(0, 100)
+    state = OneOf("ok", "service")
+    def __init__(self, temp, humidity, state="ok"):
+        self.temp, self.humidity, self.state = temp, humidity, state
+
+harbour, mountain = Station("21.5", 60), Station(-4, 85)
+print(harbour.temp, mountain.temp, vars(mountain))
+for field, value in ("humidity", 130), ("state", "broken"), ("temp", "warm"):
+    try: setattr(harbour, field, value)
+    except ValueError as e: print(e)
+print("still:", harbour.humidity, "| limits:", Station.temp.lo, Station.temp.hi)
+print("before the first value:", hasattr(object.__new__(Station), "temp"))`, out: `21.5 -4.0 {'temp': -4.0, 'humidity': 85.0, 'state': 'ok'}
+humidity: 130 is not between 0 and 100
+state: 'broken' is not one of ('ok', 'service')
+could not convert string to float: 'warm'
+still: 60.0 | limits: -60 60
+before the first value: False
+` },
+  codes: [{ title: 'PYTHON', name: "rebuild.py", src: `from types import MethodType
+
+class prop:
+    def __init__(self, fget, fset=None): self.fget, self.fset = fget, fset
+    def __set_name__(self, owner, name): self.name = name
+    def __get__(self, obj, t=None): return self if obj is None else self.fget(obj)
+    def __set__(self, obj, value):
+        if self.fset is None: raise AttributeError(f"{self.name} has no setter")
+        self.fset(obj, value)
+    def setter(self, fset): return type(self)(self.fget, fset)
+class class_method:
+    def __init__(self, fn): self.fn = fn
+    def __get__(self, obj, t=None): return MethodType(self.fn, t or type(obj))
+class lazy:                                             # no __set__: the dict wins
+    def __init__(self, fn): self.fn = fn
+    def __set_name__(self, owner, name): self.name = name
+    def __get__(self, obj, t=None):
+        if obj is None: return self
+        value = obj.__dict__[self.name] = self.fn(obj)
+        return value
+
+class Station:
+    def __init__(self, values): self.values = values
+    @prop
+    def last(self): return self.values[-1]
+    @last.setter
+    def last(self, v): self.values[-1] = v
+    @prop
+    def first(self): return self.values[0]
+    @class_method
+    def empty(cls): return cls([])
+    @lazy
+    def mean(self): print("  (computing)"); return sum(self.values) / len(self.values)
+    def report(self): return f"{len(self.values)} values"
+
+s = Station([18, 20, 25])
+s.last = 22
+print(s.last, type(Station.empty()).__name__)
+try: s.first = 1
+except AttributeError as e: print("AttributeError:", e)
+s.__dict__["first"] = "hidden?"; print("data descriptor first:", s.first)
+print(s.mean); print(s.mean)
+s.values.append(100); print("does not notice:", s.mean)
+del s.mean; print(s.mean)
+bound = Station.report.__get__(s, Station)
+print(bound(), bound.__self__ is s, type(Station.report).__name__, type(s.report).__name__)
+s.report = lambda: "replaced in this object"; print(s.report())`, out: `22 Station
+AttributeError: first has no setter
+data descriptor first: 18
+  (computing)
+20.0
+20.0
+does not notice: 20.0
+  (computing)
+40.0
+4 values True function method
+replaced in this object
+` }, { title: 'PYTHON', name: "columns.py", src: `class Column:
+    def __set_name__(self, owner, name): self.name = name
+    def __get__(self, obj, t=None): return self if obj is None else obj.__dict__[self.name]
+    def __set__(self, obj, value):
+        obj.__dict__.setdefault("_dirty", set()).add(self.name)
+        obj.__dict__[self.name] = value
+    def __gt__(self, other): return f"{self.name} > ?", other
+class User:
+    name, age = Column(), Column()
+def where(cls, condition):
+    text, value = condition
+    return f"SELECT * FROM {cls.__name__.lower()} WHERE {text}", [value]
+
+print(where(User, User.age > 30))
+u = User(); u.__dict__.update(name="Ada", age=41)       # loaded: past __set__, not dirty
+u.age = 42
+print(u.age, u.age > 30, "| to be saved:", u._dirty)
+
+class Shared:
+    def __get__(self, obj, t=None): return self.value
+    def __set__(self, obj, value): self.value = value   # the bug
+class S: temp = Shared()
+a, b = S(), S()
+a.temp = 21; print("the other one:", b.temp)
+S.temp = 5; a.temp = "anything"; print("guard removed:", a.temp, b.temp)
+
+class Picky:
+    def __set_name__(self, owner, name): raise ValueError("limits in the wrong order")
+try:
+    class Bad: rain = Picky()
+except (ValueError, RuntimeError) as e: print(type(e).__name__, "|", getattr(e, "__notes__", [""])[0])`, out: `('SELECT * FROM user WHERE age > ?', [30])
+42 True | to be saved: {'age'}
+the other one: 21
+guard removed: anything 5
+ValueError | Error calling __set_name__ on 'Picky' instance 'rain' in 'Bad'
+` }],
+  quiz: [["Where does Between store the temperature of a station?",["In self, the descriptor","In obj.__dict__, the station","In the class"],1,"There is one descriptor for all stations, so self would be shared."],["Why does cached_property have no __set__?",["So that the entry in the dict is found first from then on","Because it is read-only","To save memory"],0,"A non-data descriptor comes after the dict of the instance."],["What does Station.temp = 5 do?",["Calls __set__ with obj None","Raises an AttributeError","Replaces the descriptor in the class"],2,"Writing to the class does not ask the descriptor; the check is gone."]],
+  cheat: ["A descriptor is a **class** attribute with `__get__` / `__set__` / `__delete__`. `self` is the descriptor, `obj` the instance.","`Station.temp`: `obj is None`, return `self`. `Station.temp = x` replaces it.","`__set_name__(owner, name)`: once, when the class is created.","Value: `obj.__dict__[self.name]`. In `self` it would be shared by all.","Order: data descriptor (`__set__`) > instance dict > non-data descriptor, class value > `__getattr__`.","`function.__get__` binds `self`. `classmethod` binds the class, `staticmethod` nothing.","`property` = data descriptor with fget/fset; `cached_property` = non-data, result into the dict.","Past it: `__dict__`, `pickle`, `copy`. Not set yet: raise `AttributeError`, not `KeyError`."],
+}),
+/* == end descriptors == */
 };
