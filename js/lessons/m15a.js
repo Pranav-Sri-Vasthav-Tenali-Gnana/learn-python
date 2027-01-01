@@ -1,131 +1,6 @@
 import { lesson } from '../mk.js';
 // Module “Complete Design Patterns” "Complete Design Patterns", part A: introduction + the 5 creational patterns.
 export default {
-/* == dp-singleton == */
-'dp-singleton': lesson({
-  learn: ['State the intent and the real problem Singleton solves', 'Implement Singleton with __new__, a metaclass, a module instance and a cached factory', 'Explain the __init__-runs-again gotcha and thread-safe lazy initialisation', 'Argue why Singleton is controversial (global state, tests, hidden dependencies)', 'Replace it with injection, and test code that uses one', 'Recognise legitimate singletons: None, sentinels, enum members, loggers'],
-  met: ['Instances', 'Testability', 'Coupling'],
-  boxes: [['client', 'Client', 'user', 'Config()'], ['single', 'Singleton', 'key', 'controls creation'], ['inst', '_instance', 'chip', 'the one object'], ['lock', 'Lock', 'lock', 'safe lazy init'], ['module', 'Module instance', 'folder', 'sys.modules cache']],
-  steps: [
-    { tag: 'PROBLEM', n: 'Exactly one', h: 'Problem: some things must exist exactly once',
-      p: ['An application has one configuration, one connection pool per database, one metrics registry, one plugin registry. If two parts of the code create their own `ConnectionPool()`, you get double the connections; two `Settings()` objects can disagree after one is reloaded. Passing the one instance to every function feels tedious, so people reach for a global variable, which anyone can overwrite.',
-        'Singleton promises both: a guarantee of **one instance** and a **global access point**. Those are two separate concerns, and mixing them is where its problems come from.'],
-      c: ['warn', 'Singleton bundles two things: “only one instance” and “global access”. The second causes most of the trouble.'], bad: ['client'], f: [['client', 'inst', 'bad', 'Pool() twice?']], note: 'pool_a = ConnectionPool(); pool_b = ConnectionPool()   # 2× the connections', m: ['many', 'n/a', '—'] },
-    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: one instance plus a global access point',
-      p: ['Singleton ensures a class has **only one instance** and provides a **global point of access** to it. Classic structure: the constructor is private, a static `get_instance()` creates the instance on first call (**lazy initialisation**) and returns the cached one afterwards.',
-        'Python has no private constructors, so implementations intercept creation instead: override `__new__`, use a metaclass `__call__`, or avoid classes entirely and rely on modules being imported once.'],
-      c: ['key', 'Python cannot hide constructors, so singletons intercept creation (__new__, metaclass) or use a module.'], on: ['single', 'inst'], f: [['client', 'single', 'acc', 'Config()'], ['single', 'inst', 'good', 'return cached']], note: 'a = Config(); b = Config(); a is b  → True', m: ['1', 'low', 'global'] },
-    { tag: 'SOLUTION', n: '__new__', h: 'Implementation 1: override __new__',
-      p: ['`__new__` creates the object; `__init__` initialises it. Override `__new__` to return a cached instance: `if cls._instance is None: cls._instance = super().__new__(cls)`, then `return cls._instance`. Every `Config()` call now returns the same object.',
-        '**Gotcha**: Python still calls `__init__` on the returned object **every time** `Config()` is called, so `__init__` resets your state. Either guard it (`if getattr(self, "_ready", False): return`) or do initialisation in `__new__`. Subclasses also share or shadow `_instance` depending on where you store it; store it per class (`cls.__dict__`) if subclasses need their own.'],
-      c: ['warn', '__init__ runs on EVERY Config() call even when __new__ returns the cached object: guard it.'], on: ['single', 'inst'], bad: [], note: 'class Config:\n    _instance = None\n    def __new__(cls):\n        if cls._instance is None: cls._instance = super().__new__(cls)\n        return cls._instance', m: ['1', 'low', 'global'] },
-    { tag: 'SOLUTION', n: 'Metaclass', h: 'Implementation 2: a metaclass',
-      p: ['`Config()` is really `type(Config).__call__(Config)`. A metaclass that overrides `__call__` can cache instances per class: `if cls not in cls._instances: cls._instances[cls] = super().__call__(*args, **kwargs)`. Because the metaclass controls the whole call, `__init__` runs only once, and every class using `metaclass=SingletonMeta` gets its own single instance.',
-        'This is the most “complete” class-based version, but it uses metaprogramming (module “Metaprogramming”) for something a module can do, and metaclass conflicts appear if the class also needs another metaclass (for example an ABC: combine via `class Meta(SingletonMeta, ABCMeta)`).'],
-      c: ['tip', 'A metaclass __call__ caches per class and runs __init__ once; beware metaclass conflicts with ABCMeta.'], on: ['single', 'inst'], note: 'class SingletonMeta(type):\n    _instances = {}\n    def __call__(cls, *a, **kw):\n        if cls not in cls._instances: cls._instances[cls] = super().__call__(*a, **kw)\n        return cls._instances[cls]', m: ['1 per class', 'low', 'global'] },
-    { tag: 'SOLUTION', n: 'Module & cache', h: 'Implementations 3 and 4: module instance, cached factory',
-      p: ['Modules are executed once and cached in `sys.modules`; every `import settings` returns the same module object. So `settings = Settings()` at module level **is** a singleton, with no special code. It is created at import time (eager), which is fine for cheap objects.',
-        'For lazy creation and easy test overrides, use a cached factory: `@functools.cache def get_settings(): return Settings()`. Callers use `get_settings()`, tests call `get_settings.cache_clear()` or override the dependency. FastAPI documents exactly this (`lru_cache` + `Depends(get_settings)`). A related idea, **Borg/Monostate**, shares one `__dict__` among many instances: different objects, same state.'],
-      c: ['key', 'Pythonic singletons: a module-level instance, or @functools.cache on a factory function.'], on: ['module', 'inst'], f: [['client', 'module', 'good', 'import settings']], note: '@functools.cache\ndef get_settings() -> Settings:\n    return Settings()        # created on first call, cached afterwards', m: ['1', 'better', 'explicit'] },
-    { tag: 'THEORY', n: 'Thread safety', h: 'Theory: lazy initialisation is a race',
-      p: ['`if cls._instance is None: cls._instance = create()` is a **check-then-act** sequence. Two threads can both see `None` and both create an instance (the GIL does not make the two lines atomic, and in free-threaded Python there is no GIL at all). If creation has side effects (opening connections), you get duplicates.',
-        'Fix with a lock and **double-checked locking**: check without the lock (fast path), then acquire a `threading.Lock`, check again, create if still `None`. Module-level instances avoid the issue because the import system holds a per-module lock while executing a module. `functools.cache` is thread-safe for its cache but may call the function twice under a race; use a lock if creation must happen once.'],
-      c: ['warn', 'Lazy singleton creation is check-then-act: use a lock with a double check, or create at import time.'], on: ['lock'], bad: ['inst'], note: 'if cls._instance is None:\n    with cls._lock:\n        if cls._instance is None:\n            cls._instance = cls._create()', m: ['1', 'low', 'global'] },
-    { tag: 'THEORY', n: 'Why controversial', h: 'Theory: why Singleton is called an anti-pattern',
-      p: ['A singleton is **global mutable state** with a class around it. Dependencies become **hidden**: a function that calls `Config.get()` does not declare it needs configuration, so readers and tests cannot see it. Tests become **order-dependent**: one test changes the singleton’s state and the next test fails. It **violates single responsibility** (the class manages its own lifetime as well as its job) and resists **subclassing and mocking**.',
-        'It is also less “single” than it looks: each **process** has its own (multiprocessing, Gunicorn workers), `copy`/`pickle` can produce duplicates, and reloading a module creates a new one.'],
-      c: ['warn', 'Hidden dependencies, test pollution, SRP violation, hard to mock; and still one per process only.'], bad: ['single', 'client'], note: 'def charge(order):\n    rate = Config.get().tax_rate    # hidden dependency: invisible in the signature', m: ['1', 'poor', 'hidden'] },
-    { tag: 'SOLUTION', n: 'Alternatives', h: 'Alternatives: create once, inject everywhere',
-      p: ['Separate the two concerns. **“Only one”** is a lifetime decision made by the **composition root**: `main()` creates one `Settings`, one `Pool`, one `Registry` and passes them into the objects that need them (constructor injection). **“Global access”** is usually unnecessary once dependencies are injected.',
-        'Frameworks do this for you: FastAPI dependencies with `lru_cache`, Django’s `settings` object plus `override_settings` in tests, dependency-injection containers (`dependency-injector`, `punq`) with singleton scope. Tests then pass a fresh or fake instance and never fight shared state.'],
-      c: ['key', '“One instance” is a lifetime choice at the composition root; inject it instead of reaching for a global.'], on: ['client', 'inst'], dim: ['single'], f: [['inst', 'client', 'good', 'injected']], note: 'def main():\n    settings = Settings(); pool = Pool(settings.db_url)\n    app = App(OrderService(pool), settings)', m: ['1', 'high', 'explicit'] },
-    { tag: 'CASE', n: 'Legit singletons', h: 'Singletons that are perfectly fine',
-      p: ['**Immutable** singletons are harmless because they have no state to leak: `None`, `True`/`False`, `Ellipsis`, `NotImplemented`, the empty tuple in CPython, and every **enum member** (`Color.RED is Color(1)`). **Sentinels**: `_MISSING = object()` gives a unique marker for “argument not passed”, compared with `is`.',
-        'The **Multiton** (a registry with one instance per key) is common and useful: `logging.getLogger("app.db")` always returns the same logger for the same name, so configuration done once applies everywhere. The danger is not “one instance”, it is **mutable global state reached implicitly**.'],
-      c: ['tip', 'Immutable singletons (None, enum members, sentinels) and keyed multitons (getLogger) are fine.'], on: ['inst'], note: '_MISSING = object()\ndef get(key, default=_MISSING):\n    if default is _MISSING: ...', m: ['1 per key', 'fine', 'explicit'] },
-    { tag: 'CASE', n: 'Testing', h: 'Testing code that already uses a singleton',
-      p: ['When you inherit code full of singletons: add a **reset hook** used only by tests (`Config._instance = None`, or `get_settings.cache_clear()` in a fixture), or **patch** the access point with `unittest.mock.patch("app.config.get_settings", return_value=FakeSettings())`. Better, refactor gradually: add an optional parameter `settings=None` that defaults to the singleton, so new code and tests can inject.',
-        'A pytest fixture with `yield` that clears the cache before and after each test prevents state leaking between tests.'],
-      c: ['tip', 'Reset or patch the access point in fixtures; refactor towards optional injection.'], on: ['single', 'client'], note: '@pytest.fixture(autouse=True)\ndef fresh_settings():\n    get_settings.cache_clear(); yield; get_settings.cache_clear()', m: ['1', 'recoverable', 'shrinking'] },
-    { tag: 'CASE', n: 'Compare', h: 'Singleton versus module, Monostate, Flyweight and static classes',
-      p: ['**Module instance**: Pythonic, eager, no special code. **Monostate/Borg**: many instances share one state (surprising identity semantics). **Flyweight**: many shared instances, one per intrinsic state, immutable, for memory. **Multiton**: one instance per key. **A class of static methods**: no instance at all, no polymorphism, cannot be injected.',
-        'The GoF lists Singleton as related to Abstract Factory, Builder and Prototype because a concrete factory or prototype registry is often needed only once per run.'],
-      c: ['key', 'Prefer a module instance or a cached factory, injected where possible; Flyweight is about sharing, not uniqueness.'], on: ['module', 'single'], table: [['Variant', 'Trait'], ['__new__ / metaclass', 'class-enforced, lazy'], ['Module instance', 'eager, idiomatic'], ['functools.cache factory', 'lazy, resettable in tests'], ['Borg / Monostate', 'shared state, many objects'], ['Multiton', 'one per key (getLogger)']], note: 'enforce uniqueness only when duplicates are actually harmful', m: ['1', 'varies', 'compare'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: Singleton',
-      table: [['Aspect', 'Summary'], ['Intent', 'one instance + global access point'], ['Python forms', '__new__ (guard __init__), metaclass __call__, module instance, @cache factory'], ['Thread safety', 'double-checked lock or create at import'], ['Problems', 'hidden deps, test pollution, SRP, one per process'], ['Better', 'create once at the composition root and inject'], ['Fine', 'None, enum members, sentinels, getLogger multiton']],
-      c: ['tip', 'Creational patterns done. Next: Adapter, the first structural pattern.'], on: ['client', 'single', 'inst', 'lock', 'module'], note: 'one instance is a lifetime decision, not a class feature', m: ['1', 'inject', 'explicit'] },
-  ],
-  code: { title: 'PYTHON', src: `import functools, threading
-
-# 1) __new__ singleton (note the __init__ guard)
-class Config:
-    _instance = None
-    def __new__(cls):
-        if cls._instance is None:
-            cls._instance = super().__new__(cls)
-        return cls._instance
-    def __init__(self):
-        if getattr(self, "_ready", False):
-            return                      # __init__ runs on every Config() call!
-        print("  Config initialised once")
-        self.values, self._ready = {"debug": False}, True
-
-a, b = Config(), Config()
-a.values["debug"] = True
-print("same object:", a is b, "| b sees change:", b.values["debug"])
-
-# 2) metaclass singleton: one instance per class, __init__ once
-class SingletonMeta(type):
-    _instances = {}
-    _lock = threading.Lock()
-    def __call__(cls, *args, **kwargs):
-        if cls not in cls._instances:            # fast path
-            with cls._lock:
-                if cls not in cls._instances:    # double check
-                    cls._instances[cls] = super().__call__(*args, **kwargs)
-        return cls._instances[cls]
-
-class Registry(metaclass=SingletonMeta):
-    def __init__(self):
-        print("  Registry created")
-        self.plugins = []
-class Metrics(metaclass=SingletonMeta):
-    def __init__(self): self.counts = {}
-
-Registry().plugins.append("csv")
-print(Registry().plugins, Registry() is Registry(), Registry() is Metrics())
-
-# 3) cached factory: lazy, and resettable in tests
-class Settings:
-    def __init__(self): print("  loading settings")
-@functools.cache
-def get_settings():
-    return Settings()
-print(get_settings() is get_settings())
-get_settings.cache_clear()          # what a test fixture would do
-print("after cache_clear, new object:", get_settings() is not None)
-
-# 4) Borg / monostate: different objects, shared state
-class Borg:
-    _shared = {}
-    def __init__(self): self.__dict__ = Borg._shared
-x, y = Borg(), Borg()
-x.mode = "fast"
-print("Borg:", x is y, y.mode)
-
-# legitimate singletons: sentinels and enum members
-_MISSING = object()
-def lookup(d, key, default=_MISSING):
-    if key in d: return d[key]
-    if default is _MISSING: raise KeyError(key)
-    return default
-print(lookup({}, "a", None), None is None)` },
-  quiz: [
-    ['With a __new__-based singleton, what happens on every Config() call?', ['Nothing', '__init__ runs again on the cached object', 'A new object is created'], 1, 'Guard __init__ or use a metaclass.'],
-    ['Most Pythonic simple singleton?', ['A metaclass', 'A module-level instance (or a cached factory)', 'A class of static methods'], 1, 'Modules are imported once.'],
-    ['Main reason singletons hurt testing?', ['They are slow', 'Shared mutable global state leaks between tests and dependencies are hidden', 'They cannot have methods'], 1, 'Inject instead.'],
-  ] }),
-/* == end dp-singleton == */
 /* == dp-intro == */
 'dp-intro': lesson({
   min: 32,
@@ -1209,4 +1084,231 @@ template untouched: 100
   cheat: ["Prototype: a new object as a copy of a configured one. A new kind is an entry, not a class.","`copy.copy`: new box, shared content. `copy.deepcopy`: everything new; the memo keeps shape and cycles.","Neither of them calls `__init__`. `replace()` does, so the checks run.","For each field: copy (data), share (services), renew (key, number, cache, lock).","Hook: `def __deepcopy__(self, memo)`: `__new__`, `memo[id(self)] = new`, then the fields.","Best form: `@dataclass(frozen=True)` + `replace(x, field=…)`; from 3.13 `copy.replace`.","Shelf: dict of templates; only copies go out, and what comes in is copied too.","deepcopy is slow: `{**DEFAULTS, \"k\": v}` copies only one layer."],
 }),
 /* == end dp-prototype == */
+/* == dp-singleton == */
+'dp-singleton': lesson({
+  min: 36,
+  learn: ["Separate the two promises: only one instance, and reachable from everywhere","Write the Python forms: a module, a cached function, __new__, a metaclass","Avoid the __init__ trap and the race at the first call","Say in which cases “the only one” exists twice","Replace a hidden singleton by handing the object in","Recognise the harmless ones: None, enum members, sentinels, getLogger"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["client","Client","user","needs the one object"],["single","Singleton","key","controls its creation"],["inst","The instance","db","pool, settings"],["module","Module","box","executed once"],["inject","Injection","plug","created once, handed in"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Two pools", h: "What is so bad about a second one?", 
+      p: ["The database allows 100 connections. The program opens a pool with 60 at the start, and everything works. Then somebody writes a report module and in it, quite naturally, `pool = ConnectionPool()`. Another 60. On the next busy Monday the database refuses connections, and at first nobody understands why, because each of the two pools behaves perfectly. Some things exist **once** by their nature: the pool for a database, the loaded settings, the registry of metrics.",
+          "How do you make sure of it? You could tell everybody to use the one that already exists. But where does it lie, and who creates it? The book of 1994 has an answer that became the most famous of the 23 patterns, since it is short and easy to explain. It also became the most criticised, and one of its own authors said years later that he would leave it out. In this lesson you learn both, the technique and the reasons against it."],
+      c: ["warn","Some objects must exist once. The question is who takes care of that: the class itself, or the one who creates it?"], bad: ["client"], o: {"mem":{"l":"Two pools","c":["two modules, each with its own pool","60 + 60 connections","the database allows 100"],"hl":[2]}},
+      f: [["client","mem","bad","60 + 60 connections"]], note: "pool = ConnectionPool(size=60)   # here, and once more in report.py", m: ["two modules, each with its own pool","60 + 60 connections","the database allows 100"] },
+    { tag: "CONCEPT", n: "Two promises", h: "What exactly does Singleton promise?", 
+      p: ["The sentence in the book contains an “and”: ensure a class has only **one instance**, *and* provide a **global point of access** to it. These are two different things. The first is about the *number*. The second is about *reachability*: any code, however deep, can write `Config.instance()` and has it. In the classic form the class does both by itself. The constructor is private, a static method creates the object at the first call and returns the same one afterwards.",
+          "Keep the two apart, because they are not equally good. The number is often a real requirement. Reachability is a convenience, and nearly all the trouble comes from it. You can have the first without the second: create one object in `main()` and hand it on. In Python there is another point, since constructors cannot be private. So a class has to intercept its own creation, or you use something that exists only once anyway."],
+      c: ["key","“Only one” and “reachable from everywhere” are two decisions. The trouble comes from the second."], on: ["single"], o: {"mem":{"l":"Two promises","c":["Config() and Config()","the class returns the same object","a is b"],"hl":[2]}},
+      f: [["single","mem","good","the class returns the same object"]], note: "a = Config(); b = Config(); a is b   # True", m: ["Config() and Config()","the class returns the same object","a is b"], hub: [["java","dp-singleton"]] },
+    { tag: "SOLUTION", n: "The module", h: "What is there only once in Python anyway?", 
+      p: ["The module. At the first `import settings` Python executes the file and stores the module object in `sys.modules`. Every further import finds it there and executes nothing. So an ordinary line in the file, `pool = ConnectionPool()`, is executed once, and all who write `from db import pool` get the same object. No special class, no method, no lock: the import system itself makes sure that only one thread executes the file. The Python FAQ recommends exactly this way for sharing something between modules.",
+          "The price is the moment. The pool is created **when it is imported**, whether it is needed or not. Then a test that only wants a small helper function from the file opens a database connection. Keep this way for things that cost nothing. For the others, a module can have a function `__getattr__(name)` (since Python 3.7), called only when a name is missing: it creates the object at the first access. But then the next solution is easier to read."],
+      c: ["key","A module is executed once. An object on its top level is a singleton without any pattern, created at import."], on: ["module"], o: {"mem":{"l":"The module","c":["import db in three files","executed once, then sys.modules","one pool for all"],"hl":[2]}},
+      f: [["module","mem","good","executed once, then sys.modules"]], note: "# db.py: pool = ConnectionPool()      elsewhere: from db import pool", m: ["import db in three files","executed once, then sys.modules","one pool for all"] },
+    { tag: "SOLUTION", n: "A cached function", h: "How does it get lazy and testable?", 
+      p: ["With two lines: `@functools.cache` above `def get_settings(): return Settings()`. At the first call the function runs and its result is kept, and every further call returns the same object. It is created only when somebody needs it. The class `Settings` knows nothing of all this; it is an ordinary class of which a test may create as many as it likes. And there is an emergency exit, `get_settings.cache_clear()`, which the classic form does not have.",
+          "This is the form I would suggest to you for most cases. The documentation of FastAPI shows it for settings, with `lru_cache` and `Depends(get_settings)`, so that a test can replace the whole function. Two things to know. With arguments there is one object **per argument**: `get_pool(\"orders\")` and `get_pool(\"users\")`, which is often what you want. And if two threads make the first call at the same time, the function can run twice. More about that in a moment."],
+      c: ["key","@cache on a function without arguments: lazy, one object, and it can be reset. The class stays ordinary."], on: ["inst"], o: {"mem":{"l":"A cached function","c":["get_settings() twice","the second call finds the cached object","created once, at first use"],"hl":[2]}},
+      f: [["inst","mem","good","the second call finds the cached object"]], note: "@functools.cache def get_settings() -> Settings: return Settings()", m: ["get_settings() twice","the second call finds the cached object","created once, at first use"] },
+    { tag: "THEORY", n: "The __init__ trap", h: "Why does the second Config() forget everything?", 
+      p: ["Now the form that is asked for in interviews. `Config()` happens in two steps: `__new__` makes the object, `__init__` fills it. So you override `__new__`: if there is an instance already, return that one. `a is b` is true, and everybody is satisfied. But then `a.values[\"debug\"] = True`, somewhere else `Config()`, and `debug` is gone. For Python calls `__init__` **again** on whatever `__new__` has returned, if it is of the class. The object is the same, its content has been reset.",
+          "A guard helps: do the work only if a mark `_ready` is missing. Arguments bring the next question, and it has no good answer. What should `Config(\"b.toml\")` return if `Config(\"a.toml\")` exists? The old object, silently, with the settings of the wrong file. And a subclass finds `_instance` of its parent and gets an object of the wrong class. All these are signs that a constructor call promises something different from “give me the one that exists”."],
+      c: ["warn","__new__ returns the old object, and __init__ runs on it again. Without a guard the state is reset each time."], bad: ["single"], o: {"mem":{"l":"The __init__ trap","c":["a.values[\"debug\"] = True, then Config()","__init__ runs again on the same object","values is empty"],"hl":[2]}},
+      f: [["single","mem","bad","__init__ runs again on the same object"]], note: "def __init__(self): if getattr(self, \"_ready\", False): return; self.values, self._ready = {}, True", m: ["a.values[\"debug\"] = True, then Config()","__init__ runs again on the same object","values is empty"] },
+    { tag: "SOLUTION", n: "The metaclass", h: "Who can intercept the whole call?", 
+      p: ["`Config(…)` is a call, and a call on an object goes to the `__call__` of its class. The class of a class is its **metaclass**, normally `type`. `type.__call__` runs `__new__` and then `__init__`. If you write a metaclass whose `__call__` first looks into a dict, then for the second call *neither* of them runs. The trap from before is gone, and every class with `metaclass=SingletonMeta` has its own instance, even a subclass.",
+          "This is the most complete solution with classes, and yet you should think twice. Whoever reads `Config()` expects a new object, and only a word in the class header says otherwise. If the class is also an ABC, there are two metaclasses, and Python demands a common one: `TypeError: metaclass conflict`. And all this machinery does what `@cache` does in one line. A class decorator that replaces the class by a function is no better, since afterwards `isinstance(x, Config)` fails."],
+      c: ["key","A metaclass catches the call before __new__ and __init__. Correct, but much machinery for one cached object."], on: ["single"], o: {"mem":{"l":"The metaclass","c":["Config() a second time","SingletonMeta.__call__ finds it in the dict","no __new__, no __init__"],"hl":[2]}},
+      f: [["single","mem","good","SingletonMeta.__call__ finds it in the dict"]], note: "def __call__(cls, *a, **k): if cls not in cls._all: cls._all[cls] = super().__call__(*a, **k); return cls._all[cls]", m: ["Config() a second time","SingletonMeta.__call__ finds it in the dict","no __new__, no __init__"] },
+    { tag: "PROBLEM", n: "Two at the first call", h: "What if two threads come at the same moment?", 
+      p: ["`if cls._instance is None: cls._instance = Pool()` are two steps, looking and acting. Thread A looks, sees `None` and begins to open connections. That takes a while, and during it thread B looks, sees `None` too, and opens its own. Both return a pool, one of them is overwritten, and its connections stay open without an owner. The GIL does not help: it protects single steps of the interpreter, not your two lines. On the free-threaded build it is no different.",
+          "The remedy is a lock with **double checking**. Look first without the lock, since afterwards that is the normal case and quick. If there is none, take the lock and look **again**, as somebody may have been faster while you waited. Only then create. `functools.cache` keeps its dict in order, but promises nothing about the number of calls: two first calls may both run the function. If creating must not happen twice, put a lock around it, or create the object at the start, before there are threads."],
+      c: ["warn","Looking and creating are two steps. Look, lock, look again, or create it before the threads start."], bad: ["inst"], o: {"mem":{"l":"Two at the first call","c":["A sees None, B sees None","both create a pool","two pools, one of them without an owner"],"hl":[2]}},
+      f: [["inst","mem","bad","both create a pool"]], note: "if cls._it is None: with cls._lock: if cls._it is None: cls._it = cls()", m: ["A sees None, B sees None","both create a pool","two pools, one of them without an owner"] },
+    { tag: "PROBLEM", n: "The only one, twice", h: "When are there two after all?", 
+      p: ["More often than you would think. **Processes**: each worker of Gunicorn has a memory of its own, so four workers have four “only” pools, and the limit of 100 is shared by four. A counter in a singleton counts a quarter of the requests. **Two names**: start `python app.py`, and the file runs as the module `__main__`. If another module writes `import app`, Python does not find this name, executes the file once more, and there are two of everything in it.",
+          "The same happens if a folder can be reached by two paths, `import config` here and `import shop.config` there. `importlib.reload` executes a module again, and whoever holds the old object keeps it. `copy.deepcopy` and `pickle` build new objects without asking your class, unless `__reduce__` says otherwise. So say precisely what “one” refers to: one per module name, per process, per machine, per database? If it has to be one for all the servers, then it belongs in the database or in Redis, and no class can give it to you."],
+      c: ["warn","One per process, and one per module name. Four workers have four of them, and “python app.py” plus “import app” two."], bad: ["module"], o: {"mem":{"l":"The only one, twice","c":["Gunicorn with 4 workers, pool of 60","one pool per process","up to 240 connections"],"hl":[2]}},
+      f: [["module","mem","bad","one pool per process"]], note: "sys.modules[\"__main__\"].pool is sys.modules[\"app\"].pool   # False", m: ["Gunicorn with 4 workers, pool of 60","one pool per process","up to 240 connections"] },
+    { tag: "PROBLEM", n: "Hidden threads", h: "What does `def charge(order)` not tell you?", 
+      p: ["That it needs the tax rate from a global object. `Config.instance().tax_rate` stands in line 30, the signature is silent, and whoever calls the function in a test gets a surprise. This is the real objection: a singleton is a **global variable** in a good suit. Who changes it? Everybody can. In which order? Unknown. Two tests, one sets `debug = True`, the other expects `False`; alone both pass, and together it depends on the order.",
+          "It also settles something that you do not want settled. The class determines how many of it may exist, and so it has two jobs, its own and the administration of itself. Then one day there is a second database, and “the” pool is called in ninety places. Nobody can make two of it now. The assumption “there will only ever be one” has proved wrong strikingly often in the history of programs: one window, one user, one customer, one currency."],
+      c: ["warn","The dependency is invisible, the state is common to all tests, and the number one is carved in stone."], bad: ["client"], o: {"mem":{"l":"Hidden threads","c":["a test sets Config().debug = True","the next test shares the object","it fails, but only in this order"],"hl":[2]}},
+      f: [["client","mem","bad","the next test shares the object"]], note: "def charge(order): rate = Config.instance().tax_rate   # not visible from outside", m: ["a test sets Config().debug = True","the next test shares the object","it fails, but only in this order"] },
+    { tag: "SOLUTION", n: "One, but handed in", h: "How do you get the first promise without the second?", 
+      p: ["Create **one** in the place where the program is put together, and give it to everybody who needs it: `pool = Pool(settings.db_url)`, `orders = Orders(pool)`, `report = Report(pool)`. There is exactly one pool because `main()` creates exactly one. The class is ordinary, the constructor says honestly what is needed, and a test passes something else. If there is a second database next year, `main()` creates two, and no other class has to learn about it.",
+          "“But then I must pass it through ten layers!” Mostly not: the object that needs it gets it once, in its constructor, and the layers in between never see it. Frameworks help. In FastAPI the dependency is written in the signature, `Depends(get_pool)`, and pytest fixtures with `scope=\"session\"` are the same idea for tests. For things that belong to a single request, such as the user or the trace number, there are `contextvars`. Libraries call this *singleton scope*: once per application, as a decision from outside."],
+      c: ["key","How many there are is decided by the one who creates it. The class itself knows nothing about it."], on: ["inject"], o: {"mem":{"l":"One, but handed in","c":["main() creates one pool","Orders(pool), Report(pool)","one object, visible in every signature"],"hl":[2]}},
+      f: [["inject","mem","good","Orders(pool), Report(pool)"]], note: "def main(): pool = Pool(url); run(App(Orders(pool), Report(pool)))", m: ["main() creates one pool","Orders(pool), Report(pool)","one object, visible in every signature"] },
+    { tag: "CASE", n: "The harmless ones", h: "Which singletons do you use all day?", 
+      p: ["`None` exists once, and that is why you write `is None`. `True`, `False`, `...` and `NotImplemented` too. Each member of an **enum** exists once: `Color(1) is Color.RED`, even after a `deepcopy` or `pickle`. None of these causes any of the trouble described. The reason is simple: they have **no changeable state**. What nobody can change, everybody may share, and no test can leave anything behind in it. So the criticism is not aimed at “one instance” but at *changeable and global*.",
+          "A practical member of this family is the **sentinel**, a unique object that means “nothing was given here”, for cases in which `None` is a valid value. So far people wrote `_MISSING = object()`, with an ugly `repr`, or an enum with one member. Python 3.15 has a built-in for it: `MISSING = sentinel(\"MISSING\")`. It prints its name, remains itself when copied, can be used in type hints, `int | MISSING`, and is compared with `is`."],
+      c: ["key","Immutable and single is harmless: None, enum members, sentinels. The danger is changeable global state."], on: ["inst"], o: {"mem":{"l":"The harmless ones","c":["get(d, \"a\", None): None given, or nothing?","default is MISSING","the two can be told apart"],"hl":[2]}},
+      f: [["inst","mem","good","default is MISSING"]], note: "MISSING = sentinel(\"MISSING\")   # Python 3.15; before: MISSING = object()", m: ["get(d, \"a\", None): None given, or nothing?","default is MISSING","the two can be told apart"] },
+    { tag: "CASE", n: "One per name", h: "What is logging.getLogger(\"shop.db\")?", 
+      p: ["Call it in ten files, and you always get the same object, because `logging` keeps a dict from names to loggers. That is not one instance but **one per key**, sometimes called a *multiton*. It is a good design here. The configuration is done once at the start, for a logger with a certain name, and applies to everyone who asks for this name. Nobody has to hand loggers around. And since they only take in messages, hardly any test depends on them.",
+          "For your own use `@cache` with an argument is enough: `get_pool(url)`. Be careful with keys that come from outside, a customer number perhaps, because then the collection grows for ever. `lru_cache(maxsize=…)` throws objects away at some point, and then a “same” object is suddenly a new one. `weakref.WeakValueDictionary` keeps an entry just as long as somebody else uses the object. If the objects are very many and immutable, and it is about memory, the pattern has another name: Flyweight."],
+      c: ["key","One instance per key: a dict, or @cache with an argument. Think about who removes the keys again."], on: ["module"], o: {"mem":{"l":"One per name","c":["getLogger(\"shop.db\") in ten files","a dict by name","one logger, configured once"],"hl":[2]}},
+      f: [["module","mem","good","a dict by name"]], note: "@cache def get_pool(url: str) -> Pool: return Pool(url)", m: ["getLogger(\"shop.db\") in ten files","a dict by name","one logger, configured once"] },
+    { tag: "CASE", n: "In old code", h: "How do you get rid of `Config.instance()` in ninety places?", 
+      p: ["Not all at once. Step one: make the tests independent. A fixture that runs for each test puts the object back before and after, `get_settings.cache_clear()` or `Config._instance = None`, or replaces the access function with `monkeypatch`. Step two: open a door. `def charge(amount, settings=None)` takes what it is given, and only falls back on the global one if nothing came. The ninety calls remain as they are, and the new tests already hand something in.",
+          "Step three: work from the outside inwards. The calling functions pass the object on, one after the other, and each time a fallback becomes superfluous, until the last one is in `main()`. Then the access function can go. Note that each step can be delivered by itself. In a review there is a simple rule against new cases: reading a *constant* setting globally is tolerable, writing to a global object is not, except in `main()`."],
+      c: ["key","First reset it in the tests, then an optional parameter with the old value as fallback, and then move outwards."], on: ["inject"], o: {"mem":{"l":"In old code","c":["charge(amount) reads the global object","charge(amount, settings=None)","old calls run, new tests hand in"],"hl":[2]}},
+      f: [["inject","mem","good","charge(amount, settings=None)"]], note: "@pytest.fixture(autouse=True) def fresh(): get_settings.cache_clear(); yield; get_settings.cache_clear()", m: ["charge(amount) reads the global object","charge(amount, settings=None)","old calls run, new tests hand in"] },
+    { tag: "INTERVIEW", n: "Write one, please", h: "How do you answer the best-known pattern question?", 
+      p: ["They ask “implement a singleton”, and three things are listened for. First, can you do it: `__new__` with a guard, and you mention without being asked that `__init__` runs again. Second, do you know the language: “In Python I would use a module or a cached function; a metaclass is possible, but too much.” Third, have you an opinion: “I create one in `main()` and hand it in, because global changeable state makes tests depend on each other.”",
+          "Then they drill. Threads? Look, lock, look again. Several processes? One each, so for a common counter Redis or the database. Inheritance? The instance has to be stored per class. How do you test it? `cache_clear()`, or better by handing in. When would you really use one? For things without changeable state, for loggers, and for a cheap, read-only settings object. Whoever can also say when *not* has passed the question."],
+      c: ["key","Show the technique with its trap, name the Python way, and then say why you hand the object in."], on: ["single"], o: {"mem":{"l":"Write one, please","c":["“Implement a singleton”","__new__ + guard, then module or @cache, then injection","technique, language, judgement"],"hl":[2]}},
+      f: [["single","mem","good","__new__ + guard, then module or @cache, then injection"]], note: "__new__ · metaclass · module · @cache · main() + injection", m: ["“Implement a singleton”","__new__ + guard, then module or @cache, then injection","technique, language, judgement"],
+      table: [["Form","Created","Weak point"],["module level","at import","costs at import, tests cannot avoid it"],["@cache function","at first call","may run twice under threads"],["__new__","at first call","__init__ runs again, arguments are ignored"],["metaclass","at first call","surprising, metaclass conflicts"],["main() + injection","at the start","none of these, but you pass it on"]] },
+    { tag: "RECAP", n: "In short", h: "What stays?", 
+      p: ["Singleton makes two promises. “Only one” is often sensible, and “reachable from everywhere” is what costs you later. In Python nobody needs the ceremony: a module is executed once, and a cached function returns one object. But the best place for the decision is outside the class: `main()` creates one and hands it in. What cannot change may be as global as it likes. And “one” always means one per process.",
+          "The report module now gets the pool in its constructor. There is one, with 60 connections, and if a second database comes, there will be two, without a search through ninety files. With this the five creational patterns are complete: you know how objects come into being without the code being tied to a class. Now they have to be put together, and right at the first attempt two parts do not fit: the method is called `charge` here and `make_payment` there."],
+      c: ["key","One per process, created in main(), handed in. Global only what cannot change."], on: ["client"], o: {"mem":{"l":"In short","c":["one pool for the whole program","created in main(), handed in","visible, testable, and two when two are needed"],"hl":[2]}},
+      f: [["client","mem","good","created in main(), handed in"]], note: "number: the creator decides · access: by the constructor", m: ["one pool for the whole program","created in main(), handed in","visible, testable, and two when two are needed"],
+      table: [["Aspect","Answer"],["Promises","one instance + global access"],["Traps","__init__ again · race at the first call · one per process and module name"],["Criticism","hidden dependency, tests influence each other, the number is fixed"],["Instead","create once in main(), hand in"],["Harmless","None, enum members, sentinels, getLogger(name)"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `import functools
+
+# ---- __new__: the same object, but __init__ runs again
+class Naive:
+    _it = None
+    def __new__(cls, *args):
+        if cls._it is None: cls._it = super().__new__(cls)
+        return cls._it
+    def __init__(self, path="a.toml"): self.path, self.values = path, {}
+
+a = Naive("a.toml"); a.values["debug"] = True
+b = Naive("b.toml")
+print("same object:", a is b, "· debug is gone:", a.values, "· and the path changed:", a.path)
+
+class Guarded(Naive):
+    _it = None                                            # its own slot, not that of the parent
+    def __init__(self, path="a.toml"):
+        if not getattr(self, "_ready", False):
+            super().__init__(path); self._ready = True
+g = Guarded("a.toml"); g.values["debug"] = True
+print("guarded:", Guarded("b.toml").values, "· but the new path is ignored:", g.path)
+
+# ---- metaclass: the whole call is caught
+class SingletonMeta(type):
+    _all = {}
+    def __call__(cls, *args, **kw):
+        if cls not in cls._all: cls._all[cls] = super().__call__(*args, **kw)
+        return cls._all[cls]
+class Metrics(metaclass=SingletonMeta):
+    def __init__(self): print("  Metrics.__init__"); self.counts = {}
+class ShopMetrics(Metrics): pass
+print(Metrics() is Metrics(), ShopMetrics() is Metrics())
+
+# ---- a cached function: lazy, resettable, and the class is ordinary
+class Settings:
+    def __init__(self, tax=0.18): print("  loading settings"); self.tax = tax
+@functools.cache
+def get_settings(): return Settings()
+first = get_settings()
+print(first is get_settings())
+get_settings.cache_clear()                                # what a fixture does
+print("after the reset a new one:", get_settings() is not first)
+
+# ---- the door in old code: hand it in, or fall back
+def charge(amount, settings=None):
+    settings = settings or get_settings()
+    return round(amount * (1 + settings.tax), 2)
+print(charge(100), charge(100, Settings(tax=0.05)))`, out: `same object: True · debug is gone: {} · and the path changed: b.toml
+guarded: {'debug': True} · but the new path is ignored: a.toml
+  Metrics.__init__
+  Metrics.__init__
+True False
+  loading settings
+True
+  loading settings
+after the reset a new one: True
+  loading settings
+118.0 105.0
+` },
+  codes: [{ title: 'PYTHON', name: "twice.py", src: `# “The only one” exists twice: the same file under two module names, a copy, a reload.
+import copy, enum, importlib, pathlib, sys, tempfile
+
+SOURCE = "class Pool: pass\\npool = Pool()\\n"
+with tempfile.TemporaryDirectory() as folder:
+    package = pathlib.Path(folder, "shop_s"); package.mkdir()
+    (package / "db_s.py").write_text(SOURCE)
+    sys.path[:0] = [folder, str(package)]                 # the file can be reached by two paths
+    sys.dont_write_bytecode, before = True, sys.dont_write_bytecode
+    importlib.invalidate_caches()
+    try:
+        import db_s, shop_s.db_s as other
+        print("same file:", pathlib.Path(db_s.__file__).samefile(other.__file__), "· same pool:", db_s.pool is other.pool)
+        print("two classes as well:", isinstance(db_s.pool, other.Pool))
+        old = db_s.pool
+        importlib.reload(db_s)
+        print("after reload the same pool:", db_s.pool is old)
+    finally:
+        del sys.path[:2]; sys.dont_write_bytecode = before
+        for name in ("db_s", "shop_s", "shop_s.db_s"): sys.modules.pop(name, None)
+
+print("deepcopy:", copy.deepcopy(old) is old)
+class Color(enum.Enum): RED = 1
+print("an enum member stays itself:", copy.deepcopy(Color.RED) is Color.RED, Color(1) is Color.RED)
+print("None too:", copy.deepcopy(None) is None)`, out: `same file: True · same pool: False
+two classes as well: False
+after reload the same pool: False
+deepcopy: False
+an enum member stays itself: True True
+None too: True
+` }, { title: 'PYTHON', name: "race.py", local: "uses threads", src: `# Two threads at the first call. A barrier forces the bad moment, so nothing depends on luck.
+import threading
+
+def first_calls(get, n=2):
+    found, threads = [], [threading.Thread(target=lambda: found.append(get())) for _ in range(n)]
+    for t in threads: t.start()
+    for t in threads: t.join()
+    return len({id(x) for x in found})
+
+meet = threading.Barrier(2)
+class Racy:
+    _it = None
+    @classmethod
+    def get(cls):
+        if cls._it is None:
+            meet.wait(timeout=20)                         # both have seen None
+            mine = cls._it = object()
+            return mine
+        return cls._it
+print("without a lock, different objects:", first_calls(Racy.get))
+
+class Safe:
+    _it, _lock, created = None, threading.Lock(), 0
+    @classmethod
+    def get(cls):
+        if cls._it is None:                               # quick look, without the lock
+            with cls._lock:
+                if cls._it is None:                       # look again: somebody may have been faster
+                    cls.created += 1; cls._it = object()
+        return cls._it
+print("look, lock, look again:", first_calls(Safe.get, 20), "object, created", Safe.created, "time")`, out: `without a lock, different objects: 2
+look, lock, look again: 1 object, created 1 time
+` }, { title: 'PYTHON', name: "missing.py", py: "3.15", src: `# Python 3.15: a built-in for unique marks. Before that: MISSING = object()
+import copy
+MISSING = sentinel("MISSING")
+
+def get(d, key, default=MISSING):
+    if key in d: return d[key]
+    if default is MISSING: raise KeyError(key)
+    return default
+
+print(get({}, "a", None))                                 # None was given, and that is a value
+try: get({}, "a")
+except KeyError as e: print("KeyError", e)
+print(MISSING, copy.deepcopy(MISSING) is MISSING, sentinel("MISSING") is MISSING)`, out: `None
+KeyError 'a'
+MISSING True False
+` }],
+  quiz: [["`Config()` uses `__new__` to return the existing object. What happens at the second call?",["Nothing else","`__init__` runs again on the old object","A TypeError"],1,"Without a guard the state is reset."],["A program runs with four worker processes. How many instances of a singleton are there?",["One","Four","It depends on the GIL"],1,"Each process has its own memory."],["How do you get exactly one pool without a global access?",["With a metaclass","main() creates one and hands it to all who need it","With a global variable in capitals"],1,"The number is decided by the one who creates it."]],
+  cheat: ["Two promises: one instance, global access. The second one makes the trouble.","Python: an object on module level (at import) or `@functools.cache def get_x()` (at first use, `cache_clear()`).","`__new__`: `__init__` runs again at every call, so use a guard. Arguments of later calls are ignored.","Metaclass: override `__call__`; one per class; conflicts with ABCMeta.","Threads: look, lock, look again. `cache` may run the function twice at the first call.","One per process and per module name (`__main__` and `app` are two).","Better: create once in `main()`, hand in by the constructor.","Harmless: `None`, enum members, sentinels (`sentinel(\"X\")` in 3.15), `getLogger(name)`."],
+}),
+/* == end dp-singleton == */
 };

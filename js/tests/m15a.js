@@ -1,203 +1,5 @@
 // Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part A (intro + creational).
 export default {
-/* == dp-singleton == */
-'dp-singleton': [
-  ['m', 'What two things does Singleton promise?', ['Speed and safety', 'Lazy loading and caching', 'Exactly one instance and a global access point', 'Immutability and hashing'], 2, 'Two concerns bundled together.'],
-  ['m', 'With a __new__-based singleton, what happens on every Config() call?', ['Nothing', 'A new object is created', 'A TypeError', '__init__ runs again on the cached object'], 3, 'Guard __init__ or use a metaclass.'],
-  ['m', 'Why does a metaclass singleton run __init__ only once?', ['Metaclasses skip __init__', 'Python caches __init__', 'Its __call__ controls the whole construction and returns the cached instance before calling type.__call__ again', 'It uses __slots__'], 2, 'type.__call__ is what runs __new__ and __init__.'],
-  ['m', 'What is the most Pythonic simple singleton?', ['A metaclass', 'A class of static methods', 'A Borg', 'A module-level instance (or a cached factory function)'], 3, 'Modules are imported once.'],
-  ['m', 'Why are module-level instances effectively singletons?', ['Python forbids re-imports', 'They are frozen', 'Modules execute once and are cached in sys.modules', 'They live in C'], 2, 'Every import returns the same module object.'],
-  ['m', 'functools.cache on a factory function gives you…', ['a new object per call', 'thread-local instances', 'a proxy', 'a lazy single instance that tests can reset with cache_clear()'], 3, 'The FastAPI get_settings idiom.'],
-  ['m', 'What is the Borg (Monostate) pattern?', ['One instance', 'One instance per thread', 'Many instances sharing one __dict__ (shared state)', 'A registry'], 2, 'Different identities, same state.'],
-  ['m', 'Why is lazy singleton creation a race condition?', ['The GIL prevents it', 'Python is single-threaded', 'It is not', 'Check-then-act: two threads can both see None and both create'], 3, 'Use a lock with double checking.'],
-  ['m', 'Double-checked locking means…', ['locking twice', 'two locks', 'check without the lock, then lock and check again before creating', 'checking twice after creating'], 2, 'Fast path plus safe path.'],
-  ['m', 'Main reason singletons hurt testing?', ['They are slow', 'They cannot have methods', 'They need threads', 'Shared mutable global state leaks between tests and dependencies are hidden'], 3, 'Inject instead.'],
-  ['m', 'Which principle does a classic Singleton violate?', ['Open/closed only', 'Liskov only', 'Single responsibility (it manages its own lifetime too)', 'None'], 2, 'And it hides dependencies.'],
-  ['m', 'Are singletons unique across Gunicorn worker processes?', ['Yes', 'Only with a metaclass', 'Only with a lock', 'No, each process has its own instance'], 3, 'One per process.'],
-  ['m', 'Better alternative to a singleton accessed globally?', ['More globals', 'Create one instance at the composition root and inject it', 'A Borg', 'A static class'], 1, '“One” is a lifetime choice.'],
-  ['m', 'Which of these is a harmless singleton?', ['A mutable global cache', 'None (and enum members)', 'A global DB session', 'A global request object'], 1, 'Immutable singletons do not leak state.'],
-  ['m', 'logging.getLogger("app") is best described as…', ['a Singleton', 'a Multiton: one instance per name', 'a Prototype', 'a Builder'], 1, 'Same name, same logger.'],
-  ['m', 'A sentinel like `_MISSING = object()` is compared with…', ['==', 'is', 'isinstance', 'hash'], 1, 'Identity is the point.'],
-  ['m', 'Which combination may cause a metaclass conflict?', ['SingletonMeta with a plain class', 'SingletonMeta with an ABC (ABCMeta)', 'Two dataclasses', 'Protocol with dataclass'], 1, 'Combine via class Meta(SingletonMeta, ABCMeta).'],
-  ['m', 'How do tests usually reset a cached factory singleton?', ['Restart Python', 'get_settings.cache_clear() in a fixture', 'del sys.modules', 'gc.collect()'], 1, 'Before and after each test.'],
-  ['m', 'Singleton vs Flyweight?', ['Same', 'Singleton: one instance; Flyweight: one shared immutable instance per intrinsic state', 'Flyweight is mutable', 'Singleton shares state per key'], 1, 'Uniqueness vs memory sharing.'],
-  ['m', 'Why do module-level instances avoid the lazy-init race?', ['They are immutable', 'The import system holds a per-module lock while executing the module', 'They use GIL tricks', 'They do not'], 1, 'Eager creation at import.'],
-  ['o', `class S:
-    _i = None
-    def __new__(cls):
-        if cls._i is None:
-            cls._i = super().__new__(cls)
-        return cls._i
-print(S() is S())`, ["True", "False", "TypeError", "None"], 0, '__new__ returns the cached instance.'],
-  ['o', `class S:
-    _i = None
-    def __new__(cls):
-        if cls._i is None:
-            cls._i = super().__new__(cls)
-        return cls._i
-    def __init__(self):
-        self.count = getattr(self, "count", 0) + 1
-S(); S(); s = S()
-print(s.count)`, ["3", "1", "0", "AttributeError"], 0, '__init__ ran on every call.'],
-  ['o', `class Meta(type):
-    _inst = {}
-    def __call__(cls, *a, **k):
-        if cls not in cls._inst:
-            cls._inst[cls] = super().__call__(*a, **k)
-        return cls._inst[cls]
-class A(metaclass=Meta):
-    def __init__(self): print("init")
-class B(metaclass=Meta): pass
-A(); A()
-print(A() is A(), A() is B())`, ["init\nTrue False", "init\ninit\nTrue False", "True False", "init\nTrue True"], 0, 'One instance per class; __init__ once.'],
-  ['o', `import functools
-@functools.cache
-def get():
-    print("create")
-    return object()
-a = get(); b = get()
-print(a is b)`, ["create\nTrue", "create\ncreate\nFalse", "True", "create\nFalse"], 0, 'Created once, cached afterwards.'],
-  ['o', `import functools
-@functools.cache
-def get(): return object()
-a = get()
-get.cache_clear()
-print(a is get())`, ["False", "True", "None", "AttributeError"], 0, 'cache_clear forces a new instance.'],
-  ['o', `class Borg:
-    _s = {}
-    def __init__(self): self.__dict__ = Borg._s
-a, b = Borg(), Borg()
-a.x = 1
-print(a is b, b.x)`, ["False 1", "True 1", "False AttributeError", "True None"], 0, 'Different objects, shared state.'],
-  ['o', `_MISSING = object()
-def get(d, k, default=_MISSING):
-    if k in d: return d[k]
-    if default is _MISSING: return "required"
-    return default
-print(get({}, "a"), get({}, "a", None))`, ["required None", "None None", "required required", "KeyError"], 0, 'A sentinel distinguishes “not passed” from None.'],
-  ['o', `import enum
-class Color(enum.Enum):
-    RED = 1
-print(Color(1) is Color.RED, Color["RED"] is Color.RED)`, ["True True", "False True", "True False", "False False"], 0, 'Enum members are singletons.'],
-  ['o', `import logging
-print(logging.getLogger("a.b") is logging.getLogger("a.b"), logging.getLogger("a") is logging.getLogger("b"))`, ["True False", "True True", "False False", "False True"], 0, 'One logger per name.'],
-  ['o', `import sys, json
-import json as j2
-print(sys.modules["json"] is j2 is json)`, ["True", "False", "KeyError", "None"], 0, 'Modules are cached in sys.modules.'],
-  ['o', `class S:
-    _i = None
-    @classmethod
-    def instance(cls):
-        if cls._i is None:
-            cls._i = cls()
-        return cls._i
-class T(S): pass
-print(S.instance() is T.instance(), type(T.instance()).__name__)`, ["True S", "False T", "True T", "False S"], 0, 'S created first; T inherits S._i, so it returns the S instance.'],
-  ['o', `class Counter:
-    def __init__(self): self.n = 0
-counter = Counter()
-def hit(): counter.n += 1
-hit(); hit()
-print(counter.n)`, ["2", "0", "1", "UnboundLocalError"], 0, 'A module-level instance used as a singleton (attribute mutation needs no global statement).'],
-  ['t', 'Describe four ways to implement a singleton in Python and their trade-offs.', '1) Override __new__ to return a cached instance: simple, but __init__ runs on every call and must be guarded, and subclass instance storage needs care. 2) A metaclass whose __call__ caches one instance per class: __init__ runs once and every class using it gets its own singleton, but it is metaprogramming and can conflict with other metaclasses such as ABCMeta. 3) A module-level instance: idiomatic, eager, thread-safe via the import lock. 4) A functools.cache factory function: lazy and resettable in tests with cache_clear(). Borg/Monostate shares state between many instances instead.'],
-  ['t', 'Why is Singleton often called an anti-pattern?', 'It is global mutable state with a class around it. Dependencies become hidden (functions reach for Config.get() instead of declaring them), tests become order-dependent because state leaks between them, it violates single responsibility (the class also manages its lifetime), it resists subclassing and mocking, and it is not truly single across processes, pickling or module reloads. The useful part, “only one instance”, is better handled by creating one object at the composition root and injecting it.'],
-  ['t', 'How do you make lazy singleton creation thread-safe?', 'Lazy creation is check-then-act, so two threads can both observe None and both create instances (the GIL does not make the sequence atomic, and free-threaded Python has no GIL). Use double-checked locking: check without the lock for the fast path, acquire a threading.Lock, check again, and create only if still missing. Alternatively create the instance eagerly at import time; module execution is protected by the import lock.'],
-  ['t', 'How would you test code that depends on a singleton?', 'Prefer refactoring towards injection: add an optional parameter defaulting to the singleton so tests pass a fake. For cached factories call cache_clear() in a pytest fixture before and after each test. For __new__/metaclass singletons reset the cached instance in a fixture. Or patch the access point with unittest.mock.patch so the code under test receives a fake. Frameworks provide overrides, such as FastAPI dependency_overrides and Django override_settings.'],
-  ['t', 'Which singletons are perfectly acceptable, and why?', 'Immutable ones, because they have no state to leak: None, True/False, Ellipsis, NotImplemented, enum members, and sentinel objects like _MISSING = object() compared with is. Keyed registries (multitons) such as logging.getLogger(name) are also fine because configuration should apply everywhere for that name. Module-level constants and configuration loaded once and treated as read-only are acceptable too.'],
-  ['t', 'Explain the __init__ gotcha with __new__-based singletons.', 'Calling Config() runs type.__call__, which calls Config.__new__ and then, if the returned object is an instance of Config, calls __init__ on it. When __new__ returns the cached instance, __init__ still runs and reinitialises its state on every call. Fixes: guard __init__ with an “already initialised” flag, perform setup in __new__ only, or use a metaclass whose __call__ returns the cached instance without calling __init__ again.'],
-  ['t', 'How does FastAPI recommend handling settings, and why is it better than a classic singleton?', 'Define a Settings class (pydantic-settings) and a get_settings() function decorated with functools.lru_cache, and inject it with Depends(get_settings). The object is created once per process (lazily), dependencies are explicit in function signatures, and tests can replace it via app.dependency_overrides or cache_clear(), so there is no hidden global access and no test pollution.'],
-  ['t', 'What is the Borg pattern and when would you use it?', 'Borg (Monostate) gives every instance the same __dict__ (self.__dict__ = Shared._state), so any number of objects share one state while having different identities. It lets code create instances freely (e.g. subclasses) while enforcing shared state. It is rarely needed; it has the same global-state drawbacks as a singleton plus surprising identity semantics (a is b is False even though they behave identically).'],
-  ['t', 'Is a singleton unique in a multi-process web deployment?', 'No. Each process (Gunicorn/uvicorn worker, Celery worker, multiprocessing child) imports modules and creates its own instance. Anything that must be unique across processes, such as rate-limit counters, caches or locks, belongs in shared infrastructure (Redis, the database). Forked processes may also inherit a copy of an already-created instance, including open connections that must not be shared, which is why connection pools are often created after fork.'],
-  ['t', 'Compare Singleton, Multiton and Flyweight.', 'Singleton: exactly one instance of a class. Multiton: one instance per key, held in a registry (logging.getLogger(name)). Flyweight: one shared immutable instance per distinct intrinsic state, used to save memory when huge numbers of objects are similar. Singleton and Multiton are about identity and lifetime; Flyweight is about sharing immutable state to reduce memory, and its instances are never mutated.'],
-  ['c', 'Metaclass singleton with double-checked locking', 'Write metaclass `SingletonMeta` with a class-level `_instances` dict and a `threading.Lock`. Its `__call__` must create the instance once per class (double-checked locking), so `__init__` runs only once. Classes `Registry` (with `self.items = []` set in __init__ and an `init_calls` class counter incremented in __init__) and `Metrics` must each have their own single instance.', `class SingletonMeta(type):
-    pass
-
-class Registry(metaclass=SingletonMeta):
-    init_calls = 0
-    def __init__(self):
-        Registry.init_calls += 1
-        self.items = []
-
-class Metrics(metaclass=SingletonMeta):
-    pass`, `Registry().items.append("a")
-assert Registry().items == ["a"]
-assert Registry() is Registry()
-assert Registry.init_calls == 1
-assert Metrics() is Metrics() and Metrics() is not Registry()
-assert isinstance(SingletonMeta._lock, type(__import__("threading").Lock()))`, `import threading
-
-class SingletonMeta(type):
-    _instances = {}
-    _lock = threading.Lock()
-    def __call__(cls, *args, **kwargs):
-        if cls not in cls._instances:
-            with cls._lock:
-                if cls not in cls._instances:
-                    cls._instances[cls] = super().__call__(*args, **kwargs)
-        return cls._instances[cls]
-
-class Registry(metaclass=SingletonMeta):
-    init_calls = 0
-    def __init__(self):
-        Registry.init_calls += 1
-        self.items = []
-
-class Metrics(metaclass=SingletonMeta):
-    pass`],
-  ['c', 'Guarded __new__ singleton', 'Fix `Config` so that `Config()` always returns the same object AND its `values` dict is initialised only once (so values set earlier survive later `Config()` calls). Keep `__new__`-based creation. Add classmethod `reset()` that discards the instance (for tests).', `class Config:
-    _instance = None
-    def __new__(cls):
-        return super().__new__(cls)
-    def __init__(self):
-        self.values = {"debug": False}`, `a = Config()
-a.values["debug"] = True
-b = Config()
-assert a is b and b.values["debug"] is True
-Config.reset()
-c = Config()
-assert c is not a and c.values == {"debug": False}`, `class Config:
-    _instance = None
-    def __new__(cls):
-        if cls._instance is None:
-            cls._instance = super().__new__(cls)
-        return cls._instance
-    def __init__(self):
-        if getattr(self, "_ready", False):
-            return
-        self.values = {"debug": False}
-        self._ready = True
-    @classmethod
-    def reset(cls):
-        cls._instance = None`],
-  ['c', 'Refactor a hidden singleton into injection', 'The starter’s `charge(amount)` reads the tax rate from a global `CONFIG` singleton. Rewrite so `charge(amount, settings=None)` uses `settings.tax_rate` when given, otherwise `get_settings().tax_rate`, where `get_settings` is a `functools.cache`d factory returning `Settings()` (tax_rate 0.18). Return round(amount * (1 + rate), 2). Tests must be able to pass their own settings and to reset the cache.', `class Settings:
-    tax_rate = 0.18
-
-CONFIG = Settings()
-
-def charge(amount):
-    return round(amount * (1 + CONFIG.tax_rate), 2)`, `class Fake:
-    tax_rate = 0.0
-assert charge(100) == 118.0
-assert charge(100, settings=Fake()) == 100.0
-assert get_settings() is get_settings()
-first = get_settings()
-get_settings.cache_clear()
-assert get_settings() is not first
-assert charge(50) == 59.0`, `import functools
-
-class Settings:
-    def __init__(self, tax_rate=0.18):
-        self.tax_rate = tax_rate
-
-@functools.cache
-def get_settings():
-    return Settings()
-
-def charge(amount, settings=None):
-    s = settings if settings is not None else get_settings()
-    return round(amount * (1 + s.tax_rate), 2)`],
-],
-/* == end dp-singleton == */
 /* == dp-intro == */
 'dp-intro': [
   ["m", "Who wrote the 1994 book that catalogued the 23 classic design patterns?", ["Martin Fowler and Kent Beck","Guido van Rossum","Robert C. Martin","Gamma, Helm, Johnson and Vlissides (the Gang of Four)"], 3, "The “Gang of Four” (GoF) book, Design Patterns: Elements of Reusable Object-Oriented Software."],
@@ -1402,4 +1204,202 @@ def make(kind, **changes):
     return replace(proto, **changes)`],
 ],
 /* == end dp-prototype == */
+/* == dp-singleton == */
+'dp-singleton': [
+  ["m", "What two things does Singleton promise?", ["Speed and safety","Lazy loading and caching","Immutability and hashing","Exactly one instance and a global access point"], 3, "Two concerns bundled together."],
+  ["m", "With a __new__-based singleton, what happens on every Config() call?", ["__init__ runs again on the cached object","Nothing","A new object is created","A TypeError"], 0, "Guard __init__ or use a metaclass."],
+  ["m", "Why does a metaclass singleton run __init__ only once?", ["Metaclasses skip __init__","Python caches __init__","Its __call__ controls the whole construction and returns the cached instance before calling type.__call__ again","It uses __slots__"], 2, "type.__call__ is what runs __new__ and __init__."],
+  ["m", "What is the most Pythonic simple singleton?", ["A metaclass","A module-level instance (or a cached factory function)","A class of static methods","A Borg"], 1, "Modules are imported once."],
+  ["m", "Why are module-level instances effectively singletons?", ["Python forbids re-imports","They are frozen","They live in C","Modules execute once and are cached in sys.modules"], 3, "Every import returns the same module object."],
+  ["m", "functools.cache on a factory function gives you…", ["a new object per call","a lazy single instance that tests can reset with cache_clear()","thread-local instances","a proxy"], 1, "The FastAPI get_settings idiom."],
+  ["m", "What is the Borg (Monostate) pattern?", ["Many instances sharing one __dict__ (shared state)","One instance","One instance per thread","A registry"], 0, "Different identities, same state."],
+  ["m", "Why is lazy singleton creation a race condition?", ["The GIL prevents it","Python is single-threaded","Check-then-act: two threads can both see None and both create","It is not"], 2, "Use a lock with double checking."],
+  ["m", "Double-checked locking means…", ["check without the lock, then lock and check again before creating","locking twice","two locks","checking twice after creating"], 0, "Fast path plus safe path."],
+  ["m", "What is the main objection to a global, changeable singleton?", ["It is slow","It needs too much memory","Dependencies are invisible, and tests influence each other through the common state","It cannot have methods"], 2, "Two tests pass alone and fail together, depending on their order."],
+  ["m", "How do you get exactly one pool without a global access point?", ["With a metaclass","`main()` creates one and hands it to all who need it","With a lock in the constructor","With a class attribute in capitals"], 1, "The number is decided by the one who creates it, not by the class."],
+  ["m", "A web application runs with four worker processes. How many instances of “the” singleton are there?", ["One, the operating system shares it","Four, but they are synchronised","None, singletons need threads","Four, one in each process"], 3, "Each process has its own memory. What must be common belongs in the database or in Redis."],
+  ["m", "Better alternative to a singleton accessed globally?", ["More globals","A Borg","Create one instance at the composition root and inject it","A static class"], 2, "“One” is a lifetime choice."],
+  ["m", "Which of these is a harmless singleton?", ["A mutable global cache","A global DB session","A global request object","None (and enum members)"], 3, "Immutable singletons do not leak state."],
+  ["m", "logging.getLogger(\"app\") is best described as…", ["a Multiton: one instance per name","a Singleton","a Prototype","a Builder"], 0, "Same name, same logger."],
+  ["m", "A sentinel like `_MISSING = object()` is compared with…", ["==","is","isinstance","hash"], 1, "Identity is the point."],
+  ["m", "Which combination may cause a metaclass conflict?", ["SingletonMeta with a plain class","Two dataclasses","Protocol with dataclass","SingletonMeta with an ABC (ABCMeta)"], 3, "Combine via class Meta(SingletonMeta, ABCMeta)."],
+  ["m", "How do tests usually reset a cached factory singleton?", ["Restart Python","del sys.modules","get_settings.cache_clear() in a fixture","gc.collect()"], 2, "Before and after each test."],
+  ["m", "Singleton vs Flyweight?", ["Same","Singleton: one instance; Flyweight: one shared immutable instance per intrinsic state","Flyweight is mutable","Singleton shares state per key"], 1, "Uniqueness vs memory sharing."],
+  ["m", "`python app.py` is running, and another module writes `import app`. What happens?", ["The file is executed a second time under the name `app`, with new objects","The import finds the running module","An ImportError","Python refuses because of a circular import"], 0, "The running file is called `__main__` in `sys.modules`. So its “only” pool exists twice."],
+  ["o", `class S:
+    _i = None
+    def __new__(cls):
+        if cls._i is None:
+            cls._i = super().__new__(cls)
+        return cls._i
+print(S() is S())`, ["False","TypeError","None","True"], 3, "__new__ returns the cached instance."],
+  ["o", `class S:
+    _it = None
+    def __new__(cls, *a):
+        if cls._it is None: cls._it = super().__new__(cls)
+        return cls._it
+    def __init__(self, path): self.path = path
+a = S("a.toml")
+b = S("b.toml")
+print(a is b, a.path)`, ["True a.toml","True b.toml","False a.toml","TypeError"], 1, "The object is the same, and `__init__` runs on it again with the new argument."],
+  ["o", `class Meta(type):
+    _inst = {}
+    def __call__(cls, *a, **k):
+        if cls not in cls._inst:
+            cls._inst[cls] = super().__call__(*a, **k)
+        return cls._inst[cls]
+class A(metaclass=Meta):
+    def __init__(self): print("init", end=" ")
+class B(metaclass=Meta): pass
+A(); A()
+print(A() is A(), A() is B())`, ["init init True False","True False","init True False","init True True"], 2, "One instance per class; __init__ once."],
+  ["o", `import functools
+@functools.cache
+def get():
+    print("create", end=" ")
+    return object()
+a = get(); b = get()
+print(a is b)`, ["create True","create create False","True","create False"], 0, "Created once, cached afterwards."],
+  ["o", `import functools
+@functools.cache
+def get(): return object()
+a = get()
+get.cache_clear()
+print(a is get())`, ["True","False","None","AttributeError"], 1, "cache_clear forces a new instance."],
+  ["o", `class Borg:
+    _s = {}
+    def __init__(self): self.__dict__ = Borg._s
+a, b = Borg(), Borg()
+a.x = 1
+print(a is b, b.x)`, ["False 1","True 1","False AttributeError","True None"], 0, "Different objects, shared state."],
+  ["o", `_MISSING = object()
+def get(d, k, default=_MISSING):
+    if k in d: return d[k]
+    if default is _MISSING: return "required"
+    return default
+print(get({}, "a"), get({}, "a", None))`, ["None None","required required","KeyError","required None"], 3, "A sentinel distinguishes “not passed” from None."],
+  ["o", `import enum
+class Color(enum.Enum):
+    RED = 1
+print(Color(1) is Color.RED, Color["RED"] is Color.RED)`, ["False True","True False","True True","False False"], 2, "Enum members are singletons."],
+  ["o", `import logging
+print(logging.getLogger("a.b") is logging.getLogger("a.b"), logging.getLogger("a") is logging.getLogger("b"))`, ["True True","False False","True False","False True"], 2, "One logger per name."],
+  ["o", `import copy, enum
+class Color(enum.Enum):
+    RED = 1
+class Pool: pass
+p = Pool()
+print(copy.deepcopy(Color.RED) is Color.RED, copy.deepcopy(p) is p)`, ["True True","False False","TypeError","True False"], 3, "Enum members remain themselves. An ordinary “only” object is simply copied."],
+  ["o", `class S:
+    _i = None
+    @classmethod
+    def instance(cls):
+        if cls._i is None:
+            cls._i = cls()
+        return cls._i
+class T(S): pass
+print(S.instance() is T.instance(), type(T.instance()).__name__)`, ["False T","True S","True T","False S"], 1, "S created first; T inherits S._i, so it returns the S instance."],
+  ["o", `import functools
+@functools.cache
+def get_pool(name): return object()
+print(get_pool("a") is get_pool("a"), get_pool("a") is get_pool("b"), get_pool.cache_info().currsize)`, ["True False 2","True True 1","False False 3","True False 3"], 0, "One object per argument: a multiton in two lines."],
+  ["t", "Describe four ways to implement a singleton in Python and their trade-offs.", "1) Override __new__ to return a cached instance: simple, but __init__ runs on every call and must be guarded, and subclass instance storage needs care. 2) A metaclass whose __call__ caches one instance per class: __init__ runs once and every class using it gets its own singleton, but it is metaprogramming and can conflict with other metaclasses such as ABCMeta. 3) A module-level instance: idiomatic, eager, thread-safe via the import lock. 4) A functools.cache factory function: lazy and resettable in tests with cache_clear(). Borg/Monostate shares state between many instances instead."],
+  ["t", "Why is Singleton often called an anti-pattern?", "It is global mutable state with a class around it. Dependencies become hidden (functions reach for Config.get() instead of declaring them), tests become order-dependent because state leaks between them, it violates single responsibility (the class also manages its lifetime), it resists subclassing and mocking, and it is not truly single across processes, pickling or module reloads. The useful part, “only one instance”, is better handled by creating one object at the composition root and injecting it."],
+  ["t", "How do you make lazy singleton creation thread-safe?", "Lazy creation is check-then-act, so two threads can both observe None and both create instances (the GIL does not make the sequence atomic, and free-threaded Python has no GIL). Use double-checked locking: check without the lock for the fast path, acquire a threading.Lock, check again, and create only if still missing. Alternatively create the instance eagerly at import time; module execution is protected by the import lock."],
+  ["t", "How would you test code that depends on a singleton?", "Prefer refactoring towards injection: add an optional parameter defaulting to the singleton so tests pass a fake. For cached factories call cache_clear() in a pytest fixture before and after each test. For __new__/metaclass singletons reset the cached instance in a fixture. Or patch the access point with unittest.mock.patch so the code under test receives a fake. Frameworks provide overrides, such as FastAPI dependency_overrides and Django override_settings."],
+  ["t", "Which singletons are perfectly acceptable, and why?", "Immutable ones, because they have no state to leak: None, True/False, Ellipsis, NotImplemented, enum members, and sentinel objects like _MISSING = object() compared with is. Keyed registries (multitons) such as logging.getLogger(name) are also fine because configuration should apply everywhere for that name. Module-level constants and configuration loaded once and treated as read-only are acceptable too."],
+  ["t", "Explain the __init__ gotcha with __new__-based singletons.", "Calling Config() runs type.__call__, which calls Config.__new__ and then, if the returned object is an instance of Config, calls __init__ on it. When __new__ returns the cached instance, __init__ still runs and reinitialises its state on every call. Fixes: guard __init__ with an “already initialised” flag, perform setup in __new__ only, or use a metaclass whose __call__ returns the cached instance without calling __init__ again."],
+  ["t", "How does FastAPI recommend handling settings, and why is it better than a classic singleton?", "Define a Settings class (pydantic-settings) and a get_settings() function decorated with functools.lru_cache, and inject it with Depends(get_settings). The object is created once per process (lazily), dependencies are explicit in function signatures, and tests can replace it via app.dependency_overrides or cache_clear(), so there is no hidden global access and no test pollution."],
+  ["t", "What is the Borg pattern and when would you use it?", "Borg (Monostate) gives every instance the same __dict__ (self.__dict__ = Shared._state), so any number of objects share one state while having different identities. It lets code create instances freely (e.g. subclasses) while enforcing shared state. It is rarely needed; it has the same global-state drawbacks as a singleton plus surprising identity semantics (a is b is False even though they behave identically)."],
+  ["t", "Is a singleton unique in a multi-process web deployment?", "No. Each process (Gunicorn/uvicorn worker, Celery worker, multiprocessing child) imports modules and creates its own instance. Anything that must be unique across processes, such as rate-limit counters, caches or locks, belongs in shared infrastructure (Redis, the database). Forked processes may also inherit a copy of an already-created instance, including open connections that must not be shared, which is why connection pools are often created after fork."],
+  ["t", "Compare Singleton, Multiton and Flyweight.", "Singleton: exactly one instance of a class. Multiton: one instance per key, held in a registry (logging.getLogger(name)). Flyweight: one shared immutable instance per distinct intrinsic state, used to save memory when huge numbers of objects are similar. Singleton and Multiton are about identity and lifetime; Flyweight is about sharing immutable state to reduce memory, and its instances are never mutated."],
+  ["c", "Metaclass singleton with double-checked locking", "Write metaclass `SingletonMeta` with a class-level `_instances` dict and a `threading.Lock`. Its `__call__` must create the instance once per class (double-checked locking), so `__init__` runs only once. Classes `Registry` (with `self.items = []` set in __init__ and an `init_calls` class counter incremented in __init__) and `Metrics` must each have their own single instance.", `class SingletonMeta(type):
+    pass
+
+class Registry(metaclass=SingletonMeta):
+    init_calls = 0
+    def __init__(self):
+        Registry.init_calls += 1
+        self.items = []
+
+class Metrics(metaclass=SingletonMeta):
+    pass`, `Registry().items.append("a")
+assert Registry().items == ["a"]
+assert Registry() is Registry()
+assert Registry.init_calls == 1
+assert Metrics() is Metrics() and Metrics() is not Registry()
+assert isinstance(SingletonMeta._lock, type(__import__("threading").Lock()))`, `import threading
+
+class SingletonMeta(type):
+    _instances = {}
+    _lock = threading.Lock()
+    def __call__(cls, *args, **kwargs):
+        if cls not in cls._instances:
+            with cls._lock:
+                if cls not in cls._instances:
+                    cls._instances[cls] = super().__call__(*args, **kwargs)
+        return cls._instances[cls]
+
+class Registry(metaclass=SingletonMeta):
+    init_calls = 0
+    def __init__(self):
+        Registry.init_calls += 1
+        self.items = []
+
+class Metrics(metaclass=SingletonMeta):
+    pass`],
+  ["c", "Guarded __new__ singleton", "Fix `Config` so that `Config()` always returns the same object AND its `values` dict is initialised only once (so values set earlier survive later `Config()` calls). Keep `__new__`-based creation. Add classmethod `reset()` that discards the instance (for tests).", `class Config:
+    _instance = None
+    def __new__(cls):
+        return super().__new__(cls)
+    def __init__(self):
+        self.values = {"debug": False}`, `a = Config()
+a.values["debug"] = True
+b = Config()
+assert a is b and b.values["debug"] is True
+Config.reset()
+c = Config()
+assert c is not a and c.values == {"debug": False}`, `class Config:
+    _instance = None
+    def __new__(cls):
+        if cls._instance is None:
+            cls._instance = super().__new__(cls)
+        return cls._instance
+    def __init__(self):
+        if getattr(self, "_ready", False):
+            return
+        self.values = {"debug": False}
+        self._ready = True
+    @classmethod
+    def reset(cls):
+        cls._instance = None`],
+  ["c", "Refactor a hidden singleton into injection", "The starter’s `charge(amount)` reads the tax rate from a global `CONFIG` singleton. Rewrite so `charge(amount, settings=None)` uses `settings.tax_rate` when given, otherwise `get_settings().tax_rate`, where `get_settings` is a `functools.cache`d factory returning `Settings()` (tax_rate 0.18). Return round(amount * (1 + rate), 2). Tests must be able to pass their own settings and to reset the cache.", `class Settings:
+    tax_rate = 0.18
+
+CONFIG = Settings()
+
+def charge(amount):
+    return round(amount * (1 + CONFIG.tax_rate), 2)`, `class Fake:
+    tax_rate = 0.0
+assert charge(100) == 118.0
+assert charge(100, settings=Fake()) == 100.0
+assert get_settings() is get_settings()
+first = get_settings()
+get_settings.cache_clear()
+assert get_settings() is not first
+assert charge(50) == 59.0`, `import functools
+
+class Settings:
+    def __init__(self, tax_rate=0.18):
+        self.tax_rate = tax_rate
+
+@functools.cache
+def get_settings():
+    return Settings()
+
+def charge(amount, settings=None):
+    s = settings if settings is not None else get_settings()
+    return round(amount * (1 + s.tax_rate), 2)`],
+],
+/* == end dp-singleton == */
 };

@@ -487,10 +487,110 @@ const ptShort = play(r => {
   r.tag('t', 'next: one single object for the whole program', 500, 400, 'hot'); r.beat('Next comes the opposite of copying: only one, for everybody.');
 });
 
+/* ---------- dp-singleton ---------- */
+const sgPools = play(r => {
+  cell(r, 'a', 'shop.py', 130, 90, 120, 'acc2'); cell(r, 'p', 'pool: 60', 380, 90, 130, 'good'); r.edge('a', 'p', 'line>'); const B = bars(r, 'b', [['limit', 200, '100', ''], ['in use', 120, '60', 'good']], 380, { x: 680, step: 170, w: 110 }); B.put(0); B.put(1); r.beat('One pool with 60 connections. The database allows 100.');
+  cell(r, 'c', 'report.py', 130, 230, 120, 'acc2'); r.beat('A new module also needs the database.');
+  cell(r, 'q', 'pool: 60', 380, 230, 130, 'bad'); r.edge('c', 'q', 'bad>'); B.set(1, 240, '120', 'bad'); r.beat('It makes a pool of its own: 120 connections are wanted.', null, BAD);
+  cell(r, 'e', 'too many connections', 380, 330, 210, 'bad'); r.beat('The database refuses. Each pool by itself is perfectly fine.', null, BAD);
+  r.del('q', 'e'); r.edge('c', 'p', 'ok>'); B.set(1, 120, '60', 'good'); r.beat('There must be one. But who takes care of that?');
+});
+const sgPromises = play(r => {
+  cell(r, 's', 'Singleton', 500, 50, 150, 'hot'); cell(r, 'a', 'only one instance', 260, 150, 200, 'good'); cell(r, 'b', 'reachable from everywhere', 740, 150, 230, 'bad'); r.edge('s', 'a', 'line>'); r.edge('s', 'b', 'line>'); r.beat('One pattern, two promises, joined by an “and”.');
+  ['Config()', 'Config()', 'Config()'].forEach((t, i) => cell(r, 'c' + i, t, 120 + i * 140, 250, 115, '')); cell(r, 'o', 'one object', 260, 350, 130, 'good'); [0, 1, 2].forEach(i => r.go('c' + i, 'o', '')); r.beat('The number: however often you ask, it is the same object.');
+  const P = [[610, 250], [740, 250], [870, 250], [670, 320], [810, 320]]; P.forEach(([x, y], i) => cell(r, 'd' + i, 'code', x, y, 80, '')); cell(r, 'g', 'Config.instance()', 740, 400, 190, 'bad'); P.forEach((_, i) => r.go('d' + i, 'g', '', 'bad')); r.beat('The access: any code can reach it, however deep it lies.', null, BAD);
+  r.hot('a', 'good'); r.beat('The first is often a real need.'); r.hot('b', 'bad'); r.beat('The second is a convenience, and nearly all the trouble comes from it.', null, BAD);
+});
+const sgModule = play(r => {
+  ['a.py', 'b.py', 'c.py'].forEach((t, i) => cell(r, 'f' + i, t, 110, 90 + i * 100, 90, '')); obj(r, 's', 'sys.modules', [['—', ' ']], 420, 150, 190); obj(r, 'd', 'db.py', [['pool', ' ']], 790, 150, 190, 'acc2'); r.beat('Three files write: from db import pool.');
+  r.go('f0', 's', 'import db'); r.go('s', 'd', 'not there: execute'); r.set('d', { rows: [['pool', 'Pool()', 'good']] }); r.set('s', { rows: [['db', '●', 'good']] }); r.beat('The first import executes the file. The pool comes into being.');
+  r.go('f1', 's', 'import db'); r.hot('s', 'good'); r.beat('The second finds the module in sys.modules. Nothing is executed.'); r.go('f2', 's', 'import db'); r.beat('The third as well. All three have the same pool.');
+  cell(r, 't', 'a test wants one small function of db.py', 300, 390, 340, 'hot'); cell(r, 'u', 'opens connections', 790, 390, 180, 'bad'); r.go('t', 'u', '', 'bad'); r.beat('The price: it is created at import, needed or not.', null, BAD);
+});
+const sgCache = play(r => {
+  r.code(20, 40, 400, '@functools.cache\ndef get_settings():\n    return Settings()'); cell(r, 'c', 'cache: empty', 620, 70, 170, ''); r.beat('An ordinary class and a function with a memory.', 0);
+  cell(r, 'u1', 'get_settings()', 130, 240, 150, 'acc2'); r.go('u1', 'code', ''); r.set('c', { v: 'cache: ●', s: 'good' }); cell(r, 's', 'Settings', 870, 70, 130, 'good'); r.edge('c', 's', 'ok>'); r.beat('The first call runs the function and keeps the result.', 2);
+  cell(r, 'u2', 'get_settings()', 330, 240, 150, 'acc2'); r.go('u2', 'c', ''); r.beat('The second call gets the same object. The function does not run.');
+  cell(r, 't', 'cache_clear()', 620, 240, 160, 'hot'); r.go('t', 'c', ''); r.cut('c', 's'); r.set('c', { v: 'cache: empty', s: '' }); r.beat('A test can empty the memory. The classic form has no such exit.');
+  ['get_pool("orders")', 'get_pool("users")'].forEach((t, i) => { cell(r, 'g' + i, t, 250, 340 + i * 60, 210, ''); cell(r, 'h' + i, 'pool ' + (i + 1), 620, 340 + i * 60, 110, 'good'); r.go('g' + i, 'h' + i, ''); }); r.beat('With an argument there is one object per argument.');
+});
+const sgInit = play(r => {
+  r.code(20, 30, 430, 'class Config:\n    def __new__(cls):\n        if cls._it is None:\n            cls._it = super().__new__(cls)\n        return cls._it\n    def __init__(self):\n        self.values = {}'); obj(r, 'o', 'the one object', [['values', '{}']], 740, 60, 230, 'acc2'); r.beat('a = Config(): __new__ makes the object, __init__ fills it.', 3);
+  r.set('o', { rows: [['values', 'debug: True', 'good']] }); r.beat('Somebody sets debug to True.');
+  cell(r, 'b', 'b = Config()', 740, 180, 150, 'hot'); r.go('b', 'code', ''); r.beat('Elsewhere Config() is called again. __new__ returns the old object.', 4);
+  r.go('code', 'o', '', 'bad'); r.set('o', { rows: [['values', '{}', 'bad']] }); r.beat('But Python calls __init__ on it again. debug is gone.', 6, BAD);
+  cell(r, 'g', 'if self._ready: return', 300, 300, 230, 'good'); r.beat('A guard at the beginning of __init__ helps.');
+  cell(r, 'p', 'Config("b.toml")', 620, 300, 170, 'bad'); cell(r, 'q', 'settings of a.toml', 840, 300, 180, 'bad'); r.go('p', 'q', '', 'bad'); r.beat('But what about arguments? They are ignored, silently.', null, BAD);
+});
+const sgMeta = play(r => {
+  cell(r, 'u', 'Metrics()', 120, 180, 120, 'acc2'); box(r, 'M', 430, 180, 330, 170, AMB, 'SingletonMeta.__call__', 'hot'); inn(r, 'd', 'dict: empty', 430, 190, 200, ''); cell(r, 'n', '__new__', 770, 130, 120, ''); cell(r, 'i', '__init__', 770, 230, 120, ''); r.beat('A call on a class goes to the __call__ of its metaclass.');
+  r.go('u', 'M_t', ''); r.go('d', 'n', ''); r.hot('n', 'good'); r.beat('The first time it lets the call through: __new__ …'); r.go('n', 'i', ''); r.hot('i', 'good'); r.set('d', { v: 'dict: Metrics → ●', s: 'good' }); r.beat('… and __init__. Then it notes the object.');
+  r.go('u', 'd', ''); r.set('n', { s: 'dim' }); r.set('i', { s: 'dim' }); r.beat('The second time it finds it. Neither of the two runs: no trap.');
+  cell(r, 'a', 'class X(ABC, metaclass=SingletonMeta)', 330, 350, 360, 'bad'); cell(r, 'b', 'TypeError: metaclass conflict', 770, 350, 270, 'bad'); r.go('a', 'b', '', 'bad'); r.beat('But together with an ABC the two metaclasses quarrel.', null, BAD);
+  r.tag('t', 'much machinery for what @cache does in one line', 500, 410, 'hot'); r.beat('Correct, and nearly always too much.');
+});
+const sgRace = play(r => {
+  const L = lanes(r, 'l', ['thread A', 'thread B'], { x: 170, y: 70, dy: 75, T: 10, w: 780 }); L.put(0, 0, 1.6, 'None?', 'hot'); r.beat('Thread A looks: there is none yet.'); L.put(0, 1.7, 6, 'Pool() opens connections …', ''); L.put(1, 2.2, 3.8, 'None?', 'hot'); r.beat('While A is creating, B looks. Still none.');
+  L.put(1, 3.9, 8.2, 'Pool() opens connections …', 'bad'); r.beat('So B creates one as well. Two pools, one without an owner.', null, BAD);
+  const M = lanes(r, 'm', ['A', 'B'], { x: 170, y: 270, dy: 75, T: 10, w: 780 }); M.put(0, 0, 1.2, 'look', ''); M.put(0, 1.3, 6, 'lock · look · create', 'good'); M.put(1, 1.5, 2.7, 'look', ''); M.put(1, 2.8, 6, 'waits for the lock', 'dim'); r.beat('With a lock: B sees nothing too, but has to wait.');
+  M.put(1, 6.1, 8.6, 'look again: there!', 'good'); r.beat('And looks again when its turn comes. Now there is one.'); M.put(0, 8.7, 10, 'look', 'good'); r.beat('Later everybody only looks, without a lock. That is quick.');
+});
+const sgTwice = play(r => {
+  cell(r, 'g', 'Gunicorn', 120, 110, 120, 'acc2'); [0, 1, 2, 3].forEach(i => { box(r, 'P' + i, 320 + i * 175, 110, 155, 100, GREY, 'worker ' + (i + 1), 'dim'); inn(r, 'p' + i, 'pool: 60', 320 + i * 175, 125, 110, i ? 'bad' : 'good'); }); r.beat('Four processes: each has its own memory and its own “only” pool.', null, BAD);
+  cell(r, 'f', 'app.py', 120, 290, 110, 'hot'); cell(r, 'm', '__main__.pool', 420, 250, 170, 'good'); r.go('f', 'm', 'python app.py'); r.beat('One process, one file: started as a program it is called __main__.');
+  cell(r, 'a', 'app.pool', 420, 330, 170, 'bad'); r.go('f', 'a', 'import app', 'bad'); r.beat('Another module imports it as app: executed once more, a second pool.', null, BAD);
+  [['deepcopy, pickle', 'a new object'], ['reload()', 'a new object'], ['one for all servers?', 'database, Redis']].forEach(([a, b], i) => { cell(r, 'x' + i, a, 670, 235 + i * 60, 180, ''); cell(r, 'y' + i, b, 880, 235 + i * 60, 160, i === 2 ? 'good' : 'bad'); r.go('x' + i, 'y' + i, '', i === 2 ? undefined : 'bad'); }); r.beat('Copying and reloading make new ones too.');
+  r.tag('t', 'one per process and per module name', 420, 420, 'hot'); r.beat('So say precisely what “one” refers to.');
+});
+const sgHidden = play(r => {
+  cell(r, 'f', 'def charge(order)', 200, 80, 190, 'acc2'); cell(r, 'g', 'Config: tax, debug', 740, 80, 200, 'hot'); r.beat('The signature says: I need an order.');
+  r.edge('f', 'g', 'bad>', 'line 30'); r.beat('In line 30 it reaches for a global object. Nobody sees that from outside.', null, BAD);
+  cell(r, 't1', 'test 1: debug = True', 200, 220, 210, 'good'); r.go('t1', 'g', 'writes'); r.set('g', { v: 'Config: debug = True', s: 'bad' }); r.beat('Test 1 changes the object and passes.');
+  cell(r, 't2', 'test 2: expects False', 200, 300, 210, 'bad'); r.go('g', 't2', '', 'bad'); r.beat('Test 2 finds the change and fails. Alone it passes.', null, BAD);
+  cell(r, 's', 'a second database', 740, 220, 200, 'hot'); cell(r, 's2', 'Pool.instance() in 90 places', 740, 300, 270, 'bad'); r.go('s', 's2', '', 'bad'); r.beat('And when a second one is needed one day, the number 1 is everywhere.', null, BAD);
+  r.tag('t', 'a global variable in a good suit', 500, 390, 'hot'); r.beat('This is the objection. It is not about the technique.');
+});
+const sgInject = play(r => {
+  cell(r, 'm', 'main()', 120, 180, 110, 'hot'); cell(r, 'p', 'Pool', 340, 180, 110, 'good'); r.go('m', 'p', 'creates one'); r.beat('main() creates one pool. So there is one.');
+  ['Orders(pool)', 'Report(pool)', 'Users(pool)'].forEach((t, i) => { cell(r, 'o' + i, t, 600, 90 + i * 90, 160, 'acc2'); r.edge('p', 'o' + i, 'ok>'); }); r.beat('Everybody who needs it gets it in the constructor.');
+  cell(r, 't', 'Orders(FakePool())', 850, 90, 200, 'good'); r.beat('A test passes something else. Nothing to reset.');
+  cell(r, 'p2', 'Pool 2', 340, 290, 110, 'good'); r.go('m', 'p2', ''); r.cut('p', 'o1'); r.edge('p2', 'o1', 'ok>'); r.beat('A second database: main() creates two. No class notices it.');
+  r.tag('u', 'how many: decided by the creator · who needs it: written in the signature', 500, 400, 'hot'); r.beat('The first promise without the second.');
+});
+const sgHarmless = play(r => {
+  ['None', 'True', 'Color.RED', 'MISSING'].forEach((t, i) => cell(r, 'o' + i, t, 170 + i * 220, 80, 140, 'good')); r.beat('Four objects that exist once, and nobody complains about them.');
+  [0, 1, 2, 3].forEach(i => { cell(r, 'u' + i, 'x = 5', 170 + i * 220, 170, 110, 'bad'); r.go('u' + i, 'o' + i, '', 'bad'); }); r.beat('They have no state that one could change. No test leaves anything in them.');
+  [0, 1, 2, 3].forEach(i => r.del('u' + i)); cell(r, 'a', 'get(d, "a")', 200, 200, 160, ''); cell(r, 'b', 'get(d, "a", None)', 200, 270, 190, ''); cell(r, 'q', 'default is None', 490, 235, 170, 'bad'); r.go('a', 'q', '', 'bad'); r.go('b', 'q', '', 'bad'); r.beat('What sentinels are for: with None as default the two look the same.', null, BAD);
+  r.set('q', { v: 'default is MISSING', s: 'good' }); cell(r, 'r1', 'KeyError', 780, 200, 130, 'hot'); cell(r, 'r2', 'None', 780, 270, 130, 'good'); r.go('q', 'r1', ''); r.go('q', 'r2', ''); r.beat('With a unique mark they can be told apart.');
+  cell(r, 's', 'MISSING = sentinel("MISSING")', 490, 370, 290, 'acc2'); r.tag('st', 'built in since Python 3.15', 800, 370, 'dim'); r.beat('Python 3.15 has a built-in for it. It survives copying.');
+});
+const sgNames = play(r => {
+  ['orders.py', 'users.py', 'report.py'].forEach((t, i) => cell(r, 'f' + i, t, 130, 80 + i * 80, 120, '')); obj(r, 'd', 'loggers by name', [['—', ' ']], 480, 120, 220, 'acc2'); r.go('f0', 'd', '"shop.db"'); cell(r, 'l', 'Logger shop.db', 820, 100, 170, 'good'); r.set('d', { rows: [['shop.db', '●', 'good']] }); r.edge('d', 'l', 'ok>'); r.beat('The first question for a name creates the logger.');
+  r.go('f1', 'd', '"shop.db"'); r.go('d', 'l', ''); r.beat('The same name: the same object.'); r.go('f2', 'd', '"shop.web"'); r.set('d', { rows: [['shop.db', '●', ''], ['shop.web', '●', 'good']] }); cell(r, 'l2', 'Logger shop.web', 820, 190, 170, 'good'); r.edge('d', 'l2', 'ok>'); r.beat('Another name: another one. One per key.');
+  cell(r, 'k', 'get_pool(customer_id)', 200, 340, 220, 'hot'); r.arr('z', ['1', '2', '3', '…', '9,412'], 430, 340, { w: 72, idx: false, s: 'bad' }); r.go('k', 'z0', '', 'bad'); r.beat('Be careful with keys from outside: the collection grows for ever.', null, BAD);
+  r.tag('t', 'lru_cache forgets · WeakValueDictionary keeps what is in use', 500, 410, 'dim'); r.beat('So decide who removes the keys again.');
+});
+const sgOld = play(r => {
+  stairs(r, ['Config.instance() in 90 places', 'fixture: reset before and after', 'charge(amount, settings=None)', 'callers pass it on', 'the last access is in main()'], ['The starting point.', 'First make the tests independent of each other.', 'Then a door: take what is handed in, or fall back on the old object.', 'From outside inwards, one caller after the other.', 'In the end only main() knows it. The access function can go.'], ['bad', 'hot', 'good', 'good', 'good'], { w: 290 });
+  r.tag('t', 'each step can be delivered on its own', 500, 430, 'hot'); r.beat('Nothing has to be rewritten all at once.');
+});
+const sgWrite = play(r => {
+  pairs(r, [['“Write a singleton.”', '__new__ + guard for __init__', 'good', 'First show that you can do it, with the trap.'], ['“And in Python?”', 'a module, or @cache', 'good', 'Then the way one really writes it.'], ['“Threads?”', 'look, lock, look again', 'good', 'The race at the first call.'], ['“Several processes?”', 'one each: Redis, database', 'hot', 'One per process. Common things lie outside.'], ['“Would you use it?”', 'one in main(), handed in', 'good', 'And your own opinion, with the reason: the tests.']], { dy: 68, w1: 250, w2: 290 });
+  r.tag('t', 'technique → language → judgement', 500, 415, 'hot'); r.beat('These are the three things they listen for.');
+});
+const sgShort = play(r => {
+  cell(r, 'q', 'must there be only one?', 200, 90, 230, 'acc2'); cell(r, 'n', 'no: an ordinary class', 200, 180, 230, 'good'); r.go('q', 'n', ''); r.beat('Ask first whether a second one would really do harm.');
+  cell(r, 'c', 'can it be changed?', 500, 90, 190, 'acc2'); r.go('q', 'c', 'yes'); cell(r, 'm', 'no: on module level', 500, 180, 200, 'good'); r.go('c', 'm', ''); r.beat('If it cannot change, it may be as global as it likes.');
+  cell(r, 'i', 'one in main(), handed in', 820, 90, 230, 'good'); r.go('c', 'i', 'yes'); r.beat('If it can change: create one, and hand it in.');
+  ['Factory', 'Abstract F.', 'Builder', 'Prototype', 'Singleton'].forEach((t, i) => cell(r, 'k' + i, t, 160 + i * 170, 290, 150, 'good')); r.beat('The five creational patterns are complete.');
+  cell(r, 'a', 'charge()', 350, 380, 130, 'bad'); cell(r, 'b', 'make_payment()', 640, 380, 170, 'bad'); r.edge('a', 'b', 'bad'); r.beat('Now the parts have to fit together, and these two do not.', null, BAD);
+});
+
 export default {
   'dp-intro': { "Why patterns": piWhy, "Reading a pattern": piRead, "Three families": piFam, "Two principles": piTwo, "SOLID": piSolid, "UML in 5 minutes": piUml, "Interfaces in Python": piFaces, "A pattern arrives": piArrive, "Python changes them": piPython, "Pattern abuse": piAbuse, "Choosing": piChoose, "Already in use": piUsed, "In the interview": piInterview, "The map": piMap },
   'dp-factory-method': { "Welded in": fmWeld, "The gap": fmGap, "Four roles": fmRoles, "The call path": fmPath, "One step of several": fmHooks, "Hand over the class": fmPass, "Named constructors": fmNamed, "A registry": fmRegistry, "The empty registry": fmEmpty, "Too early": fmEarly, "How, not what": fmHow, "The price": fmPrice, "Next to its neighbours": fmNeighbours, "In short": fmShort },
   'dp-abstract-factory': { "Half and half": afMix, "One decision": afOne, "Five roles": afRoles, "The client": afClient, "Two directions": afAxis, "A frozen family": afFrozen, "A module per family": afModule, "Where it is decided": afRoot, "The family of the tests": afTest, "Uneven families": afUneven, "Leaks": afLeak, "In real libraries": afReal, "Said in one breath": afSaid, "In short": afShort },
   'dp-builder': { "Eleven arguments": bdEleven, "Keywords first": bdKeywords, "What is left": bdLeft, "Collect, then build": bdCollect, "The last check": bdCheck, "A sentence of steps": bdFluent, "Leftovers": bdLeftovers, "A new one each time": bdNew, "The recipe": bdRecipe, "Test data": bdTests, "In the library": bdLibrary, "Too much of it": bdTooMuch, "Neighbours": bdNeighbours, "In short": bdShort },
   'dp-prototype': { "One like this": ptLike, "The object makes its twin": ptTwin, "Copying from outside": ptOutside, "One layer": ptShallow, "All the way down": ptMemo, "Not everything": ptNot, "The hook": ptHook, "Nothing to copy": ptFrozen, "A shelf of templates": ptShelf, "Drawn on the template": ptDrawn, "A copy in the database": ptDb, "What it costs": ptCost, "Found in libraries": ptFound, "In short": ptShort },
+  'dp-singleton': { "Two pools": sgPools, "Two promises": sgPromises, "The module": sgModule, "A cached function": sgCache, "The __init__ trap": sgInit, "The metaclass": sgMeta, "Two at the first call": sgRace, "The only one, twice": sgTwice, "Hidden threads": sgHidden, "One, but handed in": sgInject, "The harmless ones": sgHarmless, "One per name": sgNames, "In old code": sgOld, "Write one, please": sgWrite, "In short": sgShort },
 };
