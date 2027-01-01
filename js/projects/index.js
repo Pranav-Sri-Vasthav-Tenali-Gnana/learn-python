@@ -4,7 +4,7 @@ export const PROJECTS = [
   { id: 'p1-expenses', kind: 'P1', t: 'Expense Tracker CLI', lv: 'Beginner → Intermediate', c: '#fbbf24', ready: true,
     d: 'Turn a messy list of expenses into a command line tool you would really use: exact money, SQLite, reports, CSV import, tests, and a package that installs with one command.',
     covers: 'Typer · dataclasses · SQLite · migrations · repository · pytest · pyproject.toml · uv' },
-  { id: 'p2-task-api', kind: 'P2', t: 'Task API', lv: 'Intermediate', c: '#2dd4bf', ready: false,
+  { id: 'p2-task-api', kind: 'P2', t: 'Task API', lv: 'Intermediate', c: '#2dd4bf', ready: true,
     d: 'A task service for several users behind HTTP: async database access, versioned schema, logins with tokens, precise errors, tests, and a container image.',
     covers: 'FastAPI · Pydantic · SQLAlchemy async · Alembic · JWT · Argon2 · pytest · Docker' },
   { id: 'p3-django-shop', kind: 'P3', t: 'Django Shop', lv: 'Intermediate → Advanced', c: '#60a5fa', ready: false,
