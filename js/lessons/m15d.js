@@ -1,149 +1,6 @@
 import { lesson } from '../mk.js';
 // Module “Complete Design Patterns” "Complete Design Patterns", part D: behavioural patterns 7-11.
 export default {
-/* == dp-visitor == */
-'dp-visitor': lesson({
-  learn: ['Recognise operations scattered across a stable class hierarchy', 'Explain double dispatch and the accept/visit protocol', 'Implement classic visitors and Pythonic visit_<Type> dispatch', 'Use functools.singledispatch and match as visitor alternatives', 'Know the trade-off: easy new operations, hard new element types', 'Recognise visitors in ast.NodeVisitor, linters, formatters and SQL compilers'],
-  met: ['New operations', 'New types', 'Encapsulation'],
-  boxes: [['client', 'Client', 'user', 'applies visitors'], ['element', 'Element', 'layers', 'accept(visitor)'], ['elements', 'Circle / Rect / Group', 'grid', 'concrete elements'], ['visitor', 'Visitor', 'eye', 'visit_x()'], ['cvisitor', 'Area / SVG / JSON', 'tool', 'concrete visitors']],
-  steps: [
-    { tag: 'PROBLEM', n: 'Scattered ops', h: 'Problem: every new operation edits every class',
-      p: ['A drawing app has `Circle`, `Rect` and `Group` (a composite of shapes). Product asks for area, SVG export, JSON export, bounding boxes, hit testing and printing. Adding each as a method on every shape class bloats the classes with unrelated concerns (SVG knowledge inside geometry classes) and edits all of them for each new operation. Doing it outside with `if isinstance(s, Circle): ... elif isinstance(s, Rect): ...` scatters type switches that silently miss new types.',
-        'The **set of classes is stable**, but **operations keep coming**.'],
-      c: ['warn', 'Stable hierarchy, growing operations: methods bloat every class; isinstance chains scatter and go stale.'], bad: ['elements'], note: 'def to_svg(s):\n    if isinstance(s, Circle): ...\n    elif isinstance(s, Rect): ...\n    elif isinstance(s, Group): ...   # repeated per operation', m: ['hard', 'easy', 'mixed'] },
-    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: new operations without changing element classes',
-      p: ['Visitor represents an **operation** to be performed on the elements of an object structure. It lets you define a **new operation without changing the classes** of the elements on which it operates. Each operation becomes a visitor class with one method per element type (`visit_circle`, `visit_rect`, `visit_group`); elements only implement a generic `accept(visitor)`.',
-        'Adding SVG export is adding `SvgVisitor`; the shape classes stay untouched and focused on geometry.'],
-      c: ['key', 'One visitor class per operation, one visit method per element type; elements only accept().'], on: ['visitor', 'cvisitor'], f: [['client', 'cvisitor', 'acc', 'new op = new visitor']], note: 'area = shape.accept(AreaVisitor())\nsvg = shape.accept(SvgVisitor())', m: ['easy', 'hard', 'exposed'] },
-    { tag: 'THEORY', n: 'Double dispatch', h: 'Theory: double dispatch',
-      p: ['Ordinary method calls dispatch on **one** type: `shape.area()` picks the method by `type(shape)`. Visitor needs the code to depend on **two** types: the element’s and the visitor’s. Classic trick: `element.accept(visitor)` dispatches on the element, and inside `Circle.accept` the call `visitor.visit_circle(self)` dispatches on the visitor. Two virtual calls = **double dispatch**.',
-        'Languages with method overloading write `visitor.visit(self)` and let the compiler choose by static type; Python has no overloading, so it uses distinct method names or looks the method up by the element’s class name at run time.'],
-      c: ['key', 'accept() dispatches on the element, visit_x() on the visitor: two dispatches select the code.'], on: ['element', 'visitor'], f: [['element', 'visitor', 'good', 'visitor.visit_circle(self)']], note: 'class Circle:\n    def accept(self, v): return v.visit_circle(self)', m: ['easy', 'hard', 'exposed'] },
-    { tag: 'CONCEPT', n: 'Participants', h: 'Participants and collaborations',
-      p: ['**Visitor**: declares a visit operation for each ConcreteElement class. **ConcreteVisitor**: implements every visit operation for one task (area, SVG), possibly accumulating state while traversing. **Element**: declares `accept(visitor)`. **ConcreteElement**: implements `accept` by calling the matching visit method. **ObjectStructure**: the collection or composite being visited (often a Composite), which may provide traversal.',
-        'Who traverses? Either the structure (Group’s `accept` visits children), the visitor (its `visit_group` recurses), or an iterator. Choose one and be consistent.'],
-      c: ['tip', 'Decide who traverses children (structure or visitor) and stick to it.'], on: ['client', 'element', 'elements', 'visitor', 'cvisitor'], f: [['client', 'elements', 'acc', 'accept(v)'], ['elements', 'cvisitor', 'good', 'visit_x(self)']], note: 'Group.accept(v) → v.visit_group(self) → recurses into children.accept(v)', m: ['easy', 'hard', 'exposed'] },
-    { tag: 'SOLUTION', n: 'Classic', h: 'Classic implementation',
-      p: ['Shapes are dataclasses with `accept`. `AreaVisitor.visit_circle` returns πr², `visit_rect` w·h, `visit_group` sums `child.accept(self)`. `SvgVisitor` returns markup strings and joins children inside `<g>`. The Build-it tab applies three visitors (area, SVG, JSON-ready dicts) to the same drawing without changing a shape class.',
-        'An abstract `ShapeVisitor` base with `@abstractmethod` for every `visit_x` makes a visitor that forgets a type fail at instantiation, not in production.'],
-      c: ['tip', 'An ABC with one abstract visit method per type makes incomplete visitors fail early.'], on: ['cvisitor', 'elements'], note: 'class AreaVisitor(ShapeVisitor):\n    def visit_circle(self, c): return math.pi * c.r ** 2\n    def visit_group(self, g): return sum(s.accept(self) for s in g.shapes)', m: ['easy', 'hard', 'exposed'] },
-    { tag: 'SOLUTION', n: 'Pythonic dispatch', h: 'Pythonic: visit_<ClassName> lookup (the ast.NodeVisitor way)',
-      p: ['Python can skip `accept` entirely: a base `Visitor.visit(node)` looks up `getattr(self, "visit_" + type(node).__name__, self.generic_visit)` and calls it. Elements need no visitor-related code at all, and a `generic_visit` fallback handles unknown types (recursing into children, or raising). This is exactly how `ast.NodeVisitor` and `ast.NodeTransformer` work.',
-        'Trade-off: dispatch by **name** is dynamic and concise but invisible to type checkers; a typo in `visit_Rectangle` silently falls back to `generic_visit`.'],
-      c: ['key', 'visit() + getattr("visit_" + class name) + generic_visit: no accept() needed (ast.NodeVisitor style).'], on: ['visitor'], dim: ['element'], note: 'def visit(self, node):\n    return getattr(self, "visit_" + type(node).__name__, self.generic_visit)(node)', m: ['easy', 'hard', 'exposed'] },
-    { tag: 'SOLUTION', n: 'singledispatch & match', h: 'functools.singledispatch and match as visitors',
-      p: ['`functools.singledispatch` turns a function into a type-dispatched generic function: `@singledispatch def area(shape)`, then `@area.register def _(c: Circle)`. Each operation is a set of registered implementations, extensible from other modules, and dispatch follows the MRO (a subclass uses its parent’s implementation). `singledispatchmethod` does the same for methods.',
-        'Structural pattern matching is the most direct form: `match shape: case Circle(r=r): ... case Rect(w=w, h=h): ... case Group(shapes=ss): ...`. With dataclasses this reads like a definition by cases, and a final `case _: raise TypeError` catches unknown types.'],
-      c: ['key', 'singledispatch = an extensible visitor per operation; match = a visitor written by cases.'], on: ['cvisitor'], note: '@singledispatch\ndef area(s): raise TypeError(type(s))\n@area.register\ndef _(c: Circle): return math.pi * c.r ** 2', m: ['easy', 'hard', 'exposed'] },
-    { tag: 'THEORY', n: 'Trade-off', h: 'Theory: the expression problem',
-      p: ['Visitor flips the usual object-oriented trade-off. With methods on classes, **adding a type** is easy (one class) but **adding an operation** touches every class. With visitors, **adding an operation** is easy (one visitor) but **adding a type** touches **every visitor**. This tension is called the **expression problem**.',
-        'Therefore use Visitor when the element hierarchy is **stable** (AST node types of a language, a document model) and operations keep growing (linting rules, formatters, code generators, exporters). If new element types appear often, keep operations as methods.'],
-      c: ['warn', 'Visitor: new operations easy, new element types hard (every visitor changes). Use it for stable hierarchies.'], on: ['cvisitor'], bad: ['elements'], table: [['Design', 'Add a type', 'Add an operation'], ['Methods on classes', 'easy', 'edit every class'], ['Visitor', 'edit every visitor', 'easy']], note: 'stable types + growing operations → Visitor', m: ['easy', 'hard', 'exposed'] },
-    { tag: 'THEORY', n: 'Consequences', h: 'Consequences',
-      p: ['Gains: **open/closed for operations**; related behaviour **gathered** in one visitor (all SVG logic together) and unrelated behaviour kept out of element classes (single responsibility); visitors can **accumulate state** across a traversal (counting nodes, collecting symbols, computing bounds).',
-        'Costs: adding element types is expensive; elements must expose enough **public state** for visitors to work, weakening encapsulation; double dispatch is indirect and confusing for newcomers.'],
-      c: ['tip', 'Operations become modular and stateful traversals are easy; encapsulation and new types pay the price.'], on: ['visitor', 'cvisitor'], note: 'gain: OCP for operations, cohesive ops, stateful traversals   ·   cost: new types expensive, exposed state', m: ['easy', 'hard', 'exposed'] },
-    { tag: 'TRADE-OFF', n: 'Pitfalls', h: 'Pitfalls',
-      p: ['**Unstable hierarchies** (every new node type breaks ten visitors). **Forgetting to recurse** in `generic_visit` or a group handler, so children are silently skipped. **Visitor state leaking between runs** (reusing a counting visitor without resetting it). **Typos in name-based dispatch** falling back silently. **Mutating the structure while visiting it** (use a transformer that returns new nodes).',
-        'Also avoid using Visitor for **one** operation; a function with `match` is simpler.'],
-      c: ['warn', 'Stable types only, always recurse, fresh visitor per run, explicit fallbacks, transform instead of mutating.'], bad: ['cvisitor'], note: 'def generic_visit(self, node):\n    raise TypeError(f"no visit_{type(node).__name__}")   # fail loudly instead of skipping', m: ['easy', 'careful', 'exposed'] },
-    { tag: 'CASE', n: 'Real uses', h: 'Visitor in real code',
-      p: ['**ast.NodeVisitor / NodeTransformer** power linters, code generators and refactoring tools; **flake8/pylint** checkers implement `visit_FunctionDef`, `visit_Call`...; **black**, **libcst** and **mypy** traverse syntax trees with visitors; **SQLAlchemy’s compiler** has `visit_select`, `visit_binary`, `visit_column` to render expression trees into SQL per dialect; docutils/Sphinx render documents with node visitors.',
-        'In data and AI work: visitors over JSON schemas or Pydantic model trees (generating forms or docs), and over parsed query/rule ASTs (Interpreter) for validation, optimisation and SQL generation.'],
-      c: ['tip', 'ast.NodeVisitor, pylint checkers, libcst, mypy, SQLAlchemy compiler visit_* methods.'], on: ['visitor', 'cvisitor'], note: 'class CountCalls(ast.NodeVisitor):\n    def visit_Call(self, node): self.n += 1; self.generic_visit(node)', m: ['easy', 'hard', 'common'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: Visitor (and the whole catalogue)',
-      table: [['Aspect', 'Summary'], ['Intent', 'new operations on an object structure without changing element classes'], ['Mechanism', 'double dispatch: accept() then visit_x()'], ['Pythonic', 'visit_<ClassName> lookup + generic_visit; singledispatch; match'], ['Use when', 'element types stable, operations growing'], ['Cost', 'new element types touch every visitor; exposed state'], ['Seen in', 'ast.NodeVisitor, linters, libcst, SQLAlchemy compiler']],
-      c: ['key', 'You have now studied all 23 GoF patterns. Practise with Test Yourself and the Design Patterns exercises in the Playground.'], on: ['client', 'element', 'elements', 'visitor', 'cvisitor'], note: '5 creational · 7 structural · 11 behavioural: done', m: ['easy', 'hard', 'exposed'] },
-  ],
-  code: { title: 'PYTHON', src: `import ast, math
-from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
-from functools import singledispatch
-
-@dataclass
-class Circle:
-    r: float
-    def accept(self, v): return v.visit_circle(self)
-@dataclass
-class Rect:
-    w: float
-    h: float
-    def accept(self, v): return v.visit_rect(self)
-@dataclass
-class Group:
-    shapes: list = field(default_factory=list)
-    def accept(self, v): return v.visit_group(self)
-
-class ShapeVisitor(ABC):                         # every type must be handled
-    @abstractmethod
-    def visit_circle(self, c): ...
-    @abstractmethod
-    def visit_rect(self, r): ...
-    @abstractmethod
-    def visit_group(self, g): ...
-
-class AreaVisitor(ShapeVisitor):
-    def visit_circle(self, c): return math.pi * c.r ** 2
-    def visit_rect(self, r): return r.w * r.h
-    def visit_group(self, g): return sum(s.accept(self) for s in g.shapes)
-
-class SvgVisitor(ShapeVisitor):
-    def visit_circle(self, c): return f'<circle r="{c.r}"/>'
-    def visit_rect(self, r): return f'<rect width="{r.w}" height="{r.h}"/>'
-    def visit_group(self, g): return "<g>" + "".join(s.accept(self) for s in g.shapes) + "</g>"
-
-class CountVisitor(ShapeVisitor):                # a visitor with state
-    def __init__(self): self.counts = {}
-    def _bump(self, kind): self.counts[kind] = self.counts.get(kind, 0) + 1
-    def visit_circle(self, c): self._bump("circle")
-    def visit_rect(self, r): self._bump("rect")
-    def visit_group(self, g):
-        self._bump("group")
-        for s in g.shapes: s.accept(self)
-
-drawing = Group([Circle(1), Rect(2, 3), Group([Rect(1, 1), Circle(0.5)])])
-print("area :", round(drawing.accept(AreaVisitor()), 3))
-print("svg  :", drawing.accept(SvgVisitor()))
-cv = CountVisitor(); drawing.accept(cv)
-print("count:", cv.counts)
-
-# Pythonic: singledispatch as an extensible operation
-@singledispatch
-def to_dict(shape):
-    raise TypeError(f"no to_dict for {type(shape).__name__}")
-@to_dict.register
-def _(c: Circle): return {"circle": c.r}
-@to_dict.register
-def _(r: Rect): return {"rect": [r.w, r.h]}
-@to_dict.register
-def _(g: Group): return {"group": [to_dict(s) for s in g.shapes]}
-print("dict :", to_dict(drawing))
-
-# match statement as a visitor
-def perimeter(s):
-    match s:
-        case Circle(r=r): return 2 * math.pi * r
-        case Rect(w=w, h=h): return 2 * (w + h)
-        case Group(shapes=ss): return sum(perimeter(x) for x in ss)
-        case _: raise TypeError(type(s))
-print("perim:", round(perimeter(drawing), 3))
-
-# the real thing: ast.NodeVisitor dispatches on visit_<ClassName>
-class CallCounter(ast.NodeVisitor):
-    def __init__(self): self.calls = []
-    def visit_Call(self, node):
-        if isinstance(node.func, ast.Name):
-            self.calls.append(node.func.id)
-        self.generic_visit(node)                 # keep recursing into children
-src = "print(len(sorted(xs)))\\nresult = max(abs(a), abs(b))"
-cc = CallCounter(); cc.visit(ast.parse(src))
-print("calls found by ast.NodeVisitor:", cc.calls)` },
-  quiz: [
-    ['What is easy to add with Visitor?', ['New element types', 'New operations', 'New attributes'], 1, 'Each operation is a visitor.'],
-    ['Double dispatch in Visitor means…', ['calling visit twice', 'the code chosen depends on both the element type and the visitor type', 'two threads'], 1, 'accept() then visit_x().'],
-    ['How does ast.NodeVisitor pick a method?', ['By overloading', 'By looking up visit_<NodeClassName>, else generic_visit', 'By isinstance chains'], 1, 'Name-based dispatch.'],
-  ] }),
-/* == end dp-visitor == */
 /* == dp-observer == */
 'dp-observer': lesson({
   min: 40,
@@ -1039,7 +896,10 @@ print("the gift asks one by one:", p.asked, "questions")
 
 # the order of the calls is a promise, so test it
 class Frame:
-    def run(self, row): return self._store(self._clean(row)) if self._check(row) else None
+    def run(self, row):
+        if self._check(row):                     # somebody has moved this line up
+            row = self._clean(row)
+            return self._store(row)
     def _check(self, row): return True
     def _clean(self, row): return row.strip()
     def _store(self, row): return row
@@ -1057,7 +917,7 @@ print(s.calls, "| as promised:", s.calls == ["_clean", "_check", "_store"])`, ou
     ['begin', 'rollback']
 True 1 2 Naima
 the gift asks one by one: 3 questions
-['_check', '_store', '_clean'] | as promised: False
+['_check', '_clean', '_store'] | as promised: False
 ` }, { title: 'PYTHON', name: "who_calls_whom.py", local: "starts a real thread", src: `import threading, unittest
 from html.parser import HTMLParser
 
@@ -1096,4 +956,271 @@ errors: 1 | AttributeError: 'Forgetful' object has no attribute 'db'
   cheat: ["Frame: one method for callers, with the order and `try/finally`.","Must: `@abstractmethod`. May: an empty hook with a harmless default.","Never demand `super()`: do the work in the frame, then call an empty hook.","`@final` and `@override` are for the type checker only.","Fragile: the order of calls is a promise; write it down and test it.","One or two gaps: a function with functions. Only the edge fixed: `with`.","Two independent axes: hand one in, or the classes multiply.","Ask of each framework: what do I fill in, and what do I call?"],
 }),
 /* == end dp-template-method == */
+/* == dp-visitor == */
+'dp-visitor': lesson({
+  min: 40,
+  learn: ["Decide which direction your program will grow in","Understand why the classic form calls twice","Write the same with singledispatch and with match","Walk through trees without forgetting children","Write a small lint rule with ast","Look back at the patterns and choose between them"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["shelf","The goods","box","stay as they are"],["ask","The question","search","a new one each week"],["pick","The choice","filter","which code for which type"],["tree","The basket","layers","things within things"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "A new question every week", h: "Must each bread learn to answer it?", 
+      p: ["On Amara’s shelf there are breads, cakes and baskets, and in the baskets there are breads, cakes and smaller baskets. That has been so for years. What changes are the questions. On Monday the tax office wants the VAT: 5 percent on bread, 18 on cake. On Wednesday a guest asks about nuts. On Friday the label printer needs a text. Each question has a different answer for each kind of thing, and the baskets must always ask what is inside them.",
+          "A friend of hers, an auditor, shows how it is done. The auditor does not teach the breads anything. The auditor goes along the shelf, looks at each thing, and knows for *each kind* what to do. Next week somebody else comes, with another list, and the breads notice nothing of it. So the knowledge sits in the **visitor** and not in the things. The pattern is called exactly that, **Visitor**, and it has the name of being the hardest one. In Python most of the hardness goes away."],
+      c: ["key","The things stay, the questions change. So put each question into a visitor of its own."], on: ["shelf"], o: {"mem":{"l":"A new question every week","c":["bread, cake, basket","VAT, nuts, label, calories …","four visitors, the goods unchanged"],"hl":[2]}},
+      f: [["shelf","mem","good","VAT, nuts, label, calories …"]], note: "tax(shelf)   nuts(shelf)   label(shelf)", m: ["bread, cake, basket","VAT, nuts, label, calories …","four visitors, the goods unchanged"] },
+    { tag: "PROBLEM", n: "The bread that knows tax law", h: "What is wrong with a method per question?", 
+      p: ["The obvious way: each class gets a method `vat()`. The next week `has_nuts()`, then `label()`, then `calories()`, then `to_json()`. After a year the class `Bread` has twenty methods, and only two of them have to do with bread. It imports the tax tables, the printer and the nutrition database. Each new question means opening *all* the classes, and the code for one question is spread over as many files as there are kinds of goods.",
+          "Sometimes you cannot do it at all, since the classes do not belong to you: the nodes of Python’s own syntax tree, for example, or the objects of a library. So a question ought to be *one* thing at *one* place. The simplest form is a function with a staircase, `if isinstance(x, Bread): … elif isinstance(x, Cake): …`. That is not wrong, by the way! It only has two weak spots: a forgotten kind falls through silently, and nobody else can add a kind without changing it."],
+      c: ["warn","Each question as a method: the goods collect knowledge that is not theirs."], bad: ["shelf"], o: {"mem":{"l":"The bread that knows tax law","c":["3 classes, 20 questions","60 methods in 3 files","one question is spread over all of them"],"hl":[2]}},
+      f: [["shelf","mem","bad","60 methods in 3 files"]], note: "class Bread: vat() has_nuts() label() calories() to_json() …", m: ["3 classes, 20 questions","60 methods in 3 files","one question is spread over all of them"] },
+    { tag: "THEORY", n: "Rows or columns", h: "In which direction does it grow?", 
+      p: ["Draw a table: the kinds down, the questions across, and in each field a piece of code. It must be written in any case. The only question is how you *cut* it. Cut into **rows**, one class per kind with all its answers: that is ordinary object orientation. A new kind is easy, one new class. A new question is hard, since every class must be opened. Cut into **columns**, one function per question with all the kinds: that is Visitor. Then it is exactly the reverse.",
+          "You cannot have both for nothing; this is known as the **expression problem**. So do not ask which cut is nicer, but what will *come*. Do new kinds keep arriving, such as payment methods or file formats, with the same three questions? Then methods in classes. Are the kinds settled, like the parts of a language, a document or a shape in geometry, and do new questions arrive all the time? Then Visitor. Chosen the wrong way round, each pattern becomes a punishment."],
+      c: ["key","Settled kinds, growing questions: Visitor. Growing kinds, settled questions: methods."], on: ["ask"], o: {"mem":{"l":"Rows or columns","c":["kinds ↓ questions →","cut into rows: classes","cut into columns: visitors"],"hl":[2]}},
+      f: [["ask","mem","good","cut into rows: classes"]], note: "new kind: 1 class or n functions · new question: n methods or 1 function", m: ["kinds ↓ questions →","cut into rows: classes","cut into columns: visitors"],
+      table: [["What is added?","Methods in the classes","Visitor"],["a new question","change every class","one new function"],["a new kind","one new class","change every visitor"]] },
+    { tag: "CONCEPT", n: "Come in, I am a cake", h: "How does the classic form work?", 
+      p: ["In the book each question is a class with one method per kind: `class Vat: def visit_bread(self, b) …; def visit_cake(self, c) …`. And each good gets just **one** method more, once and for ever: `def accept(self, visitor): return visitor.visit_cake(self)`. You say `thing.accept(Vat())`, the cake replies: “I am a cake”, and calls the right method of the visitor. With the next question `accept` stays the same, only a new visitor class is written.",
+          "A basket answers with `visitor.visit_basket(self)`, and the visitor decides how to go on: `sum(x.accept(self) for x in basket.items)`. If all visitors inherit from an abstract class with an abstract method for each kind, then a new kind has a nice effect: each visitor that does not know it can no longer be created. Python counts up for you what is still to be done. That is the strongest side of the classic form."],
+      c: ["key","`accept` says what I am, `visit_…` says what is to be done. The goods get this one method only."], on: ["ask"], o: {"mem":{"l":"Come in, I am a cake","c":["cake.accept(vat)","“I am a cake”: vat.visit_cake(cake)","18 percent"],"hl":[2]}},
+      f: [["ask","mem","good","“I am a cake”: vat.visit_cake(cake)"]], note: "def accept(self, v): return v.visit_cake(self)", m: ["cake.accept(vat)","“I am a cake”: vat.visit_cake(cake)","18 percent"], hub: [["java","dp-visitor"]] },
+    { tag: "THEORY", n: "Why twice?", h: "Why not simply visitor.visit(thing)?", 
+      p: ["The detour over `accept` looks strange, and it has a reason that comes from other languages. The code to be run depends on **two** things: on the kind of the thing *and* on the question. An ordinary call, `x.f(y)`, chooses only by *one* of them, by the class of `x`. In Java the type of `y` is decided when compiling, by what is written there and not by what is in it. So one calls twice: first the thing chooses, then the visitor. That is called **double dispatch**.",
+          "Python can ask for the type while the program runs. `type(thing)` is there, and with it one can do the second choice oneself. So in Python `accept` is mostly **superfluous**, and what remains is the real idea: one question, one place, one piece of code per kind. Three ways to choose follow now: by name, by registered type, and by pattern. All three work with classes you do not own."],
+      c: ["key","Two things decide: which kind, which question. In Python the second choice needs no `accept`."], on: ["pick"], o: {"mem":{"l":"Why twice?","c":["x.f(y) chooses by x only","accept + visit: chooses by both","Python: type(thing) is known anyway"],"hl":[2]}},
+      f: [["pick","mem","good","accept + visit: chooses by both"]], note: "thing.accept(visitor) → visitor.visit_cake(thing)", m: ["x.f(y) chooses by x only","accept + visit: chooses by both","Python: type(thing) is known anyway"] },
+    { tag: "SOLUTION", n: "By name", h: "How does ast.NodeVisitor find its method?", 
+      p: ["The first way puts a method name together: `getattr(self, \"visit_\" + type(node).__name__, self.generic_visit)`. For a `Cake` this finds `visit_Cake`. If there is none, the general method runs. This is exactly what `ast.NodeVisitor` in the standard library does, and the writers of Sphinx work alike. You write only the methods for the kinds that interest you, and that is a great comfort with 60 kinds of nodes.",
+          "The comfort is the danger as well. Write `visit_cake` with a small c, and it is never called, without a word. The general method runs, and the answer is simply wrong. And a subclass: for `NutCake(Cake)` this looks for `visit_NutCake` and **not** for `visit_Cake`, since the name knows nothing of inheritance. If you want that, go through `type(node).__mro__` and take the first name that fits. And if *every* kind needs an answer, let the general method raise an error."],
+      c: ["warn","By name: a slip stays silent, and subclasses are not recognised."], on: ["pick"], o: {"mem":{"l":"By name","c":["NutCake is a Cake","looks for visit_NutCake","not found: generic_visit"],"hl":[2]}},
+      f: [["pick","mem","good","looks for visit_NutCake"]], note: "getattr(self, f\"visit_{type(node).__name__}\", self.generic_visit)", m: ["NutCake is a Cake","looks for visit_NutCake","not found: generic_visit"] },
+    { tag: "SOLUTION", n: "By type", h: "What does singledispatch do better?", 
+      p: ["`functools.singledispatch` makes one function out of several. The main function is the answer for “anything else”, mostly a `TypeError`. Then you register one version per type: `@vat.register`, `def _(x: Cake): …`. On calling, Python looks at the type of the *first* argument and takes the version that fits best. Here inheritance counts: a `NutCake` without a version of its own gets the one for `Cake`. And it remembers its choice, so looking up is quick.",
+          "The great advantage: it is **open**. Somebody else can write `vat.register(Pretzel)` in *their* file, without touching yours or the class `Pretzel`. So in a way both directions of the table are possible: new questions as new functions, and new kinds registered from outside. The price is that the versions may be scattered over the whole program. For methods there is `singledispatchmethod`. And note: only the type decides, never the value, and only that of one argument."],
+      c: ["key","One function per question, one version per type, inheritance included, and open for strangers."], on: ["pick"], o: {"mem":{"l":"By type","c":["vat(NutCake())","no version of its own","takes the one for Cake: 18 percent"],"hl":[2]}},
+      f: [["pick","mem","good","no version of its own"]], note: "@singledispatch\\ndef vat(x): raise TypeError(type(x))\\n@vat.register\\ndef _(x: Cake): …", m: ["vat(NutCake())","no version of its own","takes the one for Cake: 18 percent"] },
+    { tag: "SOLUTION", n: "By pattern", h: "When is match the best?", 
+      p: ["Third way: the whole question in one function with `match`. `case Bread(price=p): return p * 5 / 100`, `case Cake(price=p): …`, `case Basket(items=items): return sum(map(vat, items))`. Everything about one question can be seen at one glance, without jumping. And only this form can look *into* the thing as well: `case Basket(items=[])` for the empty basket, `case Cake(nuts=True)` for just those.",
+          "So that no kind is forgotten, write the kinds down as a type, `type Item = Bread | Cake | Basket`, and end with `case _: assert_never(x)`. When the pretzel is added to `Item`, the type checker shows you **every** place where it is missing, before the program runs. That is the comfort of the abstract visitor class, without a class. It is closed in return: a stranger cannot add anything from outside. For your own, settled kinds it is the best form in Python."],
+      c: ["key","Own, settled kinds: one function with `match` and `assert_never` at the end."], on: ["pick"], o: {"mem":{"l":"By pattern","c":["Pretzel is added to Item","assert_never","the type checker lists all functions without a pretzel"],"hl":[2]}},
+      f: [["pick","mem","good","assert_never"]], note: "match x:\\n    case Basket(items=[]): return 0\\n    case _: assert_never(x)", m: ["Pretzel is added to Item","assert_never","the type checker lists all functions without a pretzel"],
+      table: [["Way","Strangers can add kinds","Forgotten kind"],["by name","yes, by subclassing","silent"],["singledispatch","yes, register","TypeError when running"],["match + assert_never","no","found by the type checker"]], hub: [["java","pattern-matching"]] },
+    { tag: "PROBLEM", n: "The cake in the basket", h: "Who goes on to the children?", 
+      p: ["Somebody searches for nuts: `visit_Cake` notes each cake with nuts. It works on the shelf. In a basket it finds nothing at all. Or the reverse, with `ast`: you write `visit_FunctionDef` to collect functions, and the functions *within* functions are missing. The reason is the same in both cases: as soon as you write a method for a kind, **you** are responsible for its children. The general method would have gone on, but now it is no longer called.",
+          "So: in every method for a kind that has children, call `self.generic_visit(node)`. *Where* you call it decides the order: before your own work, and the inside comes first, as when calculating a sum; after it, and the outside comes first, as when printing. And for very deep trees: each level is a call, and at about a thousand Python stops. Then you need a stack of your own, or you walk through with `ast.walk`, which gives all nodes one after another, but does not tell you where you are."],
+      c: ["warn","Whoever writes `visit_X` must go on to the children. Otherwise everything inside X is missing."], bad: ["tree"], o: {"mem":{"l":"The cake in the basket","c":["basket(cake with nuts)","visit_Basket without generic_visit","“no nuts”: dangerous"],"hl":[2]}},
+      f: [["tree","mem","bad","visit_Basket without generic_visit"]], note: "def visit_Basket(self, b): self.count += 1; self.generic_visit(b)", m: ["basket(cake with nuts)","visit_Basket without generic_visit","“no nuts”: dangerous"] },
+    { tag: "CONCEPT", n: "The visitor’s notebook", h: "What does it remember on its way?", 
+      p: ["Some questions need a memory: count the cakes; note how *deep* you are; print with the right indentation; know in which function you stand. A plain function would have to pass all this along as parameters, and that gets long. Here the class form pays: the visitor has fields, `self.count`, `self.depth`, and all its methods can see them. That is the one good reason to write a visitor class in Python instead of a function.",
+          "Two rules go with it. A **fresh** visitor for each walk: whoever uses the same one twice goes on counting. Best hide it in a function, `def count_cakes(shelf): v = Counter(); v.visit(shelf); return v.count`, then nobody can do it wrong. And what you set on the way *in* must be reset on the way *out*, even after an error: `self.depth += 1`, `try: … finally: self.depth -= 1`. Otherwise everything that follows stands at the wrong depth."],
+      c: ["key","Memory on the way: a class. A new one per walk, and on the way out put everything back."], on: ["ask"], o: {"mem":{"l":"The visitor’s notebook","c":["v.visit(shelf) twice","3, then 6","a fresh visitor each time: 3 and 3"],"hl":[2]}},
+      f: [["ask","mem","good","3, then 6"]], note: "self.depth += 1\\ntry: self.generic_visit(node)\\nfinally: self.depth -= 1", m: ["v.visit(shelf) twice","3, then 6","a fresh visitor each time: 3 and 3"] },
+    { tag: "SOLUTION", n: "Rebuild, not repaint", h: "Can a visitor change the tree?", 
+      p: ["“Make all cakes ten percent cheaper, also those in the baskets.” If the visitor changes the things themselves, then yesterday’s offer, which refers to the same cakes, changes with them. Better: the visitor **returns** something for each node, either the same node, if nothing is to be done, or a new one. The basket is built anew from what its children return. What has not changed is shared, as you know from the lesson on Memento.",
+          "In the standard library this is `ast.NodeTransformer`: what your method returns takes the place of the old node, and `None` **removes** it. Hence the classic slip: a forgotten `return node` deletes a part of the program. It works on the tree itself, by the way, and after it `ast.fix_missing_locations` adds the line numbers to new nodes. In this way pytest rewrites your `assert` so that it can show both values."],
+      c: ["key","Return a new node instead of changing the old one. And never forget the `return`."], on: ["tree"], o: {"mem":{"l":"Rebuild, not repaint","c":["basket[bread, cake 20]","rebuild(…)","basket[the same bread, cake 18]"],"hl":[2]}},
+      f: [["tree","mem","good","rebuild(…)"]], note: "def visit_Cake(self, c): return replace(c, price=c.price * 9 // 10)", m: ["basket[bread, cake 20]","rebuild(…)","basket[the same bread, cake 18]"] },
+    { tag: "CASE", n: "Your own rule for your code", h: "How do you write a lint rule in 15 lines?", 
+      p: ["This is the finest use of it in everyday life. Your team has agreed: no `print` in the program, no mutable default values, no bare `except:`. Searching with text does not work, as the word `print` stands in comments and strings too. `ast.parse(source)` makes a tree of the program, and a `NodeVisitor` goes through it: `visit_Call` sees each call, `visit_FunctionDef` each function with its default values, `visit_ExceptHandler` each `except`. Each node knows its line, `node.lineno`.",
+          "Fifteen lines, and the rule runs in your tests. flake8, pylint and many a tool of a company are built just like this. If you would like to *repair* as well, mind that `ast` throws away comments and formatting; `ast.unparse` writes correct but different-looking code. Tools that change your files, like LibCST, therefore keep a tree with every space in it. For questions alone, `ast` is all you need."],
+      c: ["key","`ast.parse` plus a `NodeVisitor`: rules about code, without being fooled by text."], on: ["tree"], o: {"mem":{"l":"Your own rule for your code","c":["# print me","text search: a hit","visit_Call: no call, no hit"],"hl":[2]}},
+      f: [["tree","mem","good","text search: a hit"]], note: "class Rules(ast.NodeVisitor):\\n    def visit_Call(self, node): …", m: ["# print me","text search: a hit","visit_Call: no call, no hit"] },
+    { tag: "CASE", n: "Who comes to visit", h: "Where does the pattern do its work?", 
+      p: ["Everywhere where there is a tree with settled kinds. SQLAlchemy builds a tree from `select(User).where(…)`, and a compiler visits it with `visit_select`, `visit_column`; for PostgreSQL and SQLite there is one visitor each, and so the same query becomes two texts. Sphinx visits a document and writes HTML, LaTeX or a manual page. mypy visits your program and calculates types. Each time there is **one tree and many questions**.",
+          "Smaller, and closer to you: `json.dumps(default=…)` asks for a version for unknown types, a good place for `singledispatch`. `copyreg` and `pprint` keep a table from type to function. The interpreter for Rosa’s rule from an earlier lesson had three questions to one tree: calculate, which fields, SQL. And in programs with AI the answer of a model is a list of parts, text, tool call, thinking, and each display, log and bill is one more visitor."],
+      c: ["key","One tree, many questions: SQL per database, HTML or PDF, types, costs."], on: ["pick"], o: {"mem":{"l":"Who comes to visit","c":["select(User).where(…)","visitor for PostgreSQL","visitor for SQLite: same tree, another text"],"hl":[2]}},
+      f: [["pick","mem","good","visitor for PostgreSQL"]], note: "visit_select · visit_column · visit_binary", m: ["select(User).where(…)","visitor for PostgreSQL","visitor for SQLite: same tree, another text"] },
+    { tag: "INTERVIEW", n: "The feared question", h: "How do you explain Visitor in two minutes?", 
+      p: ["Begin with the table: kinds down, questions across. “Visitor cuts by questions. That pays if the kinds are settled and questions keep coming.” Then the mechanism: `accept` and `visit` are two calls, because two types decide, and that is double dispatch. Then the sentence that makes the difference: “In Python I do not need `accept`. I take `match` with `assert_never` for my own kinds, `singledispatch` if others are to add some, and a `NodeVisitor` class if I need a memory on the way.”",
+          "Name the price yourself: a new kind touches all visitors, and the things have to show their insides so that strangers can work with them. The neighbours: **Iterator** delivers the things one after the other, Visitor does something different *depending on the kind*; they are often used together. **Interpreter** has one fixed question inside the nodes. **Composite** is the tree that is visited. And if there is just one question and two kinds, write an `if` and go home."],
+      c: ["key","Table, double dispatch, and then: “in Python mostly without accept”."], on: ["ask"], o: {"mem":{"l":"The feared question","c":["1 question, 2 kinds: if","own settled kinds: match","open to strangers: singledispatch"],"hl":[2]}},
+      f: [["ask","mem","good","own settled kinds: match"]], note: "the cut matters: by kind, or by question?", m: ["1 question, 2 kinds: if","own settled kinds: match","open to strangers: singledispatch"] },
+    { tag: "RECAP", n: "The shelf has not noticed", h: "What remains of all the patterns?", 
+      p: ["Settled kinds and growing questions: put each question in one place. By name, by type or by pattern, and mind three things: a forgotten kind must be loud, children must be visited, and a memory belongs to one walk only. The auditor has gone, VAT, nuts and labels are done, and the breads have noticed nothing of it. That was the last of the 23 classic patterns.",
+          "Look back for a moment, for they have one thing in common: each of them finds **what varies** and puts it into a place of its own. The way: Strategy. The state: State. The listeners: Observer. The steps: Template Method. The request: Command. The question: Visitor. In Python this place is often a function, a dictionary or a generator, and then nobody sees the pattern any more. That is no loss. You need not build all 23. You should recognise what varies in front of you, and what may stay as it is."],
+      c: ["key","Ask first: what varies here? The name of the pattern comes afterwards, if at all."], on: ["shelf"], o: {"mem":{"l":"The shelf has not noticed","c":["what varies?","give it a place of its own","often a function is enough"],"hl":[2]}},
+      f: [["shelf","mem","good","give it a place of its own"]], note: "kinds settled + questions growing = Visitor", m: ["what varies?","give it a place of its own","often a function is enough"],
+      table: [["What varies","Pattern","Often in Python"],["the way to do it","Strategy","a function"],["who wants to know","Observer","a list of functions"],["what is allowed now","State","a table"],["the question","Visitor","match, singledispatch"]] },
+  ],
+  code: { title: 'PYTHON', name: "shelf.py", src: `from abc import ABC, abstractmethod
+from dataclasses import dataclass, replace
+from functools import singledispatch
+from typing import assert_never
+
+@dataclass(frozen=True)
+class Bread: name: str; price: int
+@dataclass(frozen=True)
+class Cake: name: str; price: int; nuts: bool = False
+@dataclass(frozen=True)
+class Basket: items: tuple
+type Item = Bread | Cake | Basket
+shelf = Basket((Bread("rye", 100), Cake("plum", 200), Basket((Cake("walnut", 300, True), Basket(())))))
+
+# 1. one question = one function with match; the kinds are our own and settled
+def vat(x: Item) -> int:
+    match x:
+        case Bread(price=p): return p * 5 // 100
+        case Cake(price=p): return p * 18 // 100
+        case Basket(items=items): return sum(map(vat, items))
+        case _: assert_never(x)
+def nuts(x: Item) -> list:
+    match x:
+        case Cake(name=n, nuts=True): return [n]
+        case Basket(items=items): return [n for i in items for n in nuts(i)]
+        case Bread() | Cake(): return []
+        case _: assert_never(x)
+def cheaper(x: Item) -> Item:                # rebuild, and share what has not changed
+    match x:
+        case Cake(): return replace(x, price=x.price * 9 // 10)
+        case Basket(items=items): return Basket(tuple(map(cheaper, items)))
+        case _: return x
+print("VAT:", vat(shelf), "| nuts:", nuts(shelf))
+sale = cheaper(shelf)
+print("plum:", shelf.items[1].price, "->", sale.items[1].price, "| same bread:", sale.items[0] is shelf.items[0])
+
+# 2. open for strangers: singledispatch
+@singledispatch
+def label(x): raise TypeError(f"no label for {type(x).__name__}")
+@label.register
+def _(x: Bread): return f"{x.name} bread"
+@label.register
+def _(x: Cake): return f"{x.name} cake"
+@label.register
+def _(x: Basket): return "[" + ", ".join(map(label, x.items)) + "]"
+class NutCake(Cake): pass                    # no version of its own: takes the one for Cake
+class Pretzel: pass
+print(label(shelf), "|", label(NutCake("almond", 250)))
+try: label(Pretzel())
+except TypeError as e: print(e)
+label.register(Pretzel, lambda x: "pretzel") # from another file, nothing was touched
+print(label(Pretzel()))
+
+# 3. the classic form: two calls, and a forgotten kind is reported
+class Visitor(ABC):
+    @abstractmethod
+    def visit_bread(self, b): ...
+    @abstractmethod
+    def visit_cake(self, c): ...
+class Guest:
+    def accept(self, v): return v.visit_cake(self)          # "I am a cake"
+class Count(Visitor):
+    def visit_bread(self, b): return "a bread"
+    def visit_cake(self, c): return "a cake"
+class Half(Visitor):
+    def visit_bread(self, b): return "a bread"
+print(Guest().accept(Count()))
+try: Half()
+except TypeError as e: print("visit_cake" in str(e), "- this visitor is not finished")`, out: `VAT: 95 | nuts: ['walnut']
+plum: 200 -> 180 | same bread: True
+[rye bread, plum cake, [walnut cake, []]] | almond cake
+no label for Pretzel
+pretzel
+a cake
+True - this visitor is not finished
+` },
+  codes: [{ title: 'PYTHON', name: "lint.py", src: `import ast
+
+SOURCE = '''
+# print me: only a comment
+def order(items=[], note="print this"):
+    def inner():
+        print(note)
+    try:
+        inner()
+    except:
+        pass
+async def later(x={}): return x
+'''
+
+class Rules(ast.NodeVisitor):
+    def __init__(self): self.found, self.inside = [], []
+    def add(self, node, text): self.found.append((node.lineno, ".".join(self.inside) or "-", text))
+    def visit_Call(self, node):
+        if isinstance(node.func, ast.Name) and node.func.id == "print": self.add(node, "print call")
+        self.generic_visit(node)                     # go on: print(print(1))
+    def visit_FunctionDef(self, node):
+        for d in node.args.defaults + [d for d in node.args.kw_defaults if d]:
+            if isinstance(d, (ast.List, ast.Dict, ast.Set)): self.add(d, f"mutable default in {node.name}")
+        self.inside.append(node.name)                # the notebook: where am I?
+        try: self.generic_visit(node)
+        finally: self.inside.pop()                   # and put it back
+    visit_AsyncFunctionDef = visit_FunctionDef
+    def visit_ExceptHandler(self, node):
+        if node.type is None: self.add(node, "bare except")
+        self.generic_visit(node)
+
+def check(source):                                   # a fresh visitor for each walk
+    rules = Rules()
+    rules.visit(ast.parse(source))
+    return sorted(rules.found)
+for line, where, text in check(SOURCE): print(f"line {line}: {text:25} in {where}")
+print("text search finds", SOURCE.count("print"), "times 'print', the tree 1 call")
+
+class Names(ast.NodeVisitor):
+    def __init__(self, go_on): self.go_on, self.names = go_on, []
+    def visit_FunctionDef(self, node):
+        self.names.append(node.name)
+        if self.go_on: self.generic_visit(node)
+for go_on in (False, True):
+    v = Names(go_on); v.visit(ast.parse(SOURCE)); print("goes on to the children:", go_on, v.names)
+
+class Double(ast.NodeTransformer):                   # what is returned takes the place of the node
+    def visit_Constant(self, node): return ast.copy_location(ast.Constant(node.value * 2), node)
+class Forgetful(ast.NodeTransformer):
+    def visit_Expr(self, node): print("  saw line", node.lineno)   # no return: the node is deleted
+print(ast.unparse(Double().visit(ast.parse("x = 1 + y * 21"))))
+print(repr(ast.unparse(Forgetful().visit(ast.parse("start()\\nx = 1")))))`, out: `line 3: mutable default in order  in -
+line 5: print call                in order.inner
+line 8: bare except               in order
+line 10: mutable default in later  in -
+text search finds 3 times 'print', the tree 1 call
+goes on to the children: False ['order']
+goes on to the children: True ['order', 'inner']
+x = 2 + y * 42
+  saw line 1
+'x = 1'
+` }, { title: 'PYTHON', name: "by_name.py", src: `class Cake: pass
+class NutCake(Cake): pass
+class Bread: pass
+
+class ByName:                                # how ast.NodeVisitor chooses
+    def visit(self, x): return getattr(self, f"visit_{type(x).__name__}", self.generic_visit)(x)
+    def generic_visit(self, x): return f"? ({type(x).__name__})"
+class ByMro(ByName):                         # and how inheritance would count as well
+    def visit(self, x):
+        for cls in type(x).__mro__:
+            if f := getattr(self, f"visit_{cls.__name__}", None): return f(x)
+        raise TypeError(f"no answer for {type(x).__name__}")      # loud instead of silent
+def answers(base):
+    class Tax(base):
+        def visit_Cake(self, x): return "18 %"
+        def visit_bread(self, x): return "5 %"                    # a slip: small b
+    return Tax()
+for base in (ByName, ByMro):
+    tax, out = answers(base), []
+    for x in (Cake(), NutCake(), Bread()):
+        try: out.append(tax.visit(x))
+        except TypeError as e: out.append(str(e))
+    print(f"{base.__name__:7}", out)
+
+class Depth:                                 # a notebook, and a fresh one for each walk
+    def __init__(self): self.now = self.most = self.things = 0
+    def visit(self, x):
+        if not isinstance(x, list): self.things += 1; return
+        self.now += 1; self.most = max(self.most, self.now)
+        try:
+            for child in x: self.visit(child)
+        finally: self.now -= 1
+tree = ["rye", ["plum", ["walnut"]], "oat"]
+v = Depth()
+v.visit(tree); first = v.things
+v.visit(tree); print("used twice:", first, v.things, "| depth", v.most, "| back at", v.now)`, out: `ByName  ['18 %', '? (NutCake)', '? (Bread)']
+ByMro   ['18 %', '18 %', 'no answer for Bread']
+used twice: 4 8 | depth 3 | back at 0
+` }],
+  quiz: [["When does Visitor pay?",["New kinds keep arriving","The kinds are settled and new questions keep arriving","There is one question and two kinds"],1,"A new question is one new function; a new kind would touch all visitors."],["You write `visit_FunctionDef` in a `NodeVisitor`, and nested functions are missing. Why?",["ast does not know them","`generic_visit` is not called, so the children are not visited","They have no name"],1,"Whoever writes a method for a kind is responsible for its children."],["A `NodeTransformer` method forgets its `return`. What happens?",["Nothing","The node is removed","A TypeError"],1,"What is returned takes the place of the node, and None means: delete."]],
+  cheat: ["Table kinds × questions: rows = methods in classes, columns = Visitor.","Classic: `accept` calls `visitor.visit_cake(self)`: double dispatch.","Own, settled kinds: `match` + `assert_never`. Open for others: `singledispatch`.","By name (`visit_X`): a slip stays silent, subclasses are not recognised.","Children: call `generic_visit`, or everything inside is missing.","Memory on the way: a class, a fresh one per walk, reset with `finally`.","Transformer: return the node; no `return` deletes it.","Lint rule: `ast.parse` + `NodeVisitor`."],
+}),
+/* == end dp-visitor == */
 };

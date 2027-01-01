@@ -1,313 +1,5 @@
 // Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part D (behavioural 7-11).
 export default {
-/* == dp-visitor == */
-'dp-visitor': [
-  ['m', 'What is the intent of Visitor?', ['Traverse without exposing representation', 'Share state', 'Define new operations on an object structure without changing element classes', 'Undo operations'], 2, 'Operations outside the elements.'],
-  ['m', 'What is easy to add with Visitor?', ['New element types', 'New attributes', 'New threads', 'New operations'], 3, 'Each operation is a visitor.'],
-  ['m', 'What is hard to add with Visitor?', ['New operations', 'New visitors', 'New element types (every visitor must change)', 'Tests'], 2, 'The expression problem.'],
-  ['m', 'Double dispatch in Visitor means…', ['calling visit twice', 'two threads', 'two inheritance levels', 'the code chosen depends on both the element type and the visitor type'], 3, 'accept() then visit_x().'],
-  ['m', 'element.accept(visitor) typically calls…', ['visitor.accept(self)', 'self.visit()', 'visitor.visit_<element kind>(self)', 'nothing'], 2, 'The second dispatch.'],
-  ['m', 'How does ast.NodeVisitor pick a method?', ['By overloading', 'By isinstance chains', 'Randomly', 'By looking up visit_<NodeClassName>, else generic_visit'], 3, 'Name-based dispatch.'],
-  ['m', 'What must generic_visit (or group handlers) do in recursive visitors?', ['Nothing', 'Raise always', 'Recurse into children, or children are silently skipped', 'Return None'], 2, 'Keep traversing.'],
-  ['m', 'Risk of name-based dispatch (visit_Rectangle typo)?', ['Speed', 'SyntaxError', 'Infinite recursion', 'It silently falls back to generic_visit'], 3, 'Fail loudly in the fallback if needed.'],
-  ['m', 'functools.singledispatch gives…', ['a cache', 'threads', 'a function whose implementation is chosen by the type of the first argument', 'a singleton'], 2, 'An extensible operation per type.'],
-  ['m', 'singledispatch for a subclass with no registered implementation uses…', ['nothing', 'an error always', 'object only', 'the implementation registered for its closest parent class (MRO)'], 3, 'Dispatch follows the MRO.'],
-  ['m', 'When is Visitor a good fit?', ['When element types change often', 'For one operation', 'When element types are stable and operations keep growing', 'Never in Python'], 2, 'ASTs, document models.'],
-  ['m', 'Visitor weakens encapsulation because…', ['it copies objects', 'elements must expose enough state for visitors to work', 'it uses globals', 'it adds threads'], 1, 'A known cost.'],
-  ['m', 'An ABC with one abstract visit method per element type…', ['slows dispatch', 'makes visitors that forget a type fail at instantiation', 'removes accept()', 'is required'], 1, 'Early failure.'],
-  ['m', 'NodeTransformer differs from NodeVisitor because it…', ['cannot recurse', 'returns (possibly new) nodes to rewrite the tree', 'is faster', 'parses code'], 1, 'Transform instead of mutating while visiting.'],
-  ['m', 'Which tools are built on visitors?', ['math', 'random', 'time', 'pylint/flake8 checkers, black, libcst, mypy'], 3, 'Syntax-tree tools.'],
-  ['m', 'SQLAlchemy renders expression trees to SQL with…', ['observers', 'compiler visit_* methods (a visitor per dialect)', 'singletons', 'mementos'], 1, 'visit_select, visit_binary...'],
-  ['m', 'Interpreter vs Visitor?', ['Same', 'Interpreter keeps interpret() in nodes; Visitor moves operations outside', 'Visitor parses', 'Interpreter has no nodes'], 1, 'Few vs many operations.'],
-  ['m', 'Iterator vs Visitor?', ['Same', 'An iterator delivers elements; a visitor performs type-specific work per element', 'Visitors deliver elements', 'Iterators dispatch on type'], 1, 'Deliver vs act.'],
-  ['m', 'Reusing a stateful visitor (e.g. a counter) across runs without resetting…', ['is fine', 'leaks state from the previous run', 'raises', 'is required'], 1, 'Use a fresh visitor per run.'],
-  ['m', 'For a single operation over a few types, prefer…', ['a full Visitor hierarchy', 'a function with match or singledispatch', 'a singleton', 'a proxy'], 1, 'Simpler.'],
-  ['o', `class Circle:
-    def __init__(self, r): self.r = r
-    def accept(self, v): return v.visit_circle(self)
-class Sq:
-    def __init__(self, s): self.s = s
-    def accept(self, v): return v.visit_sq(self)
-class Area:
-    def visit_circle(self, c): return round(3.14 * c.r ** 2, 2)
-    def visit_sq(self, s): return s.s ** 2
-class Name:
-    def visit_circle(self, c): return "circle"
-    def visit_sq(self, s): return "square"
-shapes = [Circle(1), Sq(3)]
-print([s.accept(Area()) for s in shapes], [s.accept(Name()) for s in shapes])`, ["[3.14, 9] ['circle', 'square']", "[9, 3.14] ['square', 'circle']", "[3.14, 9] ['square', 'circle']", "AttributeError"], 0, 'Two operations, unchanged shapes.'],
-  ['o', `class V:
-    def visit(self, n):
-        return getattr(self, "visit_" + type(n).__name__, self.generic)(n)
-    def generic(self, n): return "generic " + type(n).__name__
-    def visit_int(self, n): return "int " + str(n)
-print(V().visit(5), "|", V().visit("x"))`, ["int 5 | generic str", "generic int | generic str", "int 5 | str x", "AttributeError"], 0, 'Name-based dispatch with a fallback.'],
-  ['o', `from functools import singledispatch
-@singledispatch
-def describe(x): return "object"
-@describe.register
-def _(x: int): return "int"
-@describe.register
-def _(x: list): return f"list of {len(x)}"
-print(describe(3), describe([1, 2]), describe("s"), describe(True))`, ["int list of 2 object int", "int list of 2 object bool", "int list of 2 str int", "TypeError"], 0, 'bool is a subclass of int, so it uses the int implementation.'],
-  ['o', `from dataclasses import dataclass
-@dataclass
-class C:
-    r: float
-@dataclass
-class R:
-    w: float
-    h: float
-def perim(s):
-    match s:
-        case C(r=r): return round(2 * 3.14 * r, 2)
-        case R(w=w, h=h): return 2 * (w + h)
-        case _: raise TypeError(type(s).__name__)
-print(perim(C(1)), perim(R(2, 3)))
-try:
-    perim("x")
-except TypeError as e:
-    print("no rule for", e)`, ["6.28 10\nno rule for str", "6.28 10", "3.14 5\nno rule for str", "TypeError"], 0, 'match as a visitor by cases.'],
-  ['o', `import ast
-class Calls(ast.NodeVisitor):
-    def __init__(self): self.names = []
-    def visit_Call(self, node):
-        if isinstance(node.func, ast.Name): self.names.append(node.func.id)
-        self.generic_visit(node)
-c = Calls(); c.visit(ast.parse("print(len(xs)); max(1, abs(-2))"))
-print(c.names)`, ["['print', 'len', 'max', 'abs']", "['print', 'max']", "['len', 'abs']", "[]"], 0, 'generic_visit keeps recursing into nested calls.'],
-  ['o', `import ast
-class Calls(ast.NodeVisitor):
-    def __init__(self): self.names = []
-    def visit_Call(self, node):
-        if isinstance(node.func, ast.Name): self.names.append(node.func.id)
-c = Calls(); c.visit(ast.parse("print(len(xs))"))
-print(c.names)`, ["['print']", "['print', 'len']", "['len']", "[]"], 0, 'Without generic_visit, nested calls are skipped.'],
-  ['o', `import ast
-class Upper(ast.NodeTransformer):
-    def visit_Constant(self, node):
-        if isinstance(node.value, str):
-            return ast.copy_location(ast.Constant(node.value.upper()), node)
-        return node
-tree = Upper().visit(ast.parse("x = 'hi' + 'there'"))
-print(ast.unparse(tree))`, ["x = 'HI' + 'THERE'", "x = 'hi' + 'there'", "x = 'HITHERE'", "SyntaxError"], 0, 'A transformer returns new nodes.'],
-  ['o', `class G:
-    def __init__(self, *k): self.k = k
-    def accept(self, v): return v.visit_g(self)
-class L:
-    def accept(self, v): return v.visit_l(self)
-class Count:
-    def __init__(self): self.n = 0
-    def visit_l(self, l): self.n += 1
-    def visit_g(self, g):
-        for c in g.k: c.accept(self)
-v = Count()
-G(L(), G(L(), L()), L()).accept(v)
-print(v.n)`, ["4", "2", "3", "6"], 0, 'A stateful visitor over a composite.'],
-  ['o', `class Count:
-    def __init__(self): self.n = 0
-    def visit(self, items):
-        for _ in items: self.n += 1
-        return self.n
-v = Count()
-print(v.visit([1, 2]), v.visit([1, 2]))`, ["2 4", "2 2", "4 4", "0 2"], 0, 'Reused stateful visitors leak state between runs.'],
-  ['o', `from abc import ABC, abstractmethod
-class V(ABC):
-    @abstractmethod
-    def visit_a(self, a): ...
-    @abstractmethod
-    def visit_b(self, b): ...
-class Partial(V):
-    def visit_a(self, a): return "a"
-try:
-    Partial()
-except TypeError:
-    print("incomplete visitor")`, ["incomplete visitor", "a", "None", "AttributeError"], 0, 'Abstract visit methods enforce completeness.'],
-  ['o', `from functools import singledispatch
-class Shape: pass
-class Circle(Shape): pass
-class Sq(Shape): pass
-@singledispatch
-def name(s): raise TypeError
-@name.register
-def _(s: Shape): return "some shape"
-@name.register
-def _(s: Circle): return "circle"
-print(name(Circle()), name(Sq()))`, ["circle some shape", "circle TypeError", "some shape some shape", "TypeError"], 0, 'Dispatch follows the MRO to the closest registered class.'],
-  ['o', `import json
-def to_json(node):
-    if isinstance(node, dict):
-        return {k: to_json(v) for k, v in sorted(node.items())}
-    if isinstance(node, list):
-        return [to_json(v) for v in node]
-    if isinstance(node, float):
-        return round(node, 1)
-    return node
-print(json.dumps(to_json({"b": [1.26, {"z": 2}], "a": 3.04})))`, ['{"a": 3.0, "b": [1.3, {"z": 2}]}', '{"b": [1.26, {"z": 2}], "a": 3.04}', '{"a": 3.04, "b": [1.26, {"z": 2}]}', "TypeError"], 0, 'A recursive per-type operation over a nested structure.'],
-  ['t', 'Explain the Visitor pattern and double dispatch.', 'Visitor represents an operation to be performed on the elements of an object structure, letting you add new operations without changing the element classes. Each operation is a visitor class with one visit method per element type; elements implement accept(visitor), which calls the matching visit method with self. Double dispatch: accept() dispatches on the element’s type, visit_x() dispatches on the visitor’s type, so the executed code depends on both.'],
-  ['t', 'Explain the trade-off Visitor makes (the expression problem).', 'With operations as methods on element classes, adding a new element type is easy (one class) but adding an operation touches every class. Visitor flips this: adding an operation is easy (one visitor) but adding an element type requires changing every visitor. Therefore use Visitor when the element hierarchy is stable (AST node types, a document model) and operations keep growing (linters, formatters, exporters, compilers).'],
-  ['t', 'What are the Pythonic alternatives to classic accept/visit?', 'Name-based dispatch: a base visit(node) that calls getattr(self, "visit_" + type(node).__name__, self.generic_visit), so elements need no accept method (ast.NodeVisitor style). functools.singledispatch / singledispatchmethod: one generic function per operation with implementations registered per type, extensible from other modules and following the MRO. Structural pattern matching: a function with match/case over dataclass nodes, ending with case _: raise TypeError.'],
-  ['t', 'Give real-world examples of Visitor.', 'ast.NodeVisitor and NodeTransformer power linters, code generators and refactoring tools; pylint and flake8 plugins implement visit_FunctionDef, visit_Call; black, libcst and mypy traverse syntax trees with visitors; SQLAlchemy’s compiler renders expression trees with visit_select, visit_binary, visit_column per dialect; docutils/Sphinx translate document trees with node visitors; validators and code generators over JSON schemas or Pydantic models.'],
-  ['t', 'What are the consequences of Visitor?', 'Benefits: open/closed for operations, related behaviour gathered in one visitor (all SVG export logic together), unrelated behaviour kept out of element classes, and visitors can accumulate state across a traversal. Costs: adding element types is expensive, elements must expose enough public state for visitors, double dispatch is indirect and confusing to newcomers, and name-based dispatch is invisible to type checkers.'],
-  ['t', 'What pitfalls should you avoid with visitors?', 'Using Visitor on an unstable element hierarchy; forgetting to recurse into children in generic_visit or composite handlers so subtrees are skipped; reusing stateful visitors without resetting state; silent fallbacks from typos in name-based dispatch (make the fallback raise when completeness matters); mutating the structure while visiting (use a transformer that returns new nodes); and building a visitor for a single operation.'],
-  ['t', 'Compare Visitor with Interpreter and Iterator.', 'Interpreter puts the operation (interpret) inside each AST node class, which suits a changing grammar with few operations. Visitor moves operations outside into visitor classes, suiting a stable set of node types with many operations. Iterator simply delivers the elements of a structure in some order and leaves the work to the client; Visitor performs type-specific work at each element and often handles traversal itself.'],
-  ['t', 'How does functools.singledispatch act as a visitor?', 'singledispatch turns a function into a generic function whose implementation is chosen by the type of its first argument. Each operation (to_dict, area, render) is one generic function with implementations registered per element type with @fn.register, possibly from other modules, so new operations need no change to element classes. Dispatch follows the MRO, so a subclass without a registration uses its parent’s implementation; singledispatchmethod supports methods.'],
-  ['t', 'How would you write a custom lint rule for Python code?', 'Parse the source with ast.parse, write an ast.NodeVisitor subclass with visit_ methods for the nodes of interest (for example visit_Call to find print calls, or visit_FunctionDef to check argument defaults), record findings with line numbers (node.lineno), and call self.generic_visit(node) to continue into children. Run it over files, and wrap it as a flake8/ruff plugin or pre-commit hook. Use NodeTransformer if you want an automatic fix.'],
-  ['t', 'Why must elements expose state to visitors, and how do you limit the damage?', 'Visitors implement behaviour outside the element classes, so they need access to the data the operation uses (a circle’s radius, a node’s children). That widens the elements’ public surface. Limit it by exposing read-only properties or immutable dataclasses rather than mutable internals, keeping invariant-changing methods on the elements, and using transformers that build new nodes rather than visitors that mutate.'],
-  ['c', 'Shape visitors with an enforced interface', 'Write `Circle(r)`, `Rect(w, h)` and `Group(*shapes)` with `accept(visitor)`. Write abstract `ShapeVisitor` with abstract `visit_circle`, `visit_rect`, `visit_group`. Implement `AreaVisitor` (π r² via math.pi, w·h, sum of children) and `CountVisitor` (counts each kind in `self.counts` dict across the whole tree; group counted as "group"). A visitor missing a method must fail at instantiation.', `class Circle:
-    def __init__(self, r): self.r = r
-
-class AreaVisitor:
-    def visit_circle(self, c): return 3 * c.r ** 2`, `import math
-d = Group(Circle(1), Rect(2, 3), Group(Rect(1, 1), Circle(2)))
-assert math.isclose(d.accept(AreaVisitor()), math.pi * 5 + 7)
-cv = CountVisitor()
-d.accept(cv)
-assert cv.counts == {"group": 2, "circle": 2, "rect": 2}
-class Partial(ShapeVisitor):
-    def visit_circle(self, c): return 0
-try:
-    Partial(); raise AssertionError
-except TypeError:
-    pass`, `import math
-from abc import ABC, abstractmethod
-
-class Circle:
-    def __init__(self, r): self.r = r
-    def accept(self, v): return v.visit_circle(self)
-
-class Rect:
-    def __init__(self, w, h): self.w, self.h = w, h
-    def accept(self, v): return v.visit_rect(self)
-
-class Group:
-    def __init__(self, *shapes): self.shapes = shapes
-    def accept(self, v): return v.visit_group(self)
-
-class ShapeVisitor(ABC):
-    @abstractmethod
-    def visit_circle(self, c): ...
-    @abstractmethod
-    def visit_rect(self, r): ...
-    @abstractmethod
-    def visit_group(self, g): ...
-
-class AreaVisitor(ShapeVisitor):
-    def visit_circle(self, c): return math.pi * c.r ** 2
-    def visit_rect(self, r): return r.w * r.h
-    def visit_group(self, g): return sum(s.accept(self) for s in g.shapes)
-
-class CountVisitor(ShapeVisitor):
-    def __init__(self): self.counts = {}
-    def _bump(self, k): self.counts[k] = self.counts.get(k, 0) + 1
-    def visit_circle(self, c): self._bump("circle")
-    def visit_rect(self, r): self._bump("rect")
-    def visit_group(self, g):
-        self._bump("group")
-        for s in g.shapes:
-            s.accept(self)`],
-  ['c', 'AST lint rule with NodeVisitor', 'Write `find_issues(source)` using an `ast.NodeVisitor` that reports (as a sorted list of `(lineno, message)` tuples): every call to `print` → "print call", every function definition with a mutable default (list, dict or set literal) → "mutable default in <name>", and every bare `except:` → "bare except". Nested code must be found too.', `import ast
-
-def find_issues(source):
-    issues = []
-    for node in ast.parse(source).body:
-        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):
-            issues.append((node.lineno, "print call"))
-    return issues`, `src = """
-def f(a, b=[]):
-    print(a)
-    try:
-        g()
-    except:
-        pass
-def g(x={}, y=1):
-    if x:
-        print(len(x))
-class C:
-    def m(self, s=set()):
-        return s
-"""
-assert find_issues(src) == [(2, "mutable default in f"), (3, "print call"), (6, "bare except"), (8, "mutable default in g"), (10, "print call"), (12, "mutable default in m")]
-assert find_issues("x = max(1, 2)") == []`, `import ast
-
-class Linter(ast.NodeVisitor):
-    def __init__(self): self.issues = []
-    def visit_Call(self, node):
-        if isinstance(node.func, ast.Name) and node.func.id == "print":
-            self.issues.append((node.lineno, "print call"))
-        self.generic_visit(node)
-    def visit_FunctionDef(self, node):
-        for d in node.args.defaults + [d for d in node.args.kw_defaults if d is not None]:
-            is_set_call = isinstance(d, ast.Call) and isinstance(d.func, ast.Name) and d.func.id == "set"
-            if isinstance(d, (ast.List, ast.Dict, ast.Set)) or is_set_call:
-                self.issues.append((node.lineno, f"mutable default in {node.name}"))
-                break
-        self.generic_visit(node)
-    def visit_ExceptHandler(self, node):
-        if node.type is None:
-            self.issues.append((node.lineno, "bare except"))
-        self.generic_visit(node)
-
-def find_issues(source):
-    linter = Linter()
-    linter.visit(ast.parse(source))
-    return sorted(linter.issues)`],
-  ['c', 'singledispatch exporter', 'Write a `functools.singledispatch` function `export(obj)` that converts nested data to JSON-ready values: dataclass instances `Money(amount: Decimal, currency: str)` → `"12.50 INR"` (amount with 2 decimals), `datetime.date` → ISO string, `set` → sorted list (elements exported), `dict` → dict with exported values, `list`/`tuple` → list of exported values, and anything else unchanged. Registering a new type later must not require changing existing code.', `from dataclasses import dataclass
-from decimal import Decimal
-import datetime
-
-@dataclass
-class Money:
-    amount: Decimal
-    currency: str
-
-def export(obj):
-    return obj`, `import json, datetime
-from decimal import Decimal
-data = {"price": Money(Decimal("12.5"), "INR"), "on": datetime.date(2026, 11, 30), "tags": {"b", "a"}, "items": (1, [Money(Decimal("3"), "USD")])}
-assert export(data) == {"price": "12.50 INR", "on": "2026-11-30", "tags": ["a", "b"], "items": [1, ["3.00 USD"]]}
-json.dumps(export(data))
-class Point:
-    def __init__(self, x, y): self.x, self.y = x, y
-@export.register
-def _(p: Point): return [p.x, p.y]
-assert export({"p": Point(1, 2)}) == {"p": [1, 2]}
-assert export("plain") == "plain"`, `import datetime
-from dataclasses import dataclass
-from decimal import Decimal
-from functools import singledispatch
-
-@dataclass
-class Money:
-    amount: Decimal
-    currency: str
-
-@singledispatch
-def export(obj):
-    return obj
-
-@export.register
-def _(m: Money):
-    return f"{m.amount.quantize(Decimal('0.01'))} {m.currency}"
-
-@export.register
-def _(d: datetime.date):
-    return d.isoformat()
-
-@export.register
-def _(s: set):
-    return sorted(export(x) for x in s)
-
-@export.register
-def _(d: dict):
-    return {k: export(v) for k, v in d.items()}
-
-@export.register(list)
-@export.register(tuple)
-def _(seq):
-    return [export(x) for x in seq]`],
-],
-/* == end dp-visitor == */
 /* == dp-observer == */
 'dp-observer': [
   ["m", "What is the intent of Observer?", ["Undo requests","Swap algorithms","Share state","Define a one-to-many dependency so dependents are notified when one object changes"], 3, "One source changes, and everybody who asked for it is told."],
@@ -1339,4 +1031,297 @@ class JsonJob(ReportJob):
         return json.loads(raw)`],
 ],
 /* == end dp-template-method == */
+/* == dp-visitor == */
+'dp-visitor': [
+  ["m", "What is the intent of Visitor?", ["Traverse without exposing representation","Share state","Define new operations on an object structure without changing element classes","Undo operations"], 2, "Each question gets a place of its own, and the things stay as they are."],
+  ["m", "What is easy to add with Visitor?", ["New element types","New operations","New attributes","New threads"], 1, "It is one new function or class, and nothing else is touched."],
+  ["m", "What is hard to add with Visitor?", ["New operations","New element types (every visitor must change)","New visitors","Tests"], 1, "Each visitor lacks an answer for the new kind."],
+  ["m", "Double dispatch in Visitor means…", ["calling visit twice","two threads","the code chosen depends on both the element type and the visitor type","two inheritance levels"], 2, "An ordinary call chooses by one type only, so there are two calls."],
+  ["m", "element.accept(visitor) typically calls…", ["visitor.accept(self)","self.visit()","visitor.visit_<element kind>(self)","nothing"], 2, "The element says what it is, and the visitor says what is to be done."],
+  ["m", "How does ast.NodeVisitor pick a method?", ["By overloading","By looking up visit_<NodeClassName>, else generic_visit","By isinstance chains","Randomly"], 1, "The name is put together from visit_ and the class name."],
+  ["m", "What must generic_visit (or group handlers) do in recursive visitors?", ["Nothing","Recurse into children, or children are silently skipped","Raise always","Return None"], 1, "As soon as you write a method for a kind, its children are your task."],
+  ["m", "Risk of name-based dispatch (visit_Rectangle typo)?", ["Speed","SyntaxError","It silently falls back to generic_visit","Infinite recursion"], 2, "No error appears, the general method simply runs."],
+  ["m", "functools.singledispatch gives…", ["a cache","a function whose implementation is chosen by the type of the first argument","threads","a singleton"], 1, "One version per type is registered, also from other files."],
+  ["m", "singledispatch for a subclass with no registered implementation uses…", ["nothing","the implementation registered for its closest parent class (MRO)","an error always","object only"], 1, "Inheritance counts here, unlike with names."],
+  ["m", "When is Visitor a good fit?", ["When element types change often","For one operation","Never in Python","When element types are stable and operations keep growing"], 3, "Then the table of kinds and questions grows only to the side."],
+  ["m", "Visitor weakens encapsulation because…", ["it copies objects","it uses globals","it adds threads","elements must expose enough state for visitors to work"], 3, "A stranger can only work with what the thing shows."],
+  ["m", "An ABC with one abstract visit method per element type…", ["slows dispatch","makes visitors that forget a type fail at instantiation","removes accept()","is required"], 1, "Python names the missing method when the object is created."],
+  ["m", "NodeTransformer differs from NodeVisitor because it…", ["cannot recurse","is faster","parses code","returns (possibly new) nodes to rewrite the tree"], 3, "What the method returns takes the place of the node, and None removes it."],
+  ["m", "Which tools are built on visitors?", ["pylint/flake8 checkers, black, libcst, mypy","math","random","time"], 0, "They all ask many questions of one syntax tree."],
+  ["m", "SQLAlchemy renders expression trees to SQL with…", ["observers","singletons","mementos","compiler visit_* methods (a visitor per dialect)"], 3, "One tree, and one visitor per database."],
+  ["m", "Interpreter vs Visitor?", ["Same","Interpreter keeps interpret() in nodes; Visitor moves operations outside","Visitor parses","Interpreter has no nodes"], 1, "One fixed question fits into the nodes, many do not."],
+  ["m", "Iterator vs Visitor?", ["Same","Visitors deliver elements","Iterators dispatch on type","An iterator delivers elements; a visitor performs type-specific work per element"], 3, "They are often used together: one delivers, the other acts."],
+  ["m", "Reusing a stateful visitor (e.g. a counter) across runs without resetting…", ["is fine","raises","leaks state from the previous run","is required"], 2, "Hide the visitor in a function that makes a new one each time."],
+  ["m", "For a single operation over a few types, prefer…", ["a full Visitor hierarchy","a singleton","a proxy","a function with match or singledispatch"], 3, "Less machinery, and everything about the question at one glance."],
+  ["o", `class Circle:
+    def __init__(self, r): self.r = r
+    def accept(self, v): return v.visit_circle(self)
+class Sq:
+    def __init__(self, s): self.s = s
+    def accept(self, v): return v.visit_sq(self)
+class Area:
+    def visit_circle(self, c): return round(3.14 * c.r ** 2, 2)
+    def visit_sq(self, s): return s.s ** 2
+class Name:
+    def visit_circle(self, c): return "circle"
+    def visit_sq(self, s): return "square"
+shapes = [Circle(1), Sq(3)]
+print([s.accept(Area()) for s in shapes], [s.accept(Name()) for s in shapes])`, ["[9, 3.14] ['square', 'circle']","[3.14, 9] ['square', 'circle']","[3.14, 9] ['circle', 'square']","AttributeError"], 2, "Two questions, and the shapes have not changed."],
+  ["o", `class V:
+    def visit(self, n):
+        return getattr(self, "visit_" + type(n).__name__, self.generic)(n)
+    def generic(self, n): return "generic " + type(n).__name__
+    def visit_int(self, n): return "int " + str(n)
+print(V().visit(5), "|", V().visit("x"))`, ["int 5 | generic str","generic int | generic str","int 5 | str x","AttributeError"], 0, "There is visit_int, but no visit_str, so the general one runs."],
+  ["o", `from functools import singledispatch
+@singledispatch
+def describe(x): return "object"
+@describe.register
+def _(x: int): return "int"
+@describe.register
+def _(x: list): return f"list of {len(x)}"
+print(describe(3), describe([1, 2]), describe("s"), describe(True))`, ["int list of 2 object int","int list of 2 object bool","int list of 2 str int","TypeError"], 0, "bool is a subclass of int, so it uses the int implementation."],
+  ["o", `def size(x):
+    match x:
+        case []: return "empty"
+        case [one]: return f"one: {size(one)}"
+        case [first, *rest]: return f"{len(rest) + 1} things"
+        case _: return type(x).__name__
+print([size(x) for x in ([], [5], [[]], [1, 2, 3], "ab")])`, ["['empty', 'one: int', 'one: empty', '3 things', 'str']","['empty', 'one: int', 'empty', '3 things', '2 things']","['empty', 'int', 'one: empty', '2 things', 'str']","TypeError"], 0, "match chooses by kind and can look inside too. A text is no sequence for it."],
+  ["o", `import ast
+class Calls(ast.NodeVisitor):
+    def __init__(self): self.names = []
+    def visit_Call(self, node):
+        if isinstance(node.func, ast.Name): self.names.append(node.func.id)
+        self.generic_visit(node)
+c = Calls(); c.visit(ast.parse("print(len(xs)); max(1, abs(-2))"))
+print(c.names)`, ["['print', 'len', 'max', 'abs']","['print', 'max']","['len', 'abs']","[]"], 0, "generic_visit goes on into the arguments of each call."],
+  ["o", `import ast
+class Calls(ast.NodeVisitor):
+    def __init__(self): self.names = []
+    def visit_Call(self, node):
+        if isinstance(node.func, ast.Name): self.names.append(node.func.id)
+c = Calls(); c.visit(ast.parse("print(len(xs))"))
+print(c.names)`, ["['print']","['print', 'len']","['len']","[]"], 0, "The inner call is a child of the outer one, and nobody goes on to it."],
+  ["o", `import ast
+class Drop(ast.NodeTransformer):
+    def visit_Expr(self, node):
+        if node.value.func.id != "print": return node
+src = "start()\\nprint(1)\\nstop()"
+print(ast.unparse(Drop().visit(ast.parse(src))).split("\\n"))`, ["['start()', 'print(1)', 'stop()']","['print(1)']","[]","['start()', 'stop()']"], 3, "For print the method returns None, and None removes the node from the tree."],
+  ["o", `class G:
+    def __init__(self, *k): self.k = k
+    def accept(self, v): return v.visit_g(self)
+class L:
+    def accept(self, v): return v.visit_l(self)
+class Count:
+    def __init__(self): self.n = 0
+    def visit_l(self, l): self.n += 1
+    def visit_g(self, g):
+        for c in g.k: c.accept(self)
+v = Count()
+G(L(), G(L(), L()), L()).accept(v)
+print(v.n)`, ["2","3","6","4"], 3, "The group passes the same visitor on to all its children."],
+  ["o", `class Count:
+    def __init__(self): self.n = 0
+    def visit(self, items):
+        for _ in items: self.n += 1
+        return self.n
+v = Count()
+print(v.visit([1, 2]), v.visit([1, 2]))`, ["2 4","2 2","4 4","0 2"], 0, "The counter goes on where it stopped. Take a fresh visitor for each walk."],
+  ["o", `class V:
+    def visit(self, x):
+        return getattr(self, "visit_" + type(x).__name__, self.generic)(x)
+    def generic(self, x): return "?"
+    def visit_Cake(self, x): return "18 %"
+    def visit_bread(self, x): return "5 %"
+class Cake: pass
+class NutCake(Cake): pass
+class Bread: pass
+print([V().visit(c()) for c in (Cake, NutCake, Bread)])`, ["['18 %', '18 %', '5 %']","['18 %', '18 %', '?']","['18 %', '?', '?']","AttributeError"], 2, "The name knows nothing of inheritance, and visit_bread with a small b is never found."],
+  ["o", `from functools import singledispatch
+class Shape: pass
+class Circle(Shape): pass
+class Sq(Shape): pass
+@singledispatch
+def name(s): raise TypeError
+@name.register
+def _(s: Shape): return "some shape"
+@name.register
+def _(s: Circle): return "circle"
+print(name(Circle()), name(Sq()))`, ["circle TypeError","some shape some shape","circle some shape","TypeError"], 2, "Dispatch follows the MRO to the closest registered class."],
+  ["o", `import json
+def to_json(node):
+    if isinstance(node, dict):
+        return {k: to_json(v) for k, v in sorted(node.items())}
+    if isinstance(node, list):
+        return [to_json(v) for v in node]
+    if isinstance(node, float):
+        return round(node, 1)
+    return node
+print(json.dumps(to_json({"b": [1.26, {"z": 2}], "a": 3.04})))`, ["{\"a\": 3.0, \"b\": [1.3, {\"z\": 2}]}","{\"b\": [1.26, {\"z\": 2}], \"a\": 3.04}","{\"a\": 3.04, \"b\": [1.26, {\"z\": 2}]}","TypeError"], 0, "One branch per type, and containers go on to their children."],
+  ["t", "Explain the Visitor pattern and double dispatch.", "Visitor represents an operation to be performed on the elements of an object structure, letting you add new operations without changing the element classes. Each operation is a visitor class with one visit method per element type; elements implement accept(visitor), which calls the matching visit method with self. Double dispatch: accept() dispatches on the element’s type, visit_x() dispatches on the visitor’s type, so the executed code depends on both."],
+  ["t", "Explain the trade-off Visitor makes (the expression problem).", "With operations as methods on element classes, adding a new element type is easy (one class) but adding an operation touches every class. Visitor flips this: adding an operation is easy (one visitor) but adding an element type requires changing every visitor. Therefore use Visitor when the element hierarchy is stable (AST node types, a document model) and operations keep growing (linters, formatters, exporters, compilers)."],
+  ["t", "Which ways are there in Python instead of accept and visit, and when do you take which?", "match in one function: best for your own, settled kinds; it can look into the thing, and with a union type and assert_never the type checker reports every function that lacks a new kind. functools.singledispatch: one version per type, inheritance counts, and others can register versions from their own files without touching yours. A class with visit_Name methods, like ast.NodeVisitor: good if you need a memory on the way or only a few of many kinds; a slip in a name stays silent, and children need generic_visit. With accept one only needs the classic form when the abstract class shall enforce completeness."],
+  ["t", "Give real-world examples of Visitor.", "ast.NodeVisitor and NodeTransformer power linters, code generators and refactoring tools; pylint and flake8 plugins implement visit_FunctionDef, visit_Call; black, libcst and mypy traverse syntax trees with visitors; SQLAlchemy’s compiler renders expression trees with visit_select, visit_binary, visit_column per dialect; docutils/Sphinx translate document trees with node visitors; validators and code generators over JSON schemas or Pydantic models."],
+  ["t", "What are the consequences of Visitor?", "Benefits: open/closed for operations, related behaviour gathered in one visitor (all SVG export logic together), unrelated behaviour kept out of element classes, and visitors can accumulate state across a traversal. Costs: adding element types is expensive, elements must expose enough public state for visitors, double dispatch is indirect and confusing to newcomers, and name-based dispatch is invisible to type checkers."],
+  ["t", "What pitfalls should you avoid with visitors?", "Using Visitor on an unstable element hierarchy; forgetting to recurse into children in generic_visit or composite handlers so subtrees are skipped; reusing stateful visitors without resetting state; silent fallbacks from typos in name-based dispatch (make the fallback raise when completeness matters); mutating the structure while visiting (use a transformer that returns new nodes); and building a visitor for a single operation."],
+  ["t", "Compare Visitor with Interpreter and Iterator.", "Interpreter puts the operation (interpret) inside each AST node class, which suits a changing grammar with few operations. Visitor moves operations outside into visitor classes, suiting a stable set of node types with many operations. Iterator simply delivers the elements of a structure in some order and leaves the work to the client; Visitor performs type-specific work at each element and often handles traversal itself."],
+  ["t", "How does functools.singledispatch act as a visitor?", "singledispatch turns a function into a generic function whose implementation is chosen by the type of its first argument. Each operation (to_dict, area, render) is one generic function with implementations registered per element type with @fn.register, possibly from other modules, so new operations need no change to element classes. Dispatch follows the MRO, so a subclass without a registration uses its parent’s implementation; singledispatchmethod supports methods."],
+  ["t", "How would you write a lint rule of your own for Python code, and what must you watch?", "Parse the source with ast.parse and walk through it with a NodeVisitor: visit_Call for calls such as print, visit_FunctionDef for mutable defaults, visit_ExceptHandler for a bare except; node.lineno gives the line. Call generic_visit in each method, or nested functions and calls are missing, and treat AsyncFunctionDef as well. Keep a stack of names to say where you are, reset with finally, and use a fresh visitor per file. Unlike a text search it is not fooled by comments and strings. For rewriting files take a tree that keeps comments, such as LibCST, since ast loses them."],
+  ["t", "Why must elements expose state to visitors, and how do you limit the damage?", "Visitors implement behaviour outside the element classes, so they need access to the data the operation uses (a circle’s radius, a node’s children). That widens the elements’ public surface. Limit it by exposing read-only properties or immutable dataclasses rather than mutable internals, keeping invariant-changing methods on the elements, and using transformers that build new nodes rather than visitors that mutate."],
+  ["c", "Shape visitors with an enforced interface", "Write `Circle(r)`, `Rect(w, h)` and `Group(*shapes)` with `accept(visitor)`. Write abstract `ShapeVisitor` with abstract `visit_circle`, `visit_rect`, `visit_group`. Implement `AreaVisitor` (π r² via math.pi, w·h, sum of children) and `CountVisitor` (counts each kind in `self.counts` dict across the whole tree; group counted as \"group\"). A visitor missing a method must fail at instantiation.", `class Circle:
+    def __init__(self, r): self.r = r
+
+class AreaVisitor:
+    def visit_circle(self, c): return 3 * c.r ** 2`, `import math
+d = Group(Circle(1), Rect(2, 3), Group(Rect(1, 1), Circle(2)))
+assert math.isclose(d.accept(AreaVisitor()), math.pi * 5 + 7)
+cv = CountVisitor()
+d.accept(cv)
+assert cv.counts == {"group": 2, "circle": 2, "rect": 2}
+class Partial(ShapeVisitor):
+    def visit_circle(self, c): return 0
+try:
+    Partial(); raise AssertionError
+except TypeError:
+    pass`, `import math
+from abc import ABC, abstractmethod
+
+class Circle:
+    def __init__(self, r): self.r = r
+    def accept(self, v): return v.visit_circle(self)
+
+class Rect:
+    def __init__(self, w, h): self.w, self.h = w, h
+    def accept(self, v): return v.visit_rect(self)
+
+class Group:
+    def __init__(self, *shapes): self.shapes = shapes
+    def accept(self, v): return v.visit_group(self)
+
+class ShapeVisitor(ABC):
+    @abstractmethod
+    def visit_circle(self, c): ...
+    @abstractmethod
+    def visit_rect(self, r): ...
+    @abstractmethod
+    def visit_group(self, g): ...
+
+class AreaVisitor(ShapeVisitor):
+    def visit_circle(self, c): return math.pi * c.r ** 2
+    def visit_rect(self, r): return r.w * r.h
+    def visit_group(self, g): return sum(s.accept(self) for s in g.shapes)
+
+class CountVisitor(ShapeVisitor):
+    def __init__(self): self.counts = {}
+    def _bump(self, k): self.counts[k] = self.counts.get(k, 0) + 1
+    def visit_circle(self, c): self._bump("circle")
+    def visit_rect(self, r): self._bump("rect")
+    def visit_group(self, g):
+        self._bump("group")
+        for s in g.shapes:
+            s.accept(self)`],
+  ["c", "AST lint rule with NodeVisitor", "Write `find_issues(source)` using an `ast.NodeVisitor` that reports (as a sorted list of `(lineno, message)` tuples): every call to `print` → \"print call\", every function definition with a mutable default (list, dict or set literal) → \"mutable default in <name>\", and every bare `except:` → \"bare except\". Nested code must be found too.", `import ast
+
+def find_issues(source):
+    issues = []
+    for node in ast.parse(source).body:
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):
+            issues.append((node.lineno, "print call"))
+    return issues`, `src = """
+def f(a, b=[]):
+    print(a)
+    try:
+        g()
+    except:
+        pass
+def g(x={}, y=1):
+    if x:
+        print(len(x))
+class C:
+    def m(self, s=set()):
+        return s
+"""
+assert find_issues(src) == [(2, "mutable default in f"), (3, "print call"), (6, "bare except"), (8, "mutable default in g"), (10, "print call"), (12, "mutable default in m")]
+assert find_issues("x = max(1, 2)") == []`, `import ast
+
+class Linter(ast.NodeVisitor):
+    def __init__(self): self.issues = []
+    def visit_Call(self, node):
+        if isinstance(node.func, ast.Name) and node.func.id == "print":
+            self.issues.append((node.lineno, "print call"))
+        self.generic_visit(node)
+    def visit_FunctionDef(self, node):
+        for d in node.args.defaults + [d for d in node.args.kw_defaults if d is not None]:
+            is_set_call = isinstance(d, ast.Call) and isinstance(d.func, ast.Name) and d.func.id == "set"
+            if isinstance(d, (ast.List, ast.Dict, ast.Set)) or is_set_call:
+                self.issues.append((node.lineno, f"mutable default in {node.name}"))
+                break
+        self.generic_visit(node)
+    def visit_ExceptHandler(self, node):
+        if node.type is None:
+            self.issues.append((node.lineno, "bare except"))
+        self.generic_visit(node)
+
+def find_issues(source):
+    linter = Linter()
+    linter.visit(ast.parse(source))
+    return sorted(linter.issues)`],
+  ["c", "singledispatch exporter", "Write a `functools.singledispatch` function `export(obj)` that converts nested data to JSON-ready values: dataclass instances `Money(amount: Decimal, currency: str)` → `\"12.50 INR\"` (amount with 2 decimals), `datetime.date` → ISO string, `set` → sorted list (elements exported), `dict` → dict with exported values, `list`/`tuple` → list of exported values, and anything else unchanged. Registering a new type later must not require changing existing code.", `from dataclasses import dataclass
+from decimal import Decimal
+import datetime
+
+@dataclass
+class Money:
+    amount: Decimal
+    currency: str
+
+def export(obj):
+    return obj`, `import json, datetime
+from decimal import Decimal
+data = {"price": Money(Decimal("12.5"), "INR"), "on": datetime.date(2026, 11, 30), "tags": {"b", "a"}, "items": (1, [Money(Decimal("3"), "USD")])}
+assert export(data) == {"price": "12.50 INR", "on": "2026-11-30", "tags": ["a", "b"], "items": [1, ["3.00 USD"]]}
+json.dumps(export(data))
+class Point:
+    def __init__(self, x, y): self.x, self.y = x, y
+@export.register
+def _(p: Point): return [p.x, p.y]
+assert export({"p": Point(1, 2)}) == {"p": [1, 2]}
+assert export("plain") == "plain"`, `import datetime
+from dataclasses import dataclass
+from decimal import Decimal
+from functools import singledispatch
+
+@dataclass
+class Money:
+    amount: Decimal
+    currency: str
+
+@singledispatch
+def export(obj):
+    return obj
+
+@export.register
+def _(m: Money):
+    return f"{m.amount.quantize(Decimal('0.01'))} {m.currency}"
+
+@export.register
+def _(d: datetime.date):
+    return d.isoformat()
+
+@export.register
+def _(s: set):
+    return sorted(export(x) for x in s)
+
+@export.register
+def _(d: dict):
+    return {k: export(v) for k, v in d.items()}
+
+@export.register(list)
+@export.register(tuple)
+def _(seq):
+    return [export(x) for x in seq]`],
+],
+/* == end dp-visitor == */
 };
