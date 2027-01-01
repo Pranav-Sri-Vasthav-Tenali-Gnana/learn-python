@@ -364,3 +364,12 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - Differs between 3.14 and 3.15: small ints kept once up to 256 / 1024 (`257 is 257` is no example any more), the repr of a `type` alias with arguments (`Pair[int]` / `__main__.Pair[int]`). Returning from `finally` warns since 3.14: put such code into `exec` with the warning switched off.
 - Pyodide is 32-bit: sizes differ, print only comparisons. Its loop gives an exception handler no "message". Timing questions need sleeps of 0.2 s and more.
 - `javascript_tool` ends after 45 s: start verify-tests without waiting and ask later.
+
+## Gotchas from S31 (guided projects: engine, P1)
+- Write a project first as a real folder in drafts/<id>/ and run its pytest there; then `node drafts/p1/build.mjs drafts/<id> <project id> '<title>'` joins the files and `steps.js` **once**. After `--fill` edit only js/projects/<id>.js.
+- No backticks in any project file, README included: the sources stand in template literals.
+- `.codeview` is hidden outside the stage of a lesson; projects need the `.pj .pj-code` rule. No walker reports invisible code, only looking does. learn-java has the same CSS without such a rule: its project code blocks are probably invisible (not touched here).
+- The browser loads packages (also sqlite3) from import lines only; js/pybundle.js therefore repeats the imports of all files under `if 0:`.
+- `w.codes('<id>')` in tools/walkprojects.js runs all browser programs of a project in Pyodide in about 20 seconds; do it in addition to verify-projects.
+- Chrome ignores resize_window here (maximised window): check the narrow layout with an `<iframe>` of 420 px.
+- sqlite3 with `autocommit=False` (3.12+) makes `CREATE TABLE` and `PRAGMA user_version` part of the transaction; the old mode did not.
