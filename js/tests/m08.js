@@ -1,4 +1,5 @@
 export default {
+/* == creational-patterns == */
 'creational-patterns': [
   ['m', 'What problem do creational patterns solve?', ['Speed', 'Decoupling code from the concrete classes it instantiates', 'Memory leaks', 'Threading'], 1, 'Who creates what, and how.'],
   ['m', 'What is the simplest Pythonic factory?', ['An abstract factory class', 'A function or a dict mapping names to classes/callables', 'A metaclass', 'A singleton'], 1, 'Classes are callables already.'],
@@ -237,6 +238,8 @@ class Provider:
         finally:
             self._overrides.pop()`],
 ],
+/* == end creational-patterns == */
+/* == structural-patterns == */
 'structural-patterns': [
   ['m', 'What does the Adapter pattern do?', ['Adds behaviour', 'Converts one interface into another that clients expect', 'Creates objects', 'Caches'], 1, 'Wrap the incompatible object.'],
   ['m', 'What is the Decorator pattern (GoF)?', ['Python @ syntax only', 'Wrapping an object to add behaviour while keeping the same interface', 'Inheritance', 'Factories'], 1, 'Python decorators are a function-level form of it.'],
@@ -464,6 +467,8 @@ class Bundle:
     def names(self):
         return [n for i in self.items for n in i.names()]`],
 ],
+/* == end structural-patterns == */
+/* == behavioural-patterns == */
 'behavioural-patterns': [
   ['m', 'Strategy pattern means…', ['one algorithm', 'interchangeable algorithms behind a common interface, selected at runtime', 'a global function', 'inheritance only'], 1, 'In Python often just functions.'],
   ['m', 'Most Pythonic Strategy implementation?', ['Abstract class hierarchy always', 'Passing a function (or callable) as a parameter', 'Metaclass', 'Global flag'], 1, 'sorted(key=...).'],
@@ -711,6 +716,8 @@ def price(cart, strategy="standard"):
         raise ValueError("unknown strategy " + strategy)
     return STRATEGIES[strategy](cart)`],
 ],
+/* == end behavioural-patterns == */
+/* == behavioural-patterns-2 == */
 'behavioural-patterns-2': [
   ['m', 'State pattern lets an object…', ['be copied', 'change its behaviour when its internal state changes, via state objects', 'register handlers', 'cache'], 1, 'Replaces state if/elif chains.'],
   ['m', 'Template Method defines…', ['a template string', 'the skeleton of an algorithm in a base method, with steps overridden by subclasses', 'a decorator', 'a factory'], 1, 'Hooks.'],
@@ -1014,6 +1021,8 @@ def timing_mw(req, nxt):
     resp["timed"] = True
     return resp`],
 ],
+/* == end behavioural-patterns-2 == */
+/* == architecture-patterns == */
 'architecture-patterns': [
   ['m', 'What is the Repository pattern?', ['A git repo', 'An abstraction over data access presenting domain objects like an in-memory collection', 'A cache', 'A logger'], 1, 'Hides SQL/ORM details.'],
   ['m', 'Unit of Work coordinates…', ['logging', 'a set of changes committed (or rolled back) atomically as one business transaction', 'threads', 'imports'], 1, 'SQLAlchemy Session implements it.'],
@@ -1302,4 +1311,5 @@ def process_refund(db, order_id, today, pay):
     order["refund"] = decision
     return decision`],
 ],
+/* == end architecture-patterns == */
 };

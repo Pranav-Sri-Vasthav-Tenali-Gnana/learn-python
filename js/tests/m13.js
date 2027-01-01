@@ -1,4 +1,5 @@
 export default {
+/* == import-system == */
 'import-system': [
   ['m', 'What does Python check first on `import x`?', ['sys.path', 'sys.modules cache', 'the current directory', 'site-packages'], 1, 'Cached modules are reused.'],
   ['m', 'How many times does a module’s top-level code run per process (normally)?', ['Every import', 'Once, on first import', 'Twice', 'Never'], 1, 'Later imports hit sys.modules.'],
@@ -178,6 +179,8 @@ assert find_cycle({"m": ["m"]}) == ["m", "m"]`, `def find_cycle(graph):
                 return found
     return None`],
 ],
+/* == end import-system == */
+/* == packaging == */
 'packaging': [
   ['m', 'What does a virtual environment isolate?', ['The OS', 'Installed packages (site-packages) per project', 'Source code', 'Python syntax'], 1, 'Linked to a base interpreter.'],
   ['m', 'How do you detect a venv at runtime?', ['os.environ["VENV"] only', 'sys.prefix != sys.base_prefix', 'sys.version', 'platform'], 1, 'Standard check.'],
@@ -337,6 +340,8 @@ def check_lock(declared, lock):
                 break
     return sorted(problems)`],
 ],
+/* == end packaging == */
+/* == testing-deep == */
 'testing-deep': [
   ['m', 'How does pytest discover tests by default?', ['Decorators', 'Files test_*.py / *_test.py, functions test_*, classes Test*', 'All functions', 'A config list'], 1, 'Configurable.'],
   ['m', 'Why can pytest use plain assert with rich failure messages?', ['Magic', 'Assertion rewriting via an import hook', 'It wraps assert in try', 'Python 3.12 feature'], 1, 'Shows both sides.'],
@@ -553,4 +558,5 @@ def run_tests(namespace):
                 next(gen, None)
     return {"passed": sorted(passed), "failed": sorted(failed)}`],
 ],
+/* == end testing-deep == */
 };

@@ -1,5 +1,6 @@
 // Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part C (behavioural 1-6).
 export default {
+/* == dp-chain-of-responsibility == */
 'dp-chain-of-responsibility': [
   ['m', 'What is the intent of Chain of Responsibility?', ['Notify every object', 'Give several objects a chance to handle a request by passing it along a chain', 'Undo requests', 'Convert interfaces'], 1, 'Sender decoupled from receiver.'],
   ['m', 'What does the client know in a chain?', ['Every handler', 'Only the head of the chain', 'The handler that will process the request', 'Nothing'], 1, 'Routing is in the chain.'],
@@ -255,7 +256,8 @@ assert r2.dispatch("/any") == "first"`, `class Router:
             raise LookupError(f"no route for {path}")
         return self._fallback(path)`],
 ],
-
+/* == end dp-chain-of-responsibility == */
+/* == dp-command == */
 'dp-command': [
   ['m', 'What does a Command encapsulate?', ['An algorithm family', 'A request: receiver, action and arguments', 'A snapshot', 'A subsystem'], 1, 'Requests become objects.'],
   ['m', 'Which participant triggers commands and may keep a history?', ['Receiver', 'Invoker', 'Client', 'Command'], 1, 'Buttons, queues, schedulers.'],
@@ -522,7 +524,8 @@ assert log == ["do1", "do2", "undo2", "undo1"]`, `class Macro:
         for c in reversed(self.commands):
             c.undo()`],
 ],
-
+/* == end dp-command == */
+/* == dp-interpreter == */
 'dp-interpreter': [
   ['m', 'What is the intent of Interpreter?', ['Execute Python code from strings', 'Represent a language’s grammar as classes and interpret sentences', 'Convert interfaces', 'Cache results'], 1, 'Grammar → classes → tree → interpret.'],
   ['m', 'In Interpreter, each grammar rule becomes…', ['a call to eval', 'a class (terminal or nonterminal expression)', 'a regex', 'a global'], 1, 'One class per rule.'],
@@ -831,7 +834,8 @@ def check(rule, ctx):
         raise ValueError(type(n).__name__)
     return ev(tree)`],
 ],
-
+/* == end dp-interpreter == */
+/* == dp-iterator == */
 'dp-iterator': [
   ['m', 'What is the intent of Iterator?', ['Copy collections', 'Access elements sequentially without exposing the representation', 'Sort elements', 'Share state'], 1, 'Traversal state moves into an iterator.'],
   ['m', 'What must a collection’s __iter__ return?', ['self', 'a NEW iterator', 'a list copy', 'None'], 1, 'So every loop is independent.'],
@@ -1053,7 +1057,8 @@ def windows(iterable, n):
         window.append(x)
         yield tuple(window)`],
 ],
-
+/* == end dp-iterator == */
+/* == dp-mediator == */
 'dp-mediator': [
   ['m', 'What is the intent of Mediator?', ['Simplify a subsystem one-way', 'Encapsulate how a set of objects interact so they do not refer to each other', 'Notify observers', 'Convert interfaces'], 1, 'n² links become n.'],
   ['m', 'What do colleagues reference in Mediator?', ['Each other', 'Only the mediator', 'The client', 'Nothing'], 1, 'Communication goes through the hub.'],
@@ -1325,7 +1330,8 @@ assert o2.log == ["do:reserve", "undo:reserve"]`, `class Orchestrator:
             done.append((name, do, undo))
         return "ok"`],
 ],
-
+/* == end dp-mediator == */
+/* == dp-memento == */
 'dp-memento': [
   ['m', 'What is the intent of Memento?', ['Copy objects to create new ones', 'Capture and restore an object’s state without breaking encapsulation', 'Share state', 'Undo by inverse operations'], 1, 'Snapshot now, restore later.'],
   ['m', 'Who may look inside a memento?', ['The caretaker', 'Only the originator', 'Anyone', 'The client'], 1, 'Caretakers only store it.'],
@@ -1564,4 +1570,5 @@ class Job:
             raise ValueError(f"unsupported checkpoint version {data.get('version')}")
         return j`],
 ],
+/* == end dp-memento == */
 };

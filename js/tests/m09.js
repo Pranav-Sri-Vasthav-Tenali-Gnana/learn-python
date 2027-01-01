@@ -1,4 +1,5 @@
 export default {
+/* == metaclasses == */
 'metaclasses': [
   ['m', 'What is a metaclass?', ['A parent class', 'The class of a class: what is called to create class objects', 'A decorator', 'A module'], 1, 'type is the default metaclass.'],
   ['m', 'What does `type(name, bases, ns)` do?', ['Returns a type name', 'Creates a new class', 'Checks types', 'Casts objects'], 1, 'Three-argument form.'],
@@ -196,6 +197,8 @@ for bad in (dict(id=1), dict(id=1, name="a", age=3)):
         return f"{name}({inner})"
     return type(name, (), {"__init__": __init__, "__repr__": __repr__, "__module__": "models", "_fields": dict(fields)})`],
 ],
+/* == end metaclasses == */
+/* == init-subclass == */
 'init-subclass': [
   ['m', 'When is `__init_subclass__` called?', ['On instance creation', 'When a subclass is defined', 'At import of the base', 'Never for direct subclasses'], 1, 'Definition time.'],
   ['m', 'Is `__init_subclass__` called for the base class itself?', ['Yes', 'No', 'Only with metaclass', 'Only once'], 1, 'Only for subclasses.'],
@@ -441,6 +444,8 @@ assert "shape" not in Shape.registry and Circle.registry is Shape.registry`, `cl
         else:
             cls.registry[cls.__name__.lower()] = cls`],
 ],
+/* == end init-subclass == */
+/* == introspection == */
 'introspection': [
   ['m', 'What does `vars(obj)` return?', ['All attributes including inherited', 'obj.__dict__ (own attributes)', 'Methods only', 'A sorted list'], 1, 'TypeError for objects without __dict__.'],
   ['m', 'What does `dir(obj)` return?', ['obj.__dict__', 'A sorted list of names including inherited ones (customisable by __dir__)', 'Only methods', 'Only public names'], 1, 'For exploration, not contracts.'],
@@ -627,4 +632,5 @@ def parse_config(text):
             out[key] = raw
     return out`],
 ],
+/* == end introspection == */
 };

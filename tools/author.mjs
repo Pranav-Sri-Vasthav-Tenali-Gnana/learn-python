@@ -62,7 +62,7 @@ if (cmd === 'bank') {
   put(`js/lessons/${mod}.js`, M.id, `lesson({\n  min: ${M.min || 30},\n  learn: ${J(M.learn)},\n  met: ["Input", "Operation", "Result"],\n  boxes: ${J(M.boxes)},\n  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},\n  steps: [\n${steps.join('\n')}\n  ],\n  code: ${codes[0]},\n  codes: [${codes.slice(1).join(', ')}],\n  quiz: ${J(quiz)},\n  cheat: ${J(cheat)},\n})`, `import { lesson } from '../mk.js';\n\n`);
   console.log(M.id, 'steps', steps.length);
 } else if (cmd === 'scenes') {
-  const F = `js/plays/${mod}.js`, L = (await import(url(`js/lessons/${mod}.js`))).default[sid], v = names.split(',');
+  const F = `js/plays/${mod.replace(/^m15[a-d]$/, 'm15')}.js`, L = (await import(url(`js/lessons/${mod}.js`))).default[sid], v = names.split(',');
   if (v.length !== L.steps.length) throw `${v.length} scenes for ${L.steps.length} steps`;
   let m = fs.existsSync(F) ? rd(F) : `// Hand-made scenes for ${mod}: one play() per step. See js/plays/lib.js.\nimport { play, cell, box, inn, say, bars, bits, obj, choose, results, rows, lanes, seq, net, pipe, pairs, stairs, grow, GREEN, GREY, AMB, VIO, RED, S, BAD } from './lib.js';\n\nconst name = (r, id, x, y, w = 110) => cell(r, id, id, x, y, w, 'acc2', 40);\nconst line = (r, p, v, x, y, { w = 60, gap = 10, s = '' } = {}) => { v.forEach((c, i) => cell(r, p + i, c, x + i * (w + gap), y, w, s)); };\n\nexport default {\n};\n`;
   const a = m.indexOf(`/* ---------- ${sid} `); if (a >= 0) { const rest = m.slice(a + 10); m = m.slice(0, a) + rest.slice(rest.search(/\/\* ---------- |export default \{/)); }

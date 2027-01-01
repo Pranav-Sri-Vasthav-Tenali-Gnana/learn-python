@@ -1,6 +1,7 @@
 import { lesson } from '../mk.js';
 // Module “Complete Design Patterns” "Complete Design Patterns", part A: introduction + the 5 creational patterns.
 export default {
+/* == dp-intro == */
 'dp-intro': lesson({
   learn: ['Explain what a design pattern is (and is not)', 'Read any pattern through the GoF template: intent, participants, consequences', 'Apply the two GoF principles: program to an interface, favour composition', 'Map SOLID to the patterns that serve each principle', 'Read a UML class diagram', 'Choose a pattern family from the shape of the problem'],
   met: ['Patterns', 'Families', 'Focus'],
@@ -100,7 +101,8 @@ except TypeError as e:
     ['“Favour composition over inheritance” means…', ['Never inherit', 'Hold and delegate to objects so behaviour can be combined and swapped at run time', 'Use mixins everywhere'], 1, 'Composition is black-box and dynamic.'],
     ['When should you introduce a pattern?', ['At the start, to be safe', 'When the variation it absorbs actually exists', 'Whenever a class has more than 3 methods'], 1, 'Rule of three; avoid speculative generality.'],
   ] }),
-
+/* == end dp-intro == */
+/* == dp-factory-method == */
 'dp-factory-method': lesson({
   learn: ['Recognise the problem: constructors hard-coded in business logic', 'Name the participants: Product, ConcreteProduct, Creator, ConcreteCreator', 'Implement the classic Factory Method with an ABC', 'Use parameterised factories, alternative constructors and self-registering classes', 'Explain the consequences (OCP, DIP) and the parallel-hierarchy cost', 'Spot Factory Method in the standard library and frameworks'],
   met: ['Coupling', 'Extensibility', 'Classes'],
@@ -228,7 +230,8 @@ print(Money.from_string("12.50 INR"), Price.from_string("3 USD"))` },
     ['Main cost of the classic form?', ['Slower calls', 'Parallel hierarchies: a creator subclass per product', 'No polymorphism'], 1, 'Use injection or a registry when only the product differs.'],
     ['Which is a factory method in the stdlib?', ['list.append', 'datetime.fromisoformat', 'len'], 1, 'Alternative constructors are factory methods.'],
   ] }),
-
+/* == end dp-factory-method == */
+/* == dp-abstract-factory == */
 'dp-abstract-factory': lesson({
   learn: ['Recognise the problem: products from different families getting mixed', 'Name the participants: AbstractFactory, ConcreteFactory, AbstractProduct, ConcreteProduct, Client', 'Implement Abstract Factory classically and with Protocols', 'Explain the asymmetry: new families are easy, new products are hard', 'Use a fake family for tests', 'Recognise Abstract Factory in ORMs, cloud SDKs and UI kits'],
   met: ['Consistency', 'New family', 'New product'],
@@ -349,7 +352,8 @@ print("test double saw:", fake.q.sent)` },
     ['Which change is expensive with Abstract Factory?', ['Adding a family', 'Adding a new product kind', 'Swapping families'], 1, 'Every factory must implement the new method.'],
     ['Where should the family be chosen?', ['In every function', 'Once, at the composition root, then injected', 'Inside each product'], 1, 'Decide once.'],
   ] }),
-
+/* == end dp-abstract-factory == */
+/* == dp-builder == */
 'dp-builder': lesson({
   learn: ['Recognise telescoping constructors and half-built objects', 'Name the participants: Builder, ConcreteBuilder, Director, Product', 'Implement a classic builder with a director producing two representations', 'Write fluent and immutable (generative) builders with validation in build()', 'Know when keyword arguments and dataclasses replace a builder', 'Spot builders in SQLAlchemy, requests, argparse and test-data factories'],
   met: ['Readability', 'Validity', 'Representations'],
@@ -495,7 +499,8 @@ print(base.sql())   # unchanged` },
     ['What does the Director know?', ['How each part is rendered', 'The order of construction steps', 'The concrete product type'], 1, 'The builder knows the representation.'],
     ['What usually replaces a simple builder in Python?', ['Keyword arguments with defaults and a frozen dataclass', 'Metaclasses', 'Singletons'], 0, 'Keep builders for incremental or multi-representation construction.'],
   ] }),
-
+/* == end dp-builder == */
+/* == dp-prototype == */
 'dp-prototype': lesson({
   learn: ['Recognise when copying beats constructing', 'Name the participants: Prototype, ConcretePrototype, Client, registry', 'Explain shallow versus deep copy and the memo dictionary', 'Customise cloning with __copy__ and __deepcopy__', 'Use dataclasses.replace and prototype registries', 'Spot Prototype in sklearn.clone, Django and config templates'],
   met: ['Cost', 'Coupling', 'Independence'],
@@ -620,7 +625,8 @@ print(replace(TEMPLATES["export"], customer="Ada"))` },
     ['Why pass memo to copy.deepcopy inside __deepcopy__?', ['Speed only', 'To preserve shared references and handle cycles', 'It is required by pickle'], 1, 'memo maps id → copy.'],
     ['Easiest safe clone of a frozen dataclass with one change?', ['copy.deepcopy then setattr', 'dataclasses.replace(obj, field=value)', 'pickle round-trip'], 1, 'Frozen fields can be shared.'],
   ] }),
-
+/* == end dp-prototype == */
+/* == dp-singleton == */
 'dp-singleton': lesson({
   learn: ['State the intent and the real problem Singleton solves', 'Implement Singleton with __new__, a metaclass, a module instance and a cached factory', 'Explain the __init__-runs-again gotcha and thread-safe lazy initialisation', 'Argue why Singleton is controversial (global state, tests, hidden dependencies)', 'Replace it with injection, and test code that uses one', 'Recognise legitimate singletons: None, sentinels, enum members, loggers'],
   met: ['Instances', 'Testability', 'Coupling'],
@@ -744,4 +750,5 @@ print(lookup({}, "a", None), None is None)` },
     ['Most Pythonic simple singleton?', ['A metaclass', 'A module-level instance (or a cached factory)', 'A class of static methods'], 1, 'Modules are imported once.'],
     ['Main reason singletons hurt testing?', ['They are slow', 'Shared mutable global state leaks between tests and dependencies are hidden', 'They cannot have methods'], 1, 'Inject instead.'],
   ] }),
+/* == end dp-singleton == */
 };

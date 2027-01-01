@@ -10,7 +10,7 @@ const P = (...a) => { bad++; console.log(...a); };
 const known = new Set(MODULES.flatMap(m => [m.id, ...m.ls.map(l => l[0])]));
 for (const w of want) if (!known.has(w)) P('unknown id', w);
 for (const m of MODULES) {
-  const strict = !LEGACY.has(m.id) || DEEP.has(m.id), whole = !want.length || want.includes(m.id), mod = {};
+  const strict = !!process.env.STRICT || !LEGACY.has(m.id) || DEEP.has(m.id), whole = !want.length || want.includes(m.id), mod = {};
   if (!whole && !m.ls.some(l => want.includes(l[0]))) continue;
   for (const f of files(m)) { try { Object.assign(mod, (await import(`../js/lessons/${f}.js`)).default); } catch (e) { if (e.code !== 'ERR_MODULE_NOT_FOUND') P(f, 'LOAD ERROR', e.message); } }
   for (const [id] of m.ls) {

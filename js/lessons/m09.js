@@ -1,5 +1,6 @@
 import { lesson } from '../mk.js';
 export default {
+/* == metaclasses == */
 'metaclasses': lesson({
   learn: ['Explain that classes are objects created by type', 'Walk through the class statement step by step (__prepare__, body, metaclass call)', 'Write a metaclass with __new__ and __init__ and know which to use', 'Use metaclass __call__ to control instance creation', 'Resolve metaclass conflicts in multiple inheritance', 'Decide when a metaclass is justified and when a simpler hook wins'],
   met: ['Stage', 'Metaclass', 'Verdict'],
@@ -104,7 +105,8 @@ print(hasattr(Upper, "registry"), hasattr(p, "registry"))` },
     ['Which metaclass method runs before the class body executes?', ['__new__', '__init__', '__prepare__'], 2, '__prepare__ returns the namespace the body runs in.'],
     ['Simplest tool to auto-register every subclass of Base?', ['A metaclass', '__init_subclass__ on Base', 'A module-level loop'], 1, 'No metaclass needed since 3.6.'],
   ] }),
-
+/* == end metaclasses == */
+/* == init-subclass == */
 'init-subclass': lesson({
   learn: ['Use __init_subclass__ to register and validate subclasses', 'Pass class keywords (class X(Base, key=val)) and receive them', 'Use __set_name__ to give descriptors their attribute names', 'Use __class_getitem__ for Cls[...] syntax', 'Combine hooks with cooperative super() calls', 'Know the order these hooks run in'],
   met: ['Hook', 'Runs', 'Replaces'],
@@ -212,7 +214,8 @@ except TypeError as e:
     ['Which runs first during class creation?', ['__init_subclass__', '__set_name__ on descriptors', 'class decorators'], 1, '__set_name__, then __init_subclass__, then decorators.'],
     ['How do you pass format="json" to the parent hook?', ['class J(Base): format = "json"', 'class J(Base, format="json")', 'Base.configure("json")'], 1, 'Class keywords go to __init_subclass__.'],
   ] }),
-
+/* == end init-subclass == */
+/* == introspection == */
 'introspection': lesson({
   learn: ['Inspect objects with type, vars, dir, getattr and hasattr precisely', 'Use the inspect module: signature, getmembers, getsource, stack', 'Bind arguments to a signature to validate calls', 'Create classes and functions dynamically', 'Explain the risks of eval/exec and safer alternatives (ast.literal_eval)', 'Use introspection in decorators, CLIs and dependency injection'],
   met: ['Tool', 'Scope', 'Risk'],
@@ -321,4 +324,5 @@ print(ast.literal_eval("[1, 2, {'a': 3}]"))` },
     ['Which maps any call to parameter names using real binding rules?', ['inspect.getsource', 'inspect.signature(fn).bind(...)', 'fn.__code__.co_varnames'], 1, 'bind raises TypeError exactly as the call would.'],
     ['Is eval(s, {"__builtins__": {}}) a safe sandbox?', ['Yes', 'No: attribute walks escape it', 'Only for numbers'], 1, 'Use ast.literal_eval or a whitelisted AST walker.'],
   ] }),
+/* == end introspection == */
 };

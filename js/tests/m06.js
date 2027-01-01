@@ -1,4 +1,5 @@
 export default {
+/* == classes-instances == */
 'classes-instances': [
   ['m', 'What is `self` in a method?', ['A keyword', 'The instance the method was called on, passed automatically as the first argument', 'The class', 'A global'], 1, 'Just a naming convention for the first parameter.'],
   ['m', 'Where are class attributes stored?', ['On each instance', 'In the class __dict__, shared by all instances', 'In the module', 'In __slots__'], 1, 'Instances see them via lookup.'],
@@ -165,6 +166,8 @@ assert Color("RED").extra == 1`, `class Color:
             cls._cache[key] = obj
         return obj`],
 ],
+/* == end classes-instances == */
+/* == encapsulation-properties == */
 'encapsulation-properties': [
   ['m', 'What does a single leading underscore `_x` mean?', ['Private, enforced', 'Internal by convention; not part of the public API', 'Protected by the interpreter', 'Constant'], 1, 'Also excluded from `from m import *`.'],
   ['m', 'What does `__x` (two leading underscores) do inside a class?', ['Makes it truly private', 'Triggers name mangling to _ClassName__x to avoid subclass clashes', 'Makes it a dunder', 'Nothing'], 1, 'Not a security feature.'],
@@ -424,6 +427,8 @@ assert s.stats == {"mean": 4.0, "max": 10} and Series.computations == 2`, `class
             self._stats = {"mean": sum(v) / len(v), "max": max(v)}
         return dict(self._stats)`],
 ],
+/* == end encapsulation-properties == */
+/* == inheritance-mro == */
 'inheritance-mro': [
   ['m', 'What does inheritance model?', ['has-a', 'is-a (a subtype usable wherever the base is expected)', 'uses-a', 'creates-a'], 1, 'Liskov substitution.'],
   ['m', 'What does `super()` return?', ['The parent class', 'A proxy that resolves attributes starting after the current class in the instance’s MRO', 'The instance', 'The metaclass'], 1, 'Not simply the parent.'],
@@ -618,6 +623,8 @@ class HtmlExporter(Exporter):
     def footer(self): return "\\n</ul>"
     def format_row(self, row): return f"<li>{row['name']}</li>"`],
 ],
+/* == end inheritance-mro == */
+/* == composition-solid == */
 'composition-solid': [
   ['m', 'What does “favour composition over inheritance” mean?', ['Never inherit', 'Build behaviour by holding and delegating to collaborator objects rather than subclassing for reuse', 'Use mixins', 'Use globals'], 1, 'has-a over is-a.'],
   ['m', 'Single Responsibility Principle says a class should…', ['have one method', 'have one reason to change', 'be small', 'be static'], 1, 'One axis of change.'],
@@ -846,4 +853,5 @@ assert len(mailer.sent) == 1`, `class SignupService:
         self.mailer.send(email, "welcome")
         return record`],
 ],
+/* == end composition-solid == */
 };

@@ -1,6 +1,7 @@
 import { lesson } from '../mk.js';
 // Module “Complete Design Patterns” "Complete Design Patterns", part D: behavioural patterns 7-11.
 export default {
+/* == dp-observer == */
 'dp-observer': lesson({
   learn: ['Recognise hard-wired notifications and polling', 'Name the participants: Subject, Observer, ConcreteSubject, ConcreteObserver', 'Implement attach/detach/notify with push and pull models', 'Write Pythonic observers: callables, event buses, weak references', 'Handle failures, ordering, re-entrancy and slow observers', 'Recognise Observer in signals, callbacks, logging and pub/sub systems'],
   met: ['Coupling', 'Fan-out', 'Leak risk'],
@@ -138,7 +139,8 @@ print("observers after del :", ws.count())` },
     ['What is the lapsed listener problem?', ['Slow observers', 'Subjects keep unused observers alive (memory leak) and still notify them', 'Missing events'], 1, 'Detach or use weak references.'],
     ['Observer vs pub/sub?', ['Same', 'Pub/sub puts a broker between publishers and subscribers', 'Pub/sub has no subscribers'], 1, 'Broker decoupling.'],
   ] }),
-
+/* == end dp-observer == */
+/* == dp-state == */
 'dp-state': lesson({
   learn: ['Recognise status-based if/elif chains repeated across methods', 'Name the participants: Context, State, ConcreteState', 'Implement state objects that perform transitions', 'Use table-driven state machines with enums and guards', 'Persist state safely and handle concurrent transitions', 'Contrast State with Strategy and recognise it in workflows and protocols'],
   met: ['Conditionals', 'Transitions', 'Safety'],
@@ -286,7 +288,8 @@ except IllegalTransition as e:
     ['What should you persist for an order’s state?', ['The pickled state object', 'The state name / enum value', 'Nothing'], 1, 'Map it back on load.'],
     ['How do you prevent two processes paying the same order?', ['An in-memory flag', 'A conditional UPDATE or row lock in the database', 'A bigger server'], 1, 'Guard transitions in the DB.'],
   ] }),
-
+/* == end dp-state == */
+/* == dp-strategy == */
 'dp-strategy': lesson({
   learn: ['Recognise algorithm selection hidden in growing if/elif chains', 'Name the participants: Context, Strategy, ConcreteStrategy', 'Implement Strategy with classes, functions, partials and registries', 'Decide what data the context passes to the strategy', 'Contrast Strategy with State, Template Method and Command', 'Recognise strategies in key=, sklearn solvers, auth backends and retry policies'],
   met: ['Conditionals', 'Swappable', 'Testability'],
@@ -408,7 +411,8 @@ print(sorted(words), sorted(words, key=str.lower), sorted(words, key=len))` },
     ['Simplest Pythonic one-method strategy?', ['A metaclass', 'A function (or partial)', 'A singleton'], 1, 'Functions are first-class.'],
     ['Strategy vs Template Method?', ['Same', 'Strategy swaps the whole algorithm by composition; Template Method varies steps by inheritance', 'Template Method is run-time only'], 1, 'Composition vs inheritance.'],
   ] }),
-
+/* == end dp-strategy == */
+/* == dp-template-method == */
 'dp-template-method': lesson({
   learn: ['Recognise duplicated algorithms that differ in a few steps', 'Name the participants: AbstractClass (template method, primitive operations, hooks), ConcreteClass', 'Implement a template method with abstract steps and optional hooks', 'Explain the Hollywood principle and protect the skeleton', 'Choose between Template Method and Strategy/composition', 'Recognise template methods in unittest, threading, Django views and collections.abc'],
   met: ['Duplication', 'Extension points', 'Coupling'],
@@ -519,7 +523,8 @@ print("K" in d, d.index("Q"), d.count("K"), list(reversed(d)))` },
     ['A hook is…', ['a required abstract step', 'an optional step with a default implementation', 'a decorator'], 1, 'Override if needed.'],
     ['The Hollywood principle says…', ['Subclasses call the base', 'The base/framework calls your code', 'Never use inheritance'], 1, 'Inversion of control.'],
   ] }),
-
+/* == end dp-template-method == */
+/* == dp-visitor == */
 'dp-visitor': lesson({
   learn: ['Recognise operations scattered across a stable class hierarchy', 'Explain double dispatch and the accept/visit protocol', 'Implement classic visitors and Pythonic visit_<Type> dispatch', 'Use functools.singledispatch and match as visitor alternatives', 'Know the trade-off: easy new operations, hard new element types', 'Recognise visitors in ast.NodeVisitor, linters, formatters and SQL compilers'],
   met: ['New operations', 'New types', 'Encapsulation'],
@@ -661,4 +666,5 @@ print("calls found by ast.NodeVisitor:", cc.calls)` },
     ['Double dispatch in Visitor means…', ['calling visit twice', 'the code chosen depends on both the element type and the visitor type', 'two threads'], 1, 'accept() then visit_x().'],
     ['How does ast.NodeVisitor pick a method?', ['By overloading', 'By looking up visit_<NodeClassName>, else generic_visit', 'By isinstance chains'], 1, 'Name-based dispatch.'],
   ] }),
+/* == end dp-visitor == */
 };

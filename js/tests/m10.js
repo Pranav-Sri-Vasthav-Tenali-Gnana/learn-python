@@ -1,4 +1,5 @@
 export default {
+/* == gil-deep == */
 'gil-deep': [
   ['m', 'What does the GIL guarantee?', ['Thread-safe user code', 'Only one thread executes Python bytecode at a time per interpreter', 'No race conditions', 'Parallel CPU execution'], 1, 'It protects interpreter internals.'],
   ['m', 'Why does CPython have a GIL?', ['Historical accident only', 'To make reference counting and interpreter internals safe and cheap, and C extensions simple', 'For security', 'For async'], 1, 'Single-threaded speed and simplicity.'],
@@ -155,6 +156,8 @@ except ValueError:
     return {"threads": io, "processes": cpu,
             "pool_size": {"threads": min(32, 4 * cores, len(io)), "processes": min(cores, len(cpu))}}`],
 ],
+/* == end gil-deep == */
+/* == threads-processes == */
 'threads-processes': [
   ['m', 'What happens to an exception raised in a Thread’s target?', ['Re-raised at join()', 'Goes to threading.excepthook (printed); the caller is not notified', 'Crashes the process', 'Ignored silently always'], 1, 'Use futures to propagate.'],
   ['m', 'What does `t.join(timeout)` do?', ['Kills the thread', 'Waits for it to finish (up to timeout)', 'Starts it', 'Pauses it'], 1, 'Check t.is_alive() after a timeout.'],
@@ -326,6 +329,8 @@ def make_once(factory):
     get.reset = reset
     return get`],
 ],
+/* == end threads-processes == */
+/* == asyncio-internals == */
 'asyncio-internals': [
   ['m', 'What does calling an `async def` function return?', ['Its result', 'A coroutine object; the body has not started', 'A Task', 'A Future'], 1, 'Await or schedule it.'],
   ['m', 'What does `asyncio.create_task(coro)` do?', ['Runs coro to completion now', 'Schedules it to run concurrently and returns a Task', 'Creates a thread', 'Nothing'], 1, 'Concurrency starts here.'],
@@ -558,6 +563,8 @@ async def first_success(factories):
         for t in pending:
             t.cancel()`],
 ],
+/* == end asyncio-internals == */
+/* == async-patterns == */
 'async-patterns': [
   ['m', 'How do you cap the number of concurrent requests in asyncio?', ['time.sleep', 'asyncio.Semaphore around the call', 'threading.Lock', 'More tasks'], 1, 'async with sem:'],
   ['m', 'Which pattern keeps memory flat for unbounded input?', ['gather everything', 'asyncio.Queue(maxsize) + N worker tasks', 'One task per item', 'Threads'], 1, 'Backpressure.'],
@@ -783,4 +790,5 @@ assert fetched == [None, "p2"], fetched`, `async def iterate_pages(fetch_page, l
         if cursor is None:
             return`],
 ],
+/* == end async-patterns == */
 };

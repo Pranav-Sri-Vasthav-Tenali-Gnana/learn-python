@@ -32,7 +32,7 @@ Model hint: **O** = use Opus, **S** = Sonnet is fine. The number in brackets is 
 - [x] **S13** · S · m47 Background Jobs & Messaging + m46 Architecture & Microservices in Python (13): 13 lessons, 170 hand-made scenes · done 2026-12-26
 - [x] **S14** · S · m61 Low-Level Design in Python: Foundations + m65 Python Interview Mastery (13): 13 lessons, 185 hand-made scenes · done 2026-12-26
 
-- [ ] **S14b** · O · Hand-made scenes for the 72 older lessons (they play automatic animations until then); S27–S30 may do them together with the deepening
+- [ ] **S14b** · O · Hand-made scenes for the 72 older lessons (they play automatic animations until then); done together with S27–S30 (the user, 1 Jan 2027)
 
 ## Tier 2: everything else
 - [x] **S15** · S · m21 Clean Code & Refactoring + m34 Packaging, Dependencies & Release (14): 14 lessons, 182 hand-made scenes · done 2026-12-26

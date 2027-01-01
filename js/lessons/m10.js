@@ -1,5 +1,6 @@
 import { lesson } from '../mk.js';
 export default {
+/* == gil-deep == */
 'gil-deep': lesson({
   learn: ['Explain what the GIL is and why CPython has it', 'Say exactly what the GIL does and does not protect', 'Predict which workloads threads speed up (I/O) and which they do not (CPU)', 'Explain the switch interval and when the GIL is released', 'Describe 3.12 per-interpreter GIL and 3.13 free-threading (PEP 703)', 'Choose threads, processes, asyncio or native code for a workload'],
   met: ['Threads', 'Running Python', 'Speed-up'],
@@ -87,7 +88,8 @@ except RuntimeError as e:
     ['Does the GIL make counter += 1 safe across threads?', ['Yes', 'No: it is several bytecodes', 'Only on Linux'], 1, 'Use a Lock.'],
     ['What did Python 3.13 add?', ['Removal of the GIL for everyone', 'An optional free-threaded build', 'Green threads'], 1, 'PEP 703, opt-in (python3.13t).'],
   ] }),
-
+/* == end gil-deep == */
+/* == threads-processes == */
 'threads-processes': lesson({
   learn: ['Start, join and daemonise threads correctly', 'Protect shared state with Lock, RLock, Condition and Event', 'Build producer/consumer pipelines with queue.Queue', 'Use ThreadPoolExecutor and ProcessPoolExecutor with futures', 'Know process start methods, pickling limits and shared memory', 'Avoid deadlocks, races and pool misuse'],
   met: ['Workers', 'Shared state', 'Safety'],
@@ -197,7 +199,8 @@ print("queue drained")` },
     ['Why must ProcessPoolExecutor code be under if __name__ == "__main__" with spawn?', ['Speed', 'Children re-import the module', 'Pickling'], 1, 'Otherwise each child starts more processes.'],
     ['as_completed(futures) yields…', ['in submission order', 'as each future finishes', 'only failures'], 1, 'map() keeps input order; as_completed does not.'],
   ] }),
-
+/* == end threads-processes == */
+/* == asyncio-internals == */
 'asyncio-internals': lesson({
   learn: ['Explain the event loop as a scheduler of ready callbacks and I/O', 'Distinguish coroutine functions, coroutine objects, tasks and futures', 'Explain what await actually does (suspension and resumption)', 'Run work concurrently with create_task, gather and TaskGroup', 'Cancel tasks correctly and understand CancelledError', 'Avoid lost tasks, sequential awaits and blocking the loop'],
   met: ['Tasks', 'Running', 'Waiting on'],
@@ -308,7 +311,8 @@ await main()` },
     ['for u in urls: await fetch(u) runs the fetches…', ['concurrently', 'one after another', 'in threads'], 1, 'Create tasks first: gather or TaskGroup.'],
     ['When one TaskGroup task fails, the others…', ['keep running', 'are cancelled; errors raised as ExceptionGroup', 'are retried'], 1, 'Structured concurrency.'],
   ] }),
-
+/* == end asyncio-internals == */
+/* == async-patterns == */
 'async-patterns': lesson({
   learn: ['Bound concurrency with Semaphore and worker pools on asyncio.Queue', 'Apply timeouts correctly with asyncio.timeout and wait_for', 'Write async generators, async iterators and async context managers', 'Run blocking code with to_thread / run_in_executor', 'Bridge sync and async code safely in both directions', 'Spot the common pitfalls: blocking calls, lost tasks, unawaited coroutines'],
   met: ['In flight', 'Limit', 'Health'],
@@ -421,4 +425,5 @@ await main()` },
     ['How should a coroutine call a blocking SDK function?', ['Call it directly', 'await asyncio.to_thread(fn, ...)', 'asyncio.run(fn())'], 1, 'Direct calls freeze the loop.'],
     ['You break out of async for over an async generator. To close it deterministically…', ['Do nothing', 'Wrap it in contextlib.aclosing', 'Call next() again'], 1, 'aclosing runs its finally block.'],
   ] }),
+/* == end async-patterns == */
 };

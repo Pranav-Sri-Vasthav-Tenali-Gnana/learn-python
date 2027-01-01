@@ -1,4 +1,5 @@
 export default {
+/* == decorator-basics == */
 'decorator-basics': [
   ['m', '`@d` above `def f` is equivalent to…', ['f = d', 'f = d(f) right after the def', 'd(f) on every call', 'f.decorate(d)'], 1, 'Pure syntax sugar.'],
   ['m', 'When does the decorator function body (outside the wrapper) run?', ['On every call', 'Once, when the decorated def executes (usually import time)', 'Never', 'At interpreter exit'], 1, 'Wrapper runs per call.'],
@@ -210,6 +211,8 @@ def deprecated(fn):
         return fn(*args, **kwargs)
     return wrapper`],
 ],
+/* == end decorator-basics == */
+/* == decorator-arguments == */
 'decorator-arguments': [
   ['m', '`@retry(times=3)` evaluates to…', ['retry(fn, times=3)', 'retry(times=3)(fn): a factory returning a decorator', 'retry.times = 3', 'a SyntaxError'], 1, 'Three levels: factory, decorator, wrapper.'],
   ['m', 'How many nested functions does a decorator factory usually have?', ['1', '2', '3', '4'], 2, 'factory → decorator → wrapper.'],
@@ -498,6 +501,8 @@ def require(**checks):
         return wrapper
     return deco`],
 ],
+/* == end decorator-arguments == */
+/* == class-decorators == */
 'class-decorators': [
   ['m', 'What makes an instance usable as a decorator wrapper?', ['__init__', '__call__', '__get__', '__wrap__'], 1, 'Callable instances.'],
   ['m', 'Why does a class-based wrapper break on methods without extra work?', ['Classes cannot be called', 'Its instance is not a descriptor, so it does not bind self', 'wraps fails', 'Methods are static'], 1, 'Functions bind via __get__; plain objects do not.'],
@@ -741,6 +746,8 @@ assert q.x == 3`, `def frozen_after_init(cls):
     cls.__init__, cls.__setattr__, cls.__delattr__ = __init__, __setattr__, __delattr__
     return cls`],
 ],
+/* == end class-decorators == */
+/* == decorator-patterns == */
 'decorator-patterns': [
   ['m', 'Which pattern does `@app.route("/x")` implement?', ['Caching', 'Registration', 'Retry', 'Timing'], 1, 'It records the view function.'],
   ['m', 'An authorization decorator should check permissions…', ['at import time', 'inside the wrapper on every call', 'in __init__', 'never'], 1, 'Per-request state.'],
@@ -1054,4 +1061,5 @@ assert audit("z") == "audit z"`, `class Registry:
     def emit(self, event, payload):
         return [fn(payload) for _, _, fn in sorted(self.handlers.get(event, []), key=lambda t: t[:2])]`],
 ],
+/* == end decorator-patterns == */
 };

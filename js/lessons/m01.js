@@ -1,5 +1,6 @@
 import { lesson } from '../mk.js';
 export default {
+/* == names-objects == */
 'names-objects': lesson({
   learn: ['Explain “names point to objects” precisely', 'Tell identity (is, id) from equality (==)', 'Predict what mutation does through aliases', 'Know which built-in types are mutable', 'Explain why += behaves differently on lists and ints', 'Explain argument passing (“call by sharing”)'],
   met: ['Names', 'Objects', 'Aliases'],
@@ -83,7 +84,8 @@ print(nums)` },
     ['a = b = 1; a += 1. What is b?', ['1', '2', 'Error'], 0, 'ints are immutable; += rebinds a.'],
     ['When is `is` the right comparison?', ['Comparing strings', 'Checking for None or other singletons', 'Comparing numbers'], 1, 'Use == for values.'],
   ] }),
-
+/* == end names-objects == */
+/* == copying-equality == */
 'copying-equality': lesson({
   learn: ['Choose between assignment, shallow copy and deep copy', 'Customise copying with __copy__ and __deepcopy__', 'Implement __eq__ correctly (and return NotImplemented)', 'Keep __eq__ and __hash__ consistent', 'Explain why dict keys must be immutable', 'Use dataclasses to generate these methods'],
   met: ['Copies', 'Equality', 'Hashable'],
@@ -171,7 +173,8 @@ print({1: "a", True: "b"}, 0.1 + 0.2 == 0.3)` },
     ['What should __eq__ return for an unknown type?', ['False', 'NotImplemented', 'None'], 1, 'Lets the other operand answer.'],
     ['You define only __eq__ on a class. Instances are…', ['Hashable by identity', 'Unhashable (__hash__ is None)', 'Hashable by value'], 1, 'Python removes __hash__ to keep the contract.'],
   ] }),
-
+/* == end copying-equality == */
+/* == attribute-lookup == */
 'attribute-lookup': lesson({
   learn: ['Trace obj.attr through instance dict, class and MRO', 'Explain why methods become bound methods', 'Tell __getattr__ from __getattribute__', 'Use __setattr__ and __delattr__ safely', 'Understand where data descriptors take priority', 'Use getattr/hasattr/vars correctly'],
   met: ['Lookup', 'Hooks', 'Safety'],
@@ -261,4 +264,5 @@ print(d.words, d.words, "words" in vars(d))` },
     ['When is __getattr__ called?', ['On every access', 'Only when normal lookup fails', 'Only on assignment'], 1, '__getattribute__ is the every-access hook.'],
     ['class A: items = []. a1.items.append(1). What is a2.items?', ['[]', '[1]', 'AttributeError'], 1, 'Mutable class attributes are shared.'],
   ] }),
+/* == end attribute-lookup == */
 };

@@ -1,4 +1,5 @@
 export default {
+/* == tricky-outputs == */
 'tricky-outputs': [
   ['m', 'Why does `def f(x=[])` accumulate values across calls?', ['A bug in CPython', 'The default list is created once at def time and shared', 'Lists are global', 'GC'], 1, 'Use None.'],
   ['m', 'Why do lambdas created in a loop all return the last loop value?', ['Lambdas copy globals', 'They capture the variable, looked up at call time', 'Loops are lazy', 'GIL'], 1, 'Bind with i=i or partial.'],
@@ -161,6 +162,8 @@ assert remove_matching(ys, lambda v: v == "a") == 3 and ys == ["b"]`, `def remov
     items[:] = [x for x in items if not pred(x)]
     return before - len(items)`],
 ],
+/* == end tricky-outputs == */
+/* == build-lru-cache == */
 'build-lru-cache': [
   ['m', 'Which data structures give O(1) get and put for an LRU cache?', ['A list', 'A hash map plus a doubly linked list', 'A heap', 'A sorted list'], 1, 'Map to nodes; list for recency.'],
   ['m', 'Why does each linked-list node store its key?', ['For hashing', 'To delete the map entry when evicting from the tail', 'For printing', 'Not needed'], 1, 'Eviction starts from the list.'],
@@ -468,6 +471,8 @@ class SlidingLimiter:
             return 0
         return log[0] + self.window - self.clock()`],
 ],
+/* == end build-lru-cache == */
+/* == build-plugin-system == */
 'build-plugin-system': [
   ['m', 'Core idea of an event-driven plugin system?', ['Plugins edit core code', 'Core publishes events and exposes contracts; plugins register handlers', 'One giant module', 'Shared globals'], 1, 'Core never imports specific plugins.'],
   ['m', 'Why are events often frozen dataclasses?', ['Speed', 'So one handler cannot mutate what the next sees', 'Pickling only', 'Required'], 1, 'Explicit transformation if needed.'],
@@ -715,4 +720,5 @@ async def publish_async(handlers, event, timeout):
         tasks = [tg.create_task(run(h)) for h in handlers]
     return [t.result() for t in tasks]`],
 ],
+/* == end build-plugin-system == */
 };

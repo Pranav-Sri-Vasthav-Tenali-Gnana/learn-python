@@ -1,5 +1,6 @@
 import { lesson } from '../mk.js';
 export default {
+/* == bytecode == */
 'bytecode': lesson({
   learn: ['Trace source → tokens → AST → bytecode → evaluation', 'Read dis output: offsets, opcodes, arguments and line numbers', 'Explain code objects, frames and the value stack', 'Describe the 3.11+ specialising adaptive interpreter', 'Use bytecode knowledge to explain real performance differences', 'Know what .pyc files are and when they are rebuilt'],
   met: ['Stage', 'Artifact', 'Speed'],
@@ -92,7 +93,8 @@ print("frame:", sys._getframe().f_code.co_name)` },
     ['What did 3.11’s PEP 659 add?', ['A JIT for all code', 'A specialising adaptive interpreter', 'Removal of the GIL'], 1, 'Instructions specialise to observed types.'],
     ['What does python -O remove?', ['Comments', 'assert statements and __debug__ blocks', 'Type hints'], 1, 'Never validate input with assert.'],
   ] }),
-
+/* == end bytecode == */
+/* == memory-gc == */
 'memory-gc': lesson({
   learn: ['Explain reference counting and when objects are freed', 'Explain why cycles need the generational garbage collector', 'Use weakref for caches and back-references without leaks', 'Explain small-int caching, string interning and why is on literals is wrong', 'Measure memory with sys.getsizeof, tracemalloc and gc tools', 'Diagnose common memory leaks in long-running services'],
   met: ['Refcount', 'Reachable', 'Freed'],
@@ -188,7 +190,8 @@ tracemalloc.stop()` },
     ['Best tool to find which line allocates growing memory?', ['sys.getsizeof', 'tracemalloc snapshot comparison', 'gc.disable'], 1, 'compare_to(..., "lineno") shows growth by line.'],
     ['Why is @lru_cache(maxsize=None) on a method a leak risk?', ['It is slow', 'It keeps self (every instance) alive forever', 'It disables GC'], 1, 'self is part of the cache key.'],
   ] }),
-
+/* == end memory-gc == */
+/* == performance == */
 'performance': lesson({
   learn: ['Measure correctly with timeit and perf_counter', 'Profile with cProfile/pstats and sampling profilers like py-spy', 'Pick data structures by complexity (list/deque/set/dict/heapq/bisect)', 'Apply idiomatic speed-ups: comprehensions, builtins, local names, generators', 'Use caching and algorithmic changes before micro-optimisation', 'Know when to reach for NumPy, multiprocessing, Cython/Rust or PyPy'],
   met: ['Phase', 'Tool', 'Gain'],
@@ -289,4 +292,5 @@ print(heapq.nlargest(3, Counter(o["amount"] for o in orders).items(), key=lambda
     ['Biggest typical win for "if x in big_list" inside a loop?', ['Use a set or dict', 'Use a while loop', 'Use NumPy'], 0, 'O(1) membership.'],
     ['Which timeit statistic is best for micro-benchmarks?', ['Mean', 'Minimum of repeats', 'Maximum'], 1, 'The least-disturbed run.'],
   ] }),
+/* == end performance == */
 };

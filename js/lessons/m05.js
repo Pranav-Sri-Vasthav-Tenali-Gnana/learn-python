@@ -1,5 +1,6 @@
 import { lesson } from '../mk.js';
 export default {
+/* == context-managers == */
 'context-managers': lesson({
   learn: ['Explain the with protocol step by step', 'Write context managers as classes and with @contextmanager', 'Decide whether __exit__ should suppress exceptions', 'Manage dynamic numbers of resources with ExitStack', 'Write async context managers', 'Recognise context managers in real libraries'],
   met: ['Protocol', 'Cleanup', 'Tools'],
@@ -101,7 +102,8 @@ print("all closed:", all(b.closed for b in bufs))` },
     ['In @contextmanager, why put yield in try/finally?', ['Style', 'So cleanup runs when the body raises', 'Required syntax'], 1, 'The exception is thrown at the yield.'],
     ['with a, b: exits in which order?', ['a then b', 'b then a', 'Random'], 1, 'LIFO.'],
   ] }),
-
+/* == end context-managers == */
+/* == exceptions-deep == */
 'exceptions-deep': lesson({
   learn: ['Navigate the exception hierarchy (BaseException vs Exception)', 'Use try/except/else/finally precisely', 'Chain exceptions with raise from (and suppress with from None)', 'Design custom exception hierarchies', 'Know finally’s surprising semantics', 'Read tracebacks and add notes'],
   met: ['Hierarchy', 'Flow', 'Design'],
@@ -199,7 +201,8 @@ except ValueError as e:
     ['What does return inside finally do to an exception?', ['Re-raises it', 'Silently discards it', 'Nothing'], 1, 'Never return from finally.'],
     ['raise NotFound(id) from e sets…', ['__context__ only', '__cause__ (explicit chaining)', 'Nothing'], 1, 'Prints “direct cause”.'],
   ] }),
-
+/* == end exceptions-deep == */
+/* == exception-groups == */
 'exception-groups': lesson({
   learn: ['Explain why ExceptionGroup exists', 'Handle groups with except*', 'Raise and split exception groups', 'Handle errors from concurrent tasks (TaskGroup)', 'Design retry and fallback strategies', 'Validate many inputs and report all errors at once'],
   met: ['Groups', 'Concurrency', 'Strategy'],
@@ -298,4 +301,5 @@ await main()` },
     ['How many except* clauses can run for one group?', ['Only one', 'Several (one per matching type)', 'None'], 1, 'Each takes its subgroup.'],
     ['What does TaskGroup do when one task fails?', ['Ignores it', 'Cancels siblings and raises an ExceptionGroup', 'Restarts it'], 1, 'Structured concurrency.'],
   ] }),
+/* == end exception-groups == */
 };

@@ -1,5 +1,6 @@
 // Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part A (intro + creational).
 export default {
+/* == dp-intro == */
 'dp-intro': [
   ['m', 'Who wrote the 1994 book that catalogued the 23 classic design patterns?', ['Martin Fowler and Kent Beck', 'Gamma, Helm, Johnson and Vlissides (the Gang of Four)', 'Guido van Rossum', 'Robert C. Martin'], 1, 'The “Gang of Four” (GoF) book, Design Patterns: Elements of Reusable Object-Oriented Software.'],
   ['m', 'How many patterns are in each GoF family?', ['5 creational, 7 structural, 11 behavioural', '7 creational, 5 structural, 11 behavioural', '8 of each', '3 creational, 10 structural, 10 behavioural'], 0, '5 + 7 + 11 = 23.'],
@@ -208,7 +209,8 @@ except KeyError:
 def family(problem):
     return FAMILY[problem]`],
 ],
-
+/* == end dp-intro == */
+/* == dp-factory-method == */
 'dp-factory-method': [
   ['m', 'What is the intent of Factory Method?', ['Create families of objects', 'Let a subclass (or registry) decide which class to instantiate', 'Ensure one instance', 'Copy objects'], 1, 'Creation is deferred to an overridable method.'],
   ['m', 'In Factory Method, the Creator’s main responsibility is usually…', ['creating objects', 'business logic that needs a product; the factory method is a hook', 'storing products', 'thread safety'], 1, 'The factory method only decides which product.'],
@@ -437,7 +439,8 @@ except ValueError:
             return cls.from_fahrenheit(value)
         raise ValueError(f"unknown unit {unit}")`],
 ],
-
+/* == end dp-factory-method == */
+/* == dp-abstract-factory == */
 'dp-abstract-factory': [
   ['m', 'What is the intent of Abstract Factory?', ['Create one product chosen by a subclass', 'Create families of related objects without naming concrete classes', 'Copy objects', 'Build objects step by step'], 1, 'Families that must match.'],
   ['m', 'What does Abstract Factory guarantee?', ['Fewer classes', 'Products created together belong to the same family', 'Thread safety', 'Lazy creation'], 1, 'One concrete factory creates all products.'],
@@ -681,7 +684,8 @@ def describe(family):
     s, q = build(family)
     return s.name + "+" + q.name`],
 ],
-
+/* == end dp-abstract-factory == */
+/* == dp-builder == */
 'dp-builder': [
   ['m', 'What is the intent of Builder?', ['One instance only', 'Separate construction of a complex object from its representation', 'Convert interfaces', 'Share state'], 1, 'Same process, different representations.'],
   ['m', 'What problem does the “telescoping constructor” describe?', ['Recursion', 'Long positional constructors with many optional parameters', 'Deep inheritance', 'Circular imports'], 1, 'Hard to read and error-prone.'],
@@ -932,7 +936,8 @@ class ReportDirector:
         builder.total(sum(a for _, a in rows))
         return builder.result()`],
 ],
-
+/* == end dp-builder == */
+/* == dp-prototype == */
 'dp-prototype': [
   ['m', 'What is the intent of Prototype?', ['Create objects by copying a configured instance', 'Share one instance', 'Build step by step', 'Convert interfaces'], 0, 'Clone instead of construct.'],
   ['m', 'Why can a prototype copy itself better than outside code?', ['It is faster', 'It knows its concrete class and private state', 'Python forbids outside copies', 'It uses threads'], 1, 'Encapsulation preserved.'],
@@ -1155,7 +1160,8 @@ def make(kind, **changes):
         raise ValueError(f"unknown {kind!r}; known: {sorted(TEMPLATES)}") from None
     return replace(proto, **changes)`],
 ],
-
+/* == end dp-prototype == */
+/* == dp-singleton == */
 'dp-singleton': [
   ['m', 'What two things does Singleton promise?', ['Speed and safety', 'Exactly one instance and a global access point', 'Lazy loading and caching', 'Immutability and hashing'], 1, 'Two concerns bundled together.'],
   ['m', 'With a __new__-based singleton, what happens on every Config() call?', ['Nothing', '__init__ runs again on the cached object', 'A new object is created', 'A TypeError'], 1, 'Guard __init__ or use a metaclass.'],
@@ -1352,4 +1358,5 @@ def charge(amount, settings=None):
     s = settings if settings is not None else get_settings()
     return round(amount * (1 + s.tax_rate), 2)`],
 ],
+/* == end dp-singleton == */
 };

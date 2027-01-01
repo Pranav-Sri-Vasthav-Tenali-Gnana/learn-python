@@ -1,4 +1,5 @@
 export default {
+/* == descriptors == */
 'descriptors': [
   ['m', 'What makes an object a descriptor?', ['Having __call__', 'Defining __get__, __set__ or __delete__ and being stored as a class attribute', 'Inheriting Descriptor', 'Having __slots__'], 1, 'Must live on the class, not the instance.'],
   ['m', 'A data descriptor defines…', ['only __get__', '__set__ and/or __delete__ (usually with __get__)', '__call__', '__init__'], 1, 'Data descriptors beat the instance dict.'],
@@ -224,6 +225,8 @@ except AttributeError:
             raise AttributeError(self.name + " already set")
         obj.__dict__[self.key] = value`],
 ],
+/* == end descriptors == */
+/* == slots-dataclasses == */
 'slots-dataclasses': [
   ['m', 'What does `__slots__ = ("x", "y")` do?', ['Makes the class immutable', 'Stores attributes in fixed slots instead of a per-instance __dict__', 'Creates properties', 'Speeds up methods only'], 1, 'Saves memory, prevents new attributes.'],
   ['m', 'Main benefit of __slots__?', ['Immutability', 'Lower memory per instance and slightly faster attribute access', 'Thread safety', 'Pickling'], 1, 'Matters for millions of instances.'],
@@ -458,6 +461,8 @@ class RetryConfig:
     def with_attempts(self, n):
         return replace(self, attempts=n, tags=list(self.tags))`],
 ],
+/* == end slots-dataclasses == */
+/* == abc-protocols == */
 'abc-protocols': [
   ['m', 'What does `abc.ABC` with `@abstractmethod` enforce?', ['Type hints', 'Classes with unimplemented abstract methods cannot be instantiated', 'Method signatures', 'Nothing'], 1, 'TypeError at instantiation.'],
   ['m', 'When is a missing abstract method detected?', ['At import', 'At instantiation of the subclass', 'At first call', 'Never'], 1, 'Not at class definition.'],
@@ -666,6 +671,8 @@ def make_token(user, clock, ttl=60):
         raise TypeError("clock must provide now()")
     return {"user": user, "expires": clock.now() + ttl}`],
 ],
+/* == end abc-protocols == */
+/* == operator-overloading == */
 'operator-overloading': [
   ['m', 'How is `a + b` resolved?', ['b.__add__(a)', 'a.__add__(b); if NotImplemented, b.__radd__(a); else TypeError', 'operator.add only', 'a.__iadd__(b)'], 1, 'Reflected operands as fallback.'],
   ['m', 'When does Python try `b.__radd__(a)` FIRST?', ['Never', 'When type(b) is a subclass of type(a) and overrides __radd__', 'Always', 'For ints only'], 1, 'Subclasses get priority.'],
@@ -921,4 +928,5 @@ except ValueError:
     def __repr__(self):
         return f"Matrix({self.rows})"`],
 ],
+/* == end operator-overloading == */
 };

@@ -1,5 +1,6 @@
 import { lesson } from '../mk.js';
 export default {
+/* == tricky-outputs == */
 'tricky-outputs': lesson({
   learn: ['Predict outputs involving mutable defaults, late binding and aliasing', 'Explain identity vs equality surprises (is, interning, NaN)', 'Reason about scope: UnboundLocalError, class scope and comprehensions', 'Predict finally/return, generator and exception-chaining behaviour', 'Explain operator surprises: chained comparisons, +=, *, and/or', 'Explain each answer with the underlying rule, not memorisation'],
   met: ['Trick', 'Rule', 'Lesson'],
@@ -144,7 +145,8 @@ show(20, "dict keys, fromkeys", keys)` },
     ['t = ([1],); t[0] += [2] →', ['works', 'TypeError, and the list is still extended', 'TypeError, nothing changes'], 1, '__iadd__ mutates, then the tuple assignment fails.'],
     ['round(2.5) in Python 3 is…', ['3', '2', '2.5'], 1, 'Banker’s rounding (half to even).'],
   ] }),
-
+/* == end tricky-outputs == */
+/* == build-lru-cache == */
 'build-lru-cache': lesson({
   learn: ['Design an O(1) LRU cache with a hash map and a doubly linked list', 'Implement it with sentinels, then with OrderedDict, and compare', 'Make it thread-safe and add TTL expiry and statistics', 'Write it as a decorator compatible with functools.lru_cache’s API', 'Design token-bucket and sliding-window rate limiters', 'Analyse complexity, memory and concurrency trade-offs and test them'],
   met: ['Get', 'Put', 'Evict'],
@@ -291,7 +293,8 @@ print("after 0.5s:", tb.allow(), tb.allow())` },
     ['OrderedDict operations that make LRU trivial?', ['sort() and pop()', 'move_to_end() and popitem(last=False)', 'insert() and remove()'], 1, 'Both are O(1).'],
     ['Token bucket refill is best done…', ['by a background thread every ms', 'lazily on each request from elapsed time', 'once per minute'], 1, 'O(1), no threads, exact.'],
   ] }),
-
+/* == end build-lru-cache == */
+/* == build-plugin-system == */
 'build-plugin-system': lesson({
   learn: ['Design an event-driven plugin architecture with clear contracts', 'Define plugin interfaces with Protocol and typed events', 'Register plugins via decorators, __init_subclass__ and entry points', 'Dispatch events with priorities, filtering and error isolation', 'Support sync and async handlers, and plugin lifecycle hooks', 'Test plugins in isolation and reason about versioning and security'],
   met: ['Plugins', 'Events', 'Isolation'],
@@ -433,4 +436,5 @@ print("entry point groups available:", len(md.entry_points().groups) >= 0)` },
     ['A plugin handler raises. The host should…', ['Stop dispatching and fail the operation', 'Log with the plugin name, continue, maybe circuit-break', 'Retry forever'], 1, 'Isolate third-party code.'],
     ['Standard way for installed packages to register plugins?', ['Monkeypatching the host', 'Entry points in pyproject.toml', 'Environment variables'], 1, 'Discovered via importlib.metadata.entry_points.'],
   ] }),
+/* == end build-plugin-system == */
 };

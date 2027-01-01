@@ -1,4 +1,5 @@
 export default {
+/* == names-objects == */
 'names-objects': [
   ['m', 'What does the assignment `b = a` do when `a` names a list?', ['Copies the list into b', 'Binds the name b to the same list object', 'Creates a shallow copy', 'Creates a weak reference'], 1, 'Assignment never copies; it binds a name to an existing object.'],
   ['m', 'Which three things does every Python object have?', ['Name, value, scope', 'Identity, type, value', 'Address, size, refcount', 'Class, module, docstring'], 1, 'Identity (id), type (type()), and a value that may or may not be mutable.'],
@@ -118,6 +119,8 @@ assert shared_ids([[1], [1], [1]]) == []`, `def shared_ids(container):
         seen.add(id(inner))
     return out`],
 ],
+/* == end names-objects == */
+/* == copying-equality == */
 'copying-equality': [
   ['m', 'What does `copy.copy(lst)` produce for a list of lists?', ['A fully independent deep copy', 'A new outer list sharing the same inner lists', 'The same list object', 'A tuple'], 1, 'Shallow copies duplicate only the top-level container.'],
   ['m', 'Which is NOT a way to shallow-copy a list?', ['lst[:]', 'list(lst)', 'lst.copy()', 'lst = lst'], 3, 'Assignment copies nothing.'],
@@ -264,6 +267,8 @@ assert dedupe([]) == []`, `def dedupe(records):
             out.append(r)
     return out`],
 ],
+/* == end copying-equality == */
+/* == attribute-lookup == */
 'attribute-lookup': [
   ['m', 'For `obj.x`, which wins: a data descriptor on the class or an entry in `obj.__dict__`?', ['The instance __dict__', 'The data descriptor', 'Whichever was set last', 'The metaclass'], 1, 'Data descriptors (with __set__/__delete__) take precedence over the instance dict.'],
   ['m', 'For `obj.x`, which wins: a non-data descriptor (e.g. a function) on the class or an entry in `obj.__dict__`?', ['The instance __dict__', 'The non-data descriptor', 'Neither', 'An error'], 0, 'That is how you can shadow a method per instance.'],
@@ -453,4 +458,5 @@ assert A.created == 3 and "created" not in vars(a)`, `class Tracked:
 class A(Tracked): pass
 class B(Tracked): pass`],
 ],
+/* == end attribute-lookup == */
 };

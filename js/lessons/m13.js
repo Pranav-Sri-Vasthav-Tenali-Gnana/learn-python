@@ -1,5 +1,6 @@
 import { lesson } from '../mk.js';
 export default {
+/* == import-system == */
 'import-system': lesson({
   learn: ['Explain what import does: finders, loaders, module objects and sys.modules', 'Know how sys.path is built and why scripts and -m behave differently', 'Use packages, __init__.py, namespace packages and relative imports correctly', 'Diagnose and fix circular imports', 'Use importlib for dynamic imports, reloads and lazy loading', 'Avoid import-time side effects and shadowing'],
   met: ['Phase', 'Lookup', 'Result'],
@@ -88,7 +89,8 @@ print("__name__ here:", __name__)` },
     ['python pkg/mod.py fails on "from .x import y" because…', ['x is missing', 'there is no package context (__package__ empty)', 'the GIL'], 1, 'Run it with python -m pkg.mod.'],
     ['Cleanest way to import a class only for type hints in a cycle?', ['import inside every function', 'if TYPE_CHECKING: from a import X', 'importlib.reload'], 1, 'The import never runs at runtime.'],
   ] }),
-
+/* == end import-system == */
+/* == packaging == */
 'packaging': lesson({
   learn: ['Create and use virtual environments and explain what they isolate', 'Write a pyproject.toml with metadata, dependencies and optional extras', 'Pick a build backend and understand sdists vs wheels', 'Pin dependencies with lock files (uv, Poetry, pip-tools) and know why', 'Expose console scripts and plugin entry points', 'Publish to PyPI safely and version with SemVer'],
   met: ['Stage', 'Artifact', 'Reproducible'],
@@ -183,7 +185,8 @@ print("installed sample:", sorted(d.metadata["Name"] for d in md.distributions()
     ['What does a py3-none-any wheel mean?', ['Needs compiling', 'Pure Python, any platform', 'Windows only'], 1, 'Tags encode Python, ABI and platform.'],
     ['How do installed packages register plugins for your tool?', ['Editing your config', 'Entry points in their pyproject', 'Copying files into site-packages'], 1, 'Discover with importlib.metadata.entry_points(group=...).'],
   ] }),
-
+/* == end packaging == */
+/* == testing-deep == */
 'testing-deep': lesson({
   learn: ['Write clear pytest tests with plain asserts and good structure', 'Use fixtures with scopes, yield-teardown and composition', 'Parametrize tests and generate edge cases', 'Mock where the name is looked up, with autospec, and prefer fakes', 'Test exceptions, logs, time and async code', 'Design a test suite: pyramid, coverage, speed and flakiness'],
   met: ['Layer', 'Isolation', 'Confidence'],
@@ -291,4 +294,5 @@ for t in (test_prices, test_unknown_currency):
     ['What does code after yield in a fixture do?', ['Nothing', 'Teardown, even if the test fails', 'Runs before the test'], 1, 'yield fixtures give setup + teardown.'],
     ['Why prefer a fake repository over a deep mock?', ['Faster to write once and tests assert outcomes, not call sequences', 'Mocks are deprecated', 'Fakes need no code'], 0, 'Refactors do not break outcome-based tests.'],
   ] }),
+/* == end testing-deep == */
 };

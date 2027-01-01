@@ -1,6 +1,7 @@
 import { lesson } from '../mk.js';
 // Module “Complete Design Patterns” "Complete Design Patterns", part B: the 7 structural patterns.
 export default {
+/* == dp-adapter == */
 'dp-adapter': lesson({
   learn: ['Recognise the problem: a useful class with the wrong interface', 'Name the participants: Target, Adapter, Adaptee, Client', 'Implement object adapters (composition) and class adapters (inheritance)', 'Write Pythonic adapters: functions, __getattr__ delegation, data adapters', 'Translate errors and data at the boundary (anti-corruption layer)', 'Spot adapters in io, sqlite3, ASGI/WSGI and SDK wrappers'],
   met: ['Fit', 'Coupling', 'Logic inside'],
@@ -124,7 +125,8 @@ print(sorted(["pear", "fig", "banana"], key=functools.cmp_to_key(legacy_cmp)))` 
     ['Why prefer object adapters?', ['They are faster', 'Composition: work with subclasses and fakes, less coupling', 'Python lacks multiple inheritance'], 1, 'Composition over inheritance.'],
     ['What else should an adapter translate besides arguments?', ['Nothing', 'Return values and exceptions', 'Only names'], 1, 'Do not leak vendor errors.'],
   ] }),
-
+/* == end dp-adapter == */
+/* == dp-bridge == */
 'dp-bridge': lesson({
   learn: ['Recognise the class explosion caused by two dimensions of variation', 'Name the participants: Abstraction, RefinedAbstraction, Implementor, ConcreteImplementor', 'Implement Bridge with composition and switch implementations at run time', 'Explain how Bridge differs from Strategy and Adapter', 'Design the implementor interface (and avoid lowest-common-denominator traps)', 'Recognise Bridge in logging, matplotlib backends and DB drivers'],
   met: ['Classes', 'Independence', 'Runtime swap'],
@@ -234,7 +236,8 @@ print(alert.send("oncall@example.com", "sms provider down, using email"))` },
     ['Bridge vs Adapter?', ['Same thing', 'Bridge is designed up front; Adapter fits existing classes after the fact', 'Adapter uses inheritance only'], 1, 'Up-front vs retrofit.'],
     ['Which stdlib design is a Bridge?', ['Logger holding Handlers', 'list.sort', 'range'], 0, 'Logger (abstraction) × Handler (implementor).'],
   ] }),
-
+/* == end dp-bridge == */
+/* == dp-composite == */
 'dp-composite': lesson({
   learn: ['Recognise part–whole hierarchies and isinstance-heavy tree code', 'Name the participants: Component, Leaf, Composite, Client', 'Implement Composite with recursive operations and generators', 'Choose between transparent and safe child-management interfaces', 'Handle parent links, cycles, recursion limits and cached aggregates', 'Recognise Composite in ast, ElementTree, UI trees and sklearn pipelines'],
   met: ['Uniformity', 'Depth', 'Type checks'],
@@ -354,7 +357,8 @@ except ValueError as e:
     ['“Safe” composite design puts add()/remove()…', ['on every Component', 'only on Composite', 'on the Client'], 1, 'Misuse becomes a type error.'],
     ['Which stdlib module is built on Composite?', ['ast', 'math', 'random'], 0, 'AST nodes contain nodes.'],
   ] }),
-
+/* == end dp-composite == */
+/* == dp-decorator == */
 'dp-decorator': lesson({
   learn: ['Recognise subclass explosion for optional, combinable features', 'Name the participants: Component, ConcreteComponent, Decorator, ConcreteDecorator', 'Implement stackable object decorators and reason about order', 'Distinguish the Decorator pattern from Python’s @decorator syntax', 'Forward unknown attributes and keep identity/metadata issues in mind', 'Recognise decorators in io, middleware stacks and functools'],
   met: ['Classes', 'Combinations', 'Identity'],
@@ -497,7 +501,8 @@ print(fetch("/orders"), "| name kept:", fetch.__name__)` },
     ['Compress and encrypt: which order?', ['Encrypt then compress', 'Compress then encrypt', 'Order never matters'], 1, 'Ciphertext does not compress.'],
     ['@decorator syntax is equivalent to…', ['func = decorator(func) at definition time', 'subclassing func', 'calling decorator on every call'], 0, 'It runs once, at definition.'],
   ] }),
-
+/* == end dp-decorator == */
+/* == dp-facade == */
 'dp-facade': lesson({
   learn: ['Recognise clients that orchestrate a complex subsystem themselves', 'Name the participants: Facade, subsystem classes, Client', 'Implement a facade that orchestrates without owning business rules', 'Use several focused facades instead of one god object', 'Relate Facade to service layers, modules and __all__', 'Spot facades in requests, subprocess.run, shutil and SDKs'],
   met: ['Client effort', 'Coupling', 'Hidden power'],
@@ -628,7 +633,8 @@ print("emails sent:", mail.outbox)` },
     ['Where should business rules live?', ['In the facade', 'In domain objects; the facade orchestrates', 'In the client'], 1, 'Keep facades thin.'],
     ['Facade vs Mediator?', ['Same', 'Subsystems do not know a facade; colleagues talk through a mediator', 'Mediator is one-way'], 1, 'Direction and awareness differ.'],
   ] }),
-
+/* == end dp-facade == */
+/* == dp-flyweight == */
 'dp-flyweight': lesson({
   learn: ['Recognise memory blow-ups from millions of similar objects', 'Split state into intrinsic (shared) and extrinsic (per use)', 'Implement a flyweight factory with a cache and immutable flyweights', 'Use Python’s own flyweights: small ints, interning, enums, __slots__', 'Measure the saving and know the CPU/complexity cost', 'Recognise Flyweight in pandas categoricals, tokenizers and renderers'],
   met: ['Memory', 'Objects', 'Mutability'],
@@ -752,7 +758,8 @@ print("equal:", s1 == s2, "| same object:", s1 is s2, "| interned same:", sys.in
     ['Why must flyweights be immutable?', ['Speed', 'A change would affect every context sharing it', 'Python requires it'], 1, 'Shared means shared.'],
     ['pandas category dtype is an example because…', ['it compresses files', 'rows store small codes pointing to shared unique values', 'it uses threads'], 1, 'Codes + categories.'],
   ] }),
-
+/* == end dp-flyweight == */
+/* == dp-proxy == */
 'dp-proxy': lesson({
   learn: ['Recognise when access to an object must be controlled, deferred or remote', 'Name the participants: Subject, RealSubject, Proxy, Client', 'Implement virtual, protection, caching, logging and remote proxies', 'Write a generic proxy with __getattr__ and know the dunder trap', 'Explain transparency limits: identity, isinstance, latency', 'Recognise proxies in weakref, mock, Django lazy objects and ORMs'],
   met: ['Control', 'Transparency', 'Cost'],
@@ -898,4 +905,5 @@ except ReferenceError as e:
     ['Why does len(proxy) fail with only __getattr__?', ['A bug in Python', 'Special methods are looked up on the type, not via __getattr__', 'len is not a method'], 1, 'Define dunders explicitly.'],
     ['The ORM N+1 query problem is caused by…', ['Caching proxies', 'Lazy (remote) proxies hiding a query per access', 'Protection proxies'], 1, 'Hidden remote calls in loops.'],
   ] }),
+/* == end dp-proxy == */
 };

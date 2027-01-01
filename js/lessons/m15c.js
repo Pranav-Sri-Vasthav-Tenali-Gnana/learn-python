@@ -1,6 +1,7 @@
 import { lesson } from '../mk.js';
 // Module “Complete Design Patterns” "Complete Design Patterns", part C: behavioural patterns 1-6.
 export default {
+/* == dp-chain-of-responsibility == */
 'dp-chain-of-responsibility': lesson({
   learn: ['Recognise senders hard-wired to the receiver that handles their request', 'Name the participants: Handler, ConcreteHandler, Client', 'Implement “first capable handler wins” chains and “every link may stop” pipelines', 'Write Pythonic chains with lists of functions and call_next middleware', 'Handle unprocessed requests, ordering and cycles', 'Recognise chains in middleware, logging propagation and exception handling'],
   met: ['Coupling', 'Flexibility', 'Guarantee'],
@@ -136,7 +137,8 @@ for r in ({"path": "/"}, {"user": "ada", "path": "/a"}, {"user": "ada", "path": 
     ['How does a chain link differ from a decorator?', ['It cannot forward', 'It may handle the request or stop it instead of always forwarding', 'It changes the interface'], 1, 'Decorators always forward.'],
     ['Which Python mechanism is a chain of responsibility?', ['Exception propagation to a matching except clause', 'List slicing', 'f-strings'], 0, 'Handlers up the stack.'],
   ] }),
-
+/* == end dp-chain-of-responsibility == */
+/* == dp-command == */
 'dp-command': lesson({
   learn: ['Recognise invokers tightly coupled to the operations they trigger', 'Name the participants: Command, ConcreteCommand, Invoker, Receiver, Client', 'Implement execute/undo with history stacks and macro commands', 'Use functions, partials and dataclass messages as commands', 'Queue, log, retry and schedule commands safely (idempotency)', 'Recognise commands in task queues, executors, CLIs and LLM tool calls'],
   met: ['Coupling', 'Undo', 'Deferred'],
@@ -283,7 +285,8 @@ print(bus.dispatch(msg))      # the queue redelivered it` },
     ['Delete needs what to support undo?', ['Nothing', 'The text it deleted, captured during execute()', 'A copy of the editor class'], 1, 'Capture undo state when executing.'],
     ['Queued commands may run twice, so handlers must be…', ['fast', 'idempotent', 'singletons'], 1, 'At-least-once delivery.'],
   ] }),
-
+/* == end dp-command == */
+/* == dp-interpreter == */
 'dp-interpreter': lesson({
   learn: ['Recognise problems best expressed as sentences in a small language', 'Map a grammar (BNF) to classes: terminal and nonterminal expressions', 'Implement interpret(context) over an expression tree', 'Separate parsing (tokenizer + recursive descent) from interpretation', 'Write a safe rule engine instead of using eval', 'Know when to switch to a parser generator or compilation'],
   met: ['Expressiveness', 'Safety', 'Grammar size'],
@@ -451,7 +454,8 @@ print(type(rule).__name__, "root;", rule.right)
     ['Does the Interpreter pattern include parsing?', ['Yes, always', 'No: parsing text into the tree is a separate concern', 'Only for numbers'], 1, 'Tokenizer + parser build the AST.'],
     ['Why not eval() user rules?', ['Too slow', 'It runs arbitrary code: remote code execution', 'It cannot compare strings'], 1, 'Sandbox with your own nodes.'],
   ] }),
-
+/* == end dp-interpreter == */
+/* == dp-iterator == */
 'dp-iterator': lesson({
   learn: ['State the intent: traverse without exposing representation', 'Implement the Python iterator protocol (__iter__, __next__, StopIteration)', 'Distinguish iterables from iterators and avoid single-use traps', 'Write traversals as generators, including several traversal orders', 'Build lazy pipelines and paginated iterators over APIs and databases', 'Avoid modification-during-iteration and resource-cleanup bugs'],
   met: ['Encapsulation', 'Memory', 'Reuse'],
@@ -590,7 +594,8 @@ print(stock)` },
     ['Iterating the same generator twice gives…', ['the items twice', 'the items, then nothing', 'an error'], 1, 'Iterators are exhausted.'],
     ['How do you hide API pagination from callers?', ['Return pages', 'A generator that yields items and fetches pages as needed', 'A global cursor'], 1, 'yield from each page.'],
   ] }),
-
+/* == end dp-iterator == */
+/* == dp-mediator == */
 'dp-mediator': lesson({
   learn: ['Recognise many-to-many dependencies between peer objects', 'Name the participants: Mediator, ConcreteMediator, Colleagues', 'Implement a dialog/workflow mediator that colleagues notify', 'Use event-based mediators and avoid notification loops', 'Contrast Mediator with Facade and Observer, orchestration with choreography', 'Recognise mediators in UI controllers, brokers and agent supervisors'],
   met: ['Links', 'Reuse', 'Central risk'],
@@ -729,7 +734,8 @@ print("carol's inbox:", carol.inbox)` },
     ['Mediator vs Facade?', ['Same', 'Colleagues know the mediator and talk through it both ways; subsystems are unaware of a facade', 'Facade is two-way'], 1, 'Awareness and direction.'],
     ['How do you stop mediator notification loops?', ['Use threads', 'Notify only on real change or guard with an updating flag', 'Add more colleagues'], 1, 'Re-entrancy guard.'],
   ] }),
-
+/* == end dp-mediator == */
+/* == dp-memento == */
 'dp-memento': lesson({
   learn: ['Recognise the undo/snapshot problem and why exposing internals is bad', 'Name the participants: Originator, Memento, Caretaker', 'Implement opaque, immutable mementos and a bounded history', 'Choose between full snapshots, diffs and structural sharing', 'Persist mementos safely (versioning, no unpickling untrusted data)', 'Recognise mementos in savepoints, checkpoints and state_dict'],
   met: ['Encapsulation', 'Memory', 'Restore'],
@@ -849,4 +855,5 @@ print("random.getstate() memento restores the sequence:", a == random.random())`
     ['Why store tuple(self._shapes) instead of self._shapes?', ['Speed', 'So later edits to the live list cannot change the snapshot', 'JSON needs tuples'], 1, 'Snapshots must not drift.'],
     ['Which is a memento in ML frameworks?', ['model.state_dict()', 'model.forward()', 'torch.cuda'], 0, 'Save and load_state_dict to restore.'],
   ] }),
+/* == end dp-memento == */
 };

@@ -1,4 +1,5 @@
 export default {
+/* == context-managers == */
 'context-managers': [
   ['m', 'Which methods make an object a context manager?', ['__open__ and __close__', '__enter__ and __exit__', '__init__ and __del__', '__aenter__ only'], 1, 'Async: __aenter__/__aexit__.'],
   ['m', 'What does the `as` target in `with cm as x` receive?', ['cm itself always', 'The return value of cm.__enter__()', 'The exit value', 'None'], 1, 'Often self, but not always (open returns the file, which is self).'],
@@ -221,6 +222,8 @@ def open_all(factories):
     with ExitStack() as stack:
         yield [stack.enter_context(f()) for f in factories]`],
 ],
+/* == end context-managers == */
+/* == exceptions-deep == */
 'exceptions-deep': [
   ['m', 'What is the root of the exception hierarchy?', ['Exception', 'BaseException', 'Error', 'object'], 1, 'Exception is for ordinary errors.'],
   ['m', 'Which exceptions do NOT inherit from Exception?', ['ValueError', 'KeyboardInterrupt, SystemExit, GeneratorExit (and asyncio.CancelledError since 3.8)', 'OSError', 'KeyError'], 1, 'So `except Exception` does not swallow them.'],
@@ -425,6 +428,8 @@ def call(fn, attempts=3):
             if i == attempts - 1:
                 raise`],
 ],
+/* == end exceptions-deep == */
+/* == exception-groups == */
 'exception-groups': [
   ['m', 'What is an ExceptionGroup?', ['A list of strings', 'An exception that wraps several exceptions raised together', 'A base class for all errors', 'A logging handler'], 1, 'PEP 654, Python 3.11.'],
   ['m', 'Which syntax handles specific exceptions inside a group?', ['except*', 'except group', 'catch', 'except all'], 0, 'except* splits the group.'],
@@ -599,4 +604,5 @@ async def fetch_all(names, fetch):
         return {"error": failed}
     return {n: t.result() for n, t in tasks.items()}`],
 ],
+/* == end exception-groups == */
 };

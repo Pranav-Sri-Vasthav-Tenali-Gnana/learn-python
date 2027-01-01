@@ -1,5 +1,6 @@
 import { lesson } from '../mk.js';
 export default {
+/* == classes-instances == */
 'classes-instances': lesson({
   learn: ['Explain what class and instance objects are', 'Trace object creation: __new__ then __init__', 'Use class vs instance attributes correctly', 'Choose between instance, class and static methods', 'Write alternative constructors with classmethod', 'Write useful __repr__ and __str__'],
   met: ['Objects', 'Methods', 'Creation'],
@@ -94,7 +95,8 @@ print(Upper("hello"), isinstance(Upper("x"), str))` },
     ['Best way to offer “create from JSON”?', ['Overload __init__', 'A classmethod from_json', 'A global variable'], 1, 'Named alternative constructors.'],
     ['self.count += 1 where count is a class attribute does…', ['Increments the shared counter', 'Creates an instance attribute that shadows it', 'Raises'], 1, 'Use type(self).count += 1.'],
   ] }),
-
+/* == end classes-instances == */
+/* == encapsulation-properties == */
 'encapsulation-properties': lesson({
   learn: ['Apply Python’s encapsulation conventions (_ and __)', 'Explain name mangling and when it helps', 'Use @property for computed and validated attributes', 'Write setters and deleters', 'Know when NOT to use properties', 'Protect invariants of an object'],
   met: ['Privacy', 'Properties', 'Invariants'],
@@ -197,7 +199,8 @@ except TypeError as e:
     ['Main reason for @property over getX()/setX()?', ['Speed', 'You can add logic later without changing callers', 'It is required'], 1, 'API stability.'],
     ['A property returns self._items (a list). Is it read-only?', ['Yes', 'No: callers can mutate the list', 'Only in 3.12'], 1, 'Return a tuple or view.'],
   ] }),
-
+/* == end encapsulation-properties == */
+/* == inheritance-mro == */
 'inheritance-mro': lesson({
   learn: ['Use inheritance and method overriding correctly', 'Explain the MRO and C3 linearisation', 'Use super() cooperatively (and know what it really calls)', 'Design and use mixins', 'Avoid the diamond problem pitfalls', 'Know when inheritance is the wrong tool'],
   met: ['Hierarchy', 'MRO', 'super()'],
@@ -291,7 +294,8 @@ except TypeError as e:
     ['Why pass **kwargs through cooperative __init__ methods?', ['Speed', 'You do not know which class is next in the MRO', 'Required syntax'], 1, 'Each consumes what it knows.'],
     ['Better than subclassing dict for custom behaviour?', ['collections.UserDict / collections.abc.MutableMapping', 'list', 'object'], 0, 'Built-ins do not call overrides consistently.'],
   ] }),
-
+/* == end inheritance-mro == */
+/* == composition-solid == */
 'composition-solid': lesson({
   learn: ['Prefer composition over inheritance and explain why', 'Apply each SOLID principle in Python', 'Use dependency injection without frameworks', 'Recognise violations in code reviews', 'Refactor an inheritance hierarchy into composition', 'Know when SOLID is overkill'],
   met: ['Coupling', 'Principles', 'Testability'],
@@ -386,4 +390,5 @@ print(OrderService(CachingRepo(InMemoryRepo()), FakeGateway(), notifier).place_o
     ['Simplest dependency injection in Python?', ['A DI framework', 'Pass collaborators into __init__', 'Global variables'], 1, 'Constructor injection.'],
     ['Adding a format requires editing an if/elif chain. Which principle is strained?', ['Open/closed', 'Liskov', 'Interface segregation'], 0, 'Use a registry or dispatch.'],
   ] }),
+/* == end composition-solid == */
 };

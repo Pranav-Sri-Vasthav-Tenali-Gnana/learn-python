@@ -1,4 +1,5 @@
 export default {
+/* == bytecode == */
 'bytecode': [
   ['m', 'What does CPython execute?', ['Source text directly', 'Bytecode instructions in code objects, run by the evaluation loop', 'Machine code always', 'AST nodes'], 1, 'Compile then interpret.'],
   ['m', 'Correct pipeline order?', ['AST → tokens → bytecode', 'tokens → AST → code object → eval loop', 'bytecode → AST → tokens', 'source → machine code'], 1, 'PEG parser since 3.9.'],
@@ -143,6 +144,8 @@ def find_mutable_defaults(source):
                     bad.add(node.name)
     return sorted(bad)`],
 ],
+/* == end bytecode == */
+/* == memory-gc == */
 'memory-gc': [
   ['m', 'When is an object without cycles freed in CPython?', ['At exit', 'Immediately when its reference count drops to zero', 'At the next GC run', 'Never'], 1, 'Deterministic.'],
   ['m', 'Why does CPython need a cycle collector?', ['For speed', 'Objects in reference cycles never reach refcount zero on their own', 'To free ints', 'For threads'], 1, 'Generational GC.'],
@@ -343,6 +346,8 @@ def memo_method(maxsize):
         return wrapper
     return deco`],
 ],
+/* == end memory-gc == */
+/* == performance == */
 'performance': [
   ['m', 'First step before optimising?', ['Rewrite in C', 'Measure and profile to find the actual hot spot', 'Add caching everywhere', 'Use threads'], 1, 'Data first.'],
   ['m', 'Which clock should you use for timing code?', ['time.time()', 'time.perf_counter()', 'datetime.now()', 'time.clock()'], 1, 'Monotonic, high resolution.'],
@@ -482,4 +487,5 @@ def paths(rows, cols, blocked):
         return go(r + 1, c) + go(r, c + 1)
     return go(0, 0)`],
 ],
+/* == end performance == */
 };

@@ -1,5 +1,6 @@
 // Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part B (structural).
 export default {
+/* == dp-adapter == */
 'dp-adapter': [
   ['m', 'What is the intent of Adapter?', ['Add behaviour to an object', 'Convert an interface into another interface clients expect', 'Simplify a subsystem', 'Control access'], 1, 'Make it fit.'],
   ['m', 'Which participant is the existing class with the incompatible interface?', ['Target', 'Adaptee', 'Adapter', 'Client'], 1, 'It is unaware of being adapted.'],
@@ -221,7 +222,8 @@ def from_vendor(d):
 def to_vendor(order):
     return {"orderId": order.id, "amountCents": int(order.total * 100), "state": OUT[order.status]}`],
 ],
-
+/* == end dp-adapter == */
+/* == dp-bridge == */
 'dp-bridge': [
   ['m', 'What is the intent of Bridge?', ['Convert interfaces', 'Decouple an abstraction from its implementation so both can vary independently', 'Share state', 'Notify observers'], 1, 'Two hierarchies joined by composition.'],
   ['m', 'Modelling 3 notification kinds × 3 channels with inheritance needs up to…', ['3 classes', '6 classes', '9 classes', '1 class'], 2, 'm × n.'],
@@ -454,7 +456,8 @@ class Conversation:
             return self.channel.reply(thread_id, body)
         return self.channel.deliver(to, body)`],
 ],
-
+/* == end dp-bridge == */
+/* == dp-composite == */
 'dp-composite': [
   ['m', 'What is the intent of Composite?', ['Add behaviour by wrapping', 'Compose objects into trees and treat individual objects and compositions uniformly', 'Share state', 'Convert interfaces'], 1, 'Part–whole hierarchies.'],
   ['m', 'How does a Composite implement an operation?', ['Raises NotImplementedError', 'Forwards to its children and aggregates the results', 'Copies its children', 'Ignores children'], 1, 'Recursion written once.'],
@@ -708,7 +711,8 @@ def bfs(root):
         yield n.value
         q.extend(n.children)`],
 ],
-
+/* == end dp-composite == */
+/* == dp-decorator == */
 'dp-decorator': [
   ['m', 'What is the intent of Decorator?', ['Convert interfaces', 'Attach responsibilities dynamically by wrapping, as an alternative to subclassing', 'Control access', 'Share state'], 1, 'Stackable features at run time.'],
   ['m', 'What does a decorator share with the object it wraps?', ['Its class', 'The same interface', 'Its identity', 'Nothing'], 1, 'That makes it stackable.'],
@@ -970,7 +974,8 @@ class CachingRepo:
     def __getattr__(self, name):
         return getattr(self._inner, name)`],
 ],
-
+/* == end dp-decorator == */
+/* == dp-facade == */
 'dp-facade': [
   ['m', 'What is the intent of Facade?', ['Convert one interface', 'Provide a unified, simpler interface to a subsystem', 'Control access to one object', 'Notify dependents'], 1, 'A front door.'],
   ['m', 'Does a facade forbid direct access to subsystem classes?', ['Yes', 'No, power users may still use them', 'Only in Python', 'Only with __all__'], 1, 'Convenience, not a wall.'],
@@ -1242,7 +1247,8 @@ class ReportingFacade:
                 counts[sku] += qty
         return counts.most_common(1)[0][0] if counts else None`],
 ],
-
+/* == end dp-facade == */
+/* == dp-flyweight == */
 'dp-flyweight': [
   ['m', 'What is the intent of Flyweight?', ['One instance', 'Use sharing to support large numbers of fine-grained objects efficiently', 'Copy objects', 'Convert interfaces'], 1, 'Memory through sharing.'],
   ['m', 'Intrinsic state is…', ['per use, passed in', 'shared, context-independent and immutable', 'mutable', 'stored in the client only'], 1, 'Stored in the flyweight.'],
@@ -1465,7 +1471,8 @@ class GlyphFactory:
         return g
     def live(self): return len(self._pool)`],
 ],
-
+/* == end dp-flyweight == */
+/* == dp-proxy == */
 'dp-proxy': [
   ['m', 'What is the intent of Proxy?', ['Add stackable behaviour', 'Provide a surrogate that controls access to another object', 'Convert interfaces', 'Simplify a subsystem'], 1, 'Same interface, controlled access.'],
   ['m', 'A virtual proxy…', ['checks permissions', 'creates the expensive real object on first use', 'caches results', 'calls a remote server'], 1, 'Lazy loading.'],
@@ -1702,4 +1709,5 @@ assert d.get("a") == 1 and d.calls == ["get"]`, `class LoggingProxy:
     def __getitem__(self, i):
         self.calls.append("__getitem__"); return self.real[i]`],
 ],
+/* == end dp-proxy == */
 };

@@ -1,5 +1,6 @@
 import { lesson } from '../mk.js';
 export default {
+/* == creational-patterns == */
 'creational-patterns': lesson({
   learn: ['Explain what creational patterns solve', 'Implement Factory Method and a registry-based factory', 'Implement Abstract Factory for families of objects', 'Implement Builder (and know when keyword arguments suffice)', 'Implement Singleton three ways and explain why modules usually win', 'Use Prototype via copy'],
   met: ['Coupling', 'Flexibility', 'Pythonic'],
@@ -98,7 +99,8 @@ print(replace(BASE, customer="Ada"), copy.deepcopy([BASE])[0] == BASE)` },
     ['Why are singletons criticised?', ['They are slow', 'Hidden global state: hard to test and reason about', 'Python forbids them'], 1, 'Prefer injection.'],
     ['What usually replaces Builder in Python?', ['Keyword arguments with defaults', 'Metaclasses', 'Inheritance'], 0, 'Keep fluent builders for incremental construction.'],
   ] }),
-
+/* == end creational-patterns == */
+/* == structural-patterns == */
 'structural-patterns': lesson({
   learn: ['Implement Adapter to fit incompatible interfaces', 'Distinguish the Decorator pattern from @decorator syntax', 'Implement Facade to simplify subsystems', 'Implement Proxy (lazy, protective, caching, remote)', 'Implement Composite for tree structures', 'Choose between them'],
   met: ['Interfaces', 'Wrapping', 'Trees'],
@@ -200,7 +202,8 @@ print(root.size())` },
     ['Difference between the Decorator pattern and @decorator?', ['None', 'Pattern wraps objects at run time with the same interface; @ wraps functions at definition', 'Pattern is faster'], 1, 'Same idea, different level.'],
     ['Folder.size() summing children’s size() is…', ['Composite', 'Bridge', 'Builder'], 0, 'Uniform leaves and branches.'],
   ] }),
-
+/* == end structural-patterns == */
+/* == behavioural-patterns == */
 'behavioural-patterns': lesson({
   learn: ['Implement Strategy with functions and with classes', 'Implement Observer / pub-sub safely', 'Implement Command with undo and queues', 'Implement Iterator with generators', 'Choose between them', 'Avoid observer memory leaks'],
   met: ['Flexibility', 'Decoupling', 'Pythonic'],
@@ -302,7 +305,8 @@ h.undo(); print(h.cart.items); h.redo(); print(h.cart.items)` },
     ['Classic observer memory leak?', ['Too many events', 'Subscriber list holding strong references to listeners', 'Recursion'], 1, 'Use weakrefs or unsubscribe.'],
     ['Which pattern makes undo/redo natural?', ['Command', 'Facade', 'Singleton'], 0, 'Commands know how to reverse themselves.'],
   ] }),
-
+/* == end behavioural-patterns == */
+/* == behavioural-patterns-2 == */
 'behavioural-patterns-2': lesson({
   learn: ['Implement the State pattern (and the table-driven alternative)', 'Implement Template Method with hooks', 'Implement Chain of Responsibility (middleware)', 'Implement Visitor with singledispatch', 'Choose between state classes and transition tables', 'Recognise these patterns in frameworks'],
   met: ['States', 'Flow', 'Dispatch'],
@@ -413,7 +417,8 @@ print(show(tree), "=", evaluate(tree))` },
     ['Web middleware is an example of…', ['Visitor', 'Chain of Responsibility', 'Builder'], 1, 'Each handler acts or passes on.'],
     ['Pythonic Visitor implementation?', ['accept() on every node', 'functools.singledispatch or match/case', 'Global variables'], 1, 'Nodes stay plain data.'],
   ] }),
-
+/* == end behavioural-patterns-2 == */
+/* == architecture-patterns == */
 'architecture-patterns': lesson({
   learn: ['Build registries and plugin systems', 'Apply dependency injection and a composition root', 'Implement Repository and Unit of Work', 'Use the Service Layer to orchestrate use cases', 'Recognise common Python anti-patterns', 'Connect patterns to a clean architecture'],
   met: ['Layers', 'Testability', 'Smells'],
@@ -517,4 +522,5 @@ except OutOfStock as e:
     ['Where do routes fit in this architecture?', ['They hold business rules', 'Thin adapters calling the service layer', 'They are the domain'], 1, 'Rules stay in the middle.'],
     ['How do third-party packages register plugins with your app?', ['Editing your code', 'Entry points discovered via importlib.metadata', 'Environment variables'], 1, 'Like pytest plugins.'],
   ] }),
+/* == end architecture-patterns == */
 };

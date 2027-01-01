@@ -1,4 +1,5 @@
 export default {
+/* == iterator-protocol == */
 'iterator-protocol': [
   ['m', 'Which methods define an iterator?', ['__iter__ and __next__', '__getitem__ only', '__len__ and __iter__', '__next__ only'], 0, 'An iterator’s __iter__ returns itself.'],
   ['m', 'What is the difference between an iterable and an iterator?', ['None', 'An iterable produces a fresh iterator via __iter__; an iterator produces values via __next__ and is consumed', 'Iterators are lists', 'Iterables are always lazy'], 1, 'Lists are iterables; list_iterator is an iterator.'],
@@ -142,6 +143,8 @@ assert pairs([], []) == []`, `def pairs(a, b):
             raise ValueError(f"length mismatch: {na} vs {nb}")
         out.append((x, y))`],
 ],
+/* == end iterator-protocol == */
+/* == generators-deep == */
 'generators-deep': [
   ['m', 'What does calling a generator function return?', ['The first value', 'A generator object; no body code has run', 'None', 'A list'], 1, 'Execution starts at the first next().'],
   ['m', 'What does `yield` do?', ['Returns and ends the function', 'Produces a value and suspends the frame until resumed', 'Starts a thread', 'Creates a list'], 1, 'State is preserved between calls.'],
@@ -324,6 +327,8 @@ assert log == ["open", "closed"]`, `def read_records(source, log):
     finally:
         log.append("closed")`],
 ],
+/* == end generators-deep == */
+/* == itertools-pipelines == */
 'itertools-pipelines': [
   ['m', 'What does `itertools.chain(a, b)` do?', ['Concatenates into a list', 'Lazily yields items from a, then from b', 'Zips them', 'Sorts them'], 1, 'chain.from_iterable for an iterable of iterables.'],
   ['m', '`itertools.islice(it, 5)` …', ['slices lists only', 'lazily takes the first 5 items from any iterator', 'copies the iterator', 'supports negative indexes'], 1, 'No negative indexes.'],
@@ -442,4 +447,5 @@ def error_rate(lines):
         errors += status >= 500
     return errors, total`],
 ],
+/* == end itertools-pipelines == */
 };

@@ -1,5 +1,6 @@
 import { lesson } from '../mk.js';
 export default {
+/* == decorator-basics == */
 'decorator-basics': lesson({
   learn: ['Explain exactly what @decorator does', 'Write a decorator that forwards any call', 'Preserve metadata with functools.wraps (and know what it copies)', 'Explain when decorators run (import time vs call time)', 'Predict the order of stacked decorators', 'Unwrap a decorated function'],
   met: ['Layers', 'Metadata', 'Timing'],
@@ -83,7 +84,8 @@ print(inspect.unwrap(greet)("raw"))` },
     ['When does code in the decorator body (outside wrapper) run?', ['On every call', 'Once, when the function is defined (import time)', 'Never'], 1, 'Wrapper runs per call.'],
     ['What does functools.wraps set that inspect.signature follows?', ['__name__', '__wrapped__', '__call__'], 1, 'Signature and unwrap follow __wrapped__.'],
   ] }),
-
+/* == end decorator-basics == */
+/* == decorator-arguments == */
 'decorator-arguments': lesson({
   learn: ['Write decorator factories with three levels of nesting', 'Support both @deco and @deco(...) syntax', 'Keep state per decorated function or per decorator call', 'Read the decorated function’s arguments with signature.bind', 'Validate decorator arguments early', 'Explain each level’s lifetime'],
   met: ['Levels', 'State', 'Syntax'],
@@ -204,7 +206,8 @@ except PermissionError as e:
     ['How do you support both @log and @log(prefix=…)?', ['Two different functions', 'fn=None first + keyword-only config', 'Impossible'], 1, 'Return deco(fn) if fn else deco.'],
     ['Robust way to read a “user” argument in a wrapper?', ['args[0]', 'inspect.signature(fn).bind(*a, **k)', 'kwargs["user"]'], 1, 'Works for positional and keyword calls.'],
   ] }),
-
+/* == end decorator-arguments == */
+/* == class-decorators == */
 'class-decorators': lesson({
   learn: ['Write decorators as classes with __call__', 'Fix the method-binding problem with __get__', 'Decorate classes (and know what to return)', 'Compare class decorators, __init_subclass__ and metaclasses', 'Decorate methods with staticmethod/classmethod correctly', 'Choose between function and class decorators'],
   met: ['Callable', 'Binding', 'Classes'],
@@ -312,7 +315,8 @@ print(Plugin.plugins)` },
     ['Where should @classmethod go relative to @timed?', ['Below it', 'Above it (outermost)', 'Order does not matter'], 1, 'Function wrappers go underneath descriptors.'],
     ['Which hook runs for every subclass automatically?', ['A class decorator', '__init_subclass__', 'functools.wraps'], 1, 'Decorators are not inherited.'],
   ] }),
-
+/* == end class-decorators == */
+/* == decorator-patterns == */
 'decorator-patterns': lesson({
   learn: ['Build retry with back-off and jitter', 'Build caching and memoisation decorators safely', 'Build registration and routing decorators', 'Build validation and authorization decorators', 'Write decorators that work for sync and async functions', 'Type decorators correctly with ParamSpec'],
   met: ['Patterns', 'Async', 'Typing'],
@@ -425,4 +429,5 @@ with atomic():
     ['A sync wrapper around an async def…', ['Works fine', 'Returns an un-awaited coroutine; timing/errors are missed', 'Raises SyntaxError'], 1, 'Wrapper must be async and await.'],
     ['Which typing tool preserves a decorated function’s parameters?', ['Any', 'ParamSpec', 'Callable[..., Any]'], 1, 'PEP 612.'],
   ] }),
+/* == end decorator-patterns == */
 };

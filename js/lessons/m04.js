@@ -1,5 +1,6 @@
 import { lesson } from '../mk.js';
 export default {
+/* == iterator-protocol == */
 'iterator-protocol': lesson({
   learn: ['Explain the iterator protocol (__iter__, __next__, StopIteration)', 'Tell iterables from iterators', 'Translate a for loop into explicit protocol calls', 'Write reusable iterable classes', 'Use iter(callable, sentinel) and the __getitem__ fallback', 'Avoid exhausted-iterator bugs'],
   met: ['Protocol', 'Reuse', 'Pitfalls'],
@@ -80,7 +81,8 @@ print(next((r for r in rows if r["ok"]), None))` },
     ['How do you end a generator?', ['raise StopIteration', 'return', 'break'], 1, 'PEP 479 turns escaping StopIteration into RuntimeError.'],
     ['iter(f, b"") does what?', ['Iterates over f', 'Calls f() until it returns b""', 'Raises TypeError'], 1, 'The two-argument form.'],
   ] }),
-
+/* == end iterator-protocol == */
+/* == generators-deep == */
 'generators-deep': lesson({
   learn: ['Explain how a generator frame is suspended and resumed', 'Use send, throw and close', 'Get a generator’s return value', 'Delegate with yield from (and know what it forwards)', 'Write coroutine-style accumulators', 'Use generators for resource handling and cleanup'],
   met: ['States', 'Two-way', 'Delegation'],
@@ -183,7 +185,8 @@ print(list(flatten([1, [2, [3, 4]], 5])))` },
     ['Why must a generator be primed before send(value)?', ['It is a convention', 'There is no paused yield yet to receive the value', 'send only works once'], 1, 'Start with next(g).'],
     ['What does yield from do that a for/yield loop does not?', ['Nothing', 'Forwards send/throw/close and returns the subgenerator’s value', 'Runs in parallel'], 1, 'PEP 380 delegation.'],
   ] }),
-
+/* == end generators-deep == */
+/* == itertools-pipelines == */
 'itertools-pipelines': lesson({
   learn: ['Build lazy pipelines from generator expressions', 'Use itertools: chain, islice, takewhile, groupby, accumulate, product, pairwise, batched', 'Avoid the groupby sorting trap', 'Use tee safely', 'Measure memory: list vs generator', 'Compose pipelines that stop early'],
   met: ['Memory', 'Laziness', 'Tools'],
@@ -262,4 +265,5 @@ print(Counter(types).most_common(2))` },
     ['Why can tee use lots of memory?', ['It copies the source', 'It buffers items one copy has seen and the other has not', 'It is eager'], 1, 'Buffer grows with the gap.'],
     ['Best structure to find the top 5 error types in a 20 GB log?', ['Read all lines into a list', 'Stream lines and update a Counter', 'Sort the file'], 1, 'Constant memory per line, small aggregate.'],
   ] }),
+/* == end itertools-pipelines == */
 };

@@ -1,5 +1,6 @@
 // Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part D (behavioural 7-11).
 export default {
+/* == dp-observer == */
 'dp-observer': [
   ['m', 'What is the intent of Observer?', ['Undo requests', 'Define a one-to-many dependency so dependents are notified when one object changes', 'Swap algorithms', 'Share state'], 1, 'Broadcast change notifications.'],
   ['m', 'What does the subject know about its observers?', ['Their concrete classes', 'Only that they implement the observer interface (update)', 'Nothing at all', 'Their internals'], 1, 'Loose coupling.'],
@@ -277,7 +278,8 @@ class Watchable:
     def watch(self, name, callback):
         self.__dict__.setdefault("_watchers", {}).setdefault(name, []).append(callback)`],
 ],
-
+/* == end dp-observer == */
+/* == dp-state == */
 'dp-state': [
   ['m', 'What is the intent of State?', ['Swap algorithms chosen by clients', 'Let an object change behaviour when its internal state changes', 'Snapshot state', 'Notify observers'], 1, 'The object appears to change class.'],
   ['m', 'What smell does State remove?', ['Long parameter lists', 'Status if/elif chains repeated in every method', 'Deep inheritance', 'Global variables'], 1, 'Organise code by state.'],
@@ -538,7 +540,8 @@ def pay_once(rows, order_id):
     ok = transition(rows, order_id, "pending", "paid", row["version"])
     return "paid" if ok else "conflict"`],
 ],
-
+/* == end dp-state == */
+/* == dp-strategy == */
 'dp-strategy': [
   ['m', 'What is the intent of Strategy?', ['Fix an algorithm’s skeleton', 'Define a family of interchangeable algorithms behind one interface', 'Change behaviour by state', 'Snapshot state'], 1, 'Plug in how.'],
   ['m', 'Who usually chooses the strategy?', ['The strategy itself', 'The client or configuration', 'The previous strategy', 'The garbage collector'], 1, 'Unlike State.'],
@@ -746,7 +749,8 @@ def rank(user_id, items, strategies):
     name, strategy = choose(user_id, strategies)
     return name, strategy(items)`],
 ],
-
+/* == end dp-strategy == */
+/* == dp-template-method == */
 'dp-template-method': [
   ['m', 'What is the intent of Template Method?', ['Swap whole algorithms at run time', 'Define an algorithm’s skeleton and let subclasses redefine some steps', 'Create families', 'Convert interfaces'], 1, 'Fixed structure, variable steps.'],
   ['m', 'What does the base class own in Template Method?', ['Only abstract methods', 'The algorithm skeleton and its invariants', 'Nothing', 'The client'], 1, 'Subclasses fill in steps.'],
@@ -1011,7 +1015,8 @@ class JsonJob(ReportJob):
         import json
         return json.loads(raw)`],
 ],
-
+/* == end dp-template-method == */
+/* == dp-visitor == */
 'dp-visitor': [
   ['m', 'What is the intent of Visitor?', ['Traverse without exposing representation', 'Define new operations on an object structure without changing element classes', 'Share state', 'Undo operations'], 1, 'Operations outside the elements.'],
   ['m', 'What is easy to add with Visitor?', ['New element types', 'New operations', 'New attributes', 'New threads'], 1, 'Each operation is a visitor.'],
@@ -1318,4 +1323,5 @@ def _(d: dict):
 def _(seq):
     return [export(x) for x in seq]`],
 ],
+/* == end dp-visitor == */
 };

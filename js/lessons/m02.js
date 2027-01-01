@@ -1,5 +1,6 @@
 import { lesson } from '../mk.js';
 export default {
+/* == parameters == */
 'parameters': lesson({
   learn: ['Use all five parameter kinds and their order', 'Design APIs with positional-only (/) and keyword-only (*) parameters', 'Explain how arguments bind to parameters', 'Avoid the mutable-default trap and know why it exists', 'Forward arguments with *args/**kwargs correctly', 'Inspect signatures with inspect.signature'],
   met: ['Kinds', 'Binding', 'Defaults'],
@@ -84,7 +85,8 @@ print(connect("db", 3306, timeout=10))` },
     ['When is a default value evaluated?', ['On every call', 'Once, when def runs', 'When first used'], 1, 'Stored in __defaults__.'],
     ['Why is items = items or [] a subtle bug?', ['Syntax error', 'Replaces a caller’s empty list with a new one', 'Slower'], 1, 'Use is None.'],
   ] }),
-
+/* == end parameters == */
+/* == scope-closures == */
 'scope-closures': lesson({
   learn: ['Apply the LEGB rule', 'Explain why assignment makes a name local (UnboundLocalError)', 'Use global and nonlocal correctly', 'Explain how closures capture variables in cells', 'Fix the late-binding closure bug', 'Use closures as lightweight objects'],
   met: ['Scope', 'Cells', 'Bugs'],
@@ -164,7 +166,8 @@ print("x" in globals())    # False: comprehension variables do not leak` },
     ['What does a closure capture?', ['A copy of the value', 'The variable (a cell), read when called', 'Nothing'], 1, 'Hence late binding.'],
     ['[lambda: i for i in range(3)][0]() returns…', ['0', '2', 'Error'], 1, 'All share one i, which ends at 2.'],
   ] }),
-
+/* == end scope-closures == */
+/* == functools == */
 'functools': lesson({
   learn: ['Treat functions as objects with attributes', 'Use partial and partialmethod', 'Use lru_cache/cache correctly (and know their limits)', 'Use singledispatch for type-based overloading', 'Use total_ordering and reduce', 'Know when operator and itertools beat lambdas'],
   met: ['Tools', 'Caching', 'Dispatch'],
@@ -248,4 +251,5 @@ print(reduce(mul, [1, 2, 3, 4], 1))` },
     ['singledispatch chooses the implementation by…', ['The return type', 'The type of the first argument', 'All argument types'], 1, 'Single dispatch = first argument.'],
     ['total_ordering requires…', ['All six methods', '__eq__ and one of < <= > >=', 'Nothing'], 1, 'It derives the rest.'],
   ] }),
+/* == end functools == */
 };

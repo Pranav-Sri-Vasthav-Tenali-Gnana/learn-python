@@ -1,4 +1,5 @@
 export default {
+/* == typing-basics == */
 'typing-basics': [
   ['m', 'Does Python enforce type hints at runtime?', ['Yes always', 'No; checkers and some libraries use them, the interpreter ignores them', 'Only for ints', 'Only in 3.12'], 1, 'Stored in __annotations__.'],
   ['m', 'What does `int | None` mean?', ['int or a missing parameter', 'A value that may be an int or None', 'Optional parameter with default', 'Any'], 1, 'Same as Optional[int].'],
@@ -168,6 +169,8 @@ def describe(kind: Kind) -> str:
         case _:
             assert_never(kind)`],
 ],
+/* == end typing-basics == */
+/* == generics == */
 'generics': [
   ['m', 'Why use a TypeVar instead of Any in `def first(xs)`?', ['Speed', 'To link input and output types: str in → str out', 'Runtime checks', 'Required syntax'], 1, 'Any erases information.'],
   ['m', 'Python 3.12 generic function syntax?', ['def f<T>(x: T)', 'def f[T](x: T) -> T', 'def f(x: T) with T global only', 'generic def'], 1, 'PEP 695.'],
@@ -368,6 +371,8 @@ class Bus:
                 count += 1
         return count`],
 ],
+/* == end generics == */
+/* == runtime-validation == */
 'runtime-validation': [
   ['m', 'Why is runtime validation needed if you use mypy?', ['It is not', 'Static checks cover your code, not untrusted data arriving at runtime (JSON, env, user input)', 'mypy is slow', 'For speed'], 1, 'Validate at boundaries.'],
   ['m', '“Parse, don’t validate” means…', ['Use regex', 'Convert raw input into types that cannot represent invalid states, once, at the edge', 'Skip validation', 'Validate twice'], 1, 'Typed objects inside.'],
@@ -651,4 +656,5 @@ def _check(rule, value, loc):
         return [f"{loc}: expected {rule.__name__}"]
     return []`],
 ],
+/* == end runtime-validation == */
 };

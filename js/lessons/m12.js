@@ -1,5 +1,6 @@
 import { lesson } from '../mk.js';
 export default {
+/* == typing-basics == */
 'typing-basics': lesson({
   learn: ['Explain what type hints are (and are not) at runtime', 'Annotate functions, variables, collections and optional values correctly', 'Use unions, Literal, Final, TypedDict, NamedTuple and type aliases', 'Narrow types with isinstance, None checks, TypeGuard/TypeIs and assert_never', 'Run mypy/pyright and configure strictness gradually', 'Avoid Any leaks, mutable-default and Optional mistakes'],
   met: ['Annotations', 'Checker', 'Runtime effect'],
@@ -99,7 +100,8 @@ print("runtime ignores hints:", double("ab"))   # mypy would reject this; Python
     ['Best parameter type for a function that only loops over names?', ['list[str]', 'Iterable[str]', 'Any'], 1, 'Accept abstract, return concrete.'],
     ['Which annotation forces callers to handle a missing result?', ['User', 'User | None', 'Any'], 1, 'The checker requires narrowing before use.'],
   ] }),
-
+/* == end typing-basics == */
+/* == generics == */
 'generics': lesson({
   learn: ['Write generic functions and classes with TypeVar and the 3.12 [T] syntax', 'Use bounds and constraints on type variables', 'Explain variance (invariant, covariant, contravariant) with real examples', 'Type decorators precisely with ParamSpec and Concatenate', 'Use Protocol for structural generics and Self for fluent APIs', 'Use @overload for functions whose return type depends on arguments'],
   met: ['Tool', 'Keeps', 'Precision'],
@@ -222,7 +224,8 @@ bus.publish(OrderPlaced(42))` },
     ['Which tool preserves a decorated function’s full signature?', ['Callable[..., Any]', 'ParamSpec', 'Any'], 1, 'Callable[P, R] with P.args/P.kwargs.'],
     ['def longest[T: Sized](a: T, b: T) -> T returns for two lists…', ['Sized', 'the list type', 'Any'], 1, 'Bounds keep the precise subtype.'],
   ] }),
-
+/* == end generics == */
+/* == runtime-validation == */
 'runtime-validation': lesson({
   learn: ['Explain where static typing stops and runtime validation starts', 'Validate in dataclasses with __post_init__ and converters', 'Use Pydantic models: parsing, coercion, validators and serialisation', 'Compare dataclasses, attrs, Pydantic and TypedDict for different layers', 'Design validation at system boundaries (parse, don’t validate)', 'Handle validation errors and report them usefully'],
   met: ['Layer', 'Tool', 'Guarantee'],
@@ -342,4 +345,5 @@ except ImportError:
     ['Where should untrusted JSON be validated?', ['Everywhere it is used', 'Once at the boundary, into typed objects', 'Nowhere; mypy covers it'], 1, 'Parse, don’t validate.'],
     ['In Pydantic v2, x: int | None (no default) is…', ['optional with default None', 'required but may be null', 'invalid'], 1, 'Add = None to make it optional.'],
   ] }),
+/* == end runtime-validation == */
 };

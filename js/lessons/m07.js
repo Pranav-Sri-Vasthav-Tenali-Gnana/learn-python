@@ -1,5 +1,6 @@
 import { lesson } from '../mk.js';
 export default {
+/* == descriptors == */
 'descriptors': lesson({
   learn: ['Define the descriptor protocol (__get__, __set__, __delete__, __set_name__)', 'Tell data from non-data descriptors and predict precedence', 'Rebuild property, classmethod and staticmethod yourself', 'Write reusable validating descriptors', 'Store per-instance values correctly', 'Recognise descriptors in ORMs and frameworks'],
   met: ['Protocol', 'Precedence', 'Reuse'],
@@ -108,7 +109,8 @@ print(hello.__get__(c, Circle), type(hello.__get__(c, Circle)) is types.MethodTy
     ['Where should a descriptor store per-instance values?', ['On self (the descriptor)', 'In obj.__dict__ or similar per-instance storage', 'In a global'], 1, 'The descriptor is shared.'],
     ['What should __get__ return when obj is None?', ['None', 'The descriptor itself (usually)', 'Raise'], 1, 'Supports class access and introspection.'],
   ] }),
-
+/* == end descriptors == */
+/* == slots-dataclasses == */
 'slots-dataclasses': lesson({
   learn: ['Explain what __slots__ changes and its trade-offs', 'Use dataclasses: fields, defaults, default_factory, post-init', 'Make frozen, ordered and slotted dataclasses', 'Choose between dataclass, NamedTuple, attrs and Pydantic', 'Model value objects and entities', 'Avoid dataclass pitfalls'],
   met: ['Memory', 'Boilerplate', 'Safety'],
@@ -210,7 +212,8 @@ except AttributeError as e:
     ['What does __slots__ remove?', ['Methods', 'The per-instance __dict__', 'Inheritance'], 1, 'Fixed slots instead.'],
     ['Where is Pydantic the best fit?', ['Everywhere', 'Data crossing trust boundaries (APIs, config, LLM JSON)', 'Hot inner loops'], 1, 'Runtime validation at edges.'],
   ] }),
-
+/* == end slots-dataclasses == */
+/* == abc-protocols == */
 'abc-protocols': lesson({
   learn: ['Define abstract base classes with abc', 'Explain nominal vs structural typing', 'Write typing.Protocol interfaces (and runtime-checkable ones)', 'Use collections.abc to build proper containers', 'Explain __subclasshook__ and virtual subclasses', 'Choose ABC, Protocol or duck typing'],
   met: ['Contracts', 'Typing', 'Choice'],
@@ -301,7 +304,8 @@ print(isinstance(Stream(), Iterable))        # True by shape (__subclasshook__)`
     ['A third-party class has the right methods but does not inherit your interface. Which tool fits?', ['ABC', 'typing.Protocol', 'Neither'], 1, 'Structural typing.'],
     ['Subclassing MutableMapping and implementing 5 methods gives you…', ['Nothing more', 'get, update, pop, items… for free', 'A dict subclass'], 1, 'Mixin methods.'],
   ] }),
-
+/* == end abc-protocols == */
+/* == operator-overloading == */
 'operator-overloading': lesson({
   learn: ['Implement arithmetic dunders with NotImplemented and reflected operands', 'Implement in-place operators correctly', 'Implement rich comparisons consistently', 'Make objects behave like containers and callables', 'Use __bool__, __len__, __contains__, __format__', 'Design operators users will find intuitive'],
   met: ['Arithmetic', 'Comparison', 'Containers'],
@@ -415,4 +419,5 @@ print(tok("hello big world"), callable(tok))` },
     ['Why implement __radd__ on Money?', ['Style', 'So sum() (which starts at 0) and reversed operands work', 'Required by dataclass'], 1, '0 + Money calls Money.__radd__.'],
     ['What must a mutable type’s __iadd__ return?', ['None', 'self', 'A copy'], 1, 'Otherwise the name becomes None.'],
   ] }),
+/* == end operator-overloading == */
 };

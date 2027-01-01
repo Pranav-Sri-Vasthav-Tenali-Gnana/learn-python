@@ -1,4 +1,5 @@
 export default {
+/* == parameters == */
 'parameters': [
   ['m', 'In `def f(a, b, /, c, *, d)`, which parameters are positional-only?', ['a, b', 'c', 'd', 'a, b, c'], 0, 'Everything before / is positional-only.'],
   ['m', 'In `def f(a, b, /, c, *, d)`, which must be passed by keyword?', ['a', 'c', 'd', 'b'], 2, 'Everything after * (or *args) is keyword-only.'],
@@ -132,6 +133,8 @@ def describe_call(fn, *args, **kwargs):
     bound.apply_defaults()
     return dict(bound.arguments)`],
 ],
+/* == end parameters == */
+/* == scope-closures == */
 'scope-closures': [
   ['m', 'What does LEGB stand for?', ['Local, Enclosing, Global, Built-in', 'Local, External, Global, Base', 'Lambda, Enclosing, Global, Built-in', 'Local, Enclosing, Generic, Built-in'], 0, 'The lookup order for names in functions.'],
   ['m', 'When does Python decide that a name is local to a function?', ['At runtime when assigned', 'At compile time: any assignment in the body makes it local everywhere in that function', 'When declared with var', 'Never'], 1, 'Hence UnboundLocalError.'],
@@ -289,6 +292,8 @@ assert sq.cache == {(3,): 9, (4,): 16} and sq.hits == 1`, `def memoize(fn):
     wrapper.cache, wrapper.hits = cache, 0
     return wrapper`],
 ],
+/* == end scope-closures == */
+/* == functools == */
 'functools': [
   ['m', 'What does `functools.lru_cache(maxsize=128)` do when full?', ['Raises', 'Evicts the least recently used entry', 'Clears everything', 'Grows'], 1, 'Bounded LRU memoisation.'],
   ['m', 'What is `functools.cache` (3.9+)?', ['A disk cache', 'lru_cache(maxsize=None): unbounded memoisation', 'A TTL cache', 'A per-instance cache'], 1, 'Unbounded: beware memory growth.'],
@@ -485,4 +490,5 @@ def pipeline(*steps):
     run.__name__ = " | ".join(s.__name__ for s in steps) or "identity"
     return run`],
 ],
+/* == end functools == */
 };

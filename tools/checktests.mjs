@@ -7,7 +7,7 @@ const want = process.argv.slice(2);
 let bad = 0, total = 0; const kinds = { m: 0, o: 0, t: 0, c: 0 };
 const P = (...a) => { bad++; console.log(...a); };
 for (const m of MODULES) {
-  const strict = !LEGACY.has(m.id) || DEEP.has(m.id), whole = want.length ? want.includes(m.id) : READY.has(m.id), all = {};
+  const strict = !!process.env.STRICT || !LEGACY.has(m.id) || DEEP.has(m.id), whole = want.length ? want.includes(m.id) : READY.has(m.id), all = {};
   if (!whole && !m.ls.some(l => want.includes(l[0]))) continue;
   for (const f of files(m)) { try { Object.assign(all, (await import(`../js/tests/${f}.js`)).default); } catch (e) { if (e.code !== 'ERR_MODULE_NOT_FOUND') P(f, 'LOAD ERROR', e.message); } }
   for (const [id] of m.ls) {
