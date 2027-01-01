@@ -1,175 +1,4 @@
 export default {
-/* == typing-basics == */
-'typing-basics': [
-  ['m', 'Does Python enforce type hints at runtime?', ['Yes always', 'No; checkers and some libraries use them, the interpreter ignores them', 'Only for ints', 'Only in 3.12'], 1, 'Stored in __annotations__.'],
-  ['m', 'What does `int | None` mean?', ['int or a missing parameter', 'A value that may be an int or None', 'Optional parameter with default', 'Any'], 1, 'Same as Optional[int].'],
-  ['m', 'Which parameter type is best for a function that only iterates?', ['list[str]', 'Iterable[str]', 'Any', 'tuple'], 1, 'Accept abstract, return concrete.'],
-  ['m', 'What is `Literal["r", "w"]` for?', ['Strings in general', 'Restricting a value to specific constants', 'Regex', 'Enums only'], 1, 'Mode flags.'],
-  ['m', 'TypedDict describes…', ['a class', 'the shape of a dict with specific keys and value types', 'a dataclass', 'an Enum'], 1, 'Still a plain dict at runtime.'],
-  ['m', 'NewType("UserId", int) gives…', ['a subclass at runtime', 'a distinct type for the checker with zero runtime cost', 'validation', 'an Enum'], 1, 'UserId(5) returns 5.'],
-  ['m', 'Why prefer `object` over `Any` for unknown values?', ['Speed', 'The checker forces you to narrow before use; Any disables checking', 'No difference', 'object is faster'], 1, 'Any spreads.'],
-  ['m', 'What does `Final` mean?', ['Cannot be subclassed', 'A name that must not be reassigned (checker-enforced)', 'Immutable value', 'Constant at runtime'], 1, 'Not enforced at runtime.'],
-  ['m', 'Which construct narrows `x: int | str`?', ['cast', 'isinstance(x, int) in an if', 'type hints', 'assert False'], 1, 'Flow-sensitive typing.'],
-  ['m', 'What does `assert_never(x)` in a final match case achieve?', ['Runtime speed', 'Checker error if a union/enum case is not handled (exhaustiveness)', 'Logging', 'Nothing'], 1, '3.11 typing.'],
-  ['m', 'What is a TypeGuard / TypeIs function?', ['A decorator', 'A user-defined predicate that narrows types for the checker', 'A runtime validator', 'A metaclass'], 1, 'TypeIs (3.13) narrows both branches.'],
-  ['m', 'Why annotate `-> None` on a function?', ['Required', 'Otherwise mypy treats unannotated functions as untyped and skips checking their bodies', 'Speed', 'Docs only'], 1, 'Or use --check-untyped-defs.'],
-  ['m', '`dict[str, int]` is accepted where `Mapping[str, float]` is expected because…', ['dicts are floats', 'Mapping is read-only (covariant in values) and int is compatible with float', 'No reason', 'It is not'], 1, 'dict[str, float] would reject it (invariant).'],
-  ['m', 'Where are third-party types for untyped libraries found?', ['In the library always', 'Stub packages like types-requests (typeshed)', 'PEP 8', 'Nowhere'], 1, 'Or py.typed packages.'],
-  ['m', 'What does `reveal_type(x)` do?', ['Prints at runtime always', 'Asks the checker to report the inferred type', 'Casts', 'Raises'], 1, 'Debugging types (also typing.reveal_type at runtime in 3.11).'],
-  ['m', 'What does `# type: ignore[arg-type]` do?', ['Fixes the bug', 'Suppresses one specific checker error on that line', 'Disables mypy', 'Nothing'], 1, 'Always give the code.'],
-  ['m', 'What does `from __future__ import annotations` change?', ['Adds types', 'Stores annotations as strings (postponed evaluation)', 'Enables runtime checks', 'Removes annotations'], 1, 'Helps forward refs and import cycles.'],
-  ['m', 'Is `isinstance(x, list[int])` valid?', ['Yes', 'No: parameterised generics are not runtime-checkable (TypeError)', 'Only in 3.12', 'Returns False'], 1, 'Check list then elements.'],
-  ['m', 'What does `cast(int, x)` do at runtime?', ['Converts x', 'Returns x unchanged; it only informs the checker', 'Validates', 'Raises if wrong'], 1, 'A promise you must keep.'],
-  ['m', 'Gradual typing means…', ['Types are mandatory', 'Unannotated code is treated as Any and typing can be adopted incrementally', 'Types slowly appear at runtime', 'Only new code is checked by Python'], 1, 'Module by module.'],
-  ['o', `def greet(name: str, times: int = 1) -> str:
-    return name * times
-print(greet("ab", 2), greet(3, 2), greet.__annotations__["return"].__name__)`, ["abab 6 str", "abab TypeError str", "ab 6 str", "TypeError"], 0, 'Runtime ignores hints.'],
-  ['o', `from typing import TypedDict, NotRequired
-class Movie(TypedDict):
-    title: str
-    year: NotRequired[int]
-m: Movie = {"title": "Up"}
-print(type(m).__name__, m, Movie.__required_keys__)`, ["dict {'title': 'Up'} frozenset({'title'})", "Movie {'title': 'Up'} {'title'}", "dict {'title': 'Up'} frozenset({'title', 'year'})", "TypeError"], 0, 'Plain dict at runtime; metadata on the class.'],
-  ['o', `from typing import NewType
-UserId = NewType("UserId", int)
-u = UserId(42)
-print(u, type(u).__name__, UserId.__supertype__.__name__)`, ["42 int int", "42 UserId int", "UserId(42) int int", "TypeError"], 0, 'Zero runtime cost.'],
-  ['o', `from typing import get_type_hints, Optional
-def f(a: int, b: Optional[str] = None) -> list[int]: ...
-h = get_type_hints(f)
-print(h["a"].__name__, h["b"] == (str | None), h["return"])`, ["int True list[int]", "int False list[int]", "int Optional[str] list", "TypeError"], 0, 'Optional[str] represents the union of str and None.'],
-  ['o', `from typing import get_origin, get_args
-print(get_origin(dict[str, list[int]]).__name__, get_args(dict[str, list[int]]))`, ["dict (<class 'str'>, list[int])", "dict (str, list)", "Dict (<class 'str'>, list[int])", "None ()"], 0, 'Taking generics apart.'],
-  ['o', `try:
-    isinstance([1], list[int])
-except TypeError:
-    print("not runtime-checkable")`, ["not runtime-checkable", "True", "False", "None"], 0, 'Parameterised generics.'],
-  ['o', `from typing import cast
-x = cast(int, "not an int")
-print(x, type(x).__name__)`, ["not an int str", "0 int", "TypeError", "not an int int"], 0, 'cast does nothing at runtime.'],
-  ['o', `from typing import Literal, get_args
-Mode = Literal["r", "w", "a"]
-def check(m: str) -> bool: return m in get_args(Mode)
-print(check("w"), check("x"), get_args(Mode))`, ["True False ('r', 'w', 'a')", "True True ('r', 'w', 'a')", "False False ()", "TypeError"], 0, 'Literal values accessible at runtime.'],
-  ['o', `from typing import assert_never
-def area(kind: str) -> int:
-    match kind:
-        case "sq": return 4
-        case "tri": return 3
-        case _:
-            assert_never(kind)
-print(area("sq"))
-try:
-    area("hex")
-except AssertionError:
-    print("unhandled case")`, ["4\nunhandled case", "4", "unhandled case", "None"], 0, 'assert_never raises at runtime too.'],
-  ['o', `from __future__ import annotations
-def f(x: UndefinedName) -> int: return 1
-print(f.__annotations__, f(0))`, ["{'x': 'UndefinedName', 'return': 'int'} 1", "NameError", "{'x': UndefinedName} 1", "{} 1"], 0, 'Annotations stored as strings, never evaluated.'],
-  ['o', `from typing import TypeGuard
-def all_str(xs: list[object]) -> TypeGuard[list[str]]:
-    return all(isinstance(x, str) for x in xs)
-items: list[object] = ["a", "b"]
-if all_str(items):
-    print(" ".join(items).upper())`, ["A B", "a b", "TypeError", ""], 0, 'Custom narrowing (runtime is a normal bool).'],
-  ['o', `from collections.abc import Iterable
-def total(xs: Iterable[int]) -> int: return sum(xs)
-print(total([1, 2]), total((3,)), total(x for x in range(3)), total({4: "a"}))`, ["3 3 3 4", "3 3 3 TypeError", "3 TypeError 3 4", "TypeError"], 0, 'Any iterable of ints works.'],
-  ['t', 'What are type hints for, and how should a team adopt them?', 'Type hints document interfaces, let static checkers (mypy, pyright) find bugs before running code (None handling, wrong argument types, typos in attributes, wrong return types), power IDE completion and safe refactoring, and feed runtime libraries (dataclasses, Pydantic, FastAPI). The interpreter itself ignores them.\nAdoption: add a checker to CI with permissive settings, annotate public functions and data models first, enable stricter options per package as modules are cleaned up, install stub packages, forbid new untyped code in strict packages, and use `reveal_type` to learn. Typing is gradual, so it can be adopted incrementally.'],
-  ['t', 'Explain Optional, unions and None handling with an API design perspective.', '`X | None` (Optional[X]) means the value may be None; the checker forces every caller to handle None before using it (narrowing with `if x is not None`, early returns). It is the most valuable annotation because None errors are so common. Note it says nothing about whether a parameter has a default.\nDesign choice: returning `User | None` for lookups is reasonable when absence is normal; raising an exception keeps the return type clean when absence is exceptional. Avoid functions returning many unrelated types; use separate functions or a result object.'],
-  ['t', 'Why is Any dangerous and how do you contain it?', 'Any is compatible with everything in both directions, so operations on an Any value are not checked and Any propagates: values derived from it are also Any. JSON parsing, untyped libraries, missing annotations and `# type: ignore` all introduce it, so a codebase can look typed while checking little.\nContain it by validating external data into typed objects at the boundary (TypedDict + validation, dataclasses, Pydantic), using `object` when you mean “unknown”, installing stubs, avoiding casts, and enabling options like `--disallow-any-generics`, `--warn-return-any`, or pyright strict mode in mature packages.'],
-  ['t', 'How do checkers narrow types, and how do you write your own narrowing functions?', 'Checkers follow control flow: after `if x is None: return`, x is non-optional; inside `if isinstance(x, str)` it is str; `match` cases narrow by pattern; truthiness, `in` with Literal values, `callable()`, and comparisons with Enum members narrow too. Assignments and early exits update the narrowed type.\nFor custom checks, return `TypeGuard[T]` (narrows the positive branch) or `TypeIs[T]` (3.13, narrows both branches) from a boolean function. For exhaustiveness, call `assert_never(x)` in the final branch so adding a new variant produces a type error where it is unhandled.'],
-  ['t', 'Explain variance as it applies to list vs Sequence parameters.', '`list[T]` is invariant: a `list[int]` is not a `list[float]` because a function accepting `list[float]` could append a float to a list that callers think contains only ints. `Sequence[T]` is read-only and covariant: a `Sequence[int]` can be used where `Sequence[float]` is expected, since the function can only read numbers.\nSo annotate parameters with the least capable abstract type you need (`Iterable`, `Sequence`, `Mapping`), which makes your functions accept more callers’ types without errors, and annotate return values concretely.'],
-  ['t', 'What are TypedDict, NamedTuple and dataclasses each good for?', 'TypedDict types existing dict-shaped data (JSON payloads, kwargs) without changing runtime representation; good at boundaries after validation or for compatibility with code expecting dicts; no runtime checks. NamedTuple is an immutable, tuple-compatible record with names; good for lightweight return values. Dataclasses define real classes with defaults, methods, optional immutability and validation hooks; the default for domain objects.\nChoose by runtime needs: keep dicts (TypedDict), need tuple behaviour (NamedTuple), or need a class (dataclass).'],
-  ['t', 'How do you type code that interacts with untyped third-party libraries?', 'Look for stub packages (types-*) or libraries shipping py.typed. If none exist, wrap the library in a thin typed adapter module (your functions have precise signatures; the Any stays inside), or write local stub files (`.pyi`) for the parts you use, configured via mypy_path/stubPath. Use `# type: ignore[import-untyped]` with a code only where necessary.\nThe adapter approach also isolates the library for testing and replacement.'],
-  ['t', 'What does `from __future__ import annotations` do and what are its trade-offs?', 'It makes all annotations in the module stored as strings (PEP 563) instead of evaluated at definition time. Benefits: forward references without quotes, no import cycles caused by annotation-only imports (combine with TYPE_CHECKING), slightly faster imports. Trade-offs: runtime consumers must evaluate strings (get_type_hints), which fails if names are only imported under TYPE_CHECKING or defined in local scopes, affecting libraries like Pydantic or FastAPI in some patterns.\nPython 3.14 introduces deferred evaluation (PEP 649/749) as the default, which evaluates annotations lazily when accessed.'],
-  ['t', 'Describe mypy/pyright configuration for a growing codebase.', 'Configure in pyproject.toml: a baseline (`python_version`, `warn_unused_ignores`, `warn_redundant_casts`, `check_untyped_defs`), then per-module overrides that enable `strict = true` for well-typed packages and relax rules (`ignore_errors`) for legacy ones. Run the checker in CI and pre-commit; fail on new errors. Pyright can run in “basic” for most code and “strict” per file with comments.\nTrack progress (percentage of strict modules), require annotations for new public functions, and review `# type: ignore` usage in code review.'],
-  ['t', 'What are common typing mistakes you would flag in code review?', 'Using `list`/`dict` parameter types where `Iterable`/`Mapping` would do; `Optional` misunderstood as optional parameter; `Any` used to silence errors; bare `# type: ignore`; overly wide unions as return types; mutable default arguments with type hints that look fine; `cast` to paper over wrong types; annotating with concrete classes where a Protocol would allow fakes; missing return annotations on public functions; and type hints that contradict runtime behaviour (function sometimes returns None).\nEach reduces the value of the checker or misleads readers.'],
-  ['c', 'Runtime type check for simple hints', 'Write `check_call(fn, *args, **kwargs)` that binds arguments to `fn`’s signature and verifies them against `typing.get_type_hints(fn)` supporting plain classes, `X | None`/`Optional[X]`, and `list[X]` (check every element). Raise `TypeError` naming the parameter on mismatch; otherwise return `fn(*args, **kwargs)`.', `def check_call(fn, *args, **kwargs):
-    return fn(*args, **kwargs)`, `from typing import Optional
-def f(name: str, tags: list[str], limit: Optional[int] = None) -> str:
-    return name + str(len(tags)) + str(limit)
-assert check_call(f, "a", ["x", "y"]) == "a2None" and check_call(f, "a", [], limit=3) == "a03"
-for bad, param in [((1, []), "name"), (("a", ["x", 2]), "tags"), (("a", [], "3"), "limit")]:
-    try:
-        check_call(f, *bad); raise AssertionError("should fail " + param)
-    except TypeError as e:
-        assert param in str(e), e`, `import inspect, typing, types
-
-def _ok(value, hint):
-    origin, args = typing.get_origin(hint), typing.get_args(hint)
-    if hint is type(None):
-        return value is None
-    if origin in (typing.Union, types.UnionType):
-        return any(_ok(value, a) for a in args)
-    if origin is list:
-        return isinstance(value, list) and all(_ok(v, args[0]) for v in value) if args else isinstance(value, list)
-    if isinstance(hint, type):
-        return isinstance(value, hint)
-    return True
-
-def check_call(fn, *args, **kwargs):
-    hints = typing.get_type_hints(fn)
-    bound = inspect.signature(fn).bind(*args, **kwargs)
-    bound.apply_defaults()
-    for name, value in bound.arguments.items():
-        if name in hints and not _ok(value, hints[name]):
-            raise TypeError(f"{name}: expected {hints[name]}, got {value!r}")
-    return fn(*args, **kwargs)`],
-  ['c', 'Validate a TypedDict at runtime', 'Write `validate_typed_dict(td_class, data)` that checks a dict against a TypedDict class: all `__required_keys__` present, no unknown keys, and each present value is an instance of its annotated class (plain classes only). Return the data on success; raise ValueError listing problems otherwise.', `def validate_typed_dict(td_class, data):
-    return data`, `from typing import TypedDict, NotRequired
-class Movie(TypedDict):
-    title: str
-    year: NotRequired[int]
-assert validate_typed_dict(Movie, {"title": "Up"}) == {"title": "Up"}
-assert validate_typed_dict(Movie, {"title": "Up", "year": 2009})["year"] == 2009
-for bad in [{}, {"title": 1}, {"title": "x", "year": "2009"}, {"title": "x", "rating": 5}]:
-    try:
-        validate_typed_dict(Movie, bad); raise AssertionError(bad)
-    except ValueError:
-        pass`, `import typing
-
-def validate_typed_dict(td_class, data):
-    hints = typing.get_type_hints(td_class)
-    problems = []
-    for key in td_class.__required_keys__:
-        if key not in data:
-            problems.append("missing " + key)
-    for key, value in data.items():
-        if key not in hints:
-            problems.append("unknown key " + key)
-        elif isinstance(hints[key], type) and not isinstance(value, hints[key]):
-            problems.append(f"{key} should be {hints[key].__name__}")
-    if problems:
-        raise ValueError("; ".join(problems))
-    return data`],
-  ['c', 'Exhaustive event handling', 'Given `Literal["created", "paid", "shipped"]` event kinds, write `describe(kind)` using `match` with one case per kind ("Order created", "Payment received", "On its way") and `assert_never` in the default case; also write `KINDS` as the tuple of allowed kinds derived with `typing.get_args`.', `from typing import Literal
-
-Kind = Literal["created", "paid", "shipped"]
-
-def describe(kind):
-    return "?"`, `assert describe("created") == "Order created" and describe("paid") == "Payment received" and describe("shipped") == "On its way"
-assert KINDS == ("created", "paid", "shipped")
-try:
-    describe("refunded"); raise AssertionError
-except AssertionError as e:
-    assert "refunded" in str(e) or "Expected code to be unreachable" in str(e)`, `from typing import Literal, assert_never, get_args
-
-Kind = Literal["created", "paid", "shipped"]
-KINDS = get_args(Kind)
-
-def describe(kind: Kind) -> str:
-    match kind:
-        case "created":
-            return "Order created"
-        case "paid":
-            return "Payment received"
-        case "shipped":
-            return "On its way"
-        case _:
-            assert_never(kind)`],
-],
-/* == end typing-basics == */
 /* == generics == */
 'generics': [
   ['m', 'Why use a TypeVar instead of Any in `def first(xs)`?', ['Speed', 'To link input and output types: str in → str out', 'Runtime checks', 'Required syntax'], 1, 'Any erases information.'],
@@ -657,4 +486,181 @@ def _check(rule, value, loc):
     return []`],
 ],
 /* == end runtime-validation == */
+/* == typing-basics == */
+'typing-basics': [
+  ["m", "Does Python enforce type hints at runtime?", ["Yes always","No; checkers and some libraries use them, the interpreter ignores them","Only for ints","Only in 3.12"], 1, "They are kept in __annotations__, and the program runs as if they were not there."],
+  ["m", "What does `int | None` mean?", ["int or a missing parameter","Optional parameter with default","Any","A value that may be an int or None"], 3, "Optional[int] means the same. It says nothing about whether the argument may be left out."],
+  ["m", "Which parameter type is best for a function that only iterates?", ["Iterable[str]","list[str]","Any","tuple"], 0, "Lists, tuples, sets and generators all fit. Be general with what you take in."],
+  ["m", "What is `Literal[\"r\", \"w\"]` for?", ["Strings in general","Regex","Restricting a value to specific constants","Enums only"], 2, "A misspelled mode is then an error in the editor."],
+  ["m", "TypedDict describes…", ["a class","a dataclass","an Enum","the shape of a dict with specific keys and value types"], 3, "At run time it remains an ordinary dict, without any check."],
+  ["m", "NewType(\"UserId\", int) gives…", ["a subclass at runtime","a distinct type for the checker with zero runtime cost","validation","an Enum"], 1, "`UserId(5)` simply returns 5, but the checker does not accept a bare int any more."],
+  ["m", "Why prefer `object` over `Any` for unknown values?", ["Speed","No difference","The checker forces you to narrow before use; Any disables checking","object is faster"], 2, "With object you must look first. Any allows everything and spreads."],
+  ["m", "What does `Final` mean?", ["A name that must not be reassigned (checker-enforced)","Cannot be subclassed","Immutable value","Constant at runtime"], 0, "Python itself would allow the second assignment, the checker reports it."],
+  ["m", "Which construct narrows `x: int | str`?", ["cast","isinstance(x, int) in an if","type hints","assert False"], 1, "Inside the if the checker knows that x is an int, and after it that x is a str."],
+  ["m", "What does `assert_never(x)` in a final match case achieve?", ["Runtime speed","Logging","Nothing","Checker error if a union/enum case is not handled (exhaustiveness)"], 3, "If somebody adds a new variant, this line becomes an error in the checker."],
+  ["m", "What is a TypeGuard / TypeIs function?", ["A user-defined predicate that narrows types for the checker","A decorator","A runtime validator","A metaclass"], 0, "TypeIs (3.13) also narrows when the test fails, TypeGuard does not."],
+  ["m", "Why annotate `-> None` on a function?", ["Required","Speed","Otherwise mypy treats unannotated functions as untyped and skips checking their bodies","Docs only"], 2, "Or switch on --check-untyped-defs, which strict does for you."],
+  ["m", "`dict[str, int]` is accepted where `Mapping[str, float]` is expected because…", ["dicts are floats","No reason","It is not","Mapping is read-only (covariant in values) and int is compatible with float"], 3, "dict[str, float] would reject it (invariant)."],
+  ["m", "Where are third-party types for untyped libraries found?", ["In the library always","Stub packages like types-requests (typeshed)","PEP 8","Nowhere"], 1, "For example types-requests. Packages with a py.typed file bring their own types."],
+  ["m", "What does `reveal_type(x)` do?", ["Prints at runtime always","Casts","Asks the checker to report the inferred type","Raises"], 2, "The best tool if you do not understand an error message of the checker."],
+  ["m", "What does `# type: ignore[arg-type]` do?", ["Suppresses one specific checker error on that line","Fixes the bug","Disables mypy","Nothing"], 0, "Always name the code, or you hide other errors on this line as well."],
+  ["m", "What is different about annotations since Python 3.14?", ["They are checked at run time","They are only worked out when somebody asks for them","They are removed when compiling","They must be written in quotes"], 1, "So a class may mention itself, and names may stand further down (PEP 649 and 749)."],
+  ["m", "Is `isinstance(x, list[int])` valid?", ["Yes","Only in 3.12","Returns False","No: parameterised generics are not runtime-checkable (TypeError)"], 3, "Check `isinstance(x, list)` and then the elements, or use Pydantic."],
+  ["m", "What does `cast(int, x)` do at runtime?", ["Returns x unchanged; it only informs the checker","Converts x","Validates","Raises if wrong"], 0, "It is a promise to the checker. If it is wrong, nobody notices."],
+  ["m", "Gradual typing means…", ["Types are mandatory","Types slowly appear at runtime","Unannotated code is treated as Any and typing can be adopted incrementally","Only new code is checked by Python"], 2, "So you can begin with one module and leave the rest as it is."],
+  ["o", `def greet(name: str, times: int = 1) -> str:
+    return name * times
+print(greet("ab", 2), greet(3, 2), greet.__annotations__["return"].__name__)`, ["abab TypeError str","ab 6 str","TypeError","abab 6 str"], 3, "`3 * 2` is 6. Nobody checks whether name is a str."],
+  ["o", `from typing import TypedDict, NotRequired
+class Movie(TypedDict):
+    title: str
+    year: NotRequired[int]
+m: Movie = {"title": "Up"}
+print(type(m).__name__, m, Movie.__required_keys__)`, ["Movie {'title': 'Up'} {'title'}","dict {'title': 'Up'} frozenset({'title'})","dict {'title': 'Up'} frozenset({'title', 'year'})","TypeError"], 1, "An ordinary dict. The class only remembers which keys are required."],
+  ["o", `from typing import NewType
+UserId = NewType("UserId", int)
+u = UserId(42)
+print(u, type(u).__name__, UserId.__supertype__.__name__)`, ["42 UserId int","UserId(42) int int","42 int int","TypeError"], 2, "NewType exists only for the checker, the value stays an int."],
+  ["o", `from typing import get_type_hints, Optional
+def f(a: int, b: Optional[str] = None) -> list[int]: ...
+h = get_type_hints(f)
+print(h["a"].__name__, h["b"] == (str | None), h["return"])`, ["int True list[int]","int False list[int]","int Optional[str] list","TypeError"], 0, "Optional[str] represents the union of str and None."],
+  ["o", `from typing import get_origin, get_args
+print(get_origin(dict[str, list[int]]).__name__, get_args(dict[str, list[int]]))`, ["dict (str, list)","dict (<class 'str'>, list[int])","Dict (<class 'str'>, list[int])","None ()"], 1, "So libraries find out what belongs inside."],
+  ["o", `try:
+    isinstance([1], list[int])
+except TypeError:
+    print("not runtime-checkable")`, ["True","False","None","not runtime-checkable"], 3, "list[int] is a hint, not a class that one could ask."],
+  ["o", `from typing import cast
+x = cast(int, "not an int")
+print(x, type(x).__name__)`, ["not an int str","0 int","TypeError","not an int int"], 0, "cast returns its second argument unchanged, whatever you claim."],
+  ["o", `from typing import Literal, get_args
+Mode = Literal["r", "w", "a"]
+def check(m: str) -> bool: return m in get_args(Mode)
+print(check("w"), check("x"), get_args(Mode))`, ["True True ('r', 'w', 'a')","False False ()","True False ('r', 'w', 'a')","TypeError"], 2, "get_args gives the allowed values, so they need to stand in only one place."],
+  ["o", `from typing import assert_never
+def area(kind: str) -> int:
+    match kind:
+        case "sq": return 4
+        case "tri": return 3
+        case _:
+            assert_never(kind)
+print(area("sq"))
+try:
+    area("hex")
+except AssertionError:
+    print("unhandled case")`, ["4","unhandled case","None","4\nunhandled case"], 3, "At run time it raises an AssertionError, if a value gets there after all."],
+  ["o", `def f(x: Later) -> int:
+    return 1
+print(f(0), end=" ")
+try:
+    f.__annotations__
+except NameError:
+    print("unknown", end=" ")
+class Later: pass
+print(f.__annotations__["x"].__name__)`, ["NameError","1 unknown Later","1 Later Later","1 unknown NameError"], 1, "Since 3.14 annotations are worked out when asked for. At the first time Later did not exist yet."],
+  ["o", `from typing import TypeGuard
+def all_str(xs: list[object]) -> TypeGuard[list[str]]:
+    return all(isinstance(x, str) for x in xs)
+items: list[object] = ["a", "b"]
+if all_str(items):
+    print(" ".join(items).upper())`, ["a b","TypeError","A B","Nothing is printed"], 2, "At run time a TypeGuard function simply returns a bool."],
+  ["o", `from collections.abc import Iterable
+def total(xs: Iterable[int]) -> int: return sum(xs)
+print(total([1, 2]), total((3,)), total(x for x in range(3)), total({4: "a"}))`, ["3 3 3 4","3 3 3 TypeError","3 TypeError 3 4","TypeError"], 0, "Each of them can be iterated; with a dict you get the keys."],
+  ["t", "What are type hints for, and how should a team adopt them?", "Type hints document interfaces, let static checkers (mypy, pyright) find bugs before running code (None handling, wrong argument types, typos in attributes, wrong return types), power IDE completion and safe refactoring, and feed runtime libraries (dataclasses, Pydantic, FastAPI). The interpreter itself ignores them. Adoption: add a checker to CI with permissive settings, annotate public functions and data models first, enable stricter options per package as modules are cleaned up, install stub packages, forbid new untyped code in strict packages, and use `reveal_type` to learn. Typing is gradual, so it can be adopted incrementally."],
+  ["t", "Explain Optional, unions and None handling with an API design perspective.", "`X | None` (Optional[X]) means the value may be None; the checker forces every caller to handle None before using it (narrowing with `if x is not None`, early returns). It is the most valuable annotation because None errors are so common. Note it says nothing about whether a parameter has a default. Design choice: returning `User | None` for lookups is reasonable when absence is normal; raising an exception keeps the return type clean when absence is exceptional. Avoid functions returning many unrelated types; use separate functions or a result object."],
+  ["t", "Why is Any dangerous and how do you contain it?", "Any is compatible with everything in both directions, so operations on an Any value are not checked and Any propagates: values derived from it are also Any. JSON parsing, untyped libraries, missing annotations and `# type: ignore` all introduce it, so a codebase can look typed while checking little. Contain it by validating external data into typed objects at the boundary (TypedDict + validation, dataclasses, Pydantic), using `object` when you mean “unknown”, installing stubs, avoiding casts, and enabling options like `--disallow-any-generics`, `--warn-return-any`, or pyright strict mode in mature packages."],
+  ["t", "How do checkers narrow types, and how do you write your own narrowing functions?", "Checkers follow control flow: after `if x is None: return`, x is non-optional; inside `if isinstance(x, str)` it is str; `match` cases narrow by pattern; truthiness, `in` with Literal values, `callable()`, and comparisons with Enum members narrow too. Assignments and early exits update the narrowed type. For custom checks, return `TypeGuard[T]` (narrows the positive branch) or `TypeIs[T]` (3.13, narrows both branches) from a boolean function. For exhaustiveness, call `assert_never(x)` in the final branch so adding a new variant produces a type error where it is unhandled."],
+  ["t", "Explain variance as it applies to list vs Sequence parameters.", "`list[T]` is invariant: a `list[int]` is not a `list[float]` because a function accepting `list[float]` could append a float to a list that callers think contains only ints. `Sequence[T]` is read-only and covariant: a `Sequence[int]` can be used where `Sequence[float]` is expected, since the function can only read numbers. So annotate parameters with the least capable abstract type you need (`Iterable`, `Sequence`, `Mapping`), which makes your functions accept more callers’ types without errors, and annotate return values concretely."],
+  ["t", "What are TypedDict, NamedTuple and dataclasses each good for?", "TypedDict types existing dict-shaped data (JSON payloads, kwargs) without changing runtime representation; good at boundaries after validation or for compatibility with code expecting dicts; no runtime checks. NamedTuple is an immutable, tuple-compatible record with names; good for lightweight return values. Dataclasses define real classes with defaults, methods, optional immutability and validation hooks; the default for domain objects. Choose by runtime needs: keep dicts (TypedDict), need tuple behaviour (NamedTuple), or need a class (dataclass)."],
+  ["t", "How do you type code that interacts with untyped third-party libraries?", "Look for stub packages (types-*) or libraries shipping py.typed. If none exist, wrap the library in a thin typed adapter module (your functions have precise signatures; the Any stays inside), or write local stub files (`.pyi`) for the parts you use, configured via mypy_path/stubPath. Use `# type: ignore[import-untyped]` with a code only where necessary. The adapter approach also isolates the library for testing and replacement."],
+  ["t", "What does `from __future__ import annotations` do and what are its trade-offs?", "It makes all annotations in the module stored as strings (PEP 563) instead of evaluated at definition time. Benefits: forward references without quotes, no import cycles caused by annotation-only imports (combine with TYPE_CHECKING), slightly faster imports. Trade-offs: runtime consumers must evaluate strings (get_type_hints), which fails if names are only imported under TYPE_CHECKING or defined in local scopes, affecting libraries like Pydantic or FastAPI in some patterns. Python 3.14 introduces deferred evaluation (PEP 649/749) as the default, which evaluates annotations lazily when accessed."],
+  ["t", "Describe mypy/pyright configuration for a growing codebase.", "Configure in pyproject.toml: a baseline (`python_version`, `warn_unused_ignores`, `warn_redundant_casts`, `check_untyped_defs`), then per-module overrides that enable `strict = true` for well-typed packages and relax rules (`ignore_errors`) for legacy ones. Run the checker in CI and pre-commit; fail on new errors. Pyright can run in “basic” for most code and “strict” per file with comments. Track progress (percentage of strict modules), require annotations for new public functions, and review `# type: ignore` usage in code review."],
+  ["t", "What are common typing mistakes you would flag in code review?", "Using `list`/`dict` parameter types where `Iterable`/`Mapping` would do; `Optional` misunderstood as optional parameter; `Any` used to silence errors; bare `# type: ignore`; overly wide unions as return types; mutable default arguments with type hints that look fine; `cast` to paper over wrong types; annotating with concrete classes where a Protocol would allow fakes; missing return annotations on public functions; and type hints that contradict runtime behaviour (function sometimes returns None). Each reduces the value of the checker or misleads readers."],
+  ["c", "Runtime type check for simple hints", "Write `check_call(fn, *args, **kwargs)` that binds arguments to `fn`’s signature and verifies them against `typing.get_type_hints(fn)` supporting plain classes, `X | None`/`Optional[X]`, and `list[X]` (check every element). Raise `TypeError` naming the parameter on mismatch; otherwise return `fn(*args, **kwargs)`.", `def check_call(fn, *args, **kwargs):
+    return fn(*args, **kwargs)`, `from typing import Optional
+def f(name: str, tags: list[str], limit: Optional[int] = None) -> str:
+    return name + str(len(tags)) + str(limit)
+assert check_call(f, "a", ["x", "y"]) == "a2None" and check_call(f, "a", [], limit=3) == "a03"
+for bad, param in [((1, []), "name"), (("a", ["x", 2]), "tags"), (("a", [], "3"), "limit")]:
+    try:
+        check_call(f, *bad); raise AssertionError("should fail " + param)
+    except TypeError as e:
+        assert param in str(e), e`, `import inspect, typing, types
+
+def _ok(value, hint):
+    origin, args = typing.get_origin(hint), typing.get_args(hint)
+    if hint is type(None):
+        return value is None
+    if origin in (typing.Union, types.UnionType):
+        return any(_ok(value, a) for a in args)
+    if origin is list:
+        return isinstance(value, list) and all(_ok(v, args[0]) for v in value) if args else isinstance(value, list)
+    if isinstance(hint, type):
+        return isinstance(value, hint)
+    return True
+
+def check_call(fn, *args, **kwargs):
+    hints = typing.get_type_hints(fn)
+    bound = inspect.signature(fn).bind(*args, **kwargs)
+    bound.apply_defaults()
+    for name, value in bound.arguments.items():
+        if name in hints and not _ok(value, hints[name]):
+            raise TypeError(f"{name}: expected {hints[name]}, got {value!r}")
+    return fn(*args, **kwargs)`],
+  ["c", "Validate a TypedDict at runtime", "Write `validate_typed_dict(td_class, data)` that checks a dict against a TypedDict class: all `__required_keys__` present, no unknown keys, and each present value is an instance of its annotated class (plain classes only). Return the data on success; raise ValueError listing problems otherwise.", `def validate_typed_dict(td_class, data):
+    return data`, `from typing import TypedDict, NotRequired
+class Movie(TypedDict):
+    title: str
+    year: NotRequired[int]
+assert validate_typed_dict(Movie, {"title": "Up"}) == {"title": "Up"}
+assert validate_typed_dict(Movie, {"title": "Up", "year": 2009})["year"] == 2009
+for bad in [{}, {"title": 1}, {"title": "x", "year": "2009"}, {"title": "x", "rating": 5}]:
+    try:
+        validate_typed_dict(Movie, bad); raise AssertionError(bad)
+    except ValueError:
+        pass`, `import typing
+
+def validate_typed_dict(td_class, data):
+    hints = typing.get_type_hints(td_class)
+    problems = []
+    for key in td_class.__required_keys__:
+        if key not in data:
+            problems.append("missing " + key)
+    for key, value in data.items():
+        if key not in hints:
+            problems.append("unknown key " + key)
+        elif isinstance(hints[key], type) and not isinstance(value, hints[key]):
+            problems.append(f"{key} should be {hints[key].__name__}")
+    if problems:
+        raise ValueError("; ".join(problems))
+    return data`],
+  ["c", "Exhaustive event handling", "Given `Literal[\"created\", \"paid\", \"shipped\"]` event kinds, write `describe(kind)` using `match` with one case per kind (\"Order created\", \"Payment received\", \"On its way\") and `assert_never` in the default case; also write `KINDS` as the tuple of allowed kinds derived with `typing.get_args`.", `from typing import Literal
+
+Kind = Literal["created", "paid", "shipped"]
+
+def describe(kind):
+    return "?"`, `assert describe("created") == "Order created" and describe("paid") == "Payment received" and describe("shipped") == "On its way"
+assert KINDS == ("created", "paid", "shipped")
+try:
+    describe("refunded"); raise AssertionError
+except AssertionError as e:
+    assert "refunded" in str(e) or "Expected code to be unreachable" in str(e)`, `from typing import Literal, assert_never, get_args
+
+Kind = Literal["created", "paid", "shipped"]
+KINDS = get_args(Kind)
+
+def describe(kind: Kind) -> str:
+    match kind:
+        case "created":
+            return "Order created"
+        case "paid":
+            return "Payment received"
+        case "shipped":
+            return "On its way"
+        case _:
+            assert_never(kind)`],
+],
+/* == end typing-basics == */
 };
