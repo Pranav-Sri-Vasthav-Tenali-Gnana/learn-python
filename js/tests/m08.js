@@ -1,258 +1,18 @@
 export default {
-/* == creational-patterns == */
-'creational-patterns': [
-  ['m', 'What problem do creational patterns solve?', ['Speed', 'Decoupling code from the concrete classes it instantiates', 'Memory leaks', 'Threading'], 1, 'Who creates what, and how.'],
-  ['m', 'What is the simplest Pythonic factory?', ['An abstract factory class', 'A function or a dict mapping names to classes/callables', 'A metaclass', 'A singleton'], 1, 'Classes are callables already.'],
-  ['m', 'Factory Method pattern means…', ['A global constructor', 'A method subclasses override to decide which class to instantiate', 'A dict of classes', 'Copying objects'], 1, 'Creation deferred to subclasses.'],
-  ['m', 'Abstract Factory creates…', ['one object', 'families of related objects that must be used together (e.g. a UI theme’s widgets)', 'singletons', 'copies'], 1, 'Consistency across products.'],
-  ['m', 'Builder is useful when…', ['objects are tiny', 'construction has many optional steps or parameters and should read clearly', 'you need one instance', 'cloning'], 1, 'Fluent step-by-step construction.'],
-  ['m', 'Why is Builder less needed in Python than Java?', ['Python has no classes', 'Keyword arguments with defaults and dataclasses cover many cases', 'It is deprecated', 'GIL'], 1, 'Telescoping constructors are rare.'],
-  ['m', 'The most Pythonic singleton is…', ['A metaclass', 'A module-level instance (modules are imported once)', 'A class decorator', 'Borg'], 1, 'Simple and explicit.'],
-  ['m', 'Main problem with singletons?', ['Speed', 'Hidden global state that complicates testing and coupling', 'Memory', 'They cannot have methods'], 1, 'Prefer dependency injection.'],
-  ['m', 'What does Prototype do?', ['Creates subclasses', 'Creates new objects by copying an existing instance', 'Caches', 'Registers classes'], 1, 'copy.copy/deepcopy in Python.'],
-  ['m', 'Borg (monostate) pattern shares…', ['the instance', 'state: all instances share one __dict__', 'methods', 'nothing'], 1, 'Instances differ but state is shared.'],
-  ['m', 'A self-registering factory typically uses…', ['global variables only', '__init_subclass__ or a registration decorator', 'eval', 'reflection over files'], 1, 'Open/closed extension.'],
-  ['m', 'Which built-in is an example of an alternative constructor?', ['dict.fromkeys', 'len', 'print', 'id'], 0, 'Also datetime.fromisoformat, int.from_bytes.'],
-  ['m', 'Object pool pattern is useful for…', ['cheap objects', 'expensive-to-create resources reused across requests (DB connections)', 'immutable values', 'logging'], 1, 'Connection pools.'],
-  ['m', 'Lazy initialisation means…', ['creating everything at import', 'creating an object only when first needed', 'never creating it', 'creating it in a thread'], 1, 'cached_property, module __getattr__.'],
-  ['m', 'Why is `cls(...)` in a classmethod factory better than hard-coding the class?', ['Shorter', 'Subclasses inherit the factory and get instances of their own type', 'Faster', 'Required'], 1, 'Polymorphic construction.'],
-  ['m', 'In tests, factories help by…', ['slowing down tests', 'centralising test data creation with sensible defaults (factory_boy style)', 'removing asserts', 'nothing'], 1, 'make_user(name="x").'],
-  ['m', 'Which is a sign you need a factory?', ['One class with one constructor', 'if/elif chains choosing classes based on configuration in many places', 'Pure functions', 'Constants'], 1, 'Centralise the decision.'],
-  ['m', 'Dependency injection containers mainly automate…', ['testing', 'object creation and wiring of dependencies', 'logging', 'caching'], 1, 'Construction concerns.'],
-  ['m', '`functools.partial(Connection, timeout=5)` acts as…', ['a singleton', 'a pre-configured factory', 'a builder', 'a prototype'], 1, 'Callable that creates configured objects.'],
-  ['m', 'A metaclass-based singleton overrides…', ['__new__ of the class', '__call__ of the metaclass', '__init__', '__del__'], 1, 'Intercepts every instantiation.'],
-  ['o', `class Csv:
-    def export(self, rows): return "csv:" + str(len(rows))
-class Json:
-    def export(self, rows): return "json:" + str(len(rows))
-EXPORTERS = {"csv": Csv, "json": Json}
-def make(kind): return EXPORTERS[kind]()
-print(make("json").export([1, 2]), make("csv").export([]))`, ["json:2 csv:0", "csv:2 json:0", "KeyError", "json:2 json:0"], 0, 'A dict-based factory.'],
-  ['o', `class Shape:
-    registry = {}
-    def __init_subclass__(cls, kind, **kw):
-        super().__init_subclass__(**kw)
-        Shape.registry[kind] = cls
-    @classmethod
-    def create(cls, kind, *a): return Shape.registry[kind](*a)
-class Circle(Shape, kind="circle"):
-    def __init__(self, r): self.r = r
-print(type(Shape.create("circle", 2)).__name__, list(Shape.registry))`, ["Circle ['circle']", "Shape ['circle']", "KeyError", "Circle []"], 0, 'Self-registering subclasses.'],
-  ['o', `class Query:
-    def __init__(self): self.parts = []
-    def select(self, *c): self.parts.append("SELECT " + ", ".join(c)); return self
-    def where(self, cond): self.parts.append("WHERE " + cond); return self
-    def build(self): return " ".join(self.parts)
-print(Query().select("id", "name").where("age > 18").build())`, ["SELECT id, name WHERE age > 18", "SELECT id name WHERE age > 18", "WHERE age > 18 SELECT id, name", "TypeError"], 0, 'Fluent builder.'],
-  ['o', `class Settings:
-    pass
-settings = Settings()
-import sys
-mod = type(sys)("cfg")
-mod.settings = settings
-a = mod.settings
-b = mod.settings
-print(a is b)`, ["True", "False", "TypeError", "None"], 0, 'One module-level instance.'],
-  ['o', `class Single(type):
-    _inst = {}
-    def __call__(cls, *a):
-        if cls not in cls._inst:
-            cls._inst[cls] = super().__call__(*a)
-        return cls._inst[cls]
-class Db(metaclass=Single):
-    def __init__(self, url): self.url = url
-a, b = Db("x"), Db("y")
-print(a is b, b.url)`, ["True x", "False y", "True y", "TypeError"], 0, 'Second call returns the cached instance (url unchanged).'],
-  ['o', `class Borg:
-    _shared = {}
-    def __init__(self): self.__dict__ = self._shared
-a, b = Borg(), Borg()
-a.x = 1
-print(b.x, a is b)`, ["1 False", "1 True", "AttributeError", "None False"], 0, 'Shared state, distinct instances.'],
-  ['o', `import copy
-class Doc:
-    def __init__(self, tags): self.tags = tags
-proto = Doc(["draft"])
-d1 = copy.copy(proto); d2 = copy.deepcopy(proto)
-d1.tags.append("x"); d2.tags.append("y")
-print(proto.tags, d2.tags)`, ["['draft', 'x'] ['draft', 'y']", "['draft'] ['draft', 'y']", "['draft', 'x', 'y'] ['draft', 'y']", "TypeError"], 0, 'Prototype: shallow copies share the list.'],
-  ['o', `class Animal:
-    def speak(self): return self.make_sound().upper()
-    def make_sound(self): raise NotImplementedError
-class Dog(Animal):
-    def make_sound(self): return "woof"
-print(Dog().speak())`, ["WOOF", "woof", "NotImplementedError", "TypeError"], 0, 'Factory-method-like hook.'],
-  ['o', `from functools import partial
-class Conn:
-    def __init__(self, host, timeout=1): self.host, self.timeout = host, timeout
-fast = partial(Conn, timeout=0.5)
-c = fast("db")
-print(c.host, c.timeout, type(c).__name__)`, ["db 0.5 Conn", "db 1 Conn", "db 0.5 partial", "TypeError"], 0, 'partial as a factory.'],
-  ['o', `class Pool:
-    def __init__(self, make, size):
-        self.free = [make() for _ in range(size)]
-    def acquire(self): return self.free.pop()
-    def release(self, x): self.free.append(x)
-made = []
-p = Pool(lambda: made.append(1) or len(made), 2)
-x = p.acquire(); p.release(x); y = p.acquire()
-print(len(made), x == y)`, ["2 True", "3 False", "2 False", "1 True"], 0, 'Objects are reused, not recreated.'],
-  ['o', `from dataclasses import dataclass
-@dataclass
-class Email:
-    to: str
-    subject: str = ""
-    cc: tuple = ()
-    html: bool = False
-print(Email("a@x", html=True))`, ["Email(to='a@x', subject='', cc=(), html=True)", "Email(a@x)", "TypeError", "Email(to='a@x', html=True)"], 0, 'Keyword args replace a builder.'],
-  ['o', `class Theme:
-    def button(self): raise NotImplementedError
-    def checkbox(self): raise NotImplementedError
-class Dark(Theme):
-    def button(self): return "dark-button"
-    def checkbox(self): return "dark-checkbox"
-def render(theme): return [theme.button(), theme.checkbox()]
-print(render(Dark()))`, ["['dark-button', 'dark-checkbox']", "NotImplementedError", "['dark-button']", "[]"], 0, 'Abstract factory producing a consistent family.'],
-  ['t', 'Compare Factory Method, Abstract Factory and a simple factory function in Python.', 'A simple factory is a function (or dict lookup) that returns an instance of the right class given input: `make_exporter("csv")`. Factory Method puts creation in an overridable method so subclasses decide the concrete product (`Dialog.create_button()`), useful in frameworks with template methods. Abstract Factory is an object providing several creation methods for a family of related products that must match (all widgets of one theme, all clients of one cloud provider).\nIn Python, because classes are first-class callables, simple factories (functions, dicts, partials, classmethods) cover most needs; use the heavier patterns when variation comes in families or is decided by subclasses.'],
-  ['t', 'Why are singletons discouraged, and what are better alternatives in Python?', 'Singletons are global mutable state in disguise: hidden dependencies (any code can reach them), shared state between tests, difficulty substituting fakes, and concurrency issues. Enforcing “only one instance” in the class also conflates lifecycle management with behaviour.\nAlternatives: create one instance in the composition root and pass it where needed (dependency injection); a module-level instance when a single process-wide object is natural (logging config, a settings object), with a way to override it in tests; or a factory function with caching (`functools.cache`) that can be cleared.'],
-  ['t', 'When is the Builder pattern still useful in Python?', 'When construction is a multi-step process with validation between steps, when the object being built is immutable but assembled incrementally, or when building a domain-specific language: SQL/query builders (SQLAlchemy select().where()), HTTP request builders, test data builders, document/report generators, configuration of complex pipelines.\nFor objects that only need many optional parameters, keyword arguments with defaults, dataclasses and `dataclasses.replace` are simpler.'],
-  ['t', 'Explain self-registering factories and their trade-offs.', 'Each implementation registers itself with a central registry at definition time, typically via `__init_subclass__` (with a class keyword like `kind="csv"`) or a decorator (`@register("csv")`). The factory then looks up the registry by key, so adding a new type requires no changes to the factory (open/closed).\nTrade-offs: registration only happens if the module is imported (needs an explicit import list or entry points), registry keys must be unique (check for duplicates), and implicit registration is harder to trace; tests may need isolated registries.'],
-  ['t', 'How does the Prototype pattern map to Python, and what are the pitfalls?', 'Prototype creates objects by cloning a configured template: in Python via `copy.copy` (shallow) or `copy.deepcopy`, or `dataclasses.replace` for dataclasses, optionally customised with `__copy__`/`__deepcopy__`.\nPitfalls: shallow copies share mutable nested data (changing one clone’s list changes the prototype), deep copies can be expensive or fail on resources (locks, sockets), and identity-based data (ids, timestamps) must often be regenerated after cloning. Immutable prototypes avoid most issues.'],
-  ['t', 'How would you implement lazy initialisation safely in a multi-threaded program?', 'Use double-checked locking: check whether the resource exists; if not, acquire a lock, check again, create it and store it. `functools.cache` on a zero-argument factory function is also thread-safe for the cache structure but may call the factory twice under contention. For per-instance lazy attributes, cached_property is not locked since 3.12, so add a lock if creation must happen once.\nFor module-level heavy objects, module `__getattr__` or an explicit `get_client()` function with a lock works well.'],
-  ['t', 'What is an object pool and when should you use one?', 'An object pool keeps a set of reusable, expensive-to-create objects (database connections, HTTP connections, threads, large buffers): callers acquire one, use it, and release it back instead of creating and destroying objects each time. Pools bound concurrency (max size) and amortise creation cost.\nUse existing pools (DB drivers, SQLAlchemy, httpx clients, ThreadPoolExecutor) rather than writing your own; when you must, handle validation of returned objects, timeouts on acquire, maximum size, and resetting state between users. Release with a context manager to avoid leaks.'],
-  ['t', 'Compare a metaclass singleton, a module-level instance and dependency injection.', 'Metaclass singleton: guarantees one instance per class by overriding metaclass `__call__`; heavy machinery, hides the constraint, complicates subclassing and tests (state persists). Module-level instance: simple and explicit (`settings = Settings()`), naturally single per process; tests can monkeypatch the module attribute, but code reaching for the global remains coupled.\nDependency injection: create one instance in the composition root and pass it to whoever needs it; the “single” is a wiring decision, tests pass fakes, no global access. Prefer DI for application services, module instances for simple configuration.'],
-  ['t', 'How do classmethods implement alternative constructors, and how do they relate to factories?', 'A classmethod receives the class (`cls`) and returns `cls(...)` built from another representation: `Date.fromisoformat`, `User.from_dict`, `Config.from_env`. They are factories attached to the type, discoverable and polymorphic: subclasses inherit them and get instances of their own type.\nUse them for conversion and parsing; keep `__init__` as the canonical constructor taking already-validated parts. For choosing between different classes, use a separate factory function or registry.'],
-  ['t', 'How do factories improve testability?', 'Code that creates its dependencies internally (`self.db = PostgresDb(url)`) cannot be tested without a real database. Receiving a factory or an instance (`def __init__(self, db_factory=PostgresDb)`) lets tests substitute fakes. Test-data factories (factory_boy, or simple `make_user(**overrides)` helpers) produce valid objects with sensible defaults, so tests specify only what matters.\nFactories also centralise construction logic, so changes (new required field) are made once.'],
-  ['c', 'Registry-based factory', 'Implement `Notifier` base with `__init_subclass__(cls, channel)` registering subclasses by channel, and `Notifier.create(channel, **config)` returning an instance (ValueError for unknown channels, listing known ones). Provide `Email(channel="email")` and `Sms(channel="sms")` storing their config. Duplicate channels must raise TypeError at definition time.', `class Notifier:
-    @classmethod
-    def create(cls, channel, **config):
-        if channel == "email":
-            return Email(**config)
-        return Sms(**config)
-
-class Email(Notifier):
-    def __init__(self, **config): self.config = config
-class Sms(Notifier):
-    def __init__(self, **config): self.config = config`, `e = Notifier.create("email", host="smtp")
-assert type(e).__name__ == "Email" and e.config == {"host": "smtp"}
-assert type(Notifier.create("sms")).__name__ == "Sms"
-try:
-    Notifier.create("pigeon"); raise AssertionError
-except ValueError as err:
-    assert "email" in str(err) and "sms" in str(err)
-try:
-    class Email2(Notifier, channel="email"):
-        pass
-    raise AssertionError("duplicate must raise")
-except TypeError:
-    pass`, `class Notifier:
-    _registry = {}
-    def __init_subclass__(cls, /, channel, **kw):
-        super().__init_subclass__(**kw)
-        if channel in Notifier._registry:
-            raise TypeError("duplicate channel " + channel)
-        Notifier._registry[channel] = cls
-    def __init__(self, **config):
-        self.config = config
-    @classmethod
-    def create(cls, channel, **config):
-        try:
-            klass = Notifier._registry[channel]
-        except KeyError:
-            raise ValueError(f"unknown channel {channel!r}; known: {sorted(Notifier._registry)}") from None
-        return klass(**config)
-
-class Email(Notifier, channel="email"):
-    pass
-class Sms(Notifier, channel="sms"):
-    pass`],
-  ['c', 'Fluent, validated builder', 'Write `RequestBuilder(url)` with chainable `method(m)`, `header(k, v)`, `json(data)` and `build()` returning a dict `{"url", "method", "headers", "body"}`. Defaults: method "GET", headers {}, body None. `json()` sets body to a JSON string and adds header "Content-Type: application/json". `build()` raises ValueError if a GET has a body. Builders must not share header dicts.', `class RequestBuilder:
-    headers = {}
-    def __init__(self, url):
-        self.url = url
-    def header(self, k, v):
-        self.headers[k] = v`, `r = RequestBuilder("/x").method("POST").header("X-Id", "1").json({"a": 1}).build()
-assert r == {"url": "/x", "method": "POST", "headers": {"X-Id": "1", "Content-Type": "application/json"}, "body": '{"a": 1}'}, r
-assert RequestBuilder("/y").build() == {"url": "/y", "method": "GET", "headers": {}, "body": None}
-try:
-    RequestBuilder("/z").json({}).build(); raise AssertionError
-except ValueError:
-    pass`, `import json as _json
-
-class RequestBuilder:
-    def __init__(self, url):
-        self._url, self._method, self._headers, self._body = url, "GET", {}, None
-    def method(self, m):
-        self._method = m.upper()
-        return self
-    def header(self, k, v):
-        self._headers[k] = v
-        return self
-    def json(self, data):
-        self._body = _json.dumps(data)
-        self._headers["Content-Type"] = "application/json"
-        return self
-    def build(self):
-        if self._method == "GET" and self._body is not None:
-            raise ValueError("GET requests cannot have a body")
-        return {"url": self._url, "method": self._method, "headers": dict(self._headers), "body": self._body}`],
-  ['c', 'Lazy, cached, resettable provider', 'Write `Provider(factory)` exposing `get()` that calls `factory()` only on first use and returns the same object afterwards, `reset()` to drop it, and `override(obj)` (a context manager) that temporarily returns `obj` from `get()` (for tests), restoring afterwards even on error.', `class Provider:
-    def __init__(self, factory):
-        self.factory = factory
-    def get(self):
-        return self.factory()`, `made = []
-p = Provider(lambda: made.append(1) or object())
-a = p.get(); b = p.get()
-assert a is b and len(made) == 1
-with p.override("fake"):
-    assert p.get() == "fake"
-assert p.get() is a
-try:
-    with p.override("x"):
-        raise RuntimeError
-except RuntimeError:
-    pass
-assert p.get() is a
-p.reset()
-assert p.get() is not a and len(made) == 2`, `from contextlib import contextmanager
-
-class Provider:
-    _MISSING = object()
-    def __init__(self, factory):
-        self.factory = factory
-        self._value = self._MISSING
-        self._overrides = []
-    def get(self):
-        if self._overrides:
-            return self._overrides[-1]
-        if self._value is self._MISSING:
-            self._value = self.factory()
-        return self._value
-    def reset(self):
-        self._value = self._MISSING
-    @contextmanager
-    def override(self, obj):
-        self._overrides.append(obj)
-        try:
-            yield obj
-        finally:
-            self._overrides.pop()`],
-],
-/* == end creational-patterns == */
 /* == structural-patterns == */
 'structural-patterns': [
-  ['m', 'What does the Adapter pattern do?', ['Adds behaviour', 'Converts one interface into another that clients expect', 'Creates objects', 'Caches'], 1, 'Wrap the incompatible object.'],
-  ['m', 'What is the Decorator pattern (GoF)?', ['Python @ syntax only', 'Wrapping an object to add behaviour while keeping the same interface', 'Inheritance', 'Factories'], 1, 'Python decorators are a function-level form of it.'],
-  ['m', 'What is a Facade?', ['A subclass', 'A simplified interface to a complex subsystem', 'A proxy for security', 'A singleton'], 1, 'requests is a facade over urllib3 and friends.'],
-  ['m', 'What does a Proxy do?', ['Copies objects', 'Stands in for another object to control access (lazy loading, caching, remote, permission)', 'Composes trees', 'Adapts interfaces'], 1, 'Same interface, controlled access.'],
-  ['m', 'Composite pattern lets you…', ['cache results', 'treat individual objects and groups uniformly through a common interface (trees)', 'share state', 'adapt APIs'], 1, 'Files and folders.'],
-  ['m', 'Difference between Adapter and Decorator?', ['None', 'Adapter changes the interface; Decorator keeps it and adds behaviour', 'Decorator changes the interface', 'Adapter adds caching'], 1, 'Intent differs.'],
-  ['m', 'Difference between Proxy and Decorator?', ['None', 'Proxy controls access to the same object (often managing its lifecycle); Decorator adds responsibilities and can be stacked', 'Proxy changes interface', 'Decorator is lazy'], 1, 'Similar structure, different intent.'],
-  ['m', 'Python mechanism for transparent delegation in proxies?', ['__call__', '__getattr__ forwarding', '__slots__', '__new__'], 1, 'Plus explicit dunders for operators.'],
-  ['m', 'Flyweight pattern aims to…', ['add behaviour', 'share intrinsic state across many objects to save memory', 'simplify APIs', 'control access'], 1, 'String interning is a flyweight.'],
-  ['m', 'Bridge pattern separates…', ['interface from client', 'an abstraction from its implementation so both vary independently', 'objects from classes', 'data from code'], 1, 'E.g. Shape × Renderer.'],
-  ['m', 'Which Python feature makes Adapter trivial for single methods?', ['Metaclasses', 'Passing a function or lambda adapting the call', 'Slots', 'Generators'], 1, 'Callables adapt easily.'],
-  ['m', 'A caching proxy should be careful about…', ['nothing', 'staleness, invalidation and thread safety', 'naming', 'imports'], 1, 'Classic cache problems.'],
+  ['m', 'What does the Adapter pattern do?', ['Adds behaviour', 'Creates objects', 'Converts one interface into another that clients expect', 'Caches'], 2, 'Wrap the incompatible object.'],
+  ['m', 'What is the Decorator pattern (GoF)?', ['Python @ syntax only', 'Inheritance', 'Factories', 'Wrapping an object to add behaviour while keeping the same interface'], 3, 'Python decorators are a function-level form of it.'],
+  ['m', 'What is a Facade?', ['A subclass', 'A proxy for security', 'A simplified interface to a complex subsystem', 'A singleton'], 2, 'requests is a facade over urllib3 and friends.'],
+  ['m', 'What does a Proxy do?', ['Copies objects', 'Composes trees', 'Adapts interfaces', 'Stands in for another object to control access (lazy loading, caching, remote, permission)'], 3, 'Same interface, controlled access.'],
+  ['m', 'Composite pattern lets you…', ['cache results', 'share state', 'treat individual objects and groups uniformly through a common interface (trees)', 'adapt APIs'], 2, 'Files and folders.'],
+  ['m', 'Difference between Adapter and Decorator?', ['None', 'Decorator changes the interface', 'Adapter adds caching', 'Adapter changes the interface; Decorator keeps it and adds behaviour'], 3, 'Intent differs.'],
+  ['m', 'Difference between Proxy and Decorator?', ['None', 'Proxy changes interface', 'Proxy controls access to the same object (often managing its lifecycle); Decorator adds responsibilities and can be stacked', 'Decorator is lazy'], 2, 'Similar structure, different intent.'],
+  ['m', 'Python mechanism for transparent delegation in proxies?', ['__call__', '__slots__', '__new__', '__getattr__ forwarding'], 3, 'Plus explicit dunders for operators.'],
+  ['m', 'Flyweight pattern aims to…', ['add behaviour', 'simplify APIs', 'share intrinsic state across many objects to save memory', 'control access'], 2, 'String interning is a flyweight.'],
+  ['m', 'Bridge pattern separates…', ['interface from client', 'objects from classes', 'data from code', 'an abstraction from its implementation so both vary independently'], 3, 'E.g. Shape × Renderer.'],
+  ['m', 'Which Python feature makes Adapter trivial for single methods?', ['Metaclasses', 'Slots', 'Passing a function or lambda adapting the call', 'Generators'], 2, 'Callables adapt easily.'],
+  ['m', 'A caching proxy should be careful about…', ['nothing', 'naming', 'imports', 'staleness, invalidation and thread safety'], 3, 'Classic cache problems.'],
   ['m', 'In a Composite, a leaf and a composite share…', ['nothing', 'the same component interface (e.g. size(), render())', 'only names', 'only parents'], 1, 'Uniform treatment.'],
   ['m', 'Which is a real-world Facade in Python?', ['list', 'pathlib.Path wrapping os/os.path operations', 'int', 'dict'], 1, 'Unified API over several modules.'],
   ['m', 'Stacking decorators (logging + retry + cache) around a service object illustrates…', ['Singleton', 'the Decorator pattern composition', 'Builder', 'Visitor'], 1, 'Each wrapper adds one concern.'],
@@ -470,23 +230,23 @@ class Bundle:
 /* == end structural-patterns == */
 /* == behavioural-patterns == */
 'behavioural-patterns': [
-  ['m', 'Strategy pattern means…', ['one algorithm', 'interchangeable algorithms behind a common interface, selected at runtime', 'a global function', 'inheritance only'], 1, 'In Python often just functions.'],
-  ['m', 'Most Pythonic Strategy implementation?', ['Abstract class hierarchy always', 'Passing a function (or callable) as a parameter', 'Metaclass', 'Global flag'], 1, 'sorted(key=...).'],
-  ['m', 'Observer pattern is about…', ['copying objects', 'subjects notifying registered observers of events', 'creating objects', 'wrapping'], 1, 'Pub/sub.'],
-  ['m', 'Common Observer pitfall?', ['Too fast', 'Observers never unsubscribed keep objects alive (leaks) and run unexpectedly', 'No pitfall', 'Requires threads'], 1, 'Use weak references or explicit unsubscribe.'],
-  ['m', 'Command pattern encapsulates…', ['a class hierarchy', 'a request as an object (with execute, and often undo)', 'iteration', 'state'], 1, 'Queues, undo stacks, macros.'],
-  ['m', 'Iterator pattern in Python is…', ['A library', 'Built into the language via __iter__/__next__ and generators', 'Deprecated', 'Only for lists'], 1, 'For loops use it.'],
-  ['m', 'Which supports undo in a Command design?', ['Storing commands with an undo() method in a history stack', 'Global variables', 'Deleting objects', 'Copying the whole app'], 0, 'Pop and undo.'],
-  ['m', 'What is the difference between Observer and a message queue?', ['None', 'Observer is in-process and usually synchronous; queues decouple in time/process and persist messages', 'Queues are faster', 'Observer is distributed'], 1, 'Different scale.'],
-  ['m', 'Which Python stdlib features relate to Observer?', ['logging handlers (multiple handlers receive records)', 'math', 'itertools', 'dataclasses'], 0, 'Also signals in frameworks (Django signals, blinker).'],
+  ['m', 'Strategy pattern means…', ['one algorithm', 'a global function', 'interchangeable algorithms behind a common interface, selected at runtime', 'inheritance only'], 2, 'In Python often just functions.'],
+  ['m', 'Most Pythonic Strategy implementation?', ['Abstract class hierarchy always', 'Metaclass', 'Global flag', 'Passing a function (or callable) as a parameter'], 3, 'sorted(key=...).'],
+  ['m', 'Observer pattern is about…', ['copying objects', 'creating objects', 'subjects notifying registered observers of events', 'wrapping'], 2, 'Pub/sub.'],
+  ['m', 'Common Observer pitfall?', ['Too fast', 'No pitfall', 'Requires threads', 'Observers never unsubscribed keep objects alive (leaks) and run unexpectedly'], 3, 'Use weak references or explicit unsubscribe.'],
+  ['m', 'Command pattern encapsulates…', ['a class hierarchy', 'iteration', 'a request as an object (with execute, and often undo)', 'state'], 2, 'Queues, undo stacks, macros.'],
+  ['m', 'Iterator pattern in Python is…', ['A library', 'Deprecated', 'Only for lists', 'Built into the language via __iter__/__next__ and generators'], 3, 'For loops use it.'],
+  ['m', 'Which supports undo in a Command design?', ['Global variables', 'Deleting objects', 'Storing commands with an undo() method in a history stack', 'Copying the whole app'], 2, 'Pop and undo.'],
+  ['m', 'What is the difference between Observer and a message queue?', ['None', 'Queues are faster', 'Observer is distributed', 'Observer is in-process and usually synchronous; queues decouple in time/process and persist messages'], 3, 'Different scale.'],
+  ['m', 'Which Python stdlib features relate to Observer?', ['math', 'itertools', 'logging handlers (multiple handlers receive records)', 'dataclasses'], 2, 'Also signals in frameworks (Django signals, blinker).'],
   ['m', 'A strategy that needs configuration and multiple methods is best as…', ['a lambda', 'a small class or object implementing a Protocol', 'a global', 'a decorator'], 1, 'Functions for single operations, objects for richer behaviour.'],
   ['m', 'Command objects are useful for job queues because…', ['They are fast', 'They can be serialised, queued, retried and logged', 'They have no state', 'They are singletons'], 1, 'Celery tasks are commands.'],
   ['m', 'Weak references in Observer help by…', ['speeding notifications', 'letting observers be garbage-collected without explicit unsubscribe', 'ordering observers', 'nothing'], 1, 'weakref.WeakSet / WeakMethod.'],
-  ['m', 'Which is a Strategy example in the stdlib?', ['sorted(key=...) and max(key=...)', 'len', 'print', 'open'], 0, 'Key functions are strategies.'],
+  ['m', 'Which is a Strategy example in the stdlib?', ['len', 'print', 'open', 'sorted(key=...) and max(key=...)'], 3, 'Key functions are strategies.'],
   ['m', 'Event handlers raising exceptions in Observer…', ['are always ignored', 'can stop other observers from running unless the subject isolates them', 'are retried', 'crash Python'], 1, 'Decide on error policy.'],
   ['m', 'Generators implement which pattern naturally?', ['Singleton', 'Iterator', 'Proxy', 'Builder'], 1, 'Lazy external iteration.'],
-  ['m', 'functools.partial objects can serve as…', ['Commands (pre-bound requests)', 'Singletons', 'Proxies', 'Composites'], 0, 'A callable with stored arguments.'],
-  ['m', 'Strategy selection by name from config is typically a…', ['dict lookup of strategies', 'metaclass', 'singleton', 'visitor'], 0, 'Combine with a registry.'],
+  ['m', 'functools.partial objects can serve as…', ['Singletons', 'Proxies', 'Commands (pre-bound requests)', 'Composites'], 2, 'A callable with stored arguments.'],
+  ['m', 'Strategy selection by name from config is typically a…', ['metaclass', 'singleton', 'visitor', 'dict lookup of strategies'], 3, 'Combine with a registry.'],
   ['m', 'Observer notification order should…', ['always be random', 'be documented/deterministic if it matters (priorities)', 'be alphabetical', 'not exist'], 1, 'Hidden ordering dependencies cause bugs.'],
   ['m', 'Which is an anti-pattern related to Observer?', ['Pub/sub', 'Event chains so long that control flow becomes impossible to follow', 'Unsubscribe', 'Weak references'], 1, 'Too much indirection.'],
   ['m', 'Command vs Strategy?', ['Same', 'Command packages a request to execute later; Strategy chooses how an algorithm runs now', 'Strategy has undo', 'Command is stateless'], 1, 'Different intent.'],
@@ -719,24 +479,24 @@ def price(cart, strategy="standard"):
 /* == end behavioural-patterns == */
 /* == behavioural-patterns-2 == */
 'behavioural-patterns-2': [
-  ['m', 'State pattern lets an object…', ['be copied', 'change its behaviour when its internal state changes, via state objects', 'register handlers', 'cache'], 1, 'Replaces state if/elif chains.'],
-  ['m', 'Template Method defines…', ['a template string', 'the skeleton of an algorithm in a base method, with steps overridden by subclasses', 'a decorator', 'a factory'], 1, 'Hooks.'],
-  ['m', 'Chain of Responsibility passes a request…', ['to all handlers at once', 'along a chain until a handler deals with it', 'to the first only', 'randomly'], 1, 'Middleware pipelines.'],
-  ['m', 'Visitor pattern separates…', ['data from storage', 'operations from the object structure they operate on', 'classes from modules', 'threads'], 1, 'Add operations without changing node classes.'],
-  ['m', 'Python’s ast.NodeVisitor dispatches on…', ['string comparison', 'visit_<ClassName> method names', 'isinstance chains', 'metaclasses'], 1, 'getattr-based double dispatch.'],
-  ['m', 'Which tool gives type-based dispatch without Visitor boilerplate?', ['functools.singledispatch', 'property', 'partial', 'reduce'], 0, 'Register per type.'],
-  ['m', 'Main benefit of the State pattern?', ['Speed', 'Each state’s rules live in one place; illegal transitions are explicit', 'Less memory', 'Thread safety'], 1, 'No scattered conditionals.'],
-  ['m', 'Python 3.10 feature that simplifies some state/visitor code?', ['walrus', 'structural pattern matching (match/case)', 'f-strings', 'decorators'], 1, 'Match on types and shapes.'],
-  ['m', 'Web framework middleware is an example of…', ['Visitor', 'Chain of Responsibility (each layer may handle or pass on)', 'Singleton', 'Builder'], 1, 'Also logging filters.'],
-  ['m', 'A Template Method hook is…', ['a required abstract step', 'an optional step with a default (often no-op) that subclasses may override', 'a decorator', 'a global'], 1, 'E.g. setUp/tearDown in unittest.'],
-  ['m', 'Hollywood principle (“don’t call us, we’ll call you”) relates to…', ['Template Method / frameworks calling your hooks', 'Singleton', 'Adapter', 'Prototype'], 0, 'Inversion of control.'],
+  ['m', 'State pattern lets an object…', ['be copied', 'register handlers', 'change its behaviour when its internal state changes, via state objects', 'cache'], 2, 'Replaces state if/elif chains.'],
+  ['m', 'Template Method defines…', ['a template string', 'a decorator', 'a factory', 'the skeleton of an algorithm in a base method, with steps overridden by subclasses'], 3, 'Hooks.'],
+  ['m', 'Chain of Responsibility passes a request…', ['to all handlers at once', 'to the first only', 'along a chain until a handler deals with it', 'randomly'], 2, 'Middleware pipelines.'],
+  ['m', 'Visitor pattern separates…', ['data from storage', 'classes from modules', 'threads', 'operations from the object structure they operate on'], 3, 'Add operations without changing node classes.'],
+  ['m', 'Python’s ast.NodeVisitor dispatches on…', ['string comparison', 'isinstance chains', 'visit_<ClassName> method names', 'metaclasses'], 2, 'getattr-based double dispatch.'],
+  ['m', 'Which tool gives type-based dispatch without Visitor boilerplate?', ['property', 'partial', 'reduce', 'functools.singledispatch'], 3, 'Register per type.'],
+  ['m', 'Main benefit of the State pattern?', ['Speed', 'Less memory', 'Each state’s rules live in one place; illegal transitions are explicit', 'Thread safety'], 2, 'No scattered conditionals.'],
+  ['m', 'Python 3.10 feature that simplifies some state/visitor code?', ['walrus', 'f-strings', 'decorators', 'structural pattern matching (match/case)'], 3, 'Match on types and shapes.'],
+  ['m', 'Web framework middleware is an example of…', ['Visitor', 'Singleton', 'Chain of Responsibility (each layer may handle or pass on)', 'Builder'], 2, 'Also logging filters.'],
+  ['m', 'A Template Method hook is…', ['a required abstract step', 'a decorator', 'a global', 'an optional step with a default (often no-op) that subclasses may override'], 3, 'E.g. setUp/tearDown in unittest.'],
+  ['m', 'Hollywood principle (“don’t call us, we’ll call you”) relates to…', ['Singleton', 'Adapter', 'Template Method / frameworks calling your hooks', 'Prototype'], 2, 'Inversion of control.'],
   ['m', 'Visitor’s weakness?', ['Cannot add operations', 'Adding a new node type requires updating every visitor', 'Slow', 'No recursion'], 1, 'Trade-off vs adding operations.'],
   ['m', 'In a chain of responsibility, what should happen if no handler handles the request?', ['Silent ignore always', 'A defined default: fallback handler, error, or None, documented', 'Crash', 'Restart'], 1, 'Make the end explicit.'],
   ['m', 'A finite state machine’s transitions are best represented as…', ['scattered ifs', 'a table/dict mapping (state, event) → next state, or state classes', 'globals', 'strings in comments'], 1, 'Data-driven transitions.'],
   ['m', 'Why prefer composition (a list of handler callables) over subclassing for a chain?', ['Speed', 'Handlers can be reordered/added at runtime and tested independently', 'Required', 'Memory'], 1, 'Flexible pipelines.'],
   ['m', 'unittest.TestCase.setUp/tearDown illustrate…', ['Visitor', 'Template Method hooks', 'Observer', 'Proxy'], 1, 'The runner calls your hooks.'],
   ['m', 'Double dispatch means…', ['calling twice', 'the operation depends on the runtime types of two objects (visitor and node)', 'two threads', 'recursion'], 1, 'Visitor implements it.'],
-  ['m', 'An Enum is a good fit for…', ['state names in a state machine', 'database connections', 'visitors', 'commands'], 0, 'Closed set of states.'],
+  ['m', 'An Enum is a good fit for…', ['database connections', 'visitors', 'commands', 'state names in a state machine'], 3, 'Closed set of states.'],
   ['m', 'Which signals a need for the State pattern?', ['One status field', 'Many methods each starting with if self.status == ... elif ...', 'Pure functions', 'Small classes'], 1, 'Scattered state conditionals.'],
   ['m', 'match/case with class patterns calls which attribute to map positional sub-patterns?', ['__slots__', '__match_args__', '__dict__', '__annotations__'], 1, 'Dataclasses generate it.'],
   ['o', `class Draft:
@@ -1024,23 +784,23 @@ def timing_mw(req, nxt):
 /* == end behavioural-patterns-2 == */
 /* == architecture-patterns == */
 'architecture-patterns': [
-  ['m', 'What is the Repository pattern?', ['A git repo', 'An abstraction over data access presenting domain objects like an in-memory collection', 'A cache', 'A logger'], 1, 'Hides SQL/ORM details.'],
-  ['m', 'Unit of Work coordinates…', ['logging', 'a set of changes committed (or rolled back) atomically as one business transaction', 'threads', 'imports'], 1, 'SQLAlchemy Session implements it.'],
-  ['m', 'Dependency injection means…', ['global imports', 'passing collaborators into objects instead of creating them inside', 'singletons', 'metaclasses'], 1, 'Testability and flexibility.'],
-  ['m', 'A plugin registry is typically filled by…', ['manual editing of a core file', 'decorators, __init_subclass__ or entry points', 'eval', 'environment variables only'], 1, 'Open for extension.'],
-  ['m', 'Service layer pattern places…', ['SQL in views', 'use-case orchestration (transactions, domain calls) in service functions between API and domain', 'everything in models', 'logic in templates'], 1, 'Thin controllers.'],
-  ['m', 'What is a “fat model / anemic model” debate about?', ['Database size', 'Whether behaviour lives in domain objects or in services operating on data-only objects', 'Memory', 'Typing'], 1, 'Balance matters.'],
-  ['m', 'Which is an anti-pattern?', ['Dependency injection', 'God object / service locator everywhere / circular dependencies between layers', 'Repository', 'Unit of work'], 1, 'Coupling smells.'],
-  ['m', 'Hexagonal (ports and adapters) architecture keeps…', ['UI in the core', 'the domain core independent of frameworks; I/O happens in adapters implementing ports', 'SQL in domain', 'no tests'], 1, 'Dependencies point inward.'],
-  ['m', 'Why use an in-memory fake repository in tests?', ['Production speed', 'Fast, deterministic unit tests of services without a database', 'Required by pytest', 'Memory'], 1, 'Contract tests ensure parity.'],
-  ['m', 'The transactional outbox pattern solves…', ['slow queries', 'atomically saving state and recording events to publish later, avoiding lost or phantom messages', 'caching', 'auth'], 1, 'Dual-write problem.'],
-  ['m', 'CQRS separates…', ['code and tests', 'commands (writes) from queries (reads), possibly with different models', 'threads', 'modules'], 1, 'Useful at scale; overkill for CRUD.'],
+  ['m', 'What is the Repository pattern?', ['A git repo', 'A cache', 'An abstraction over data access presenting domain objects like an in-memory collection', 'A logger'], 2, 'Hides SQL/ORM details.'],
+  ['m', 'Unit of Work coordinates…', ['logging', 'threads', 'imports', 'a set of changes committed (or rolled back) atomically as one business transaction'], 3, 'SQLAlchemy Session implements it.'],
+  ['m', 'Dependency injection means…', ['global imports', 'singletons', 'passing collaborators into objects instead of creating them inside', 'metaclasses'], 2, 'Testability and flexibility.'],
+  ['m', 'A plugin registry is typically filled by…', ['manual editing of a core file', 'eval', 'environment variables only', 'decorators, __init_subclass__ or entry points'], 3, 'Open for extension.'],
+  ['m', 'Service layer pattern places…', ['SQL in views', 'everything in models', 'use-case orchestration (transactions, domain calls) in service functions between API and domain', 'logic in templates'], 2, 'Thin controllers.'],
+  ['m', 'What is a “fat model / anemic model” debate about?', ['Database size', 'Memory', 'Typing', 'Whether behaviour lives in domain objects or in services operating on data-only objects'], 3, 'Balance matters.'],
+  ['m', 'Which is an anti-pattern?', ['Dependency injection', 'Repository', 'God object / service locator everywhere / circular dependencies between layers', 'Unit of work'], 2, 'Coupling smells.'],
+  ['m', 'Hexagonal (ports and adapters) architecture keeps…', ['UI in the core', 'SQL in domain', 'no tests', 'the domain core independent of frameworks; I/O happens in adapters implementing ports'], 3, 'Dependencies point inward.'],
+  ['m', 'Why use an in-memory fake repository in tests?', ['Production speed', 'Required by pytest', 'Fast, deterministic unit tests of services without a database', 'Memory'], 2, 'Contract tests ensure parity.'],
+  ['m', 'The transactional outbox pattern solves…', ['slow queries', 'caching', 'auth', 'atomically saving state and recording events to publish later, avoiding lost or phantom messages'], 3, 'Dual-write problem.'],
+  ['m', 'CQRS separates…', ['code and tests', 'threads', 'commands (writes) from queries (reads), possibly with different models', 'modules'], 2, 'Useful at scale; overkill for CRUD.'],
   ['m', 'A service locator differs from DI because…', ['it is faster', 'objects pull dependencies from a global registry, hiding them', 'it is explicit', 'it is typed'], 1, 'Often considered an anti-pattern.'],
   ['m', 'Where should database transactions usually be controlled?', ['In repositories per call', 'At the use-case/service level (unit of work around the whole operation)', 'In templates', 'Never'], 1, 'One business operation, one transaction.'],
   ['m', 'Which is a sign of a leaky abstraction in a repository?', ['Returning domain objects', 'Callers passing raw SQL or ORM query objects through it', 'Using methods like add/get', 'Tests with fakes'], 1, 'Defeats the purpose.'],
   ['m', 'Composition root is…', ['the main class', 'the single place where the application’s object graph is assembled', 'the root module', 'a metaclass'], 1, 'Usually main() or create_app().'],
   ['m', 'Event-driven architecture inside a monolith often uses…', ['Kafka only', 'in-process domain events dispatched after commit', 'globals', 'threads'], 1, 'Decouple side effects.'],
-  ['m', 'Which anti-pattern is “pass a dict everywhere instead of types”?', ['Primitive obsession / stringly typed data', 'DI', 'Repository', 'UoW'], 0, 'Use dataclasses/value objects.'],
+  ['m', 'Which anti-pattern is “pass a dict everywhere instead of types”?', ['DI', 'Repository', 'UoW', 'Primitive obsession / stringly typed data'], 3, 'Use dataclasses/value objects.'],
   ['m', 'What does “functional core, imperative shell” recommend?', ['Use only lambdas', 'Pure decision logic in the core; I/O at the edges', 'No classes', 'Global state'], 1, 'Easy testing.'],
   ['m', 'Why avoid circular dependencies between modules/layers?', ['Style', 'They cause import errors and indicate tangled responsibilities', 'Speed', 'Memory'], 1, 'Enforce layering (import-linter).'],
   ['m', 'Plugin discovery across installed packages uses…', ['os.walk', 'importlib.metadata entry points', 'sys.path hacks', 'eval'], 1, 'Standard mechanism.'],
@@ -1312,4 +1072,247 @@ def process_refund(db, order_id, today, pay):
     return decision`],
 ],
 /* == end architecture-patterns == */
+/* == creational-patterns == */
+'creational-patterns': [
+  ["m", "A web server runs with four worker processes. The ticket numbers come from a singleton counter. What happens?", ["All numbers are unique","Only the first process can sell","Python shares the object between the processes","Each process has its own counter, so numbers occur several times"], 3, "“Only one” holds per process. Numbers for the whole system belong in the database."],
+  ["m", "What is the simplest Pythonic factory?", ["An abstract factory class","A metaclass","A function or a dict mapping names to classes/callables","A singleton"], 2, "Classes are callables already."],
+  ["m", "What distinguishes the classic factory method from a dict of classes?", ["It is faster","It works without classes","It always returns the same object","The subclass decides by overriding a gap in a process; the dict decides by a value"], 3, "Choose by the class of the creator, or by a key at run time."],
+  ["m", "Abstract Factory creates…", ["one object","singletons","families of related objects that must be used together (e.g. a UI theme’s widgets)","copies"], 2, "Consistency across products."],
+  ["m", "Builder is useful when…", ["objects are tiny","you need one instance","cloning","construction has many optional steps or parameters and should read clearly"], 3, "Fluent step-by-step construction."],
+  ["m", "Why is Builder less needed in Python than Java?", ["Python has no classes","It is deprecated","Keyword arguments with defaults and dataclasses cover many cases","GIL"], 2, "Telescoping constructors are rare."],
+  ["m", "The most Pythonic singleton is…", ["A metaclass","A class decorator","Borg","A module-level instance (modules are imported once)"], 3, "Simple and explicit."],
+  ["m", "Main problem with singletons?", ["Speed","Memory","Hidden global state that complicates testing and coupling","They cannot have methods"], 2, "Prefer dependency injection."],
+  ["m", "`copy.copy(template).notes.append(\"x\")`. What does the template look like afterwards?", ["Unchanged","It is empty","A TypeError is raised","It has the new note too: the inner list is the same one"], 3, "A flat copy shares inner lists. A frozen template and `replace` avoid that."],
+  ["m", "Borg (monostate) pattern shares…", ["the instance","methods","state: all instances share one __dict__","nothing"], 2, "Instances differ but state is shared."],
+  ["m", "A self-registering factory typically uses…", ["global variables only","__init_subclass__ or a registration decorator","eval","reflection over files"], 1, "Open/closed extension."],
+  ["m", "Which built-in is an example of an alternative constructor?", ["len","print","id","dict.fromkeys"], 3, "Also datetime.fromisoformat, int.from_bytes."],
+  ["m", "A singleton stores its object in `__new__` and sets `self.next = 1` in `__init__`. What does the second call of the class do?", ["It returns the object unchanged","It raises","It returns the same object, but `__init__` runs again and resets `next`","It creates a second object"], 2, "After `__new__` Python calls `__init__` each time the result is an instance of the class."],
+  ["m", "What is the price of creating the database connection only at the first use?", ["More memory","A wrong password is noticed only by the first user, not at the start","It works only with threads","None"], 1, "Servers often create early on purpose, in order to fail early."],
+  ["m", "Why is `cls(...)` in a classmethod factory better than hard-coding the class?", ["Shorter","Subclasses inherit the factory and get instances of their own type","Faster","Required"], 1, "Polymorphic construction."],
+  ["m", "In tests, factories help by…", ["slowing down tests","centralising test data creation with sensible defaults (factory_boy style)","removing asserts","nothing"], 1, "make_user(name=\"x\")."],
+  ["m", "Which is a sign you need a factory?", ["One class with one constructor","if/elif chains choosing classes based on configuration in many places","Pure functions","Constants"], 1, "Centralise the decision."],
+  ["m", "Dependency injection containers mainly automate…", ["testing","object creation and wiring of dependencies","logging","caching"], 1, "Construction concerns."],
+  ["m", "`functools.partial(Connection, timeout=5)` acts as…", ["a singleton","a pre-configured factory","a builder","a prototype"], 1, "Callable that creates configured objects."],
+  ["m", "A metaclass-based singleton overrides…", ["__new__ of the class","__call__ of the metaclass","__init__","__del__"], 1, "Intercepts every instantiation."],
+  ["o", `class Csv:
+    def export(self, rows): return "csv:" + str(len(rows))
+class Json:
+    def export(self, rows): return "json:" + str(len(rows))
+EXPORTERS = {"csv": Csv, "json": Json}
+def make(kind): return EXPORTERS[kind]()
+print(make("json").export([1, 2]), make("csv").export([]))`, ["csv:2 json:0","KeyError","json:2 csv:0","json:2 json:0"], 2, "A dict-based factory."],
+  ["o", `class Shape:
+    registry = {}
+    def __init_subclass__(cls, kind, **kw):
+        super().__init_subclass__(**kw)
+        Shape.registry[kind] = cls
+    @classmethod
+    def create(cls, kind, *a): return Shape.registry[kind](*a)
+class Circle(Shape, kind="circle"):
+    def __init__(self, r): self.r = r
+print(type(Shape.create("circle", 2)).__name__, list(Shape.registry))`, ["Shape ['circle']","KeyError","Circle []","Circle ['circle']"], 3, "Self-registering subclasses."],
+  ["o", `class Query:
+    def __init__(self): self.parts = []
+    def select(self, *c): self.parts.append("SELECT " + ", ".join(c)); return self
+    def where(self, cond): self.parts.append("WHERE " + cond); return self
+    def build(self): return " ".join(self.parts)
+print(Query().select("id", "name").where("age > 18").build())`, ["SELECT id name WHERE age > 18","WHERE age > 18 SELECT id, name","SELECT id, name WHERE age > 18","TypeError"], 2, "Each method returns `self`, so that the calls can be chained."],
+  ["o", `class One:
+    _obj = None
+    def __new__(cls, *a):
+        if cls._obj is None: cls._obj = super().__new__(cls)
+        return cls._obj
+    def __init__(self, n=0): self.n = n
+a = One(5)
+b = One()
+print(a is b, a.n)`, ["True 5","False 5","TypeError","True 0"], 3, "The same object, but `__init__` runs again with the default 0."],
+  ["o", `class Single(type):
+    _inst = {}
+    def __call__(cls, *a):
+        if cls not in cls._inst:
+            cls._inst[cls] = super().__call__(*a)
+        return cls._inst[cls]
+class Db(metaclass=Single):
+    def __init__(self, url): self.url = url
+a, b = Db("x"), Db("y")
+print(a is b, b.url)`, ["True x","False y","True y","TypeError"], 0, "Second call returns the cached instance (url unchanged)."],
+  ["o", `class Borg:
+    _shared = {}
+    def __init__(self): self.__dict__ = self._shared
+a, b = Borg(), Borg()
+a.x = 1
+print(b.x, a is b)`, ["1 False","1 True","AttributeError","None False"], 0, "Shared state, distinct instances."],
+  ["o", `import copy
+class Doc:
+    def __init__(self, tags): self.tags = tags
+proto = Doc(["draft"])
+d1 = copy.copy(proto); d2 = copy.deepcopy(proto)
+d1.tags.append("x"); d2.tags.append("y")
+print(proto.tags, d2.tags)`, ["['draft', 'x'] ['draft', 'y']","['draft'] ['draft', 'y']","['draft', 'x', 'y'] ['draft', 'y']","TypeError"], 0, "Prototype: shallow copies share the list."],
+  ["o", `class Animal:
+    def speak(self): return self.make_sound().upper()
+    def make_sound(self): raise NotImplementedError
+class Dog(Animal):
+    def make_sound(self): return "woof"
+print(Dog().speak())`, ["WOOF","woof","NotImplementedError","TypeError"], 0, "Factory-method-like hook."],
+  ["o", `from functools import partial
+class Conn:
+    def __init__(self, host, timeout=1): self.host, self.timeout = host, timeout
+fast = partial(Conn, timeout=0.5)
+c = fast("db")
+print(c.host, c.timeout, type(c).__name__)`, ["db 0.5 Conn","db 1 Conn","db 0.5 partial","TypeError"], 0, "partial as a factory."],
+  ["o", `class Pool:
+    def __init__(self, make, size):
+        self.free = [make() for _ in range(size)]
+    def acquire(self): return self.free.pop()
+    def release(self, x): self.free.append(x)
+made = []
+p = Pool(lambda: made.append(1) or len(made), 2)
+x = p.acquire(); p.release(x); y = p.acquire()
+print(len(made), x == y)`, ["2 True","3 False","2 False","1 True"], 0, "Objects are reused, not recreated."],
+  ["o", `KINDS = {}
+def kind(name):
+    def enter(cls):
+        KINDS[name] = cls
+        return cls
+    return enter
+@kind("day")
+class Day: pass
+@kind("day")
+class Evening: pass
+print(len(KINDS), KINDS["day"].__name__)`, ["1 Evening","2 Day","1 Day","ValueError"], 0, "The second entry quietly replaces the first. A good decorator refuses it."],
+  ["o", `class Theme:
+    def button(self): raise NotImplementedError
+    def checkbox(self): raise NotImplementedError
+class Dark(Theme):
+    def button(self): return "dark-button"
+    def checkbox(self): return "dark-checkbox"
+def render(theme): return [theme.button(), theme.checkbox()]
+print(render(Dark()))`, ["['dark-button', 'dark-checkbox']","NotImplementedError","['dark-button']","[]"], 0, "Abstract factory producing a consistent family."],
+  ["t", "Compare Factory Method, Abstract Factory and a simple factory function in Python.", "A simple factory is a function (or dict lookup) that returns an instance of the right class given input: `make_exporter(\"csv\")`. Factory Method puts creation in an overridable method so subclasses decide the concrete product (`Dialog.create_button()`), useful in frameworks with template methods. Abstract Factory is an object providing several creation methods for a family of related products that must match (all widgets of one theme, all clients of one cloud provider). In Python, because classes are first-class callables, simple factories (functions, dicts, partials, classmethods) cover most needs; use the heavier patterns when variation comes in families or is decided by subclasses."],
+  ["t", "Why are singletons discouraged, and what are better alternatives in Python?", "Singletons are global mutable state in disguise: hidden dependencies (any code can reach them), shared state between tests, difficulty substituting fakes, and concurrency issues. Enforcing “only one instance” in the class also conflates lifecycle management with behaviour. Alternatives: create one instance in the composition root and pass it where needed (dependency injection); a module-level instance when a single process-wide object is natural (logging config, a settings object), with a way to override it in tests; or a factory function with caching (`functools.cache`) that can be cleared."],
+  ["t", "When is the Builder pattern still useful in Python?", "When construction is a multi-step process with validation between steps, when the object being built is immutable but assembled incrementally, or when building a domain-specific language: SQL/query builders (SQLAlchemy select().where()), HTTP request builders, test data builders, document/report generators, configuration of complex pipelines. For objects that only need many optional parameters, keyword arguments with defaults, dataclasses and `dataclasses.replace` are simpler."],
+  ["t", "Explain self-registering factories and their trade-offs.", "Each implementation registers itself with a central registry at definition time, typically via `__init_subclass__` (with a class keyword like `kind=\"csv\"`) or a decorator (`@register(\"csv\")`). The factory then looks up the registry by key, so adding a new type requires no changes to the factory (open/closed). Trade-offs: registration only happens if the module is imported (needs an explicit import list or entry points), registry keys must be unique (check for duplicates), and implicit registration is harder to trace; tests may need isolated registries."],
+  ["t", "How does the Prototype pattern map to Python, and what are the pitfalls?", "Prototype creates objects by cloning a configured template: in Python via `copy.copy` (shallow) or `copy.deepcopy`, or `dataclasses.replace` for dataclasses, optionally customised with `__copy__`/`__deepcopy__`. Pitfalls: shallow copies share mutable nested data (changing one clone’s list changes the prototype), deep copies can be expensive or fail on resources (locks, sockets), and identity-based data (ids, timestamps) must often be regenerated after cloning. Immutable prototypes avoid most issues."],
+  ["t", "How would you implement lazy initialisation safely in a multi-threaded program?", "Use double-checked locking: check whether the resource exists; if not, acquire a lock, check again, create it and store it. `functools.cache` on a zero-argument factory function is also thread-safe for the cache structure but may call the factory twice under contention. For per-instance lazy attributes, cached_property is not locked since 3.12, so add a lock if creation must happen once. For module-level heavy objects, module `__getattr__` or an explicit `get_client()` function with a lock works well."],
+  ["t", "What is an object pool and when should you use one?", "An object pool keeps a set of reusable, expensive-to-create objects (database connections, HTTP connections, threads, large buffers): callers acquire one, use it, and release it back instead of creating and destroying objects each time. Pools bound concurrency (max size) and amortise creation cost. Use existing pools (DB drivers, SQLAlchemy, httpx clients, ThreadPoolExecutor) rather than writing your own; when you must, handle validation of returned objects, timeouts on acquire, maximum size, and resetting state between users. Release with a context manager to avoid leaks."],
+  ["t", "Compare a metaclass singleton, a module-level instance and dependency injection.", "Metaclass singleton: guarantees one instance per class by overriding metaclass `__call__`; heavy machinery, hides the constraint, complicates subclassing and tests (state persists). Module-level instance: simple and explicit (`settings = Settings()`), naturally single per process; tests can monkeypatch the module attribute, but code reaching for the global remains coupled. Dependency injection: create one instance in the composition root and pass it to whoever needs it; the “single” is a wiring decision, tests pass fakes, no global access. Prefer DI for application services, module instances for simple configuration."],
+  ["t", "How do classmethods implement alternative constructors, and how do they relate to factories?", "A classmethod receives the class (`cls`) and returns `cls(...)` built from another representation: `Date.fromisoformat`, `User.from_dict`, `Config.from_env`. They are factories attached to the type, discoverable and polymorphic: subclasses inherit them and get instances of their own type. Use them for conversion and parsing; keep `__init__` as the canonical constructor taking already-validated parts. For choosing between different classes, use a separate factory function or registry."],
+  ["t", "How do factories improve testability?", "Code that creates its dependencies internally (`self.db = PostgresDb(url)`) cannot be tested without a real database. Receiving a factory or an instance (`def __init__(self, db_factory=PostgresDb)`) lets tests substitute fakes. Test-data factories (factory_boy, or simple `make_user(**overrides)` helpers) produce valid objects with sensible defaults, so tests specify only what matters. Factories also centralise construction logic, so changes (new required field) are made once."],
+  ["c", "Registry-based factory", "Implement `Notifier` base with `__init_subclass__(cls, channel)` registering subclasses by channel, and `Notifier.create(channel, **config)` returning an instance (ValueError for unknown channels, listing known ones). Provide `Email(channel=\"email\")` and `Sms(channel=\"sms\")` storing their config. Duplicate channels must raise TypeError at definition time.", `class Notifier:
+    @classmethod
+    def create(cls, channel, **config):
+        if channel == "email":
+            return Email(**config)
+        return Sms(**config)
+
+class Email(Notifier):
+    def __init__(self, **config): self.config = config
+class Sms(Notifier):
+    def __init__(self, **config): self.config = config`, `e = Notifier.create("email", host="smtp")
+assert type(e).__name__ == "Email" and e.config == {"host": "smtp"}
+assert type(Notifier.create("sms")).__name__ == "Sms"
+try:
+    Notifier.create("pigeon"); raise AssertionError
+except ValueError as err:
+    assert "email" in str(err) and "sms" in str(err)
+try:
+    class Email2(Notifier, channel="email"):
+        pass
+    raise AssertionError("duplicate must raise")
+except TypeError:
+    pass`, `class Notifier:
+    _registry = {}
+    def __init_subclass__(cls, /, channel, **kw):
+        super().__init_subclass__(**kw)
+        if channel in Notifier._registry:
+            raise TypeError("duplicate channel " + channel)
+        Notifier._registry[channel] = cls
+    def __init__(self, **config):
+        self.config = config
+    @classmethod
+    def create(cls, channel, **config):
+        try:
+            klass = Notifier._registry[channel]
+        except KeyError:
+            raise ValueError(f"unknown channel {channel!r}; known: {sorted(Notifier._registry)}") from None
+        return klass(**config)
+
+class Email(Notifier, channel="email"):
+    pass
+class Sms(Notifier, channel="sms"):
+    pass`],
+  ["c", "Fluent, validated builder", "Write `RequestBuilder(url)` with chainable `method(m)`, `header(k, v)`, `json(data)` and `build()` returning a dict `{\"url\", \"method\", \"headers\", \"body\"}`. Defaults: method \"GET\", headers {}, body None. `json()` sets body to a JSON string and adds header \"Content-Type: application/json\". `build()` raises ValueError if a GET has a body. Builders must not share header dicts.", `class RequestBuilder:
+    headers = {}
+    def __init__(self, url):
+        self.url = url
+    def header(self, k, v):
+        self.headers[k] = v`, `r = RequestBuilder("/x").method("POST").header("X-Id", "1").json({"a": 1}).build()
+assert r == {"url": "/x", "method": "POST", "headers": {"X-Id": "1", "Content-Type": "application/json"}, "body": '{"a": 1}'}, r
+assert RequestBuilder("/y").build() == {"url": "/y", "method": "GET", "headers": {}, "body": None}
+try:
+    RequestBuilder("/z").json({}).build(); raise AssertionError
+except ValueError:
+    pass`, `import json as _json
+
+class RequestBuilder:
+    def __init__(self, url):
+        self._url, self._method, self._headers, self._body = url, "GET", {}, None
+    def method(self, m):
+        self._method = m.upper()
+        return self
+    def header(self, k, v):
+        self._headers[k] = v
+        return self
+    def json(self, data):
+        self._body = _json.dumps(data)
+        self._headers["Content-Type"] = "application/json"
+        return self
+    def build(self):
+        if self._method == "GET" and self._body is not None:
+            raise ValueError("GET requests cannot have a body")
+        return {"url": self._url, "method": self._method, "headers": dict(self._headers), "body": self._body}`],
+  ["c", "Lazy, cached, resettable provider", "Write `Provider(factory)` exposing `get()` that calls `factory()` only on first use and returns the same object afterwards, `reset()` to drop it, and `override(obj)` (a context manager) that temporarily returns `obj` from `get()` (for tests), restoring afterwards even on error.", `class Provider:
+    def __init__(self, factory):
+        self.factory = factory
+    def get(self):
+        return self.factory()`, `made = []
+p = Provider(lambda: made.append(1) or object())
+a = p.get(); b = p.get()
+assert a is b and len(made) == 1
+with p.override("fake"):
+    assert p.get() == "fake"
+assert p.get() is a
+try:
+    with p.override("x"):
+        raise RuntimeError
+except RuntimeError:
+    pass
+assert p.get() is a
+p.reset()
+assert p.get() is not a and len(made) == 2`, `from contextlib import contextmanager
+
+class Provider:
+    _MISSING = object()
+    def __init__(self, factory):
+        self.factory = factory
+        self._value = self._MISSING
+        self._overrides = []
+    def get(self):
+        if self._overrides:
+            return self._overrides[-1]
+        if self._value is self._MISSING:
+            self._value = self.factory()
+        return self._value
+    def reset(self):
+        self._value = self._MISSING
+    @contextmanager
+    def override(self, obj):
+        self._overrides.append(obj)
+        try:
+            yield obj
+        finally:
+            self._overrides.pop()`],
+],
+/* == end creational-patterns == */
 };

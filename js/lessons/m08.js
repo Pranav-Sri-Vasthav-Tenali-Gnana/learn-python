@@ -1,105 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == creational-patterns == */
-'creational-patterns': lesson({
-  learn: ['Explain what creational patterns solve', 'Implement Factory Method and a registry-based factory', 'Implement Abstract Factory for families of objects', 'Implement Builder (and know when keyword arguments suffice)', 'Implement Singleton three ways and explain why modules usually win', 'Use Prototype via copy'],
-  met: ['Coupling', 'Flexibility', 'Pythonic'],
-  boxes: [['fm', 'Factory method', 'gear', 'create by key'], ['af', 'Abstract factory', 'layers', 'families'], ['builder', 'Builder', 'tool', 'step by step'], ['single', 'Singleton', 'key', 'one instance'], ['proto', 'Prototype', 'grid', 'clone']],
-  steps: [
-    { tag: 'SETUP', n: 'Why', h: 'Creational patterns: decouple “what” from “how it is built”',
-      p: ['The Gang of Four (Gamma, Helm, Johnson, Vlissides, 1994) catalogued 23 design patterns in three groups: **creational** (how objects are created), **structural** (how they are composed) and **behavioural** (how they interact). Creational patterns stop client code from hard-coding concrete classes: `exporter = CsvExporter()` scattered everywhere means every new format edits every caller.',
-        'Python changes the picture: classes and functions are first-class objects, so many patterns shrink to a dict or a function. This module teaches each pattern’s **intent** and its **Pythonic** form, because interviewers ask both; **The module “Complete Design Patterns”** then gives every one of the 23 patterns its own in-depth lesson.'],
-      c: ['key', 'Patterns are named solutions to recurring problems. In Python many become a dict, a function or a module.'], on: ['fm', 'af', 'builder', 'single', 'proto'], note: 'GoF: 5 creational · 7 structural · 11 behavioural', m: ['high', '—', '—'] },
-    { tag: 'CONCEPT', n: 'Factory method', h: 'Factory Method: create through one place',
-      p: ['Intent: let a method decide **which class** to instantiate, so callers depend on an interface, not concrete classes. Classic form: a creator class with an overridable `create_exporter()` method. Pythonic form: since classes are callables, a **registry dict** maps keys to classes: `EXPORTERS = {"csv": CsvExporter, "json": JsonExporter}` and `def make_exporter(fmt): return EXPORTERS[fmt]()`.',
-        'Even better, subclasses **register themselves** with `__init_subclass__` (module “Decorators Inside Out”, lesson 3): adding a format is adding a class, with no edits elsewhere (Open/Closed). The playground exercise “Factory with self-registering subclasses” builds exactly this with tests.'],
-      c: ['key', 'Pythonic factory = dict of classes (or self-registering subclasses); callers ask by key.'], on: ['fm'], note: 'class Exporter:\n    registry = {}\n    def __init_subclass__(cls, fmt, **kw): Exporter.registry[fmt] = cls\nExporter.registry["csv"]()', m: ['lower', 'high', 'registry'] },
-    { tag: 'CONCEPT', n: 'Abstract factory', h: 'Abstract Factory: families that belong together',
-      p: ['Intent: create **families** of related objects that must match: a cloud provider family (storage client + queue client + secrets client for AWS or GCP), or a UI theme (button + dialog for light or dark). An abstract factory interface has one method per product; each concrete factory returns a consistent family, so code never mixes an AWS queue with GCP storage.',
-        'Pythonic form: a small class or a module per family exposing the same functions, chosen once at startup: `provider = AWS() if env == "aws" else GCP()`, then `provider.storage()`, `provider.queue()`. With Protocols (module “Advanced OOP”) the interface is checked statically.'],
-      c: ['tip', 'Abstract factory = one object per family with matching creator methods; pick the family once at startup.'], on: ['af'], note: 'class CloudFactory(Protocol):\n    def storage(self) -> Storage: ...\n    def queue(self) -> Queue: ...', m: ['lower', 'high', 'families'] },
-    { tag: 'CONCEPT', n: 'Builder', h: 'Builder: complex objects step by step',
-      p: ['Intent: construct a complex object step by step, separating construction from representation, especially when many parts are optional. Classic example: building an HTTP request or SQL query: `Query("orders").where("status = ?", "paid").order_by("id").limit(10).build()`. Each method returns `self` (a **fluent interface**), and `build()` validates and returns an immutable result.',
-        'In Python, **keyword arguments with defaults** remove most builders (`Request(url, method="POST", timeout=5, headers=…)`). Keep builders for genuinely incremental construction: query builders (SQLAlchemy’s `select().where().order_by()`), prompt builders assembling LLM messages, and test-data builders.'],
-      c: ['tip', 'Keyword arguments replace most builders; keep fluent builders for incremental construction (queries, prompts).'], on: ['builder'], note: 'q = Query("orders").where("status = ?", "paid").order_by("id").limit(10).build()', m: ['lower', 'high', 'fluent'] },
-    { tag: 'THEORY', n: 'Singleton', h: 'Theory: Singleton and why it is controversial',
-      p: ['Intent: a class with exactly **one** instance and a global access point (configuration, a connection pool). Three Python implementations: overriding `__new__` to return a cached instance; a metaclass that caches instances per class (module “Metaprogramming”); or simply a **module-level instance**: modules are imported once and cached in `sys.modules`, so `config = Config()` in `settings.py` is already a singleton.',
-        'Singletons are **global state in disguise**: they hide dependencies, make tests order-dependent (state leaks between tests) and complicate concurrency. Prefer creating one instance in the composition root and **injecting** it (module “OOP Foundations”). If you truly need one, use a module-level instance or `functools.cache` on a factory function (`get_settings()` in FastAPI apps).'],
-      c: ['warn', 'Singletons are hidden global state. Prefer one instance injected from the composition root, or a cached factory.'], on: ['single'], bad: [], note: '@functools.cache\ndef get_settings(): return Settings()      # one instance, easy to override in tests', m: ['lower', 'high', 'careful'] },
-    { tag: 'CONCEPT', n: 'Prototype', h: 'Prototype: create by copying',
-      p: ['Intent: create new objects by **cloning** a configured prototype instead of building from scratch: useful when construction is expensive or the configuration is complex (a pre-configured chart style, a base request template, a game entity template). In Python this is `copy.copy` / `copy.deepcopy` (module “Objects & the Data Model”), optionally customised with `__copy__`/`__deepcopy__`, or `dataclasses.replace(proto, field=…)` for frozen dataclasses.',
-        'A registry of prototypes (`TEMPLATES = {"invoice": base_invoice}` then `deepcopy(TEMPLATES[kind])`) combines Prototype with Factory.'],
-      c: ['tip', 'Prototype in Python: deepcopy or dataclasses.replace of a configured template.'], on: ['proto'], note: 'invoice = dataclasses.replace(TEMPLATES["invoice"], customer=c, lines=lines)', m: ['lower', 'high', 'clone'] },
-    { tag: 'CONCEPT', n: 'Object pool', h: 'Object pools and lazy initialisation',
-      p: ['Two creational ideas outside the GoF list are everywhere in backend code. **Object pool**: reuse expensive objects (database connections, HTTP sessions, GPU model instances) instead of creating them per request: SQLAlchemy’s connection pool, `httpx.Client` reuse. **Lazy initialisation**: create on first use (`cached_property`, a module-level `None` filled on first call), to speed startup and avoid work that may never be needed.',
-        'Both are creational in spirit: they control **when** and **how many** objects exist, and both need care with threads (two threads lazily initialising at once) and cleanup (closing pooled resources at shutdown).'],
-      c: ['tip', 'Pools reuse expensive objects; lazy init delays creation. Mind thread safety and shutdown.'], on: ['single', 'proto'], note: 'client = httpx.Client()   # created once, reused for every request (pooled connections)', m: ['lower', 'high', 'pooled'] },
-    { tag: 'TRADE-OFF', n: 'Python changes', h: 'Trade-off: patterns Python makes unnecessary',
-      p: ['Peter Norvig observed in 1996 that 16 of the 23 GoF patterns are invisible or simpler in dynamic languages. In Python: classes are factories (`cls()`), functions are strategies, modules are singletons, `copy` is prototype, keyword arguments replace builders, iterators/generators replace the Iterator pattern, decorators (the syntax) cover much of the Decorator pattern.',
-        'So the interview answer is two-part: explain the classic intent and structure, then show the idiomatic Python version and say why you would choose it. Over-applying Java-style patterns in Python (AbstractFactoryFactory classes) is a recognised anti-pattern.'],
-      c: ['key', 'Know the classic pattern AND its Python form; do not port Java ceremony into Python.'], on: ['fm', 'builder', 'single'], note: 'cls() = factory · function = strategy · module = singleton · copy = prototype · kwargs ≈ builder', m: ['lower', 'high', 'Pythonic'] },
-    { tag: 'CASE', n: 'In a RAG app', h: 'Case: creational patterns in an AI service',
-      p: ['An LLM service picks a model client from configuration (**factory** keyed by provider: `CLIENTS["anthropic"](settings)`), builds prompts incrementally (**builder**: system message, retrieved context, conversation history, user question, with token budget checks in `build()`), keeps one HTTP client per provider (**pool**), loads the tokenizer lazily (**lazy init** with `cache`), and clones a base request template per call (**prototype**).',
-        'None of these require a framework; each is a few lines. Recognising them helps you read frameworks like LangChain, which use exactly these patterns.'],
-      c: ['tip', 'Factory for providers, builder for prompts, pool for clients, lazy init for tokenizers.'], on: ['fm', 'builder', 'proto'], note: 'client = CLIENTS[cfg.provider](cfg) · prompt = PromptBuilder(budget=8000).system(...).context(docs).user(q).build()', m: ['lower', 'high', 'applied'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: creational patterns',
-      table: [['Pattern', 'Pythonic form'], ['Factory method', 'dict of classes / __init_subclass__ registry'], ['Abstract factory', 'one object per family, Protocol interface'], ['Builder', 'kwargs; fluent builder for queries/prompts'], ['Singleton', 'module instance or cached factory; prefer injection'], ['Prototype', 'deepcopy / dataclasses.replace'], ['Pool / lazy', 'reuse clients; cache / cached_property']],
-      c: ['tip', 'Next: structural patterns.'], on: ['fm', 'af', 'builder', 'single', 'proto'], note: 'Decide what to build in one place; let callers just ask.', m: ['lower', 'high', 'applied'] },
-  ],
-  code: { title: 'PYTHON', src: `import copy, functools
-from dataclasses import dataclass, replace
-
-class Exporter:
-    registry = {}
-    def __init_subclass__(cls, fmt, **kw):
-        super().__init_subclass__(**kw)
-        Exporter.registry[fmt] = cls
-    @classmethod
-    def create(cls, fmt):
-        return cls.registry[fmt]()
-
-class CsvExporter(Exporter, fmt="csv"):
-    def export(self, rows): return "\\n".join(",".join(map(str, r)) for r in rows)
-class JsonExporter(Exporter, fmt="json"):
-    def export(self, rows):
-        import json; return json.dumps(rows)
-print(Exporter.create("csv").export([[1, 2], [3, 4]]), Exporter.create("json").export([[1]]))
-
-class Query:
-    def __init__(self, table): self._table, self._where, self._order, self._limit = table, [], None, None
-    def where(self, cond, *params): self._where.append((cond, params)); return self
-    def order_by(self, col): self._order = col; return self
-    def limit(self, n): self._limit = n; return self
-    def build(self):
-        sql = f"SELECT * FROM {self._table}"
-        params = []
-        if self._where:
-            sql += " WHERE " + " AND ".join(c for c, _ in self._where)
-            for _, p in self._where: params.extend(p)
-        if self._order: sql += f" ORDER BY {self._order}"
-        if self._limit: sql += f" LIMIT {int(self._limit)}"
-        return sql, tuple(params)
-print(Query("orders").where("status = ?", "paid").where("total > ?", 100).order_by("id").limit(10).build())
-
-class Settings:
-    def __init__(self): print("  loading settings once"); self.timeout = 5
-@functools.cache
-def get_settings(): return Settings()
-print(get_settings() is get_settings())
-
-@dataclass(frozen=True)
-class Invoice:
-    template: str
-    customer: str = ""
-    currency: str = "INR"
-BASE = Invoice("standard")
-print(replace(BASE, customer="Ada"), copy.deepcopy([BASE])[0] == BASE)` },
-  quiz: [
-    ['Most Pythonic simple factory?', ['An AbstractFactory class hierarchy', 'A dict mapping keys to classes', 'A singleton'], 1, 'Classes are callables.'],
-    ['Why are singletons criticised?', ['They are slow', 'Hidden global state: hard to test and reason about', 'Python forbids them'], 1, 'Prefer injection.'],
-    ['What usually replaces Builder in Python?', ['Keyword arguments with defaults', 'Metaclasses', 'Inheritance'], 0, 'Keep fluent builders for incremental construction.'],
-  ] }),
-/* == end creational-patterns == */
 /* == structural-patterns == */
 'structural-patterns': lesson({
   learn: ['Implement Adapter to fit incompatible interfaces', 'Distinguish the Decorator pattern from @decorator syntax', 'Implement Facade to simplify subsystems', 'Implement Proxy (lazy, protective, caching, remote)', 'Implement Composite for tree structures', 'Choose between them'],
@@ -523,4 +423,226 @@ except OutOfStock as e:
     ['How do third-party packages register plugins with your app?', ['Editing your code', 'Entry points discovered via importlib.metadata', 'Environment variables'], 1, 'Like pytest plugins.'],
   ] }),
 /* == end architecture-patterns == */
+/* == creational-patterns == */
+'creational-patterns': lesson({
+  min: 36,
+  learn: ["Say which question each creational pattern answers","Replace if/elif chains by a dict of classes, and let classes register themselves","Tell factory function, factory method and abstract factory apart","Decide between keyword arguments and a builder","Know what goes wrong with singletons, and what to do in their place","Use lazy creation, templates and pools with care"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["fm","Factory","gear","which class?"],["af","Family","layers","what fits together?"],["builder","Builder","tool","in many steps"],["single","One for all","lock","how many?"],["proto","Template","box","copy and change"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Who decides?", h: "What is wrong with DayTicket()?", 
+      p: ["A museum has ticket machines. They sell day tickets, group tickets and season tickets. In the code `DayTicket(price=12)` stands in nine places: at the button, in the web shop, in the tests, in the import. When the evening ticket arrives, somebody has to find all nine and decide in each of them which class is meant. Creating an object looks harmless, but it ties the place to one certain class.",
+          "The **creational patterns** take this decision out of these places. Five of them are in the book *Design Patterns* of 1994 by the so-called Gang of Four, and each answers one question: **which** class (factory method), **which ones together** (abstract factory), in **how many steps** (builder), **how many** objects (singleton), **like which** other one (prototype). In Python some shrink to a dict or a function. This lesson compares them; the module “Complete Design Patterns” has a lesson of its own for each."],
+      c: ["key","Creating ties a place to a class. The patterns put this decision in one place."], on: ["fm"], o: {"mem":{"l":"Who decides?","c":["DayTicket(…) in nine places","a new kind of ticket","nine changes, or one"],"hl":[2]}},
+      f: [["fm","mem","good","a new kind of ticket"]], note: "which? · which together? · in how many steps? · how many? · like which?", m: ["DayTicket(…) in nine places","a new kind of ticket","nine changes, or one"], hub: [["sys","creational-patterns"]] },
+    { tag: "CONCEPT", n: "A dict", h: "How do I choose a class by its name?", 
+      p: ["The machine knows a word, “day” or “group”, and needs an object. In many languages a chain of `if` follows. In Python a class is an object like any other, so you can put it in a dict: `KINDS = {\"day\": DayTicket, \"group\": GroupTicket}`, and then `KINDS[kind](**data)`. That is a complete factory. It is also a **list**: `sorted(KINDS)` gives the buttons of the machine, and the test goes through all kinds.",
+          "Around it you put a small function, `make_ticket(kind, **data)`, for two reasons. An unknown name should give a helpful message, with the kinds that exist, in place of a bare `KeyError`. And the callers should not know the dict, so that you can do something else inside one day. The value may also be a function or a `partial`: `\"child\": partial(DayTicket, price=5)` is a kind of ticket without a class. Never take the name from outside with `globals()[name]`; that would let a stranger create anything."],
+      c: ["key","Classes are values: a dict from name to class is a factory, and at the same time a list of all kinds."], on: ["fm"], o: {"mem":{"l":"A dict","c":["make_ticket(\"day\")","KINDS[\"day\"] is the class DayTicket","DayTicket(…)"],"hl":[2]}},
+      f: [["fm","mem","good","KINDS[\"day\"] is the class DayTicket"]], note: "KINDS = {\"day\": DayTicket, \"group\": GroupTicket, \"child\": partial(DayTicket, price=5)}", m: ["make_ticket(\"day\")","KINDS[\"day\"] is the class DayTicket","DayTicket(…)"] },
+    { tag: "CONCEPT", n: "Signing up", h: "How does a new kind get into the dict?", 
+      p: ["So far you have to touch two places: the class and the dict. If the class **registers itself**, one is enough. `@kind(\"season\")` above the class is a decorator that enters it in the dict and returns it. Or the base class does it in `__init_subclass__(cls, kind)`, and you write `class SeasonTicket(Ticket, kind=\"season\")`. Plugins, commands of a program and event handlers mostly work in this way.",
+          "The price is a trap that costs hours. Registering happens when the **module is imported**. If nobody imports `season.py`, there is no season ticket, and no error either: “unknown kind: season”. On your machine it works, since a test imports it. So import the folder deliberately at the start, for instance with `pkgutil.iter_modules`, or use entry points for plugins. And let the decorator complain if a name is entered twice; otherwise the later one quietly replaces the earlier."],
+      c: ["key","Registering saves the second place, but only an imported module registers."], on: ["fm"], o: {"mem":{"l":"Signing up","c":["season.py is imported nowhere","its decorator never runs","unknown kind: season"],"hl":[2]}},
+      f: [["fm","mem","good","its decorator never runs"]], note: "@kind(\"season\") · class SeasonTicket(Ticket): …", m: ["season.py is imported nowhere","its decorator never runs","unknown kind: season"] },
+    { tag: "THEORY", n: "Factory method", h: "What does the classic pattern look like?", 
+      p: ["In the book the decision is made by **inheritance**. A base class contains a finished process with a gap in it: `Machine.sell()` takes the money, calls `self.create_ticket()`, prints and counts. `create_ticket` is the *factory method*: the subclass `EveningMachine` overrides it and supplies another class. So the process is written once, and the kind of object is decided below. You can find it in many frameworks, as `get_serializer_class` in Django REST Framework or `makeLogRecord` in `logging`.",
+          "What is the difference to the dict? The dict chooses by a **value** while the program runs. The factory method chooses by the **class of the machine**. If the class exists only for this one gap, it is too much: hand the gap over as an argument, `Machine(create_ticket=EveningTicket)`, since a class can be called like a function. Use the method if the subclass differs in other respects as well. In interviews they like to hear this distinction, because many call every function that creates something a “factory method”."],
+      c: ["key","A finished process with a gap in which the object is created. The subclass fills it."], on: ["fm"], o: {"mem":{"l":"Factory method","c":["EveningMachine().sell()","sell is inherited, create_ticket is overridden","the same process, an EveningTicket"],"hl":[2]}},
+      f: [["fm","mem","good","sell is inherited, create_ticket is overridden"]], note: "def sell(self): ticket = self.create_ticket(); self.print(ticket)", m: ["EveningMachine().sell()","sell is inherited, create_ticket is overridden","the same process, an EveningTicket"] },
+    { tag: "CONCEPT", n: "More ways in", h: "What is from_qr() for?", 
+      p: ["There is one `__init__`, but often several sources: a ticket is created at the machine, read from a QR code, or loaded from the database. A `@classmethod` gives each of them a name: `Ticket.from_qr(text)`, `Ticket.from_row(row)`. The standard library is full of them: `dict.fromkeys`, `datetime.fromisoformat`, `Path.home`. The name says what comes in, and the `__init__` remains simple and contains the checks which hold for all of them.",
+          "It is important to call `cls(…)` and not `Ticket(…)`. Then `SeasonTicket.from_qr(…)` gives a season ticket, without a further line. This is a factory too, though a small one: it does not decide *which* class, it only knows *how* one is created from this source. Converting and checking belongs here, and network access preferably not. If the reading takes long, a function outside is more honest, and it can be `async`, which an `__init__` cannot be."],
+      c: ["key","One name per source, all of them end in `cls(…)`."], on: ["fm"], o: {"mem":{"l":"More ways in","c":["SeasonTicket.from_qr(\"S;2027\")","cls is SeasonTicket","a season ticket, without code of its own"],"hl":[2]}},
+      f: [["fm","mem","good","cls is SeasonTicket"]], note: "@classmethod · def from_qr(cls, text): kind, year = text.split(\";\"); return cls(int(year))", m: ["SeasonTicket.from_qr(\"S;2027\")","cls is SeasonTicket","a season ticket, without code of its own"] },
+    { tag: "CONCEPT", n: "Families", h: "What has to fit together?", 
+      p: ["A machine consists of several devices: screen, printer, card reader. In the museum these are real ones, on your desk they are simulated ones. They must not be **mixed**: a real card reader with a simulated printer takes money and delivers nothing. An *abstract factory* is one object for a whole family, with one method per device: `devices.printer()`, `devices.reader()`. You choose the family once at the start, and mixing is no longer possible.",
+          "In Python it can be a class with these methods, a module with functions of the same name, or a dataclass with three fields that are already filled. Describe the interface with a `Protocol`. Typical families are cloud providers (storage and queue), database dialects, light and dark themes, and “all fakes” for the tests. If there is only **one** product per family, you do not need it: that is an ordinary factory. And a new *product* is expensive, for every family has to be extended."],
+      c: ["key","One object creates all the parts that have to match. Chosen once, at the start."], on: ["af"], o: {"mem":{"l":"Families","c":["devices = Simulated()","printer() and reader() both come from it","no mix of real and simulated"],"hl":[2]}},
+      f: [["af","mem","good","printer() and reader() both come from it"]], note: "class Devices(Protocol): · def printer(self) -> Printer: ... · def reader(self) -> Reader: ...", m: ["devices = Simulated()","printer() and reader() both come from it","no mix of real and simulated"] },
+    { tag: "CONCEPT", n: "In steps", h: "Keyword arguments or a builder?", 
+      p: ["For a guided tour there are many details: language, number of people, time, audio guides, notes. In Java this is the classic case for a *builder*, because there are no named arguments. In Python you write `Tour(language=\"fr\", people=12, audio=True)`, and the defaults stand in the signature. That replaces most builders, and a dataclass with `kw_only=True` adds the checks. A builder with `set_language()` is only a longer way to write the same.",
+          "It is worth it when the object really comes into being **bit by bit**: the steps lie in different places of the program, some depend on conditions, and the order matters or may be repeated, as with an SQL query or a prompt for a language model. Each method returns `self`, so that one can chain them, and `build()` checks the whole and returns a finished, fixed object. It is exactly this border that is valuable: before `build()` it may be incomplete, after it never."],
+      c: ["key","All known at once: named arguments. Collected bit by bit: a builder with a check in `build()`."], on: ["builder"], o: {"mem":{"l":"In steps","c":["TourPlan().stop(\"Egypt\").stop(\"Rome\").build()","the steps collect, build checks","a finished tour or a ValueError"],"hl":[2]}},
+      f: [["builder","mem","good","the steps collect, build checks"]], note: "def stop(self, room): self._stops.append(room); return self", m: ["TourPlan().stop(\"Egypt\").stop(\"Rome\").build()","the steps collect, build checks","a finished tour or a ValueError"] },
+    { tag: "CONCEPT", n: "Only one", h: "How do I make sure that there is only one?", 
+      p: ["Tickets need consecutive numbers, so there should be just one counter. The *singleton* pattern ensures that a class has one object only, and that everybody gets at it. In Python a **module** does that by itself. `numbers = Counter()` in `numbers.py` is executed on the first import, and after that every import gets the same module from `sys.modules`. No trick with `__new__`, no metaclass, and everybody understands it.",
+          "If it should be created only when needed, take a function with a cache: `@functools.cache def get_settings(): return Settings()`. The first call creates, all the others get the same object. Tests can clear it with `get_settings.cache_clear()`, and in FastAPI such a function can be handed to `Depends` and replaced. But first ask whether the **class** has to guarantee it. Mostly it is enough to create one object in `main()` and to hand it in; then it is one because you create one."],
+      c: ["key","A module variable, or a function with `@cache`. Better still: create one and hand it in."], on: ["single"], o: {"mem":{"l":"Only one","c":["from numbers import counter, in five files","the module is executed once","always the same object"],"hl":[2]}},
+      f: [["single","mem","good","the module is executed once"]], note: "@cache · def get_settings(): return Settings()", m: ["from numbers import counter, in five files","the module is executed once","always the same object"] },
+    { tag: "PROBLEM", n: "Traps of the one", h: "Why do two tickets have the same number?", 
+      p: ["The popular version overrides `__new__` and returns the stored object. Yet Python calls `__init__` **every time** after it: `Counter(start=1)` a second time sets the counter back to 1, and the numbers repeat. Besides, all tests share the object, so that a test may pass or fail depending on what ran before it. And the signature of a function no longer shows that it uses a counter; that is a global variable with a nicer name.",
+          "The second trap is bigger: “only one” means **one per process**. A web server with four worker processes has four counters, each of which begins at 1, and two visitors get ticket number 17. The same goes for a cache, a rate limit or a lock kept in an object. What has to be unique for the whole system belongs where everybody can see it: a sequence in the database, a counter in Redis, a UUID. No pattern in your code can do this for you."],
+      c: ["warn","One per process, not one per system. And `__init__` runs again at every call."], bad: ["single"], o: {"mem":{"l":"Traps of the one","c":["four worker processes, one “singleton” each","each counts 1, 2, 3 …","two tickets with number 17"],"hl":[2]}},
+      f: [["single","mem","bad","each counts 1, 2, 3 …"]], note: "unique for all → sequence in the database, or uuid", m: ["four worker processes, one “singleton” each","each counts 1, 2, 3 …","two tickets with number 17"] },
+    { tag: "CONCEPT", n: "Only when needed", h: "What does creating late bring?", 
+      p: ["The card reader takes three seconds to connect. If it is created when the module is imported, every test and every `--help` waits for it, and without a device the import fails. *Lazy* creation waits for the first use: `cached_property` in an object, `@cache` on a function, or `if self._reader is None:`. Since 3.15 the language itself can postpone imports with `lazy import`, which shortens the start of large programs in the same way.",
+          "The price: the error and the waiting time move to the first user. A wrong password shows up when the first visitor pays, and not at the start. So servers often do the opposite on purpose and create everything at the start, to fail **early**. And mind threads: neither `@cache` nor `cached_property` guarantees that the function runs just once, if two threads come at the same time at the beginning. For something that may exist only once take a lock, or create it before the threads start."],
+      c: ["key","Late saves starting time, early shows errors. In servers mostly early, in tools mostly late."], on: ["single"], o: {"mem":{"l":"Only when needed","c":["reader created at import","no device on the developer’s desk","even --help fails"],"hl":[2]}},
+      f: [["single","mem","good","no device on the developer’s desk"]], note: "@cached_property · def reader(self): return CardReader.connect()", m: ["reader created at import","no device on the developer’s desk","even --help fails"] },
+    { tag: "CONCEPT", n: "Like that one", h: "When do I copy instead of creating?", 
+      p: ["For each exhibition there is a ticket with logo, colours, conditions and opening times; only the date and the name differ. So you keep a finished template and make a changed copy of it: the *prototype* pattern. With a frozen dataclass it is one line, `replace(TEMPLATE, date=today)`, and since 3.13 `copy.replace` works for other types too. A template that nobody can change may be shared without any worry.",
+          "If the template can be changed, the old question of copying comes up: `copy.copy` takes over the **same** inner lists, and an additional remark on one ticket appears on all. `deepcopy` copies everything, including things you would rather share, such as a connection, where it fails with a `TypeError`. That is why a frozen template is so pleasant. You also meet the pattern elsewhere, without its name: a base configuration with changes per environment, or test data made from one good example with one wrong field."],
+      c: ["key","A frozen template and `replace` with the differences. With changeable templates mind the lists."], on: ["proto"], o: {"mem":{"l":"Like that one","c":["copy.copy(template).notes.append(\"x\")","the inner list is the same one","the remark is on every ticket"],"hl":[2]}},
+      f: [["proto","mem","good","the inner list is the same one"]], note: "ticket = replace(TEMPLATE, date=today, name=\"Eva\")", m: ["copy.copy(template).notes.append(\"x\")","the inner list is the same one","the remark is on every ticket"] },
+    { tag: "CONCEPT", n: "Borrowed", h: "Why not create a new one each time?", 
+      p: ["A connection to the database costs several round trips through the network before the first question can be asked. A *pool* keeps a few of them ready: you borrow one, use it, and give it back. SQLAlchemy, `httpx.Client` and the executors for threads do so. The pool limits at the same time, for with ten connections the eleventh request has to wait. That protects the database, and it is often the more important effect.",
+          "Three things are needed to make it work. Giving back must be safe even with an error, so `with pool.borrow() as c:`. What is given back must be **clean**: no open transaction, no changed setting, or the next borrower inherits it. And dead ones have to be sorted out, since the other side closes connections that are idle. Do not build it yourself for connections, take the one of your library. For ordinary small objects a pool does not pay; Python creates them in well under a microsecond."],
+      c: ["key","For things expensive to create. Return with `with`, return clean, and set a limit."], on: ["single"], o: {"mem":{"l":"Borrowed","c":["10 connections, 11 requests","the eleventh waits, or gets a timeout","the database is not overrun"],"hl":[2]}},
+      f: [["single","mem","good","the eleventh waits, or gets a timeout"]], note: "with pool.borrow() as conn: …        # given back even if an error occurs", m: ["10 connections, 11 requests","the eleventh waits, or gets a timeout","the database is not overrun"] },
+    { tag: "TRADE-OFF", n: "Which one?", h: "And when none at all?", 
+      p: ["Begin with a plain call: `DayTicket(12)` is the clearest thing there is. The patterns come when a question arises that it does not answer. The kind comes as a text: a dict. Others want to add kinds: registration. Several parts have to match: a family. It arises in steps: a builder. It differs only slightly from a template: `replace`. Expensive and needed often: a pool, or one object that you hand in.",
+          "The mark of too much is a factory with one single product, or a class `TicketFactoryBuilder`. In 1996 Peter Norvig showed that most of the 23 patterns become simpler or disappear in languages in which classes and functions are values. So in an interview say both: what the pattern is for and how it looks in the book, and then what you would write in Python. Whoever only knows the class diagram builds Java in Python, and who only knows the dict cannot read the frameworks."],
+      c: ["key","First a plain call. Then the smallest pattern that answers the question which has come up."], on: ["fm"], o: {"mem":{"l":"Which one?","c":["TicketFactory with one create() for one class","no decision is made there","delete it, call the class"],"hl":[2]}},
+      f: [["fm","mem","good","no decision is made there"]], note: "a factory with one product is a detour", m: ["TicketFactory with one create() for one class","no decision is made there","delete it, call the class"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["Creating ties a place to a class, and the creational patterns move this decision to one spot. In Python the factory is a dict of classes, which can also fill itself as long as the modules are imported. The factory method is a gap in a process, the abstract factory keeps a family together. The builder is for things that come into being bit by bit; for all the rest there are named arguments.",
+          "The museum now gets a new kind of ticket by one class with one line above it, and on the desk the machine runs with simulated devices. The numbers come from the database, because “only one” in the program would hold for one process only. Remember the five questions: which, which together, in how many steps, how many, like which. They help you more than the names do. Next come the patterns that put finished objects together."],
+      c: ["key","Which, which together, in how many steps, how many, like which: five questions, five patterns."], on: ["fm"], o: {"mem":{"l":"Recap","c":["make_ticket(\"evening\")","the new class registered itself","no other place was touched"],"hl":[2]}},
+      f: [["fm","mem","good","the new class registered itself"]], note: "dict · gap · family · build() · replace()", m: ["make_ticket(\"evening\")","the new class registered itself","no other place was touched"],
+      table: [["Pattern","In Python","Mind"],["Factory","dict from name to class","message for unknown names"],["Factory method","gap in the base class","often an argument is enough"],["Abstract factory","one object per family","a new product is expensive"],["Builder","named arguments, else build()","check in build()"],["Singleton","module, @cache, hand in","one per process"],["Prototype","replace(template, …)","shared lists"],["Pool","of the library","return clean"]] },
+  ],
+  code: { title: 'PYTHON', name: "tickets.py", src: `from functools import partial
+
+KINDS = {}
+def kind(name):
+    def enter(cls):
+        if name in KINDS: raise ValueError(f"{name!r} is taken by {KINDS[name].__name__}")
+        KINDS[name] = cls
+        return cls
+    return enter
+def make_ticket(name, **data):
+    try: make = KINDS[name]
+    except KeyError: raise ValueError(f"unknown kind {name!r}, there are: {', '.join(sorted(KINDS))}") from None
+    return make(**data)
+
+class Ticket:
+    price = 12
+    def __init__(self, people=1): self.people = people
+    def __repr__(self): return f"{type(self).__name__}({self.people}) {self.total()} euros"
+    def total(self): return self.price * self.people
+    @classmethod
+    def from_qr(cls, text): return cls(int(text.split(";")[1]))
+@kind("day")
+class DayTicket(Ticket): pass
+@kind("group")
+class GroupTicket(Ticket):
+    def total(self): return round(super().total() * (0.8 if self.people >= 10 else 1))
+KINDS["pair"] = partial(DayTicket, people=2)            # a kind without a class
+
+for name in sorted(KINDS): print(f"{name:6}", make_ticket(name))
+print(make_ticket("group", people=10), "|", GroupTicket.from_qr("G;20"))
+for bad in (lambda: make_ticket("season")), (lambda: kind("day")(Ticket)):
+    try: bad()
+    except ValueError as e: print("ValueError:", e)
+
+class Machine:                                          # the classic factory method
+    sold = 0
+    def create_ticket(self): return DayTicket()
+    def sell(self): self.sold += 1; return f"no. {self.sold}: {self.create_ticket()}"
+class EveningTicket(Ticket): price = 6
+class EveningMachine(Machine):
+    def create_ticket(self): return EveningTicket()
+print(Machine().sell(), "|", EveningMachine().sell())`, out: `day    DayTicket(1) 12 euros
+group  GroupTicket(1) 12 euros
+pair   DayTicket(2) 24 euros
+GroupTicket(10) 96 euros | GroupTicket(20) 192 euros
+ValueError: unknown kind 'season', there are: day, group, pair
+ValueError: 'day' is taken by DayTicket
+no. 1: DayTicket(1) 12 euros | no. 1: EveningTicket(1) 6 euros
+` },
+  codes: [{ title: 'PYTHON', name: "once.py", src: `from functools import cache
+
+class Counter:                                          # the popular version
+    _one = None
+    def __new__(cls, *args):
+        if cls._one is None: cls._one = super().__new__(cls)
+        return cls._one
+    def __init__(self, start=1): self.next = start
+    def draw(self): self.next += 1; return self.next - 1
+a = Counter(); print("numbers:", a.draw(), a.draw(), a.draw())
+b = Counter(); print("the same object:", a is b, "| and yet again:", a.draw())
+
+class Settings:
+    created = 0
+    def __init__(self): Settings.created += 1; self.language = "en"
+@cache
+def get_settings(): return Settings()
+print("cache:", get_settings() is get_settings(), Settings.created)
+get_settings().language = "fr"                          # one test changes it …
+print("the next test sees:", get_settings().language)
+get_settings.cache_clear(); print("after cache_clear:", get_settings().language, Settings.created)
+
+workers = [iter(range(1, 100)) for _ in range(4)]       # four processes, each with its own counter
+requests = [next(workers[i % 4]) for i in range(8)]
+print("ticket numbers of 8 visitors:", requests, "| different ones:", len(set(requests)))`, out: `numbers: 1 2 3
+the same object: True | and yet again: 1
+cache: True 1
+the next test sees: fr
+after cache_clear: en 2
+ticket numbers of 8 visitors: [1, 1, 1, 1, 2, 2, 2, 2] | different ones: 2
+` }, { title: 'PYTHON', name: "build.py", src: `import copy
+from contextlib import contextmanager
+from dataclasses import dataclass, replace
+
+@dataclass(frozen=True)
+class Tour: stops: tuple; language: str; people: int
+class TourPlan:
+    def __init__(self, language="en"): self.language, self._stops, self._people = language, [], 1
+    def stop(self, room): self._stops.append(room); return self
+    def people(self, n): self._people = n; return self
+    def build(self):
+        if not self._stops: raise ValueError("a tour needs at least one stop")
+        return Tour(tuple(self._stops), self.language, self._people)
+plan = TourPlan("fr").stop("Egypt")
+if True: plan.stop("Rome").people(12)                   # somewhere else, on a condition
+print(plan.build())
+try: TourPlan().build()
+except ValueError as e: print("ValueError:", e)
+
+class Real:
+    def printer(self): return "real printer"
+    def reader(self): return "real reader"
+class Simulated:
+    def printer(self): return "simulated printer"
+    def reader(self): return "simulated reader"
+devices = {"museum": Real, "desk": Simulated}["desk"]()
+print(devices.printer(), "+", devices.reader())
+
+TEMPLATE = Tour(("Egypt", "Rome"), "en", 1)
+print(replace(TEMPLATE, language="de"), "| template unchanged:", TEMPLATE.language)
+class Note:
+    def __init__(self, lines): self.lines = lines
+note = Note(["bring your ticket"])
+flat, deep = copy.copy(note), copy.deepcopy(note)
+flat.lines.append("no flash"); print("template:", note.lines, "| deep copy:", deep.lines)
+
+class Pool:
+    def __init__(self, make, size): self.free = [make(i) for i in range(size)]
+    @contextmanager
+    def borrow(self):
+        if not self.free: raise TimeoutError("all in use")
+        thing = self.free.pop()
+        try: yield thing
+        finally: self.free.append(thing)                # also after an error
+pool = Pool(lambda i: f"conn{i}", 1)
+try:
+    with pool.borrow() as c: raise RuntimeError("query failed")
+except RuntimeError as e: print(e, "| back in the pool:", pool.free)
+with pool.borrow():
+    try:
+        with pool.borrow(): pass
+    except TimeoutError as e: print("second one:", e)`, out: `Tour(stops=('Egypt', 'Rome'), language='fr', people=12)
+ValueError: a tour needs at least one stop
+simulated printer + simulated reader
+Tour(stops=('Egypt', 'Rome'), language='de', people=1) | template unchanged: en
+template: ['bring your ticket', 'no flash'] | deep copy: ['bring your ticket']
+query failed | back in the pool: ['conn0']
+second one: all in use
+` }],
+  quiz: [["A singleton with __new__ is called a second time: Counter(). What happens?",["Nothing, the same object","__init__ runs again and resets it","A second object"],1,"__new__ returns the stored object, and Python then calls __init__ on it each time."],["season.py registers a ticket with @kind, but no one imports it. What does make_ticket('season') do?",["Finds it","Reports an unknown kind","Imports it"],1,"Registering happens only when the module is executed."],["When does a builder pay in Python?",["With more than three arguments","When the object is collected bit by bit in several places","Always instead of __init__"],1,"If everything is known at once, named arguments are enough."]],
+  cheat: ["Which class? A dict from name to class. Message for unknown names; refuse double entries.","Registering itself: decorator or `__init_subclass__`. Only an **imported** module registers.","Factory method: a gap in a finished process, filled by the subclass. Often an argument will do.","Abstract factory: one object creates a matching family, chosen at the start.","Builder: only if collected bit by bit; `build()` checks. Otherwise named arguments.","One for all: module variable, `@cache`, or better hand it in. One **per process**.","Prototype: `replace(TEMPLATE, …)`, frozen. Mind shared lists with `copy.copy`.","Pool: expensive things only, `with`, return them clean, limit the number."],
+}),
+/* == end creational-patterns == */
 };
