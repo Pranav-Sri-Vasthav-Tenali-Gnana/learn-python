@@ -1,253 +1,4 @@
 export default {
-/* == behavioural-patterns == */
-'behavioural-patterns': [
-  ['m', 'Strategy pattern means…', ['one algorithm', 'a global function', 'interchangeable algorithms behind a common interface, selected at runtime', 'inheritance only'], 2, 'In Python often just functions.'],
-  ['m', 'Most Pythonic Strategy implementation?', ['Abstract class hierarchy always', 'Metaclass', 'Global flag', 'Passing a function (or callable) as a parameter'], 3, 'sorted(key=...).'],
-  ['m', 'Observer pattern is about…', ['copying objects', 'creating objects', 'subjects notifying registered observers of events', 'wrapping'], 2, 'Pub/sub.'],
-  ['m', 'Common Observer pitfall?', ['Too fast', 'No pitfall', 'Requires threads', 'Observers never unsubscribed keep objects alive (leaks) and run unexpectedly'], 3, 'Use weak references or explicit unsubscribe.'],
-  ['m', 'Command pattern encapsulates…', ['a class hierarchy', 'iteration', 'a request as an object (with execute, and often undo)', 'state'], 2, 'Queues, undo stacks, macros.'],
-  ['m', 'Iterator pattern in Python is…', ['A library', 'Deprecated', 'Only for lists', 'Built into the language via __iter__/__next__ and generators'], 3, 'For loops use it.'],
-  ['m', 'Which supports undo in a Command design?', ['Global variables', 'Deleting objects', 'Storing commands with an undo() method in a history stack', 'Copying the whole app'], 2, 'Pop and undo.'],
-  ['m', 'What is the difference between Observer and a message queue?', ['None', 'Queues are faster', 'Observer is distributed', 'Observer is in-process and usually synchronous; queues decouple in time/process and persist messages'], 3, 'Different scale.'],
-  ['m', 'Which Python stdlib features relate to Observer?', ['math', 'itertools', 'logging handlers (multiple handlers receive records)', 'dataclasses'], 2, 'Also signals in frameworks (Django signals, blinker).'],
-  ['m', 'A strategy that needs configuration and multiple methods is best as…', ['a lambda', 'a small class or object implementing a Protocol', 'a global', 'a decorator'], 1, 'Functions for single operations, objects for richer behaviour.'],
-  ['m', 'Command objects are useful for job queues because…', ['They are fast', 'They can be serialised, queued, retried and logged', 'They have no state', 'They are singletons'], 1, 'Celery tasks are commands.'],
-  ['m', 'Weak references in Observer help by…', ['speeding notifications', 'letting observers be garbage-collected without explicit unsubscribe', 'ordering observers', 'nothing'], 1, 'weakref.WeakSet / WeakMethod.'],
-  ['m', 'Which is a Strategy example in the stdlib?', ['len', 'print', 'open', 'sorted(key=...) and max(key=...)'], 3, 'Key functions are strategies.'],
-  ['m', 'Event handlers raising exceptions in Observer…', ['are always ignored', 'can stop other observers from running unless the subject isolates them', 'are retried', 'crash Python'], 1, 'Decide on error policy.'],
-  ['m', 'Generators implement which pattern naturally?', ['Singleton', 'Iterator', 'Proxy', 'Builder'], 1, 'Lazy external iteration.'],
-  ['m', 'functools.partial objects can serve as…', ['Singletons', 'Proxies', 'Commands (pre-bound requests)', 'Composites'], 2, 'A callable with stored arguments.'],
-  ['m', 'Strategy selection by name from config is typically a…', ['metaclass', 'singleton', 'visitor', 'dict lookup of strategies'], 3, 'Combine with a registry.'],
-  ['m', 'Observer notification order should…', ['always be random', 'be documented/deterministic if it matters (priorities)', 'be alphabetical', 'not exist'], 1, 'Hidden ordering dependencies cause bugs.'],
-  ['m', 'Which is an anti-pattern related to Observer?', ['Pub/sub', 'Event chains so long that control flow becomes impossible to follow', 'Unsubscribe', 'Weak references'], 1, 'Too much indirection.'],
-  ['m', 'Command vs Strategy?', ['Same', 'Command packages a request to execute later; Strategy chooses how an algorithm runs now', 'Strategy has undo', 'Command is stateless'], 1, 'Different intent.'],
-  ['o', `def by_length(w): return len(w)
-def by_last(w): return w[-1]
-words = ["pear", "fig", "banana"]
-print(sorted(words, key=by_length), sorted(words, key=by_last))`, ["['fig', 'pear', 'banana'] ['banana', 'fig', 'pear']", "['fig', 'pear', 'banana'] ['pear', 'fig', 'banana']", "['banana', 'fig', 'pear'] ['fig', 'pear', 'banana']", "TypeError"], 0, 'Key functions as strategies.'],
-  ['o', `class Subject:
-    def __init__(self): self.obs = []
-    def subscribe(self, fn): self.obs.append(fn); return lambda: self.obs.remove(fn)
-    def emit(self, e): return [fn(e) for fn in self.obs]
-s = Subject()
-unsub = s.subscribe(lambda e: "a:" + e)
-s.subscribe(lambda e: "b:" + e)
-print(s.emit("x"))
-unsub()
-print(s.emit("y"))`, ["['a:x', 'b:x']\n['b:y']", "['a:x', 'b:x']\n['a:y', 'b:y']", "['a:x']\n['b:y']", "TypeError"], 0, 'subscribe returns an unsubscribe function.'],
-  ['o', `class Add:
-    def __init__(self, doc, text): self.doc, self.text = doc, text
-    def execute(self): self.doc.append(self.text)
-    def undo(self): self.doc.pop()
-doc, history = [], []
-for t in ["a", "b", "c"]:
-    cmd = Add(doc, t); cmd.execute(); history.append(cmd)
-history.pop().undo()
-print(doc)`, ["['a', 'b']", "['a', 'b', 'c']", "['b', 'c']", "[]"], 0, 'Undo stack.'],
-  ['o', `import weakref
-class Listener:
-    def on(self, e): return "got " + e
-class Subject:
-    def __init__(self): self.obs = weakref.WeakSet()
-    def emit(self, e): return [o.on(e) for o in self.obs]
-s = Subject()
-l = Listener()
-s.obs.add(l)
-print(s.emit("x"))
-del l
-import gc; gc.collect()
-print(s.emit("y"))`, ["['got x']\n[]", "['got x']\n['got y']", "[]\n[]", "TypeError"], 0, 'Weak references drop dead observers.'],
-  ['o', `class Countdown:
-    def __init__(self, n): self.n = n
-    def __iter__(self):
-        return (i for i in range(self.n, 0, -1))
-print(list(Countdown(3)), max(Countdown(5)))`, ["[3, 2, 1] 5", "[1, 2, 3] 5", "[3, 2, 1] 1", "TypeError"], 0, 'Iterator via generator.'],
-  ['o', `from functools import partial
-queue = []
-def send(to, msg): return f"{to}<-{msg}"
-queue.append(partial(send, "ada", "hi"))
-queue.append(partial(send, "bo", msg="yo"))
-print([cmd() for cmd in queue])`, ["['ada<-hi', 'bo<-yo']", "['hi<-ada', 'yo<-bo']", "TypeError", "[]"], 0, 'partials as commands.'],
-  ['o', `STRATS = {"none": lambda t: t, "festive": lambda t: t * 0.9, "bulk": lambda t: t - 100 if t > 1000 else t}
-def checkout(total, strategy="none"): return STRATS[strategy](total)
-print(checkout(2000, "bulk"), checkout(100, "festive"), checkout(50))`, ["1900 90.0 50", "2000 90.0 50", "1900 100 50", "KeyError"], 0, 'Strategy by name.'],
-  ['o', `class Bus:
-    def __init__(self): self.h = []
-    def on(self, fn): self.h.append(fn)
-    def emit(self, e):
-        out = []
-        for fn in self.h:
-            try:
-                out.append(fn(e))
-            except Exception as ex:
-                out.append("error:" + type(ex).__name__)
-        return out
-b = Bus()
-b.on(lambda e: e * 2)
-b.on(lambda e: 1 / 0)
-b.on(lambda e: e + 1)
-print(b.emit(5))`, ["[10, 'error:ZeroDivisionError', 6]", "[10]", "ZeroDivisionError", "[10, 6]"], 0, 'Isolated observers.'],
-  ['o', `class Macro:
-    def __init__(self, *cmds): self.cmds = cmds
-    def execute(self): return [c() for c in self.cmds]
-m = Macro(lambda: "save", lambda: "close")
-print(m.execute())`, ["['save', 'close']", "['close', 'save']", "save", "TypeError"], 0, 'Composite command.'],
-  ['o', `it = iter([1, 2, 3])
-class Peekable:
-    def __init__(self, it): self.it, self.buf = iter(it), []
-    def peek(self):
-        if not self.buf: self.buf.append(next(self.it))
-        return self.buf[0]
-    def __iter__(self): return self
-    def __next__(self): return self.buf.pop() if self.buf else next(self.it)
-p = Peekable(it)
-print(p.peek(), p.peek(), list(p))`, ["1 1 [1, 2, 3]", "1 2 [3]", "1 1 [2, 3]", "StopIteration"], 0, 'Iterator with lookahead.'],
-  ['o', `log = []
-class Model:
-    def __init__(self): self._v, self.watchers = 0, []
-    @property
-    def v(self): return self._v
-    @v.setter
-    def v(self, new):
-        old, self._v = self._v, new
-        for w in self.watchers: w(old, new)
-m = Model()
-m.watchers.append(lambda o, n: log.append((o, n)))
-m.v = 3; m.v = 5
-print(log)`, ["[(0, 3), (3, 5)]", "[(3, 5)]", "[]", "[(0, 5)]"], 0, 'Observable property.'],
-  ['o', `def compress(data, strategy): return strategy(data)
-rle = lambda s: "".join(f"{len(list(g))}{k}" for k, g in __import__("itertools").groupby(s))
-print(compress("aaabcc", rle), compress("aaabcc", str.upper))`, ["3a1b2c AAABCC", "aaabcc AAABCC", "3a1b2c aaabcc", "TypeError"], 0, 'Swappable compression strategies.'],
-  ['t', 'How is the Strategy pattern expressed idiomatically in Python?', 'In classic OOP, Strategy is an interface with several implementations injected into a context object. In Python, functions are first-class, so a strategy is usually just a callable parameter: `sorted(items, key=...)`, `checkout(total, discount=festive)`, `retry(backoff=exponential)`. A dict maps names to strategies when chosen from configuration.\nUse classes (implementing a Protocol) when the strategy needs configuration, state, or several related methods (e.g. a pricing strategy with `price()` and `describe()`). Either way, the context depends only on the interface, making new strategies addable without modification.'],
-  ['t', 'Design an in-process event bus (Observer). What decisions matter?', 'Decide: how handlers subscribe (methods, decorators) and unsubscribe (returned token or function, weak references); event typing (strings vs event classes, inheritance-aware dispatch); ordering (priorities, registration order); synchronous vs async handlers; error policy (isolate failures per handler, log, collect, or fail fast); re-entrancy (events emitted during emission); and threading (locks around subscriber lists, copy the list before iterating).\nAlso consider observability (log which handlers ran), testing (fresh bus per test), and when to move to a real message queue (cross-process, persistence, retries).'],
-  ['t', 'Explain the Command pattern and three real uses.', 'Command turns a request into an object holding the action and its parameters, with a uniform `execute()` (and optionally `undo()`). This decouples the invoker (button, queue worker, scheduler) from the receiver.\nUses: undo/redo stacks in editors (store executed commands and call undo in reverse); job queues (Celery tasks are serialisable commands executed by workers, with retries and logging); macros and transactions (composite commands executed together, rolled back on failure); CLI subcommands; audit logs of actions. In Python, simple commands are often `functools.partial` objects or closures.'],
-  ['t', 'What memory and correctness issues can Observer cause, and how do you prevent them?', 'Memory: a subject holding strong references to observers keeps them alive (and everything they reference) even after the rest of the program dropped them; bound methods also keep their instances alive. Correctness: forgotten subscriptions keep reacting to events, observers run in surprising order, an exception in one observer stops others, and observers modifying the subscriber list during notification cause skipped handlers.\nPrevent with explicit unsubscribe (return a token/context manager), weak references (WeakSet, weakref.WeakMethod for bound methods), iterating over a copy, per-handler error isolation, and documented ordering.'],
-  ['t', 'How does Python’s iterator protocol implement the Iterator pattern, and what does it give you for free?', 'The GoF Iterator separates traversal from the collection. Python builds it into the language: `__iter__` returns an iterator with `__next__`, raising StopIteration at the end; generators make writing iterators trivial; for loops, comprehensions, unpacking and all itertools functions consume any iterator.\nYou get lazy evaluation, composition with itertools, multiple independent traversals (when `__iter__` returns a fresh iterator), and compatibility with the whole standard library just by implementing one method.'],
-  ['t', 'Compare Strategy with simple if/elif dispatch. When is each fine?', 'An if/elif on a type or option string is fine when there are two or three stable variants, all owned by the same module, and the logic is short. It becomes a problem when variants grow, when each branch has substantial logic, when the same dispatch is repeated in several places, or when third parties need to add variants.\nStrategy (functions in a dict, or Protocol implementations) localises each variant, makes adding one a local change (open/closed), and allows testing each independently. Do not introduce it for a single binary choice.'],
-  ['t', 'How would you implement undo/redo with commands?', 'Keep two stacks. Executing a new command runs `execute()`, pushes it onto the undo stack and clears the redo stack. Undo pops from the undo stack, calls `undo()`, and pushes onto redo. Redo pops from redo, calls `execute()` (or a dedicated `redo()`), and pushes back onto undo.\nEach command stores what it needs to reverse itself (previous values, inserted positions). Group related commands into composite commands for single undo steps, cap stack sizes for memory, and make sure commands referencing objects remain valid (ids rather than direct references after reloads).'],
-  ['t', 'What are synchronous vs asynchronous observers, and why does it matter?', 'Synchronous observers run inside the emit call, in the caller’s thread: simple, ordered, exceptions can propagate, but slow observers slow down the emitter and errors can break the main operation. Asynchronous observers are scheduled (tasks, thread pool, queue) and run later: the emitter is not blocked, but ordering, error reporting and consistency (observer sees a later state) become harder.\nChoose per event: “before save” validators must be synchronous; “send welcome email” should be asynchronous, ideally via a durable queue.'],
-  ['t', 'How do callbacks, Observer and generators relate in Python event handling?', 'Callbacks are the simplest observers: functions registered to be called on events. Observer formalises multiple subscribers with subscribe/unsubscribe. Generators (and async generators) invert control: instead of the producer pushing events to callbacks, the consumer pulls events in a loop (`async for event in stream`), which keeps logic sequential and readable and makes backpressure natural.\nModern Python code often prefers pull-based async iteration for streams and Observer/callbacks for in-process notifications.'],
-  ['t', 'How do these behavioural patterns improve testability?', 'Strategy makes algorithms injectable, so tests pass simple deterministic strategies. Observer decouples side effects (emails, metrics) from core logic; tests subscribe a recording observer or run without observers. Command objects can be executed in isolation and asserted on before/after state, including undo. Iterators allow feeding test data lazily without real I/O.\nIn each case behaviour is an object or function passed in, which tests can replace.'],
-  ['c', 'Event bus with unsubscribe and isolation', 'Write `Bus` with `subscribe(event, fn)` returning an unsubscribe callable, and `publish(event, payload)` that calls handlers in subscription order, isolates failures (collects `(handler_name, exception_type_name)` in `bus.errors`) and returns the list of successful results. Handlers subscribing or unsubscribing during publish must not break the current iteration.', `class Bus:
-    def __init__(self):
-        self.handlers = {}
-    def subscribe(self, event, fn):
-        self.handlers.setdefault(event, []).append(fn)
-    def publish(self, event, payload):
-        return [fn(payload) for fn in self.handlers[event]]`, `bus = Bus()
-def double(x): return x * 2
-def boom(x): raise ValueError
-unsub = bus.subscribe("n", double)
-bus.subscribe("n", boom)
-def self_remove(x):
-    unsub2()
-    return "removed"
-unsub2 = bus.subscribe("n", self_remove)
-assert bus.publish("n", 2) == [4, "removed"] and bus.errors == [("boom", "ValueError")]
-unsub()
-assert bus.publish("n", 3) == [] and bus.publish("other", 1) == []`, `class Bus:
-    def __init__(self):
-        self.handlers = {}
-        self.errors = []
-    def subscribe(self, event, fn):
-        self.handlers.setdefault(event, []).append(fn)
-        def unsubscribe():
-            if fn in self.handlers.get(event, []):
-                self.handlers[event].remove(fn)
-        return unsubscribe
-    def publish(self, event, payload):
-        results = []
-        for fn in list(self.handlers.get(event, [])):
-            try:
-                results.append(fn(payload))
-            except Exception as e:
-                self.errors.append((fn.__name__, type(e).__name__))
-        return results`],
-  ['c', 'Undo/redo editor', 'Write `Editor` with `text` (str), `insert(pos, s)`, `delete(pos, n)`, `undo()`, `redo()` implemented with command objects. A new edit clears the redo stack. Undo/redo on empty stacks do nothing.', `class Editor:
-    def __init__(self):
-        self.text = ""
-    def insert(self, pos, s):
-        self.text = self.text[:pos] + s + self.text[pos:]
-    def delete(self, pos, n):
-        self.text = self.text[:pos] + self.text[pos + n:]
-    def undo(self): pass
-    def redo(self): pass`, `e = Editor()
-e.insert(0, "hello"); e.insert(5, " world"); e.delete(0, 1)
-assert e.text == "ello world"
-e.undo(); assert e.text == "hello world"
-e.undo(); assert e.text == "hello"
-e.redo(); assert e.text == "hello world"
-e.insert(0, ">"); e.redo()
-assert e.text == ">hello world"
-e.undo(); e.undo(); e.undo(); e.undo(); e.undo()
-assert e.text == ""`, `class Insert:
-    def __init__(self, pos, s): self.pos, self.s = pos, s
-    def do(self, t): return t[:self.pos] + self.s + t[self.pos:]
-    def undo(self, t): return t[:self.pos] + t[self.pos + len(self.s):]
-
-class Delete:
-    def __init__(self, pos, n): self.pos, self.n, self.removed = pos, n, ""
-    def do(self, t):
-        self.removed = t[self.pos:self.pos + self.n]
-        return t[:self.pos] + t[self.pos + self.n:]
-    def undo(self, t): return t[:self.pos] + self.removed + t[self.pos:]
-
-class Editor:
-    def __init__(self):
-        self.text, self._undo, self._redo = "", [], []
-    def _run(self, cmd):
-        self.text = cmd.do(self.text)
-        self._undo.append(cmd)
-        self._redo.clear()
-    def insert(self, pos, s): self._run(Insert(pos, s))
-    def delete(self, pos, n): self._run(Delete(pos, n))
-    def undo(self):
-        if self._undo:
-            cmd = self._undo.pop()
-            self.text = cmd.undo(self.text)
-            self._redo.append(cmd)
-    def redo(self):
-        if self._redo:
-            cmd = self._redo.pop()
-            self.text = cmd.do(self.text)
-            self._undo.append(cmd)`],
-  ['c', 'Pluggable pricing strategies', 'Write `price(cart, strategy="standard")` where strategies are registered with `@strategy("name")` and receive the cart (list of `(price, qty)`) returning a total. Implement "standard" (sum), "bogo" (for each line, pay for ceil(qty/2) units), and "cap" factory: `strategy("cap")` registered as a function taking the cart and returning min(standard, 100). Unknown strategy names raise ValueError.', `def price(cart, strategy="standard"):
-    total = sum(p * q for p, q in cart)
-    if strategy == "bogo":
-        return total / 2
-    return total`, `cart = [(10, 3), (5, 2)]
-assert price(cart) == 40 and price(cart, "bogo") == 25 and price(cart, "cap") == 40
-assert price([(60, 2)], "cap") == 100
-@strategy("free")
-def free(cart): return 0
-assert price(cart, "free") == 0
-try:
-    price(cart, "nope"); raise AssertionError
-except ValueError:
-    pass`, `import math
-STRATEGIES = {}
-
-def strategy(name):
-    def deco(fn):
-        STRATEGIES[name] = fn
-        return fn
-    return deco
-
-@strategy("standard")
-def standard(cart): return sum(p * q for p, q in cart)
-
-@strategy("bogo")
-def bogo(cart): return sum(p * math.ceil(q / 2) for p, q in cart)
-
-@strategy("cap")
-def cap(cart): return min(standard(cart), 100)
-
-def price(cart, strategy="standard"):
-    if strategy not in STRATEGIES:
-        raise ValueError("unknown strategy " + strategy)
-    return STRATEGIES[strategy](cart)`],
-],
-/* == end behavioural-patterns == */
 /* == behavioural-patterns-2 == */
 'behavioural-patterns-2': [
   ['m', 'State pattern lets an object…', ['be copied', 'register handlers', 'change its behaviour when its internal state changes, via state objects', 'cache'], 2, 'Replaces state if/elif chains.'],
@@ -1320,4 +1071,253 @@ class Bundle:
         return [n for i in self.items for n in i.names()]`],
 ],
 /* == end structural-patterns == */
+/* == behavioural-patterns == */
+'behavioural-patterns': [
+  ["m", "In an undo/redo system the user undoes two steps and then does something new. What happens to the redo stack?", ["It stays as it is","It is carried out first","It has to be emptied","Only the last entry is removed"], 2, "The undone actions belonged to another course of events; redo would mix the two."],
+  ["m", "Most Pythonic Strategy implementation?", ["Abstract class hierarchy always","Metaclass","Global flag","Passing a function (or callable) as a parameter"], 3, "Just as with `sorted(key=...)`: a function fills the gap in a finished process."],
+  ["m", "`bus.subscribe(TooHot, window.on_heat)`; the window is closed and forgotten. What happens?", ["The window is released, and the entry disappears","The next publish raises","The list holds the bound method, and this holds the window: it lives on and reacts","The bus notices it by itself"], 2, "Every subscription needs an end. Forgotten ones are the classic leak."],
+  ["m", "Common Observer pitfall?", ["Too fast","No pitfall","Requires threads","Observers never unsubscribed keep objects alive (leaks) and run unexpectedly"], 3, "Use weak references or explicit unsubscribe."],
+  ["m", "Command pattern encapsulates…", ["a class hierarchy","iteration","a request as an object (with execute, and often undo)","state"], 2, "Queues, undo stacks, macros."],
+  ["m", "`weakref.ref(window.on_heat)` is to prevent a leak. What goes wrong?", ["Methods have no references","It holds the window strongly","It works only in threads","The bound method is created anew at each access, so the reference is dead at once"], 3, "`weakref.WeakMethod` is made for this; it holds object and function separately."],
+  ["m", "Which supports undo in a Command design?", ["Global variables","Deleting objects","Storing commands with an undo() method in a history stack","Copying the whole app"], 2, "Take the top one from the stack and call its undo."],
+  ["m", "What is the difference between Observer and a message queue?", ["None","Queues are faster","Observer is distributed","Observer is in-process and usually synchronous; queues decouple in time/process and persist messages"], 3, "A queue survives a crash and works later; an observer runs in the same call."],
+  ["m", "Which Python stdlib features relate to Observer?", ["math","itertools","logging handlers (multiple handlers receive records)","dataclasses"], 2, "Also signals in frameworks (Django signals, blinker)."],
+  ["m", "A strategy that needs configuration and multiple methods is best as…", ["a lambda","a small class or object implementing a Protocol","a global","a decorator"], 1, "Functions for single operations, objects for richer behaviour."],
+  ["m", "Command objects are useful for job queues because…", ["They are fast","They can be serialised, queued, retried and logged","They have no state","They are singletons"], 1, "Celery tasks are commands."],
+  ["m", "Weak references in Observer help by…", ["speeding notifications","letting observers be garbage-collected without explicit unsubscribe","ordering observers","nothing"], 1, "weakref.WeakSet / WeakMethod."],
+  ["m", "Which is a Strategy example in the stdlib?", ["len","print","open","sorted(key=...) and max(key=...)"], 3, "Key functions are strategies."],
+  ["m", "Event handlers raising exceptions in Observer…", ["are always ignored","can stop other observers from running unless the subject isolates them","are retried","crash Python"], 1, "Decide on error policy."],
+  ["m", "`for fn in subs: fn(event)`, and a subscriber removes itself from `subs`. What is the result?", ["RuntimeError: list changed size","The next subscriber is skipped without an error","All of them are called twice","Nothing, lists are protected"], 1, "Lists do not complain as dicts do. Go through a copy: `for fn in list(subs)`."],
+  ["m", "functools.partial objects can serve as…", ["Singletons","Proxies","Commands (pre-bound requests)","Composites"], 2, "A callable with stored arguments."],
+  ["m", "Strategy selection by name from config is typically a…", ["metaclass","singleton","visitor","dict lookup of strategies"], 3, "Combine with a registry."],
+  ["m", "Observer notification order should…", ["always be random","be documented/deterministic if it matters (priorities)","be alphabetical","not exist"], 1, "Hidden ordering dependencies cause bugs."],
+  ["m", "Which is an anti-pattern related to Observer?", ["Pub/sub","Event chains so long that control flow becomes impossible to follow","Unsubscribe","Weak references"], 1, "Too much indirection."],
+  ["m", "Command vs Strategy?", ["Same","Command packages a request to execute later; Strategy chooses how an algorithm runs now","Strategy has undo","Command is stateless"], 1, "Command: what is to be done, and when. Strategy: how something is calculated."],
+  ["o", `def by_length(w): return len(w)
+def by_last(w): return w[-1]
+words = ["pear", "fig", "banana"]
+print(sorted(words, key=by_length), sorted(words, key=by_last))`, ["['fig', 'pear', 'banana'] ['pear', 'fig', 'banana']","['banana', 'fig', 'pear'] ['fig', 'pear', 'banana']","['fig', 'pear', 'banana'] ['banana', 'fig', 'pear']","TypeError"], 2, "Key functions as strategies."],
+  ["o", `class Subject:
+    def __init__(self): self.obs = []
+    def subscribe(self, fn): self.obs.append(fn); return lambda: self.obs.remove(fn)
+    def emit(self, e): return [fn(e) for fn in self.obs]
+s = Subject()
+unsub = s.subscribe(lambda e: "a:" + e)
+s.subscribe(lambda e: "b:" + e)
+print(s.emit("x"), end=" ")
+unsub()
+print(s.emit("y"), end=" ")`, ["['a:x', 'b:x'] ['a:y', 'b:y']","['a:x'] ['b:y']","TypeError","['a:x', 'b:x'] ['b:y']"], 3, "subscribe returns an unsubscribe function."],
+  ["o", `class Add:
+    def __init__(self, doc, text): self.doc, self.text = doc, text
+    def execute(self): self.doc.append(self.text)
+    def undo(self): self.doc.pop()
+doc, history = [], []
+for t in ["a", "b", "c"]:
+    cmd = Add(doc, t); cmd.execute(); history.append(cmd)
+history.pop().undo()
+print(doc)`, ["['a', 'b', 'c']","['b', 'c']","['a', 'b']","[]"], 2, "Each command knows its opposite, and undo takes away what execute added."],
+  ["o", `import weakref
+class Listener:
+    def on(self, e): return "got " + e
+class Subject:
+    def __init__(self): self.obs = weakref.WeakSet()
+    def emit(self, e): return [o.on(e) for o in self.obs]
+s = Subject()
+l = Listener()
+s.obs.add(l)
+print(s.emit("x"), end=" ")
+del l
+import gc; gc.collect()
+print(s.emit("y"), end=" ")`, ["['got x'] ['got y']","[] []","TypeError","['got x'] []"], 3, "Weak references drop dead observers."],
+  ["o", `class Countdown:
+    def __init__(self, n): self.n = n
+    def __iter__(self):
+        return (i for i in range(self.n, 0, -1))
+print(list(Countdown(3)), max(Countdown(5)))`, ["[3, 2, 1] 5","[1, 2, 3] 5","[3, 2, 1] 1","TypeError"], 0, "Iterator via generator."],
+  ["o", `from functools import partial
+queue = []
+def send(to, msg): return f"{to}<-{msg}"
+queue.append(partial(send, "ada", "hi"))
+queue.append(partial(send, "bo", msg="yo"))
+print([cmd() for cmd in queue])`, ["['ada<-hi', 'bo<-yo']","['hi<-ada', 'yo<-bo']","TypeError","[]"], 0, "partials as commands."],
+  ["o", `STRATS = {"none": lambda t: t, "festive": lambda t: t * 0.9, "bulk": lambda t: t - 100 if t > 1000 else t}
+def checkout(total, strategy="none"): return STRATS[strategy](total)
+print(checkout(2000, "bulk"), checkout(100, "festive"), checkout(50))`, ["1900 90.0 50","2000 90.0 50","1900 100 50","KeyError"], 0, "The name chooses the rule from a dict; without a name \"none\" is used."],
+  ["o", `class Bus:
+    def __init__(self): self.h = []
+    def on(self, fn): self.h.append(fn)
+    def emit(self, e):
+        out = []
+        for fn in self.h:
+            try:
+                out.append(fn(e))
+            except Exception as ex:
+                out.append("error:" + type(ex).__name__)
+        return out
+b = Bus()
+b.on(lambda e: e * 2)
+b.on(lambda e: 1 / 0)
+b.on(lambda e: e + 1)
+print(b.emit(5))`, ["[10, 'error:ZeroDivisionError', 6]","[10]","ZeroDivisionError","[10, 6]"], 0, "Each handler is called in its own try, so one error does not stop the others."],
+  ["o", `class Macro:
+    def __init__(self, *cmds): self.cmds = cmds
+    def execute(self): return [c() for c in self.cmds]
+m = Macro(lambda: "save", lambda: "close")
+print(m.execute())`, ["['save', 'close']","['close', 'save']","save","TypeError"], 0, "A macro is a command made of commands, carried out in order."],
+  ["o", `it = iter([1, 2, 3])
+class Peekable:
+    def __init__(self, it): self.it, self.buf = iter(it), []
+    def peek(self):
+        if not self.buf: self.buf.append(next(self.it))
+        return self.buf[0]
+    def __iter__(self): return self
+    def __next__(self): return self.buf.pop() if self.buf else next(self.it)
+p = Peekable(it)
+print(p.peek(), p.peek(), list(p))`, ["1 1 [1, 2, 3]","1 2 [3]","1 1 [2, 3]","StopIteration"], 0, "Iterator with lookahead."],
+  ["o", `log = []
+class Model:
+    def __init__(self): self._v, self.watchers = 0, []
+    @property
+    def v(self): return self._v
+    @v.setter
+    def v(self, new):
+        old, self._v = self._v, new
+        for w in self.watchers: w(old, new)
+m = Model()
+m.watchers.append(lambda o, n: log.append((o, n)))
+m.v = 3; m.v = 5
+print(log)`, ["[(0, 3), (3, 5)]","[(3, 5)]","[]","[(0, 5)]"], 0, "Observable property."],
+  ["o", `def compress(data, strategy): return strategy(data)
+rle = lambda s: "".join(f"{len(list(g))}{k}" for k, g in __import__("itertools").groupby(s))
+print(compress("aaabcc", rle), compress("aaabcc", str.upper))`, ["3a1b2c AAABCC","aaabcc AAABCC","3a1b2c aaabcc","TypeError"], 0, "Swappable compression strategies."],
+  ["t", "How is the Strategy pattern expressed idiomatically in Python?", "In classic OOP, Strategy is an interface with several implementations injected into a context object. In Python, functions are first-class, so a strategy is usually just a callable parameter: `sorted(items, key=...)`, `checkout(total, discount=festive)`, `retry(backoff=exponential)`. A dict maps names to strategies when chosen from configuration. Use classes (implementing a Protocol) when the strategy needs configuration, state, or several related methods (e.g. a pricing strategy with `price()` and `describe()`). Either way, the context depends only on the interface, making new strategies addable without modification."],
+  ["t", "Design an in-process event bus (Observer). What decisions matter?", "Decide: how handlers subscribe (methods, decorators) and unsubscribe (returned token or function, weak references); event typing (strings vs event classes, inheritance-aware dispatch); ordering (priorities, registration order); synchronous vs async handlers; error policy (isolate failures per handler, log, collect, or fail fast); re-entrancy (events emitted during emission); and threading (locks around subscriber lists, copy the list before iterating). Also consider observability (log which handlers ran), testing (fresh bus per test), and when to move to a real message queue (cross-process, persistence, retries)."],
+  ["t", "Explain the Command pattern and three real uses.", "Command turns a request into an object holding the action and its parameters, with a uniform `execute()` (and optionally `undo()`). This decouples the invoker (button, queue worker, scheduler) from the receiver. Uses: undo/redo stacks in editors (store executed commands and call undo in reverse); job queues (Celery tasks are serialisable commands executed by workers, with retries and logging); macros and transactions (composite commands executed together, rolled back on failure); CLI subcommands; audit logs of actions. In Python, simple commands are often `functools.partial` objects or closures."],
+  ["t", "What memory and correctness issues can Observer cause, and how do you prevent them?", "Memory: a subject holding strong references to observers keeps them alive (and everything they reference) even after the rest of the program dropped them; bound methods also keep their instances alive. Correctness: forgotten subscriptions keep reacting to events, observers run in surprising order, an exception in one observer stops others, and observers modifying the subscriber list during notification cause skipped handlers. Prevent with explicit unsubscribe (return a token/context manager), weak references (WeakSet, weakref.WeakMethod for bound methods), iterating over a copy, per-handler error isolation, and documented ordering."],
+  ["t", "How does Python’s iterator protocol implement the Iterator pattern, and what does it give you for free?", "The GoF Iterator separates traversal from the collection. Python builds it into the language: `__iter__` returns an iterator with `__next__`, raising StopIteration at the end; generators make writing iterators trivial; for loops, comprehensions, unpacking and all itertools functions consume any iterator. You get lazy evaluation, composition with itertools, multiple independent traversals (when `__iter__` returns a fresh iterator), and compatibility with the whole standard library just by implementing one method."],
+  ["t", "Compare Strategy with simple if/elif dispatch. When is each fine?", "An if/elif on a type or option string is fine when there are two or three stable variants, all owned by the same module, and the logic is short. It becomes a problem when variants grow, when each branch has substantial logic, when the same dispatch is repeated in several places, or when third parties need to add variants. Strategy (functions in a dict, or Protocol implementations) localises each variant, makes adding one a local change (open/closed), and allows testing each independently. Do not introduce it for a single binary choice."],
+  ["t", "How would you implement undo/redo with commands?", "Keep two stacks. Executing a new command runs `execute()`, pushes it onto the undo stack and clears the redo stack. Undo pops from the undo stack, calls `undo()`, and pushes onto redo. Redo pops from redo, calls `execute()` (or a dedicated `redo()`), and pushes back onto undo. Each command stores what it needs to reverse itself (previous values, inserted positions). Group related commands into composite commands for single undo steps, cap stack sizes for memory, and make sure commands referencing objects remain valid (ids rather than direct references after reloads)."],
+  ["t", "What are synchronous vs asynchronous observers, and why does it matter?", "Synchronous observers run inside the emit call, in the caller’s thread: simple, ordered, exceptions can propagate, but slow observers slow down the emitter and errors can break the main operation. Asynchronous observers are scheduled (tasks, thread pool, queue) and run later: the emitter is not blocked, but ordering, error reporting and consistency (observer sees a later state) become harder. Choose per event: “before save” validators must be synchronous; “send welcome email” should be asynchronous, ideally via a durable queue."],
+  ["t", "How do callbacks, Observer and generators relate in Python event handling?", "Callbacks are the simplest observers: functions registered to be called on events. Observer formalises multiple subscribers with subscribe/unsubscribe. Generators (and async generators) invert control: instead of the producer pushing events to callbacks, the consumer pulls events in a loop (`async for event in stream`), which keeps logic sequential and readable and makes backpressure natural. Modern Python code often prefers pull-based async iteration for streams and Observer/callbacks for in-process notifications."],
+  ["t", "How do these behavioural patterns improve testability?", "Strategy makes algorithms injectable, so tests pass simple deterministic strategies. Observer decouples side effects (emails, metrics) from core logic; tests subscribe a recording observer or run without observers. Command objects can be executed in isolation and asserted on before/after state, including undo. Iterators allow feeding test data lazily without real I/O. In each case behaviour is an object or function passed in, which tests can replace."],
+  ["c", "Event bus with unsubscribe and isolation", "Write `Bus` with `subscribe(event, fn)` returning an unsubscribe callable, and `publish(event, payload)` that calls handlers in subscription order, isolates failures (collects `(handler_name, exception_type_name)` in `bus.errors`) and returns the list of successful results. Handlers subscribing or unsubscribing during publish must not break the current iteration.", `class Bus:
+    def __init__(self):
+        self.handlers = {}
+    def subscribe(self, event, fn):
+        self.handlers.setdefault(event, []).append(fn)
+    def publish(self, event, payload):
+        return [fn(payload) for fn in self.handlers[event]]`, `bus = Bus()
+def double(x): return x * 2
+def boom(x): raise ValueError
+unsub = bus.subscribe("n", double)
+bus.subscribe("n", boom)
+def self_remove(x):
+    unsub2()
+    return "removed"
+unsub2 = bus.subscribe("n", self_remove)
+assert bus.publish("n", 2) == [4, "removed"] and bus.errors == [("boom", "ValueError")]
+unsub()
+assert bus.publish("n", 3) == [] and bus.publish("other", 1) == []`, `class Bus:
+    def __init__(self):
+        self.handlers = {}
+        self.errors = []
+    def subscribe(self, event, fn):
+        self.handlers.setdefault(event, []).append(fn)
+        def unsubscribe():
+            if fn in self.handlers.get(event, []):
+                self.handlers[event].remove(fn)
+        return unsubscribe
+    def publish(self, event, payload):
+        results = []
+        for fn in list(self.handlers.get(event, [])):
+            try:
+                results.append(fn(payload))
+            except Exception as e:
+                self.errors.append((fn.__name__, type(e).__name__))
+        return results`],
+  ["c", "Undo/redo editor", "Write `Editor` with `text` (str), `insert(pos, s)`, `delete(pos, n)`, `undo()`, `redo()` implemented with command objects. A new edit clears the redo stack. Undo/redo on empty stacks do nothing.", `class Editor:
+    def __init__(self):
+        self.text = ""
+    def insert(self, pos, s):
+        self.text = self.text[:pos] + s + self.text[pos:]
+    def delete(self, pos, n):
+        self.text = self.text[:pos] + self.text[pos + n:]
+    def undo(self): pass
+    def redo(self): pass`, `e = Editor()
+e.insert(0, "hello"); e.insert(5, " world"); e.delete(0, 1)
+assert e.text == "ello world"
+e.undo(); assert e.text == "hello world"
+e.undo(); assert e.text == "hello"
+e.redo(); assert e.text == "hello world"
+e.insert(0, ">"); e.redo()
+assert e.text == ">hello world"
+e.undo(); e.undo(); e.undo(); e.undo(); e.undo()
+assert e.text == ""`, `class Insert:
+    def __init__(self, pos, s): self.pos, self.s = pos, s
+    def do(self, t): return t[:self.pos] + self.s + t[self.pos:]
+    def undo(self, t): return t[:self.pos] + t[self.pos + len(self.s):]
+
+class Delete:
+    def __init__(self, pos, n): self.pos, self.n, self.removed = pos, n, ""
+    def do(self, t):
+        self.removed = t[self.pos:self.pos + self.n]
+        return t[:self.pos] + t[self.pos + self.n:]
+    def undo(self, t): return t[:self.pos] + self.removed + t[self.pos:]
+
+class Editor:
+    def __init__(self):
+        self.text, self._undo, self._redo = "", [], []
+    def _run(self, cmd):
+        self.text = cmd.do(self.text)
+        self._undo.append(cmd)
+        self._redo.clear()
+    def insert(self, pos, s): self._run(Insert(pos, s))
+    def delete(self, pos, n): self._run(Delete(pos, n))
+    def undo(self):
+        if self._undo:
+            cmd = self._undo.pop()
+            self.text = cmd.undo(self.text)
+            self._redo.append(cmd)
+    def redo(self):
+        if self._redo:
+            cmd = self._redo.pop()
+            self.text = cmd.do(self.text)
+            self._undo.append(cmd)`],
+  ["c", "Pluggable pricing strategies", "Write `price(cart, strategy=\"standard\")` where strategies are registered with `@strategy(\"name\")` and receive the cart (list of `(price, qty)`) returning a total. Implement \"standard\" (sum), \"bogo\" (for each line, pay for ceil(qty/2) units), and \"cap\" factory: `strategy(\"cap\")` registered as a function taking the cart and returning min(standard, 100). Unknown strategy names raise ValueError.", `def price(cart, strategy="standard"):
+    total = sum(p * q for p, q in cart)
+    if strategy == "bogo":
+        return total / 2
+    return total`, `cart = [(10, 3), (5, 2)]
+assert price(cart) == 40 and price(cart, "bogo") == 25 and price(cart, "cap") == 40
+assert price([(60, 2)], "cap") == 100
+@strategy("free")
+def free(cart): return 0
+assert price(cart, "free") == 0
+try:
+    price(cart, "nope"); raise AssertionError
+except ValueError:
+    pass`, `import math
+STRATEGIES = {}
+
+def strategy(name):
+    def deco(fn):
+        STRATEGIES[name] = fn
+        return fn
+    return deco
+
+@strategy("standard")
+def standard(cart): return sum(p * q for p, q in cart)
+
+@strategy("bogo")
+def bogo(cart): return sum(p * math.ceil(q / 2) for p, q in cart)
+
+@strategy("cap")
+def cap(cart): return min(standard(cart), 100)
+
+def price(cart, strategy="standard"):
+    if strategy not in STRATEGIES:
+        raise ValueError("unknown strategy " + strategy)
+    return STRATEGIES[strategy](cart)`],
+],
+/* == end behavioural-patterns == */
 };

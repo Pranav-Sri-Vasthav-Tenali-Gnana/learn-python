@@ -1,108 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == behavioural-patterns == */
-'behavioural-patterns': lesson({
-  learn: ['Implement Strategy with functions and with classes', 'Implement Observer / pub-sub safely', 'Implement Command with undo and queues', 'Implement Iterator with generators', 'Choose between them', 'Avoid observer memory leaks'],
-  met: ['Flexibility', 'Decoupling', 'Pythonic'],
-  boxes: [['strategy', 'Strategy', 'route', 'swap algorithm'], ['observer', 'Observer', 'eye', 'notify subscribers'], ['command', 'Command', 'play', 'action as object'], ['iterator', 'Iterator', 'layers', 'traverse']],
-  steps: [
-    { tag: 'SETUP', n: 'Behaviour', h: 'Behavioural patterns: who does what, and who tells whom',
-      p: ['Behavioural patterns assign responsibilities and define how objects communicate. The four most used in Python backends: **Strategy** (choose an algorithm at run time), **Observer** (notify many listeners of events), **Command** (turn an action into an object you can queue, log or undo), and **Iterator** (traverse without exposing internals).',
-        'Python’s first-class functions shrink several of them dramatically, which is the main thing to demonstrate in interviews.'],
-      c: ['key', 'Strategy, Observer, Command, Iterator: the behavioural patterns you will use weekly.'], on: ['strategy', 'observer', 'command', 'iterator'], note: 'pricing(strategy) · bus.publish(event) · queue.put(command) · for item in collection', m: ['high', '—', '—'] },
-    { tag: 'CONCEPT', n: 'Strategy', h: 'Strategy: interchangeable algorithms',
-      p: ['Intent: define a family of algorithms, encapsulate each, and make them interchangeable. Classic form: a `DiscountStrategy` interface with `apply(total)`, concrete classes per rule, and a context holding one. Pythonic form: **a function is a strategy**: `def checkout(total, discount=no_discount): return discount(total)` with `festive = lambda t: t * 0.9`. Choose by configuration: `STRATEGIES = {"festive": festive, "bulk": bulk}`.',
-        'Use classes when a strategy needs configuration or state (`PercentOff(10)`, implementing `__call__`, module “Advanced OOP”) or several related methods. The “Strategy pattern” example in the Playground shows the function version.'],
-      c: ['key', 'In Python a Strategy is usually just a function (or a callable object when it needs config).'], on: ['strategy'], note: 'def checkout(total, discount=no_discount): return round(discount(total), 2)\ncheckout(1500, STRATEGIES[plan])', m: ['high', 'swap', '—'] },
-    { tag: 'CONCEPT', n: 'Observer', h: 'Observer: notify subscribers of events',
-      p: ['Intent: when one object changes, notify dependents automatically, without the subject knowing who they are. Form: a subject keeps a list of callbacks; `subscribe(fn)` adds, `publish(event)` calls each. An **event bus** generalises it with event names: `bus.subscribe("order_paid", send_receipt)`; the order code publishes `order_paid` and does not import email, invoicing or analytics.',
-        'This decoupling is how Django signals, GUI frameworks, webhooks and message brokers (Kafka, at the system level) work. The playground exercise “Observer (event bus)” has tests for ordering, unsubscribe and empty events.'],
-      c: ['key', 'Observer/event bus: publishers do not know subscribers; new reactions = new subscribers.'], on: ['observer'], note: 'bus.subscribe("order_paid", send_receipt)\nbus.subscribe("order_paid", update_analytics)\nbus.publish("order_paid", order_id=101)', m: ['high', 'swap', 'decoupled'] },
-    { tag: 'PROBLEM', n: 'Observer pitfalls', h: 'Observer pitfalls: leaks, errors, order',
-      p: ['**Memory leaks**: a subscriber list holding bound methods keeps the subscriber objects alive forever (the “lapsed listener” problem). Use `weakref.WeakMethod`/`WeakSet` or explicit unsubscribe. **Error isolation**: one failing subscriber should not stop the others; catch, log and continue (or collect errors in an ExceptionGroup, module “Context Managers & Exceptions”). **Ordering and re-entrancy**: subscribers that publish events can cause loops; iterate over a **copy** of the list so subscribing during publish is safe.',
-        '**Synchronous by default**: a slow subscriber delays the publisher; move heavy work to a queue or background task. In distributed systems the same pattern becomes pub/sub over a broker, with delivery guarantees to think about.'],
-      c: ['warn', 'Observers leak via strong references, propagate errors, and can block publishers. Use weakrefs, isolation, queues.'], on: ['observer'], bad: [], note: 'for fn in list(self._subs[event]):\n    try: fn(**data)\n    except Exception: log.exception("subscriber failed")', m: ['high', 'swap', 'careful'] },
-    { tag: 'CONCEPT', n: 'Command', h: 'Command: actions as objects',
-      p: ['Intent: encapsulate a request as an object, so you can **queue** it, **log** it, **retry** it, **undo** it, or **send** it elsewhere. A command has `execute()` (and optionally `undo()`) and carries its parameters: `AddItem(cart, sku, qty)`. An invoker runs commands and keeps history for undo/redo.',
-        'Backend versions: background job payloads (`{"task": "send_invoice", "order_id": 101}` handled by a worker), CQRS commands (`PlaceOrder(customer_id, lines)` handled by a handler), and LLM **tool calls** (the model emits a command name + JSON arguments; your code dispatches it). In Python a command can be a dataclass plus a handler registry, or simply a `functools.partial`.'],
-      c: ['key', 'Command = action + parameters as an object: queue, log, retry, undo, or send it to a worker.'], on: ['command'], note: '@dataclass\nclass AddItem: sku: str; qty: int\n    def execute(self, cart): …; def undo(self, cart): …', m: ['high', 'queued', 'careful'] },
-    { tag: 'SOLUTION', n: 'Undo', h: 'Undo/redo with a command history',
-      p: ['Keep two stacks: `done` and `undone`. Executing a command pushes it on `done` and clears `undone`; `undo()` pops from `done`, calls `command.undo()`, pushes onto `undone`; `redo()` does the reverse. Each command stores whatever it needs to reverse itself (the previous value, the inserted row id).',
-        'This is how editors, design tools and database migrations (upgrade/downgrade, module 14 of the SQL course) work. Commands that cannot be reversed (sending an email) should say so (`reversible = False`) rather than pretending.'],
-      c: ['tip', 'Undo/redo = two stacks of commands that know how to reverse themselves.'], on: ['command'], note: 'history.execute(AddItem("lamp", 2)); history.undo(); history.redo()', m: ['high', 'undoable', 'careful'] },
-    { tag: 'CONCEPT', n: 'Iterator', h: 'Iterator: traversal without exposing internals',
-      p: ['Intent: access the elements of a collection sequentially without exposing its representation. Python builds this into the language (module “Iteration & Generators”): implement `__iter__` (ideally as a generator) and any `for` loop, comprehension or `sum` can traverse your structure. A tree can offer several traversals as methods returning generators: `tree.depth_first()`, `tree.breadth_first()`.',
-        'So the GoF Iterator pattern is “invisible” in Python: you rarely write an iterator class by hand. That is one of Norvig’s examples of patterns absorbed by the language.'],
-      c: ['tip', 'Python absorbed Iterator: implement __iter__ as a generator; offer extra traversals as generator methods.'], on: ['iterator'], note: 'def breadth_first(self):\n    queue = deque([self])\n    while queue: node = queue.popleft(); yield node; queue.extend(node.children)', m: ['high', 'undoable', 'built-in'] },
-    { tag: 'CONCEPT', n: 'Mediator & memento', h: 'Mediator and Memento, briefly',
-      p: ['**Mediator** centralises communication between many objects so they do not reference each other directly: a chat room relaying messages, an orchestrator coordinating services in a workflow (LangGraph’s graph runner mediates between agent nodes). It trades many-to-many coupling for a hub.',
-        '**Memento** captures an object’s state so it can be restored later without exposing internals: snapshots for undo, checkpoints of a long-running job or agent state (LangGraph checkpointers are mementos). In Python, a memento is often a frozen dataclass or a deep copy of state.'],
-      c: ['tip', 'Mediator = hub that coordinates peers. Memento = saved state snapshot for restore/undo.'], on: ['observer', 'command'], note: 'checkpoint = snapshot(agent_state)  …  restore(checkpoint)', m: ['high', 'undoable', 'built-in'] },
-    { tag: 'CASE', n: 'LLM tools', h: 'Case: LLM tool calling as Command + Strategy',
-      p: ['An agent receives a tool call from the model: `{"name": "search_orders", "arguments": {"customer_id": 7}}`. Your code maps the name to a handler (a **registry** of commands), validates arguments (Pydantic), executes, and logs the command for auditing; failed transient calls are retried. The model choice (Claude, local model) is a **strategy** injected into the agent; tool results are **published** as events to observers (tracing, cost tracking).',
-        'Patterns are not academic here: they are exactly the structure of production agent frameworks.'],
-      c: ['key', 'Tool calls are commands dispatched by registry; model choice is a strategy; tracing is observers.'], on: ['strategy', 'observer', 'command'], note: 'TOOLS[call.name](**Args.model_validate(call.arguments).model_dump())', m: ['high', 'composed', 'applied'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: behavioural patterns I',
-      table: [['Pattern', 'Pythonic form'], ['Strategy', 'pass a function / callable object'], ['Observer', 'event bus with callbacks; weakrefs, isolation'], ['Command', 'dataclass + handler; queue, log, undo'], ['Iterator', '__iter__ as generator (built in)'], ['Mediator', 'hub/orchestrator'], ['Memento', 'state snapshots']],
-      c: ['tip', 'Next: State, Template Method, Chain of Responsibility and Visitor.'], on: ['strategy', 'observer', 'command', 'iterator'], note: 'Functions as strategies, events as decoupling, actions as data.', m: ['high', 'composed', 'applied'] },
-  ],
-  code: { title: 'PYTHON', src: `from collections import defaultdict
-from dataclasses import dataclass, field
-
-def no_discount(t): return t
-def festive(t): return t * 0.9
-class PercentOff:                                  # strategy with configuration
-    def __init__(self, pct): self.pct = pct
-    def __call__(self, t): return t * (1 - self.pct / 100)
-def checkout(total, discount=no_discount): return round(discount(total), 2)
-print([checkout(1000, s) for s in (no_discount, festive, PercentOff(25))])
-
-class EventBus:                                    # observer
-    def __init__(self): self._subs = defaultdict(list)
-    def subscribe(self, event, fn): self._subs[event].append(fn)
-    def publish(self, event, **data):
-        results = []
-        for fn in list(self._subs[event]):
-            try:
-                results.append(fn(**data))
-            except Exception as e:
-                results.append(f"subscriber failed: {e}")
-        return results
-
-bus = EventBus()
-bus.subscribe("order_paid", lambda **d: f"receipt for {d['order_id']}")
-bus.subscribe("order_paid", lambda **d: 1 / 0)
-bus.subscribe("order_paid", lambda **d: f"analytics {d['order_id']}")
-print(bus.publish("order_paid", order_id=101))
-
-@dataclass
-class Cart:
-    items: dict = field(default_factory=dict)
-
-@dataclass
-class AddItem:                                     # command with undo
-    sku: str
-    qty: int
-    def execute(self, cart): cart.items[self.sku] = cart.items.get(self.sku, 0) + self.qty
-    def undo(self, cart):
-        cart.items[self.sku] -= self.qty
-        if cart.items[self.sku] == 0: del cart.items[self.sku]
-
-class History:
-    def __init__(self, cart): self.cart, self.done, self.undone = cart, [], []
-    def execute(self, cmd): cmd.execute(self.cart); self.done.append(cmd); self.undone.clear()
-    def undo(self): cmd = self.done.pop(); cmd.undo(self.cart); self.undone.append(cmd)
-    def redo(self): cmd = self.undone.pop(); cmd.execute(self.cart); self.done.append(cmd)
-
-h = History(Cart())
-h.execute(AddItem("lamp", 2)); h.execute(AddItem("desk", 1))
-h.undo(); print(h.cart.items); h.redo(); print(h.cart.items)` },
-  quiz: [
-    ['Simplest Strategy in Python?', ['An abstract class per algorithm', 'Pass a function', 'A singleton'], 1, 'Functions are first-class.'],
-    ['Classic observer memory leak?', ['Too many events', 'Subscriber list holding strong references to listeners', 'Recursion'], 1, 'Use weakrefs or unsubscribe.'],
-    ['Which pattern makes undo/redo natural?', ['Command', 'Facade', 'Singleton'], 0, 'Commands know how to reverse themselves.'],
-  ] }),
-/* == end behavioural-patterns == */
 /* == behavioural-patterns-2 == */
 'behavioural-patterns-2': lesson({
   learn: ['Implement the State pattern (and the table-driven alternative)', 'Implement Template Method with hooks', 'Implement Chain of Responsibility (middleware)', 'Implement Visitor with singledispatch', 'Choose between state classes and transition tables', 'Recognise these patterns in frameworks'],
@@ -745,4 +642,207 @@ True False True
   cheat: ["Adapter: another interface. Translate errors, units and empty results too.","Decorator: the same interface + something. Can be stacked: `Guarded(Cached(Retry(store)))`.","Order: the outer one sees every call. Never a cache outside the permission check.","`@` wraps a function at the definition, the pattern wraps an object at run time.","Proxy: the same interface, decides whether and when (lazy, protecting, remote).","Facade: one call for a sequence; hardly any rules of its own.","Composite: part and whole with the same method. `add` refuses circles.","Bridge: what × where as two parts. Flyweight: share equal, **fixed** objects."],
 }),
 /* == end structural-patterns == */
+/* == behavioural-patterns == */
+'behavioural-patterns': lesson({
+  min: 36,
+  learn: ["Hand over a rule as a function, and say when it has to be an object","Build an event bus that survives a broken subscriber","Find the leaks that forgotten subscribers leave behind","Turn actions into objects: queue, log, undo, redo","Walk through a structure without showing how it is stored","Tell strategy, command and observer apart"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["strategy","Strategy","route","how it is done"],["observer","Observer","bell","who is told"],["command","Command","play","an action as a thing"],["iterator","Iterator","loop","one after another"],["memento","Snapshot","clock","back to before"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Who does what?", h: "What do finished objects have to agree on?", 
+      p: ["A greenhouse has sensors, valves, a pump and a small program in the middle. The objects exist, and they are put together. Now the question is how they **work together**. How much water does a bed get, and who may change this rule? Who has to know that it is too hot? What if somebody opens the wrong valve and wants to go back? If everything stands in one function, each new wish goes into this function too.",
+          "The **behavioural patterns** divide such work. This lesson treats the first group. *Strategy*: the rule is exchangeable. *Observer*: whoever is interested signs up. *Command*: an action becomes an object that can be stored and undone. *Iterator*: one after another, without showing the store. In addition there are *mediator* and *memento* in short. In Python functions, generators and dataclasses take over much of it, so look for the idea and not for the class diagram."],
+      c: ["key","Behavioural patterns divide work among objects: the rule, the message, the action, the order."], on: ["strategy"], o: {"mem":{"l":"Who does what?","c":["everything in one function run()","a new rule, a new listener, undo","it grows with every wish"],"hl":[2]}},
+      f: [["strategy","mem","good","a new rule, a new listener, undo"]], note: "which rule? · who is told? · what is to be done? · what comes next?", m: ["everything in one function run()","a new rule, a new listener, undo","it grows with every wish"], hub: [["sys","behavioral-patterns"]] },
+    { tag: "CONCEPT", n: "An exchangeable rule", h: "How does a bed get another way of watering?", 
+      p: ["Tomatoes get water by the dryness of the soil, herbs by the clock, seedlings a little each time. The *strategy* pattern takes the rule out and hands it over: `water(bed, rule)`. `water` knows **when** the amount is needed, the rule knows **how** it is found. In the book it is an interface with a class per rule. In Python a function is enough, since functions are values: `water(bed, by_dryness)`.",
+          "You have used this for a long time: `sorted(beds, key=…)`, `max(…, key=…)`, `json.dumps(…, default=…)`. Each time a finished process has a gap, and you put a function in. The benefit shows in the tests. Each rule is a small function with a number in and a number out, and `water` can be tested with a rule such as `lambda bed: 3`. A further rule does not touch the old ones. That is the open/closed principle with a single argument."],
+      c: ["key","The process stays, the rule is handed in. In Python mostly a function."], on: ["strategy"], o: {"mem":{"l":"An exchangeable rule","c":["water(bed, by_dryness)","asks the rule: how much?","opens the valve for 4 litres"],"hl":[2]}},
+      f: [["strategy","mem","good","asks the rule: how much?"]], note: "def water(bed, rule): litres = rule(bed); valve.open(bed.name, litres)", m: ["water(bed, by_dryness)","asks the rule: how much?","opens the valve for 4 litres"] },
+    { tag: "CONCEPT", n: "Rules with settings", h: "When is a function no longer enough?", 
+      p: ["When the rule needs **settings**. “By dryness” has a target and a factor. Three ways are open: `partial(by_dryness, target=60)`, a function that returns a function, or a small frozen dataclass with `__call__`. The dataclass has two advantages. You can see what is set when you print it, and you can compare two rules. If the rule has to remember something between the calls, or if it has more than one method (`amount` and `explain`), then take a real object with a `Protocol`.",
+          "Somewhere the decision has to be made: which rule for which bed? That is the place where the `if` chain likes to return. Put a dict there, `RULES[\"tomato\"]`, in **one** place at the edge of the program, where the settings are read. Inside, nobody asks for the kind any more. If you find `if rule == \"by_dryness\"` in `water`, the pattern is there by name only. And two rules that never change do not need it; a plain `if` is easier to read."],
+      c: ["key","Settings belong in the rule object. The choice belongs in one dict at the edge."], on: ["strategy"], o: {"mem":{"l":"Rules with settings","c":["RULES[\"tomato\"]","ByDryness(target=60, factor=0.2)","water() calls it and does not know which one it is"],"hl":[2]}},
+      f: [["strategy","mem","good","ByDryness(target=60, factor=0.2)"]], note: "@dataclass(frozen=True) · class ByDryness: target: int; factor: float · def __call__(self, bed): …", m: ["RULES[\"tomato\"]","ByDryness(target=60, factor=0.2)","water() calls it and does not know which one it is"] },
+    { tag: "CONCEPT", n: "Sign up", h: "Who has to know that it is too hot?", 
+      p: ["The sensor measures 38 degrees. The fan should start, the gardener should get a message, and the value belongs in the diary. If the sensor calls all three, it knows things that are none of its business, and for the fourth it has to be changed. With the *observer* pattern the direction is turned round: the sensor has a **list of subscribers**, and whoever is interested signs up. `sensor.subscribe(fan.on_heat)`. The sensor only says “38 degrees” and does not know who listens.",
+          "If there are many kinds of message, one places a small *bus* between them: a dict from the kind of event to a list of functions. An event is best a frozen dataclass, `TooHot(house=\"A\", degrees=38)`, named in the past or as a fact. Do not send the sensor itself, but what is necessary. You meet the pattern in the handlers of `logging`, in the signals of Django, and in every user interface with `on_click`."],
+      c: ["key","The sender has a list of functions. Who is interested signs up; the sender knows nobody."], on: ["observer"], o: {"mem":{"l":"Sign up","c":["bus.publish(TooHot(\"A\", 38))","for each function in the list: fn(event)","fan, message, diary"],"hl":[2]}},
+      f: [["observer","mem","good","for each function in the list: fn(event)"]], note: "bus.subscribe(TooHot, fan.on_heat) · bus.publish(TooHot(\"A\", 38))", m: ["bus.publish(TooHot(\"A\", 38))","for each function in the list: fn(event)","fan, message, diary"] },
+    { tag: "PROBLEM", n: "One fails", h: "What if the message cannot be sent?", 
+      p: ["In the simple version `for fn in self.subs: fn(event)`, the first one that raises stops the loop. The mail server is down, so the diary gets nothing, and even the sensor sees an exception that does not concern it. Who was listed earlier got the event, who was later did not. So catch per subscriber, write it to the log with its traceback, and go on. If the caller has to know, collect the errors and raise an `ExceptionGroup` at the end.",
+          "The second trap: a subscriber signs off **while** the list is being gone through. Then everything moves up by one place, and the next one is skipped, without any error. Go through a copy, `for fn in list(self.subs)`. The third one is the **order**. Do not rely on it. If the fan has to run before the message goes out, this is a sequence and no announcement: write both lines one below the other in a function."],
+      c: ["warn","Catch errors per subscriber, go through a copy of the list, and do not build on the order."], bad: ["observer"], o: {"mem":{"l":"One fails","c":["fan, mail (raises), diary","the loop ends at the second","the diary never hears about it"],"hl":[2]}},
+      f: [["observer","mem","bad","the loop ends at the second"]], note: "for fn in list(self.subs): · try: fn(event) · except Exception: log.exception(\"subscriber %r\", fn)", m: ["fan, mail (raises), diary","the loop ends at the second","the diary never hears about it"] },
+    { tag: "PROBLEM", n: "Forgotten listeners", h: "Why does the closed window still react?", 
+      p: ["Somebody opens the display of house A, which subscribes to the sensor. Later the window is closed, but the list of the sensor still holds `window.on_heat`. A bound method holds its object. So the window is never released, it reacts to each measurement, and after a hundred openings a hundred dead windows are working. This is the most frequent **memory leak** in programs with events. Every subscription needs an end: let `subscribe` return a function that signs off, or make it a `with` block.",
+          "Weak references help as well, but with a trap. `weakref.ref(window.on_heat)` is dead **at once**, because Python creates the bound method anew at each access and nobody holds it. That is what `weakref.WeakMethod` is for; it holds the object and the function separately. And a lambda in a weak list disappears immediately as well. So the explicit way is clearer: who signs up also signs off. Test it: after closing, the number of subscribers must be as before."],
+      c: ["warn","A subscription holds the object alive. Each `subscribe` needs its `unsubscribe`."], bad: ["observer"], o: {"mem":{"l":"Forgotten listeners","c":["window closed, but still in the list","sensor → method → window","100 dead windows react"],"hl":[2]}},
+      f: [["observer","mem","bad","sensor → method → window"]], note: "off = bus.subscribe(TooHot, window.on_heat) … off()", m: ["window closed, but still in the list","sensor → method → window","100 dead windows react"] },
+    { tag: "PROBLEM", n: "Where does it go?", h: "When does the event come too early?", 
+      p: ["An event has to be **true**. If you publish “bed harvested” and the saving fails after that, the customers have a message about something that never happened. So first save, then publish; collect the events during the work and hand them out after the commit. And in an ordinary bus all of it happens **in the same call**: if the mail takes two seconds, the sensor waits for two seconds. What is slow or must not be lost belongs in a queue with a worker of its own.",
+          "Then there is the loss of overview. A triggers B, B triggers C, and C changes something that triggers A. From the code of the sensor you can no longer see what happens, and a search for `publish` ends at a list. So use events where the sender really does not care, and direct calls where something **has to** happen. And keep the chain short: a subscriber should preferably not publish any further events."],
+      c: ["warn","First save, then announce. Slow and important things into a queue. Keep chains short."], bad: ["observer"], o: {"mem":{"l":"Where does it go?","c":["publish, then commit fails","the message is out","it reports something that never happened"],"hl":[2]}},
+      f: [["observer","mem","bad","the message is out"]], note: "what must happen → call it. What others may find interesting → publish it.", m: ["publish, then commit fails","the message is out","it reports something that never happened"] },
+    { tag: "CONCEPT", n: "An action as a thing", h: "What do I gain if opening a valve is an object?", 
+      p: ["`valve.open(\"B2\", 4)` happens and is gone. As an object, `OpenValve(bed=\"B2\", litres=4)`, the action exists **before** and **after** it is carried out. You can put it in a queue, carry it out tonight, write it to the log, show it to somebody for approval, repeat it after an error, or take it back. This is the *command* pattern: an object with all the details and a method `execute`. Who carries it out does not have to know what it does.",
+          "In the simplest form it is a function without arguments, for instance `partial(valve.open, \"B2\", 4)`, which is enough for “later”. But a `partial` can hardly be stored or read by a human being. A frozen dataclass can be printed, compared, and turned into JSON. So take the function if it is only about time, and the dataclass if the action has to leave the program or has to be taken back."],
+      c: ["key","An action with all its details as an object: store it, send it, show it, carry it out later."], on: ["command"], o: {"mem":{"l":"An action as a thing","c":["OpenValve(\"B2\", 4)","waits in the queue until 10 p.m.","execute(house) opens the valve"],"hl":[2]}},
+      f: [["command","mem","good","waits in the queue until 10 p.m."]], note: "@dataclass(frozen=True) · class OpenValve: bed: str; litres: int · def execute(self, house): …", m: ["OpenValve(\"B2\", 4)","waits in the queue until 10 p.m.","execute(house) opens the valve"] },
+    { tag: "SOLUTION", n: "Undo", h: "How does undo work?", 
+      p: ["Each command gets a second method, `undo`, and carried out commands are put on a stack. “Undo” takes the top one, calls `undo`, and puts it on a second stack for “redo”. If after an undo a **new** action comes, the second stack has to be emptied, since the future that was there has become invalid. That is forgotten in most first versions, and it is the question that interviewers wait for.",
+          "`undo` needs what was there before. For “set target to 60” the opposite is not “set to 0” but “set to the **old** value”, and it is known only when the command is carried out. So `execute` notes it. And not every action can be taken back: the water is in the soil. There you can at best do something that balances it, close the valve and skip the next time. For such *compensations* in large systems see the lesson about sagas."],
+      c: ["key","Two stacks. `execute` notes the old value. A new action empties the redo stack."], on: ["command"], o: {"mem":{"l":"Undo","c":["set 60, set 70, undo, set 50","redo would bring back 70","so it is emptied at “set 50”"],"hl":[2]}},
+      f: [["command","mem","good","redo would bring back 70"]], note: "def do(self, cmd): cmd.execute(self.house); self.done.append(cmd); self.undone.clear()", m: ["set 60, set 70, undo, set 50","redo would bring back 70","so it is emptied at “set 50”"], hub: [["sys","distributed-transactions"]] },
+    { tag: "CASE", n: "From outside", h: "A language model wants to open a valve. What now?", 
+      p: ["The greenhouse gets an assistant. The model answers with a *tool call*: a name and JSON with arguments. It cannot carry out anything, it sends a **command as data**. Your program decides. It looks up the name in a dict of permitted commands, checks the arguments (does bed B9 exist, are 400 litres sensible?), asks a person for risky ones, carries it out and writes it down. Precisely the same path is used by job queues such as Celery, and by messages between services.",
+          "Two rules follow from this. First, **never** turn a foreign name into code by means of `eval` or `getattr`; only the dict counts. Second, a command from a queue may arrive twice, because the sender repeats it if he gets no answer. “Water with 4 litres” twice makes 8. Give each command an id and remember which ones are done, or formulate it as a target state: “moisture 60” can be carried out as often as you like."],
+      c: ["key","Name + data, looked up in a dict of allowed commands, checked, carried out once."], on: ["command"], o: {"mem":{"l":"From outside","c":["{\"name\": \"open_valve\", \"args\": {\"bed\": \"B9\"}}","allowed? yes. Bed known? no","refused, and the model is told why"],"hl":[2]}},
+      f: [["command","mem","good","allowed? yes. Bed known? no"]], note: "cmd = ALLOWED[call[\"name\"]](**call[\"args\"])        # KeyError → refused", m: ["{\"name\": \"open_valve\", \"args\": {\"bed\": \"B9\"}}","allowed? yes. Bed known? no","refused, and the model is told why"] },
+    { tag: "CONCEPT", n: "One after another", h: "How do I go through the beds without showing the store?", 
+      p: ["The greenhouse keeps its beds in a dict of rows; tomorrow perhaps in a database. Who wants to go through them should write `for bed in house` and know nothing about it. The *iterator* pattern is part of the language here: `__iter__` as a generator, and `for`, `list`, `sum`, `sorted` and unpacking all work. Further orders get a name: `house.by_dryness()`, `house.in_need()`. Each of them is a generator, and the caller does not notice whether the beds are calculated or read from a file.",
+          "Two details decide. `__iter__` has to return a **new** iterator each time; who returns `self` and keeps the position in the object breaks nested loops. And do not change the store while somebody is going through it: with a dict there is a `RuntimeError`, with a list elements are silently skipped. Return a copy if in doubt. And never hand out the inner list just because it is easier, because then somebody will append to it."],
+      c: ["key","`__iter__` as a generator, a method with a name for every further order. Never the inner list."], on: ["iterator"], o: {"mem":{"l":"One after another","c":["for bed in house","__iter__ starts a new generator","row by row, without the caller seeing the rows"],"hl":[2]}},
+      f: [["iterator","mem","good","__iter__ starts a new generator"]], note: "def __iter__(self): · for row in self._rows.values(): yield from row", m: ["for bed in house","__iter__ starts a new generator","row by row, without the caller seeing the rows"] },
+    { tag: "CONCEPT", n: "Two more", h: "What are mediator and memento for?", 
+      p: ["If five devices all know each other, there are up to twenty connections. The fan must not run if the window is open, the pump not if the fan needs the current. A *mediator* takes these rules to one place: each device reports to the **control**, and only this one decides and gives orders. The devices become simple and can be tested one by one. The danger is clear as well: the control knows all and grows. Divide it by topics as soon as it gets too big.",
+          "A *memento* is a **snapshot** of a state that you can return to. Before a risky change you store `snapshot = replace(settings)`, or for a whole object a deep copy, and on failure you put it back. With fixed objects this is free of charge: simply keep the old one. Compared with undo by command: the snapshot needs no opposite action, but more memory. Databases do both, and agents that work for a long time store such checkpoints in order to be able to go on."],
+      c: ["key","Mediator: the rules between devices in one place. Memento: keep the old state, put it back."], on: ["memento"], o: {"mem":{"l":"Two more","c":["before = house.settings · change fails","house.settings = before","as if nothing had happened"],"hl":[2]}},
+      f: [["memento","mem","good","house.settings = before"]], note: "fan → control ← window        not: fan ↔ window ↔ pump ↔ fan", m: ["before = house.settings · change fails","house.settings = before","as if nothing had happened"] },
+    { tag: "TRADE-OFF", n: "Which one?", h: "How do I tell them apart?", 
+      p: ["In all of them a function is handed over in the end, so the code looks similar. Ask for the **purpose**. Is it about *how* something that happens anyway is calculated? Strategy. The caller needs the result at once. Is it about *what* is to be done, perhaps later, perhaps somewhere else? Command. Is it about *who* wants to hear about it? Observer. The sender does not need an answer and does not know how many there are.",
+          "And think of the price. Every one of these patterns makes it harder to follow the code by reading, since the call no longer says what happens. In return you can change a part without touching the rest. So begin with a direct call and an `if`. The second rule is still no reason; the third one is, or a rule that is set from outside. In an interview start with the problem, give the smallest Python form, and say when you would take the class."],
+      c: ["key","How: strategy. What and when: command. Who is told: observer."], on: ["command"], o: {"mem":{"l":"Which one?","c":["one rule, one listener, no undo","a direct call says the same","no pattern"],"hl":[2]}},
+      f: [["command","mem","good","a direct call says the same"]], note: "sorted(key=…) · queue.put(cmd) · bus.publish(event)", m: ["one rule, one listener, no undo","a direct call says the same","no pattern"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["A rule that changes is handed over, as a function or as a small object with settings. Who is interested signs up, and the sender goes through a copy of the list, catches errors per subscriber, and announces only what is true. An action as an object can wait, be written down, be checked and be taken back. Going through is the job of a generator. The mediator gathers rules between devices, and the memento keeps the old state.",
+          "The greenhouse now has a rule per kind of plant in a dict, three listeners that know nothing of each other, and a list of commands with undo. Even the assistant comes in through the same door. All these patterns have a class diagram in the book, and in Python most of them are a function, a list, a dataclass and a generator. The next lesson continues with states, skeletons, chains and visitors."],
+      c: ["key","Hand over the rule, sign up for the event, store the action, yield one after another."], on: ["strategy"], o: {"mem":{"l":"Recap","c":["TooHot → fan, message, diary","rule per bed, command with undo","each part can be exchanged on its own"],"hl":[2]}},
+      f: [["strategy","mem","good","rule per bed, command with undo"]], note: "function · list of functions · dataclass with execute/undo · generator", m: ["TooHot → fan, message, diary","rule per bed, command with undo","each part can be exchanged on its own"],
+      table: [["Pattern","Question","In Python"],["Strategy","how?","function, callable dataclass"],["Observer","who is told?","list of functions, bus"],["Command","what, and when?","partial, dataclass"],["Iterator","what comes next?","generator"],["Mediator","who decides?","one control object"],["Memento","what was before?","keep the frozen object"]] },
+  ],
+  code: { title: 'PYTHON', name: "rules.py", src: `from dataclasses import dataclass
+from functools import partial
+
+@dataclass
+class Bed: name: str; kind: str; moisture: int
+def water(bed, rule): return f"{bed.name}: {rule(bed)} l"          # the process
+
+def always(bed, litres): return litres
+@dataclass(frozen=True)
+class ByDryness:                                                   # a rule with settings
+    target: int
+    factor: float
+    def __call__(self, bed): return round(max(0, self.target - bed.moisture) * self.factor)
+RULES = {"tomato": ByDryness(60, 0.2), "herb": partial(always, litres=1)}   # the choice, in one place
+
+beds = [Bed("B1", "tomato", 30), Bed("B2", "herb", 50), Bed("B3", "tomato", 75)]
+print(" | ".join(water(b, RULES[b.kind]) for b in beds))
+print(water(beds[0], lambda bed: 3), "| same rule:", ByDryness(60, 0.2) == RULES["tomato"], RULES["tomato"])
+
+class House:
+    def __init__(self, beds):
+        self._rows = {}
+        for b in beds: self._rows.setdefault(b.kind, []).append(b)
+    def __iter__(self):
+        for row in self._rows.values(): yield from row
+    def in_need(self, below): return (b.name for b in sorted(self, key=lambda b: b.moisture) if b.moisture < below)
+house = House(beds)
+print([b.name for b in house], "| in need:", list(house.in_need(60)), "| pairs:", sum(1 for a in house for b in house))
+class Broken(House):                                               # keeps the position in itself
+    def __iter__(self): self.i = iter([b for r in self._rows.values() for b in r]); return self
+    def __next__(self): return next(self.i)
+b = Broken(beds); print("position in the object, pairs:", sum(1 for x in b for y in b))`, out: `B1: 6 l | B2: 1 l | B3: 0 l
+B1: 3 l | same rule: True ByDryness(target=60, factor=0.2)
+['B1', 'B3', 'B2'] | in need: ['B1', 'B2'] | pairs: 9
+position in the object, pairs: 3
+` },
+  codes: [{ title: 'PYTHON', name: "bus.py", src: `import gc, weakref
+from collections import defaultdict
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class TooHot: house: str; degrees: int
+class Bus:
+    def __init__(self): self.subs, self.errors = defaultdict(list), []
+    def subscribe(self, kind, fn):
+        self.subs[kind].append(fn)
+        return lambda: self.subs[kind].remove(fn)
+    def publish(self, event):
+        for fn in list(self.subs[type(event)]):                    # a copy
+            try: fn(event)
+            except Exception as e: self.errors.append(f"{fn.__name__}: {e}")
+heard = []
+def fan(e): heard.append("fan")
+def mail(e): raise ConnectionError("mail server is down")
+def diary(e): heard.append(f"diary {e.degrees}")
+bus = Bus()
+for fn in (fan, mail, diary): bus.subscribe(TooHot, fn)
+bus.publish(TooHot("A", 38)); print(heard, bus.errors)
+
+names, subs = [], []                                               # signing off inside the loop
+def once(e): names.append("once"); subs.remove(once)
+def second(e): names.append("second")
+subs += [once, second]
+for fn in subs: fn(None)
+print("without a copy only:", names)
+
+class Window:
+    def on_heat(self, e): pass
+bus = Bus(); w = Window(); alive = weakref.ref(w)
+off = bus.subscribe(TooHot, w.on_heat)
+del w; gc.collect(); print("closed, still alive:", alive() is not None)
+off(); del off; gc.collect(); print("signed off, still alive:", alive() is not None)
+w = Window()
+print("ref to the method:", weakref.ref(w.on_heat)(), "| WeakMethod works:", weakref.WeakMethod(w.on_heat)() is not None)`, out: `['fan', 'diary 38'] ['mail: mail server is down']
+without a copy only: ['once']
+closed, still alive: True
+signed off, still alive: False
+ref to the method: None | WeakMethod works: True
+` }, { title: 'PYTHON', name: "commands.py", src: `from dataclasses import dataclass, field
+
+class House:
+    def __init__(self): self.targets, self.litres = {"B1": 40, "B2": 40}, 0
+@dataclass
+class SetTarget:
+    bed: str; value: int
+    old: int | None = field(default=None, init=False, repr=False)
+    def execute(self, house): self.old = house.targets[self.bed]; house.targets[self.bed] = self.value
+    def undo(self, house): house.targets[self.bed] = self.old
+class History:
+    def __init__(self, house): self.house, self.done, self.undone = house, [], []
+    def do(self, cmd): cmd.execute(self.house); self.done.append(cmd); self.undone.clear()
+    def undo(self): cmd = self.done.pop(); cmd.undo(self.house); self.undone.append(cmd)
+    def redo(self):
+        if not self.undone: return "nothing to redo"
+        cmd = self.undone.pop(); cmd.execute(self.house); self.done.append(cmd); return "redone"
+house = House(); h = History(house); show = lambda: house.targets["B1"]
+h.do(SetTarget("B1", 60)); h.do(SetTarget("B1", 70)); print("set:", show())
+h.undo(); print("undo:", show(), "|", h.redo(), show())
+h.undo(); h.do(SetTarget("B1", 50)); print("new action:", show(), "|", h.redo())
+print("log:", h.done)
+
+ALLOWED, seen = {"set_target": SetTarget}, set()                   # commands from outside
+def receive(msg):
+    if msg["id"] in seen: return "already done"
+    if msg["name"] not in ALLOWED: return f"refused: {msg['name']}"
+    cmd = ALLOWED[msg["name"]](**msg["args"])
+    if cmd.bed not in house.targets: return f"refused: no bed {cmd.bed}"
+    h.do(cmd); seen.add(msg["id"]); return f"done: {cmd}"
+good = {"id": 1, "name": "set_target", "args": {"bed": "B2", "value": 55}}
+for msg in (good, good, {"id": 2, "name": "delete_all", "args": {}}, {"id": 3, "name": "set_target", "args": {"bed": "B9", "value": 1}}):
+    print(receive(msg))`, out: `set: 70
+undo: 60 | redone 70
+new action: 50 | nothing to redo
+log: [SetTarget(bed='B1', value=60), SetTarget(bed='B1', value=50)]
+done: SetTarget(bed='B2', value=55)
+already done
+refused: delete_all
+refused: no bed B9
+` }],
+  quiz: [["After undo the user does something new. What has to happen to the redo stack?",["Nothing","It is emptied","It is carried out"],1,"The undone actions belonged to another course of events."],["for fn in subs: fn(event). One of them removes itself from subs. What happens?",["A RuntimeError","The next one is skipped","Nothing special"],1,"The list moves up by one, and the loop goes on at the next index. So go through a copy."],["The saving fails after the event has been published. What is the result?",["Nothing, both are undone","Listeners act on something that never happened","The event comes again"],1,"First save, then announce."]],
+  cheat: ["Strategy: **how**. Hand in a function; with settings a frozen dataclass with `__call__`.","The choice of the rule: one dict at the edge, no `if` inside.","Observer: **who is told**. Go through a copy, catch per subscriber, do not rely on the order.","A subscription keeps the object alive: `off = subscribe(…)` … `off()`. Methods: `WeakMethod`.","First save, then publish. Slow or important: a queue. What *must* happen: a direct call.","Command: **what and when**. Dataclass with `execute`; undo needs the old value.","Undo/redo: two stacks, a new action empties redo. From outside: dict of allowed names + id.","Iterator: `__iter__` as a generator, new each time. Memento: keep the old, fixed state."],
+}),
+/* == end behavioural-patterns == */
 };
