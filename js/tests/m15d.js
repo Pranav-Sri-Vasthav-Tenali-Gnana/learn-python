@@ -1,267 +1,5 @@
 // Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part D (behavioural 7-11).
 export default {
-/* == dp-state == */
-'dp-state': [
-  ['m', 'What is the intent of State?', ['Swap algorithms chosen by clients', 'Snapshot state', 'Let an object change behaviour when its internal state changes', 'Notify observers'], 2, 'The object appears to change class.'],
-  ['m', 'What smell does State remove?', ['Long parameter lists', 'Deep inheritance', 'Global variables', 'Status if/elif chains repeated in every method'], 3, 'Organise code by state.'],
-  ['m', 'In the State pattern, who usually performs transitions?', ['The client', 'A global function', 'The state objects (via the context)', 'The database'], 2, 'States know their successors.'],
-  ['m', 'Why does the context pass itself to state methods?', ['For speed', 'Python requires it', 'To copy it', 'So states can read data and trigger transitions on it'], 3, 'self.state.pay(self).'],
-  ['m', 'A base state that rejects every operation lets concrete states…', ['do nothing', 'avoid transitions', 'override only what they allow', 'skip the context'], 2, 'Illegal operations fail consistently.'],
-  ['m', 'When is a transition table better than state classes?', ['Never', 'When behaviour differs a lot', 'Always', 'When states differ mainly in which transitions are allowed'], 3, 'Enum + (state, event) → next state.'],
-  ['m', 'A guard in a state machine is…', ['a lock', 'a logger', 'a condition that must hold for a transition (e.g. an address before shipping)', 'an observer'], 2, 'Checked before transitioning.'],
-  ['m', 'Stateless state objects can be…', ['never shared', 'copied per call', 'pickled into rows', 'shared by every context (flyweights)'], 3, 'Per-context data lives on the context.'],
-  ['m', 'What should you persist for an order’s state?', ['The pickled state object', 'Nothing', 'The state name / enum value', 'The class object'], 2, 'Map it back on load.'],
-  ['m', 'How do you prevent two processes paying the same order?', ['An in-memory flag', 'A bigger server', 'A singleton', 'A conditional UPDATE (… WHERE status = pending) or a row lock'], 3, 'Guard transitions in the database.'],
-  ['m', 'State vs Strategy?', ['Same', 'Strategy switches itself', 'Strategy is chosen by the client; states switch themselves as the lifecycle progresses', 'State is chosen by config only'], 2, 'Who switches, and do they know each other.'],
-  ['m', 'Writing order.status = "shipped" directly…', ['is the intended API', 'bypasses every rule of the machine', 'is required for persistence', 'is a guard'], 1, 'Expose events only.'],
-  ['m', 'State explosion happens when…', ['there are two states', 'independent dimensions are combined into one machine', 'states are shared', 'tables are used'], 1, 'Model separate machines.'],
-  ['m', 'Storing one order’s tracking number on a shared state object…', ['is efficient', 'leaks data between orders', 'is required', 'is a guard'], 1, 'Keep per-context data on the context.'],
-  ['m', 'The GoF example for State is…', ['a text editor', 'a TCP connection', 'a payroll system', 'a compiler'], 1, 'Listen, Established, Closed.'],
-  ['m', 'An LLM agent loop (plan → act → observe → decide) is…', ['a flyweight', 'a state machine', 'a singleton', 'a facade'], 1, 'LangGraph makes it explicit.'],
-  ['m', 'Which library implements Django model state machines?', ['django-rest-framework', 'celery', 'pytest', 'django-fsm'], 3, 'Transition decorators on model methods.'],
-  ['m', 'Idempotent transitions help because…', ['they are faster', 'retries do not double-apply (paying twice with the same payment id is a no-op)', 'they remove states', 'they avoid persistence'], 1, 'Safe retries.'],
-  ['m', 'Which is a cost of State?', ['More conditionals', 'More classes and transitions spread across them', 'No encapsulation', 'Slower dispatch than polling'], 1, 'A table or diagram helps.'],
-  ['m', 'A state machine with no way out of “on hold” has…', ['a guard', 'a missing transition (dead end)', 'a cascade', 'an observer'], 1, 'Test every state’s exits.'],
-  ['o', `class St:
-    name = "?"
-    def pay(self, o): raise ValueError(f"cannot pay a {self.name} order")
-class Pending(St):
-    name = "pending"
-    def pay(self, o): o.state = PAID
-class Paid(St):
-    name = "paid"
-PAID = Paid()
-class Order:
-    def __init__(self): self.state = Pending()
-    def pay(self): self.state.pay(self)
-o = Order(); o.pay()
-try:
-    o.pay()
-except ValueError as e:
-    print(o.state.name, "|", e)`, ["paid | cannot pay a paid order", "pending | cannot pay a pending order", "paid", "ValueError"], 0, 'The paid state rejects pay().'],
-  ['o', `from enum import Enum
-class S(Enum):
-    NEW = "new"; PAID = "paid"; SHIPPED = "shipped"
-T = {(S.NEW, "pay"): S.PAID, (S.PAID, "ship"): S.SHIPPED}
-s = S.NEW
-for ev in ("pay", "ship"):
-    s = T[(s, ev)]
-print(s.value, (S.SHIPPED, "pay") in T)`, ["shipped False", "paid False", "shipped True", "KeyError"], 0, 'A transition table.'],
-  ['o', `from enum import Enum
-class S(Enum):
-    NEW = "new"; PAID = "paid"
-T = {(S.NEW, "pay"): S.PAID}
-def fire(s, ev):
-    try:
-        return T[(s, ev)]
-    except KeyError:
-        raise ValueError(f"{ev!r} not allowed in {s.value}") from None
-try:
-    fire(S.PAID, "pay")
-except ValueError as e:
-    print(e)`, ["'pay' not allowed in paid", "KeyError", "paid", "None"], 0, 'Illegal transitions raise a clear error.'],
-  ['o', `class Paid:
-    def ship(self, o):
-        if not o.address:
-            return "guard: need address"
-        o.state = "shipped"; return "ok"
-class O:
-    def __init__(self, a): self.address, self.state = a, "paid"
-print(Paid().ship(O(None)), Paid().ship(O("Pune")))`, ["guard: need address ok", "ok ok", "guard: need address guard: need address", "AttributeError"], 0, 'Guards block transitions.'],
-  ['o', `STATES = {"pending": "Pending", "paid": "Paid"}
-row = {"status": "paid"}
-print(STATES[row["status"]])`, ["Paid", "paid", "Pending", "KeyError"], 0, 'Persist the name; map back to the state on load.'],
-  ['o', `class Pending:
-    name = "pending"
-class Order:
-    def __init__(self): self.state, self.history = PENDING, ["pending"]
-PENDING = Pending()
-a, b = Order(), Order()
-print(a.state is b.state)`, ["True", "False", "NameError", "None"], 0, 'Stateless states are shared.'],
-  ['o', `rows = {7: "pending"}
-def pay(order_id):
-    if rows[order_id] == "pending":
-        rows[order_id] = "paid"
-        return 1
-    return 0
-print(pay(7), pay(7), rows[7])`, ["1 0 paid", "1 1 paid", "0 0 pending", "KeyError"], 0, 'Like UPDATE ... WHERE status = pending: the second attempt affects 0 rows.'],
-  ['o', `class Light:
-    def __init__(self): self.state = "off"
-    TRANS = {"off": "on", "on": "off"}
-    def press(self):
-        self.state = self.TRANS[self.state]
-        return self.state
-l = Light()
-print([l.press() for _ in range(3)])`, ["['on', 'off', 'on']", "['on', 'on', 'on']", "['off', 'on', 'off']", "KeyError"], 0, 'A two-state machine.'],
-  ['o', `class Ctx:
-    def __init__(self): self.state, self.log = A(), []
-    def step(self): self.state = self.state.next(self)
-class A:
-    def next(self, c): c.log.append("A"); return B()
-class B:
-    def next(self, c): c.log.append("B"); return A()
-c = Ctx()
-for _ in range(4): c.step()
-print(c.log, type(c.state).__name__)`, ["['A', 'B', 'A', 'B'] A", "['A', 'A', 'A', 'A'] B", "['B', 'A', 'B', 'A'] B", "AttributeError"], 0, 'States return their successors.'],
-  ['o', `def agent(plan_steps):
-    state, log, steps = "plan", [], 0
-    while state != "done":
-        log.append(state)
-        if state == "plan": state = "act"
-        elif state == "act": steps += 1; state = "observe"
-        elif state == "observe": state = "done" if steps >= plan_steps else "plan"
-    return log
-print(agent(2))`, ["['plan', 'act', 'observe', 'plan', 'act', 'observe']", "['plan', 'act', 'observe']", "['plan', 'act', 'observe', 'done']", "[]"], 0, 'An agent loop as a state machine.'],
-  ['o', `from enum import Enum
-class S(Enum):
-    PENDING = "pending"; PAID = "paid"; CANCELLED = "cancelled"
-T = {(S.PENDING, "pay"): S.PAID, (S.PENDING, "cancel"): S.CANCELLED, (S.PAID, "cancel"): S.CANCELLED}
-print(sorted(e for (s, e) in T if s is S.PENDING), [s.value for s in S if not any(k[0] is s for k in T)])`, ["['cancel', 'pay'] ['cancelled']", "['pay'] []", "['cancel', 'pay'] []", "['cancel'] ['paid']"], 0, 'Tables make terminal states easy to find.'],
-  ['o', `class Order:
-    def __init__(self): self._status = "pending"
-    @property
-    def status(self): return self._status
-o = Order()
-try:
-    o.status = "shipped"
-except AttributeError:
-    print("read-only", o.status)`, ["read-only pending", "shipped", "pending", "None"], 0, 'A read-only property stops direct status writes.'],
-  ['t', 'Explain the State pattern and its participants.', 'State lets an object alter its behaviour when its internal state changes, so it appears to change its class. Participants: Context (the object clients use, holding the current state and delegating state-dependent requests to it), State (interface for state-dependent behaviour) and ConcreteState (one class per state, implementing behaviour and transitions). The context passes itself to the state so the state can act and switch the context to the next state.'],
-  ['t', 'When would you use state classes versus a transition table?', 'Use state classes when behaviour differs substantially per state (different calculations, side effects, validation) so each state’s code lives together. Use an Enum plus a (state, event) → next-state table with guards and actions when states differ mainly in which transitions are allowed: the lifecycle becomes data that can be printed, tested exhaustively and drawn as a diagram. Libraries like transitions and django-fsm support the table style.'],
-  ['t', 'How do you persist state machines and handle concurrency?', 'Persist the state’s name (an enum value) in a column and map it back to the state object or enum when loading; never pickle state objects. Concurrent requests can race on the same transition, so guard transitions in the database with conditional updates (UPDATE ... SET status = paid WHERE id = ? AND status = pending, then check the affected row count) or row locks (SELECT ... FOR UPDATE), and make transitions idempotent so retries are safe.'],
-  ['t', 'Compare State and Strategy.', 'Both delegate behaviour to an object behind an interface and can swap it. Strategy objects are chosen by the client or configuration, are independent of each other, and the context does not change strategy on its own; the question is how to do a task. State objects are switched by the states themselves as the lifecycle progresses, know their successors, and are usually not chosen by clients; the question is what the object is allowed to do right now.'],
-  ['t', 'What are the consequences of the State pattern?', 'Benefits: state-specific behaviour is localised, transitions are explicit, conditionals disappear from the context, illegal operations are rejected consistently, and new states can be added with limited changes. Costs: more classes, transitions spread across state classes (harder to see the whole machine), and states may need access to the context’s internals. For small machines, an enum and a table are lighter.'],
-  ['t', 'What pitfalls should you avoid with state machines?', 'Storing per-context data on shared state objects; dead-end states with no exits; transitions with side effects that are not idempotent; allowing direct writes to the status field that bypass the machine; races between concurrent transitions; and state explosion from combining independent dimensions (payment, shipping, review) into one machine instead of separate machines.'],
-  ['t', 'Give real-world examples of State.', 'TCP connection states (the GoF example), asyncio Future and Task states, HTTP/2 stream states, parsers and tokenizers, threading primitives, order/payment/subscription/ticket workflows (django-fsm, transitions, AWS Step Functions), game AI behaviours, and LLM agent loops (plan, act, observe, decide) made explicit in LangGraph.'],
-  ['t', 'How do guards and actions fit into a state machine?', 'A guard is a condition that must be true for a transition to happen (an order can be shipped only with an address and payment captured); if it fails, the transition is rejected with a clear error. Actions run on transitions or on entering/exiting states (send a confirmation email on entering Paid, release stock on entering Cancelled). Keeping guards and actions attached to transitions makes the lifecycle complete and auditable.'],
-  ['t', 'Why should stateless state objects be shared, and what must stay on the context?', 'States that hold no per-context data can be single shared instances (module-level objects, effectively flyweights), which avoids allocating a state object per transition and makes identity comparisons easy. Any data specific to one order (amounts, timestamps, tracking numbers, retry counts) must live on the context; otherwise shared states would leak data between contexts.'],
-  ['t', 'How would you model an order lifecycle for an e-commerce backend?', 'Define an OrderStatus enum (pending, paid, shipped, delivered, cancelled, refunded) and a transition table with guards (ship requires paid + address) and actions (emails, stock release, refunds) or state classes if behaviour differs a lot. Expose only event methods (order.pay(payment_id), order.ship(tracking)), keep status read-only, persist the enum value, guard transitions with conditional UPDATEs, record a transition history for auditing, and publish domain events after commit.'],
-  ['c', 'Order lifecycle with state objects', 'Write `IllegalTransition(Exception)`, a base `State` whose `pay/ship/cancel` raise IllegalTransition, and shared states PENDING (pay → PAID, cancel → CANCELLED), PAID (ship → SHIPPED if `order.address` else raise IllegalTransition; cancel → CANCELLED), SHIPPED and CANCELLED. `Order(address=None)` delegates `pay/ship/cancel`, exposes read-only `status` (state name) and `history` (list of names, starting with "pending").', `class Order:
-    def __init__(self, address=None):
-        self.address = address
-        self.status = "pending"
-    def pay(self): self.status = "paid"
-    def ship(self): self.status = "shipped"
-    def cancel(self): self.status = "cancelled"`, `o = Order("Pune")
-o.pay(); o.ship()
-assert o.status == "shipped" and o.history == ["pending", "paid", "shipped"]
-for op in (o.pay, o.cancel):
-    try:
-        op(); raise AssertionError
-    except IllegalTransition:
-        pass
-o2 = Order(); o2.pay()
-try:
-    o2.ship(); raise AssertionError
-except IllegalTransition:
-    assert o2.status == "paid"
-o2.cancel(); assert o2.status == "cancelled"
-try:
-    o2.status = "paid"; raise AssertionError
-except AttributeError:
-    pass
-assert Order().__dict__.get("_state", PENDING) is Order().__dict__.get("_state", PENDING)`, `class IllegalTransition(Exception): pass
-
-class State:
-    name = "?"
-    def _no(self, op): raise IllegalTransition(f"cannot {op} a {self.name} order")
-    def pay(self, o): self._no("pay")
-    def ship(self, o): self._no("ship")
-    def cancel(self, o): self._no("cancel")
-
-class Pending(State):
-    name = "pending"
-    def pay(self, o): o._to(PAID)
-    def cancel(self, o): o._to(CANCELLED)
-
-class Paid(State):
-    name = "paid"
-    def ship(self, o):
-        if not o.address:
-            raise IllegalTransition("cannot ship without an address")
-        o._to(SHIPPED)
-    def cancel(self, o): o._to(CANCELLED)
-
-class Shipped(State): name = "shipped"
-class Cancelled(State): name = "cancelled"
-
-PENDING, PAID, SHIPPED, CANCELLED = Pending(), Paid(), Shipped(), Cancelled()
-
-class Order:
-    def __init__(self, address=None):
-        self.address, self._state, self.history = address, PENDING, ["pending"]
-    def _to(self, state):
-        self._state = state
-        self.history.append(state.name)
-    @property
-    def status(self): return self._state.name
-    def pay(self): self._state.pay(self)
-    def ship(self): self._state.ship(self)
-    def cancel(self): self._state.cancel(self)`],
-  ['c', 'Table-driven machine with guards', 'Write class `Machine(initial, transitions)` where transitions is a dict `{(state, event): (next_state, guard_or_None)}`. `fire(event, **ctx)` moves to the next state if the pair exists and the guard (if any) returns True for ctx; otherwise raise ValueError. `allowed()` returns a sorted list of events possible from the current state, and `state` is the current state.', `class Machine:
-    def __init__(self, initial, transitions):
-        self.state, self.t = initial, transitions
-    def fire(self, event, **ctx):
-        self.state = self.t[(self.state, event)][0]
-    def allowed(self):
-        return []`, `T = {
-    ("pending", "pay"): ("paid", None),
-    ("pending", "cancel"): ("cancelled", None),
-    ("paid", "ship"): ("shipped", lambda ctx: bool(ctx.get("address"))),
-    ("paid", "cancel"): ("cancelled", None),
-}
-m = Machine("pending", T)
-assert m.allowed() == ["cancel", "pay"]
-m.fire("pay")
-try:
-    m.fire("ship"); raise AssertionError
-except ValueError:
-    assert m.state == "paid"
-m.fire("ship", address="Pune")
-assert m.state == "shipped" and m.allowed() == []
-try:
-    m.fire("pay"); raise AssertionError
-except ValueError:
-    pass`, `class Machine:
-    def __init__(self, initial, transitions):
-        self.state, self._t = initial, transitions
-    def fire(self, event, **ctx):
-        try:
-            nxt, guard = self._t[(self.state, event)]
-        except KeyError:
-            raise ValueError(f"{event!r} not allowed in {self.state}") from None
-        if guard is not None and not guard(ctx):
-            raise ValueError(f"guard failed for {event!r} in {self.state}")
-        self.state = nxt
-    def allowed(self):
-        return sorted(e for (s, e) in self._t if s == self.state)`],
-  ['c', 'Concurrency-safe transition', 'Simulate a database with a dict `rows = {order_id: {"status": ..., "version": n}}`. Write `transition(rows, order_id, from_status, to_status, expected_version)` that applies the change only if status AND version match (then increments version and returns True), otherwise returns False (like a conditional UPDATE returning 0 rows). Write `pay_once(rows, order_id)` that reads the row and attempts pending → paid, returning "paid" or "conflict".', `def transition(rows, order_id, from_status, to_status, expected_version):
-    rows[order_id]["status"] = to_status
-    return True
-
-def pay_once(rows, order_id):
-    transition(rows, order_id, "pending", "paid", 0)
-    return "paid"`, `rows = {7: {"status": "pending", "version": 1}}
-assert transition(rows, 7, "pending", "paid", 0) is False
-assert transition(rows, 7, "pending", "paid", 1) is True
-assert rows[7] == {"status": "paid", "version": 2}
-assert transition(rows, 7, "pending", "paid", 2) is False
-rows[8] = {"status": "pending", "version": 5}
-assert pay_once(rows, 8) == "paid"
-assert pay_once(rows, 8) == "conflict"`, `def transition(rows, order_id, from_status, to_status, expected_version):
-    row = rows[order_id]
-    if row["status"] != from_status or row["version"] != expected_version:
-        return False
-    row["status"] = to_status
-    row["version"] += 1
-    return True
-
-def pay_once(rows, order_id):
-    row = dict(rows[order_id])
-    ok = transition(rows, order_id, "pending", "paid", row["version"])
-    return "paid" if ok else "conflict"`],
-],
-/* == end dp-state == */
 /* == dp-strategy == */
 'dp-strategy': [
   ['m', 'What is the intent of Strategy?', ['Fix an algorithm’s skeleton', 'Change behaviour by state', 'Define a family of interchangeable algorithms behind one interface', 'Snapshot state'], 2, 'Plug in how.'],
@@ -1320,4 +1058,274 @@ class Watchable:
         self.__dict__.setdefault("_watchers", {}).setdefault(name, []).append(callback)`],
 ],
 /* == end dp-observer == */
+/* == dp-state == */
+'dp-state': [
+  ["m", "What is the intent of State?", ["Swap algorithms chosen by clients","Let an object change behaviour when its internal state changes","Snapshot state","Notify observers"], 1, "It passes each request on to the object for its present state."],
+  ["m", "What smell does State remove?", ["Long parameter lists","Deep inheritance","Global variables","Status if/elif chains repeated in every method"], 3, "The same question “which status?” in every method is the sign."],
+  ["m", "In the State pattern, who usually performs transitions?", ["The client","A global function","The state objects (via the context)","The database"], 2, "A state knows its successor and sets it on the order."],
+  ["m", "Why does the context pass itself to state methods?", ["For speed","So states can read data and trigger transitions on it","Python requires it","To copy it"], 1, "The state holds no data of its own, so it needs the order to work on."],
+  ["m", "A base state that rejects every operation lets concrete states…", ["do nothing","override only what they allow","avoid transitions","skip the context"], 1, "What you forget is then forbidden and not accidentally allowed."],
+  ["m", "When is a transition table better than state classes?", ["Never","When behaviour differs a lot","Always","When states differ mainly in which transitions are allowed"], 3, "If a state class says only “go there”, a line in a dict says the same."],
+  ["m", "A guard in a state machine is…", ["a lock","a logger","an observer","a condition that must hold for a transition (e.g. an address before shipping)"], 3, "It only looks. The transition happens when it says yes."],
+  ["m", "Stateless state objects can be…", ["never shared","copied per call","pickled into rows","shared by every context (flyweights)"], 3, "One object can serve a million orders, as with Flyweight."],
+  ["m", "What should you persist for an order’s state?", ["The pickled state object","Nothing","The class object","The state name / enum value"], 3, "Never the position in a list: a new state in between would move all the others."],
+  ["m", "How do you prevent two processes paying the same order?", ["An in-memory flag","A conditional UPDATE (… WHERE status = pending) or a row lock","A bigger server","A singleton"], 1, "The row count tells who was first. A check in memory leaves a gap."],
+  ["m", "State vs Strategy?", ["Same","Strategy is chosen by the client; states switch themselves as the lifecycle progresses","Strategy switches itself","State is chosen by config only"], 1, "Ask who chooses: the caller, or the thing itself because something happened?"],
+  ["m", "Writing order.status = \"shipped\" directly…", ["is the intended API","bypasses every rule of the machine","is required for persistence","is a guard"], 1, "Offer events such as pay() and send(), and make the status read-only."],
+  ["m", "State explosion happens when…", ["there are two states","independent dimensions are combined into one machine","states are shared","tables are used"], 1, "Payment and delivery are two machines: 3 + 3 states instead of 3 × 3."],
+  ["m", "Storing one order’s tracking number on a shared state object…", ["is efficient","is required","leaks data between orders","is a guard"], 2, "The object is shared by all orders, so its data are too."],
+  ["m", "The GoF example for State is…", ["a text editor","a payroll system","a TCP connection","a compiler"], 2, "A packet means something different in each state of the connection."],
+  ["m", "An LLM agent loop (plan → act → observe → decide) is…", ["a flyweight","a state machine","a singleton","a facade"], 1, "Each step has known successors, and the loop needs a limit."],
+  ["m", "Which library implements Django model state machines?", ["django-rest-framework","celery","django-fsm","pytest"], 2, "It marks the methods of a model as transitions with a decorator."],
+  ["m", "Idempotent transitions help because…", ["they are faster","they remove states","retries do not double-apply (paying twice with the same payment id is a no-op)","they avoid persistence"], 2, "The same event with the same number changes nothing the second time."],
+  ["m", "Which is a cost of State?", ["More conditionals","No encapsulation","Slower dispatch than polling","More classes and transitions spread across them"], 3, "With classes the arrows are scattered; a table shows them at one place."],
+  ["m", "A state machine with no way out of “on hold” has…", ["a guard","a cascade","a missing transition (dead end)","an observer"], 2, "In the table states × events its whole row is empty."],
+  ["o", `class St:
+    name = "?"
+    def pay(self, o): raise ValueError(f"cannot pay a {self.name} order")
+class Pending(St):
+    name = "pending"
+    def pay(self, o): o.state = PAID
+class Paid(St):
+    name = "paid"
+PAID = Paid()
+class Order:
+    def __init__(self): self.state = Pending()
+    def pay(self): self.state.pay(self)
+o = Order(); o.pay()
+try:
+    o.pay()
+except ValueError as e:
+    print(o.state.name, "|", e)`, ["paid | cannot pay a paid order","pending | cannot pay a pending order","paid","ValueError"], 0, "The paid state inherits the method that forbids."],
+  ["o", `from enum import Enum
+class S(Enum):
+    NEW = "new"; PAID = "paid"; SHIPPED = "shipped"
+T = {(S.NEW, "pay"): S.PAID, (S.PAID, "ship"): S.SHIPPED}
+s = S.NEW
+for ev in ("pay", "ship"):
+    s = T[(s, ev)]
+print(s.value, (S.SHIPPED, "pay") in T)`, ["shipped False","paid False","shipped True","KeyError"], 0, "Missing pairs are forbidden; here the last state has no way out."],
+  ["o", `from enum import Enum
+class S(Enum):
+    NEW = "new"; PAID = "paid"
+T = {(S.NEW, "pay"): S.PAID}
+def fire(s, ev):
+    try:
+        return T[(s, ev)]
+    except KeyError:
+        raise ValueError(f"{ev!r} not allowed in {s.value}") from None
+try:
+    fire(S.PAID, "pay")
+except ValueError as e:
+    print(e)`, ["KeyError","paid","None","'pay' not allowed in paid"], 3, "Illegal transitions raise a clear error."],
+  ["o", `class Paid:
+    def ship(self, o):
+        if not o.address:
+            return "guard: need address"
+        o.state = "shipped"; return "ok"
+class O:
+    def __init__(self, a): self.address, self.state = a, "paid"
+print(Paid().ship(O(None)), Paid().ship(O("Pune")))`, ["guard: need address ok","ok ok","guard: need address guard: need address","AttributeError"], 0, "The guard says no, and the state stays as it is."],
+  ["o", `from enum import Enum
+class S(Enum):
+    PENDING = "pending"; PAID = "paid"
+got = []
+for text in ("paid", "payed"):
+    try:
+        got.append(S(text).name)
+    except ValueError:
+        got.append("unknown")
+print(got, S("paid") is S.PAID)`, ["['PAID', 'unknown'] True","['paid', 'unknown'] False","['PAID', 'PAID'] True","['PAID', None] True"], 0, "The stored text becomes the state again, and an unknown one is reported loudly."],
+  ["o", `class Sent:
+    def send(self, order, parcel): self.parcel = parcel
+SENT = Sent()
+class Order:
+    state = SENT
+a, b = Order(), Order()
+a.state.send(a, 17)
+b.state.send(b, 18)
+print(a.state.parcel, b.state.parcel, a.state is b.state)`, ["17 18 False","17 18 True","18 18 True","AttributeError"], 2, "The number is stored in the shared state and not on the order. So the last one wins for all."],
+  ["o", `import sqlite3
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE o (id, status)")
+db.execute("INSERT INTO o VALUES (7, 'pending')")
+q = "UPDATE o SET status = 'paid' WHERE id = 7 AND status = 'pending'"
+print([db.execute(q).rowcount for _ in range(3)])`, ["[1, 1, 1]","[0, 0, 0]","[1, 0, 0]","[1, 0, 1]"], 2, "The first one finds the old state, all the others change no row. So only one charges the customer."],
+  ["o", `class Light:
+    def __init__(self): self.state = "off"
+    TRANS = {"off": "on", "on": "off"}
+    def press(self):
+        self.state = self.TRANS[self.state]
+        return self.state
+l = Light()
+print([l.press() for _ in range(3)])`, ["['on', 'off', 'on']","['on', 'on', 'on']","['off', 'on', 'off']","KeyError"], 0, "The dict is the whole machine."],
+  ["o", `import inspect
+def g():
+    yield 1
+x = g()
+log = [inspect.getgeneratorstate(x)]
+next(x)
+log.append(inspect.getgeneratorstate(x))
+list(x)
+log.append(inspect.getgeneratorstate(x))
+print([s[4:] for s in log])`, ["['CREATED', 'SUSPENDED', 'CLOSED']","['CREATED', 'RUNNING', 'CLOSED']","['SUSPENDED', 'SUSPENDED', 'CLOSED']","['CREATED', 'CLOSED', 'CLOSED']"], 0, "A generator is a small state machine, and inspect names its states."],
+  ["o", `def agent(plan_steps):
+    state, log, steps = "plan", [], 0
+    while state != "done":
+        log.append(state)
+        if state == "plan": state = "act"
+        elif state == "act": steps += 1; state = "observe"
+        elif state == "observe": state = "done" if steps >= plan_steps else "plan"
+    return log
+print(agent(2))`, ["['plan', 'act', 'observe', 'plan', 'act', 'observe']","['plan', 'act', 'observe']","['plan', 'act', 'observe', 'done']","[]"], 0, "An agent loop as a state machine."],
+  ["o", `from enum import Enum
+class S(Enum):
+    PENDING = "pending"; PAID = "paid"; CANCELLED = "cancelled"
+T = {(S.PENDING, "pay"): S.PAID, (S.PENDING, "cancel"): S.CANCELLED, (S.PAID, "cancel"): S.CANCELLED}
+print(sorted(e for (s, e) in T if s is S.PENDING), [s.value for s in S if not any(k[0] is s for k in T)])`, ["['pay'] []","['cancel', 'pay'] []","['cancel'] ['paid']","['cancel', 'pay'] ['cancelled']"], 3, "Tables make terminal states easy to find."],
+  ["o", `class Order:
+    def __init__(self): self._status = "pending"
+    @property
+    def status(self): return self._status
+o = Order()
+try:
+    o.status = "shipped"
+except AttributeError:
+    print("read-only", o.status)`, ["read-only pending","shipped","pending","None"], 0, "A property without a setter refuses the assignment."],
+  ["t", "Explain the State pattern and its participants.", "State lets an object alter its behaviour when its internal state changes, so it appears to change its class. Participants: Context (the object clients use, holding the current state and delegating state-dependent requests to it), State (interface for state-dependent behaviour) and ConcreteState (one class per state, implementing behaviour and transitions). The context passes itself to the state so the state can act and switch the context to the next state."],
+  ["t", "State classes, a transition table or match with dataclasses: when do you take which?", "A table, a dict from (state, event) to the next state, is the best beginning when the states differ mainly in which arrows are allowed: it can be read at one place, tested for dead ends and drawn. State classes pay when each state has much behaviour of its own; a base class forbids everything, and each state overrides what it allows, but the arrows are scattered. Frozen dataclasses with match fit when each state carries other data, such as a parcel number only for sent orders; the transition is then a pure function. With two states and one method, an if is enough."],
+  ["t", "How do you store a state machine, and how do you prevent a double transition with two servers?", "Store the name of the state, never its position or a pickled object, and turn it back with Status(text), which fails loudly for unknown names; a CHECK in the table protects as well. For concurrency let the database decide in one statement: UPDATE … SET status = 'paid' WHERE id = 7 AND status = 'pending', and look at the row count. One means you were first, zero means somebody else was. Only then do the side effect, with a fixed key for the payment service so that a retry counts once. Write a history row in the same transaction."],
+  ["t", "Compare State and Strategy.", "Both delegate behaviour to an object behind an interface and can swap it. Strategy objects are chosen by the client or configuration, are independent of each other, and the context does not change strategy on its own; the question is how to do a task. State objects are switched by the states themselves as the lifecycle progresses, know their successors, and are usually not chosen by clients; the question is what the object is allowed to do right now."],
+  ["t", "What are the consequences of the State pattern?", "Benefits: state-specific behaviour is localised, transitions are explicit, conditionals disappear from the context, illegal operations are rejected consistently, and new states can be added with limited changes. Costs: more classes, transitions spread across state classes (harder to see the whole machine), and states may need access to the context’s internals. For small machines, an enum and a table are lighter."],
+  ["t", "What pitfalls should you avoid with state machines?", "Storing per-context data on shared state objects; dead-end states with no exits; transitions with side effects that are not idempotent; allowing direct writes to the status field that bypass the machine; races between concurrent transitions; and state explosion from combining independent dimensions (payment, shipping, review) into one machine instead of separate machines."],
+  ["t", "Give real-world examples of State.", "TCP connection states (the GoF example), asyncio Future and Task states, HTTP/2 stream states, parsers and tokenizers, threading primitives, order/payment/subscription/ticket workflows (django-fsm, transitions, AWS Step Functions), game AI behaviours, and LLM agent loops (plan, act, observe, decide) made explicit in LangGraph."],
+  ["t", "How do guards and actions fit into a state machine?", "A guard is a condition that must be true for a transition to happen (an order can be shipped only with an address and payment captured); if it fails, the transition is rejected with a clear error. Actions run on transitions or on entering/exiting states (send a confirmation email on entering Paid, release stock on entering Cancelled). Keeping guards and actions attached to transitions makes the lifecycle complete and auditable."],
+  ["t", "Why should stateless state objects be shared, and what must stay on the context?", "States that hold no per-context data can be single shared instances (module-level objects, effectively flyweights), which avoids allocating a state object per transition and makes identity comparisons easy. Any data specific to one order (amounts, timestamps, tracking numbers, retry counts) must live on the context; otherwise shared states would leak data between contexts."],
+  ["t", "How would you model an order lifecycle for an e-commerce backend?", "Define an OrderStatus enum (pending, paid, shipped, delivered, cancelled, refunded) and a transition table with guards (ship requires paid + address) and actions (emails, stock release, refunds) or state classes if behaviour differs a lot. Expose only event methods (order.pay(payment_id), order.ship(tracking)), keep status read-only, persist the enum value, guard transitions with conditional UPDATEs, record a transition history for auditing, and publish domain events after commit."],
+  ["c", "Order lifecycle with state objects", "Write `IllegalTransition(Exception)`, a base `State` whose `pay/ship/cancel` raise IllegalTransition, and shared states PENDING (pay → PAID, cancel → CANCELLED), PAID (ship → SHIPPED if `order.address` else raise IllegalTransition; cancel → CANCELLED), SHIPPED and CANCELLED. `Order(address=None)` delegates `pay/ship/cancel`, exposes read-only `status` (state name) and `history` (list of names, starting with \"pending\").", `class Order:
+    def __init__(self, address=None):
+        self.address = address
+        self.status = "pending"
+    def pay(self): self.status = "paid"
+    def ship(self): self.status = "shipped"
+    def cancel(self): self.status = "cancelled"`, `o = Order("Pune")
+o.pay(); o.ship()
+assert o.status == "shipped" and o.history == ["pending", "paid", "shipped"]
+for op in (o.pay, o.cancel):
+    try:
+        op(); raise AssertionError
+    except IllegalTransition:
+        pass
+o2 = Order(); o2.pay()
+try:
+    o2.ship(); raise AssertionError
+except IllegalTransition:
+    assert o2.status == "paid"
+o2.cancel(); assert o2.status == "cancelled"
+try:
+    o2.status = "paid"; raise AssertionError
+except AttributeError:
+    pass
+assert Order().__dict__.get("_state", PENDING) is Order().__dict__.get("_state", PENDING)`, `class IllegalTransition(Exception): pass
+
+class State:
+    name = "?"
+    def _no(self, op): raise IllegalTransition(f"cannot {op} a {self.name} order")
+    def pay(self, o): self._no("pay")
+    def ship(self, o): self._no("ship")
+    def cancel(self, o): self._no("cancel")
+
+class Pending(State):
+    name = "pending"
+    def pay(self, o): o._to(PAID)
+    def cancel(self, o): o._to(CANCELLED)
+
+class Paid(State):
+    name = "paid"
+    def ship(self, o):
+        if not o.address:
+            raise IllegalTransition("cannot ship without an address")
+        o._to(SHIPPED)
+    def cancel(self, o): o._to(CANCELLED)
+
+class Shipped(State): name = "shipped"
+class Cancelled(State): name = "cancelled"
+
+PENDING, PAID, SHIPPED, CANCELLED = Pending(), Paid(), Shipped(), Cancelled()
+
+class Order:
+    def __init__(self, address=None):
+        self.address, self._state, self.history = address, PENDING, ["pending"]
+    def _to(self, state):
+        self._state = state
+        self.history.append(state.name)
+    @property
+    def status(self): return self._state.name
+    def pay(self): self._state.pay(self)
+    def ship(self): self._state.ship(self)
+    def cancel(self): self._state.cancel(self)`],
+  ["c", "Table-driven machine with guards", "Write class `Machine(initial, transitions)` where transitions is a dict `{(state, event): (next_state, guard_or_None)}`. `fire(event, **ctx)` moves to the next state if the pair exists and the guard (if any) returns True for ctx; otherwise raise ValueError. `allowed()` returns a sorted list of events possible from the current state, and `state` is the current state.", `class Machine:
+    def __init__(self, initial, transitions):
+        self.state, self.t = initial, transitions
+    def fire(self, event, **ctx):
+        self.state = self.t[(self.state, event)][0]
+    def allowed(self):
+        return []`, `T = {
+    ("pending", "pay"): ("paid", None),
+    ("pending", "cancel"): ("cancelled", None),
+    ("paid", "ship"): ("shipped", lambda ctx: bool(ctx.get("address"))),
+    ("paid", "cancel"): ("cancelled", None),
+}
+m = Machine("pending", T)
+assert m.allowed() == ["cancel", "pay"]
+m.fire("pay")
+try:
+    m.fire("ship"); raise AssertionError
+except ValueError:
+    assert m.state == "paid"
+m.fire("ship", address="Pune")
+assert m.state == "shipped" and m.allowed() == []
+try:
+    m.fire("pay"); raise AssertionError
+except ValueError:
+    pass`, `class Machine:
+    def __init__(self, initial, transitions):
+        self.state, self._t = initial, transitions
+    def fire(self, event, **ctx):
+        try:
+            nxt, guard = self._t[(self.state, event)]
+        except KeyError:
+            raise ValueError(f"{event!r} not allowed in {self.state}") from None
+        if guard is not None and not guard(ctx):
+            raise ValueError(f"guard failed for {event!r} in {self.state}")
+        self.state = nxt
+    def allowed(self):
+        return sorted(e for (s, e) in self._t if s == self.state)`],
+  ["c", "Concurrency-safe transition", "Simulate a database with a dict `rows = {order_id: {\"status\": ..., \"version\": n}}`. Write `transition(rows, order_id, from_status, to_status, expected_version)` that applies the change only if status AND version match (then increments version and returns True), otherwise returns False (like a conditional UPDATE returning 0 rows). Write `pay_once(rows, order_id)` that reads the row and attempts pending → paid, returning \"paid\" or \"conflict\".", `def transition(rows, order_id, from_status, to_status, expected_version):
+    rows[order_id]["status"] = to_status
+    return True
+
+def pay_once(rows, order_id):
+    transition(rows, order_id, "pending", "paid", 0)
+    return "paid"`, `rows = {7: {"status": "pending", "version": 1}}
+assert transition(rows, 7, "pending", "paid", 0) is False
+assert transition(rows, 7, "pending", "paid", 1) is True
+assert rows[7] == {"status": "paid", "version": 2}
+assert transition(rows, 7, "pending", "paid", 2) is False
+rows[8] = {"status": "pending", "version": 5}
+assert pay_once(rows, 8) == "paid"
+assert pay_once(rows, 8) == "conflict"`, `def transition(rows, order_id, from_status, to_status, expected_version):
+    row = rows[order_id]
+    if row["status"] != from_status or row["version"] != expected_version:
+        return False
+    row["status"] = to_status
+    row["version"] += 1
+    return True
+
+def pay_once(rows, order_id):
+    row = dict(rows[order_id])
+    ok = transition(rows, order_id, "pending", "paid", row["version"])
+    return "paid" if ok else "conflict"`],
+],
+/* == end dp-state == */
 };

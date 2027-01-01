@@ -1,155 +1,6 @@
 import { lesson } from '../mk.js';
 // Module “Complete Design Patterns” "Complete Design Patterns", part D: behavioural patterns 7-11.
 export default {
-/* == dp-state == */
-'dp-state': lesson({
-  learn: ['Recognise status-based if/elif chains repeated across methods', 'Name the participants: Context, State, ConcreteState', 'Implement state objects that perform transitions', 'Use table-driven state machines with enums and guards', 'Persist state safely and handle concurrent transitions', 'Contrast State with Strategy and recognise it in workflows and protocols'],
-  met: ['Conditionals', 'Transitions', 'Safety'],
-  boxes: [['context', 'Context', 'doc', 'Order'], ['state', 'State', 'layers', 'interface'], ['s1', 'Pending', 'clock', 'pay() / cancel()'], ['s2', 'Paid', 'dollar', 'ship() / refund()'], ['s3', 'Shipped', 'route', 'deliver()']],
-  steps: [
-    { tag: 'PROBLEM', n: 'If-soup', h: 'Problem: every method switches on the status',
-      p: ['An `Order` has a `status` string. `pay()` checks `if status == "pending": ... elif status == "paid": raise ... elif status == "cancelled": raise ...`; `ship()`, `cancel()` and `refund()` repeat the same chain with different rules. Adding a state (“on hold”) means editing every method, and the allowed transitions are scattered across them, so nobody can see the lifecycle at a glance. Bugs appear as **illegal transitions** (shipping a cancelled order).',
-        'The behaviour of the object depends on its state, but the code is organised by operation, not by state.'],
-      c: ['warn', 'Status if/elif chains in every method scatter the lifecycle and let illegal transitions slip through.'], bad: ['context'], note: 'def ship(self):\n    if self.status == "paid": ...\n    elif self.status in ("pending", "cancelled"): raise ...\n    elif self.status == "shipped": ...', m: ['many', 'scattered', 'weak'] },
-    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: behaviour changes when internal state changes',
-      p: ['State allows an object to **alter its behaviour when its internal state changes**; the object will appear to change its class. Each state becomes a class implementing all state-dependent operations; the **context** (Order) holds the current state object and delegates every operation to it. Transitions replace the context’s state object with another.',
-        'The code is now organised **by state**: everything `Paid` can do lives in `Paid`, and illegal operations raise in one obvious place.'],
-      c: ['key', 'One class per state; the context delegates to its current state object; transitions swap that object.'], on: ['context', 'state'], f: [['context', 's1', 'good', 'delegates']], note: 'order.pay()   → self.state.pay(self)   → Pending.pay switches order.state to Paid', m: ['none', 'explicit', 'strong'] },
-    { tag: 'CONCEPT', n: 'Participants', h: 'Participants and collaborations',
-      p: ['**Context**: the object clients use (`Order`); holds a reference to a ConcreteState and delegates state-specific requests. **State**: interface for the state-dependent behaviour. **ConcreteState**: implements behaviour for one state (`Pending`, `Paid`, `Shipped`, `Cancelled`).',
-        'Collaboration: the context passes itself to the state (`self.state.pay(self)`) so the state can read data and **trigger transitions** (`order.transition_to(Paid())`). Either the context or the states can define the transitions; letting states decide keeps each state’s rules together.'],
-      c: ['tip', 'The context passes itself to the state so the state can act and switch to the next state.'], on: ['context', 'state', 's1', 's2', 's3'], f: [['s1', 's2', 'good', 'pay'], ['s2', 's3', 'good', 'ship']], note: 'Pending --pay--> Paid --ship--> Shipped --deliver--> Delivered;  Pending/Paid --cancel--> Cancelled', m: ['none', 'explicit', 'strong'] },
-    { tag: 'SOLUTION', n: 'Classic', h: 'Classic implementation',
-      p: ['`OrderState` base class implements every operation as `raise IllegalTransition(f"cannot {op} a {self.name} order")`. `Pending` overrides `pay` (transition to `Paid`) and `cancel`; `Paid` overrides `ship` and `refund`; `Shipped` overrides `deliver`. `Order.transition_to(state)` records history. Because the base class rejects everything, each state only lists what it **allows**.',
-        'The Build-it tab drives an order through its lifecycle, tries an illegal operation, and prints the transition history.'],
-      c: ['tip', 'Base state rejects every operation; concrete states override only what they allow.'], on: ['s1', 's2', 's3'], note: 'class Paid(OrderState):\n    def ship(self, order): order.transition_to(Shipped())\n    def refund(self, order): order.transition_to(Refunded())', m: ['none', 'explicit', 'strong'] },
-    { tag: 'SOLUTION', n: 'Table-driven', h: 'Table-driven state machines',
-      p: ['When states differ mainly in **which transitions are allowed** (not in complex behaviour), a **transition table** is clearer than classes: `TRANSITIONS = {(Status.PENDING, "pay"): Status.PAID, (Status.PAID, "ship"): Status.SHIPPED, ...}` with an `Enum` for states. `fire(event)` looks up `(state, event)`, raises if missing, optionally checks a **guard** (`can_ship` requires an address) and runs **actions** on entry/exit.',
-        'The whole lifecycle is now **data**: printable, testable exhaustively, and renderable as a diagram. Libraries such as `transitions` and `django-fsm` implement this style.'],
-      c: ['key', 'Mostly-transition logic → an Enum + (state, event) → next-state table with guards and actions.'], on: ['state'], note: 'class Status(Enum): PENDING = "pending"; PAID = "paid"; SHIPPED = "shipped"\nTRANSITIONS[(Status.PAID, "ship")] = Status.SHIPPED', m: ['none', 'one table', 'strong'] },
-    { tag: 'SOLUTION', n: 'Pythonic', h: 'Pythonic details: shared states and persistence',
-      p: ['State objects that hold no per-context data are **stateless** and can be **shared** (module-level instances or class-level singletons, a Flyweight): every pending order points to the same `PENDING` object. Per-context data (amounts, timestamps) belongs on the context, not on the state.',
-        'For **persistence** store the state’s **name** (an enum value) in the database column, and map it back to the state object when loading: `order.state = STATES[row.status]`. Never pickle state objects into rows.'],
-      c: ['tip', 'Share stateless state objects; persist the state name (enum value), not the object.'], on: ['state', 'context'], note: 'STATES = {s.name: s for s in (Pending(), Paid(), Shipped())}\norder.state = STATES[row["status"]]', m: ['none', 'explicit', 'strong'] },
-    { tag: 'THEORY', n: 'Concurrency', h: 'Theory: concurrent transitions',
-      p: ['Two requests can load the same pending order and both call `pay()` (double payment) or one `ship()` while another `cancel()`s. In-memory checks are not enough across processes. Use the database: **optimistic locking** (`UPDATE orders SET status = "paid", version = version + 1 WHERE id = ? AND status = "pending" AND version = ?` and check the affected row count) or **row locks** (`SELECT ... FOR UPDATE`).',
-        'Make transitions **idempotent** where possible (paying an already-paid order with the same payment id is a no-op) so retries are safe.'],
-      c: ['warn', 'Guard transitions in the database (conditional UPDATE / row lock); in-memory checks race across processes.'], on: ['context'], bad: ['s1'], note: 'UPDATE orders SET status = "paid" WHERE id = 7 AND status = "pending"   -- 0 rows → someone else won', m: ['none', 'explicit', 'DB-guarded'] },
-    { tag: 'THEORY', n: 'Consequences', h: 'Consequences',
-      p: ['Gains: **state-specific behaviour localised** in one class per state; **explicit transitions**; **open/closed** for new states (mostly); conditionals removed from the context; illegal operations rejected consistently.',
-        'Costs: **more classes**; transitions spread across state classes can be hard to see as a whole (a table or diagram helps); states may need access to context internals. With few states and simple rules, an enum plus a table is lighter.'],
-      c: ['tip', 'Classes when behaviour differs per state; a table when it is mostly about allowed transitions.'], on: ['state'], note: 'gain: localised behaviour, explicit transitions, OCP   ·   cost: class count, scattered transitions', m: ['none', 'explicit', 'strong'] },
-    { tag: 'CASE', n: 'State vs Strategy', h: 'State versus Strategy',
-      p: ['Both delegate to an object behind an interface and swap it. **Strategy** is chosen **by the client** (or configuration) and strategies are independent of each other; the context does not change strategy by itself. **State** objects are chosen **by the states themselves** as the object’s lifecycle progresses; states **know about each other** (Pending knows the next state is Paid), and the client usually does not choose them.',
-        'Rule of thumb: “how should this be done?” → Strategy. “What is this object allowed to do right now?” → State.'],
-      c: ['key', 'Strategy: client picks, independent. State: object transitions itself, states know their successors.'], on: ['state'], table: [['', 'Strategy', 'State'], ['Who switches', 'client / configuration', 'the states (lifecycle)'], ['Know each other?', 'no', 'yes, successors'], ['Question answered', 'how to do X', 'what is allowed now']], note: 'pricing algorithm → Strategy · order lifecycle → State', m: ['none', 'explicit', 'compare'] },
-    { tag: 'TRADE-OFF', n: 'Pitfalls', h: 'Pitfalls',
-      p: ['**Per-context data stored on shared state objects** (one order’s tracking number leaking into another). **Missing transitions** (no way out of “on hold”). **Transitions with side effects but no idempotency.** **Status changed directly** (`order.status = "shipped"`) bypassing the machine; make the field private and expose only events.',
-        'Also beware **state explosion**: combining independent dimensions (payment status × shipping status × review status) into one machine multiplies states; model them as separate machines.'],
-      c: ['warn', 'No data on shared states, no dead ends, no direct status writes, separate machines for independent dimensions.'], bad: ['context'], note: 'order.status = "shipped"   # bypasses every rule; expose order.fire("ship") only', m: ['none', 'careful', 'strong'] },
-    { tag: 'CASE', n: 'Real uses', h: 'State in real code',
-      p: ['TCP connections (the GoF example: Listen, Established, Closed), `asyncio.Future`/`Task` (pending, cancelled, finished), HTTP/2 stream states, parsers and tokenizers, `threading` objects. Business workflows: orders, payments, subscriptions, support tickets, document approval (django-fsm, `transitions`, AWS Step Functions).',
-        'LLM agents are state machines: plan → act (call a tool) → observe → decide (done or loop); LangGraph makes the states and conditional edges explicit, and game AI uses the same idea for enemy behaviour.'],
-      c: ['tip', 'TCP, asyncio futures, order/payment workflows, agent loops (LangGraph), game AI.'], on: ['state', 's1', 's2', 's3'], note: 'agent: PLAN → ACT → OBSERVE → (DONE | PLAN)', m: ['none', 'explicit', 'common'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: State',
-      table: [['Aspect', 'Summary'], ['Intent', 'behaviour changes with internal state; object seems to change class'], ['Participants', 'Context, State, ConcreteState'], ['Forms', 'state classes; Enum + transition table with guards'], ['Python', 'shared stateless states; persist enum names'], ['Watch', 'concurrent transitions (DB guards), direct status writes, state explosion'], ['Seen in', 'TCP, asyncio.Future, django-fsm, agent loops']],
-      c: ['tip', 'Next: Strategy.'], on: ['context', 'state', 's1', 's2', 's3'], note: 'organise code by state, make transitions explicit', m: ['none', 'explicit', 'strong'] },
-  ],
-  code: { title: 'PYTHON', src: `from enum import Enum
-
-class IllegalTransition(Exception): pass
-
-# ---- classic: one class per state
-class OrderState:
-    name = "?"
-    def _reject(self, op): raise IllegalTransition(f"cannot {op} a {self.name} order")
-    def pay(self, order): self._reject("pay")
-    def ship(self, order): self._reject("ship")
-    def deliver(self, order): self._reject("deliver")
-    def cancel(self, order): self._reject("cancel")
-
-class Pending(OrderState):
-    name = "pending"
-    def pay(self, order): order.transition_to(PAID)
-    def cancel(self, order): order.transition_to(CANCELLED)
-class Paid(OrderState):
-    name = "paid"
-    def ship(self, order):
-        if not order.address:
-            raise IllegalTransition("cannot ship without an address")   # guard
-        order.transition_to(SHIPPED)
-    def cancel(self, order): order.transition_to(CANCELLED)              # refund elsewhere
-class Shipped(OrderState):
-    name = "shipped"
-    def deliver(self, order): order.transition_to(DELIVERED)
-class Delivered(OrderState): name = "delivered"
-class Cancelled(OrderState): name = "cancelled"
-
-# stateless states are shared (flyweights)
-PENDING, PAID, SHIPPED, DELIVERED, CANCELLED = Pending(), Paid(), Shipped(), Delivered(), Cancelled()
-STATES = {s.name: s for s in (PENDING, PAID, SHIPPED, DELIVERED, CANCELLED)}
-
-class Order:                                  # Context
-    def __init__(self, order_id, address=None, status="pending"):
-        self.order_id, self.address = order_id, address
-        self.state = STATES[status]            # load from the persisted name
-        self.history = [status]
-    def transition_to(self, state):
-        self.state = state
-        self.history.append(state.name)
-    def pay(self): self.state.pay(self)
-    def ship(self): self.state.ship(self)
-    def deliver(self): self.state.deliver(self)
-    def cancel(self): self.state.cancel(self)
-
-o = Order("o-1", address="Pune")
-o.pay(); o.ship(); o.deliver()
-print(o.order_id, "->", " > ".join(o.history))
-try:
-    o.cancel()
-except IllegalTransition as e:
-    print("rejected:", e)
-
-o2 = Order("o-2")
-o2.pay()
-try:
-    o2.ship()
-except IllegalTransition as e:
-    print("guard:", e)
-print("persist this:", o2.state.name, "| reload:", type(Order("o-2", status=o2.state.name).state).__name__)
-
-# ---- table-driven alternative
-class Status(Enum):
-    PENDING = "pending"; PAID = "paid"; SHIPPED = "shipped"; CANCELLED = "cancelled"
-
-TRANSITIONS = {
-    (Status.PENDING, "pay"): Status.PAID,
-    (Status.PENDING, "cancel"): Status.CANCELLED,
-    (Status.PAID, "ship"): Status.SHIPPED,
-    (Status.PAID, "cancel"): Status.CANCELLED,
-}
-
-def fire(status, event):
-    try:
-        return TRANSITIONS[(status, event)]
-    except KeyError:
-        raise IllegalTransition(f"{event!r} not allowed in {status.value}") from None
-
-s = Status.PENDING
-for ev in ("pay", "ship"):
-    s = fire(s, ev)
-print("table machine ended in:", s)
-print("allowed from PAID:", sorted(e for (st, e) in TRANSITIONS if st is Status.PAID))
-try:
-    fire(Status.SHIPPED, "pay")
-except IllegalTransition as e:
-    print("rejected:", e)` },
-  quiz: [
-    ['In the State pattern, who usually performs transitions?', ['The client', 'The state objects (via the context)', 'A global function'], 1, 'States know their successors.'],
-    ['What should you persist for an order’s state?', ['The pickled state object', 'The state name / enum value', 'Nothing'], 1, 'Map it back on load.'],
-    ['How do you prevent two processes paying the same order?', ['An in-memory flag', 'A conditional UPDATE or row lock in the database', 'A bigger server'], 1, 'Guard transitions in the DB.'],
-  ] }),
-/* == end dp-state == */
 /* == dp-strategy == */
 'dp-strategy': lesson({
   learn: ['Recognise algorithm selection hidden in growing if/elif chains', 'Name the participants: Context, Strategy, ConcreteStrategy', 'Implement Strategy with classes, functions, partials and registries', 'Decide what data the context passes to the strategy', 'Contrast Strategy with State, Template Method and Command', 'Recognise strategies in key=, sklearn solvers, auth backends and retry policies'],
@@ -796,4 +647,238 @@ breads: ['rye'] -> ['rye', 'oat']
   cheat: ["Source: a list of functions. `connect(f)`, `send(event)`; `connect` returns the way out.","Event: small, frozen, past tense, with all it takes to understand it.","Round: over a copy, `try` per listener, log every error.","Leak: the list keeps listeners alive. Disconnect, or `WeakMethod`; never a weak lambda.","Slow: `connect(queue.put)`. Events from events: a queue, and only real changes.","Bus: `dict[type, list]`, all registrations in one place.","Publish after the commit; must not get lost: outbox.","One fixed listener or an answer needed: a plain call."],
 }),
 /* == end dp-observer == */
+/* == dp-state == */
+'dp-state': lesson({
+  min: 40,
+  learn: ["Recognise a hidden state behind flags and ifs","Draw a state machine and read its gaps","Build it with classes, with a table and with match","Put guards and side effects in the right place","Make transitions safe with two servers","Know when a state machine is too much"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["order","The order","inbox","one thing, one life"],["state","The state","flag","which rules hold now"],["table","The table","list","what leads where"],["base","The database","db","who was first?"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "One loaf, please", h: "Why does the same question get three answers?", 
+      p: ["Amara now sells her bread over the internet as well, and each order lives a small life: it is *pending*, then *paid*, *baked*, *sent*, and at some point *delivered*. What one may do with it depends on where it stands. Cancel it? Before the baking: gladly, here is your money. After the baking: sorry. Pay for it? Once, yes. Twice, please not. The buttons are always the same ones, but the answers change with the **state**.",
+          "Such a thing is called a *state machine*: a few states, a few events, and a rule saying which event leads where. Lifts, traffic lights, network connections and video players are like that too. The pattern **State** is about one question: where do these rules stand in the program? At the beginning they are usually scattered over twenty `if`s. At the end you should be able to put your finger on a place and say: “*this* is what a paid order can do”."],
+      c: ["key","The same event, another state, another answer. Gather the rules by state."], on: ["order"], o: {"mem":{"l":"One loaf, please","c":["cancel() while paid","money back","cancel() while sent: “too late”"],"hl":[2]}},
+      f: [["order","mem","good","money back"]], note: "pending → paid → baked → sent → delivered", m: ["cancel() while paid","money back","cancel() while sent: “too late”"] },
+    { tag: "PROBLEM", n: "Four flags", h: "How many orders are there really?", 
+      p: ["The first version grew by itself: `is_paid`, then `is_baked`, `is_sent`, `is_cancelled`. Four truth values make **16 combinations**, but only six of them make sense. What does it mean if an order is sent, but not paid? Or cancelled and baked? Nobody planned that, yet the program can store it, and one day it does. In each method there is now a riddle such as `if self.is_paid and not self.is_sent and not self.is_cancelled`, and each one is a little different.",
+          "Then comes “refunded”. You have to go through *every* method and think about whether the new flag matters there. One is always forgotten, and so somebody gets their money twice. First remedy, quite without a pattern: **one** field instead of four flags, `status`, with an `Enum` behind it. Then an order is in exactly one state, and the impossible can no longer even be written down. This single step removes more errors than all that follows."],
+      c: ["warn","Flags allow impossible combinations. One field `status` with an Enum does not."], bad: ["order"], o: {"mem":{"l":"Four flags","c":["4 flags: 16 combinations","6 make sense","10 are errors waiting to happen"],"hl":[2]}},
+      f: [["order","mem","bad","6 make sense"]], note: "class Status(Enum): PENDING = \"pending\"; PAID = \"paid\"; …", m: ["4 flags: 16 combinations","6 make sense","10 are errors waiting to happen"] },
+    { tag: "THEORY", n: "Paper first", h: "What do you find when you draw it?", 
+      p: ["Before you write code, draw: a circle for each state, an arrow for each event. Then do something that hardly anybody does: make a **table** with states down and events across, and look at every *empty* field. Six states times five events make 30 fields, and perhaps seven of them have an arrow. The other 23 are questions to your customer. What if the payment arrives *after* the cancellation? What if “delivered” is reported twice?",
+          "Exactly these fields are the errors of next month, and now they cost you a conversation instead of a night. Each empty field gets one of three answers: **forbidden** (raise an error), **ignore** (it may come twice) or **forgotten** (draw an arrow). Look for dead ends as well: states with no way out should be *final* on purpose, like “delivered”. And look for states that nobody can reach. All this can also be tested automatically, as soon as the table stands in the program."],
+      c: ["key","States down, events across: the empty fields are the questions nobody has asked."], on: ["state"], o: {"mem":{"l":"Paper first","c":["paid × cancelled order","an empty field","forbidden, ignore or forgotten?"],"hl":[2]}},
+      f: [["state","mem","good","an empty field"]], note: "6 states × 5 events = 30 fields, 7 arrows", m: ["paid × cancelled order","an empty field","forbidden, ignore or forgotten?"], hub: [["java","enum-state-machines"]] },
+    { tag: "CONCEPT", n: "A class per state", h: "What does the book propose?", 
+      p: ["The classic form turns each state into an **object**: a class `Pending`, a class `Paid`, a class `Sent`, all with the same methods `pay`, `cancel`, `send`. The order holds one of them in `self.state` and passes everything on: `def cancel(self): self.state.cancel(self)`. So there is no `if` any more; Python finds the right method by the class of the state. It looks as if the order changed its class while it is running.",
+          "A base class `State` forbids everything: each method raises `NotAllowed`. A concrete state overrides only what is **allowed** there. So `Delivered` is an empty class, and it is right. A new state is a new class, and whatever you forget is forbidden and not accidentally permitted. Who changes the state? Usually the state itself: `order.state = PAID`. So `Pending` knows its successor, and that is the price: the arrows are scattered over the classes, and nobody sees the whole picture at one place."],
+      c: ["key","The order passes on, the state answers. Whatever is not written down is forbidden."], on: ["state"], o: {"mem":{"l":"A class per state","c":["order.cancel()","self.state.cancel(self)","Paid: money back. Delivered: NotAllowed"],"hl":[2]}},
+      f: [["state","mem","good","self.state.cancel(self)"]], note: "class Paid(State):\\n    def cancel(self, order): order.refund(); order.state = CANCELLED", m: ["order.cancel()","self.state.cancel(self)","Paid: money back. Delivered: NotAllowed"], hub: [["java","dp-state"]] },
+    { tag: "PROBLEM", n: "The shared parcel number", h: "Where do the data belong?", 
+      p: ["All paid orders follow the same rules, so *one* object `PAID` is enough for a million orders. It holds no data, and so it can be shared, exactly as with the Flyweight. Then somebody writes in the method `send`: `self.parcel = number`. But `self` is the **state**, not the order. Now all sent orders have the same parcel number, the last one. In the test with one order everything was green. In the shop, customers see the parcels of strangers.",
+          "The rule is simple: what belongs to *this order* stands on the order, `order.parcel = number`. What belongs to the *rule* stands in the state. If you want to be protected from this, give the state classes `__slots__ = ()`: then `self.parcel = …` is an `AttributeError` at once. The other way is to make a new state object at each change, `order.state = Sent(number)`. Then data may live in it, and they vanish with the state, which can be very neat."],
+      c: ["warn","A shared state object must hold no data. `__slots__ = ()` makes Python watch over it."], bad: ["state"], o: {"mem":{"l":"The shared parcel number","c":["SENT.parcel = 17, then 18","one object for all orders","Mia sees the parcel of Tom"],"hl":[2]}},
+      f: [["state","mem","bad","one object for all orders"]], note: "class State: __slots__ = ()", m: ["SENT.parcel = 17, then 18","one object for all orders","Mia sees the parcel of Tom"] },
+    { tag: "SOLUTION", n: "The table as data", h: "Can you do without the classes?", 
+      p: ["Look again at the state classes: mostly one line stands in them, “go there”. Then the whole machine is a **dictionary**: the key is a pair of state and event, the value the next state. `(PENDING, \"pay\"): PAID`. One line looks it up, and if the pair is missing, it is forbidden. The seven arrows are seven lines, one below the other. Your colleague from the shop can read that, and you can let the program draw a diagram from it.",
+          "Since the table is data, you can ask it questions. Which events are allowed now? These are the buttons the page should show. Which states have no way out? Which can nobody reach from the start? Each is one line, and a test. That is the strongest reason for the table: with classes the rules are spread over the code and can only be *executed*, in the table they can be *read*. In Python it is the best beginning for most machines."],
+      c: ["key","A dict from (state, event) to the next state: readable, testable, drawable."], on: ["table"], o: {"mem":{"l":"The table as data","c":["(PAID, \"cancel\")","in the table: CANCELLED","(SENT, \"cancel\") is missing: forbidden"],"hl":[2]}},
+      f: [["table","mem","good","in the table: CANCELLED"]], note: "TABLE = {(S.PENDING, \"pay\"): S.PAID, (S.PAID, \"bake\"): S.BAKED, …}", m: ["(PAID, \"cancel\")","in the table: CANCELLED","(SENT, \"cancel\") is missing: forbidden"],
+      table: [["Form","Good when","Weak spot"],["classes","much behaviour per state","arrows are scattered"],["table","mainly arrows","behaviour needs its own place"],["match","few states, data in them","grows into one big function"]] },
+    { tag: "SOLUTION", n: "A state with luggage", h: "What if each state needs other data?", 
+      p: ["A paid order has a payment number, a sent one has a parcel number, a cancelled one a reason. In *one* class you would have three fields, two of which are always `None`, and everybody has to remember which. So make the states small frozen dataclasses of their own: `Paid(payment)`, `Sent(parcel)`, `Cancelled(reason)`. The parcel number exists only where there *is* a parcel. “Sent without a number” can then not even be built.",
+          "The transitions become a function with `match`, which takes the old state and the event and **returns** the new one: `case Paid(), Send(parcel): return Sent(parcel)`. It changes nothing and does nothing else, so a test is one line. With `assert_never` at the end, the type checker reports a forgotten state. This form is usual in languages such as Rust or Kotlin, and it works well in Python. It fits machines with few states which carry much data."],
+      c: ["key","Each state carries exactly its own data, and a pure function says what comes next."], on: ["state"], o: {"mem":{"l":"A state with luggage","c":["Paid(\"pay-9\") + Send(\"DE-17\")","match","Sent(\"DE-17\"), and no field is None"],"hl":[2]}},
+      f: [["state","mem","good","match"]], note: "match state, event:\\n    case Paid(), Send(parcel): return Sent(parcel)", m: ["Paid(\"pay-9\") + Send(\"DE-17\")","match","Sent(\"DE-17\"), and no field is None"], hub: [["java","pattern-matching"]] },
+    { tag: "CONCEPT", n: "If, and then", h: "Where do conditions and deeds belong?", 
+      p: ["Sometimes an arrow is allowed only under a **condition**: send, yes, but only if there is an address. That is called a *guard*. Write it beside the arrow, not in the button: `(BAKED, \"send\"): (SENT, has_address)`. A guard only looks and changes nothing, since it is also asked when the page decides which buttons to show. And when it says no, the error should say *why*: “no address” helps, “not allowed” does not.",
+          "And then there are the **actions**: write a mail, pay money back, print a label. They belong to the arrow or to entering a state: whenever somebody enters “sent”, send the mail, no matter by which way. Mind the order: first check, then change the state and save, and *then* do what goes out into the world. If the mail fails, the order is still sent, and the mail can be repeated. The other way round the customer has a mail about something that has not happened."],
+      c: ["key","The guard looks, the arrow changes, the action comes last."], on: ["table"], o: {"mem":{"l":"If, and then","c":["send() without an address","guard: “no address”","the state stays baked, no mail"],"hl":[2]}},
+      f: [["table","mem","good","guard: “no address”"]], note: "guard(order) → order.status = new → save → action(order)", m: ["send() without an address","guard: “no address”","the state stays baked, no mail"] },
+    { tag: "PROBLEM", n: "Twice at the same time", h: "What happens with two servers?", 
+      p: ["Tom presses “pay” twice, because the page is slow. Two servers read the order at the same moment: both see *pending*, both ask their table: allowed. Both charge him. The machine was right each time, and yet Tom has paid twice. For the rule “only once” lives in the memory of each server, but the truth lives in the database. Between reading and writing there was a gap.",
+          "So let the database decide, in *one* statement: `UPDATE orders SET status = 'paid' WHERE id = 7 AND status = 'pending'`, and look at how many rows were changed. One: you were first, go on. Zero: somebody else was faster, so charge nothing. The condition in the `WHERE` **is** the arrow. Only then do the deed. The outside needs care too: give the payment service a fixed key per order, so that a repeated request counts only once. And make events that come twice harmless: “paid” while it is paid already, with the same payment number, is no error."],
+      c: ["warn","The check in memory is not enough. Put the old state into the `WHERE`, and count the rows."], bad: ["base"], o: {"mem":{"l":"Twice at the same time","c":["two servers read “pending”","both UPDATE … AND status='pending'","1 row and 0 rows"],"hl":[2]}},
+      f: [["base","mem","bad","both UPDATE … AND status='pending'"]], note: "cur.rowcount == 1   # I was the first", m: ["two servers read “pending”","both UPDATE … AND status='pending'","1 row and 0 rows"] },
+    { tag: "CASE", n: "Through the life of a table", h: "How does a state survive in the database?", 
+      p: ["Store the **name**, `\"paid\"`, never the number of its place in the list, or else a new state in the middle moves all the old ones. Never pickle a state object. On loading `Status(row[\"status\"])` turns the text back into the state, and a name that nobody knows raises a `ValueError`, loudly and at once. A `CHECK` in the table, or a foreign key to a table of states, protects against somebody writing nonsense by hand.",
+          "And keep the **history**: a second table with order, old state, event, new state, time and person, written in the same transaction. Sooner or later somebody will ask: “Why was this cancelled, and by whom?” Without a history nobody knows. Think of old orders when you change the machine, too: if you remove the state “baked”, what happens to the forty orders that stand there right now? They need an arrow out, or a script that moves them, *before* the new program starts."],
+      c: ["key","Store the name, log every change, and think of those who stand in the old state."], on: ["base"], o: {"mem":{"l":"Through the life of a table","c":["“baked” is removed","40 orders still stand there","ValueError on loading, or a script first"],"hl":[2]}},
+      f: [["base","mem","good","40 orders still stand there"]], note: "INSERT INTO history (order_id, old, event, new, at, by) …", m: ["“baked” is removed","40 orders still stand there","ValueError on loading, or a script first"] },
+    { tag: "THEORY", n: "Six times four", h: "Why do states explode?", 
+      p: ["Orders can be *gifts* or not, and be *on hold* or not. If you put this into the same machine, you get `PAID_GIFT_ON_HOLD` and with it 6 × 2 × 2 = 24 states. This is called the **state explosion**. It tells you that you have pressed several independent things into one machine. Ask: does this property change what is *allowed* next? If not, like “gift”, it is a plain field. If it has a life of its own, like the payment, then it is a **second machine** beside the first one.",
+          "Payment (open, paid, refunded) and delivery (waiting, sent, delivered) run side by side, and a guard connects them: “send” requires that the payment is “paid”. 3 + 3 states instead of 9. And “on hold” is a pause from which one returns to *where one was*: store the old state, in a small memento, and come back to it. The name for machines within machines is **statecharts**. Libraries can do this, but mostly two small tables are enough."],
+      c: ["key","Independent things get machines of their own: 3 + 3 instead of 3 × 3."], on: ["table"], o: {"mem":{"l":"Six times four","c":["payment × delivery in one","9 states, soon 24","two machines: 3 + 3, one guard"],"hl":[2]}},
+      f: [["table","mem","good","9 states, soon 24"]], note: "send: requires payment is PAID", m: ["payment × delivery in one","9 states, soon 24","two machines: 3 + 3, one guard"] },
+    { tag: "CASE", n: "Machines around you", h: "Where do you use one already?", 
+      p: ["TCP is the example from the book: *listen*, *established*, *closed*, and a packet means something different in each. An asyncio `Task` is pending, then done or cancelled, and `set_result` on a finished future raises `InvalidStateError`, a forbidden arrow. A generator has four states, and `inspect.getgeneratorstate()` names them. A `threading.Thread` can be started only once: the second `start()` is a `RuntimeError`.",
+          "For Django there is `django-fsm`, which writes the arrows as a decorator onto the methods; for everything else there are `transitions` and `python-statemachine`. They bring hooks, guards and drawings. And an AI agent is one: *think*, *call a tool*, *read the answer*, *done*. LangGraph makes exactly this graph explicit, saves the state after each step, and can go on later from there. A limit belongs to it as well: a machine with a circle needs somebody who counts the rounds."],
+      c: ["key","TCP, Task, generator, agent: known states, and a clear error for a forbidden arrow."], on: ["state"], o: {"mem":{"l":"Machines around you","c":["fut.set_result(1) twice","the second time","InvalidStateError"],"hl":[2]}},
+      f: [["state","mem","good","the second time"]], note: "inspect.getgeneratorstate(gen)   # 'GEN_SUSPENDED'", m: ["fut.set_result(1) twice","the second time","InvalidStateError"], hub: [["ai","lg-state-graphs"]] },
+    { tag: "INTERVIEW", n: "The twin", h: "How does State differ from Strategy?", 
+      p: ["In the drawing both look the same: an object holds another one and passes work on to it. The difference is who chooses, and when. A **strategy** is chosen from outside, by the caller, and then it mostly stays: sort by price, ship by express. The strategies do not know one another. A **state** changes by itself, because something has happened, and states do know one another: “paid” knows that “baked” comes next. Strategy answers *how*, State answers *what is allowed now*.",
+          "When is the pattern too much? With two states, `open` and `closed`, and one method that cares, an `if` is right. If the value changes nothing in what is allowed, it is a field and not a state. And if you find an `if status ==` in the *third* method, it is time for a table. In the interview draw first, name the empty fields, then the table, and then say without being asked what happens with two servers. That last one is what most people leave out."],
+      c: ["key","Strategy: chosen from outside, how. State: changes by itself, what is allowed."], on: ["state"], o: {"mem":{"l":"The twin","c":["third method with “if status ==”","time for a table","two states, one if: leave it"],"hl":[2]}},
+      f: [["state","mem","good","time for a table"]], note: "order.status     vs.     sorted(key=by_price)", m: ["third method with “if status ==”","time for a table","two states, one if: leave it"] },
+    { tag: "RECAP", n: "Delivered", h: "What do you take along?", 
+      p: ["One field instead of many flags. First the drawing and the table with its empty fields, then the code. For most machines a dictionary from state and event to the next state is enough; classes if there is much behaviour in each state; `match` with small dataclasses if each state carries its own data. Guards look, actions come last. The data belong to the order and never to the shared state. And with two servers the database decides who was first.",
+          "Order 7 has been delivered, warm even, and nothing more leads out of this state: that is what “final” means. On the next order there is a question that has nothing to do with states: “How should it come? By bicycle, by parcel, or do you fetch it yourself?” Each way calculates its price differently, and it is the customer who chooses, not the order. This is the twin, and it is the smallest pattern of all, often only one function: Strategy."],
+      c: ["key","One status, one table, one place for the rules, and the database as the referee."], on: ["order"], o: {"mem":{"l":"Delivered","c":["pending → paid → baked → sent → delivered","every other way: NotAllowed","and nobody pays twice"],"hl":[2]}},
+      f: [["order","mem","good","every other way: NotAllowed"]], note: "draw · table · guard · WHERE status = … · history", m: ["pending → paid → baked → sent → delivered","every other way: NotAllowed","and nobody pays twice"],
+      table: [["Trap","Remedy"],["flags","one Enum field"],["data in the shared state","data on the order, __slots__ = ()"],["paid twice","WHERE status = 'pending', rowcount"],["explosion","two machines, one guard"]] },
+  ],
+  code: { title: 'PYTHON', name: "order_states.py", src: `class NotAllowed(Exception): pass
+
+class State:                                 # everything is forbidden …
+    __slots__ = ()                           # … and no data can hide in here
+    def _no(self, what): raise NotAllowed(f"cannot {what} a {self} order")
+    def pay(self, order): self._no("pay")
+    def bake(self, order): self._no("bake")
+    def send(self, order, parcel): self._no("send")
+    def cancel(self, order): self._no("cancel")
+    def __str__(self): return type(self).__name__.lower()
+
+class Pending(State):                        # … except what a state allows
+    __slots__ = ()
+    def pay(self, order): order.state = PAID
+    def cancel(self, order): order.state = CANCELLED
+class Paid(State):
+    __slots__ = ()
+    def bake(self, order): order.state = BAKED
+    def cancel(self, order): order.notes.append("money back"); order.state = CANCELLED
+class Baked(State):
+    __slots__ = ()
+    def send(self, order, parcel): order.parcel = parcel; order.state = SENT
+class Sent(State): __slots__ = ()
+class Cancelled(State): __slots__ = ()
+PENDING, PAID, BAKED, SENT, CANCELLED = Pending(), Paid(), Baked(), Sent(), Cancelled()
+
+class Order:
+    def __init__(self): self.state, self.parcel, self.notes = PENDING, None, []
+    def __getattr__(self, event):            # passes pay, bake, send, cancel on to the state
+        if event not in ("pay", "bake", "send", "cancel"): raise AttributeError(event)
+        return lambda *args: getattr(self.state, event)(self, *args)
+
+mia, tom = Order(), Order()
+mia.pay(); mia.bake(); mia.send("DE-17")
+print("mia:", mia.state, mia.parcel)
+tom.pay(); tom.cancel()
+print("tom:", tom.state, tom.notes)
+for order, event in ((mia, "cancel"), (tom, "pay")):
+    try: getattr(order, event)()
+    except NotAllowed as e: print("   ", e)
+try: SENT.parcel = "DE-18"
+except AttributeError: print("a shared state takes no data")`, out: `mia: sent DE-17
+tom: cancelled ['money back']
+    cannot cancel a sent order
+    cannot pay a cancelled order
+a shared state takes no data
+` },
+  codes: [{ title: 'PYTHON', name: "table.py", src: `from enum import Enum
+
+S = Enum("S", {n.upper(): n for n in ("pending", "paid", "baked", "sent", "delivered", "cancelled")})
+def has_address(order): return None if order.address else "no address"
+TABLE = {                                    # (state, event): (next state, guard)
+    (S.PENDING, "pay"):     (S.PAID, None),
+    (S.PENDING, "cancel"):  (S.CANCELLED, None),
+    (S.PAID, "bake"):       (S.BAKED, None),
+    (S.PAID, "cancel"):     (S.CANCELLED, None),
+    (S.BAKED, "send"):      (S.SENT, has_address),
+    (S.SENT, "arrive"):     (S.DELIVERED, None),
+}
+ON_ENTER = {S.SENT: lambda o: o.mails.append("on its way"), S.DELIVERED: lambda o: o.mails.append("enjoy")}
+
+class Order:
+    def __init__(self, address=None): self.status, self.address, self.mails, self.history = S.PENDING, address, [], []
+    def allowed(self): return [e for (s, e), (_, g) in TABLE.items() if s is self.status and not (g and g(self))]
+    def fire(self, event):
+        new, guard = TABLE.get((self.status, event), (None, None))
+        if new is None: raise ValueError(f"{event!r} is not allowed while {self.status.value}")
+        if guard and (why := guard(self)): raise ValueError(f"{event!r}: {why}")
+        self.history.append((self.status.value, event, new.value))
+        self.status = new                    # first the change …
+        ON_ENTER.get(new, lambda o: None)(self)   # … then the deed
+
+o = Order()
+print("buttons:", o.allowed())
+for event in ("pay", "bake", "send", "cancel"):
+    try: o.fire(event); print(f"{event:7}-> {o.status.value}")
+    except ValueError as e: print("  ", e)
+o.address = "Mill Lane 3"
+o.fire("send"); o.fire("arrive")
+print(o.status.value, o.mails, "| steps:", len(o.history))
+
+# the table is data, so it can be asked
+events = sorted({e for _, e in TABLE})
+print(len(S), "states x", len(events), "events:", len(S) * len(events) - len(TABLE), "empty fields")
+print("final:", [s.value for s in S if all(a is not s for a, _ in TABLE)])
+seen, todo = set(), [S.PENDING]
+while todo:
+    s = todo.pop()
+    if s not in seen: seen.add(s); todo += [n for (a, _), (n, _) in TABLE.items() if a is s]
+print("never reached:", [s.value for s in S if s not in seen])`, out: `buttons: ['pay', 'cancel']
+pay    -> paid
+bake   -> baked
+   'send': no address
+   'cancel' is not allowed while baked
+delivered ['on its way', 'enjoy'] | steps: 4
+6 states x 5 events: 24 empty fields
+final: ['delivered', 'cancelled']
+never reached: []
+` }, { title: 'PYTHON', name: "luggage_and_race.py", src: `import sqlite3
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Pending: pass
+@dataclass(frozen=True)
+class Paid: payment: str
+@dataclass(frozen=True)
+class Sent: parcel: str
+@dataclass(frozen=True)
+class Pay: payment: str
+@dataclass(frozen=True)
+class Send: parcel: str
+
+def step(state, event):                      # pure: old state + event -> new state
+    match state, event:
+        case Pending(), Pay(payment): return Paid(payment)
+        case Paid(old), Pay(payment) if old == payment: return state      # delivered twice: harmless
+        case Paid(), Send(parcel): return Sent(parcel)
+        case _: raise ValueError(f"{type(event).__name__} while {type(state).__name__}")
+state = Pending()
+for event in (Pay("pay-9"), Pay("pay-9"), Send("DE-17"), Pay("pay-10")):
+    try: state = step(state, event); print(state)
+    except ValueError as e: print("not allowed:", e)
+
+db = sqlite3.connect(":memory:")
+db.executescript("""CREATE TABLE orders (id INTEGER PRIMARY KEY, status TEXT CHECK (status IN ('pending', 'paid', 'sent')));
+INSERT INTO orders VALUES (7, 'pending'), (8, 'pending');""")
+status = lambda i: db.execute("SELECT status FROM orders WHERE id = ?", (i,)).fetchone()[0]
+charged = []
+# careless: both servers read first, then both act
+a, b = status(7), status(7)
+for server, seen in (("A", a), ("B", b)):
+    if seen == "pending":
+        db.execute("UPDATE orders SET status = 'paid' WHERE id = 7"); charged.append(server)
+print("order 7 charged by:", charged)
+# right: the arrow stands in the WHERE, and the row count tells who was first
+charged = []
+for server in "AB":
+    cur = db.execute("UPDATE orders SET status = 'paid' WHERE id = 8 AND status = 'pending'")
+    if cur.rowcount == 1: charged.append(server)
+print("order 8 charged by:", charged)
+try: db.execute("UPDATE orders SET status = 'payed' WHERE id = 8")
+except sqlite3.IntegrityError: print("the database refuses an unknown state")`, out: `Paid(payment='pay-9')
+Paid(payment='pay-9')
+Sent(parcel='DE-17')
+not allowed: Pay while Sent
+order 7 charged by: ['A', 'B']
+order 8 charged by: ['A']
+the database refuses an unknown state
+` }],
+  quiz: [["Four flags `is_paid, is_baked, is_sent, is_cancelled`: what is the main problem?",["They need too much memory","Impossible combinations can be stored","Enum is faster"],1,"16 combinations, and only a few make sense. One status field is always exactly one state."],["Two servers want to change an order from pending to paid. Who decides?",["The state class","A check before the UPDATE","The UPDATE with the old state in its WHERE"],2,"The one whose UPDATE changes one row was first; the other changes none."],["How does State differ from Strategy?",["A state changes by itself and knows its successors","State has no classes","Strategy is only for prices"],0,"A strategy is chosen from outside and does not know the others."]],
+  cheat: ["One `status` with an Enum instead of several flags.","Draw it, then the table states × events: every empty field is a question.","Table: `{(state, event): next}`; missing means forbidden. The best beginning.","Classes: a base that forbids everything, states override what is allowed; no data in shared states.","Dataclasses + `match`: each state carries exactly its own data.","Guard looks; change and save; the deed comes last.","Two servers: `UPDATE … WHERE status = 'pending'`, then `rowcount`.","Explosion: two machines and one guard. Store names, keep a history."],
+}),
+/* == end dp-state == */
 };
