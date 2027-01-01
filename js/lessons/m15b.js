@@ -1,127 +1,6 @@
 import { lesson } from '../mk.js';
 // Module “Complete Design Patterns” "Complete Design Patterns", part B: the 7 structural patterns.
 export default {
-/* == dp-composite == */
-'dp-composite': lesson({
-  learn: ['Recognise part–whole hierarchies and isinstance-heavy tree code', 'Name the participants: Component, Leaf, Composite, Client', 'Implement Composite with recursive operations and generators', 'Choose between transparent and safe child-management interfaces', 'Handle parent links, cycles, recursion limits and cached aggregates', 'Recognise Composite in ast, ElementTree, UI trees and sklearn pipelines'],
-  met: ['Uniformity', 'Depth', 'Type checks'],
-  boxes: [['client', 'Client', 'user', 'treats all alike'], ['component', 'Component', 'layers', 'size(), render()'], ['leaf', 'Leaf', 'doc', 'File'], ['composite', 'Composite', 'folder', 'Folder'], ['children', 'children', 'grid', 'list of components']],
-  steps: [
-    { tag: 'PROBLEM', n: 'Type checks', h: 'Problem: trees force clients to check types everywhere',
-      p: ['A file system has files and folders; folders contain files and other folders. Computing a folder’s size, searching, rendering a tree, or applying permissions all need code like `if isinstance(node, File): ... else: for child in node.children: ...recurse...`. Every operation duplicates the recursion and the type checks, and adding a new node type (a symlink, a zip archive) edits all of them.',
-        'The same shape appears in UI widgets inside containers, org charts, product bundles inside bundles, menus with submenus, and expression trees.'],
-      c: ['warn', 'Client code that distinguishes leaves from containers duplicates recursion and isinstance checks in every operation.'], bad: ['client'], note: 'def size(node):\n    if isinstance(node, File): return node.bytes\n    return sum(size(c) for c in node.children)    # ...repeated per operation', m: ['low', 'any', 'everywhere'] },
-    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: treat individual objects and compositions uniformly',
-      p: ['Composite composes objects into **tree structures** representing part–whole hierarchies and lets clients treat **individual objects and compositions uniformly**. Leaves and containers share one **Component** interface (`size()`, `render()`); a container implements each operation by delegating to its children and combining the results.',
-        'The client calls `root.size()` and never asks what kind of node it has. Recursion lives inside the Composite, written once.'],
-      c: ['key', 'Leaf and Composite share one interface; Composite implements operations by recursing over children.'], on: ['component', 'leaf', 'composite'], f: [['client', 'component', 'good', 'size()']], note: 'class Folder(Node):\n    def size(self): return sum(child.size() for child in self.children)', m: ['high', 'any', 'none'] },
-    { tag: 'CONCEPT', n: 'Participants', h: 'Participants and collaborations',
-      p: ['**Component**: the common interface for all objects in the tree (and optionally child management). **Leaf**: a primitive with no children (`File`), implementing operations directly. **Composite**: a node with children (`Folder`), storing them and implementing operations by forwarding to children. **Client**: manipulates objects through Component.',
-        'Collaboration: a request to a leaf is handled directly; a request to a composite is forwarded to each child (possibly doing work before or after), and results are aggregated (sum, max, concatenation, any/all).'],
-      c: ['tip', 'Leaves do the work; composites forward to children and aggregate (sum, max, join, any).'], on: ['client', 'component', 'leaf', 'composite', 'children'], f: [['composite', 'children', 'good', 'for child in…'], ['children', 'leaf', 'acc', 'size()']], note: 'Folder.size() = Σ child.size()   ·   Folder.render() = name + indented child renders', m: ['high', 'any', 'none'] },
-    { tag: 'SOLUTION', n: 'Classic', h: 'Classic implementation',
-      p: ['`Node` (ABC) declares `size()` and `render(indent=0)`. `File(name, bytes)` returns its own size and one line. `Folder(name)` keeps `children: list[Node]`, `add(node)` appends and returns `self`, `size()` sums children, and `render()` prints itself then each child with more indentation. The Build-it tab builds a project tree and prints its rendering and total size.',
-        'Adding a new node type (a `Symlink` that reports 0 bytes) is one class; no client or folder code changes.'],
-      c: ['tip', 'New node types are new classes; recursion and aggregation are written once in Composite.'], on: ['leaf', 'composite'], f: [['composite', 'leaf', 'good', 'render(indent+2)']], note: 'root = Folder("src").add(File("app.py", 1200)).add(Folder("tests").add(File("t.py", 300)))\nroot.size() → 1500', m: ['high', 'any', 'none'] },
-    { tag: 'THEORY', n: 'Transparency vs safety', h: 'Theory: where do add() and remove() live?',
-      p: ['**Transparent** design: `add`/`remove`/`children` are declared on Component, so clients treat every node identically, but calling `file.add(x)` is meaningless and must raise at run time. **Safe** design: child management exists only on Composite, so misuse is a type error (caught by mypy), but clients must know whether they hold a composite before adding.',
-        'GoF leaned towards transparency; modern typed Python usually prefers **safety**: operations (size, render) on Component, child management only on Composite, with `isinstance(node, Folder)` only at construction time, not inside every operation.'],
-      c: ['key', 'Transparent = uniform but runtime errors; safe = type-checked but clients must know. Typed Python favours safe.'], on: ['component', 'composite'], note: 'class Component(Protocol):\n    def size(self) -> int: ...\nclass Folder:          # only composites have add()\n    def add(self, node: Component) -> "Folder": ...', m: ['high', 'any', 'build-time only'] },
-    { tag: 'SOLUTION', n: 'Traversal', h: 'Traversal with generators',
-      p: ['Implement `__iter__` or a `walk()` generator on each node: a leaf yields itself; a folder yields itself and then `yield from child.walk()` for each child. Clients then use the whole toolbox: `sum(f.bytes for f in root.walk() if isinstance(f, File))`, `next(n for n in root.walk() if n.name == "t.py")`, `max(..., key=...)`.',
-        'For very deep trees, recursion can hit `sys.getrecursionlimit()` (1000 by default); an explicit stack (`stack = [root]; while stack: node = stack.pop(); stack.extend(reversed(node.children))`) avoids that. Breadth-first uses a `collections.deque`.'],
-      c: ['tip', 'walk() generators with yield from give search, filter and aggregate for free; use an explicit stack for very deep trees.'], on: ['composite', 'children'], note: 'def walk(self):\n    yield self\n    for child in self.children:\n        yield from child.walk()', m: ['high', 'deep: use stack', 'none'] },
-    { tag: 'CONCEPT', n: 'Parents & invariants', h: 'Parent links, cycles and cached aggregates',
-      p: ['Many operations need to go **up** the tree (full path, permissions inherited from parents, bubbling events). Keep a `parent` reference set by `add()` and cleared by `remove()`; use `weakref.ref` for parent links if you want children not to keep parents alive. `add()` must also prevent **cycles** (adding a folder into its own descendant) and double parenting.',
-        'Aggregates such as total size can be **cached** on composites for speed, but then every change must **invalidate** the cache up the parent chain. Caching plus parent links is where most composite bugs live.'],
-      c: ['warn', 'add() must reject cycles and re-parenting; cached aggregates must be invalidated up the parent chain.'], on: ['composite'], bad: ['children'], note: 'def add(self, node):\n    if node is self or self in node.ancestors(): raise ValueError("cycle")\n    node.parent = self; self.children.append(node)', m: ['high', 'any', 'none'] },
-    { tag: 'THEORY', n: 'Consequences', h: 'Consequences',
-      p: ['Gains: **uniformity** (clients do not care about node kinds), **open/closed** for new node types, simple clients, and natural recursive algorithms. Composite is also the data structure behind Interpreter (expression trees), Visitor (operations over trees) and many Builders (which assemble trees).',
-        'Costs: the design can become **overly general** (hard to restrict which components a container accepts: “a Menu may contain MenuItems but not Users”) and type checks creep back for such constraints. Performance can suffer for large trees without caching or iterative traversal.'],
-      c: ['tip', 'Uniform, recursive, extensible; constraints on allowed children need explicit checks.'], on: ['component', 'leaf', 'composite'], note: 'gain: uniform clients, OCP, natural recursion   ·   cost: hard child constraints, deep-tree performance', m: ['high', 'any', 'few'] },
-    { tag: 'TRADE-OFF', n: 'Pitfalls', h: 'Pitfalls',
-      p: ['**Cycles** that make recursion never end; **recursion limits** on deep trees; **shared children** (the same node added to two folders) that break parent links and double-count totals; **stale caches**; **mutable default** `children=[]` in `__init__` shared by every folder.',
-        'Also beware putting too much on the Component interface: if most methods only make sense for composites, the transparent design has turned into a leaky one.'],
-      c: ['warn', 'Watch cycles, deep recursion, shared children, stale caches, and def __init__(self, children=[]).'], bad: ['children'], note: 'def __init__(self, name, children=[]):   # every Folder shares ONE list!', m: ['high', 'careful', 'few'] },
-    { tag: 'CASE', n: 'Real uses', h: 'Composite in real code',
-      p: ['**ast**: every node (`BinOp`, `Name`, `Call`) is a component, and `ast.walk` / `NodeVisitor` traverse the composite. **xml.etree.ElementTree**: `Element` holds child elements and is iterable; `iter()` walks the tree. GUI toolkits (tkinter frames containing widgets), the browser DOM, React component trees, and Pydantic nested models are composites.',
-        '**scikit-learn** `Pipeline` and `FeatureUnion` are composite estimators: they have the same `fit`/`transform` interface as a single estimator and forward to their children. LangChain runnable sequences and parallel branches work the same way.'],
-      c: ['tip', 'ast nodes, ElementTree, widget trees, sklearn Pipeline: composites with uniform interfaces.'], on: ['composite', 'children'], note: 'Pipeline([("scale", StandardScaler()), ("clf", LogisticRegression())]).fit(X, y)   # composite estimator', m: ['high', 'any', 'none'] },
-    { tag: 'CASE', n: 'Compare', h: 'Composite versus Decorator, Chain, Interpreter and Visitor',
-      p: ['**Decorator** also wraps components with the same interface, but has exactly **one** child and adds behaviour; **Composite** has **many** children and aggregates. **Chain of Responsibility** often uses composite parent links to pass requests upward (event bubbling). **Interpreter** represents grammar rules as a composite tree. **Visitor** adds operations to a composite without changing node classes. **Iterator** traverses it. **Flyweight** can share leaf objects.',
-        'Builder is commonly used to construct composites, and Prototype to duplicate subtrees.'],
-      c: ['key', 'Decorator: one child, adds behaviour. Composite: many children, aggregates.'], on: ['composite'], table: [['Pattern', 'Relation to Composite'], ['Decorator', 'one child, same interface, adds behaviour'], ['Interpreter', 'grammar as a composite tree'], ['Visitor', 'new operations over the tree'], ['Iterator', 'traversal'], ['Chain', 'requests bubble up parent links']], note: 'one wrapped child → Decorator · many children → Composite', m: ['high', 'any', 'compare'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: Composite',
-      table: [['Aspect', 'Summary'], ['Intent', 'tree structures; treat leaves and composites uniformly'], ['Participants', 'Component, Leaf, Composite, Client'], ['Design choice', 'transparent vs safe child management (typed: safe)'], ['Traversal', 'walk() with yield from; explicit stack for deep trees'], ['Watch', 'cycles, shared children, stale caches, mutable defaults'], ['Seen in', 'ast, ElementTree, DOM/widgets, sklearn Pipeline']],
-      c: ['tip', 'Next: Decorator.'], on: ['client', 'component', 'leaf', 'composite', 'children'], note: 'one interface for a part and for the whole', m: ['high', 'any', 'none'] },
-  ],
-  code: { title: 'PYTHON', src: `from abc import ABC, abstractmethod
-
-class Node(ABC):
-    def __init__(self, name):
-        self.name, self.parent = name, None
-    @abstractmethod
-    def size(self) -> int: ...
-    @abstractmethod
-    def walk(self): ...
-    def path(self):
-        return (self.parent.path() + "/" if self.parent else "") + self.name
-    def render(self, indent=0):
-        return " " * indent + f"{self.name} ({self.size()} B)"
-
-class File(Node):
-    def __init__(self, name, nbytes):
-        super().__init__(name)
-        self.nbytes = nbytes
-    def size(self): return self.nbytes
-    def walk(self): yield self
-
-class Folder(Node):
-    def __init__(self, name):
-        super().__init__(name)
-        self.children = []                 # created per instance
-    def add(self, node):
-        if node is self or self.has_ancestor(node):
-            raise ValueError("cycle: cannot add a folder inside itself")
-        if node.parent is not None:
-            raise ValueError(f"{node.name} already has a parent")
-        node.parent = self
-        self.children.append(node)
-        return self                        # fluent building
-    def has_ancestor(self, node):
-        p = self.parent
-        while p is not None:
-            if p is node: return True
-            p = p.parent
-        return False
-    def size(self): return sum(c.size() for c in self.children)
-    def walk(self):
-        yield self
-        for c in self.children:
-            yield from c.walk()
-    def render(self, indent=0):
-        lines = [super().render(indent)]
-        lines += [c.render(indent + 2) for c in self.children]
-        return "\\n".join(lines)
-
-tests = Folder("tests").add(File("test_app.py", 300)).add(File("conftest.py", 80))
-root = Folder("project").add(File("app.py", 1200)).add(tests).add(File("README.md", 450))
-
-print(root.render())
-print("total:", root.size())
-biggest = max((n for n in root.walk() if isinstance(n, File)), key=lambda f: f.size())
-print("biggest file:", biggest.path())
-print("python files:", [n.name for n in root.walk() if n.name.endswith(".py")])
-try:
-    tests.add(root)
-except ValueError as e:
-    print("rejected:", e)` },
-  quiz: [
-    ['How does a Composite implement an operation?', ['Raises NotImplementedError', 'Forwards to its children and aggregates the results', 'Copies its children'], 1, 'Recursion written once.'],
-    ['“Safe” composite design puts add()/remove()…', ['on every Component', 'only on Composite', 'on the Client'], 1, 'Misuse becomes a type error.'],
-    ['Which stdlib module is built on Composite?', ['ast', 'math', 'random'], 0, 'AST nodes contain nodes.'],
-  ] }),
-/* == end dp-composite == */
 /* == dp-decorator == */
 'dp-decorator': lesson({
   learn: ['Recognise subclass explosion for optional, combinable features', 'Name the participants: Component, ConcreteComponent, Decorator, ConcreteDecorator', 'Implement stackable object decorators and reason about order', 'Distinguish the Decorator pattern from Python’s @decorator syntax', 'Forward unknown attributes and keep identity/metadata issues in mind', 'Recognise decorators in io, middleware stacks and functools'],
@@ -1064,4 +943,215 @@ b'4\\n' b'3' ['3', '2', '1'] · raw was asked 5 times
   cheat: ["Sign: class names made of two nouns, in all combinations (`SmsReceipt`, `MailReceipt`, `SmsWarning` …).","Cut: the upper side (what) holds the lower side (how): m + n instead of m × n.","“Implementation” = the lower half of the work, not a subclass.","Below: few simple operations. Above: behaviour composed of them.","Differences: `channel.limit` or a small extra protocol, never `isinstance`.","The lower side can be swapped while running, and a channel may consist of channels (`Fallback`).","Library: Logger × Handler × Formatter, `BufferedReader` × raw, matplotlib backends, SQLAlchemy dialects.","One axis only: a parameter (Strategy). Made to fit afterwards: Adapter."],
 }),
 /* == end dp-bridge == */
+/* == dp-composite == */
+'dp-composite': lesson({
+  min: 36,
+  learn: ["Give one thing and a group of things the same method","Combine results on the way back, for empty groups too","Walk a tree with yield from, and with your own stack when it is deep","Keep circles, double members and stale totals out","Choose between classes with methods and plain data with functions","Find the pattern in ast, unittest, ExceptionGroup and ElementTree"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["client","Client","user","calls send()"],["component","One word","layers","send(), count()"],["leaf","Person","bell","does the work"],["composite","Group","folder","passes it on"],["children","Members","grid","persons and groups"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The whole team", h: "“Please send it to operations.” Who is that?", 
+      p: ["Operations is Ada, Bo and the night shift. The night shift is Cem and the standby. The standby is Dee and Eli. So a receiver is sometimes a person and sometimes a group, and in a group there may be further groups, nobody knows how deep. The first version of `notify` asks: is it a person? Then send. Is it a group? Then a loop, and in the loop the same question again.",
+          "It works. Then somebody wants to know how many people would be woken, and the same loop with the same question is written a second time. Then a third for the list of names, a fourth to check who has no number. And when a *mailing list* is added as a third sort of receiver, all four places have to be found. What is annoying is not the recursion. It is that **everybody who uses** the structure must know how it is built."],
+      c: ["warn","If every function first asks “one or many?”, then the structure of the tree is spread through the whole program."], bad: ["client"], o: {"mem":{"l":"The whole team","c":["notify, count, names, check","isinstance(r, Group)? in each of them","a new sort: four changes"],"hl":[2]}},
+      f: [["client","mem","bad","isinstance(r, Group)? in each of them"]], note: "if isinstance(r, Group): for m in r.members: notify(m, text)  else: …", m: ["notify, count, names, check","isinstance(r, Group)? in each of them","a new sort: four changes"] },
+    { tag: "SOLUTION", n: "One word for both", h: "What changes if the group can do it as well?", 
+      p: ["Give both the same method. `Person.send(text)` sends. `Group.send(text)` calls `send` on each member, and that is all. The group does not ask what its members are, since a member that is a group itself knows what to do. So the question “one or many?” has disappeared, and not merely been moved: nobody asks it any more. The caller writes `receiver.send(text)`, and it is right for Dee as for the whole company.",
+          "This is **Composite**: the single thing (*leaf*) and the collection (*composite*) share an interface (*component*). In Python you need no common base class for it. The two have to agree on the names of the methods, and a `Protocol` can write this down. A mailing list is then a third class with `send`, and the other two do not have to be opened. The pattern fits wherever a part may itself consist of parts of the same kind: folders, menus, parcels in parcels, formulas."],
+      c: ["key","The single thing and the group have the same method. The group passes it on to its members and asks nothing."], on: ["component"], o: {"mem":{"l":"One word for both","c":["receiver.send(text)","a person sends, a group passes on","the caller does not know which it was"],"hl":[2]}},
+      f: [["component","mem","good","a person sends, a group passes on"]], note: "class Group: def send(self, text): for m in self.members: m.send(text)", m: ["receiver.send(text)","a person sends, a group passes on","the caller does not know which it was"], hub: [["java","dp-composite"]] },
+    { tag: "THEORY", n: "On the way back", h: "How does an answer come out of a whole tree?", 
+      p: ["`count()` of a person is 1. `count()` of a group is the sum over its members. That is the entire definition, and you need not follow in your mind how it runs through four levels. Every level does a small piece of work: ask the members, put the answers **together**, return one. Going down the question is distributed, and on the way back the results are combined. What differs from operation to operation is only the combining: `sum`, `max`, `any`, a list, a joined text.",
+          "Now think of the **empty group**, for somebody will create one. `sum` gives 0, fine. `max` raises a `ValueError`, so give it a `default`. And `all(…)` is *true* for an empty group: “all have confirmed”, although there is nobody who could have. It is logically correct and in an alarm system a disaster. So for every operation decide what “nothing” means, and write a test with an empty group before you write one with a large tree."],
+      c: ["key","Distribute going down, combine coming back. For each operation decide what the empty group answers."], on: ["composite"], o: {"mem":{"l":"On the way back","c":["Ada 1 · Bo 1 · night shift 3","sum() at each level","operations: 5"],"hl":[2]}},
+      f: [["composite","mem","good","sum() at each level"]], note: "def count(self): return sum(m.count() for m in self.members)   # all([]) is True!", m: ["Ada 1 · Bo 1 · night shift 3","sum() at each level","operations: 5"] },
+    { tag: "TRADE-OFF", n: "Where does add() live?", h: "Should a person have a method `add`?", 
+      p: ["The book leans to yes. If person and group look *completely* alike, then the caller never has to distinguish them, and that is the idea of the pattern. This is called the **transparent** form. But what shall `ada.add(bo)` do? It can only raise an error, and it does so while running, possibly with the customer. The **safe** form leaves `add` to the group only. Then the type checker complains, and the editor does not even offer it.",
+          "In Python the second is nearly always chosen, and with good reason. Two sorts of code use the tree. One **works** with it, sends, counts, prints, and it is for this code that everything should be alike. The other **builds** it, and whoever builds knows very well whether there is a group in their hands. So the common interface consists of what makes sense for both, and nothing else. A `Person.members` that always returns an empty list is a tempting way in between, and can be quite practical for walking."],
+      c: ["key","Common is only what makes sense for both. Whoever builds the tree knows that it is a group."], on: ["component"], o: {"mem":{"l":"Where does add() live?","c":["ada.add(bo)","transparent: an error while running","safe: the editor does not offer it"],"hl":[2]}},
+      f: [["component","mem","good","transparent: an error while running"]], note: "class Receiver(Protocol): def send(self, text): …; def count(self) -> int: …   # no add()", m: ["ada.add(bo)","transparent: an error while running","safe: the editor does not offer it"] },
+    { tag: "SOLUTION", n: "Walk through", h: "Does every question need its own method?", 
+      p: ["No, or else your classes would soon have forty of them. One method is enough that gives out all the persons one after the other: for a person `yield self`, for a group `for m in self.members: yield from m.people()`. Then the caller has an ordinary stream, and the whole toolbox works on it: `sum(1 for p in root.people())`, `[p for p in … if not p.phone]`, `any(…)`, and `next(…)`, which stops as soon as the first one is found.",
+          "The line between the two kinds is simple. If the answer depends on the **form** of the tree, on level, indentation, discount per box, then it is a method with combining. If the tree is only a source of things, walk. Note the order as well: group before its members, as for printing, or members before the group, as for deleting, since a folder must be empty first. That is one line higher or lower, and it has its own names, *pre-order* and *post-order*."],
+      c: ["key","One generator with yield from turns the tree into a stream. Own methods only if the form of the tree matters."], on: ["children"], o: {"mem":{"l":"Walk through","c":["root.people()","yield self · yield from m.people()","any, sum, next, comprehensions"],"hl":[2]}},
+      f: [["children","mem","good","yield self · yield from m.people()"]], note: "def people(self): for m in self.members: yield from m.people()", m: ["root.people()","yield self · yield from m.people()","any, sum, next, comprehensions"] },
+    { tag: "PROBLEM", n: "In two groups", h: "Why does Ada get the message twice?", 
+      p: ["She is in operations *and* in the standby. Nobody has made a mistake, that is how it is in real life. But now it is no **tree** any more. In a tree everything has exactly one parent. If something may hang in several places, it is a *graph*, and all the simple sums are wrong: `count()` says 6 for five people, a total weight counts a parcel twice, and the alarm rings twice.",
+          "First decide whether it is allowed. For folders and boxes it is not: whoever adds an item that already has a parent gets an error, or the item is *moved*. For teams it is allowed, and then the walk has to remember whom it has met: a `seen` set that is passed along. Compare by identity or by a real key, such as the number of the employee; the name is not enough, there are two people called Ada. And `count()` as a sum of sums is no longer possible, it has to become `len` of a set."],
+      c: ["warn","If something may hang in two places, it is no tree. Sums count twice, and a walk needs a set of those seen."], bad: ["children"], o: {"mem":{"l":"In two groups","c":["Ada in operations and in standby","sum: 6 · seen set: 5","one message each"],"hl":[2]}},
+      f: [["children","mem","bad","sum: 6 · seen set: 5"]], note: "unique = {p.id: p for p in root.people()}; len(unique)", m: ["Ada in operations and in standby","sum: 6 · seen set: 5","one message each"] },
+    { tag: "PROBLEM", n: "A circle", h: "What if the standby contains operations?", 
+      p: ["Then `send` runs into operations, from there into the night shift, into the standby, and into operations again. Without an end, until Python stops it with a `RecursionError`. If the walk sends messages on its way, then a few hundred have gone out by then. Circles are hardly ever put in on purpose. They come from a settings page where somebody adds “all” to a group that is in “all”, from an import, or from two people who edit at the same time.",
+          "The best place for the check is `add`. Before a group is taken in, look whether *you yourself* occur somewhere inside it; if so, refuse. It costs one walk while building, which is rare, and not one at each use. If the structure comes from outside, you cannot rely on that, so the walk protects itself with the same `seen` set as before. Python's own `repr` does it that way: a list that contains itself is printed as `[[...]]`."],
+      c: ["warn","Check in add(): is the receiver already inside the thing to be added? Data from outside also needs a seen set."], bad: ["composite"], o: {"mem":{"l":"A circle","c":["standby.add(operations)","is standby inside operations? yes","ValueError, before anything happens"],"hl":[2]}},
+      f: [["composite","mem","bad","is standby inside operations? yes"]], note: "def add(self, m): if self in m.groups(): raise ValueError(\"circle\")", m: ["standby.add(operations)","is standby inside operations? yes","ValueError, before anything happens"] },
+    { tag: "THEORY", n: "Very deep", h: "When does the recursion itself fail?", 
+      p: ["At about a thousand levels. Each call occupies a frame, and Python sets a limit (`sys.getrecursionlimit()`, 1000 by default) so that an endless one is noticed. Teams and folders never get that deep. But a chain of comments, each an answer to the one before, does, and so does a linked list that somebody has modelled as a tree, or JSON sent by a person who means harm. Raising the limit only moves the wall.",
+          "The safe way is a **stack of your own**: a list of the nodes that are still to be done. Take the last one off, work on it, put its members on. `reversed` keeps the order. If you take from the front of a `deque` instead, you get the tree level by level, first all direct members, then their members; that is right for “nearest first”. It has another advantage. With `yield from` through twenty levels every single value is handed up through twenty generators, and with your own stack it comes out directly."],
+      c: ["key","Very deep or from outside: a list as a stack instead of recursion. A deque gives it level by level."], on: ["composite"], o: {"mem":{"l":"Very deep","c":["100,000 answers in a chain","RecursionError · own stack","the stack just becomes a longer list"],"hl":[2]}},
+      f: [["composite","mem","good","RecursionError · own stack"]], note: "todo = [root]; while todo: n = todo.pop(); yield n; todo += reversed(n.members)", m: ["100,000 answers in a chain","RecursionError · own stack","the stack just becomes a longer list"] },
+    { tag: "THEORY", n: "The way up", h: "How does a file know its path?", 
+      p: ["Only if it knows its parent. `path()` is `parent.path() + \"/\" + name`, a recursion upwards this time. Permissions that are inherited, or a click that is passed from the button to the window, need this way too. So `add` sets two things, the member in the list and `member.parent = self`, and `remove` takes both back. As soon as somebody writes to `members` directly, the two contradict each other. Keep the list private, and hand out a tuple or an iterator.",
+          "The second use of the way up is **remembering**. The size of a folder with a million files should not be added up at each look, so the folder keeps it. Then each change must travel upwards and delete the remembered numbers in all the parents. One forgotten place, and the total is wrong without an error. So first measure whether you need it. Parent and child hold each other, by the way; the garbage collector can deal with this, and `weakref` is needed only if a child must not keep its tree alive."],
+      c: ["warn","parent and members must always change together. Remembered totals have to be cleared all the way up."], on: ["leaf"], o: {"mem":{"l":"The way up","c":["a file grows by 5","parent → parent → parent: clear the total","the next question adds up again"],"hl":[2]}},
+      f: [["leaf","mem","good","parent → parent → parent: clear the total"]], note: "def changed(self): self._size = None; if self.parent: self.parent.changed()", m: ["a file grows by 5","parent → parent → parent: clear the total","the next question adds up again"] },
+    { tag: "SOLUTION", n: "Data instead of methods", h: "Do there have to be classes with methods?", 
+      p: ["Not in Python. A tree can be plain data: `File(name, size)` and `Folder(name, items)` as frozen dataclasses without any method. The operations are functions beside them, with `match`: `case File(size=n): return n` and `case Folder(items=xs): return sum(map(size, xs))`. That contains the question “one or many?” again, which we wanted to get rid of. But now it stands in *one* place per operation, and the type checker can tell you whether a case is missing.",
+          "Which is better depends on what will grow. New **sorts** of things, such as a link or an archive: then methods, because a new class brings all its own along. New **operations**, such as printing, searching, checking, exporting: then functions, because you write one function and open no class. You cannot have both for free; this is an old, well-known problem of language design. Programs that analyse programs choose functions, and user interfaces choose methods."],
+      c: ["key","Many new sorts: methods in the classes. Many new operations: plain data and functions with match."], on: ["component"], o: {"mem":{"l":"Data instead of methods","c":["size(tree)","case File(…) · case Folder(…)","one function per operation, no method"],"hl":[2]}},
+      f: [["component","mem","good","case File(…) · case Folder(…)"]], note: "match node: case File(size=n): return n   case Folder(items=xs): return sum(map(size, xs))", m: ["size(tree)","case File(…) · case Folder(…)","one function per operation, no method"] },
+    { tag: "CASE", n: "With a rule of its own", h: "What if the group does more than add up?", 
+      p: ["The shop sells gift boxes. A box contains articles and other boxes, and it has a discount of its own: 10 % on everything in it. `Box.price()` is the sum of its content times 0.9, and a small box inside with 50 % calculates its own part first. Nobody who sees the basket needs to know about that, it calls `price()` and gets one number. So a composite may be more than a distributor. It may have rules, as long as the **meaning** of the answer stays the same: the price of this thing.",
+          "Two details decide whether accounting is satisfied. *Rounding*: at every level, or once at the end? With a deep tree the results differ by cents, and the invoice must show which one you chose. Use `Decimal`, and round where a number is printed on paper. *Explaining*: the customer asks why it costs this much. So it is worth having a second operation that returns lines with indentation, by the same route, and its last line must be equal to `price()`. That is a fine test."],
+      c: ["key","A group may have rules of its own if the meaning of the answer stays. Decide where you round."], on: ["composite"], o: {"mem":{"l":"With a rule of its own","c":["Box(10 %, [100, Box(50 %, [40, 60])])","50 → 150 → × 0.9","135.00"],"hl":[2]}},
+      f: [["composite","mem","good","50 → 150 → × 0.9"]], note: "def price(self): return sum(i.price() for i in self.items) * (1 - self.discount)", m: ["Box(10 %, [100, Box(50 %, [40, 60])])","50 → 150 → × 0.9","135.00"] },
+    { tag: "CASE", n: "In the library", h: "Where are trees like this in Python?", 
+      p: ["In **unittest** it is just like in the book: a `TestCase` can `run` and `countTestCases`, a `TestSuite` can do the same and contains cases and suites. The program that starts the tests holds one object and does not know whether it is one test or nine thousand. **ExceptionGroup**, since Python 3.11, is an exception that contains exceptions, and some of these may be groups again. `except*` and `group.split(ValueError)` go through the whole tree and keep its form.",
+          "**ast** chooses the other way: nodes are data, and the operations are outside, `ast.walk` or a `NodeVisitor`. That fits, as there are about a hundred sorts of node that hardly change, and thousands of programs with new questions about them. **ElementTree** has one class for everything; an element without children is the leaf. And every user interface is a composite: a window draws itself by telling its parts to draw themselves. Flutter and React have made their whole language out of it."],
+      c: ["key","TestSuite, ExceptionGroup, Element, widgets: the group is of the same kind as its parts. ast: data plus functions."], on: ["leaf"], o: {"mem":{"l":"In the library","c":["suite.countTestCases()","cases and suites inside","one number, as with a single test"],"hl":[2]}},
+      f: [["leaf","mem","good","cases and suites inside"]], note: "group.split(ValueError)   # → (the matching part of the tree, the rest)", m: ["suite.countTestCases()","cases and suites inside","one number, as with a single test"] },
+    { tag: "CASE", n: "In a table", h: "How does a tree get into a database?", 
+      p: ["Usually with one column: `parent_id`, which names the row above. It is simple, and moving a whole branch is a single `UPDATE`. But reading it with a loop is expensive. If for each group a query asks for its members, then 500 groups are 500 queries. Two ways are better. You fetch all the rows **at once** and build the tree in memory: one dict from number to node, then one pass in which every node is hung on to its parent. Or you let the database walk, with `WITH RECURSIVE`.",
+          "The rules from before do not disappear. The database does not prevent circles by itself, `parent_id` may point to one's own grandchild. And a row whose parent has been deleted is in no tree at all and in no total. So when building, count: are there as many nodes reachable from the root as there are rows? If not, something hangs in the air or runs in a circle. This one comparison finds both, and it costs one line."],
+      c: ["key","parent_id, read all rows at once, build with a dict. Then compare: reachable nodes = rows?"], on: ["children"], o: {"mem":{"l":"In a table","c":["500 rows (id, parent_id)","a dict, one pass","tree with 1 query instead of 500"],"hl":[2]}},
+      f: [["children","mem","good","a dict, one pass"]], note: "for id, parent in rows: nodes[parent].add(nodes[id])", m: ["500 rows (id, parent_id)","a dict, one pass","tree with 1 query instead of 500"] },
+    { tag: "INTERVIEW", n: "Whose child?", h: "What do they ask about Composite?", 
+      p: ["Often it is hidden in a task: “Calculate the size of a folder”, “nested comments”, “price of a bundle”. Say the sentence “a folder is a thing with a size, like a file”, and the solution is two classes with three lines each. Then come the questions that matter: an empty group, a circle, something in two places, very deep, and how you would avoid adding everything up each time. Whoever raises these on their own has already passed.",
+          "After that, comparisons. **Decorator** has the same interface inside and outside too, but exactly *one* inner object, and it adds something; Composite has *many* and combines. **Iterator** walks through, **Visitor** adds operations without touching the classes, which in Python is the function with `match`. **Chain of Responsibility** uses the way up. And the question back, “transparent or safe?”, you answer with “safe, since whoever builds the tree knows what they hold”."],
+      c: ["key","Two small classes, and then on your own: empty, circle, twice, deep, remembered totals."], on: ["client"], o: {"mem":{"l":"Whose child?","c":["“the size of a folder, please”","two classes with size()","then empty, circle, twice, deep"],"hl":[2]}},
+      f: [["client","mem","good","two classes with size()"]], note: "Composite: many, combines · Decorator: one, adds", m: ["“the size of a folder, please”","two classes with size()","then empty, circle, twice, deep"],
+      table: [["Question","Short answer"],["Empty group?","decide per operation; all([]) is True"],["Circle?","check in add(), seen set for data from outside"],["In two places?","no tree; move, refuse, or count by key"],["Very deep?","a stack of your own"],["Called often?","remember, and clear all the way up"]] },
+    { tag: "RECAP", n: "In short", h: "What do you take with you?", 
+      p: ["One thing and a group of things answer the same method, and the question “one or many?” is gone from the program. Going down it is distributed, coming back it is combined. The pattern itself is six lines. The work lies in the rules of the tree: no circles, one parent or a set of those seen, a sensible answer for “empty”, and a stack of your own for great depth.",
+          "Now “send it to operations” is one call, and everybody is told once. Next somebody wants each message to be noted in a log, some to be sent again after an error, and a few to be encrypted. None of this belongs in `Person`, and none in `Group`. What you need is something that looks like a receiver, contains exactly *one* receiver, and adds a little before or after it. That is half a step from here: a group with a single member, and a wish of its own."],
+      c: ["key","The same method for one and for many. Distribute, combine, and keep the tree a tree."], on: ["component"], o: {"mem":{"l":"In short","c":["operations.send(text)","person or group, nobody asks","each person once"],"hl":[2]}},
+      f: [["component","mem","good","person or group, nobody asks"]], note: "leaf: do it · group: pass it on and combine", m: ["operations.send(text)","person or group, nobody asks","each person once"],
+      table: [["Aspect","Answer"],["Interface","what makes sense for both; add() only on the group"],["Walk","yield from; own stack if deep"],["Rules","no circle, one parent, or a seen set"],["Choice","new sorts: methods · new operations: match"],["Library","TestSuite, ExceptionGroup, Element, ast, widgets"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `import sys
+from dataclasses import dataclass, field
+
+class Person:
+    def __init__(self, name): self.name, self.inbox = name, []
+    def send(self, text): self.inbox.append(text)
+    def count(self): return 1
+    def people(self): yield self
+    def groups(self): return iter(())
+    def lines(self, level=0): yield "  " * level + self.name
+
+class Group:
+    def __init__(self, name, *members):
+        self.name, self._members = name, []
+        for m in members: self.add(m)
+    def add(self, m):
+        if any(g is self for g in m.groups()): raise ValueError(f"circle: {self.name} is already inside {m.name}")
+        self._members.append(m)
+    def send(self, text):
+        for m in self._members: m.send(text)              # no question after the class
+    def count(self): return sum(m.count() for m in self._members)
+    def people(self):
+        for m in self._members: yield from m.people()
+    def groups(self):
+        yield self
+        for m in self._members: yield from m.groups()
+    def lines(self, level=0):
+        yield "  " * level + f"{self.name} ({self.count()})"
+        for m in self._members: yield from m.lines(level + 1)
+
+ada, bo, cem, dee, eli = map(Person, ["Ada", "Bo", "Cem", "Dee", "Eli"])
+standby = Group("standby", dee, eli)
+ops = Group("operations", ada, bo, Group("night shift", cem, standby))
+ops.send("disk full")
+print("\\n".join(ops.lines())); print("all told:", all(p.inbox == ["disk full"] for p in ops.people()))
+print("first with an E:", next(p.name for p in ops.people() if p.name[0] == "E"))
+
+# ---- empty, twice, circle
+empty = Group("empty")
+print("empty:", empty.count(), "· all confirmed?", all(p.inbox for p in empty.people()), "· longest name:", max((len(p.name) for p in empty.people()), default=0))
+standby.add(ada)                                          # allowed for teams, but it is no tree any more
+print("sum:", ops.count(), "· different people:", len({id(p): p for p in ops.people()}))
+try: standby.add(ops)
+except ValueError as e: print("ValueError:", e)
+
+# ---- very deep: recursion against a stack of our own
+@dataclass(eq=False)
+class Node:
+    value: int; kids: list = field(default_factory=list)
+def deep(n): return n.value + sum(deep(k) for k in n.kids)
+def walk(root):
+    todo = [root]
+    while todo:
+        n = todo.pop(); yield n; todo += reversed(n.kids)
+root = last = Node(1)
+for _ in range(sys.getrecursionlimit() * 3): last.kids.append(new := Node(1)); last = new
+try: deep(root)
+except RecursionError: print("recursion: RecursionError")
+print("own stack:", sum(n.value for n in walk(root)) == sys.getrecursionlimit() * 3 + 1)
+while root.kids: root = root.kids.pop()                   # take the chain apart piece by piece`, out: `operations (5)
+  Ada
+  Bo
+  night shift (3)
+    Cem
+    standby (2)
+      Dee
+      Eli
+all told: True
+first with an E: Eli
+empty: 0 · all confirmed? True · longest name: 0
+sum: 6 · different people: 5
+ValueError: circle: standby is already inside operations
+recursion: RecursionError
+own stack: True
+` },
+  codes: [{ title: 'PYTHON', name: "trees.py", src: `# Data plus functions, a rule per box, a tree from rows, and two trees of the library
+import unittest
+from dataclasses import dataclass
+from decimal import Decimal
+
+@dataclass(frozen=True)
+class Item: name: str; cost: Decimal
+@dataclass(frozen=True)
+class Box: name: str; off: Decimal; inside: tuple
+
+def price(x):
+    match x:
+        case Item(cost=c): return c
+        case Box(off=off, inside=parts): return sum(map(price, parts), Decimal(0)) * (1 - off)
+def explain(x, level=0):                                  # a new operation: no class is opened
+    yield f"{'  ' * level}{x.name}: {price(x):.2f}"
+    for part in getattr(x, "inside", ()): yield from explain(part, level + 1)
+small = Box("small box", Decimal("0.5"), (Item("tea", Decimal(40)), Item("cup", Decimal(60))))
+print("\\n".join(explain(Box("gift box", Decimal("0.1"), (Item("book", Decimal(100)), small)))))
+
+rows = [(1, None, "all"), (2, 1, "ops"), (3, 2, "night"), (4, 5, "x"), (5, 4, "y"), (6, 99, "lost")]
+children = {}
+for id, parent, name in rows: children.setdefault(parent, []).append(id)   # one pass, one query
+def reachable(id): return 1 + sum(map(reachable, children.get(id, [])))
+n = sum(map(reachable, children[None]))
+print("rows:", len(rows), "· reachable:", n, "· circle or lost:", len(rows) - n)
+
+class T(unittest.TestCase):
+    def test_a(self): pass
+    def test_b(self): pass
+suite = unittest.TestSuite([T("test_a"), unittest.TestSuite([T("test_a"), T("test_b")])])
+print("tests:", T("test_a").countTestCases(), suite.countTestCases())
+group = ExceptionGroup("all", [ValueError("a"), ExceptionGroup("inner", [ValueError("b"), OSError("c")])])
+match_, rest = group.split(ValueError)
+print(match_.exceptions); print(rest.exceptions)
+loop = []; loop.append(loop); print("a list inside itself:", loop)`, out: `gift box: 135.00
+  book: 100.00
+  small box: 50.00
+    tea: 40.00
+    cup: 60.00
+rows: 6 · reachable: 3 · circle or lost: 3
+tests: 1 3
+(ValueError('a'), ExceptionGroup('inner', [ValueError('b')]))
+(ExceptionGroup('inner', [OSError('c')]),)
+a list inside itself: [[...]]
+` }],
+  quiz: [["What does `Group.count()` do?",["It returns len(members)","It adds up the count() of its members","It asks with isinstance for each member"],1,"A member that is a group knows its own number."],["“Have all confirmed?” for an empty group: what does `all(...)` say?",["False","True","ValueError"],1,"all of nothing is True. Decide yourself what that should mean."],["New operations are added all the time, the sorts of node never change. What fits?",["Methods in each class","Plain data and functions with match","A deeper class tree"],1,"One function per operation, and no class is opened."]],
+  cheat: ["Leaf and group have the same method. The leaf does it, the group passes it on and combines.","`def count(self): return sum(m.count() for m in self.members)`","Empty group: `sum` 0, `max(…, default=…)`, and `all([])` is `True`.","`add()` belongs only on the group (safe form).","Walk: `yield from m.people()`. Deep: `todo = [root]`, `pop()`, `+= reversed(…)`.","No circles: check in `add()`. In two places it is no tree: `seen` set, count by key.","New sorts of node: methods. New operations: dataclasses and `match`.","Library: `TestSuite`, `ExceptionGroup`, `Element`, `ast`. Decorator has one child, Composite many."],
+}),
+/* == end dp-composite == */
 };

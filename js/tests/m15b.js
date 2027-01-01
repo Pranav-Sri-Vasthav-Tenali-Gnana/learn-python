@@ -1,260 +1,5 @@
 // Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part B (structural).
 export default {
-/* == dp-composite == */
-'dp-composite': [
-  ['m', 'What is the intent of Composite?', ['Add behaviour by wrapping', 'Share state', 'Compose objects into trees and treat individual objects and compositions uniformly', 'Convert interfaces'], 2, 'Part–whole hierarchies.'],
-  ['m', 'How does a Composite implement an operation?', ['Raises NotImplementedError', 'Copies its children', 'Ignores children', 'Forwards to its children and aggregates the results'], 3, 'Recursion written once.'],
-  ['m', 'Which participant has no children?', ['Composite', 'Component', 'Leaf', 'Client'], 2, 'Leaves do the real work.'],
-  ['m', '“Transparent” composite design puts add()/remove() on…', ['only Composite', 'the Client', 'Leaf only', 'Component (every node)'], 3, 'Uniform but runtime errors on leaves.'],
-  ['m', '“Safe” composite design puts add()/remove() on…', ['Component', 'Leaf', 'only Composite', 'a global'], 2, 'Misuse becomes a type error.'],
-  ['m', 'Which design does typed modern Python usually prefer?', ['Transparent', 'Neither', 'Both at once', 'Safe'], 3, 'Type checkers catch misuse.'],
-  ['m', 'Why prefer generators for traversal (walk())?', ['They are required', 'They avoid recursion entirely', 'They give search, filter and aggregation via the iterator toolbox lazily', 'They sort nodes'], 2, 'yield from child.walk().'],
-  ['m', 'What limits recursive traversal of very deep trees?', ['Memory only', 'The GIL', 'Nothing', 'sys.getrecursionlimit() (1000 by default)'], 3, 'Use an explicit stack.'],
-  ['m', 'What must add() prevent?', ['Duplicate names only', 'Leaves', 'Cycles and nodes having two parents', 'Sorting'], 2, 'Cycles make recursion infinite.'],
-  ['m', 'Caching aggregates (size) on composites requires…', ['nothing', 'invalidation up the parent chain on every change', 'weak references', 'threads'], 1, 'Stale caches are a classic bug.'],
-  ['m', 'Why might parent links use weakref.ref?', ['Speed', 'So children do not keep parents alive', 'Python requires it', 'For pickling'], 1, 'Avoid reference cycles keeping trees alive.'],
-  ['m', 'Which bug does `def __init__(self, name, children=[])` cause?', ['None', 'All folders share one children list', 'SyntaxError', 'Infinite recursion'], 1, 'Mutable default argument.'],
-  ['m', 'Which stdlib module is built on Composite?', ['math', 'random', 'time', 'ast'], 3, 'Nodes contain nodes.'],
-  ['m', 'xml.etree.ElementTree.Element is a composite because…', ['it parses XML', 'elements contain child elements and share one interface', 'it is immutable', 'it uses threads'], 1, 'Iterable tree of elements.'],
-  ['m', 'scikit-learn Pipeline is a composite because…', ['it is fast', 'it has the same fit/transform interface as an estimator and forwards to children', 'it caches', 'it is a singleton'], 1, 'Composite estimator.'],
-  ['m', 'Decorator vs Composite?', ['Same', 'Decorator wraps one child and adds behaviour; Composite has many children and aggregates', 'Composite has one child', 'Decorator aggregates'], 1, 'One vs many.'],
-  ['m', 'Which pattern adds new operations to a composite without changing node classes?', ['Singleton', 'Builder', 'Visitor', 'Adapter'], 2, 'Operations outside the nodes.'],
-  ['m', 'Interpreter relates to Composite because…', ['it uses threads', 'its abstract syntax tree is a composite', 'it is a singleton', 'it copies nodes'], 1, 'Grammar trees.'],
-  ['m', 'Restricting which children a container may hold (“menus contain items, not users”)…', ['is automatic', 'needs explicit checks; Composite makes it harder', 'is impossible', 'requires Visitor'], 1, 'A known cost of generality.'],
-  ['m', 'Event bubbling from a child widget to its parents uses…', ['Singleton', 'Prototype', 'Builder', 'Composite parent links with a chain of responsibility'], 3, 'Requests travel up the tree.'],
-  ['o', `class File:
-    def __init__(self, n): self.n = n
-    def size(self): return self.n
-class Folder:
-    def __init__(self, *kids): self.kids = list(kids)
-    def size(self): return sum(k.size() for k in self.kids)
-root = Folder(File(10), Folder(File(5), File(7)), File(3))
-print(root.size())`, ["25", "15", "10", "TypeError"], 0, 'Recursive aggregation.'],
-  ['o', `class Node:
-    def __init__(self, name, *kids): self.name, self.kids = name, kids
-    def walk(self):
-        yield self.name
-        for k in self.kids:
-            yield from k.walk()
-t = Node("a", Node("b", Node("c")), Node("d"))
-print(list(t.walk()))`, ["['a', 'b', 'c', 'd']", "['a', 'b', 'd', 'c']", "['c', 'b', 'd', 'a']", "['a']"], 0, 'Pre-order traversal with yield from.'],
-  ['o', `class Folder:
-    def __init__(self, name, children=[]):
-        self.name, self.children = name, children
-a, b = Folder("a"), Folder("b")
-a.children.append("x")
-print(b.children)`, ["['x']", "[]", "None", "AttributeError"], 0, 'Mutable default shared by every Folder.'],
-  ['o', `class Node:
-    def __init__(self): self.children, self.parent = [], None
-    def add(self, n):
-        p = self
-        while p is not None:
-            if p is n: raise ValueError("cycle")
-            p = p.parent
-        n.parent = self; self.children.append(n); return self
-a, b = Node(), Node()
-a.add(b)
-try:
-    b.add(a)
-except ValueError as e:
-    print(e)`, ["cycle", "None", "RecursionError", "ValueError"], 0, 'Cycle detection by walking up parents.'],
-  ['o', `import ast
-tree = ast.parse("x = 1 + 2")
-print(sum(isinstance(n, ast.Constant) for n in ast.walk(tree)))`, ["2", "1", "3", "0"], 0, 'ast.walk traverses the composite.'],
-  ['o', `import xml.etree.ElementTree as ET
-root = ET.fromstring("<a><b/><c><d/></c></a>")
-print([e.tag for e in root.iter()])`, ["['a', 'b', 'c', 'd']", "['b', 'c', 'd']", "['a', 'b', 'c']", "['d', 'c', 'b', 'a']"], 0, 'Element is a composite.'],
-  ['o', `class Leaf:
-    def render(self, i=0): return " " * i + "leaf"
-class Box:
-    def __init__(self, *k): self.k = k
-    def render(self, i=0):
-        return "\\n".join([" " * i + "box"] + [c.render(i + 2) for c in self.k])
-print(Box(Leaf(), Box(Leaf())).render())`, ["box\n  leaf\n  box\n    leaf", "box\nleaf\nbox\nleaf", "box\n  leaf\n  box\n  leaf", "leaf"], 0, 'Indentation grows with depth.'],
-  ['o', `from collections import deque
-class N:
-    def __init__(self, v, *k): self.v, self.k = v, k
-t = N(1, N(2, N(4)), N(3))
-q, out = deque([t]), []
-while q:
-    n = q.popleft(); out.append(n.v); q.extend(n.k)
-print(out)`, ["[1, 2, 3, 4]", "[1, 2, 4, 3]", "[4, 2, 3, 1]", "[1, 3, 2, 4]"], 0, 'Breadth-first with a deque.'],
-  ['o', `class N:
-    def __init__(self, v, *k): self.v, self.k = v, list(k)
-def walk(root):
-    stack = [root]
-    while stack:
-        n = stack.pop()
-        yield n.v
-        stack.extend(reversed(n.k))
-print(list(walk(N(1, N(2, N(3)), N(4)))))`, ["[1, 2, 3, 4]", "[1, 4, 2, 3]", "[3, 2, 4, 1]", "[1, 2, 4, 3]"], 0, 'Iterative depth-first avoids recursion limits.'],
-  ['o', `class Item:
-    def __init__(self, p): self.p = p
-    def price(self): return self.p
-class Bundle:
-    def __init__(self, discount, *items): self.d, self.items = discount, items
-    def price(self): return round(sum(i.price() for i in self.items) * (1 - self.d), 2)
-print(Bundle(0.1, Item(100), Bundle(0.5, Item(40), Item(60))).price())`, ["135.0", "150.0", "180.0", "140.0"], 0, 'Composite with logic around aggregation: (100 + 50) × 0.9.'],
-  ['o', `class N:
-    def __init__(self, name): self.name, self.parent = name, None
-    def path(self):
-        return (self.parent.path() + "/" if self.parent else "") + self.name
-a, b, c = N("root"), N("src"), N("app.py")
-b.parent, c.parent = a, b
-print(c.path())`, ["root/src/app.py", "app.py", "src/app.py", "/root/src/app.py"], 0, 'Parent links let you walk upward.'],
-  ['o', `class File:
-    def __init__(self, n, s): self.name, self.s = n, s
-    def walk(self): yield self
-class Dir:
-    def __init__(self, *k): self.k = k
-    def walk(self):
-        yield self
-        for c in self.k: yield from c.walk()
-root = Dir(File("a.py", 5), Dir(File("b.txt", 9), File("c.py", 2)))
-print(max((f for f in root.walk() if isinstance(f, File)), key=lambda f: f.s).name)`, ["b.txt", "a.py", "c.py", "TypeError"], 0, 'Generators make search easy.'],
-  ['t', 'Explain the Composite pattern and its participants.', 'Composite composes objects into tree structures to represent part–whole hierarchies and lets clients treat individual objects and compositions uniformly. Participants: Component (common interface for all nodes, e.g. size(), render()), Leaf (primitive node without children that implements operations directly), Composite (node with children that implements operations by forwarding to children and aggregating results), and Client (uses nodes only through Component). Recursion lives once, inside Composite.'],
-  ['t', 'Compare the transparent and safe designs for child management.', 'Transparent: add/remove/children are declared on Component, so every node looks identical, but calling add() on a leaf is meaningless and must fail at run time. Safe: child management exists only on Composite, so misuse is caught by the type checker, but clients must know they hold a composite before adding. GoF leaned transparent; typed modern Python generally prefers safe, with isinstance checks only at construction time rather than inside every operation.'],
-  ['t', 'How do you traverse a composite efficiently in Python?', 'Give nodes a walk() generator: a leaf yields itself; a composite yields itself and then yield from child.walk() for each child. Clients then use any(), max(), sum(), filtering and itertools lazily. For very deep trees avoid recursion limits with an explicit stack (pop, then extend with reversed children for pre-order) or a deque for breadth-first traversal.'],
-  ['t', 'What invariants must a composite maintain, and how?', 'No cycles (a node cannot be added to itself or to one of its descendants), single parenthood (remove from the old parent before re-adding, or reject), consistent parent links (set in add, cleared in remove), and correct cached aggregates (invalidate caches up the parent chain when the subtree changes). Enforce them in add/remove rather than trusting callers, and create child lists per instance, never as mutable defaults.'],
-  ['t', 'Give real-world examples of Composite.', 'Python’s ast module (nodes containing nodes, traversed with ast.walk and NodeVisitor), xml.etree.ElementTree elements, GUI widget trees (tkinter frames containing widgets), the browser DOM and React component trees, Pydantic nested models, file systems, organisation charts, menus, product bundles, and scikit-learn Pipeline and FeatureUnion, which present the estimator interface while forwarding to children.'],
-  ['t', 'What are the consequences of Composite?', 'Benefits: uniform treatment of leaves and composites, simple clients, natural recursive algorithms, and open/closed for new node types. Costs: the design can become overly general (constraining which children are allowed needs explicit checks), the component interface can bloat with methods meaningful only for some nodes, and large trees need caching or iterative traversal for performance.'],
-  ['t', 'Compare Composite with Decorator.', 'Both build recursive structures of objects sharing one interface. A Decorator has exactly one wrapped component and exists to add behaviour around it; stacks of decorators are chains. A Composite has many children and exists to represent part–whole structure, typically aggregating children’s results. A decorator can be seen as a degenerate composite with one child, but the intents differ.'],
-  ['t', 'How do Visitor, Iterator and Interpreter relate to Composite?', 'Iterator flattens a composite into a sequence for traversal. Visitor adds operations (export, validation, metrics) over a composite without changing node classes, dispatching per node type. Interpreter represents grammar rules as a composite abstract syntax tree and evaluates it recursively. Builder is often used to construct composites, and Prototype to duplicate subtrees.'],
-  ['t', 'How would you model product bundles with discounts as a composite?', 'Define a Priced protocol with price(). Item(price) is a leaf returning its price. Bundle(discount, items) is a composite whose price() sums children’s prices and applies its own discount, so bundles can contain bundles. Add validation in Bundle (non-empty, discount between 0 and 1), cache totals only with invalidation, and keep rounding rules in one place (Decimal with quantize).'],
-  ['t', 'What pitfalls are common when implementing Composite?', 'Cycles causing infinite recursion; recursion limits on deep trees; the same child added to two parents, which breaks parent links and double counts; stale cached aggregates; mutable default children lists; overly broad component interfaces; and type checks creeping back into clients to enforce child constraints that should be validated in add().'],
-  ['c', 'File system composite with walk and cycle checks', 'Implement `File(name, size)` and `Folder(name)` with `add(node)` (returns self; sets `node.parent`; raises ValueError if adding would create a cycle or if the node already has a parent), `size()`, `walk()` generator (pre-order, yields nodes), and `path()` (names joined with "/" from the root).', `class File:
-    def __init__(self, name, size):
-        self.name, self.nbytes = name, size
-    def size(self): return self.nbytes
-
-class Folder:
-    def __init__(self, name, children=[]):
-        self.name, self.children = name, children
-    def add(self, node):
-        self.children.append(node)
-        return self
-    def size(self):
-        return len(self.children)`, `tests = Folder("tests").add(File("t.py", 300))
-root = Folder("proj").add(File("app.py", 1200)).add(tests)
-assert root.size() == 1500
-assert [n.name for n in root.walk()] == ["proj", "app.py", "tests", "t.py"]
-leaf = list(root.walk())[-1]
-assert leaf.path() == "proj/tests/t.py"
-try:
-    tests.add(root)
-    raise AssertionError("cycle")
-except ValueError:
-    pass
-try:
-    Folder("other").add(leaf)
-    raise AssertionError("two parents")
-except ValueError:
-    pass
-assert Folder("x").children == []`, `class Node:
-    def __init__(self, name):
-        self.name, self.parent = name, None
-    def path(self):
-        return (self.parent.path() + "/" if self.parent else "") + self.name
-
-class File(Node):
-    def __init__(self, name, size):
-        super().__init__(name); self.nbytes = size
-    def size(self): return self.nbytes
-    def walk(self): yield self
-
-class Folder(Node):
-    def __init__(self, name):
-        super().__init__(name); self.children = []
-    def add(self, node):
-        p = self
-        while p is not None:
-            if p is node:
-                raise ValueError("cycle")
-            p = p.parent
-        if node.parent is not None:
-            raise ValueError("already has a parent")
-        node.parent = self
-        self.children.append(node)
-        return self
-    def size(self): return sum(c.size() for c in self.children)
-    def walk(self):
-        yield self
-        for c in self.children:
-            yield from c.walk()`],
-  ['c', 'Bundles of priced items', 'Write `Item(price)` and `Bundle(discount, *parts)` where parts are Items or Bundles. `price()` on a Bundle sums its parts and applies `(1 - discount)`, rounded to 2 decimals. Bundle must raise ValueError if it has no parts or discount is not within 0 ≤ d < 1. Also write `count_items(node)` counting leaf Items in a tree.', `class Item:
-    def __init__(self, price): self.p = price
-    def price(self): return self.p
-
-class Bundle:
-    def __init__(self, discount, *parts):
-        self.d, self.parts = discount, parts
-    def price(self):
-        return sum(p.p for p in self.parts)`, `b = Bundle(0.1, Item(100), Bundle(0.5, Item(40), Item(60)))
-assert b.price() == 135.0
-assert count_items(b) == 3 and count_items(Item(5)) == 1
-for bad in (lambda: Bundle(0.1), lambda: Bundle(1.0, Item(1)), lambda: Bundle(-0.1, Item(1))):
-    try:
-        bad()
-        raise AssertionError
-    except ValueError:
-        pass`, `class Item:
-    def __init__(self, price): self.p = price
-    def price(self): return self.p
-
-class Bundle:
-    def __init__(self, discount, *parts):
-        if not parts:
-            raise ValueError("empty bundle")
-        if not 0 <= discount < 1:
-            raise ValueError("bad discount")
-        self.d, self.parts = discount, parts
-    def price(self):
-        return round(sum(p.price() for p in self.parts) * (1 - self.d), 2)
-
-def count_items(node):
-    if isinstance(node, Item):
-        return 1
-    return sum(count_items(p) for p in node.parts)`],
-  ['c', 'Iterative traversal for deep trees', 'Write `Node(value, children=None)` (children default to a new list) and two generator functions: `dfs(root)` yielding values in pre-order WITHOUT recursion (explicit stack), and `bfs(root)` yielding values breadth-first with a deque. They must handle a chain 5,000 nodes deep.', `class Node:
-    def __init__(self, value, children=[]):
-        self.value, self.children = value, children
-
-def dfs(root):
-    yield root.value
-    for c in root.children:
-        yield from dfs(c)
-
-def bfs(root):
-    return dfs(root)`, `t = Node(1, [Node(2, [Node(4)]), Node(3)])
-assert list(dfs(t)) == [1, 2, 4, 3]
-assert list(bfs(t)) == [1, 2, 3, 4]
-deep = Node(0)
-cur = deep
-for i in range(1, 5000):
-    nxt = Node(i); cur.children.append(nxt); cur = nxt
-assert sum(1 for _ in dfs(deep)) == 5000
-assert Node(9).children == []`, `from collections import deque
-
-class Node:
-    def __init__(self, value, children=None):
-        self.value = value
-        self.children = children if children is not None else []
-
-def dfs(root):
-    stack = [root]
-    while stack:
-        n = stack.pop()
-        yield n.value
-        stack.extend(reversed(n.children))
-
-def bfs(root):
-    q = deque([root])
-    while q:
-        n = q.popleft()
-        yield n.value
-        q.extend(n.children)`],
-],
-/* == end dp-composite == */
 /* == dp-decorator == */
 'dp-decorator': [
   ['m', 'What is the intent of Decorator?', ['Convert interfaces', 'Control access', 'Attach responsibilities dynamically by wrapping, as an alternative to subclassing', 'Share state'], 2, 'Stackable features at run time.'],
@@ -1716,4 +1461,262 @@ class Conversation:
         return self.channel.deliver(to, body)`],
 ],
 /* == end dp-bridge == */
+/* == dp-composite == */
+'dp-composite': [
+  ["m", "What is the intent of Composite?", ["Add behaviour by wrapping","Share state","Convert interfaces","Compose objects into trees and treat individual objects and compositions uniformly"], 3, "Part–whole hierarchies."],
+  ["m", "How does a Composite implement an operation?", ["Forwards to its children and aggregates the results","Raises NotImplementedError","Copies its children","Ignores children"], 0, "Recursion written once."],
+  ["m", "“Has everybody in the group confirmed?” is written as `all(p.ok for p in group.people())`. What does an empty group answer?", ["False","None","True","It raises a ValueError"], 2, "all of nothing is True. Decide for each operation what an empty group should mean."],
+  ["m", "“Transparent” composite design puts add()/remove() on…", ["only Composite","Component (every node)","the Client","Leaf only"], 1, "Uniform but runtime errors on leaves."],
+  ["m", "“Safe” composite design puts add()/remove() on…", ["Component","Leaf","a global","only Composite"], 3, "Misuse becomes a type error."],
+  ["m", "Which design does typed modern Python usually prefer?", ["Transparent","Safe","Neither","Both at once"], 1, "Type checkers catch misuse."],
+  ["m", "Why prefer generators for traversal (walk())?", ["They give search, filter and aggregation via the iterator toolbox lazily","They are required","They avoid recursion entirely","They sort nodes"], 0, "yield from child.walk()."],
+  ["m", "What limits recursive traversal of very deep trees?", ["Memory only","The GIL","sys.getrecursionlimit() (1000 by default)","Nothing"], 2, "Use an explicit stack."],
+  ["m", "What must add() prevent?", ["Cycles and nodes having two parents","Duplicate names only","Leaves","Sorting"], 0, "Cycles make recursion infinite."],
+  ["m", "Caching aggregates (size) on composites requires…", ["nothing","weak references","invalidation up the parent chain on every change","threads"], 2, "Stale caches are a classic bug."],
+  ["m", "Why might parent links use weakref.ref?", ["Speed","So children do not keep parents alive","Python requires it","For pickling"], 1, "Avoid reference cycles keeping trees alive."],
+  ["m", "Which bug does `def __init__(self, name, children=[])` cause?", ["None","SyntaxError","Infinite recursion","All folders share one children list"], 3, "Mutable default argument."],
+  ["m", "Which stdlib module is built on Composite?", ["math","random","ast","time"], 2, "Nodes contain nodes."],
+  ["m", "xml.etree.ElementTree.Element is a composite because…", ["it parses XML","it is immutable","it uses threads","elements contain child elements and share one interface"], 3, "Iterable tree of elements."],
+  ["m", "scikit-learn Pipeline is a composite because…", ["it has the same fit/transform interface as an estimator and forwards to children","it is fast","it caches","it is a singleton"], 0, "Composite estimator."],
+  ["m", "What distinguishes Decorator from Composite?", ["Nothing, both hold objects of the same interface","Decorator wraps one object and adds behaviour; Composite has many and combines results","Composite wraps one object, Decorator many","Decorator changes the interface"], 1, "One against many, adding against combining."],
+  ["m", "Sorts of node never change, but new operations are added all the time. What suits this best?", ["One method per operation in each class","A deeper class tree","A metaclass","Plain data classes, and one function with match per operation"], 3, "One new function, and no class has to be opened. ast works like this."],
+  ["m", "One person is a member of two groups. What is wrong with `count()` as a sum over the members?", ["It raises a RecursionError","It returns 0","The person is counted twice, since it is no tree any more","Nothing, sums are always right"], 2, "Count different people by a key, for instance with a set or a dict."],
+  ["m", "Restricting which children a container may hold (“menus contain items, not users”)…", ["is automatic","needs explicit checks; Composite makes it harder","is impossible","requires Visitor"], 1, "A known cost of generality."],
+  ["m", "Event bubbling from a child widget to its parents uses…", ["Composite parent links with a chain of responsibility","Singleton","Prototype","Builder"], 0, "Requests travel up the tree."],
+  ["o", `class File:
+    def __init__(self, n): self.n = n
+    def size(self): return self.n
+class Folder:
+    def __init__(self, *kids): self.kids = list(kids)
+    def size(self): return sum(k.size() for k in self.kids)
+root = Folder(File(10), Folder(File(5), File(7)), File(3))
+print(root.size())`, ["15","10","TypeError","25"], 3, "Recursive aggregation."],
+  ["o", `class Node:
+    def __init__(self, name, *kids): self.name, self.kids = name, kids
+    def walk(self):
+        yield self.name
+        for k in self.kids:
+            yield from k.walk()
+t = Node("a", Node("b", Node("c")), Node("d"))
+print(list(t.walk()))`, ["['a', 'b', 'd', 'c']","['a', 'b', 'c', 'd']","['c', 'b', 'd', 'a']","['a']"], 1, "Pre-order traversal with yield from."],
+  ["o", `class Folder:
+    def __init__(self, name, children=[]):
+        self.name, self.children = name, children
+a, b = Folder("a"), Folder("b")
+a.children.append("x")
+print(b.children)`, ["[]","None","['x']","AttributeError"], 2, "Mutable default shared by every Folder."],
+  ["o", `class Node:
+    def __init__(self): self.children, self.parent = [], None
+    def add(self, n):
+        p = self
+        while p is not None:
+            if p is n: raise ValueError("cycle")
+            p = p.parent
+        n.parent = self; self.children.append(n); return self
+a, b = Node(), Node()
+a.add(b)
+try:
+    b.add(a)
+except ValueError as e:
+    print(e)`, ["cycle","None","RecursionError","ValueError"], 0, "Cycle detection by walking up parents."],
+  ["o", `import ast
+tree = ast.parse("x = 1 + 2")
+print(sum(isinstance(n, ast.Constant) for n in ast.walk(tree)))`, ["1","2","3","0"], 1, "ast.walk traverses the composite."],
+  ["o", `import xml.etree.ElementTree as ET
+root = ET.fromstring("<a><b/><c><d/></c></a>")
+print([e.tag for e in root.iter()])`, ["['a', 'b', 'c', 'd']","['b', 'c', 'd']","['a', 'b', 'c']","['d', 'c', 'b', 'a']"], 0, "Element is a composite."],
+  ["o", `class P:
+    def __init__(self, n): self.n = n
+    def people(self): yield self
+class G:
+    def __init__(self, *m): self.m = m
+    def people(self):
+        for x in self.m: yield from x.people()
+ada, bo = P("Ada"), P("Bo")
+g = G(ada, G(bo, ada))
+print(sum(1 for p in g.people()), len(set(g.people())))`, ["2 2","3 3","2 3","3 2"], 3, "Ada hangs in two places. The walk meets her twice, the set keeps her once."],
+  ["o", `from collections import deque
+class N:
+    def __init__(self, v, *k): self.v, self.k = v, k
+t = N(1, N(2, N(4)), N(3))
+q, out = deque([t]), []
+while q:
+    n = q.popleft(); out.append(n.v); q.extend(n.k)
+print(out)`, ["[1, 2, 4, 3]","[4, 2, 3, 1]","[1, 2, 3, 4]","[1, 3, 2, 4]"], 2, "Breadth-first with a deque."],
+  ["o", `class N:
+    def __init__(self, v, *k): self.v, self.k = v, list(k)
+def walk(root):
+    stack = [root]
+    while stack:
+        n = stack.pop()
+        yield n.v
+        stack.extend(reversed(n.k))
+print(list(walk(N(1, N(2, N(3)), N(4)))))`, ["[1, 4, 2, 3]","[3, 2, 4, 1]","[1, 2, 3, 4]","[1, 2, 4, 3]"], 2, "Iterative depth-first avoids recursion limits."],
+  ["o", `class Item:
+    def __init__(self, p): self.p = p
+    def price(self): return self.p
+class Bundle:
+    def __init__(self, discount, *items): self.d, self.items = discount, items
+    def price(self): return round(sum(i.price() for i in self.items) * (1 - self.d), 2)
+print(Bundle(0.1, Item(100), Bundle(0.5, Item(40), Item(60))).price())`, ["150.0","180.0","140.0","135.0"], 3, "Composite with logic around aggregation: (100 + 50) × 0.9."],
+  ["o", `class N:
+    def __init__(self, name): self.name, self.parent = name, None
+    def path(self):
+        return (self.parent.path() + "/" if self.parent else "") + self.name
+a, b, c = N("root"), N("src"), N("app.py")
+b.parent, c.parent = a, b
+print(c.path())`, ["app.py","root/src/app.py","src/app.py","/root/src/app.py"], 1, "Parent links let you walk upward."],
+  ["o", `class File:
+    def __init__(self, n, s): self.name, self.s = n, s
+    def walk(self): yield self
+class Dir:
+    def __init__(self, *k): self.k = k
+    def walk(self):
+        yield self
+        for c in self.k: yield from c.walk()
+root = Dir(File("a.py", 5), Dir(File("b.txt", 9), File("c.py", 2)))
+print(max((f for f in root.walk() if isinstance(f, File)), key=lambda f: f.s).name)`, ["b.txt","a.py","c.py","TypeError"], 0, "Generators make search easy."],
+  ["t", "Explain the Composite pattern and its participants.", "Composite composes objects into tree structures to represent part–whole hierarchies and lets clients treat individual objects and compositions uniformly. Participants: Component (common interface for all nodes, e.g. size(), render()), Leaf (primitive node without children that implements operations directly), Composite (node with children that implements operations by forwarding to children and aggregating results), and Client (uses nodes only through Component). Recursion lives once, inside Composite."],
+  ["t", "Compare the transparent and safe designs for child management.", "Transparent: add/remove/children are declared on Component, so every node looks identical, but calling add() on a leaf is meaningless and must fail at run time. Safe: child management exists only on Composite, so misuse is caught by the type checker, but clients must know they hold a composite before adding. GoF leaned transparent; typed modern Python generally prefers safe, with isinstance checks only at construction time rather than inside every operation."],
+  ["t", "How do you traverse a composite efficiently in Python?", "Give nodes a walk() generator: a leaf yields itself; a composite yields itself and then yield from child.walk() for each child. Clients then use any(), max(), sum(), filtering and itertools lazily. For very deep trees avoid recursion limits with an explicit stack (pop, then extend with reversed children for pre-order) or a deque for breadth-first traversal."],
+  ["t", "What invariants must a composite maintain, and how?", "No cycles (a node cannot be added to itself or to one of its descendants), single parenthood (remove from the old parent before re-adding, or reject), consistent parent links (set in add, cleared in remove), and correct cached aggregates (invalidate caches up the parent chain when the subtree changes). Enforce them in add/remove rather than trusting callers, and create child lists per instance, never as mutable defaults."],
+  ["t", "Give real-world examples of Composite.", "Python’s ast module (nodes containing nodes, traversed with ast.walk and NodeVisitor), xml.etree.ElementTree elements, GUI widget trees (tkinter frames containing widgets), the browser DOM and React component trees, Pydantic nested models, file systems, organisation charts, menus, product bundles, and scikit-learn Pipeline and FeatureUnion, which present the estimator interface while forwarding to children."],
+  ["t", "What are the consequences of Composite?", "Benefits: uniform treatment of leaves and composites, simple clients, natural recursive algorithms, and open/closed for new node types. Costs: the design can become overly general (constraining which children are allowed needs explicit checks), the component interface can bloat with methods meaningful only for some nodes, and large trees need caching or iterative traversal for performance."],
+  ["t", "Compare Composite with Decorator.", "Both build recursive structures of objects sharing one interface. A Decorator has exactly one wrapped component and exists to add behaviour around it; stacks of decorators are chains. A Composite has many children and exists to represent part–whole structure, typically aggregating children’s results. A decorator can be seen as a degenerate composite with one child, but the intents differ."],
+  ["t", "How do Visitor, Iterator and Interpreter relate to Composite?", "Iterator flattens a composite into a sequence for traversal. Visitor adds operations (export, validation, metrics) over a composite without changing node classes, dispatching per node type. Interpreter represents grammar rules as a composite abstract syntax tree and evaluates it recursively. Builder is often used to construct composites, and Prototype to duplicate subtrees."],
+  ["t", "How would you model product bundles with discounts as a composite?", "Define a Priced protocol with price(). Item(price) is a leaf returning its price. Bundle(discount, items) is a composite whose price() sums children’s prices and applies its own discount, so bundles can contain bundles. Add validation in Bundle (non-empty, discount between 0 and 1), cache totals only with invalidation, and keep rounding rules in one place (Decimal with quantize)."],
+  ["t", "What pitfalls are common when implementing Composite?", "Cycles causing infinite recursion; recursion limits on deep trees; the same child added to two parents, which breaks parent links and double counts; stale cached aggregates; mutable default children lists; overly broad component interfaces; and type checks creeping back into clients to enforce child constraints that should be validated in add()."],
+  ["c", "File system composite with walk and cycle checks", "Implement `File(name, size)` and `Folder(name)` with `add(node)` (returns self; sets `node.parent`; raises ValueError if adding would create a cycle or if the node already has a parent), `size()`, `walk()` generator (pre-order, yields nodes), and `path()` (names joined with \"/\" from the root).", `class File:
+    def __init__(self, name, size):
+        self.name, self.nbytes = name, size
+    def size(self): return self.nbytes
+
+class Folder:
+    def __init__(self, name, children=[]):
+        self.name, self.children = name, children
+    def add(self, node):
+        self.children.append(node)
+        return self
+    def size(self):
+        return len(self.children)`, `tests = Folder("tests").add(File("t.py", 300))
+root = Folder("proj").add(File("app.py", 1200)).add(tests)
+assert root.size() == 1500
+assert [n.name for n in root.walk()] == ["proj", "app.py", "tests", "t.py"]
+leaf = list(root.walk())[-1]
+assert leaf.path() == "proj/tests/t.py"
+try:
+    tests.add(root)
+    raise AssertionError("cycle")
+except ValueError:
+    pass
+try:
+    Folder("other").add(leaf)
+    raise AssertionError("two parents")
+except ValueError:
+    pass
+assert Folder("x").children == []`, `class Node:
+    def __init__(self, name):
+        self.name, self.parent = name, None
+    def path(self):
+        return (self.parent.path() + "/" if self.parent else "") + self.name
+
+class File(Node):
+    def __init__(self, name, size):
+        super().__init__(name); self.nbytes = size
+    def size(self): return self.nbytes
+    def walk(self): yield self
+
+class Folder(Node):
+    def __init__(self, name):
+        super().__init__(name); self.children = []
+    def add(self, node):
+        p = self
+        while p is not None:
+            if p is node:
+                raise ValueError("cycle")
+            p = p.parent
+        if node.parent is not None:
+            raise ValueError("already has a parent")
+        node.parent = self
+        self.children.append(node)
+        return self
+    def size(self): return sum(c.size() for c in self.children)
+    def walk(self):
+        yield self
+        for c in self.children:
+            yield from c.walk()`],
+  ["c", "Bundles of priced items", "Write `Item(price)` and `Bundle(discount, *parts)` where parts are Items or Bundles. `price()` on a Bundle sums its parts and applies `(1 - discount)`, rounded to 2 decimals. Bundle must raise ValueError if it has no parts or discount is not within 0 ≤ d < 1. Also write `count_items(node)` counting leaf Items in a tree.", `class Item:
+    def __init__(self, price): self.p = price
+    def price(self): return self.p
+
+class Bundle:
+    def __init__(self, discount, *parts):
+        self.d, self.parts = discount, parts
+    def price(self):
+        return sum(p.p for p in self.parts)`, `b = Bundle(0.1, Item(100), Bundle(0.5, Item(40), Item(60)))
+assert b.price() == 135.0
+assert count_items(b) == 3 and count_items(Item(5)) == 1
+for bad in (lambda: Bundle(0.1), lambda: Bundle(1.0, Item(1)), lambda: Bundle(-0.1, Item(1))):
+    try:
+        bad()
+        raise AssertionError
+    except ValueError:
+        pass`, `class Item:
+    def __init__(self, price): self.p = price
+    def price(self): return self.p
+
+class Bundle:
+    def __init__(self, discount, *parts):
+        if not parts:
+            raise ValueError("empty bundle")
+        if not 0 <= discount < 1:
+            raise ValueError("bad discount")
+        self.d, self.parts = discount, parts
+    def price(self):
+        return round(sum(p.price() for p in self.parts) * (1 - self.d), 2)
+
+def count_items(node):
+    if isinstance(node, Item):
+        return 1
+    return sum(count_items(p) for p in node.parts)`],
+  ["c", "Iterative traversal for deep trees", "Write `Node(value, children=None)` (children default to a new list) and two generator functions: `dfs(root)` yielding values in pre-order WITHOUT recursion (explicit stack), and `bfs(root)` yielding values breadth-first with a deque. They must handle a chain 5,000 nodes deep.", `class Node:
+    def __init__(self, value, children=[]):
+        self.value, self.children = value, children
+
+def dfs(root):
+    yield root.value
+    for c in root.children:
+        yield from dfs(c)
+
+def bfs(root):
+    return dfs(root)`, `t = Node(1, [Node(2, [Node(4)]), Node(3)])
+assert list(dfs(t)) == [1, 2, 4, 3]
+assert list(bfs(t)) == [1, 2, 3, 4]
+deep = Node(0)
+cur = deep
+for i in range(1, 5000):
+    nxt = Node(i); cur.children.append(nxt); cur = nxt
+assert sum(1 for _ in dfs(deep)) == 5000
+assert Node(9).children == []`, `from collections import deque
+
+class Node:
+    def __init__(self, value, children=None):
+        self.value = value
+        self.children = children if children is not None else []
+
+def dfs(root):
+    stack = [root]
+    while stack:
+        n = stack.pop()
+        yield n.value
+        stack.extend(reversed(n.children))
+
+def bfs(root):
+    q = deque([root])
+    while q:
+        n = q.popleft()
+        yield n.value
+        q.extend(n.children)`],
+],
+/* == end dp-composite == */
 };

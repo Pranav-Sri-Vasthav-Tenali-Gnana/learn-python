@@ -172,7 +172,83 @@ const brShort = play(r => {
   cell(r, 'g', 'standby', 840, 340, 110, 'hot'); r.edge('n', 'g', 'line>'); r.go('s', 't', ''); r.beat('… which contains a group, which contains a group.'); r.tag('t2', 'send() should not have to care', 500, 420, 'hot'); r.beat('One thing that may consist of many of its kind: the next pattern.');
 });
 
+/* ---------- dp-composite ---------- */
+const cpTeam = (r, x = 300, y = 70) => { cell(r, 'ops', 'operations', x, y, 130, 'hot'); cell(r, 'ada', 'Ada', x - 190, y + 90, 80, 'good'); cell(r, 'bo', 'Bo', x - 70, y + 90, 80, 'good'); cell(r, 'ni', 'night shift', x + 80, y + 90, 130, 'hot'); cell(r, 'cem', 'Cem', x, y + 180, 80, 'good'); cell(r, 'st', 'standby', x + 150, y + 180, 110, 'hot'); cell(r, 'dee', 'Dee', x + 90, y + 270, 80, 'good'); cell(r, 'eli', 'Eli', x + 210, y + 270, 80, 'good'); [['ops', 'ada'], ['ops', 'bo'], ['ops', 'ni'], ['ni', 'cem'], ['ni', 'st'], ['st', 'dee'], ['st', 'eli']].forEach(([a, b]) => r.edge(a, b, 'line')); };
+const cpOrder = r => { [['stack: pop()', 'branch by branch', 'good'], ['deque: popleft()', 'level by level', 'hot']].forEach(([a, b, s], i) => { cell(r, 'pa' + i, a, 640, 230 + i * 70, 180, ''); cell(r, 'pb' + i, b, 860, 230 + i * 70, 180, s); r.go('pa' + i, 'pb' + i, ''); }); };
+const cpWho = play(r => {
+  cpTeam(r); r.beat('Operations: two persons and a group, which contains a group.'); cell(r, 'q', 'isinstance(r, Group)?', 760, 70, 220, 'bad'); r.go('q', 'ops', '', 'bad'); r.beat('Whoever wants to send must ask at every step: one or many?', null, BAD);
+  ['notify()', 'count()', 'names()', 'check()'].forEach((t, i) => cell(r, 'f' + i, t, 760, 150 + i * 55, 130, 'bad')); r.beat('Four functions, and the same question in each of them.', null, BAD); cell(r, 'm', 'mailing list', 300, 430, 150, 'acc2'); [0, 1, 2, 3].forEach(i => r.go('m', 'f' + i, '', 'bad')); r.beat('A new sort of receiver: all four have to be changed.', null, BAD);
+});
+const cpOne = play(r => {
+  cpTeam(r); obj(r, 'p', 'Person', [['send()', 'sends']], 760, 60, 220, 'good'); obj(r, 'g', 'Group', [['send()', 'for m: m.send()']], 760, 160, 240, 'hot'); r.beat('Both get the same method. The group passes it on.');
+  r.go('ops', 'ada', ''); r.go('ops', 'bo', ''); r.go('ops', 'ni', ''); r.beat('operations.send(): three calls, without asking who that is.'); r.go('ni', 'cem', ''); r.go('ni', 'st', ''); r.beat('The night shift knows itself what to do.'); r.go('st', 'dee', ''); r.go('st', 'eli', ''); r.beat('And so does the standby. Everybody has been told.');
+  obj(r, 'l', 'MailingList', [['send()', 'one mail']], 760, 270, 220, 'acc2'); r.beat('A third sort brings its own send(). Nothing else is opened.');
+});
+const cpBack = play(r => {
+  cpTeam(r); r.beat('How many is that? Each asks only its own members.'); ['ada', 'bo', 'cem', 'dee', 'eli'].forEach(k => r.set(k, { v: '1' })); r.beat('A person answers 1.'); r.go('dee', 'st', ''); r.go('eli', 'st', ''); r.set('st', { v: '2', s: 'good' }); r.beat('The standby adds up: 2.');
+  r.go('st', 'ni', ''); r.go('cem', 'ni', ''); r.set('ni', { v: '3', s: 'good' }); r.beat('The night shift: 1 + 2.'); ['ada', 'bo', 'ni'].forEach(k => r.go(k, 'ops', '')); r.set('ops', { v: '5', s: 'good' }); r.beat('Operations: 5. The combining happens on the way back.');
+  [['sum', '0', ''], ['max', 'ValueError', 'hot'], ['all', 'True!', 'bad']].forEach(([a, b, s], i) => { cell(r, 'a' + i, a + ' of nobody', 700, 120 + i * 65, 160, ''); cell(r, 'b' + i, b, 880, 120 + i * 65, 130, s); }); r.beat('And the empty group? “All have confirmed” would be true.', null, BAD);
+});
+const cpAdd = play(r => {
+  obj(r, 'p', 'Person', [['send()', '●'], ['count()', '●'], ['add()', 'raises', 'bad']], 200, 70, 190, 'bad'); obj(r, 'g', 'Group', [['send()', '●'], ['count()', '●'], ['add()', '●']], 430, 70, 190, 'hot'); r.tag('t1', 'transparent: both alike', 315, 220, 'dim'); r.beat('Transparent: all methods on both. ada.add() fails while running.', null, BAD);
+  obj(r, 'p2', 'Person', [['send()', '●'], ['count()', '●']], 680, 70, 170, 'good'); obj(r, 'g2', 'Group', [['send()', '●'], ['count()', '●'], ['add()', '●']], 880, 70, 170, 'good'); r.tag('t2', 'safe: add() only on the group', 780, 220, 'dim'); r.beat('Safe: only what makes sense for both is common.');
+  cell(r, 'w', 'works with the tree', 280, 320, 200, 'acc2'); cell(r, 'b', 'builds the tree', 720, 320, 200, 'acc2'); r.tag('wt', 'send, count, print: all alike', 280, 375, 'good'); r.beat('Two sorts of code use it. The one that works sees no difference.'); r.tag('bt', 'knows that it holds a group', 720, 375, 'good'); r.beat('The one that builds knows what it holds. So nothing is lost.');
+});
+const cpWalk = play(r => {
+  cpTeam(r); r.beat('One method gives out the persons, one after the other.'); const A = ['Ada', 'Bo', 'Cem', 'Dee', 'Eli'], K = ['ada', 'bo', 'cem', 'dee', 'eli']; A.forEach((t, i) => { r.hot(K[i], 'acc2'); cell(r, 's' + i, t, 620 + i * 82, 80, 74, 'good'); r.go(K[i], 's' + i, ''); r.beat(['yield from goes into every group …', 'then the next …', 'down into the night shift …', 'into the standby …', '… and the tree has become a row.'][i]); });
+  ['sum(1 for p in …)', '[p for p in … if not p.phone]', 'next(p for p in …)'].forEach((t, i) => cell(r, 'f' + i, t, 780, 180 + i * 60, 290, '')); r.beat('Now the whole toolbox works, and the classes stay small.');
+  r.tag('t', 'only if the form matters (level, discount): a method of its own', 620, 420, 'hot'); r.beat('This is the line between the two.');
+});
+const cpTwice = play(r => {
+  cpTeam(r); r.edge('st', 'ada', 'bad', 'also', 1.3); r.beat('Ada is in the standby as well. Now she hangs in two places.', null, BAD); r.go('ops', 'ada', '1st'); r.go('st', 'ada', '2nd', 'bad'); cell(r, 'c', 'count() = 6', 760, 80, 150, 'bad'); r.beat('She gets two messages, and the sum is wrong.', null, BAD);
+  r.arr('s', ['Ada', 'Bo', 'Cem', 'Dee', 'Eli'], 620, 180, { w: 70, idx: false, s: 'good' }); r.tag('t', 'seen', 560, 180, 'dim'); r.set('c', { v: 'len(seen) = 5', s: 'good' }); r.beat('Whoever has been met goes into a set. Each only once.');
+  cell(r, 'f', 'folder, parcel: one parent, or refuse', 760, 290, 330, 'hot'); cell(r, 'g', 'team, tag: several, count by key', 760, 350, 330, 'hot'); r.beat('First decide whether it is allowed at all.');
+});
+const cpCircle = play(r => {
+  cell(r, 'o', 'operations', 250, 80, 130, 'hot'); cell(r, 'n', 'night shift', 430, 200, 130, 'hot'); cell(r, 's', 'standby', 250, 320, 130, 'hot'); r.edge('o', 'n', 'line>'); r.edge('n', 's', 'line>'); r.beat('Everything is in order.'); r.edge('s', 'o', 'bad>'); r.beat('On a settings page somebody adds operations to the standby.', null, BAD);
+  r.go('o', 'n', ''); r.go('n', 's', ''); r.go('s', 'o', '', 'bad'); cell(r, 'e', 'RecursionError', 760, 80, 180, 'bad'); r.beat('Round and round, until Python stops it. Hundreds of messages are out.', null, BAD);
+  r.cut('s', 'o'); r.del('e'); cell(r, 'a', 'standby.add(operations)', 740, 180, 250, 'acc2'); cell(r, 'q', 'is standby inside operations?', 740, 260, 280, 'hot'); r.go('a', 'q', ''); r.hot('s', 'bad'); r.beat('The check belongs in add(): one look before taking it in.'); cell(r, 'v', 'ValueError: circle', 740, 340, 210, 'good'); r.go('q', 'v', 'yes'); r.beat('Refused, before anything happens.');
+  r.tag('t', 'data from outside: also a seen set while walking', 500, 430, 'dim'); r.beat('What others have built you cannot trust.');
+});
+const cpDeep = play(r => {
+  [0, 1, 2, 3, 4, 5].forEach(i => { cell(r, 'd' + i, i === 5 ? '…' : 'Re: ' + (i + 1), 120 + i * 70, 60 + i * 52, 90, ''); if (i) r.edge('d' + (i - 1), 'd' + i, 'line'); }); r.beat('Comments: each an answer to the one before. Very deep, not wide.'); cell(r, 'f', 'frame 1,000', 250, 420, 150, 'bad'); r.hot('d5', 'bad'); r.beat('With recursion every level costs a frame. At about 1,000 it ends.', null, BAD);
+  r.del('f'); r.hot('d5', ''); cell(r, 't', 'todo = [root]', 750, 90, 200, 'acc2'); r.beat('Instead a list of your own: what is still to be done.'); [0, 1, 2].forEach(i => { r.set('t', { v: 'pop → ' + (i + 1) + ', push ' + (i + 2) }); r.hot('d' + i, 'good'); r.beat(['Take one off, put its members on.', 'The list does not get longer than necessary.', 'No frame, no limit.'][i]); });
+  cpOrder(r); r.beat('From the other end of a deque it comes level by level.');
+});
+const cpUp = play(r => {
+  ['project', 'src', 'api'].forEach((t, i) => { cell(r, 'd' + i, t, 200, 70 + i * 90, 130, 'hot'); if (i) r.edge('d' + i, 'd' + (i - 1), 'line>'); }); cell(r, 'f', 'app.py: 20', 200, 340, 130, 'good'); r.edge('f', 'd2', 'line>', 'parent'); r.beat('Each one knows its parent.'); r.go('f', 'd2', ''); r.go('d2', 'd1', ''); r.go('d1', 'd0', ''); cell(r, 'p', 'project/src/api/app.py', 620, 70, 250, 'acc2'); r.beat('So the path comes from walking upwards.');
+  ['90', '60', '20'].forEach((t, i) => cell(r, 'm' + i, 'total ' + t, 390, 70 + i * 90, 110, '')); r.beat('The folders remember their totals, so that nobody adds up again.'); r.set('f', { v: 'app.py: 25', s: 'acc2' }); [0, 1, 2].forEach(i => r.hot('m' + i, 'bad')); r.beat('The file grows, and all three numbers are wrong. No error.', null, BAD);
+  [2, 1, 0].forEach(i => r.set('m' + i, { v: 'total ?', s: 'hot' })); r.go('f', 'd2', ''); r.go('d2', 'd1', ''); r.go('d1', 'd0', ''); r.beat('So each change goes all the way up and clears them.'); r.tag('t', 'parent and members always change together, in add() and remove()', 660, 340, 'hot'); r.beat('And nobody writes to the list directly.');
+});
+const cpData = play(r => {
+  r.code(20, 40, 430, 'def size(node):\n    match node:\n        case File(size=n):\n            return n\n        case Folder(items=xs):\n            return sum(map(size, xs))'); r.beat('The nodes are plain data. The operation is a function.', 1); r.beat('One case for the single thing …', 3); r.beat('… and one for the many.', 5);
+  cell(r, 'h', 'grows:', 560, 70, 90, 'dim'); r.grid('g', [['', 'File', 'Folder'], ['size', '●', '●'], ['find', '●', '●']], 620, 120, { w: 100, h: 42 }); r.beat('Operations in the rows, sorts in the columns.');
+  cell(r, 'o', 'new operation: a row → function', 300, 330, 320, 'good'); r.beat('If rows are added: one function, and no class is opened.'); cell(r, 's', 'new sort: a column → class with methods', 700, 330, 380, 'good'); r.beat('If columns are added: one class that brings all its methods.'); r.tag('t', 'you cannot have both for free', 500, 410, 'hot'); r.beat('So ask what will grow.');
+});
+const cpBox = play(r => {
+  cell(r, 'b', 'gift box −10 %', 300, 80, 170, 'hot'); cell(r, 'k', 'book 100', 170, 190, 120, 'good'); cell(r, 's', 'small box −50 %', 420, 190, 170, 'hot'); cell(r, 't', 'tea 40', 340, 300, 110, 'good'); cell(r, 'c', 'cup 60', 500, 300, 110, 'good'); [['b', 'k'], ['b', 's'], ['s', 't'], ['s', 'c']].forEach(([x, y]) => r.edge(x, y, 'line')); r.beat('A box contains articles and boxes, and has a discount of its own.');
+  r.go('t', 's', ''); r.go('c', 's', ''); cell(r, 'v1', '100 × 0.5 = 50', 720, 190, 180, ''); r.beat('The small box calculates its part first.'); r.go('s', 'b', ''); r.go('k', 'b', ''); cell(r, 'v2', '150 × 0.9 = 135', 720, 80, 180, 'good'); r.beat('The large one takes 150 and its own 10 %.');
+  cell(r, 'u', 'basket: price()', 860, 300, 170, 'acc2'); r.go('v2', 'u', '135.00'); r.beat('The basket sees one number, as with a single book.'); r.tag('h', 'rounding: at each level, or once at the end? decide, and write it down', 500, 410, 'hot'); r.beat('The cents depend on it.');
+});
+const cpLibrary = play(r => {
+  [['TestCase · TestSuite', 'run(), countTestCases()', 'One test or nine thousand: the same call.', 'good'], ['ValueError · ExceptionGroup', 'split(), except*', 'An exception that contains exceptions.', 'good'], ['Element', 'iter(), append()', 'One class for both: without children it is the leaf.', 'good'], ['button · window', 'draw()', 'Every user interface is such a tree.', 'good'], ['ast nodes', 'walk(), NodeVisitor', 'The other way: data, with the operations outside.', 'hot']].forEach(([a, b, c, s], i) => { const y = 75 + i * 66; cell(r, 'a' + i, a, 260, y, 270, 'acc2'); cell(r, 'b' + i, b, 680, y, 260, s); r.edge('a' + i, 'b' + i, 'line>'); r.beat(c); });
+});
+const cpTable = play(r => {
+  const T = [['id', 'parent_id', 'name'], ['1', '—', 'all'], ['2', '1', 'ops'], ['3', '2', 'night'], ['4', '5', 'x'], ['5', '4', 'y'], ['6', '99', 'lost']]; r.grid('g', T, 90, 60, { w: 110, h: 44 }); r.beat('One column is enough for a tree: who is above me?'); cell(r, 'q', '1 query per group: 500', 720, 80, 250, 'bad'); r.beat('But do not ask the database for each group separately.', null, BAD); r.set('q', { v: 'all rows at once: 1', s: 'good' }); r.beat('Fetch all of them, and hang them together with a dict.');
+  cell(r, 'a', 'all', 620, 170, 80, 'good'); cell(r, 'b', 'ops', 620, 240, 80, 'good'); cell(r, 'c', 'night', 620, 310, 80, 'good'); r.edge('a', 'b', 'line'); r.edge('b', 'c', 'line'); r.beat('One pass, and the tree stands.'); cell(r, 'x', 'x', 780, 200, 70, 'bad'); cell(r, 'y', 'y', 780, 300, 70, 'bad'); r.edge('x', 'y', 'bad>', '', 1.3); r.edge('y', 'x', 'bad>', '', 1.3); cell(r, 'l', 'lost', 890, 250, 80, 'bad'); r.beat('Two rows run in a circle, one has no parent. Nobody misses them.', null, BAD);
+  r.tag('t', 'rows: 6 · reachable: 3  → look for the other 3', 680, 420, 'hot'); r.beat('One comparison finds both.');
+});
+const cpAsk = play(r => {
+  choose(r, [['empty?', 'decide per operation', 'all([]) is True. Say what that should mean.'], ['a circle?', 'check in add()', 'And a seen set for data from outside.'], ['in two places?', 'move, refuse, or a key', 'Then it is no tree any more.'], ['very deep?', 'a stack of your own', 'Recursion ends at about a thousand.'], ['asked very often?', 'remember, clear upwards', 'And measure first whether it is needed.']], '“The size of a folder, please.” Two small classes. And then you go on by yourself:', 'Raise these points yourself, and you have passed.', { w: 250, aw: 260 });
+});
+const cpShort = play(r => {
+  cell(r, 'c', 'send(text)', 150, 110, 140, 'acc2'); cell(r, 'p', 'Person: does it', 430, 70, 190, 'good'); cell(r, 'g', 'Group: passes it on', 430, 150, 210, 'hot'); r.edge('c', 'p', 'line>'); r.edge('c', 'g', 'line>'); r.beat('One method, for one and for many.');
+  ['note it', 'try again', 'encrypt'].forEach((t, i) => cell(r, 'w' + i, t, 720 + (i % 2) * 150, 70 + Math.floor(i / 2) * 80, 130, '')); r.beat('New wishes: none of them belongs in Person or in Group.');
+  box(r, 'D', 500, 320, 360, 110, AMB, 'looks like a receiver', 'hot'); inn(r, 'x', 'before …', 390, 335, 110, ''); inn(r, 'o', 'one receiver', 510, 335, 120, 'good'); inn(r, 'y', '… after', 620, 335, 90, ''); r.beat('A group with a single member, and a wish of its own.'); r.tag('t', 'the next pattern', 500, 420, 'good'); r.beat('It is only half a step from here.');
+});
+
 export default {
   'dp-adapter': { "The wrong plug": adPlug, "Your words first": adWords, "The wrapper object": adObject, "Money and units": adUnits, "Foreign errors": adErrors, "One function": adFunction, "Forward the rest": adForward, "By inheritance": adInherit, "Nothing to adapt": adNothing, "The shape of data": adData, "It cannot do that": adMissing, "In the library": adLibrary, "Is it still right?": adTests, "Five wrappers": adFive, "In short": adShort },
   'dp-bridge': { "Nine boxes": brNine, "One tree, one question": brTree, "The cut": brCut, "A misleading word": brWord, "Small steps below": brSmall, "160 characters": brLimit, "Classes or values": brValues, "Swap while running": brSwap, "logging, looked at closely": brLogging, "Drawing and storing": brDraw, "Cut in the wrong place": brWrong, "Only one axis": brOne, "Versus Strategy": brVersus, "In short": brShort },
+  'dp-composite': { "The whole team": cpWho, "One word for both": cpOne, "On the way back": cpBack, "Where does add() live?": cpAdd, "Walk through": cpWalk, "In two groups": cpTwice, "A circle": cpCircle, "Very deep": cpDeep, "The way up": cpUp, "Data instead of methods": cpData, "With a rule of its own": cpBox, "In the library": cpLibrary, "In a table": cpTable, "Whose child?": cpAsk, "In short": cpShort },
 };
