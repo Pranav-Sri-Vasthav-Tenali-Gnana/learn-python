@@ -1,175 +1,6 @@
 import { lesson } from '../mk.js';
 // Module “Complete Design Patterns” "Complete Design Patterns", part C: behavioural patterns 1-6.
 export default {
-/* == dp-interpreter == */
-'dp-interpreter': lesson({
-  learn: ['Recognise problems best expressed as sentences in a small language', 'Map a grammar (BNF) to classes: terminal and nonterminal expressions', 'Implement interpret(context) over an expression tree', 'Separate parsing (tokenizer + recursive descent) from interpretation', 'Write a safe rule engine instead of using eval', 'Know when to switch to a parser generator or compilation'],
-  met: ['Expressiveness', 'Safety', 'Grammar size'],
-  boxes: [['client', 'Client', 'user', 'builds/parses AST'], ['context', 'Context', 'db', 'variables'], ['abstract', 'Expression', 'layers', 'interpret(ctx)'], ['terminal', 'Terminal', 'chip', 'Number, Var'], ['nonterminal', 'Nonterminal', 'graph', 'And, Add, Eq']],
-  steps: [
-    { tag: 'PROBLEM', n: 'Rules as data', h: 'Problem: rules that users and configs want to write',
-      p: ['A discount engine needs rules like `country == "IN" and total > 1000 and plan in ["pro", "team"]`. Product managers want to change them without deployments; feature flags need targeting rules; search boxes accept `status:open AND label:bug`. Hard-coding each rule in Python means a release per change. Storing Python source and calling `eval()` is a **remote code execution** hole: `__import__("os").system("rm -rf /")` is also a valid “rule”.',
-        'When the same kind of problem keeps appearing as sentences in a simple language, it is worth defining that language and interpreting it.'],
-      c: ['warn', 'Hard-coded rules need a release per change; eval() of user-provided rules is remote code execution.'], bad: ['client'], note: 'eval(rule_from_database)   # one malicious row = arbitrary code on your server', m: ['low', 'none', '—'] },
-    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: a grammar as classes, and an interpreter over them',
-      p: ['Interpreter: given a language, define a representation for its **grammar** along with an interpreter that uses the representation to **interpret sentences**. Each grammar rule becomes a class; a sentence becomes a **tree** of those objects (an abstract syntax tree, AST); each class implements `interpret(context)`.',
-        'The pattern covers the **representation and evaluation**; turning text into the tree (**parsing**) is a separate concern, usually a small tokenizer and recursive-descent parser.'],
-      c: ['key', 'One class per grammar rule; sentences become trees; interpret(context) evaluates them. Parsing is separate.'], on: ['abstract', 'terminal', 'nonterminal'], f: [['nonterminal', 'terminal', 'good', 'children']], note: 'And(Gt(Var("total"), Num(1000)), Eq(Var("country"), Str("IN"))).interpret(ctx)', m: ['high', 'sandboxed', 'small'] },
-    { tag: 'THEORY', n: 'Grammar', h: 'Theory: from BNF grammar to classes',
-      p: ['A grammar in BNF: `expr := or_expr` · `or_expr := and_expr ("or" and_expr)*` · `and_expr := cmp ("and" cmp)*` · `cmp := value (("==" | ">" | "<" | "in") value)?` · `value := NUMBER | STRING | NAME | list | "(" expr ")"`. **Terminal** symbols (numbers, strings, names) become leaf classes (`Num`, `Str`, `Var`). **Nonterminal** rules with operators become composite classes holding sub-expressions (`And`, `Or`, `Cmp`).',
-        'Operator **precedence** is encoded by the grammar’s layering: `and` binds tighter than `or` because `and_expr` is nested inside `or_expr`. The tree produced by the parser already reflects precedence, so interpretation is a plain recursive walk.'],
-      c: ['tip', 'Terminals → leaf classes; rules with operators → composite classes; precedence comes from grammar layering.'], on: ['terminal', 'nonterminal'], note: 'or_expr := and_expr ("or" and_expr)*\nand_expr := cmp ("and" cmp)*\ncmp := value (op value)?', m: ['high', 'sandboxed', '5 rules'] },
-    { tag: 'CONCEPT', n: 'Participants', h: 'Participants and collaborations',
-      p: ['**AbstractExpression**: declares `interpret(context)`. **TerminalExpression**: implements it for terminal symbols (a number returns itself; a variable looks itself up in the context). **NonterminalExpression**: one class per rule, holding child expressions and combining their results (`And` evaluates left, short-circuits, evaluates right). **Context**: global information (variable values, functions). **Client**: builds or parses the tree and calls `interpret`.',
-        'Interpreter is **Composite** plus a recursive operation; that is why the AST classes look exactly like Composite components.'],
-      c: ['tip', 'Interpreter = a Composite tree of grammar objects + a recursive interpret(context).'], on: ['client', 'context', 'abstract', 'terminal', 'nonterminal'], f: [['client', 'nonterminal', 'acc', 'interpret(ctx)'], ['nonterminal', 'terminal', 'good', 'interpret(ctx)'], ['terminal', 'context', 'good', 'lookup']], note: 'Var("total").interpret({"total": 1500}) → 1500', m: ['high', 'sandboxed', 'small'] },
-    { tag: 'SOLUTION', n: 'Classic', h: 'Classic implementation',
-      p: ['Frozen dataclasses `Num(value)`, `Str(value)`, `Var(name)`, `ListLit(items)`, `Cmp(op, left, right)`, `And(left, right)`, `Or(left, right)`, `Not(expr)`, each with `interpret(ctx)`. `Var.interpret` raises a clear `NameError` for unknown variables; `Cmp` maps `op` to `operator.eq`, `gt`, `lt`, and a `contains` helper for `in`.',
-        'The Build-it tab evaluates the discount rule against three customers, then prints the tree back as text (a second operation over the same AST).'],
-      c: ['tip', 'Frozen dataclasses make clean, hashable AST nodes; map operators to the operator module.'], on: ['terminal', 'nonterminal'], note: 'OPS = {"==": operator.eq, ">": operator.gt, "<": operator.lt, "in": lambda a, b: a in b}', m: ['high', 'sandboxed', 'small'] },
-    { tag: 'SOLUTION', n: 'Parsing', h: 'Parsing: tokenizer plus recursive descent',
-      p: ['A **tokenizer** turns text into tokens with a regular expression (`NUMBER`, `STRING`, `NAME`, `OP`, `LBRACKET`...). A **recursive-descent parser** has one method per grammar rule: `parse_or()` calls `parse_and()` and loops on `or` tokens, `parse_and()` calls `parse_cmp()` and loops on `and`, and so on, building AST nodes as it goes. Errors report the token position (“expected value at column 17”).',
-        'This is ~60 lines for a rule language and keeps evaluation **sandboxed**: only the operations your node classes implement can run, with no access to builtins, attributes or imports.'],
-      c: ['key', 'Tokenize with a regex, one parse method per grammar rule; only your node classes can execute.'], on: ['client'], note: 'def parse_and(self):\n    node = self.parse_cmp()\n    while self.accept("and"): node = And(node, self.parse_cmp())\n    return node', m: ['high', 'sandboxed', 'small'] },
-    { tag: 'SOLUTION', n: 'Pythonic', h: 'Pythonic: match statements and the ast module',
-      p: ['Instead of an `interpret` method on every class, a single function with **structural pattern matching** (3.10+) evaluates the tree: `match node: case Num(v): return v; case And(l, r): return ev(l) and ev(r)`. This keeps node classes as pure data and makes adding new operations (pretty-print, optimise, type-check) easy: a functional Visitor.',
-        'If your language is a **subset of Python expressions**, reuse the real parser: `ast.parse(text, mode="eval")` and walk the tree allowing **only** whitelisted node types (`BoolOp`, `Compare`, `Name`, `Constant`, `List`). Anything else (`Call`, `Attribute`, `Subscript`) is rejected. That gives Python syntax with none of `eval`’s danger.'],
-      c: ['key', 'match on dataclass nodes, or ast.parse + a whitelist walker: Python syntax, sandboxed semantics.'], on: ['abstract'], note: 'tree = ast.parse("total > 1000 and country == \\"IN\\"", mode="eval")\n# walk: allow BoolOp, Compare, Name, Constant; reject Call, Attribute, ...', m: ['high', 'sandboxed', 'small'] },
-    { tag: 'THEORY', n: 'Consequences', h: 'Consequences and limits',
-      p: ['Gains: the grammar is **easy to change and extend** (a new operator is a new class), each rule is simple and testable, and **new operations** over the AST (printing, validation, optimisation, translation to SQL) can be added. Rules become **data** that non-developers can edit safely.',
-        'Costs: complex grammars create **many classes** and are hard to maintain; tree-walking is **slow** compared with compiled code; good error messages need effort. For big languages use a **parser generator** (lark, pyparsing, ANTLR) or compile the AST to Python closures or bytecode once and run that many times.'],
-      c: ['warn', 'Great for small languages; for big grammars or hot paths, use a parser generator or compile the AST.'], on: ['nonterminal'], note: 'gain: editable rules, extensible grammar, safe   ·   cost: class count, speed, error reporting', m: ['high', 'sandboxed', 'keep small'] },
-    { tag: 'TRADE-OFF', n: 'Pitfalls', h: 'Pitfalls',
-      p: ['**Using eval/exec** “just for now”. **Unbounded inputs**: deeply nested expressions overflow the recursion limit, and huge lists or exponent operators can exhaust CPU/memory; limit input length, nesting depth and operation cost. **Leaking host objects** into the context (passing a live ORM object whose attributes trigger queries or side effects).',
-        '**Grammar creep**: the rule language slowly grows loops, functions and variables until it is an under-designed programming language. Keep it declarative, or embed a real sandboxed language instead.'],
-      c: ['warn', 'Never eval; cap length, depth and cost; pass plain data in the context; resist grammar creep.'], bad: ['context'], note: 'if len(text) > 2000 or depth > 50: raise RuleError("rule too complex")', m: ['high', 'careful', 'keep small'] },
-    { tag: 'CASE', n: 'Real uses', h: 'Interpreter in real code',
-      p: ['**re** compiles a pattern into an internal program and runs it on a small virtual machine. **string.Template**, `fnmatch`/`glob` patterns, **Jinja2** and Django templates (parsed into node trees and rendered against a context), **pandas** `query`/`eval`, **SQLAlchemy** and Django `Q`/`F` expressions (expression trees compiled to SQL), JSONPath/JMESPath, cron expressions, **SymPy** expression trees.',
-        'Feature-flag targeting rules, pricing/discount engines, alerting rules (PromQL), search query languages, and LLM “guardrail” policy DSLs are all small interpreters.'],
-      c: ['tip', 're, templates, Q/F expressions, pandas.query, cron and rule engines are interpreters.'], on: ['abstract', 'nonterminal'], note: 'Order.objects.filter(Q(country="IN") & Q(total__gt=1000))   # expression tree → SQL', m: ['high', 'sandboxed', 'common'] },
-    { tag: 'CASE', n: 'Compare', h: 'Interpreter versus Composite, Visitor and Flyweight',
-      p: ['The AST **is** a **Composite**. **Visitor** moves operations (evaluate, print, optimise) out of the node classes when you have many operations and a stable grammar; Interpreter puts `interpret()` inside the nodes, which is convenient when the grammar changes often and operations are few. **Iterator** traverses the tree; **Flyweight** can share terminal symbols (one `Var("total")` object everywhere).',
-        'Command also turns requests into objects, but a command is one request; an interpreter evaluates whole sentences built from many objects.'],
-      c: ['key', 'AST = Composite. Few operations, changing grammar → interpret() in nodes; many operations → Visitor.'], on: ['abstract'], table: [['Pattern', 'Role with Interpreter'], ['Composite', 'the AST structure'], ['Visitor', 'operations outside the nodes'], ['Iterator', 'traversal of the tree'], ['Flyweight', 'shared terminal symbols']], note: 'grammar → classes → tree → interpret()', m: ['high', 'sandboxed', 'compare'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: Interpreter',
-      table: [['Aspect', 'Summary'], ['Intent', 'represent a grammar as classes and interpret sentences'], ['Participants', 'AbstractExpression, Terminal, Nonterminal, Context, Client'], ['Parsing', 'separate: regex tokenizer + recursive descent'], ['Pythonic', 'dataclass nodes + match; ast.parse with a whitelist'], ['Never', 'eval/exec on user input'], ['Seen in', 're, templates, Q/F expressions, pandas.query, rule engines']],
-      c: ['tip', 'Next: Iterator.'], on: ['client', 'context', 'abstract', 'terminal', 'nonterminal'], note: 'a tiny safe language for recurring rules', m: ['high', 'sandboxed', 'small'] },
-  ],
-  code: { title: 'PYTHON', src: `import operator, re
-from dataclasses import dataclass
-
-# ---- AST: one class per grammar rule
-@dataclass(frozen=True)
-class Num:
-    value: float
-    def interpret(self, ctx): return self.value
-@dataclass(frozen=True)
-class Str:
-    value: str
-    def interpret(self, ctx): return self.value
-@dataclass(frozen=True)
-class Var:
-    name: str
-    def interpret(self, ctx):
-        if self.name not in ctx:
-            raise NameError(f"unknown variable {self.name!r}")
-        return ctx[self.name]
-@dataclass(frozen=True)
-class ListLit:
-    items: tuple
-    def interpret(self, ctx): return [i.interpret(ctx) for i in self.items]
-
-OPS = {"==": operator.eq, "!=": operator.ne, ">": operator.gt, "<": operator.lt, "in": lambda a, b: a in b}
-@dataclass(frozen=True)
-class Cmp:
-    op: str
-    left: object
-    right: object
-    def interpret(self, ctx): return OPS[self.op](self.left.interpret(ctx), self.right.interpret(ctx))
-@dataclass(frozen=True)
-class And:
-    left: object
-    right: object
-    def interpret(self, ctx): return self.left.interpret(ctx) and self.right.interpret(ctx)
-@dataclass(frozen=True)
-class Or:
-    left: object
-    right: object
-    def interpret(self, ctx): return self.left.interpret(ctx) or self.right.interpret(ctx)
-
-# ---- tokenizer + recursive-descent parser (parsing is separate from interpreting)
-TOKEN = re.compile(r'\\s*(?:(\\d+(?:\\.\\d+)?)|"([^"]*)"|(==|!=|>|<|\\[|\\]|\\(|\\)|,)|([A-Za-z_]\\w*))')
-
-def tokenize(text):
-    pos, out = 0, []
-    while pos < len(text.rstrip()):
-        m = TOKEN.match(text, pos)
-        if not m:
-            raise SyntaxError(f"bad input at column {pos}")
-        num, s, op, name = m.groups()
-        out.append(("NUM", float(num)) if num else ("STR", s) if s is not None else ("OP", op) if op else ("NAME", name))
-        pos = m.end()
-    return out
-
-class Parser:
-    def __init__(self, text): self.toks, self.i = tokenize(text), 0
-    def peek(self): return self.toks[self.i] if self.i < len(self.toks) else (None, None)
-    def accept(self, value):
-        if self.peek()[1] == value:
-            self.i += 1
-            return True
-        return False
-    def parse(self):
-        node = self.parse_or()
-        if self.i != len(self.toks):
-            raise SyntaxError(f"unexpected {self.peek()[1]!r}")
-        return node
-    def parse_or(self):
-        node = self.parse_and()
-        while self.accept("or"): node = Or(node, self.parse_and())
-        return node
-    def parse_and(self):
-        node = self.parse_cmp()
-        while self.accept("and"): node = And(node, self.parse_cmp())
-        return node
-    def parse_cmp(self):
-        left = self.parse_value()
-        for op in ("==", "!=", ">", "<", "in"):
-            if self.accept(op):
-                return Cmp(op, left, self.parse_value())
-        return left
-    def parse_value(self):
-        kind, val = self.peek()
-        if self.accept("("):
-            node = self.parse_or(); self.accept(")"); return node
-        if self.accept("["):
-            items = []
-            while not self.accept("]"):
-                items.append(self.parse_value()); self.accept(",")
-            return ListLit(tuple(items))
-        self.i += 1
-        if kind == "NUM": return Num(val)
-        if kind == "STR": return Str(val)
-        if kind == "NAME": return Var(val)
-        raise SyntaxError(f"expected a value, got {val!r}")
-
-rule = Parser('total > 1000 and plan in ["pro", "team"]').parse()
-customers = [
-    {"country": "IN", "total": 1500, "plan": "pro"},
-    {"country": "IN", "total": 900, "plan": "pro"},
-    {"country": "US", "total": 5000, "plan": "team"},
-]
-for c in customers:
-    print(c, "->", rule.interpret(c))
-print(type(rule).__name__, "root;", rule.right)
-# Untrusted text can only build these node classes: there is no eval, so a "rule" like
-# __import__("os").system("...") fails with SyntaxError instead of running code.` },
-  quiz: [
-    ['In Interpreter, each grammar rule becomes…', ['a function call to eval', 'a class (terminal or nonterminal expression)', 'a regex'], 1, 'Grammar as classes.'],
-    ['Does the Interpreter pattern include parsing?', ['Yes, always', 'No: parsing text into the tree is a separate concern', 'Only for numbers'], 1, 'Tokenizer + parser build the AST.'],
-    ['Why not eval() user rules?', ['Too slow', 'It runs arbitrary code: remote code execution', 'It cannot compare strings'], 1, 'Sandbox with your own nodes.'],
-  ] }),
-/* == end dp-interpreter == */
 /* == dp-iterator == */
 'dp-iterator': lesson({
   learn: ['State the intent: traverse without exposing representation', 'Implement the Python iterator protocol (__iter__, __next__, StopIteration)', 'Distinguish iterables from iterators and avoid single-use traps', 'Write traversals as generators, including several traversal orders', 'Build lazy pipelines and paginated iterators over APIs and databases', 'Avoid modification-during-iteration and resource-cleanup bugs'],
@@ -1147,4 +978,359 @@ balance: {'ada': 55}
   cheat: ["Command = a request as an object: `execute()`, mostly `undo()`, arguments inside.","Copy the old value in `execute()`, directly before it is destroyed.","Undo pile and redo pile; a new command clears redo; `deque(maxlen=…)` limits it.","No undo needed: `partial(fn, arg)` or a closure; no bare lambda in a loop.","Macro: forwards to do, backwards to undo; on an error take back what is done, then raise. `ExitStack` does it too.","Message: frozen dataclass with ids, a handler per type, an allow-list of names.","At least once: store the command id in the same transaction as the effect.","Outside your program there is no undo, only compensation; the irreversible step comes last."],
 }),
 /* == end dp-command == */
+/* == dp-interpreter == */
+'dp-interpreter': lesson({
+  min: 42,
+  learn: ["Explain why eval() is no way to run rules from users","Turn a sentence into a tree of small objects and evaluate it","Write a tokenizer and a parser with the right precedence","Add new operations with match, without touching the nodes","Borrow Python’s own parser through ast, with an allow-list","Defend a small language against hostile and endless input"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["text","The text","doc","typed by a person"],["tok","The tokens","list","words and signs"],["tree","The tree","graph","one object per part"],["val","The result","check","true or false"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Rosa’s rule", h: "How can a shop change rules without programmers?", 
+      p: ["Rosa plans the discounts of a web shop. Today it is “customers in India with more than 1,000 in the cart”, next week “only for the plans pro and team”. Each time she writes a ticket, a programmer changes an `if`, and three days later it is online. She would rather type into a field: `country == \"IN\" and total > 1000`. The shop should understand this line, apply it to every customer, and do nothing else with it.",
+          "So what we need is a **language**. A tiny one, with comparisons, `and`, `or` and brackets, but with everything that belongs to a language: words, a grammar, a meaning. That sounds like a subject for a whole term at university, and for Python or C it is. For Rosa’s field it takes about 60 lines. The pattern **Interpreter** is the heart of it: each part of a sentence becomes an object, and each object knows how to work itself out."],
+      c: ["key","If the same kind of decision keeps coming as a sentence, give it a small language."], on: ["text"], o: {"mem":{"l":"Rosa’s rule","c":["country == \"IN\" and total > 1000","Ada: IN, 1,500","True: she gets the discount"],"hl":[2]}},
+      f: [["text","mem","good","Ada: IN, 1,500"]], note: "text → tokens → tree → result", m: ["country == \"IN\" and total > 1000","Ada: IN, 1,500","True: she gets the discount"] },
+    { tag: "PROBLEM", n: "eval is an open door", h: "Why not simply use eval?", 
+      p: ["`eval(rule, {}, customer)` does everything Rosa wants, in one line. It also does everything *anybody* wants: `__import__(\"os\").remove(\"shop.db\")` is a fine Python expression too. Whoever can write into that field, or into the table behind it, runs code on your server with all your rights. This is called remote code execution, and there is nothing worse to find in a security report.",
+          "The popular repair does not help: `eval(rule, {\"__builtins__\": {}})` takes away the names, but not the way to them. From an empty tuple one gets by `().__class__.__base__.__subclasses__()` to every class that is loaded in the program, and from there on to files and processes. Python was not built to lock code in. `ast.literal_eval` is safe in this respect, but it reads only *values* such as lists and numbers; it knows neither names nor comparisons. So we turn it round: not “all of Python minus something”, but “nothing, plus what we allow”."],
+      c: ["warn","No `eval` for foreign text, not even with empty builtins. Allow single things instead of forbidding some."], bad: ["text"], o: {"mem":{"l":"eval is an open door","c":["eval(\"().__class__.__base__.__subclasses__()\", {\"__builtins__\": {}})","no name was needed","hundreds of classes lie open"],"hl":[2]}},
+      f: [["text","mem","bad","no name was needed"]], note: "eval(rule)   # one line, one open door", m: ["eval(\"().__class__.__base__.__subclasses__()\", {\"__builtins__\": {}})","no name was needed","hundreds of classes lie open"] },
+    { tag: "CONCEPT", n: "A sentence is a tree", h: "What does the computer see in the line?", 
+      p: ["Read `country == \"IN\" and total > 1000` aloud, and you notice that it has parts within parts. On top stands an *and* with two sides. The left side is a comparison of a name with a text, the right one a comparison of a name with a number. Draw that, and you have a tree: the *and* at the top, the two comparisons below it, names and values as leaves. This is called an **abstract syntax tree**, AST for short. Blanks and brackets have disappeared, because the shape of the tree already says what belongs together.",
+          "Once the tree stands there, the calculation is child’s play. Each node asks its children for their values and makes its own out of them. The *and* asks left and right. The comparison asks the name, which looks itself up in Ada’s data, and the number, which answers with itself. The results climb up, and at the top comes out `True`. No node knows the whole rule; each does its one small thing."],
+      c: ["key","The shape of the tree holds the meaning. Values climb from the leaves to the root."], on: ["tree"], o: {"mem":{"l":"A sentence is a tree","c":["And(Cmp(country, \"IN\"), Cmp(total, 1000))","leaves: \"IN\", \"IN\", 1500, 1000","True and True"],"hl":[2]}},
+      f: [["tree","mem","good","leaves: \"IN\", \"IN\", 1500, 1000"]], note: "And → Cmp(==) → Var, Lit  ·  Cmp(>) → Var, Lit", m: ["And(Cmp(country, \"IN\"), Cmp(total, 1000))","leaves: \"IN\", \"IN\", 1500, 1000","True and True"] },
+    { tag: "SOLUTION", n: "A class per part", h: "What does the classic form look like?", 
+      p: ["For each kind of part there is a class with a method `interpret(ctx)`. `Lit` holds a value and returns it. `Var` holds a name and looks it up. Parts without children are called **terminal**. `Cmp` and `And` hold other nodes and combine their answers; those are **nonterminal**. What is passed in, `ctx`, is the **context**: the data of this customer. The tree is built once, and then asked with a different context for each customer.",
+          "If this reminds you of the Composite pattern, you are right: an AST is one, and `interpret` is its recursive operation. Frozen dataclasses suit the nodes well, since they compare by content and print readably, which makes tests short. Two small things are worth the care. `And` should use Python’s `and`, so the right side is not even asked when the left one is false. And `Var` should report an unknown name clearly, for Rosa will type `totl`, and `KeyError: 'totl'` tells her nothing."],
+      c: ["key","Terminal: answers by itself. Nonterminal: asks its children. The context brings the data."], on: ["tree"], o: {"mem":{"l":"A class per part","c":["Cmp(\">\", Var(\"total\"), Lit(1000))","ctx = {\"total\": 1500}","1500 > 1000: True"],"hl":[2]}},
+      f: [["tree","mem","good","ctx = {\"total\": 1500}"]], note: "class And: def interpret(self, ctx): return self.left.interpret(ctx) and self.right.interpret(ctx)", m: ["Cmp(\">\", Var(\"total\"), Lit(1000))","ctx = {\"total\": 1500}","1500 > 1000: True"], hub: [["java","dp-interpreter"]] },
+    { tag: "THEORY", n: "The grammar", h: "Who decides what belongs together?", 
+      p: ["`a or b and c` could mean two things. Python, and with it Rosa, takes the `and` first. That has to be written down somewhere, and the place for it is the **grammar**, a few lines which say what may consist of what. `or_expr: and_expr (\"or\" and_expr)*` means: an or-expression is one and-expression, and then any number of “or” with another one. `and_expr: cmp (\"and\" cmp)*`. And so on down to `value: NUMBER | STRING | NAME | \"(\" or_expr \")\"`.",
+          "The trick lies in the floors. What binds **weakly** stands at the top, what binds **strongly** stands below. To find an *or*, the parser must first have finished an and-expression, so each *and* has been gathered before the *or* gets its turn. Nobody needs a table of priorities. The bracket in the lowest line leads back up to the top, and so anything may stand inside it. Write these five lines before you write any code; the code then follows from them nearly by itself."],
+      c: ["key","One floor per strength: weak on top, strong at the bottom. Brackets lead back to the top."], on: ["tok"], o: {"mem":{"l":"The grammar","c":["a or b and c","and is gathered one floor lower","Or(a, And(b, c))"],"hl":[2]}},
+      f: [["tok","mem","good","and is gathered one floor lower"]], note: "or_expr → and_expr → cmp → value → \"(\" or_expr \")\"", m: ["a or b and c","and is gathered one floor lower","Or(a, And(b, c))"],
+      table: [["Floor","Rule"],["or_expr","and_expr (\"or\" and_expr)*"],["and_expr","cmp (\"and\" cmp)*"],["cmp","value (OP value)?"],["value","NUMBER, STRING, NAME, list, \"(\" or_expr \")\""]] },
+    { tag: "SOLUTION", n: "Words first", h: "How does text become tokens?", 
+      p: ["Before you can look at the grammar, you need words. The **tokenizer** cuts the line into pieces and says of each one what it is: a name, a number, a text, a sign. One regular expression with named groups is enough: it matches the next piece at the current place, `m.lastgroup` tells the kind, and then it goes on behind it. Blanks fall away here. If nothing fits, as with a `;`, you report it with the column: “column 12: what is ;?”.",
+          "Two details decide whether it works. The order within the expression: `>=` must stand before `>`, otherwise it becomes two signs. And the **kind must travel with the piece**. If you hand on only the text, then in `city == \"or\"` the value `or` looks exactly like the word *or*, and the parser takes a town for an operator. So give each token three things: kind, value and column. The column costs nothing now, and is worth gold for every error message afterwards."],
+      c: ["key","A token is kind, value and column. Long signs before short ones."], on: ["tok"], o: {"mem":{"l":"Words first","c":["total >= 10","one regex, again and again","(word, total, 0) (op, >=, 6) (num, 10, 9)"],"hl":[2]}},
+      f: [["tok","mem","good","one regex, again and again"]], note: "TOKEN = re.compile(r'\\s*(?:(?P<num>\\d+)|\"(?P<str>[^\"]*)\"|(?P<word>\\w+)|(?P<op>>=|[<>()]))')", m: ["total >= 10","one regex, again and again","(word, total, 0) (op, >=, 6) (num, 10, 9)"] },
+    { tag: "SOLUTION", n: "A method per rule", h: "How does the parser build the tree?", 
+      p: ["Now each line of the grammar becomes one method. `or_expr()` calls `and_expr()`, and as long as the word “or” comes, it takes it, calls `and_expr()` again and joins both to an `Or`. `and_expr()` does the same with `cmp()`. `value()` takes one token and makes a leaf of it, or meets a bracket, calls `or_expr()` and demands the closing one. This is called **recursive descent**: you go down floor by floor, and the tree is built on the way back.",
+          "The `while` loop has a deeper sense. In `10 - 4 - 3` it joins the first two and then hangs the third beside them: `(10 - 4) - 3`, which is 3. If you called the same method again for the right side instead, you would get `10 - (4 - 3)`, and that is 9. Finally, when `or_expr()` returns, all tokens must be used up. Without that check, `total > 5 banana` would be a valid rule, and Rosa would never learn about her typing error."],
+      c: ["key","One method per grammar line, a loop for repetition, and at the end: nothing may be left."], on: ["tok"], o: {"mem":{"l":"A method per rule","c":["10 - 4 - 3","the loop joins from the left","3, while recursion on the right gives 9"],"hl":[2]}},
+      f: [["tok","mem","good","the loop joins from the left"]], note: "node = self.and_expr(); while self.word(\"or\"): node = Or(node, self.and_expr())", m: ["10 - 4 - 3","the loop joins from the left","3, while recursion on the right gives 9"] },
+    { tag: "SOLUTION", n: "A second question", h: "What if the tree should do more than calculate?", 
+      p: ["Rosa’s rule works. Now the shop wants to show it nicely again, list which fields it uses, and translate it to SQL, so that the database finds all customers it fits. In the classic form each of these is one more method in each class. With six node kinds and four wishes you have 24 methods, and the code for SQL is scattered over six places. Python has a better tool for this: **`match`**. The nodes stay pure data, and each wish is *one* function that goes through all the cases.",
+          "`case And(l, r): return f\"({sql(l)} AND {sql(r)})\"` takes the node apart and asks the parts again. All the SQL stands on one screen. The price is on the other side: if a new kind of node comes, you have to find every such function. So end each with `case _: raise TypeError(node)`, or it returns `None` in silence. Which form is right? Ask what will grow: new kinds of nodes speak for methods, new questions for `match`. The pattern Visitor comes back to this."],
+      c: ["key","Many node kinds: a method in each class. Many operations: one function with `match` for each."], on: ["tree"], o: {"mem":{"l":"A second question","c":["to_sql(And(…))","match takes the node apart","(country = ? AND total > ?) plus the values"],"hl":[2]}},
+      f: [["tree","mem","good","match takes the node apart"]], note: "match node: case Lit(v): … case Var(n): … case Cmp(op, l, r): … case _: raise TypeError(node)", m: ["to_sql(And(…))","match takes the node apart","(country = ? AND total > ?) plus the values"] },
+    { tag: "SOLUTION", n: "Borrow Python’s parser", h: "Do you have to write a parser at all?", 
+      p: ["If Rosa’s language looks like Python anyway, Python can do the reading. `ast.parse(rule, mode=\"eval\")` gives you a finished tree, with precedence, brackets and good error messages, and **runs nothing**. Then you walk through this tree yourself and handle only the kinds you want: `BoolOp`, `Compare`, `Name`, `Constant`, `List`. Everything else ends in `case _`, and there you refuse. A call, an attribute, a lambda: unknown, so forbidden. That is the allow-list which `eval` lacks.",
+          "Do not give the checked tree back to `eval`, although it is tempting. Calculate yourself, then only your own code ever runs. Know the surprises: `1 < x < 5` is *one* `Compare` with two operators, `a and b and c` *one* `BoolOp` with three values. And look at tutorials with care, for `ast.Num` and `ast.Str` are gone **since Python 3.14**; since 3.8 all values are `ast.Constant`. This way suits you if Python’s grammar is fine for your users."],
+      c: ["key","`ast.parse` reads and runs nothing. Walk it yourself, and refuse whatever you do not know."], on: ["text"], o: {"mem":{"l":"Borrow Python’s parser","c":["__import__(\"os\").remove(\"x\")","ast.parse, then your walk","ValueError: Call is not allowed"],"hl":[2]}},
+      f: [["text","mem","good","ast.parse, then your walk"]], note: "tree = ast.parse(rule, mode=\"eval\").body", m: ["__import__(\"os\").remove(\"x\")","ast.parse, then your walk","ValueError: Call is not allowed"] },
+    { tag: "THEORY", n: "Read once, run often", h: "How does it become fast?", 
+      p: ["A million customers, one rule. The worst mistake would be to read the text anew for each: cutting and parsing costs far more than calculating. So build the tree **once** and keep it, for example with `@cache` on the function that takes the text. That alone is mostly enough. This is also what the module `re` does with your patterns: it keeps the compiled form of the last few hundred, which is why `re.search(pattern, text)` in a loop is not as slow as one fears.",
+          "If the walk itself becomes the brake, turn the tree into a **function**. Each node returns a closure: `Cmp` builds the closures of its two sides and gives back `lambda ctx: op(left(ctx), right(ctx))`. Now the question “which kind are you?” is asked once, while building, and no longer for each customer. This is real compiling, only that the target is not machine code but Python functions. If the data lies in a database anyway, translate the tree to SQL, and let the database do the work."],
+      c: ["key","Parse once, calculate often. Then, if needed, turn the tree into closures or into SQL."], on: ["val"], o: {"mem":{"l":"Read once, run often","c":["1 rule, 10,000 customers","parse 1 time, not 10,000 times","the kind of each node is asked once"],"hl":[2]}},
+      f: [["val","mem","good","parse 1 time, not 10,000 times"]], note: "def build(node): … return lambda ctx: op(left(ctx), right(ctx))", m: ["1 rule, 10,000 customers","parse 1 time, not 10,000 times","the kind of each node is asked once"] },
+    { tag: "PROBLEM", n: "Hostile input", h: "What can a small language still do to you?", 
+      p: ["No foreign code runs any more, but your server can still be stopped. Ten thousand opening brackets: a recursive parser dives until `RecursionError`. If you allow powers, `9 ** 9 ** 9` calculates until the memory is full. `\"a\" * 10 ** 10` makes a text of ten gigabytes. And if you allow regular expressions, one evil pattern keeps a processor busy for hours. None of it is a break-in, and all of it brings the shop down.",
+          "So **limits** belong to the language: length of the text, depth of nesting, number of nodes. Leave out operators that can grow without bounds, or check the operands first. Count the steps if there are loops. Hand over only plain data in the context, never your ORM objects: with attribute access `customer.company.owner.password` would be a question like any other. And catch your own errors at the edge, so that a wrong rule is a message for Rosa, with the column, and not a crash for the customers."],
+      c: ["warn","Safe means: no foreign code *and* an end in sight. Limit length, depth and growth."], bad: ["text"], o: {"mem":{"l":"Hostile input","c":["\"(\" * 10_000","depth limit 50","“column 51: nested too deeply” instead of a crash"],"hl":[2]}},
+      f: [["text","mem","bad","depth limit 50"]], note: "if depth > 50: raise RuleError(\"nested too deeply\")", m: ["\"(\" * 10_000","depth limit 50","“column 51: nested too deeply” instead of a crash"] },
+    { tag: "SOLUTION", n: "Without any text", h: "Can Python itself be the language?", 
+      p: ["If not Rosa but a programmer writes the rule, you need no text at all. In SQLAlchemy you write `User.age > 18`, in Django `Q(age__gt=18) & Q(city=\"Pune\")`, in pandas `df[\"total\"] > 1000`. That looks like calculating, yet nothing is calculated. The class has an `__gt__` which returns a *node* instead of `True`. Python’s own parser builds the tree, your operators catch it, and afterwards it is turned into SQL or into a mask. This is called an embedded language.",
+          "There is a limit: `and`, `or` and `not` cannot be redefined, since Python decides there by the truth value. So these libraries use `&`, `|` and `~`, and they bind **more strongly** than `>`. Therefore the brackets in `(F(\"total\") > 1000) & (F(\"plan\") == \"pro\")` are a must. And define `__bool__` in such a class so that it raises an exception. Otherwise somebody writes `a and b`, gets only `b` without any error, and half of the rule has disappeared."],
+      c: ["key","Operators that return nodes build the tree for free. Use `&` with brackets, and make `bool()` an error."], on: ["tree"], o: {"mem":{"l":"Without any text","c":["F(\"total\") > 1000","__gt__ returns a node","Cmp(\">\", Var(\"total\"), Lit(1000))"],"hl":[2]}},
+      f: [["tree","mem","good","__gt__ returns a node"]], note: "rule = (F(\"total\") > 1000) & (F(\"plan\") == \"pro\")", m: ["F(\"total\") > 1000","__gt__ returns a node","Cmp(\">\", Var(\"total\"), Lit(1000))"] },
+    { tag: "CASE", n: "You use ten of them", h: "Where are small languages in Python?", 
+      p: ["Regular expressions are one: `re.compile` builds a program for a small machine, and `re` runs it. Format specifications, `f\"{x:>10.2f}\"`, date patterns such as `%Y-%m-%d`, `glob` with `*.py`, cron lines, `string.Template`, Jinja: each a text with a grammar that somebody interprets. `pandas.DataFrame.query(\"total > 1000\")` is nearly Rosa’s field. Alarm rules, search boxes with `status:open`, and the policies of cloud providers belong here as well.",
+          "Since Python 3.14 there is a new relative: a **t-string**. `t\"Hello {name}\"` looks like an f-string, but returns no text. It returns a `Template` with its fixed parts and its values *apart* from each other. What becomes of it is decided by a function of yours: escape the values for HTML, or put `?` into SQL and pass the values separately. Python takes over the reading, you write the interpreter. It is an invitation to small languages that are safe from the start."],
+      c: ["key","re, format codes, glob, Jinja, query: text with a grammar. A t-string hands you the parts already separated."], on: ["val"], o: {"mem":{"l":"You use ten of them","c":["t\"<b>{name}</b>\" with name = \"<script>\"","your function escapes the values only","<b>&lt;script&gt;</b>"],"hl":[2]}},
+      f: [["val","mem","good","your function escapes the values only"]], note: "for part in template: part is a str or an Interpolation", m: ["t\"<b>{name}</b>\" with name = \"<script>\"","your function escapes the values only","<b>&lt;script&gt;</b>"] },
+    { tag: "INTERVIEW", n: "A language that grows", h: "When should you not do this?", 
+      p: ["Nobody plans a bad programming language; it grows. First comparisons, then “just a small variable”, then functions, then loops, and after two years Rosa’s field has become a language without a debugger, without tests and without documentation, which one person understands. Watch for the moment when rules need more than a yes or no from given data. Then it is more honest to embed a finished language made for this purpose, such as CEL from Google or Lua, or to let a programmer write Python after all.",
+          "Below it there is a limit too. If Rosa’s rules always have the form “field, comparison, value”, then three selection boxes and a list of triples are enough, with no text and no parser: `all(OPS[op](c[f], v) for f, op, v in rule)`. And for a big grammar take a tool: *Lark* gets the grammar as text and builds the parser. In an interview say the two halves apart: the **pattern** is the tree and its evaluation; parsing is not part of it, only its usual neighbour."],
+      c: ["key","Fixed form: a list of triples. Small grammar: by hand. Big grammar: Lark. Real programs: a real language."], on: ["text"], o: {"mem":{"l":"A language that grows","c":["field, operator, value","three selection boxes","no parser, no syntax errors"],"hl":[2]}},
+      f: [["text","mem","good","three selection boxes"]], note: "rule = [(\"country\", \"==\", \"IN\"), (\"total\", \">\", 1000)]", m: ["field, operator, value","three selection boxes","no parser, no syntax errors"],
+      table: [["Your rules are …","Take"],["triples joined by “and”","a list and a loop"],["expressions like Python","ast with an allow-list"],["a small grammar of your own","tokenizer + recursive descent"],["a large grammar","Lark or another generator"],["whole programs","a finished embedded language"]] },
+    { tag: "RECAP", n: "From line to answer", h: "What do you take along?", 
+      p: ["Cut the text into tokens with kind and column. Write the grammar as floors, weak on top, and make one method of each. Build a tree of small frozen nodes, once, and ask it for each customer. New questions about the tree become functions with `match`. If Python’s syntax is good enough, let `ast.parse` read and walk the tree yourself. Never `eval`, and never without limits for length and depth.",
+          "Rosa types her rule on Monday and sees at once which customers it fits. On Tuesday she forgets a bracket, and the field tells her the column. While you look at the tree, something else may strike you: again and again we walked through a structure, piece by piece, tokens from left to right and nodes from top to bottom. “Give me the next one, and don’t tell me how you are built inside”: this wish is so frequent that Python has built a pattern for it into the language. It is the Iterator."],
+      c: ["key","Tokens, tree, answer. Allow instead of forbid, parse once, set limits."], on: ["val"], o: {"mem":{"l":"From line to answer","c":["one line of text","tokens → tree → interpret(ctx)","True, False, or an error with its column"],"hl":[2]}},
+      f: [["val","mem","good","tokens → tree → interpret(ctx)"]], note: "rule = parse(text); [c for c in customers if rule.interpret(c)]", m: ["one line of text","tokens → tree → interpret(ctx)","True, False, or an error with its column"],
+      table: [["Part","Remember"],["tokens","kind, value, column"],["grammar","weak on top, brackets lead back up"],["tree","frozen dataclasses, built once"],["safety","allow-list and limits"]] },
+  ],
+  code: { title: 'PYTHON', name: "rules.py", src: `import operator, re
+from dataclasses import dataclass
+
+class RuleError(Exception): pass
+
+@dataclass(frozen=True)
+class Lit:
+    value: object
+    def interpret(self, ctx): return self.value
+@dataclass(frozen=True)
+class Var:
+    name: str
+    def interpret(self, ctx):
+        if self.name not in ctx:
+            raise RuleError(f"there is no field {self.name!r}, only {', '.join(ctx)}")
+        return ctx[self.name]
+
+OPS = {"==": operator.eq, "!=": operator.ne, ">=": operator.ge, "<=": operator.le,
+       ">": operator.gt, "<": operator.lt, "in": lambda a, b: a in b}
+@dataclass(frozen=True)
+class Cmp:
+    op: str
+    left: object
+    right: object
+    def interpret(self, ctx): return OPS[self.op](self.left.interpret(ctx), self.right.interpret(ctx))
+@dataclass(frozen=True)
+class And:
+    left: object
+    right: object
+    def interpret(self, ctx): return self.left.interpret(ctx) and self.right.interpret(ctx)
+@dataclass(frozen=True)
+class Or:
+    left: object
+    right: object
+    def interpret(self, ctx): return self.left.interpret(ctx) or self.right.interpret(ctx)
+
+TOKEN = re.compile(r'\\s*(?:(?P<num>\\d+(?:\\.\\d+)?)|"(?P<str>[^"]*)"|(?P<word>[A-Za-z_]\\w*)'
+                   r'|(?P<op>==|!=|>=|<=|[<>()\\[\\],]))')        # long signs first
+
+def tokenize(text):
+    pos, out, text = 0, [], text.rstrip()
+    while pos < len(text):
+        m = TOKEN.match(text, pos)
+        if not m: raise RuleError(f"column {pos}: what is {text[pos:].strip()[0]!r}?")
+        out.append((m.lastgroup, m[m.lastgroup], m.start(m.lastgroup)))
+        pos = m.end()
+    return out + [("end", "the end", len(text))]
+
+class Parser:                                # one method per line of the grammar
+    def __init__(self, text): self.toks, self.i, self.depth = tokenize(text), 0, 0
+    def take(self, kind, *values):
+        k, v, _ = self.toks[self.i]
+        if k == kind and v in values:        # the kind counts: "or" in quotes is no operator
+            self.i += 1
+            return v
+    def fail(self, why): raise RuleError(f"column {self.toks[self.i][2]}: {why}, found {self.toks[self.i][1]}")
+    def parse(self):
+        node = self.or_expr()
+        if self.toks[self.i][0] != "end": self.fail("the rule should end here")
+        return node
+    def or_expr(self):
+        node = self.and_expr()
+        while self.take("word", "or"): node = Or(node, self.and_expr())
+        return node
+    def and_expr(self):
+        node = self.cmp()
+        while self.take("word", "and"): node = And(node, self.cmp())
+        return node
+    def cmp(self):
+        left = self.value()
+        op = self.take("op", "==", "!=", ">=", "<=", ">", "<") or self.take("word", "in")
+        return Cmp(op, left, self.value()) if op else left
+    def value(self):
+        if self.take("op", "("):
+            self.depth += 1
+            if self.depth > 50: raise RuleError(f"column {self.toks[self.i][2]}: nested too deeply")
+            node = self.or_expr()
+            if not self.take("op", ")"): self.fail("a bracket is not closed")
+            self.depth -= 1
+            return node
+        if self.take("op", "["):
+            items = [self.value().value]
+            while self.take("op", ","): items.append(self.value().value)
+            if not self.take("op", "]"): self.fail("the list is not closed")
+            return Lit(tuple(items))
+        kind, v, _ = self.toks[self.i]
+        if kind in ("end", "op") or v in ("and", "or", "in") and kind == "word": self.fail("a value is missing")
+        self.i += 1
+        return Var(v) if kind == "word" else Lit(float(v) if kind == "num" else v)
+
+customers = [{"name": "Ada", "country": "IN", "total": 1500, "plan": "pro"},
+             {"name": "Bob", "country": "IN", "total": 900, "plan": "team"},
+             {"name": "Cy", "country": "US", "total": 5000, "plan": "free"}]
+
+for text in ('country == "IN" and total > 1000',
+             'plan in ["pro", "team"] or total >= 5000',
+             'country == "US" or country == "IN" and total < 1000'):
+    rule = Parser(text).parse()              # once
+    print(text, "->", [c["name"] for c in customers if rule.interpret(c)])
+print(Parser('a or b and c').parse())
+print(Parser('city == "or"').parse())
+
+for bad in ('total > ', 'total > 5 banana', '(total > 5', 'total ; 5', 'totl > 5', "(" * 10_000):
+    try:
+        Parser(bad).parse().interpret(customers[0])
+    except RuleError as e:
+        print(f"{bad[:18]:18} {e}")`, out: `country == "IN" and total > 1000 -> ['Ada']
+plan in ["pro", "team"] or total >= 5000 -> ['Ada', 'Bob', 'Cy']
+country == "US" or country == "IN" and total < 1000 -> ['Bob', 'Cy']
+Or(left=Var(name='a'), right=And(left=Var(name='b'), right=Var(name='c')))
+Cmp(op='==', left=Var(name='city'), right=Lit(value='or'))
+total >            column 7: a value is missing, found the end
+total > 5 banana   column 10: the rule should end here, found banana
+(total > 5         column 10: a bracket is not closed, found the end
+total ; 5          column 5: what is ';'?
+totl > 5           there is no field 'totl', only name, country, total, plan
+(((((((((((((((((( column 51: nested too deeply
+` },
+  codes: [{ title: 'PYTHON', name: "questions.py", src: `from dataclasses import dataclass
+import operator
+
+@dataclass(frozen=True)
+class Lit: value: object
+@dataclass(frozen=True)
+class Var: name: str
+@dataclass(frozen=True)
+class Cmp: op: str; left: object; right: object
+@dataclass(frozen=True)
+class And: left: object; right: object
+@dataclass(frozen=True)
+class Or: left: object; right: object
+
+rule = And(Cmp("==", Var("country"), Lit("IN")), Or(Cmp(">", Var("total"), Lit(1000)), Cmp("==", Var("plan"), Lit("pro"))))
+
+def fields(node):                            # question 1: which fields are used?
+    match node:
+        case Var(name): return {name}
+        case Lit(): return set()
+        case Cmp(_, a, b) | And(a, b) | Or(a, b): return fields(a) | fields(b)
+        case _: raise TypeError(node)
+
+def sql(node, known, values):                # question 2: the same as SQL, values apart
+    match node:
+        case Lit(v):
+            values.append(v)
+            return "?"
+        case Var(name) if name in known: return name
+        case Var(name): raise ValueError(f"unknown column {name}")
+        case Cmp("==", a, b): return f"{sql(a, known, values)} = {sql(b, known, values)}"
+        case Cmp(op, a, b): return f"{sql(a, known, values)} {op} {sql(b, known, values)}"
+        case And(a, b): return f"({sql(a, known, values)} AND {sql(b, known, values)})"
+        case Or(a, b): return f"({sql(a, known, values)} OR {sql(b, known, values)})"
+        case _: raise TypeError(node)
+
+asked = 0
+def build(node):                             # question 3: a function instead of a tree
+    global asked
+    asked += 1
+    match node:
+        case Lit(v): return lambda ctx: v
+        case Var(name): return lambda ctx: ctx[name]
+        case Cmp(op, a, b):
+            f, left, right = {"==": operator.eq, ">": operator.gt}[op], build(a), build(b)
+            return lambda ctx: f(left(ctx), right(ctx))
+        case And(a, b):
+            left, right = build(a), build(b)
+            return lambda ctx: left(ctx) and right(ctx)
+        case Or(a, b):
+            left, right = build(a), build(b)
+            return lambda ctx: left(ctx) or right(ctx)
+
+print("fields:", sorted(fields(rule)))
+values = []
+print("sql   :", sql(rule, {"country", "total", "plan"}, values))
+print("values:", values)
+fits = build(rule)
+people = [{"country": "IN", "total": n, "plan": "free"} for n in range(10_000)]
+print("fits  :", sum(map(fits, people)), "of", len(people))
+print("nodes looked at:", asked, "- once each, not once per customer")`, out: `fields: ['country', 'plan', 'total']
+sql   : (country = ? AND (total > ? OR plan = ?))
+values: ['IN', 1000, 'pro']
+fits  : 8999 of 10000
+nodes looked at: 11 - once each, not once per customer
+` }, { title: 'PYTHON', name: "borrowed.py", src: `import ast, operator
+
+OPS = {ast.Eq: operator.eq, ast.NotEq: operator.ne, ast.Gt: operator.gt, ast.GtE: operator.ge,
+       ast.Lt: operator.lt, ast.LtE: operator.le, ast.In: lambda a, b: a in b}
+
+def value(node, ctx):
+    match node:
+        case ast.Constant(value=v): return v
+        case ast.Name(id=name):
+            if name not in ctx: raise ValueError(f"unknown name {name}")
+            return ctx[name]
+        case ast.List(elts=items): return [value(x, ctx) for x in items]
+        case ast.BoolOp(op=ast.And(), values=parts): return all(value(p, ctx) for p in parts)
+        case ast.BoolOp(op=ast.Or(), values=parts): return any(value(p, ctx) for p in parts)
+        case ast.Compare(left=first, ops=ops, comparators=rest):    # 1 < x < 5 is ONE node
+            vals = [value(first, ctx)] + [value(r, ctx) for r in rest]
+            if any(type(op) not in OPS for op in ops): raise ValueError("this comparison is not allowed")
+            return all(OPS[type(op)](a, b) for op, a, b in zip(ops, vals, vals[1:]))
+        case _: raise ValueError(f"{type(node).__name__} is not allowed")
+
+def check(rule, ctx):
+    if len(rule) > 500: raise ValueError("too long")
+    return value(ast.parse(rule, mode="eval").body, ctx)
+
+ada = {"country": "IN", "total": 1500, "plan": "pro"}
+for rule in ('country == "IN" and 1000 < total < 2000', 'plan in ["free", "team"]',
+             '__import__("os").remove("shop.db")', 'country.__class__', '9 ** 9 ** 9', '(lambda: 1)()'):
+    try:
+        print(f"{rule:42} {check(rule, ada)}")
+    except ValueError as e:
+        print(f"{rule:42} refused: {e}")
+
+# the famous "repair" of eval: no builtins, and still every class is within reach
+found = eval("().__class__.__base__.__subclasses__()", {"__builtins__": {}})
+print("eval without builtins reaches more than 100 classes:", len(found) > 100)`, out: `country == "IN" and 1000 < total < 2000    True
+plan in ["free", "team"]                   False
+__import__("os").remove("shop.db")         refused: Call is not allowed
+country.__class__                          refused: Attribute is not allowed
+9 ** 9 ** 9                                refused: BinOp is not allowed
+(lambda: 1)()                              refused: Call is not allowed
+eval without builtins reaches more than 100 classes: True
+` }, { title: 'PYTHON', name: "embedded.py", py: "3.14", src: `from dataclasses import dataclass
+from html import escape
+
+class Node:
+    def __and__(self, other): return Both(self, other)
+    def __bool__(self): raise TypeError("use & and brackets, not 'and'")
+@dataclass(frozen=True, eq=False)
+class Cmp(Node): field: str; op: str; value: object
+@dataclass(frozen=True, eq=False)
+class Both(Node): left: Node; right: Node
+
+class F:                                     # its operators return nodes, not True or False
+    def __init__(self, name): self.name = name
+    def __gt__(self, value): return Cmp(self.name, ">", value)
+    def __eq__(self, value): return Cmp(self.name, "==", value)
+
+print(F("total") > 1000)
+rule = (F("total") > 1000) & (F("plan") == "pro")
+print(rule.left.field, "|", rule.right.field)
+try:
+    F("total") > 1000 and F("plan") == "pro"
+except TypeError as e:
+    print("TypeError:", e)
+
+# Python 3.14: a t-string keeps the fixed parts and the values apart
+def html(template):
+    return "".join(part if isinstance(part, str) else escape(str(part.value)) for part in template)
+
+def query(template):
+    values = [part.value for part in template.interpolations]
+    return "?".join(template.strings), values
+
+name = "<script>alert(1)</script>"
+print(html(t"<b>{name}</b>"))
+print(query(t"SELECT * FROM customer WHERE name = {name} AND total > {1000}"))`, out: `Cmp(field='total', op='>', value=1000)
+total | plan
+TypeError: use & and brackets, not 'and'
+<b>&lt;script&gt;alert(1)&lt;/script&gt;</b>
+('SELECT * FROM customer WHERE name = ? AND total > ?', ['<script>alert(1)</script>', 1000])
+` }],
+  quiz: [["Why does `eval(rule, {\"__builtins__\": {}})` not make foreign rules safe?",["It is too slow","From any value, attributes lead to all loaded classes","It forbids comparisons"],1,"`().__class__.__base__.__subclasses__()` needs no name at all."],["Where in the grammar does the operator stand that binds most weakly?",["At the top","At the bottom","The order does not matter"],0,"What is further down has been gathered before the top gets its turn."],["You expect many new operations on the tree, but few new kinds of nodes. What suits?",["A method in each class","One function with match per operation","eval"],1,"Each operation then stands in one place."]],
+  cheat: ["Never `eval` foreign text; empty builtins do not help. Allow single things, refuse the rest.","Token = kind, value, column; long signs (`>=`) before short ones (`>`).","Grammar in floors: weak operators on top, brackets lead back to the top.","Recursive descent: one method per rule, `while` for repetition, at the end nothing may be left.","Nodes: frozen dataclasses; `interpret(ctx)` in each, or one `match` function per question.","Python syntax is enough? `ast.parse(text, mode=\"eval\")` and walk it yourself.","Parse once, calculate often; then closures or SQL.","Limit length, depth and growth; plain data in the context."],
+}),
+/* == end dp-interpreter == */
 };

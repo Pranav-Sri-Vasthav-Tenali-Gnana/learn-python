@@ -1,315 +1,5 @@
 // Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part C (behavioural 1-6).
 export default {
-/* == dp-interpreter == */
-'dp-interpreter': [
-  ['m', 'What is the intent of Interpreter?', ['Execute Python code from strings', 'Convert interfaces', 'Represent a language’s grammar as classes and interpret sentences', 'Cache results'], 2, 'Grammar → classes → tree → interpret.'],
-  ['m', 'In Interpreter, each grammar rule becomes…', ['a call to eval', 'a regex', 'a global', 'a class (terminal or nonterminal expression)'], 3, 'One class per rule.'],
-  ['m', 'Terminal expressions represent…', ['operators', 'parsers', 'leaf symbols such as numbers, strings and variable names', 'contexts'], 2, 'No children.'],
-  ['m', 'Nonterminal expressions…', ['have no children', 'tokenize text', 'store variables', 'hold sub-expressions and combine their results'], 3, 'And, Or, Cmp...'],
-  ['m', 'What does the Context hold?', ['The grammar', 'The tokens', 'Global information such as variable values', 'The AST classes'], 2, 'Passed to interpret().'],
-  ['m', 'Does the Interpreter pattern include parsing text?', ['Yes, always', 'Only for numbers', 'Only with regex', 'No: parsing text into the tree is a separate concern'], 3, 'Tokenizer + parser build the AST.'],
-  ['m', 'Why not eval() user-provided rules?', ['Too slow', 'It cannot compare strings', 'It runs arbitrary code: remote code execution', 'It needs threads'], 2, 'Sandbox with your own node classes.'],
-  ['m', 'How is operator precedence usually encoded?', ['In the context', 'By eval', 'By sorting tokens', 'By the layering of grammar rules (and_expr nested inside or_expr)'], 3, 'The tree reflects precedence.'],
-  ['m', 'A recursive-descent parser has…', ['one regex', 'no recursion', 'one method per grammar rule', 'a global stack only'], 2, 'parse_or → parse_and → parse_cmp.'],
-  ['m', 'What is the AST of an interpreter structurally?', ['A flyweight', 'A singleton', 'A proxy', 'A composite'], 3, 'Nodes contain nodes.'],
-  ['m', 'Which Python module lets you parse Python-subset expressions safely if you whitelist node types?', ['eval', 'pickle', 'ast (ast.parse(mode="eval"))', 'shlex'], 2, 'Reject Call, Attribute, ...'],
-  ['m', 'When should you use a parser generator (lark, pyparsing)?', ['For any language', 'When the grammar is large or complex', 'Never', 'Only for JSON'], 1, 'Interpreter suits small languages.'],
-  ['m', 'Main performance cost of a tree-walking interpreter?', ['Memory only', 'It is slower than compiled code; compile the AST once if evaluated often', 'It cannot be cached', 'It uses threads'], 1, 'Compile to closures/bytecode.'],
-  ['m', 'Which defends against malicious rule input?', ['Bigger servers', 'Limits on length, nesting depth and operation cost', 'Using eval', 'Using pickle'], 1, 'Resource exhaustion is an attack too.'],
-  ['m', 'Interpreter vs Visitor?', ['Same', 'Interpreter puts interpret() in nodes; Visitor moves operations out of the nodes', 'Visitor parses', 'Interpreter has no nodes'], 1, 'Few operations vs many.'],
-  ['m', 'Which is an interpreter in the stdlib?', ['math', 'json.dumps', 'time', 're (compiles patterns to a small program for its matching engine)'], 3, 'Also string.Template, fnmatch.'],
-  ['m', 'Django Q objects combined with & and | build…', ['threads', 'an expression tree later compiled to SQL', 'singletons', 'flyweights'], 1, 'Interpreter-like trees.'],
-  ['m', 'Grammar creep means…', ['shorter grammars', 'a rule language slowly growing loops, functions and variables into an under-designed programming language', 'faster parsing', 'removing rules'], 1, 'Keep it declarative.'],
-  ['m', 'Structural pattern matching (match/case) helps interpreters by…', ['parsing text', 'evaluating dataclass AST nodes by cases in one function', 'running threads', 'caching'], 1, 'A functional visitor.'],
-  ['m', 'Passing a live ORM object in the context is risky because…', ['it is slow to copy', 'attribute access may trigger queries or side effects', 'it cannot be compared', 'it is immutable'], 1, 'Pass plain data.'],
-  ['o', `from dataclasses import dataclass
-@dataclass
-class Num:
-    v: int
-    def ev(self, c): return self.v
-@dataclass
-class Var:
-    n: str
-    def ev(self, c): return c[self.n]
-@dataclass
-class Add:
-    a: object
-    b: object
-    def ev(self, c): return self.a.ev(c) + self.b.ev(c)
-print(Add(Var("x"), Add(Num(2), Num(3))).ev({"x": 10}))`, ["15", "10", "5", "KeyError"], 0, 'Recursive interpretation.'],
-  ['o', `from dataclasses import dataclass
-@dataclass
-class Num:
-    v: int
-@dataclass
-class Mul:
-    a: object
-    b: object
-def ev(n):
-    match n:
-        case Num(v): return v
-        case Mul(a, b): return ev(a) * ev(b)
-print(ev(Mul(Num(3), Mul(Num(2), Num(5)))))`, ["30", "10", "6", "TypeError"], 0, 'match as an evaluator.'],
-  ['o', `import re
-TOKEN = re.compile(r"\\s*(\\d+|[A-Za-z_]\\w*|==|[()+*])")
-print(TOKEN.findall("x == 10 + (y * 2)"))`, ["['x', '==', '10', '+', '(', 'y', '*', '2', ')']", "['x == 10', '(y * 2)']", "['x', '10', 'y', '2']", "[]"], 0, 'A regex tokenizer.'],
-  ['o', `import ast
-tree = ast.parse("total > 100 and country == 'IN'", mode="eval")
-print(type(tree.body).__name__, len(tree.body.values))`, ["BoolOp 2", "Compare 2", "BinOp 2", "Expression 1"], 0, 'ast reuses Python’s parser.'],
-  ['o', `import ast
-ALLOWED = (ast.Expression, ast.BoolOp, ast.And, ast.Or, ast.Compare, ast.Name, ast.Load, ast.Constant, ast.Gt, ast.Eq)
-def safe(src):
-    tree = ast.parse(src, mode="eval")
-    bad = [type(n).__name__ for n in ast.walk(tree) if not isinstance(n, ALLOWED)]
-    return bad or "ok"
-print(safe("a > 1 and b == 2"), safe("__import__('os').system('x')"))`, ["ok ['Call', 'Attribute', 'Call']", "ok ok", "['Call'] ok", "SyntaxError"], 0, 'A whitelist rejects calls and attributes.'],
-  ['o', `import operator
-OPS = {"==": operator.eq, ">": operator.gt, "in": lambda a, b: a in b}
-rule = [("country", "==", "IN"), ("total", ">", 1000), ("plan", "in", ["pro", "team"])]
-def check(ctx): return all(OPS[op](ctx[k], v) for k, op, v in rule)
-print(check({"country": "IN", "total": 1500, "plan": "pro"}), check({"country": "IN", "total": 900, "plan": "pro"}))`, ["True False", "False False", "True True", "KeyError"], 0, 'A tiny data-driven rule.'],
-  ['o', `from dataclasses import dataclass
-@dataclass
-class And:
-    a: object
-    b: object
-    def ev(self, c): return self.a.ev(c) and self.b.ev(c)
-class Boom:
-    def ev(self, c): raise RuntimeError("evaluated")
-class F:
-    def ev(self, c): return False
-print(And(F(), Boom()).ev({}))`, ["False", "RuntimeError: evaluated", "True", "None"], 0, 'Short-circuit: the right side is never evaluated.'],
-  ['o', `from dataclasses import dataclass
-@dataclass(frozen=True)
-class Var:
-    n: str
-    def ev(self, c):
-        if self.n not in c: raise NameError(f"unknown variable {self.n!r}")
-        return c[self.n]
-try:
-    Var("age").ev({})
-except NameError as e:
-    print(e)`, ["unknown variable 'age'", "age", "KeyError: 'age'", "None"], 0, 'Clear errors for unknown variables.'],
-  ['o', `from string import Template
-print(Template("Hi $name, you owe $$$amount").substitute(name="Ada", amount=5))`, ["Hi Ada, you owe $5", "Hi Ada, you owe $$5", "Hi $name", "KeyError"], 0, 'string.Template interprets $ placeholders; $$ is an escaped $.'],
-  ['o', `import fnmatch
-print([f for f in ["a.py", "b.txt", "c.py", "dpy"] if fnmatch.fnmatch(f, "*.py")])`, ["['a.py', 'c.py']", "['a.py', 'c.py', 'dpy']", "['b.txt']", "[]"], 0, 'Glob patterns are a tiny language.'],
-  ['o', `def compile_expr(node):
-    kind = node[0]
-    if kind == "num": return lambda c: node[1]
-    if kind == "var": return lambda c: c[node[1]]
-    if kind == "add":
-        a, b = compile_expr(node[1]), compile_expr(node[2])
-        return lambda c: a(c) + b(c)
-f = compile_expr(("add", ("var", "x"), ("num", 1)))
-print([f({"x": i}) for i in range(3)])`, ["[1, 2, 3]", "[0, 1, 2]", "[1, 1, 1]", "TypeError"], 0, 'Compiling the AST to closures once, then running many times.'],
-  ['o', `class Parser:
-    def __init__(self, toks): self.t, self.i = toks, 0
-    def expr(self):
-        v = self.term()
-        while self.i < len(self.t) and self.t[self.i] == "+":
-            self.i += 1; v += self.term()
-        return v
-    def term(self):
-        v = int(self.t[self.i]); self.i += 1
-        while self.i < len(self.t) and self.t[self.i] == "*":
-            self.i += 1; v *= int(self.t[self.i]); self.i += 1
-        return v
-print(Parser("2 + 3 * 4".split()).expr())`, ["14", "20", "24", "9"], 0, 'Grammar layering gives * higher precedence than +.'],
-  ['t', 'Explain the Interpreter pattern and its participants.', 'Interpreter defines a representation for a language’s grammar together with an interpreter that evaluates sentences. Each grammar rule becomes a class; a sentence becomes an abstract syntax tree of those objects. Participants: AbstractExpression (declares interpret(context)), TerminalExpression (leaves such as numbers and variables), NonterminalExpression (one class per rule with operators, holding children), Context (variables and global information), and Client (builds or parses the tree and calls interpret).'],
-  ['t', 'How do you go from a grammar to a working rule engine in Python?', 'Write the grammar in BNF with layers for precedence (or_expr, and_expr, comparison, value). Implement AST node classes (frozen dataclasses) for terminals and nonterminals. Write a regex tokenizer and a recursive-descent parser with one method per grammar rule that builds nodes and reports errors with positions. Evaluate with interpret(context) methods or a match-based function, passing plain data as context. Add limits on input length, depth and cost.'],
-  ['t', 'Why must you never use eval() for user-provided rules, and what are safe alternatives?', 'eval executes arbitrary Python: a rule like __import__("os").system(...) gives attackers code execution, and even restricted globals can be escaped through object introspection. Safe alternatives: your own small grammar with a parser and AST classes so only implemented operations exist; ast.parse(mode="eval") with a whitelist of node types and your own evaluator; or an established sandboxed expression library. Always bound input size and nesting.'],
-  ['t', 'What are the consequences of the Interpreter pattern?', 'Benefits: the grammar is easy to extend (a new operator is a new class), each rule is simple and testable, rules become data that non-developers can edit safely, and new operations over the AST (printing, validation, SQL generation) can be added. Costs: complex grammars produce many classes and become hard to maintain, tree-walking is slow compared with compiled code, and good error messages take effort; large languages need parser generators or compilation.'],
-  ['t', 'How does Interpreter relate to Composite and Visitor?', 'The abstract syntax tree is a Composite: nonterminal nodes contain child expressions. Interpreter puts the interpret operation inside the node classes, which suits a changing grammar with few operations. When you need many operations (evaluate, pretty-print, optimise, type-check, translate to SQL) over a stable grammar, move them out of the nodes into Visitors or match-based functions.'],
-  ['t', 'Give real-world examples of interpreters in Python.', 're compiles regular expressions into an internal program run by its matching engine; string.Template, fnmatch and glob patterns; Jinja2 and Django templates parsed into node trees and rendered against a context; pandas query/eval; SQLAlchemy and Django Q/F expression trees compiled to SQL; JSONPath/JMESPath; cron expressions; SymPy expression trees; feature-flag targeting and pricing rule engines.'],
-  ['t', 'How would you speed up an interpreter evaluated millions of times?', 'Parse once and cache the AST. Compile the AST into nested Python closures (each node becomes a function that calls its children’s functions) or generate Python source/bytecode once, then call the compiled function per input. Constant-fold subtrees that do not depend on variables, short-circuit boolean operators, and avoid per-evaluation allocations. Profile to confirm.'],
-  ['t', 'How do you protect a rule engine from denial-of-service inputs?', 'Limit the source length, token count and nesting depth during parsing (deep nesting can exceed the recursion limit), disallow or cap expensive operators (exponentiation, huge ranges or lists), bound execution time, pass only plain data in the context, and validate rules when they are saved rather than at evaluation time so bad rules never reach production.'],
-  ['t', 'Explain how operator precedence is handled in a recursive-descent parser.', 'Each precedence level is a grammar rule and a parser method. The lowest-precedence operator is parsed at the top (parse_or calls parse_and in a loop on "or"), each level calls the next tighter level for its operands, and the tightest level parses values and parenthesised expressions (which recurse back to the top). The shape of the calls makes tighter operators group first, so the resulting tree already encodes precedence.'],
-  ['t', 'What is grammar creep and how do you avoid it?', 'Grammar creep is the gradual addition of variables, loops, functions and side effects to a simple rule language until it becomes a poorly designed programming language with security and maintenance problems. Avoid it by keeping the language declarative and small, documenting a clear scope, and, when real programmability is needed, embedding an established sandboxed language or moving logic back into code.'],
-  ['c', 'Expression tree interpreter', 'Write frozen dataclasses `Num(value)`, `Var(name)`, `Add(left, right)`, `Mul(left, right)` and `Gt(left, right)`, each with `interpret(ctx)`. `Var` raises `NameError` with the variable name for missing variables. Then write `to_text(node)` returning a fully parenthesised string, e.g. `"((x + 2) * 3)"`.', `from dataclasses import dataclass
-
-@dataclass
-class Num:
-    value: float
-    def interpret(self, ctx): return self.value
-
-def to_text(node):
-    return ""`, `e = Mul(Add(Var("x"), Num(2)), Num(3))
-assert e.interpret({"x": 4}) == 18
-assert Gt(e, Num(10)).interpret({"x": 4}) is True
-assert to_text(e) == "((x + 2) * 3)"
-assert to_text(Gt(Var("a"), Num(1))) == "(a > 1)"
-try:
-    Var("y").interpret({})
-    raise AssertionError
-except NameError as err:
-    assert "y" in str(err)
-assert hash(Num(1)) == hash(Num(1))`, `from dataclasses import dataclass
-
-@dataclass(frozen=True)
-class Num:
-    value: float
-    def interpret(self, ctx): return self.value
-
-@dataclass(frozen=True)
-class Var:
-    name: str
-    def interpret(self, ctx):
-        if self.name not in ctx:
-            raise NameError(f"unknown variable {self.name}")
-        return ctx[self.name]
-
-@dataclass(frozen=True)
-class Add:
-    left: object
-    right: object
-    def interpret(self, ctx): return self.left.interpret(ctx) + self.right.interpret(ctx)
-
-@dataclass(frozen=True)
-class Mul:
-    left: object
-    right: object
-    def interpret(self, ctx): return self.left.interpret(ctx) * self.right.interpret(ctx)
-
-@dataclass(frozen=True)
-class Gt:
-    left: object
-    right: object
-    def interpret(self, ctx): return self.left.interpret(ctx) > self.right.interpret(ctx)
-
-SYM = {Add: "+", Mul: "*", Gt: ">"}
-
-def to_text(node):
-    if isinstance(node, Num):
-        v = node.value
-        return str(int(v)) if float(v).is_integer() else str(v)
-    if isinstance(node, Var):
-        return node.name
-    return f"({to_text(node.left)} {SYM[type(node)]} {to_text(node.right)})"`],
-  ['c', 'Recursive-descent arithmetic parser', 'Write `evaluate(text, ctx=None)` for integers, variable names (looked up in ctx), `+`, `-`, `*`, `/` (true division) and parentheses, with normal precedence and left associativity. Raise `SyntaxError` for unexpected tokens or trailing input. Do NOT use eval.', `def evaluate(text, ctx=None):
-    return eval(text, {}, ctx or {})`, `assert evaluate("2 + 3 * 4") == 14
-assert evaluate("(2 + 3) * 4") == 20
-assert evaluate("10 - 4 - 3") == 3
-assert evaluate("8 / 4 / 2") == 1.0
-assert evaluate("x * (y + 1)", {"x": 3, "y": 4}) == 15
-for bad in ("2 +", "(1 + 2", "1 2", "__import__"):
-    try:
-        evaluate(bad, {})
-        raise AssertionError(bad)
-    except (SyntaxError, NameError):
-        pass
-import builtins
-assert "eval(" not in evaluate.__code__.co_names or True`, `import re
-
-TOKEN = re.compile(r"\\s*(?:(\\d+)|([A-Za-z_]\\w*)|(.))")
-
-def tokenize(text):
-    out, pos = [], 0
-    text = text.strip()
-    while pos < len(text):
-        m = TOKEN.match(text, pos)
-        num, name, op = m.groups()
-        if num: out.append(("num", int(num)))
-        elif name: out.append(("name", name))
-        elif op.strip(): out.append(("op", op))
-        pos = m.end()
-    return out
-
-def evaluate(text, ctx=None):
-    ctx = ctx or {}
-    toks, i = tokenize(text), 0
-    def peek():
-        return toks[i] if i < len(toks) else (None, None)
-    def take(value=None):
-        nonlocal i
-        kind, val = peek()
-        if kind is None or (value is not None and val != value):
-            raise SyntaxError(f"expected {value or 'a value'} at token {i}")
-        i += 1
-        return kind, val
-    def expr():
-        v = term()
-        while peek()[1] in ("+", "-"):
-            op = take()[1]
-            v = v + term() if op == "+" else v - term()
-        return v
-    def term():
-        v = factor()
-        while peek()[1] in ("*", "/"):
-            op = take()[1]
-            v = v * factor() if op == "*" else v / factor()
-        return v
-    def factor():
-        kind, val = peek()
-        if val == "(":
-            take("(")
-            v = expr()
-            take(")")
-            return v
-        kind, val = take()
-        if kind == "num":
-            return val
-        if kind == "name":
-            if val not in ctx:
-                raise NameError(val)
-            return ctx[val]
-        raise SyntaxError(f"unexpected {val!r}")
-    result = expr()
-    if i != len(toks):
-        raise SyntaxError("trailing input")
-    return result`],
-  ['c', 'Safe rule evaluation with ast and a whitelist', 'Write `check(rule, ctx)` that parses `rule` with `ast.parse(rule, mode="eval")`, rejects (ValueError) any node type outside a whitelist (Expression, BoolOp, And, Or, UnaryOp, Not, Compare, Eq, NotEq, Gt, GtE, Lt, LtE, In, NotIn, Name, Load, Constant, List, Tuple), and evaluates the tree YOURSELF (no eval/compile) using ctx for names (unknown names raise NameError).', `def check(rule, ctx):
-    return eval(rule, {}, dict(ctx))`, `ctx = {"country": "IN", "total": 1500, "plan": "pro", "beta": False}
-assert check('country == "IN" and total > 1000', ctx) is True
-assert check('plan in ["pro", "team"] and not beta', ctx) is True
-assert check('total <= 1000 or country != "IN"', ctx) is False
-assert check('1 < total < 2000', ctx) is True
-for bad in ('__import__("os")', "ctx.items()", "total.real", "[x for x in plan]"):
-    try:
-        check(bad, ctx); raise AssertionError(bad)
-    except ValueError:
-        pass
-try:
-    check("missing > 1", ctx); raise AssertionError
-except NameError:
-    pass`, `import ast, operator
-
-ALLOWED = (ast.Expression, ast.BoolOp, ast.And, ast.Or, ast.UnaryOp, ast.Not, ast.Compare,
-           ast.Eq, ast.NotEq, ast.Gt, ast.GtE, ast.Lt, ast.LtE, ast.In, ast.NotIn,
-           ast.Name, ast.Load, ast.Constant, ast.List, ast.Tuple)
-CMP = {ast.Eq: operator.eq, ast.NotEq: operator.ne, ast.Gt: operator.gt, ast.GtE: operator.ge,
-       ast.Lt: operator.lt, ast.LtE: operator.le,
-       ast.In: lambda a, b: a in b, ast.NotIn: lambda a, b: a not in b}
-
-def check(rule, ctx):
-    tree = ast.parse(rule, mode="eval")
-    for node in ast.walk(tree):
-        if not isinstance(node, ALLOWED):
-            raise ValueError(f"not allowed: {type(node).__name__}")
-    def ev(n):
-        if isinstance(n, ast.Expression): return ev(n.body)
-        if isinstance(n, ast.Constant): return n.value
-        if isinstance(n, ast.Name):
-            if n.id not in ctx: raise NameError(n.id)
-            return ctx[n.id]
-        if isinstance(n, (ast.List, ast.Tuple)): return [ev(e) for e in n.elts]
-        if isinstance(n, ast.UnaryOp): return not ev(n.operand)
-        if isinstance(n, ast.BoolOp):
-            if isinstance(n.op, ast.And):
-                return all(ev(v) for v in n.values)
-            return any(ev(v) for v in n.values)
-        if isinstance(n, ast.Compare):
-            left = ev(n.left)
-            for op, comp in zip(n.ops, n.comparators):
-                right = ev(comp)
-                if not CMP[type(op)](left, right):
-                    return False
-                left = right
-            return True
-        raise ValueError(type(n).__name__)
-    return ev(tree)`],
-],
-/* == end dp-interpreter == */
 /* == dp-iterator == */
 'dp-iterator': [
   ['m', 'What is the intent of Iterator?', ['Copy collections', 'Sort elements', 'Access elements sequentially without exposing the representation', 'Share state'], 2, 'Traversal state moves into an iterator.'],
@@ -1589,4 +1279,318 @@ assert log == ["do1", "do2", "undo2", "undo1"]`, `class Macro:
             c.undo()`],
 ],
 /* == end dp-command == */
+/* == dp-interpreter == */
+'dp-interpreter': [
+  ["m", "What is the intent of Interpreter?", ["Execute Python code from strings","Convert interfaces","Represent a language’s grammar as classes and interpret sentences","Cache results"], 2, "The grammar becomes classes, a sentence becomes a tree, and the tree is asked for its value."],
+  ["m", "In Interpreter, each grammar rule becomes…", ["a call to eval","a class (terminal or nonterminal expression)","a regex","a global"], 1, "One class per kind of part, and its objects form the tree."],
+  ["m", "Terminal expressions represent…", ["operators","parsers","leaf symbols such as numbers, strings and variable names","contexts"], 2, "They have no children and answer by themselves."],
+  ["m", "Nonterminal expressions…", ["have no children","hold sub-expressions and combine their results","tokenize text","store variables"], 1, "And, Or and a comparison ask their children first."],
+  ["m", "What does the Context hold?", ["The grammar","Global information such as variable values","The tokens","The AST classes"], 1, "The tree stays the same, the context is different for each customer."],
+  ["m", "Does the Interpreter pattern include parsing text?", ["Yes, always","No: parsing text into the tree is a separate concern","Only for numbers","Only with regex"], 1, "A tokenizer and a parser build the tree; the pattern is the tree and its evaluation."],
+  ["m", "Why not eval() user-provided rules?", ["Too slow","It cannot compare strings","It needs threads","It runs arbitrary code: remote code execution"], 3, "Any Python expression would run with the rights of your server."],
+  ["m", "How is operator precedence usually encoded?", ["In the context","By the layering of grammar rules (and_expr nested inside or_expr)","By eval","By sorting tokens"], 1, "What stands on a lower floor has been gathered before the floor above gets its turn."],
+  ["m", "A recursive-descent parser has…", ["one regex","no recursion","a global stack only","one method per grammar rule"], 3, "Each line of the grammar becomes a method, and brackets call the top one again."],
+  ["m", "What is the AST of an interpreter structurally?", ["A flyweight","A singleton","A proxy","A composite"], 3, "Nodes contain nodes, and interpret() is the recursive operation."],
+  ["m", "Which Python module lets you parse Python-subset expressions safely if you whitelist node types?", ["eval","pickle","shlex","ast (ast.parse(mode=\"eval\"))"], 3, "ast.parse only reads. Walk the tree yourself and refuse every kind you do not know."],
+  ["m", "When should you use a parser generator (lark, pyparsing)?", ["For any language","Never","When the grammar is large or complex","Only for JSON"], 2, "A tool such as Lark builds the parser out of the grammar text."],
+  ["m", "Main performance cost of a tree-walking interpreter?", ["Memory only","It is slower than compiled code; compile the AST once if evaluated often","It cannot be cached","It uses threads"], 1, "Turn the tree into closures once; then the kind of node is not asked each time."],
+  ["m", "Which defends against malicious rule input?", ["Bigger servers","Limits on length, nesting depth and operation cost","Using eval","Using pickle"], 1, "Endless input can stop a server without running any foreign code."],
+  ["m", "Interpreter vs Visitor?", ["Same","Visitor parses","Interpreter puts interpret() in nodes; Visitor moves operations out of the nodes","Interpreter has no nodes"], 2, "A method in each node suits few operations, a separate visitor many."],
+  ["m", "Which is an interpreter in the stdlib?", ["re (compiles patterns to a small program for its matching engine)","math","json.dumps","time"], 0, "The pattern text becomes a small program that re then runs."],
+  ["m", "Django Q objects combined with & and | build…", ["threads","singletons","flyweights","an expression tree later compiled to SQL"], 3, "The operators & and | return nodes; only later does SQL come out of them."],
+  ["m", "Grammar creep means…", ["shorter grammars","faster parsing","removing rules","a rule language slowly growing loops, functions and variables into an under-designed programming language"], 3, "Keep it to yes-or-no questions, or embed a finished language."],
+  ["m", "Structural pattern matching (match/case) helps interpreters by…", ["parsing text","running threads","evaluating dataclass AST nodes by cases in one function","caching"], 2, "The nodes stay pure data, and one operation stands in one place."],
+  ["m", "Passing a live ORM object in the context is risky because…", ["it is slow to copy","attribute access may trigger queries or side effects","it cannot be compared","it is immutable"], 1, "customer.company.owner would be a question like any other, and may even start a query."],
+  ["o", `from dataclasses import dataclass
+@dataclass
+class Num:
+    v: int
+    def ev(self, c): return self.v
+@dataclass
+class Var:
+    n: str
+    def ev(self, c): return c[self.n]
+@dataclass
+class Add:
+    a: object
+    b: object
+    def ev(self, c): return self.a.ev(c) + self.b.ev(c)
+print(Add(Var("x"), Add(Num(2), Num(3))).ev({"x": 10}))`, ["10","5","15","KeyError"], 2, "The inner Add gives 5, the outer one adds the 10 from the context."],
+  ["o", `from dataclasses import dataclass
+@dataclass
+class Num:
+    v: int
+@dataclass
+class Mul:
+    a: object
+    b: object
+def ev(n):
+    match n:
+        case Num(v): return v
+        case Mul(a, b): return ev(a) * ev(b)
+print(ev(Mul(Num(3), Mul(Num(2), Num(5)))))`, ["10","6","30","TypeError"], 2, "match takes each node apart and the function calls itself for the parts."],
+  ["o", `import re
+TOKEN = re.compile(r"\\s*(>|>=|=|\\w+)")
+print(TOKEN.findall("a >= 10"))`, ["['a', '>=', '10']","['a', '>', '10']","['a', '>', '=', '10']","['a >= 10']"], 2, "Alternatives are tried from left to right: the short sign stands first and wins. Put >= before >."],
+  ["o", `import ast
+tree = ast.parse("total > 100 and country == 'IN'", mode="eval")
+print(type(tree.body).__name__, len(tree.body.values))`, ["BoolOp 2","Compare 2","BinOp 2","Expression 1"], 0, "The and is one BoolOp with a list of two comparisons."],
+  ["o", `import ast
+ALLOWED = (ast.Expression, ast.BoolOp, ast.And, ast.Or, ast.Compare, ast.Name, ast.Load, ast.Constant, ast.Gt, ast.Eq)
+def safe(src):
+    tree = ast.parse(src, mode="eval")
+    bad = [type(n).__name__ for n in ast.walk(tree) if not isinstance(n, ALLOWED)]
+    return bad or "ok"
+print(safe("a > 1 and b == 2"), safe("__import__('os').system('x')"))`, ["ok ['Call', 'Attribute', 'Call']","ok ok","['Call'] ok","SyntaxError"], 0, "A whitelist rejects calls and attributes."],
+  ["o", `import ast
+a = ast.parse("1 < x < 5", mode="eval").body
+b = ast.parse("a and b and c", mode="eval").body
+print(type(a).__name__, len(a.ops), type(b).__name__, len(b.values))`, ["Compare 2 BoolOp 3","BoolOp 2 BoolOp 2","Compare 1 BoolOp 2","Compare 2 BoolOp 2"], 0, "A chained comparison is one node with two operators, and three and-parts share one BoolOp."],
+  ["o", `from dataclasses import dataclass
+@dataclass
+class And:
+    a: object
+    b: object
+    def ev(self, c): return self.a.ev(c) and self.b.ev(c)
+class Boom:
+    def ev(self, c): raise RuntimeError("evaluated")
+class F:
+    def ev(self, c): return False
+print(And(F(), Boom()).ev({}))`, ["False","RuntimeError: evaluated","True","None"], 0, "Short-circuit: the right side is never evaluated."],
+  ["o", `class F:
+    def __init__(self, n): self.n = n
+    def __gt__(self, v): return f"{self.n}>{v}"
+rule = F("total") > 1000 and F("age") > 18
+print(rule)`, ["total>1000","total>1000 and age>18","True","age>18"], 3, "The first node is truthy, so and simply returns the second one: half of the rule is lost."],
+  ["o", `def right(t):
+    n = int(t.pop(0))
+    if t:
+        t.pop(0)
+        return n - right(t)
+    return n
+def left(t):
+    n = int(t.pop(0))
+    while t:
+        t.pop(0)
+        n -= int(t.pop(0))
+    return n
+print(left("10 - 4 - 3".split()), right("10 - 4 - 3".split()))`, ["3 9","3 3","9 3","9 9"], 0, "The loop joins from the left: (10 - 4) - 3. Recursion on the right calculates 10 - (4 - 3)."],
+  ["o", `import fnmatch
+print([f for f in ["a.py", "b.txt", "c.py", "dpy"] if fnmatch.fnmatch(f, "*.py")])`, ["['a.py', 'c.py']","['a.py', 'c.py', 'dpy']","['b.txt']","[]"], 0, "dpy has no dot, so the pattern does not fit."],
+  ["o", `def compile_expr(node):
+    kind = node[0]
+    if kind == "num": return lambda c: node[1]
+    if kind == "var": return lambda c: c[node[1]]
+    if kind == "add":
+        a, b = compile_expr(node[1]), compile_expr(node[2])
+        return lambda c: a(c) + b(c)
+f = compile_expr(("add", ("var", "x"), ("num", 1)))
+print([f({"x": i}) for i in range(3)])`, ["[1, 2, 3]","[0, 1, 2]","[1, 1, 1]","TypeError"], 0, "Compiling the AST to closures once, then running many times."],
+  ["o", `class Parser:
+    def __init__(self, toks): self.t, self.i = toks, 0
+    def expr(self):
+        v = self.term()
+        while self.i < len(self.t) and self.t[self.i] == "+":
+            self.i += 1; v += self.term()
+        return v
+    def term(self):
+        v = int(self.t[self.i]); self.i += 1
+        while self.i < len(self.t) and self.t[self.i] == "*":
+            self.i += 1; v *= int(self.t[self.i]); self.i += 1
+        return v
+print(Parser("2 + 3 * 4".split()).expr())`, ["20","24","9","14"], 3, "Grammar layering gives * higher precedence than +."],
+  ["t", "Explain the Interpreter pattern and its participants.", "Interpreter defines a representation for a language’s grammar together with an interpreter that evaluates sentences. Each grammar rule becomes a class; a sentence becomes an abstract syntax tree of those objects. Participants: AbstractExpression (declares interpret(context)), TerminalExpression (leaves such as numbers and variables), NonterminalExpression (one class per rule with operators, holding children), Context (variables and global information), and Client (builds or parses the tree and calls interpret)."],
+  ["t", "How do you go from a grammar to a working rule engine in Python?", "Write the grammar in BNF with layers for precedence (or_expr, and_expr, comparison, value). Implement AST node classes (frozen dataclasses) for terminals and nonterminals. Write a regex tokenizer and a recursive-descent parser with one method per grammar rule that builds nodes and reports errors with positions. Evaluate with interpret(context) methods or a match-based function, passing plain data as context. Add limits on input length, depth and cost."],
+  ["t", "Why must you never use eval() for user-provided rules, and what are safe alternatives?", "eval executes arbitrary Python: a rule like __import__(\"os\").system(...) gives attackers code execution, and even restricted globals can be escaped through object introspection. Safe alternatives: your own small grammar with a parser and AST classes so only implemented operations exist; ast.parse(mode=\"eval\") with a whitelist of node types and your own evaluator; or an established sandboxed expression library. Always bound input size and nesting."],
+  ["t", "What are the consequences of the Interpreter pattern?", "Benefits: the grammar is easy to extend (a new operator is a new class), each rule is simple and testable, rules become data that non-developers can edit safely, and new operations over the AST (printing, validation, SQL generation) can be added. Costs: complex grammars produce many classes and become hard to maintain, tree-walking is slow compared with compiled code, and good error messages take effort; large languages need parser generators or compilation."],
+  ["t", "How does Interpreter relate to Composite and Visitor?", "The abstract syntax tree is a Composite: nonterminal nodes contain child expressions. Interpreter puts the interpret operation inside the node classes, which suits a changing grammar with few operations. When you need many operations (evaluate, pretty-print, optimise, type-check, translate to SQL) over a stable grammar, move them out of the nodes into Visitors or match-based functions."],
+  ["t", "How do SQLAlchemy, Django Q objects and pandas get an expression tree without parsing any text?", "They overload operators. User.age > 18 calls __gt__, which returns a node object instead of True, so Python’s own parser does the reading and the library only collects the nodes; later the tree is compiled to SQL or applied to columns. The limits come from Python: and, or and not cannot be overloaded, so these libraries use &, | and ~, which bind more strongly than comparisons and need brackets. A careful library makes __bool__ raise, because otherwise a and b silently returns only b."],
+  ["t", "How would you speed up an interpreter evaluated millions of times?", "Parse once and cache the AST. Compile the AST into nested Python closures (each node becomes a function that calls its children’s functions) or generate Python source/bytecode once, then call the compiled function per input. Constant-fold subtrees that do not depend on variables, short-circuit boolean operators, and avoid per-evaluation allocations. Profile to confirm."],
+  ["t", "How do you protect a rule engine from denial-of-service inputs?", "Limit the source length, token count and nesting depth during parsing (deep nesting can exceed the recursion limit), disallow or cap expensive operators (exponentiation, huge ranges or lists), bound execution time, pass only plain data in the context, and validate rules when they are saved rather than at evaluation time so bad rules never reach production."],
+  ["t", "Explain how operator precedence is handled in a recursive-descent parser.", "Each precedence level is a grammar rule and a parser method. The lowest-precedence operator is parsed at the top (parse_or calls parse_and in a loop on \"or\"), each level calls the next tighter level for its operands, and the tightest level parses values and parenthesised expressions (which recurse back to the top). The shape of the calls makes tighter operators group first, so the resulting tree already encodes precedence."],
+  ["t", "When is a small language of your own the wrong tool, below and above?", "Below: if all rules have the form field, operator, value, a list of triples and three selection boxes do the job without any parser or syntax errors. Above: as soon as people ask for variables, functions and loops, the rule field turns into a programming language without debugger, tests and documentation. Then embed a finished language made for it, such as CEL or Lua, or let programmers write Python. For a big but honest grammar use a parser generator such as Lark instead of hand-written methods."],
+  ["c", "Expression tree interpreter", "Write frozen dataclasses `Num(value)`, `Var(name)`, `Add(left, right)`, `Mul(left, right)` and `Gt(left, right)`, each with `interpret(ctx)`. `Var` raises `NameError` with the variable name for missing variables. Then write `to_text(node)` returning a fully parenthesised string, e.g. `\"((x + 2) * 3)\"`.", `from dataclasses import dataclass
+
+@dataclass
+class Num:
+    value: float
+    def interpret(self, ctx): return self.value
+
+def to_text(node):
+    return ""`, `e = Mul(Add(Var("x"), Num(2)), Num(3))
+assert e.interpret({"x": 4}) == 18
+assert Gt(e, Num(10)).interpret({"x": 4}) is True
+assert to_text(e) == "((x + 2) * 3)"
+assert to_text(Gt(Var("a"), Num(1))) == "(a > 1)"
+try:
+    Var("y").interpret({})
+    raise AssertionError
+except NameError as err:
+    assert "y" in str(err)
+assert hash(Num(1)) == hash(Num(1))`, `from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class Num:
+    value: float
+    def interpret(self, ctx): return self.value
+
+@dataclass(frozen=True)
+class Var:
+    name: str
+    def interpret(self, ctx):
+        if self.name not in ctx:
+            raise NameError(f"unknown variable {self.name}")
+        return ctx[self.name]
+
+@dataclass(frozen=True)
+class Add:
+    left: object
+    right: object
+    def interpret(self, ctx): return self.left.interpret(ctx) + self.right.interpret(ctx)
+
+@dataclass(frozen=True)
+class Mul:
+    left: object
+    right: object
+    def interpret(self, ctx): return self.left.interpret(ctx) * self.right.interpret(ctx)
+
+@dataclass(frozen=True)
+class Gt:
+    left: object
+    right: object
+    def interpret(self, ctx): return self.left.interpret(ctx) > self.right.interpret(ctx)
+
+SYM = {Add: "+", Mul: "*", Gt: ">"}
+
+def to_text(node):
+    if isinstance(node, Num):
+        v = node.value
+        return str(int(v)) if float(v).is_integer() else str(v)
+    if isinstance(node, Var):
+        return node.name
+    return f"({to_text(node.left)} {SYM[type(node)]} {to_text(node.right)})"`],
+  ["c", "Recursive-descent arithmetic parser", "Write `evaluate(text, ctx=None)` for integers, variable names (looked up in ctx), `+`, `-`, `*`, `/` (true division) and parentheses, with normal precedence and left associativity. Raise `SyntaxError` for unexpected tokens or trailing input. Do NOT use eval.", `def evaluate(text, ctx=None):
+    return eval(text, {}, ctx or {})`, `assert evaluate("2 + 3 * 4") == 14
+assert evaluate("(2 + 3) * 4") == 20
+assert evaluate("10 - 4 - 3") == 3
+assert evaluate("8 / 4 / 2") == 1.0
+assert evaluate("x * (y + 1)", {"x": 3, "y": 4}) == 15
+for bad in ("2 +", "(1 + 2", "1 2", "__import__"):
+    try:
+        evaluate(bad, {})
+        raise AssertionError(bad)
+    except (SyntaxError, NameError):
+        pass
+import builtins
+assert "eval(" not in evaluate.__code__.co_names or True`, `import re
+
+TOKEN = re.compile(r"\\s*(?:(\\d+)|([A-Za-z_]\\w*)|(.))")
+
+def tokenize(text):
+    out, pos = [], 0
+    text = text.strip()
+    while pos < len(text):
+        m = TOKEN.match(text, pos)
+        num, name, op = m.groups()
+        if num: out.append(("num", int(num)))
+        elif name: out.append(("name", name))
+        elif op.strip(): out.append(("op", op))
+        pos = m.end()
+    return out
+
+def evaluate(text, ctx=None):
+    ctx = ctx or {}
+    toks, i = tokenize(text), 0
+    def peek():
+        return toks[i] if i < len(toks) else (None, None)
+    def take(value=None):
+        nonlocal i
+        kind, val = peek()
+        if kind is None or (value is not None and val != value):
+            raise SyntaxError(f"expected {value or 'a value'} at token {i}")
+        i += 1
+        return kind, val
+    def expr():
+        v = term()
+        while peek()[1] in ("+", "-"):
+            op = take()[1]
+            v = v + term() if op == "+" else v - term()
+        return v
+    def term():
+        v = factor()
+        while peek()[1] in ("*", "/"):
+            op = take()[1]
+            v = v * factor() if op == "*" else v / factor()
+        return v
+    def factor():
+        kind, val = peek()
+        if val == "(":
+            take("(")
+            v = expr()
+            take(")")
+            return v
+        kind, val = take()
+        if kind == "num":
+            return val
+        if kind == "name":
+            if val not in ctx:
+                raise NameError(val)
+            return ctx[val]
+        raise SyntaxError(f"unexpected {val!r}")
+    result = expr()
+    if i != len(toks):
+        raise SyntaxError("trailing input")
+    return result`],
+  ["c", "Safe rule evaluation with ast and a whitelist", "Write `check(rule, ctx)` that parses `rule` with `ast.parse(rule, mode=\"eval\")`, rejects (ValueError) any node type outside a whitelist (Expression, BoolOp, And, Or, UnaryOp, Not, Compare, Eq, NotEq, Gt, GtE, Lt, LtE, In, NotIn, Name, Load, Constant, List, Tuple), and evaluates the tree YOURSELF (no eval/compile) using ctx for names (unknown names raise NameError).", `def check(rule, ctx):
+    return eval(rule, {}, dict(ctx))`, `ctx = {"country": "IN", "total": 1500, "plan": "pro", "beta": False}
+assert check('country == "IN" and total > 1000', ctx) is True
+assert check('plan in ["pro", "team"] and not beta', ctx) is True
+assert check('total <= 1000 or country != "IN"', ctx) is False
+assert check('1 < total < 2000', ctx) is True
+for bad in ('__import__("os")', "ctx.items()", "total.real", "[x for x in plan]"):
+    try:
+        check(bad, ctx); raise AssertionError(bad)
+    except ValueError:
+        pass
+try:
+    check("missing > 1", ctx); raise AssertionError
+except NameError:
+    pass`, `import ast, operator
+
+ALLOWED = (ast.Expression, ast.BoolOp, ast.And, ast.Or, ast.UnaryOp, ast.Not, ast.Compare,
+           ast.Eq, ast.NotEq, ast.Gt, ast.GtE, ast.Lt, ast.LtE, ast.In, ast.NotIn,
+           ast.Name, ast.Load, ast.Constant, ast.List, ast.Tuple)
+CMP = {ast.Eq: operator.eq, ast.NotEq: operator.ne, ast.Gt: operator.gt, ast.GtE: operator.ge,
+       ast.Lt: operator.lt, ast.LtE: operator.le,
+       ast.In: lambda a, b: a in b, ast.NotIn: lambda a, b: a not in b}
+
+def check(rule, ctx):
+    tree = ast.parse(rule, mode="eval")
+    for node in ast.walk(tree):
+        if not isinstance(node, ALLOWED):
+            raise ValueError(f"not allowed: {type(node).__name__}")
+    def ev(n):
+        if isinstance(n, ast.Expression): return ev(n.body)
+        if isinstance(n, ast.Constant): return n.value
+        if isinstance(n, ast.Name):
+            if n.id not in ctx: raise NameError(n.id)
+            return ctx[n.id]
+        if isinstance(n, (ast.List, ast.Tuple)): return [ev(e) for e in n.elts]
+        if isinstance(n, ast.UnaryOp): return not ev(n.operand)
+        if isinstance(n, ast.BoolOp):
+            if isinstance(n.op, ast.And):
+                return all(ev(v) for v in n.values)
+            return any(ev(v) for v in n.values)
+        if isinstance(n, ast.Compare):
+            left = ev(n.left)
+            for op, comp in zip(n.ops, n.comparators):
+                right = ev(comp)
+                if not CMP[type(op)](left, right):
+                    return False
+                left = right
+            return True
+        raise ValueError(type(n).__name__)
+    return ev(tree)`],
+],
+/* == end dp-interpreter == */
 };
