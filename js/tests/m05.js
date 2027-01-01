@@ -1,245 +1,21 @@
 export default {
-/* == context-managers == */
-'context-managers': [
-  ['m', 'Which methods make an object a context manager?', ['__open__ and __close__', '__enter__ and __exit__', '__init__ and __del__', '__aenter__ only'], 1, 'Async: __aenter__/__aexit__.'],
-  ['m', 'What does the `as` target in `with cm as x` receive?', ['cm itself always', 'The return value of cm.__enter__()', 'The exit value', 'None'], 1, 'Often self, but not always (open returns the file, which is self).'],
-  ['m', 'What arguments does __exit__ receive?', ['None', '(exc_type, exc_value, traceback), all None if no exception', 'The return value', 'self only'], 1, 'Lets it inspect errors.'],
-  ['m', 'What happens if __exit__ returns True?', ['The exception is re-raised', 'The exception is suppressed', 'Nothing', 'The block is retried'], 1, 'Return falsy (None) to propagate.'],
-  ['m', 'Is __exit__ called if __enter__ raises?', ['Yes', 'No: the with block was never entered', 'Only for async', 'Only with ExitStack'], 1, 'Cleanup in __enter__ failures must be handled inside __enter__.'],
-  ['m', 'What does `@contextlib.contextmanager` turn into a context manager?', ['A class', 'A generator function that yields once', 'An async function', 'A lambda'], 1, 'Code before yield = enter; after = exit.'],
-  ['m', 'In a @contextmanager generator, how do you guarantee cleanup when the block raises?', ['Code after yield always runs', 'Wrap the yield in try/finally', 'Use return', 'Use __del__'], 1, 'The exception is thrown in at the yield.'],
-  ['m', 'What is `contextlib.ExitStack` for?', ['Exceptions', 'Managing a dynamic number of context managers and callbacks with LIFO cleanup', 'Threads', 'Async only'], 1, 'enter_context, callback, pop_all.'],
-  ['m', 'In what order are multiple managers exited in `with a, b:`?', ['a then b', 'b then a (reverse order)', 'Random', 'Simultaneously'], 1, 'LIFO, like nested with blocks.'],
-  ['m', 'What does `contextlib.suppress(FileNotFoundError)` do?', ['Logs the error', 'Silently ignores that exception type inside the block', 'Retries', 'Raises a different error'], 1, 'Use narrowly.'],
-  ['m', 'What does `contextlib.closing(obj)` do?', ['Opens obj', 'Calls obj.close() on exit', 'Deletes obj', 'Suppresses errors'], 1, 'For objects with close() but no __exit__.'],
-  ['m', 'Which statement is used with async context managers?', ['with', 'async with', 'await with', 'yield with'], 1, 'Calls __aenter__/__aexit__.'],
-  ['m', 'What is `contextlib.nullcontext` for?', ['Raising errors', 'A do-nothing manager for optional context (conditionally using a lock, etc.)', 'Closing files', 'Async only'], 1, 'Avoids duplicating code paths.'],
-  ['m', 'Why are context managers preferable to try/finally?', ['Faster', 'They package setup and guaranteed cleanup into a reusable, named unit', 'They catch all exceptions', 'They are required'], 1, 'Reuse and readability.'],
-  ['m', 'What does `redirect_stdout(buffer)` do?', ['Closes stdout', 'Temporarily sends print output to buffer', 'Logs output', 'Raises'], 1, 'Restores on exit (not thread-safe).'],
-  ['m', 'A @contextmanager generator that yields twice…', ['is fine', 'raises RuntimeError: generator didn’t stop', 'yields both values', 'is ignored'], 1, 'Exactly one yield per run.'],
-  ['m', 'Is a single instance of a class-based context manager always reusable?', ['Yes', 'Only if it resets state in __enter__; some managers are single-use or not re-entrant', 'Never', 'Only with ExitStack'], 1, 'E.g. files cannot be reopened; locks are reusable.'],
-  ['m', 'Which built-in objects are context managers?', ['list, dict', 'open files, locks, decimal.localcontext, sockets', 'int, str', 'tuples'], 1, 'Plus many library objects (sessions, transactions).'],
-  ['m', 'How does `with lock:` behave if the block raises?', ['The lock stays held', 'The lock is released by __exit__, then the exception propagates', 'The exception is suppressed', 'Deadlock'], 1, 'Guaranteed release.'],
-  ['m', 'Parenthesised multi-line with statements `with (A() as a, B() as b):` are official since…', ['3.6', '3.10', '3.12', '2.7'], 1, 'Officially supported in 3.10.'],
-  ['o', `class CM:
-    def __enter__(self):
-        print("enter"); return "value"
-    def __exit__(self, t, v, tb):
-        print("exit", t.__name__ if t else None); return False
-with CM() as x:
-    print("body", x)`, ["enter\nbody value\nexit None", "enter\nbody <CM>\nexit None", "body value\nenter\nexit None", "enter\nexit None\nbody value"], 0, 'as gets __enter__’s return.'],
-  ['o', `class Swallow:
-    def __enter__(self): return self
-    def __exit__(self, t, v, tb):
-        print("caught", t.__name__)
-        return True
-with Swallow():
-    1 / 0
-print("after")`, ["caught ZeroDivisionError\nafter", "ZeroDivisionError", "after", "caught ZeroDivisionError"], 0, 'Returning True suppresses.'],
-  ['o', `from contextlib import contextmanager
-@contextmanager
-def tag(n):
-    print("<" + n + ">")
-    try:
-        yield
-    finally:
-        print("</" + n + ">")
-try:
-    with tag("a"):
-        raise KeyError
-except KeyError:
-    print("handled")`, ["<a>\n</a>\nhandled", "<a>\nhandled\n</a>", "<a>\nhandled", "</a>\nhandled"], 0, 'finally runs before the exception reaches the caller.'],
-  ['o', `from contextlib import contextmanager
-@contextmanager
-def tag(n):
-    print("open", n)
-    yield
-    print("close", n)
-try:
-    with tag("x"):
-        raise ValueError
-except ValueError:
-    print("handled")`, ["open x\nhandled", "open x\nclose x\nhandled", "open x\nhandled\nclose x", "handled"], 0, 'Without try/finally the cleanup is skipped.'],
-  ['o', `class M:
-    def __init__(self, n): self.n = n
-    def __enter__(self): print("in", self.n); return self
-    def __exit__(self, *e): print("out", self.n)
-with M(1), M(2):
-    print("body")`, ["in 1\nin 2\nbody\nout 2\nout 1", "in 1\nin 2\nbody\nout 1\nout 2", "in 2\nin 1\nbody\nout 1\nout 2", "body"], 0, 'Reverse-order exit.'],
-  ['o', `from contextlib import ExitStack
-log = []
-with ExitStack() as stack:
-    for i in range(3):
-        stack.callback(log.append, i)
-    log.append("body")
-print(log)`, ["['body', 2, 1, 0]", "['body', 0, 1, 2]", "[0, 1, 2, 'body']", "['body']"], 0, 'Callbacks run LIFO.'],
-  ['o', `from contextlib import suppress
-with suppress(KeyError):
-    {}["x"]
-    print("not reached")
-print("done")`, ["done", "not reached\ndone", "KeyError", "not reached"], 0, 'The block stops at the error.'],
-  ['o', `import io
-from contextlib import redirect_stdout
-buf = io.StringIO()
-with redirect_stdout(buf):
-    print("hidden")
-print("captured:", buf.getvalue().strip())`, ["captured: hidden", "hidden\ncaptured: hidden", "captured:", "hidden"], 0, 'stdout restored after the block.'],
-  ['o', `class Fails:
-    def __enter__(self): raise RuntimeError("enter failed")
-    def __exit__(self, *e): print("exit called")
-try:
-    with Fails():
-        print("body")
-except RuntimeError as e:
-    print(e)`, ["enter failed", "exit called\nenter failed", "body\nexit called", "body"], 0, '__exit__ is not called when __enter__ fails.'],
-  ['o', `from contextlib import nullcontext
-def work(lock=None):
-    with lock or nullcontext("no-lock") as x:
-        return x
-print(work())`, ["no-lock", "None", "TypeError", "nullcontext"], 0, 'nullcontext(enter_result) returns its argument.'],
-  ['o', `from contextlib import contextmanager
-@contextmanager
-def transaction(log):
-    log.append("begin")
-    try:
-        yield
-        log.append("commit")
-    except Exception:
-        log.append("rollback")
-        raise
-log = []
-try:
-    with transaction(log):
-        raise ValueError
-except ValueError:
-    pass
-with transaction(log):
-    pass
-print(log)`, ["['begin', 'rollback', 'begin', 'commit']", "['begin', 'commit', 'begin', 'commit']", "['begin', 'rollback']", "['begin', 'begin', 'commit']"], 0, 'Commit only without errors.'],
-  ['o', `import asyncio
-class A:
-    async def __aenter__(self): print("aenter"); return 1
-    async def __aexit__(self, *e): print("aexit")
-async def main():
-    async with A() as v:
-        print("body", v)
-await main()`, ["aenter\nbody 1\naexit", "body 1", "aenter\naexit\nbody 1", "TypeError"], 0, 'async with.'],
-  ['t', 'Walk through exactly what `with EXPR as VAR: BLOCK` does.', 'Python evaluates EXPR to get the manager, looks up `__enter__` and `__exit__` on its type, calls `__enter__()` and binds the result to VAR, then runs BLOCK inside an implicit try. If BLOCK raises, `__exit__(type, value, traceback)` is called; if it returns a truthy value the exception is suppressed, otherwise it propagates. If BLOCK completes normally (or via return/break/continue), `__exit__(None, None, None)` is called.\nIf `__enter__` itself raises, `__exit__` is not called. Multiple managers in one statement nest left to right and exit in reverse.'],
-  ['t', 'Compare class-based context managers with @contextmanager.', 'Class-based managers implement `__enter__`/`__exit__` explicitly: best when the manager has state, configuration, methods, needs to be reusable or re-entrant, or when exception handling logic is complex. @contextmanager turns a generator into a manager: code before `yield` is setup, the yielded value is the `as` target, and code after is teardown; exceptions from the block are thrown in at the yield, so use try/finally (or except/raise) for guaranteed cleanup.\nGenerators are shorter for simple setup/teardown pairs; remember they are single-use per call and must yield exactly once.'],
-  ['t', 'Why is ExitStack useful? Give two scenarios.', 'ExitStack manages a variable number of context managers and cleanup callbacks determined at runtime, exiting them in LIFO order even if some fail, and can transfer ownership with `pop_all()`.\nScenarios: opening an unknown number of files from a list (`files = [stack.enter_context(open(p)) for p in paths]`); conditionally acquiring resources; building a resource in several steps where a failure midway must clean up the already-acquired parts, and on success handing them off (`stack.pop_all()`); registering teardown for plugins in reverse setup order.'],
-  ['t', 'When should a context manager suppress exceptions, and what are the risks?', 'Suppression (returning True from __exit__) is appropriate only for narrow, expected conditions where ignoring the error is the correct behaviour: `contextlib.suppress(FileNotFoundError)` when deleting a file that may not exist, or a manager whose purpose is to catch and record errors (test helpers like pytest.raises). It should check the exception type precisely.\nRisks: hiding bugs (a broad suppress swallowing TypeError), skipping the rest of the block silently, and leaving state inconsistent. Never suppress BaseException subclasses like KeyboardInterrupt or CancelledError.'],
-  ['t', 'How do context managers relate to resource safety in the presence of exceptions?', 'They guarantee that release code runs on every exit path: normal completion, return, break, and exceptions, so files are closed, locks released, transactions committed or rolled back, temporary state restored. This removes a whole class of leaks that hand-written cleanup misses on error paths.\nRelying on garbage collection (`__del__`, refcounting) instead is non-deterministic in other implementations and unsafe for locks or transactions. The with statement makes the lifetime of a resource visible in the code structure.'],
-  ['t', 'Design a context manager for a database transaction.', '`__enter__` begins a transaction (or a savepoint for nested use) and returns the connection/session. `__exit__` commits if no exception occurred, rolls back otherwise, and returns False so the exception propagates; errors during commit should also trigger rollback. Support nesting with savepoints, and make it async (`async with`) for async drivers.\nWith @contextmanager: `conn.begin(); try: yield conn; conn.commit() except BaseException: conn.rollback(); raise`. Tests should cover commit, rollback on error, and errors in commit itself.'],
-  ['t', 'What are async context managers and when are they needed?', 'Async context managers implement `async def __aenter__` and `async def __aexit__` and are used with `async with`; setup and teardown can await I/O (opening a connection, acquiring an asyncio.Lock, starting a transaction, closing an HTTP session). `contextlib.asynccontextmanager` builds them from async generators, and `AsyncExitStack` manages several.\nUsing a sync context manager for async resources would block the event loop during setup/teardown, or not work at all.'],
-  ['t', 'Explain why contextlib.contextmanager generators must use try/finally.', 'When the with-block raises, contextmanager calls `gen.throw(exc)`, which raises the exception at the yield inside the generator. Any code after the yield that is not in a finally or except block is skipped, so cleanup would not run on errors. Only on normal exit does the generator resume after the yield normally.\nThe correct template is `setup; try: yield value finally: cleanup` (or except/re-raise for commit/rollback logic). Forgetting this is one of the most common context manager bugs.'],
-  ['t', 'What does it mean for a context manager to be reusable or re-entrant?', 'Single-use managers can only be entered once (a file object, an ExitStack after use, a @contextmanager instance). Reusable managers can be used in several sequential with statements (threading.Lock, decimal.localcontext created fresh, redirect_stdout instance). Re-entrant managers can be entered again while already active, i.e. nested in the same thread (threading.RLock, suppress).\nDocument which kind your manager is; for reusability reset state in __enter__, and for re-entrancy keep a stack or counter of active entries.'],
-  ['t', 'How can a context manager temporarily change global state safely?', 'Save the old value in `__enter__`, set the new one, and restore the saved value in `__exit__` (in a finally for generator-based managers), regardless of exceptions. Examples: `os.chdir` (contextlib.chdir in 3.11), environment variables, logging levels, decimal precision, sys.stdout.\nCaveats: global state is shared by threads and async tasks, so such managers are not concurrency-safe; prefer contextvars for per-task context and pass configuration explicitly where possible.'],
-  ['c', 'Timer context manager', 'Write class `Timer` usable as `with Timer() as t:`; after the block `t.elapsed` holds the seconds (float). Exceptions must propagate, and elapsed must still be recorded. Re-using the same Timer instance must measure the new block.', `import time
-
-class Timer:
-    def __enter__(self):
-        self.start = time.perf_counter()
-    def __exit__(self, *exc):
-        self.elapsed = time.perf_counter() - self.start
-        return True`, `import time
-with Timer() as t:
-    time.sleep(0.02)
-assert t.elapsed >= 0.015
-try:
-    with t:
-        raise KeyError
-except KeyError:
-    pass
-else:
-    raise AssertionError("exceptions must propagate")
-assert 0 <= t.elapsed < 0.015`, `import time
-
-class Timer:
-    def __enter__(self):
-        self.start = time.perf_counter()
-        self.elapsed = None
-        return self
-    def __exit__(self, *exc):
-        self.elapsed = time.perf_counter() - self.start
-        return False`],
-  ['c', 'Temporary environment', 'Write `@contextmanager` function `temp_env(**changes)` that sets environment variables (value None means unset) inside the block and restores the exact previous state afterwards, even on errors.', `import os
-from contextlib import contextmanager
-
-@contextmanager
-def temp_env(**changes):
-    os.environ.update(changes)
-    yield`, `import os
-os.environ["KEEP"] = "1"; os.environ.pop("NEWVAR", None)
-try:
-    with temp_env(KEEP="2", NEWVAR="x", HOME=None):
-        assert os.environ["KEEP"] == "2" and os.environ["NEWVAR"] == "x" and "HOME" not in os.environ
-        raise RuntimeError
-except RuntimeError:
-    pass
-assert os.environ["KEEP"] == "1" and "NEWVAR" not in os.environ`, `import os
-from contextlib import contextmanager
-
-@contextmanager
-def temp_env(**changes):
-    saved = {k: os.environ.get(k) for k in changes}
-    try:
-        for k, v in changes.items():
-            if v is None:
-                os.environ.pop(k, None)
-            else:
-                os.environ[k] = v
-        yield
-    finally:
-        for k, v in saved.items():
-            if v is None:
-                os.environ.pop(k, None)
-            else:
-                os.environ[k] = v`],
-  ['c', 'All-or-nothing resource acquisition', 'Write `open_all(factories)` returning a context manager (use ExitStack) that enters every context manager produced by the given zero-argument factories and yields the list of entered values. If any factory or enter fails, all already-entered managers must be exited before the error propagates.', `from contextlib import contextmanager
-
-@contextmanager
-def open_all(factories):
-    yield [f().__enter__() for f in factories]`, `log = []
-class R:
-    def __init__(self, n, fail=False): self.n, self.fail = n, fail
-    def __enter__(self):
-        if self.fail: raise IOError(self.n)
-        log.append("open " + self.n); return self.n
-    def __exit__(self, *e): log.append("close " + self.n)
-with open_all([lambda: R("a"), lambda: R("b")]) as vals:
-    assert vals == ["a", "b"]
-assert log == ["open a", "open b", "close b", "close a"]
-log.clear()
-try:
-    with open_all([lambda: R("a"), lambda: R("x", fail=True)]):
-        pass
-except IOError:
-    pass
-assert log == ["open a", "close a"], log`, `from contextlib import contextmanager, ExitStack
-
-@contextmanager
-def open_all(factories):
-    with ExitStack() as stack:
-        yield [stack.enter_context(f()) for f in factories]`],
-],
-/* == end context-managers == */
 /* == exceptions-deep == */
 'exceptions-deep': [
-  ['m', 'What is the root of the exception hierarchy?', ['Exception', 'BaseException', 'Error', 'object'], 1, 'Exception is for ordinary errors.'],
-  ['m', 'Which exceptions do NOT inherit from Exception?', ['ValueError', 'KeyboardInterrupt, SystemExit, GeneratorExit (and asyncio.CancelledError since 3.8)', 'OSError', 'KeyError'], 1, 'So `except Exception` does not swallow them.'],
-  ['m', 'What does `raise NewError(...) from exc` set?', ['__context__ only', '__cause__ (explicit chaining) and suppresses the implicit context display', 'Nothing', '__traceback__ only'], 1, 'Traceback says “The above exception was the direct cause…”.'],
-  ['m', 'What is implicit chaining?', ['raise from', 'An exception raised while handling another gets __context__ set automatically', 'A bug', 'ExceptionGroup'], 1, '“During handling of the above exception, another exception occurred”.'],
-  ['m', 'What does `raise ... from None` do?', ['Raises None', 'Suppresses the chained context in the traceback', 'Re-raises', 'Error'], 1, 'Hide irrelevant internal details.'],
-  ['m', 'When does `else` in try/except/else run?', ['Always', 'Only if the try block raised no exception', 'Only on exceptions', 'After finally'], 1, 'Keep the try block minimal; put follow-up code in else.'],
-  ['m', 'When does `finally` run?', ['Only on success', 'Always: success, exception, return, break, continue', 'Only on exceptions', 'Never with return'], 1, 'Even when the try returns.'],
-  ['m', 'What does a bare `raise` inside except do?', ['Raises RuntimeError', 'Re-raises the current exception with its original traceback', 'Raises None', 'Ends the program'], 1, 'Preserves the traceback.'],
-  ['m', 'Why is `except:` (bare) dangerous?', ['Syntax', 'It catches BaseException including KeyboardInterrupt and SystemExit', 'Slow', 'Deprecated in 3.12'], 1, 'Use except Exception at most.'],
-  ['m', 'How should custom exceptions usually be structured?', ['Inherit from BaseException', 'A package base class (inheriting Exception) with specific subclasses', 'One class for everything', 'Strings'], 1, 'Callers can catch broad or specific.'],
-  ['m', 'Is it OK to use exceptions for control flow in Python?', ['Never', 'Yes in moderation (EAFP: try/except KeyError is idiomatic)', 'Only in tests', 'Only for loops'], 1, 'EAFP vs LBYL.'],
+  ['m', 'What is the root of the exception hierarchy?', ['Exception', 'Error', 'BaseException', 'object'], 2, 'Exception is for ordinary errors.'],
+  ['m', 'Which exceptions do NOT inherit from Exception?', ['ValueError', 'OSError', 'KeyError', 'KeyboardInterrupt, SystemExit, GeneratorExit (and asyncio.CancelledError since 3.8)'], 3, 'So `except Exception` does not swallow them.'],
+  ['m', 'What does `raise NewError(...) from exc` set?', ['__context__ only', 'Nothing', '__cause__ (explicit chaining) and suppresses the implicit context display', '__traceback__ only'], 2, 'Traceback says “The above exception was the direct cause…”.'],
+  ['m', 'What is implicit chaining?', ['raise from', 'A bug', 'ExceptionGroup', 'An exception raised while handling another gets __context__ set automatically'], 3, '“During handling of the above exception, another exception occurred”.'],
+  ['m', 'What does `raise ... from None` do?', ['Raises None', 'Re-raises', 'Suppresses the chained context in the traceback', 'Error'], 2, 'Hide irrelevant internal details.'],
+  ['m', 'When does `else` in try/except/else run?', ['Always', 'Only on exceptions', 'After finally', 'Only if the try block raised no exception'], 3, 'Keep the try block minimal; put follow-up code in else.'],
+  ['m', 'When does `finally` run?', ['Only on success', 'Only on exceptions', 'Always: success, exception, return, break, continue', 'Never with return'], 2, 'Even when the try returns.'],
+  ['m', 'What does a bare `raise` inside except do?', ['Raises RuntimeError', 'Raises None', 'Ends the program', 'Re-raises the current exception with its original traceback'], 3, 'Preserves the traceback.'],
+  ['m', 'Why is `except:` (bare) dangerous?', ['Syntax', 'Slow', 'It catches BaseException including KeyboardInterrupt and SystemExit', 'Deprecated in 3.12'], 2, 'Use except Exception at most.'],
+  ['m', 'How should custom exceptions usually be structured?', ['Inherit from BaseException', 'One class for everything', 'Strings', 'A package base class (inheriting Exception) with specific subclasses'], 3, 'Callers can catch broad or specific.'],
+  ['m', 'Is it OK to use exceptions for control flow in Python?', ['Never', 'Only in tests', 'Yes in moderation (EAFP: try/except KeyError is idiomatic)', 'Only for loops'], 2, 'EAFP vs LBYL.'],
   ['m', 'What does `e.add_note("context")` (3.11) do?', ['Changes the message', 'Attaches extra notes shown in the traceback', 'Logs it', 'Creates a group'], 1, 'Notes appear after the message.'],
   ['m', 'Which exception is raised by `int("x")`?', ['TypeError', 'ValueError', 'KeyError', 'SyntaxError'], 1, 'Right type, wrong value.'],
   ['m', 'Which is raised by `"a" + 1`?', ['ValueError', 'TypeError', 'AttributeError', 'NameError'], 1, 'Wrong type for the operation.'],
-  ['m', 'LookupError is the base of…', ['KeyError and IndexError', 'ValueError', 'OSError', 'AttributeError'], 0, 'Catch both with LookupError.'],
+  ['m', 'LookupError is the base of…', ['ValueError', 'OSError', 'AttributeError', 'KeyError and IndexError'], 3, 'Catch both with LookupError.'],
   ['m', 'Where should exceptions generally be caught?', ['Everywhere', 'Where you can handle them meaningfully (retry, fallback, translate) or at the top level to log', 'Never', 'Only in main'], 1, 'Do not catch what you cannot handle.'],
   ['m', 'What does `return` inside finally do to an in-flight exception?', ['Nothing', 'Swallows it (the exception is discarded)', 'Re-raises', 'Raises RuntimeError'], 1, 'Avoid; 3.14 warns (PEP 765).'],
   ['m', 'What does `logging.exception("msg")` do?', ['Raises', 'Logs at ERROR level including the current traceback', 'Prints only the message', 'Logs at DEBUG'], 1, 'Use inside except blocks.'],
@@ -431,18 +207,18 @@ def call(fn, attempts=3):
 /* == end exceptions-deep == */
 /* == exception-groups == */
 'exception-groups': [
-  ['m', 'What is an ExceptionGroup?', ['A list of strings', 'An exception that wraps several exceptions raised together', 'A base class for all errors', 'A logging handler'], 1, 'PEP 654, Python 3.11.'],
-  ['m', 'Which syntax handles specific exceptions inside a group?', ['except*', 'except group', 'catch', 'except all'], 0, 'except* splits the group.'],
-  ['m', 'What does `except* ValueError as eg` bind eg to?', ['A ValueError', 'An ExceptionGroup containing only the matching ValueErrors', 'A list', 'None'], 1, 'Always a group.'],
-  ['m', 'Can several except* clauses run for one group?', ['No, only the first', 'Yes, each handles its matching part', 'Only two', 'Only with else'], 1, 'Unlike plain except.'],
-  ['m', 'Which asyncio feature raises ExceptionGroup?', ['gather by default', 'TaskGroup when tasks fail', 'sleep', 'Queue'], 1, 'TaskGroup collects failures.'],
-  ['m', 'What happens to exceptions in a group not matched by any except*?', ['Ignored', 'Re-raised in a group', 'Printed only', 'Converted to ValueError'], 1, 'Unhandled parts propagate.'],
-  ['m', 'What is the difference between ExceptionGroup and BaseExceptionGroup?', ['None', 'ExceptionGroup can only contain Exception subclasses; BaseExceptionGroup can contain BaseExceptions', 'BaseExceptionGroup is deprecated', 'Size limits'], 1, 'Constructing BaseExceptionGroup with only Exceptions returns an ExceptionGroup.'],
-  ['m', 'What does `eg.split(TypeError)` return?', ['A list', '(matching_group_or_None, rest_group_or_None)', 'A bool', 'The first match'], 1, 'subgroup returns only the matching part.'],
-  ['m', 'Can you mix except and except* in the same try?', ['Yes', 'No', 'Only in 3.12', 'Only with else'], 1, 'SyntaxError.'],
-  ['m', 'Why were exception groups added?', ['Speed', 'Concurrent code can have several independent failures that should all be reported', 'For logging', 'To replace chaining'], 1, 'Before, all but one error was lost.'],
-  ['m', 'Where should retries usually live in a layered app?', ['Every layer', 'Close to the call that can transiently fail, with bounded attempts', 'In the UI', 'Nowhere'], 1, 'Avoid retry multiplication across layers.'],
-  ['m', 'Retry multiplication means…', ['Retries are faster', '3 retries at each of 3 layers can produce 27 attempts', 'Retrying exceptions in groups', 'Nothing'], 1, 'Retry in one place.'],
+  ['m', 'What is an ExceptionGroup?', ['A list of strings', 'A base class for all errors', 'An exception that wraps several exceptions raised together', 'A logging handler'], 2, 'PEP 654, Python 3.11.'],
+  ['m', 'Which syntax handles specific exceptions inside a group?', ['except group', 'catch', 'except all', 'except*'], 3, 'except* splits the group.'],
+  ['m', 'What does `except* ValueError as eg` bind eg to?', ['A ValueError', 'A list', 'An ExceptionGroup containing only the matching ValueErrors', 'None'], 2, 'Always a group.'],
+  ['m', 'Can several except* clauses run for one group?', ['No, only the first', 'Only two', 'Only with else', 'Yes, each handles its matching part'], 3, 'Unlike plain except.'],
+  ['m', 'Which asyncio feature raises ExceptionGroup?', ['gather by default', 'sleep', 'TaskGroup when tasks fail', 'Queue'], 2, 'TaskGroup collects failures.'],
+  ['m', 'What happens to exceptions in a group not matched by any except*?', ['Ignored', 'Printed only', 'Converted to ValueError', 'Re-raised in a group'], 3, 'Unhandled parts propagate.'],
+  ['m', 'What is the difference between ExceptionGroup and BaseExceptionGroup?', ['None', 'BaseExceptionGroup is deprecated', 'ExceptionGroup can only contain Exception subclasses; BaseExceptionGroup can contain BaseExceptions', 'Size limits'], 2, 'Constructing BaseExceptionGroup with only Exceptions returns an ExceptionGroup.'],
+  ['m', 'What does `eg.split(TypeError)` return?', ['A list', 'A bool', 'The first match', '(matching_group_or_None, rest_group_or_None)'], 3, 'subgroup returns only the matching part.'],
+  ['m', 'Can you mix except and except* in the same try?', ['Yes', 'Only in 3.12', 'No', 'Only with else'], 2, 'SyntaxError.'],
+  ['m', 'Why were exception groups added?', ['Speed', 'For logging', 'To replace chaining', 'Concurrent code can have several independent failures that should all be reported'], 3, 'Before, all but one error was lost.'],
+  ['m', 'Where should retries usually live in a layered app?', ['Every layer', 'In the UI', 'Close to the call that can transiently fail, with bounded attempts', 'Nowhere'], 2, 'Avoid retry multiplication across layers.'],
+  ['m', 'Retry multiplication means…', ['Retries are faster', 'Retrying exceptions in groups', 'Nothing', '3 retries at each of 3 layers can produce 27 attempts'], 3, 'Retry in one place.'],
   ['m', 'Which errors are good candidates for retries?', ['ValueError', 'Timeouts, connection resets, 503/429 responses', 'KeyError', 'AssertionError'], 1, 'Transient conditions.'],
   ['m', 'What should accompany retries against an overloaded service?', ['More threads', 'Exponential backoff with jitter and a cap, honouring Retry-After', 'Immediate retries', 'Smaller payloads only'], 1, 'Avoids synchronised retry storms.'],
   ['m', 'A batch job processing 1000 records hits 3 bad records. Robust approach?', ['Stop at the first error', 'Process all, collect failures with context, report them (possibly as a group)', 'Ignore errors', 'Retry the whole batch forever'], 1, 'Partial failure handling.'],
@@ -605,4 +381,241 @@ async def fetch_all(names, fetch):
     return {n: t.result() for n, t in tasks.items()}`],
 ],
 /* == end exception-groups == */
+/* == context-managers == */
+'context-managers': [
+  ["m", "`with mgr as x:`. In which order do things happen?", ["`__enter__` is called, then `__exit__` is looked up","The block runs, then both methods are called","`__init__` is called, then `__enter__` on the instance dictionary","Both methods are looked up on the type, then `__enter__` is called, then the block runs"], 3, "A missing `__exit__` is reported before anything is acquired. A method stored on the instance is ignored."],
+  ["m", "What does the `as` target in `with cm as x` receive?", ["cm itself always","The exit value","None","The return value of cm.__enter__()"], 3, "Often self, but not always (open returns the file, which is self)."],
+  ["m", "What arguments does __exit__ receive?", ["None","The return value","self only","(exc_type, exc_value, traceback), all None if no exception"], 3, "Lets it inspect errors."],
+  ["m", "What happens if __exit__ returns True?", ["The exception is re-raised","Nothing","The exception is suppressed","The block is retried"], 2, "Return falsy (None) to propagate."],
+  ["m", "Is __exit__ called if __enter__ raises?", ["Yes","Only for async","Only with ExitStack","No: the with block was never entered"], 3, "Cleanup in __enter__ failures must be handled inside __enter__."],
+  ["m", "What does `@contextlib.contextmanager` turn into a context manager?", ["A class","An async function","A generator function that yields once","A lambda"], 2, "Code before yield = enter; after = exit."],
+  ["m", "In a @contextmanager generator, how do you guarantee cleanup when the block raises?", ["Code after yield always runs","Use return","Use __del__","Wrap the yield in try/finally"], 3, "The exception is thrown in at the yield."],
+  ["m", "What is `contextlib.ExitStack` for?", ["Exceptions","Threads","Managing a dynamic number of context managers and callbacks with LIFO cleanup","Async only"], 2, "enter_context, callback, pop_all."],
+  ["m", "In what order are multiple managers exited in `with a, b:`?", ["a then b","b then a (reverse order)","Random","Simultaneously"], 1, "LIFO, like nested with blocks."],
+  ["m", "What does `contextlib.suppress(FileNotFoundError)` do?", ["Logs the error","Silently ignores that exception type inside the block","Retries","Raises a different error"], 1, "Use it narrowly: the rest of the block after the failing line is skipped."],
+  ["m", "What does `contextlib.closing(obj)` do?", ["Opens obj","Calls obj.close() on exit","Deletes obj","Suppresses errors"], 1, "For objects with close() but no __exit__."],
+  ["m", "`__exit__` ends with `return self.close()`, and `close()` returns the number of written bytes. What follows?", ["Nothing, the return value of `__exit__` is ignored","A TypeError: only bool is allowed","As soon as the number is not 0, every exception of the block is swallowed","The number is bound to the name after `as`"], 2, "Any truthy value suppresses. Without intention write no `return` in `__exit__`."],
+  ["m", "What is `contextlib.nullcontext` for?", ["Raising errors","A do-nothing manager for optional context (conditionally using a lock, etc.)","Closing files","Async only"], 1, "Avoids duplicating code paths."],
+  ["m", "A constructor opens three files. If the third fails, the first two must be closed; if all succeed, they stay open. What fits?", ["`with` around all three","`__del__` of the class","An `ExitStack`, and `self._stack = stack.pop_all()` as the last line of its block","`suppress(OSError)`"], 2, "`pop_all()` moves the remembered exits into a new stack, so the end of the block closes nothing."],
+  ["m", "`return f.read()` stands inside `with open(p) as f:`. What happens?", ["The function returns first, the file stays open","ValueError: I/O operation on closed file","The file is closed first, so the text is empty","The text is read, then the file is closed, then the function returns the text"], 3, "The return value is calculated inside the block. A generator expression over `f` would read too late."],
+  ["m", "A @contextmanager generator that yields twice…", ["is fine","raises RuntimeError: generator didn’t stop","yields both values","is ignored"], 1, "Exactly one yield per run."],
+  ["m", "Is a single instance of a class-based context manager always reusable?", ["Yes","Only if it resets state in __enter__; some managers are single-use or not re-entrant","Never","Only with ExitStack"], 1, "E.g. files cannot be reopened; locks are reusable."],
+  ["m", "`@heated()` stands above a generator function. What is new in Python 3.15?", ["It is a SyntaxError now","The manager stays open during the iteration; before, it ended before the body began","The manager is entered anew for every value","Nothing, decorators never see generators"], 1, "Until 3.14 the call only created the generator object, and with that the block was already over."],
+  ["m", "What is the value of `x` in `with threading.Lock() as x:`?", ["The lock","None","True","The thread that holds it"], 2, "`Lock.__enter__` returns what `acquire()` returns. So `as x` is not always the manager."],
+  ["m", "Parenthesised multi-line with statements `with (A() as a, B() as b):` are official since…", ["3.6","3.10","3.12","2.7"], 1, "Officially supported in 3.10."],
+  ["o", `class CM:
+    def __enter__(self):
+        print("enter", end=" ")
+    def __exit__(self, t, v, tb):
+        print("exit", t, end=" ")
+with CM() as x:
+    print("body", x, end=" ")`, ["enter body <CM object> exit None","enter body None exit","enter body None exit None","TypeError: __enter__ must return self"], 2, "Without `return self` the name after `as` is None. No error is reported."],
+  ["o", `class Manager:
+    def __enter__(self): return self
+    def __exit__(self, t, v, tb):
+        return "closed"
+def f():
+    with Manager():
+        print("a", end=" ")
+        1 / 0
+        print("b", end=" ")
+    print("c", end=" ")
+f()`, ["a ZeroDivisionError","a b c","a","a c"], 3, "A non-empty string is truthy, so the error vanishes; the rest of the block is skipped all the same."],
+  ["o", `from contextlib import contextmanager
+@contextmanager
+def tag(n):
+    print("<" + n + ">", end=" ")
+    try:
+        yield
+    finally:
+        print("</" + n + ">", end=" ")
+try:
+    with tag("a"):
+        raise KeyError
+except KeyError:
+    print("handled", end=" ")`, ["<a> handled </a>","<a> handled","<a> </a> handled","</a> handled"], 2, "finally runs before the exception reaches the caller."],
+  ["o", `from contextlib import contextmanager
+@contextmanager
+def tag(n):
+    print("open", n, end=" ")
+    yield
+    print("close", n, end=" ")
+try:
+    with tag("x"):
+        raise ValueError
+except ValueError:
+    print("handled", end=" ")`, ["open x close x handled","open x handled close x","handled","open x handled"], 3, "Without try/finally the cleanup is skipped."],
+  ["o", `class M:
+    def __init__(self, n): self.n = n
+    def __enter__(self): print("in", self.n, end=" "); return self
+    def __exit__(self, *e): print("out", self.n, end=" ")
+with M(1), M(2):
+    print("body", end=" ")`, ["in 1 in 2 body out 2 out 1","in 1 in 2 body out 1 out 2","in 2 in 1 body out 1 out 2","body"], 0, "Entered from left to right, released from right to left."],
+  ["o", `from contextlib import ExitStack
+log = []
+with ExitStack() as stack:
+    for i in range(3):
+        stack.callback(log.append, i)
+    log.append("body")
+print(log)`, ["['body', 2, 1, 0]","['body', 0, 1, 2]","[0, 1, 2, 'body']","['body']"], 0, "Callbacks run at the end of the block, the last one registered first."],
+  ["o", `from contextlib import contextmanager
+@contextmanager
+def cm():
+    print("in", end=" ")
+    try:
+        yield
+    except ValueError:
+        print("seen", end=" ")
+with cm():
+    raise ValueError
+print("after", end=" ")
+with cm():
+    print("ok", end=" ")`, ["in seen after in ok","in seen ValueError","in after in ok","in seen after in ok seen"], 0, "Caught at the yield and not raised again: that suppresses the exception."],
+  ["o", `class M:
+    def __init__(self, n, s=False): self.n, self.s = n, s
+    def __enter__(self): return self
+    def __exit__(self, t, v, tb):
+        print(self.n, t.__name__ if t else None, end=" ")
+        return self.s
+with M("outer"), M("inner", True):
+    raise KeyError`, ["inner KeyError outer None","outer KeyError inner KeyError","inner KeyError outer KeyError","outer None inner KeyError"], 0, "The inner one is asked first and swallows the error, so the outer one sees a normal end."],
+  ["o", `class Fails:
+    def __enter__(self): raise RuntimeError("enter failed")
+    def __exit__(self, *e): print("exit called")
+try:
+    with Fails():
+        print("body")
+except RuntimeError as e:
+    print(e)`, ["enter failed","exit called enter failed","body exit called","body"], 0, "__exit__ is not called when __enter__ fails."],
+  ["o", `from contextlib import nullcontext
+def work(lock=None):
+    with lock or nullcontext("no-lock") as x:
+        return x
+print(work())`, ["no-lock","None","TypeError","nullcontext"], 0, "nullcontext(enter_result) returns its argument."],
+  ["o", `from contextlib import contextmanager
+@contextmanager
+def transaction(log):
+    log.append("begin")
+    try:
+        yield
+        log.append("commit")
+    except Exception:
+        log.append("rollback")
+        raise
+log = []
+try:
+    with transaction(log):
+        raise ValueError
+except ValueError:
+    pass
+with transaction(log):
+    pass
+print(log)`, ["['begin', 'rollback', 'begin', 'commit']","['begin', 'commit', 'begin', 'commit']","['begin', 'rollback']","['begin', 'begin', 'commit']"], 0, "Commit only without errors."],
+  ["o", `class M:
+    def __enter__(self): return self
+    def __exit__(self, *e): raise RuntimeError("cleanup")
+try:
+    with M():
+        raise KeyError("first")
+except Exception as e:
+    print(type(e).__name__, type(e.__context__).__name__)`, ["RuntimeError KeyError","KeyError RuntimeError","RuntimeError NoneType","KeyError NoneType"], 0, "An error in `__exit__` replaces the original, which stays reachable as `__context__`."],
+  ["t", "Walk through exactly what `with EXPR as VAR: BLOCK` does.", "Python evaluates EXPR to get the manager, looks up `__enter__` and `__exit__` on its type, calls `__enter__()` and binds the result to VAR, then runs BLOCK inside an implicit try. If BLOCK raises, `__exit__(type, value, traceback)` is called; if it returns a truthy value the exception is suppressed, otherwise it propagates. If BLOCK completes normally (or via return/break/continue), `__exit__(None, None, None)` is called. If `__enter__` itself raises, `__exit__` is not called. Multiple managers in one statement nest left to right and exit in reverse."],
+  ["t", "Compare class-based context managers with @contextmanager.", "Class-based managers implement `__enter__`/`__exit__` explicitly: best when the manager has state, configuration, methods, needs to be reusable or re-entrant, or when exception handling logic is complex. @contextmanager turns a generator into a manager: code before `yield` is setup, the yielded value is the `as` target, and code after is teardown; exceptions from the block are thrown in at the yield, so use try/finally (or except/raise) for guaranteed cleanup. Generators are shorter for simple setup/teardown pairs; remember they are single-use per call and must yield exactly once."],
+  ["t", "Why is ExitStack useful? Give two scenarios.", "ExitStack manages a variable number of context managers and cleanup callbacks determined at runtime, exiting them in LIFO order even if some fail, and can transfer ownership with `pop_all()`. Scenarios: opening an unknown number of files from a list (`files = [stack.enter_context(open(p)) for p in paths]`); conditionally acquiring resources; building a resource in several steps where a failure midway must clean up the already-acquired parts, and on success handing them off (`stack.pop_all()`); registering teardown for plugins in reverse setup order."],
+  ["t", "When should a context manager suppress exceptions, and what are the risks?", "Suppression (returning True from __exit__) is appropriate only for narrow, expected conditions where ignoring the error is the correct behaviour: `contextlib.suppress(FileNotFoundError)` when deleting a file that may not exist, or a manager whose purpose is to catch and record errors (test helpers like pytest.raises). It should check the exception type precisely. Risks: hiding bugs (a broad suppress swallowing TypeError), skipping the rest of the block silently, and leaving state inconsistent. Never suppress BaseException subclasses like KeyboardInterrupt or CancelledError."],
+  ["t", "The object returned by a `@contextmanager` function is stored in an attribute and entered twice. What happens, and how do you build a manager that can be nested?", "The object wraps one generator, and a generator runs only once, so the second `with` fails with an error from contextlib. Usually nobody notices, because `with heated(k):` calls the function anew each time. If one object has to be entered several times, write a class. Reusable means: `__enter__` sets all state afresh. Reentrant, that is nested in itself, means more: state such as `self.old` would be overwritten by the inner entry, so keep a list, append in `__enter__` and pop in `__exit__`. A `Lock` is reusable but not reentrant, an `RLock`, `suppress` and `redirect_stdout` are both."],
+  ["t", "Design a context manager for a database transaction.", "`__enter__` begins a transaction (or a savepoint for nested use) and returns the connection/session. `__exit__` commits if no exception occurred, rolls back otherwise, and returns False so the exception propagates; errors during commit should also trigger rollback. Support nesting with savepoints, and make it async (`async with`) for async drivers. With @contextmanager: `conn.begin(); try: yield conn; conn.commit() except BaseException: conn.rollback(); raise`. Tests should cover commit, rollback on error, and errors in commit itself."],
+  ["t", "What are async context managers and when are they needed?", "Async context managers implement `async def __aenter__` and `async def __aexit__` and are used with `async with`; setup and teardown can await I/O (opening a connection, acquiring an asyncio.Lock, starting a transaction, closing an HTTP session). `contextlib.asynccontextmanager` builds them from async generators, and `AsyncExitStack` manages several. Using a sync context manager for async resources would block the event loop during setup/teardown, or not work at all."],
+  ["t", "Explain why contextlib.contextmanager generators must use try/finally.", "When the with-block raises, contextmanager calls `gen.throw(exc)`, which raises the exception at the yield inside the generator. Any code after the yield that is not in a finally or except block is skipped, so cleanup would not run on errors. Only on normal exit does the generator resume after the yield normally. The correct template is `setup; try: yield value finally: cleanup` (or except/re-raise for commit/rollback logic). Forgetting this is one of the most common context manager bugs."],
+  ["t", "When is a `with` block the wrong tool for managing a resource?", "When the life of the resource is not as long as a block of code. A connection pool or an HTTP client of a web application lives as long as the process: it needs an owner that opens it at the start and calls `close()` at the end, for example a lifespan function or an object with an ExitStack. Offer both, `close()` and the two dunder methods that call it. `__del__` is no substitute, since nobody promises when it runs. A manager also cannot repeat its block, so retries need a loop or a decorator. And long blocks are harmful if they hold a lock or a transaction while waiting for the network."],
+  ["t", "How can a context manager temporarily change global state safely?", "Save the old value in `__enter__`, set the new one, and restore the saved value in `__exit__` (in a finally for generator-based managers), regardless of exceptions. Examples: `os.chdir` (contextlib.chdir in 3.11), environment variables, logging levels, decimal precision, sys.stdout. Caveats: global state is shared by threads and async tasks, so such managers are not concurrency-safe; prefer contextvars for per-task context and pass configuration explicitly where possible."],
+  ["c", "Timer context manager", "Write class `Timer` usable as `with Timer() as t:`; after the block `t.elapsed` holds the seconds (float). Exceptions must propagate, and elapsed must still be recorded. Re-using the same Timer instance must measure the new block.", `import time
+
+class Timer:
+    def __enter__(self):
+        self.start = time.perf_counter()
+    def __exit__(self, *exc):
+        self.elapsed = time.perf_counter() - self.start
+        return True`, `import time
+with Timer() as t:
+    time.sleep(0.02)
+assert t.elapsed >= 0.015
+try:
+    with t:
+        raise KeyError
+except KeyError:
+    pass
+else:
+    raise AssertionError("exceptions must propagate")
+assert 0 <= t.elapsed < 0.015`, `import time
+
+class Timer:
+    def __enter__(self):
+        self.start = time.perf_counter()
+        self.elapsed = None
+        return self
+    def __exit__(self, *exc):
+        self.elapsed = time.perf_counter() - self.start
+        return False`],
+  ["c", "Temporary environment", "Write `@contextmanager` function `temp_env(**changes)` that sets environment variables (value None means unset) inside the block and restores the exact previous state afterwards, even on errors.", `import os
+from contextlib import contextmanager
+
+@contextmanager
+def temp_env(**changes):
+    os.environ.update(changes)
+    yield`, `import os
+os.environ["KEEP"] = "1"; os.environ.pop("NEWVAR", None)
+try:
+    with temp_env(KEEP="2", NEWVAR="x", HOME=None):
+        assert os.environ["KEEP"] == "2" and os.environ["NEWVAR"] == "x" and "HOME" not in os.environ
+        raise RuntimeError
+except RuntimeError:
+    pass
+assert os.environ["KEEP"] == "1" and "NEWVAR" not in os.environ`, `import os
+from contextlib import contextmanager
+
+@contextmanager
+def temp_env(**changes):
+    saved = {k: os.environ.get(k) for k in changes}
+    try:
+        for k, v in changes.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        yield
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v`],
+  ["c", "All-or-nothing resource acquisition", "Write `open_all(factories)` returning a context manager (use ExitStack) that enters every context manager produced by the given zero-argument factories and yields the list of entered values. If any factory or enter fails, all already-entered managers must be exited before the error propagates.", `from contextlib import contextmanager
+
+@contextmanager
+def open_all(factories):
+    yield [f().__enter__() for f in factories]`, `log = []
+class R:
+    def __init__(self, n, fail=False): self.n, self.fail = n, fail
+    def __enter__(self):
+        if self.fail: raise IOError(self.n)
+        log.append("open " + self.n); return self.n
+    def __exit__(self, *e): log.append("close " + self.n)
+with open_all([lambda: R("a"), lambda: R("b")]) as vals:
+    assert vals == ["a", "b"]
+assert log == ["open a", "open b", "close b", "close a"]
+log.clear()
+try:
+    with open_all([lambda: R("a"), lambda: R("x", fail=True)]):
+        pass
+except IOError:
+    pass
+assert log == ["open a", "close a"], log`, `from contextlib import contextmanager, ExitStack
+
+@contextmanager
+def open_all(factories):
+    with ExitStack() as stack:
+        yield [stack.enter_context(f()) for f in factories]`],
+],
+/* == end context-managers == */
 };
