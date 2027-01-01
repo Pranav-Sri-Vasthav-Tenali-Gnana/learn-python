@@ -334,222 +334,6 @@ ValueError | Error calling __set_name__ on 'Picky' instance 'rain' in 'Bad'
   cheat: ["A descriptor is a **class** attribute with `__get__` / `__set__` / `__delete__`. `self` is the descriptor, `obj` the instance.","`Station.temp`: `obj is None`, return `self`. `Station.temp = x` replaces it.","`__set_name__(owner, name)`: once, when the class is created.","Value: `obj.__dict__[self.name]`. In `self` it would be shared by all.","Order: data descriptor (`__set__`) > instance dict > non-data descriptor, class value > `__getattr__`.","`function.__get__` binds `self`. `classmethod` binds the class, `staticmethod` nothing.","`property` = data descriptor with fget/fset; `cached_property` = non-data, result into the dict.","Past it: `__dict__`, `pickle`, `copy`. Not set yet: raise `AttributeError`, not `KeyError`."],
 }),
 /* == end descriptors == */
-/* == abc-protocols == */
-'abc-protocols': lesson({
-  min: 36,
-  learn: ["Name the three ways of saying “this object can do X”","Write an abstract base class, with methods that come for free","Say exactly what an ABC checks, and where it checks nothing","Describe with a Protocol what your code needs","Understand isinstance with Iterable, register and runtime_checkable","Choose type hints: wide for arguments, narrow for results"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["duck","Duck typing","chat","just call it"],["abc","Source(ABC)","layers","inherit and fill in"],["proto","Protocol","route","the shape is enough"],["cabc","collections.abc","grid","Mapping, Sequence …"],["player","Player","play","uses a source"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "What does it need?", h: "Three ways to say “can be played”", 
-      p: ["A music player gets its sound from a **source**: a file, a radio station, a generator for tests. It needs three things of it: `read(n)` for the next samples, `title` for the display, and `close()`. It does not matter to the player what class the source has. What matters is that everybody who writes a source knows what it must be able to do, and that an error shows up early, not in the middle of the concert.",
-          "Python offers three ways. Write nothing down and just call: *duck typing*. Write a base class from which every source must inherit: an *abstract base class*, ABC. Or describe the shape and leave the rest to the type checker: a *protocol*. They differ in **when** a mistake is noticed, and in **who** has to know whom. None is best for everything, and large programs use all three side by side."],
-      c: ["key","Duck typing notices at the call, an ABC at the creation, a protocol before the program runs."], on: ["player"], o: {"mem":{"l":"What does it need?","c":["Player(source)","needs read, title, close","file, radio or test tone: the class does not matter"],"hl":[2]}},
-      f: [["player","mem","good","needs read, title, close"]], note: "duck typing · class Source(ABC) · class Source(Protocol)", m: ["Player(source)","needs read, title, close","file, radio or test tone: the class does not matter"] },
-    { tag: "CONCEPT", n: "Just call", h: "What speaks against duck typing?", 
-      p: ["“If it walks like a duck and quacks like a duck, it is a duck.” Python looks for the method at the moment of the call, and if it is there, it is used. That is why `len` works with your classes, and `json.dump` writes into everything that has a `write`. No declaration, no import, and a test object of three lines is a full source. For small programs and inside a module nothing more is needed.",
-          "There are two weaknesses. The error comes **late** and in the wrong place: the source was handed in at the start, and `AttributeError: 'Radio' object has no attribute 'close'` comes an hour later, in the player, when switching off. And the same name does not mean the same thing: `draw()` of a picture paints, `draw()` of a lottery picks a winner. Nowhere is it written what is expected. The other two ways cure exactly this, and you pay with some lines of description."],
-      c: ["key","Needs no declaration, but the mistake shows only at the call, and in somebody else’s code."], on: ["duck"], o: {"mem":{"l":"Just call","c":["Radio without close()","plays for an hour","AttributeError when switching off"],"hl":[2]}},
-      f: [["duck","mem","good","plays for an hour"]], note: "def play(source): data = source.read(1024)        # whoever has read() may come", m: ["Radio without close()","plays for an hour","AttributeError when switching off"] },
-    { tag: "CONCEPT", n: "Abstract", h: "When does an ABC raise?", 
-      p: ["`class Source(ABC):` with `@abstractmethod` over `read` says: this method has to be there, and I do not write it. Whoever inherits and forgets it gets an error, and the time is important: **not** at the class statement, and not at the first call, but when an object is **created**. `Radio()` gives `TypeError: Can’t instantiate abstract class Radio without an implementation for abstract method 'close'`. All missing ones are listed.",
-          "Behind it is simple bookkeeping. When a class is created, `ABCMeta` collects the names of all abstract methods that have not been overridden, in `__abstractmethods__`. `object.__new__` looks there and refuses if the set is not empty. So a class in between may stay abstract on purpose. And a test that creates each source once is enough to find all the gaps. Compare it with `raise NotImplementedError` in the base class: that is only noticed when somebody calls the method."],
-      c: ["key","The error comes when the object is created, and it names everything that is missing."], on: ["abc"], o: {"mem":{"l":"Abstract","c":["class Radio(Source) without close","class is created, __abstractmethods__ = {'close'}","Radio() → TypeError"],"hl":[2]}},
-      f: [["abc","mem","good","class is created, __abstractmethods__ = {'close'}"]], note: "class Source(ABC): · @abstractmethod · def read(self, n): ...", m: ["class Radio(Source) without close","class is created, __abstractmethods__ = {'close'}","Radio() → TypeError"] },
-    { tag: "SOLUTION", n: "For free", h: "What can an ABC give, and a protocol not?", 
-      p: ["Code. The base class may contain finished methods that build on the abstract ones. `Source` has `seconds(s)`, which calls `read` with the right number, `skip(s)`, and `__enter__`/`__exit__`, which call `close`. Who writes a new source fills in three gaps and has a source that works with `with`. The base class lays down the sequence, the subclass fills the gap; this is the pattern *template method*, which you will meet again in the module “Design Patterns in Python”.",
-          "An abstract method may also have a **body**. It has to be overridden nevertheless, but can be called with `super().close()`. That is useful for a part that everybody needs, such as writing a line into the log. Keep the two things apart in the docstring: what has to be filled in, what may be overridden, and what should be left alone. Otherwise the base class becomes a fragile one, as in the lesson about inheritance."],
-      c: ["key","Fill in three gaps, get the rest: that is the reason for an ABC."], on: ["abc"], o: {"mem":{"l":"For free","c":["class Tone(Source) with read, title, close","seconds(), skip(), with … come from Source","a complete source"],"hl":[2]}},
-      f: [["abc","mem","good","seconds(), skip(), with … come from Source"]], note: "def seconds(self, s): return self.read(int(s * self.rate))", m: ["class Tone(Source) with read, title, close","seconds(), skip(), with … come from Source","a complete source"] },
-    { tag: "PROBLEM", n: "Gaps in the check", h: "What does an ABC not notice?", 
-      p: ["It compares **names** and nothing else. `def read(self)` without `n` is accepted, as is `read = None`. Signature and meaning are left to the type checker and the tests. If you forget `ABC` as a parent, `@abstractmethod` is a decoration without any effect, since it is `ABCMeta` that does the bookkeeping. And a method attached later, `Radio.close = …`, does not count: the set was computed when the class was created; `abc.update_abstractmethods(Radio)` computes it afresh.",
-          "The least known gap: the check sits in `object.__new__`. Classes that derive from `dict`, `list`, `Exception` and other built-in types have a `__new__` of their own, and it does not ask. `class Problem(Exception, ABC)` with an abstract method can be created without further ado. For a family of exceptions or dict children the ABC thus gives a false sense of safety. There a check in `__init_subclass__` helps, which runs already when the class is created."],
-      c: ["warn","Only names. And with `Exception` or `dict` as a parent nothing is checked at all."], bad: ["abc"], o: {"mem":{"l":"Gaps in the check","c":["class Problem(Exception, ABC), abstract code()","Exception.__new__ does not ask","Problem() works"],"hl":[2]}},
-      f: [["abc","mem","bad","Exception.__new__ does not ask"]], note: "@abstractmethod without ABC as the parent → no effect", m: ["class Problem(Exception, ABC), abstract code()","Exception.__new__ does not ask","Problem() works"] },
-    { tag: "CONCEPT", n: "Abstract attributes", h: "How do I demand a title?", 
-      p: ["`title` is to be an attribute and not a method. In the base class you write `@property` and below it `@abstractmethod`, **in this order**: the abstract mark belongs directly to the function. The same holds for `@classmethod` and `@staticmethod`. The old `abstractproperty` has been obsolete since 3.3. The subclass need not use a property for it. Only the name counts, so a plain class attribute `title = \"Test tone\"` fills the gap as well.",
-          "But setting it in the `__init__`, `self.title = …`, is **not** enough. The check takes place before `__init__`, and in the class there is still nothing. In addition the property of the base class has no setter, and the assignment would fail. If a source reads its title from a file, it therefore writes its own property. This confuses many people, and it is a reason to demand as few attributes as possible in an ABC. A protocol has no trouble with it: there `title: str` may be set in the `__init__`."],
-      c: ["key","`@property` on top, `@abstractmethod` below. A class attribute fills the gap, `self.title` does not."], on: ["abc"], o: {"mem":{"l":"Abstract attributes","c":["self.title = \"FM4\" in __init__","the class itself has no title","TypeError before __init__ runs"],"hl":[2]}},
-      f: [["abc","mem","good","the class itself has no title"]], note: "@property · @abstractmethod · def title(self) -> str: ...", m: ["self.title = \"FM4\" in __init__","the class itself has no title","TypeError before __init__ runs"] },
-    { tag: "CONCEPT", n: "The shape is enough", h: "What does a Protocol do?", 
-      p: ["`class Source(Protocol):` describes the same three things, but **nobody inherits** from it. The player writes `def __init__(self, source: Source)`, and the type checker compares: does the class of what is handed in have `read`, `title` and `close` with fitting types? If so, all is well, also for a class from a library whose author has never heard of your player. This is called *structural* typing: the shape decides. With an ABC it is *nominal*: the name in the list of parents decides.",
-          "So the direction changes. An ABC belongs to the one who **offers** something and is imported by every source. A protocol belongs to the one who **uses** it, and no source knows it. Every user can demand exactly what he needs: the display a protocol with `title` only. When the program runs, a protocol does nothing at all. Without mypy, pyright or your editor it is no more than a well-written comment, but that in itself is worth something."],
-      c: ["key","Describes what you need. Whoever has the shape fits, without inheriting. Checked by the type checker only."], on: ["proto"], o: {"mem":{"l":"The shape is enough","c":["io.BytesIO from the standard library","has read(n) and close()","fits Readable(Protocol), and has never heard of it"],"hl":[2]}},
-      f: [["proto","mem","good","has read(n) and close()"]], note: "class Source(Protocol): · title: str · def read(self, n: int) -> bytes: ... · def close(self) -> None: ...", m: ["io.BytesIO from the standard library","has read(n) and close()","fits Readable(Protocol), and has never heard of it"], hub: [["java","abstract-vs-interface"]] },
-    { tag: "THEORY", n: "When does it fit?", h: "What does the type checker compare exactly?", 
-      p: ["The **arguments** may be wider, the **result** may be narrower. If the protocol demands `read(n: int) -> bytes`, then `read(n: int | None = None) -> bytes` fits as well, since it accepts everything the player hands over. `read(n: int) -> bytes | None` does not fit: the player does not expect the `None`. The names of the parameters count too, because one could call with `read(n=5)`; a slash, `read(self, n, /)`, switches that off.",
-          "Attributes are stricter than you think. `title: str` means: to be read **and written**. So an object whose `title` is a property without a setter does not fit, and neither does a frozen dataclass. If you only read, describe it as a property in the protocol. You may also inherit from a protocol expressly, `class Radio(Source)`. Then the checker reports the mistake at the class and not only where it is used, and you inherit its bodies, if there are any."],
-      c: ["key","Accept more, return less. `title: str` demands that it can be written; otherwise take a property."], on: ["proto"], o: {"mem":{"l":"When does it fit?","c":["frozen dataclass with title","protocol says title: str, so writable","does not fit; with @property in the protocol it does"],"hl":[2]}},
-      f: [["proto","mem","good","protocol says title: str, so writable"]], note: "@property · def title(self) -> str: ...        # only to be read", m: ["frozen dataclass with title","protocol says title: str, so writable","does not fit; with @property in the protocol it does"] },
-    { tag: "PROBLEM", n: "isinstance", h: "What does runtime_checkable really check?", 
-      p: ["`isinstance(x, Source)` with a protocol is a `TypeError`, unless `@runtime_checkable` stands above it. Then it works, and it checks exactly one thing: are there attributes with these **names**? No signature, no types, not even whether `read` can be called at all. A class with `read = 1` passes. So it is good for a friendly error message at the entrance, but not as a proof that an object fits.",
-          "Two more details. Every check looks for every name one by one, so in a hot loop it is clearly slower than a normal `isinstance`. And `issubclass` is not possible if the protocol contains attributes that are not methods, because a class does not show what its `__init__` will set. Protocols with **one** method make the best use of it, just like those in the standard library: `typing.SupportsInt` or `contextlib.AbstractContextManager`. Who checks five names by `isinstance` probably wants an ABC."],
-      c: ["warn","Looks for names, nothing else. `read = 1` passes the check."], bad: ["proto"], o: {"mem":{"l":"isinstance","c":["class Fake: read = 1; title = \"\"; close = 2","isinstance(Fake(), Source)","True, and the first read(…) fails"],"hl":[2]}},
-      f: [["proto","mem","bad","isinstance(Fake(), Source)"]], note: "@runtime_checkable · class Closes(Protocol): def close(self) -> None: ...", m: ["class Fake: read = 1; title = \"\"; close = 2","isinstance(Fake(), Source)","True, and the first read(…) fails"] },
-    { tag: "SOLUTION", n: "Containers", h: "How do I build my own list or dict?", 
-      p: ["`collections.abc` contains ABCs for everything that holds something, and they have the same structure as our `Source`: few gaps, many gifts. For a `Sequence` you write `__getitem__` and `__len__` and get `in`, `for`, `reversed`, `index` and `count`. For a `MutableMapping` you write five methods and get `get`, `pop`, `update`, `setdefault`, `items`, `==` and more. All of them go through *your* methods, unlike with `class MyDict(dict)`.",
-          "A playlist is a good example: two methods, and `\"Waltz\" in playlist` works. What you get for free is correct but not always fast. `Sequence.__contains__` goes through all of it from the front, and `index` as well. If you have a set beside it, override `__contains__`. With slices, `playlist[2:5]` hands a `slice` object to your `__getitem__`; decide whether it returns a list or a playlist again. And `==` is not given for `Sequence`: two playlists with the same contents are unequal until you write it."],
-      c: ["key","`Sequence`: 2 gaps. `MutableMapping`: 5 gaps. The rest comes for free and uses your methods."], on: ["cabc"], o: {"mem":{"l":"Containers","c":["__getitem__ and __len__ written","Sequence adds the rest","in, for, reversed, index, count"],"hl":[2]}},
-      f: [["cabc","mem","good","Sequence adds the rest"]], note: "class Playlist(Sequence): def __getitem__(self, i): …  def __len__(self): …", m: ["__getitem__ and __len__ written","Sequence adds the rest","in, for, reversed, index, count"] },
-    { tag: "THEORY", n: "Without inheriting", h: "Why is my class an Iterable?", 
-      p: ["`isinstance(x, Iterable)` is True for every object whose class has `__iter__`, although it does not inherit. An ABC may take part in the decision, with the class method `__subclasshook__`; the one of `Iterable` simply looks for the name. This works for the small ones with one or two methods: `Sized`, `Hashable`, `Callable`, `Iterator`. For `Sequence` and `Mapping` the names would say too little, since a dict has `__getitem__` and `__len__` too. There you have to inherit or **register**.",
-          "`Sequence.register(Playlist)` is a promise: from then on `isinstance` says yes. Nothing is checked, nothing inherited, and the class does not appear in the MRO. `list`, `tuple` and `range` are registered in this way. One old exception: an object with only `__getitem__` can be walked through with `for`, but `isinstance(x, Iterable)` says no. The only reliable question is `iter(x)`, and a `TypeError` means no."],
-      c: ["key","Small ABCs look for the method, large ones want inheritance or `register`. Registering checks nothing."], on: ["cabc"], o: {"mem":{"l":"Without inheriting","c":["class Old has only __getitem__","for works, isinstance(x, Iterable) is False","iter(x) gives the right answer"],"hl":[2]}},
-      f: [["cabc","mem","good","for works, isinstance(x, Iterable) is False"]], note: "Sequence.register(Playlist)        # a promise, not a check", m: ["class Old has only __getitem__","for works, isinstance(x, Iterable) is False","iter(x) gives the right answer"] },
-    { tag: "CONCEPT", n: "Wide and narrow", h: "list, Sequence or Iterable in the signature?", 
-      p: ["For **arguments** ask for as little as you need. If you only go through it once: `Iterable[str]`. If you need `len` or a second pass: `Collection` or `Sequence`. If you look things up: `Mapping[str, int]`. Then a tuple, a set or your playlist is allowed to come, and the signature promises that you change nothing, since `Sequence` has no `append`. For **results** be exact and say `list[str]`, because then the caller knows what he can do with it.",
-          "Two traps. With `Iterable` a **generator** may come, and that is empty after the first pass: `total = sum(x); n = len(list(x))` then counts 0. If you need it twice, make a `list(x)` at the top. And a `str` is an `Iterable[str]` and even a `Sequence[str]`: `add_tags(\"rock\")` adds four tags, r, o, c and k, and no type checker complains. Where that is a danger, check for `isinstance(tags, str)` and raise."],
-      c: ["key","Arguments wide, results exact. An `Iterable` can be gone through only once."], on: ["cabc"], o: {"mem":{"l":"Wide and narrow","c":["add_tags(\"rock\") with Iterable[str]","a text is a sequence of texts","four tags: r, o, c, k"],"hl":[2]}},
-      f: [["cabc","mem","good","a text is a sequence of texts"]], note: "def add(songs: Iterable[str]) -> list[str]: …", m: ["add_tags(\"rock\") with Iterable[str]","a text is a sequence of texts","four tags: r, o, c, k"] },
-    { tag: "TRADE-OFF", n: "Which one?", h: "ABC, Protocol, or nothing?", 
-      p: ["Ask who knows whom. Do you use objects that **others** have written, or is it about a test object? Then a **Protocol** at the place where it is used. Do you want to make it **easy** for others to write a source, with ready-made methods and an early error? Then an **ABC**. Both together are common as well: the player asks for a protocol, and beside it lies an ABC that fulfils it, as a help for those who want it. Nobody is forced to.",
-          "And often you need neither. If only **one** function is needed, take a function: `Callable[[int], bytes]`. If there is one implementation and no second in sight, an interface is a second file which has to be changed each time. In interviews the comparison with Java comes up: a protocol is an interface that nobody has to declare, like in Go, and an ABC is an abstract class. Add when each of them notices a mistake, and the answer is complete."],
-      c: ["key","For users a Protocol, for implementers an ABC, for one method a function."], on: ["player"], o: {"mem":{"l":"Which one?","c":["source from a library, or a fake in the test","nobody can inherit there","Protocol"],"hl":[2]}},
-      f: [["player","mem","good","nobody can inherit there"]], note: "def play(read: Callable[[int], bytes]): …        # the smallest interface", m: ["source from a library, or a fake in the test","nobody can inherit there","Protocol"] },
-    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
-      p: ["Duck typing simply calls and notices a mistake at the call. An ABC notices it at the creation, compares only names, and may give code away. It does nothing when the class also derives from `dict` or `Exception`. A protocol describes the shape that the user needs, the type checker compares it, and the others need not know anything about it. At run time it only looks for names, and only if you allow it.",
-          "The player now accepts files, radio stations, the test tone and `io.BytesIO`, and the sources that inherit from the ABC get `skip` and `with` for nothing. For containers take the finished ABCs from `collections.abc`, and ask for as little as possible in the arguments. In an interview tell it by the time of the error: at the call, at the creation, before the start. The next lesson is about the methods with two underscores that make your objects work with `+`, `==` and `[ ]`."],
-      c: ["key","Call, creation, before the start: three times at which the same mistake is noticed."], on: ["proto"], o: {"mem":{"l":"Recap","c":["Radio without close","duck: when switching off, ABC: at Radio(), Protocol: in the editor","the earlier, the cheaper"],"hl":[2]}},
-      f: [["proto","mem","good","duck: when switching off, ABC: at Radio(), Protocol: in the editor"]], note: "users: Protocol · implementers: ABC · one method: a function", m: ["Radio without close","duck: when switching off, ABC: at Radio(), Protocol: in the editor","the earlier, the cheaper"],
-      table: [["| ABC","Protocol"],["Fits if","it inherits (or is registered)","it has the shape"],["Noticed","when the object is created","by the type checker"],["Gives code","yes","only if one inherits"],["Belongs to","the one who offers","the one who uses"],["isinstance","yes","with runtime_checkable: names only"]] },
-  ],
-  code: { title: 'PYTHON', name: "player.py", src: `from abc import ABC, abstractmethod
-from typing import Protocol
-import io
-
-class Source(ABC):
-    rate = 8                                            # samples per second, small for reading
-    @property
-    @abstractmethod
-    def title(self) -> str: ...
-    @abstractmethod
-    def read(self, n): ...
-    @abstractmethod
-    def close(self): print("closed:", self.title)       # may have a body
-    def seconds(self, s): return self.read(int(s * self.rate))      # for free
-    def skip(self, s): self.seconds(s); return self
-    def __enter__(self): return self
-    def __exit__(self, *exc): self.close()
-
-class Tone(Source):
-    title = "test tone"                                 # a class attribute fills the gap
-    def __init__(self): self.at = 0
-    def read(self, n):
-        self.at += n
-        return bytes((self.at - n + i) % 4 for i in range(n))
-    def close(self): super().close()
-with Tone() as t: print(t.seconds(1), t.skip(0.25).at)
-
-class Radio(Source):
-    def __init__(self): self.title = "FM4"
-    def read(self, n): return b""
-print("class exists, still missing:", sorted(Radio.__abstractmethods__))
-for cls in Source, Radio:
-    try: cls()
-    except TypeError as e: print(e)
-
-class Readable(Protocol):                               # what the meter needs, no more
-    def read(self, n: int) -> bytes: ...
-def peak(source: Readable) -> int: return max(source.read(4))
-print("peak:", peak(Tone()), peak(io.BytesIO(b"\\x05\\x09\\x01\\x02")))      # BytesIO knows nothing of it`, out: `b'\\x00\\x01\\x02\\x03\\x00\\x01\\x02\\x03' 10
-closed: test tone
-class exists, still missing: ['close', 'title']
-Can't instantiate abstract class Source without an implementation for abstract methods 'close', 'read', 'title'
-Can't instantiate abstract class Radio without an implementation for abstract methods 'close', 'title'
-peak: 3 9
-` },
-  codes: [{ title: 'PYTHON', name: "gaps.py", src: `from abc import ABC, abstractmethod, update_abstractmethods
-from typing import Protocol, runtime_checkable
-
-def create(cls):
-    try: cls(); return "created"
-    except TypeError: return "refused"
-
-class Source(ABC):
-    @abstractmethod
-    def read(self, n): ...
-class WrongArgs(Source):
-    def read(self): ...
-class NoAbc:
-    @abstractmethod
-    def read(self, n): ...
-class Problem(Exception, ABC):
-    @abstractmethod
-    def code(self): ...
-class Table(dict, ABC):
-    @abstractmethod
-    def code(self): ...
-class Late(Source): pass
-print("gap left open:", create(Late))
-Late.read = lambda self, n: b""
-print("attached later:", create(Late), "| after update:", create(update_abstractmethods(Late)))
-for cls in WrongArgs, NoAbc, Problem, Table: print(f"{cls.__name__:9}", create(cls))
-
-@runtime_checkable
-class Closes(Protocol):
-    def close(self) -> None: ...
-@runtime_checkable
-class Titled(Protocol):
-    title: str
-class Fake: close = 1
-class Song:
-    def __init__(self): self.title = "Waltz"
-print("close = 1 passes:", isinstance(Fake(), Closes), "| title:", isinstance(Song(), Titled))
-class Plain(Protocol):
-    def close(self) -> None: ...
-for check in (lambda: issubclass(Song, Titled)), (lambda: isinstance(Fake(), Plain)), Plain:
-    try: check()
-    except TypeError as e: print("TypeError:", str(e).split(". ")[0])`, out: `gap left open: refused
-attached later: refused | after update: created
-WrongArgs created
-NoAbc     created
-Problem   created
-Table     created
-close = 1 passes: True | title: True
-TypeError: Protocols with non-method members don't support issubclass()
-TypeError: Instance and class checks can only be used with @runtime_checkable protocols
-TypeError: Protocols cannot be instantiated
-` }, { title: 'PYTHON', name: "playlist.py", src: `from collections.abc import Sequence, Iterable, Sized, MutableMapping
-
-class Playlist(Sequence):
-    def __init__(self, *songs): self._songs = songs
-    def __getitem__(self, i): return self._songs[i]
-    def __len__(self): return len(self._songs)
-p = Playlist("Waltz", "Tango", "Waltz")
-print("Tango" in p, p.count("Waltz"), p.index("Tango"), list(reversed(p)), p[1:])
-print("equal contents, equal?", p == Playlist("Waltz", "Tango", "Waltz"))
-
-class Old:
-    def __getitem__(self, i):
-        if i == 3: raise IndexError
-        return i * i
-class Box:
-    def __len__(self): return 3
-    def __iter__(self): return iter("abc")
-print("only __getitem__:", list(Old()), isinstance(Old(), Iterable))
-print("Box:", isinstance(Box(), Iterable), isinstance(Box(), Sized), isinstance(Box(), Sequence))
-Sequence.register(Box)
-print("registered:", isinstance(Box(), Sequence), "| has index:", hasattr(Box(), "index"), "| in the MRO:", Sequence in Box.__mro__)
-
-def average(values: Iterable[int]) -> float: return sum(values) / max(1, len(list(values)))
-def average_ok(values: Iterable[int]) -> float:
-    values = list(values)
-    return sum(values) / len(values)
-print("list:", average([2, 4]), "generator:", average(x for x in (2, 4)), "right:", average_ok(x for x in (2, 4)))
-def add_tags(tags: Iterable[str]) -> list[str]: return sorted(tags)
-print(add_tags(["rock"]), add_tags("rock"))`, out: `True 2 1 ['Waltz', 'Tango', 'Waltz'] ('Tango', 'Waltz')
-equal contents, equal? False
-only __getitem__: [0, 1, 4] False
-Box: True True False
-registered: True | has index: False | in the MRO: False
-list: 3.0 generator: 6.0 right: 3.0
-['rock'] ['c', 'k', 'o', 'r']
-` }],
-  quiz: [["class Problem(Exception, ABC) has an abstract method that is not filled in. What does Problem() do?",["Raises a TypeError","Creates the object","Fails at the class statement"],1,"The check sits in object.__new__, and Exception has a __new__ of its own."],["io.BytesIO is to be used as a source and cannot be changed. Which interface fits?",["An ABC","A Protocol","Neither"],1,"The shape is enough. Nobody has to inherit."],["isinstance(Fake(), Closes) with @runtime_checkable and close = 1 in Fake?",["True","False","TypeError"],0,"Only the name is looked for, not whether it can be called."]],
-  cheat: ["Duck typing notices a mistake at the call, an ABC at the creation, a Protocol in the type checker.","ABC: `@abstractmethod`, `__abstractmethods__`; only names are checked. May contain finished methods.","No effect without `ABC` as the parent, nor with `dict` or `Exception` as the other parent.","`@property` on top, `@abstractmethod` below. A class attribute fills the gap, `self.x` in `__init__` does not.","Protocol: belongs to the user, nobody inherits. `title: str` means writable, `@property` means read only.","`@runtime_checkable`: looks for names, nothing else.","`Sequence` (2 gaps), `MutableMapping` (5 gaps). `register` is a promise without a check.","Arguments wide (`Iterable`, `Mapping`), results exact (`list`). Generator: once only. `str` is a `Sequence[str]`."],
-}),
-/* == end abc-protocols == */
 /* == slots-dataclasses == */
 'slots-dataclasses': lesson({
   min: 36,
@@ -776,4 +560,220 @@ registered class is Coin: False
   cheat: ["`@dataclass`: `__init__`, `__repr__`, `__eq__` from the annotations. No check of types. No annotation, no field.","Mutable: `field(default_factory=list)`. `repr=False`, `compare=False`, `init=False`.","`__post_init__`: rules, one form, derived fields. `InitVar` is handed on, not stored.","Hash: eq + frozen → fields; eq alone → none; `eq=False` → identity.","`frozen=True` is shallow. `replace(x, year=1)`; inside `object.__setattr__`.","`kw_only=True`: free order, no quarrel with defaults of the parent.","`__slots__`: fixed places, no dict; the whole chain has to join in; no `cached_property`.","`slots=True` creates a new class: registering decorators go on top. NamedTuple is a tuple, also in `==`."],
 }),
 /* == end slots-dataclasses == */
+/* == abc-protocols == */
+'abc-protocols': lesson({
+  min: 36,
+  learn: ["Name the three ways of saying “this object can do X”","Write an abstract base class, with methods that come for free","Say exactly what an ABC checks, and where it checks nothing","Describe with a Protocol what your code needs","Understand isinstance with Iterable, register and runtime_checkable","Choose type hints: wide for arguments, narrow for results"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["duck","Duck typing","chat","just call it"],["abc","Source(ABC)","layers","inherit and fill in"],["proto","Protocol","route","the shape is enough"],["cabc","collections.abc","grid","Mapping, Sequence …"],["player","Player","play","uses a source"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "What does it need?", h: "Three ways to say “can be played”", 
+      p: ["A music player gets its sound from a **source**: a file, a radio station, a generator for tests. It needs three things of it: `read(n)` for the next samples, `title` for the display, and `close()`. It does not matter to the player what class the source has. What matters is that everybody who writes a source knows what it must be able to do, and that an error shows up early, not in the middle of the concert.",
+          "Python offers three ways. Write nothing down and just call: *duck typing*. Write a base class from which every source must inherit: an *abstract base class*, ABC. Or describe the shape and leave the rest to the type checker: a *protocol*. They differ in **when** a mistake is noticed, and in **who** has to know whom. None is best for everything, and large programs use all three side by side."],
+      c: ["key","Duck typing notices at the call, an ABC at the creation, a protocol before the program runs."], on: ["player"], o: {"mem":{"l":"What does it need?","c":["Player(source)","needs read, title, close","file, radio or test tone: the class does not matter"],"hl":[2]}},
+      f: [["player","mem","good","needs read, title, close"]], note: "duck typing · class Source(ABC) · class Source(Protocol)", m: ["Player(source)","needs read, title, close","file, radio or test tone: the class does not matter"] },
+    { tag: "CONCEPT", n: "Just call", h: "What speaks against duck typing?", 
+      p: ["“If it walks like a duck and quacks like a duck, it is a duck.” Python looks for the method at the moment of the call, and if it is there, it is used. That is why `len` works with your classes, and `json.dump` writes into everything that has a `write`. No declaration, no import, and a test object of three lines is a full source. For small programs and inside a module nothing more is needed.",
+          "There are two weaknesses. The error comes **late** and in the wrong place: the source was handed in at the start, and `AttributeError: 'Radio' object has no attribute 'close'` comes an hour later, in the player, when switching off. And the same name does not mean the same thing: `draw()` of a picture paints, `draw()` of a lottery picks a winner. Nowhere is it written what is expected. The other two ways cure exactly this, and you pay with some lines of description."],
+      c: ["key","Needs no declaration, but the mistake shows only at the call, and in somebody else’s code."], on: ["duck"], o: {"mem":{"l":"Just call","c":["Radio without close()","plays for an hour","AttributeError when switching off"],"hl":[2]}},
+      f: [["duck","mem","good","plays for an hour"]], note: "def play(source): data = source.read(1024)        # whoever has read() may come", m: ["Radio without close()","plays for an hour","AttributeError when switching off"] },
+    { tag: "CONCEPT", n: "Abstract", h: "When does an ABC raise?", 
+      p: ["`class Source(ABC):` with `@abstractmethod` over `read` says: this method has to be there, and I do not write it. Whoever inherits and forgets it gets an error, and the time is important: **not** at the class statement, and not at the first call, but when an object is **created**. `Radio()` gives `TypeError: Can’t instantiate abstract class Radio without an implementation for abstract method 'close'`. All missing ones are listed.",
+          "Behind it is simple bookkeeping. When a class is created, `ABCMeta` collects the names of all abstract methods that have not been overridden, in `__abstractmethods__`. `object.__new__` looks there and refuses if the set is not empty. So a class in between may stay abstract on purpose. And a test that creates each source once is enough to find all the gaps. Compare it with `raise NotImplementedError` in the base class: that is only noticed when somebody calls the method."],
+      c: ["key","The error comes when the object is created, and it names everything that is missing."], on: ["abc"], o: {"mem":{"l":"Abstract","c":["class Radio(Source) without close","class is created, __abstractmethods__ = {'close'}","Radio() → TypeError"],"hl":[2]}},
+      f: [["abc","mem","good","class is created, __abstractmethods__ = {'close'}"]], note: "class Source(ABC): · @abstractmethod · def read(self, n): ...", m: ["class Radio(Source) without close","class is created, __abstractmethods__ = {'close'}","Radio() → TypeError"] },
+    { tag: "SOLUTION", n: "For free", h: "What can an ABC give, and a protocol not?", 
+      p: ["Code. The base class may contain finished methods that build on the abstract ones. `Source` has `seconds(s)`, which calls `read` with the right number, `skip(s)`, and `__enter__`/`__exit__`, which call `close`. Who writes a new source fills in three gaps and has a source that works with `with`. The base class lays down the sequence, the subclass fills the gap; this is the pattern *template method*, which you will meet again in the module “Design Patterns in Python”.",
+          "An abstract method may also have a **body**. It has to be overridden nevertheless, but can be called with `super().close()`. That is useful for a part that everybody needs, such as writing a line into the log. Keep the two things apart in the docstring: what has to be filled in, what may be overridden, and what should be left alone. Otherwise the base class becomes a fragile one, as in the lesson about inheritance."],
+      c: ["key","Fill in three gaps, get the rest: that is the reason for an ABC."], on: ["abc"], o: {"mem":{"l":"For free","c":["class Tone(Source) with read, title, close","seconds(), skip(), with … come from Source","a complete source"],"hl":[2]}},
+      f: [["abc","mem","good","seconds(), skip(), with … come from Source"]], note: "def seconds(self, s): return self.read(int(s * self.rate))", m: ["class Tone(Source) with read, title, close","seconds(), skip(), with … come from Source","a complete source"] },
+    { tag: "PROBLEM", n: "Gaps in the check", h: "What does an ABC not notice?", 
+      p: ["It compares **names** and nothing else. `def read(self)` without `n` is accepted, as is `read = None`. Signature and meaning are left to the type checker and the tests. If you forget `ABC` as a parent, `@abstractmethod` is a decoration without any effect, since it is `ABCMeta` that does the bookkeeping. And a method attached later, `Radio.close = …`, does not count: the set was computed when the class was created; `abc.update_abstractmethods(Radio)` computes it afresh.",
+          "The least known gap: the check sits in `object.__new__`. Classes that derive from `dict`, `list`, `Exception` and other built-in types have a `__new__` of their own, and it does not ask. `class Problem(Exception, ABC)` with an abstract method can be created without further ado. For a family of exceptions or dict children the ABC thus gives a false sense of safety. There a check in `__init_subclass__` helps, which runs already when the class is created."],
+      c: ["warn","Only names. And with `Exception` or `dict` as a parent nothing is checked at all."], bad: ["abc"], o: {"mem":{"l":"Gaps in the check","c":["class Problem(Exception, ABC), abstract code()","Exception.__new__ does not ask","Problem() works"],"hl":[2]}},
+      f: [["abc","mem","bad","Exception.__new__ does not ask"]], note: "@abstractmethod without ABC as the parent → no effect", m: ["class Problem(Exception, ABC), abstract code()","Exception.__new__ does not ask","Problem() works"] },
+    { tag: "CONCEPT", n: "Abstract attributes", h: "How do I demand a title?", 
+      p: ["`title` is to be an attribute and not a method. In the base class you write `@property` and below it `@abstractmethod`, **in this order**: the abstract mark belongs directly to the function. The same holds for `@classmethod` and `@staticmethod`. The old `abstractproperty` has been obsolete since 3.3. The subclass need not use a property for it. Only the name counts, so a plain class attribute `title = \"Test tone\"` fills the gap as well.",
+          "But setting it in the `__init__`, `self.title = …`, is **not** enough. The check takes place before `__init__`, and in the class there is still nothing. In addition the property of the base class has no setter, and the assignment would fail. If a source reads its title from a file, it therefore writes its own property. This confuses many people, and it is a reason to demand as few attributes as possible in an ABC. A protocol has no trouble with it: there `title: str` may be set in the `__init__`."],
+      c: ["key","`@property` on top, `@abstractmethod` below. A class attribute fills the gap, `self.title` does not."], on: ["abc"], o: {"mem":{"l":"Abstract attributes","c":["self.title = \"FM4\" in __init__","the class itself has no title","TypeError before __init__ runs"],"hl":[2]}},
+      f: [["abc","mem","good","the class itself has no title"]], note: "@property · @abstractmethod · def title(self) -> str: ...", m: ["self.title = \"FM4\" in __init__","the class itself has no title","TypeError before __init__ runs"] },
+    { tag: "CONCEPT", n: "The shape is enough", h: "What does a Protocol do?", 
+      p: ["`class Source(Protocol):` describes the same three things, but **nobody inherits** from it. The player writes `def __init__(self, source: Source)`, and the type checker compares: does the class of what is handed in have `read`, `title` and `close` with fitting types? If so, all is well, also for a class from a library whose author has never heard of your player. This is called *structural* typing: the shape decides. With an ABC it is *nominal*: the name in the list of parents decides.",
+          "So the direction changes. An ABC belongs to the one who **offers** something and is imported by every source. A protocol belongs to the one who **uses** it, and no source knows it. Every user can demand exactly what he needs: the display a protocol with `title` only. When the program runs, a protocol does nothing at all. Without mypy, pyright or your editor it is no more than a well-written comment, but that in itself is worth something."],
+      c: ["key","Describes what you need. Whoever has the shape fits, without inheriting. Checked by the type checker only."], on: ["proto"], o: {"mem":{"l":"The shape is enough","c":["io.BytesIO from the standard library","has read(n) and close()","fits Readable(Protocol), and has never heard of it"],"hl":[2]}},
+      f: [["proto","mem","good","has read(n) and close()"]], note: "class Source(Protocol): · title: str · def read(self, n: int) -> bytes: ... · def close(self) -> None: ...", m: ["io.BytesIO from the standard library","has read(n) and close()","fits Readable(Protocol), and has never heard of it"], hub: [["java","abstract-vs-interface"]] },
+    { tag: "THEORY", n: "When does it fit?", h: "What does the type checker compare exactly?", 
+      p: ["The **arguments** may be wider, the **result** may be narrower. If the protocol demands `read(n: int) -> bytes`, then `read(n: int | None = None) -> bytes` fits as well, since it accepts everything the player hands over. `read(n: int) -> bytes | None` does not fit: the player does not expect the `None`. The names of the parameters count too, because one could call with `read(n=5)`; a slash, `read(self, n, /)`, switches that off.",
+          "Attributes are stricter than you think. `title: str` means: to be read **and written**. So an object whose `title` is a property without a setter does not fit, and neither does a frozen dataclass. If you only read, describe it as a property in the protocol. You may also inherit from a protocol expressly, `class Radio(Source)`. Then the checker reports the mistake at the class and not only where it is used, and you inherit its bodies, if there are any."],
+      c: ["key","Accept more, return less. `title: str` demands that it can be written; otherwise take a property."], on: ["proto"], o: {"mem":{"l":"When does it fit?","c":["frozen dataclass with title","protocol says title: str, so writable","does not fit; with @property in the protocol it does"],"hl":[2]}},
+      f: [["proto","mem","good","protocol says title: str, so writable"]], note: "@property · def title(self) -> str: ...        # only to be read", m: ["frozen dataclass with title","protocol says title: str, so writable","does not fit; with @property in the protocol it does"] },
+    { tag: "PROBLEM", n: "isinstance", h: "What does runtime_checkable really check?", 
+      p: ["`isinstance(x, Source)` with a protocol is a `TypeError`, unless `@runtime_checkable` stands above it. Then it works, and it checks exactly one thing: are there attributes with these **names**? No signature, no types, not even whether `read` can be called at all. A class with `read = 1` passes. So it is good for a friendly error message at the entrance, but not as a proof that an object fits.",
+          "Two more details. Every check looks for every name one by one, so in a hot loop it is clearly slower than a normal `isinstance`. And `issubclass` is not possible if the protocol contains attributes that are not methods, because a class does not show what its `__init__` will set. Protocols with **one** method make the best use of it, just like those in the standard library: `typing.SupportsInt` or `contextlib.AbstractContextManager`. Who checks five names by `isinstance` probably wants an ABC."],
+      c: ["warn","Looks for names, nothing else. `read = 1` passes the check."], bad: ["proto"], o: {"mem":{"l":"isinstance","c":["class Fake: read = 1; title = \"\"; close = 2","isinstance(Fake(), Source)","True, and the first read(…) fails"],"hl":[2]}},
+      f: [["proto","mem","bad","isinstance(Fake(), Source)"]], note: "@runtime_checkable · class Closes(Protocol): def close(self) -> None: ...", m: ["class Fake: read = 1; title = \"\"; close = 2","isinstance(Fake(), Source)","True, and the first read(…) fails"] },
+    { tag: "SOLUTION", n: "Containers", h: "How do I build my own list or dict?", 
+      p: ["`collections.abc` contains ABCs for everything that holds something, and they have the same structure as our `Source`: few gaps, many gifts. For a `Sequence` you write `__getitem__` and `__len__` and get `in`, `for`, `reversed`, `index` and `count`. For a `MutableMapping` you write five methods and get `get`, `pop`, `update`, `setdefault`, `items`, `==` and more. All of them go through *your* methods, unlike with `class MyDict(dict)`.",
+          "A playlist is a good example: two methods, and `\"Waltz\" in playlist` works. What you get for free is correct but not always fast. `Sequence.__contains__` goes through all of it from the front, and `index` as well. If you have a set beside it, override `__contains__`. With slices, `playlist[2:5]` hands a `slice` object to your `__getitem__`; decide whether it returns a list or a playlist again. And `==` is not given for `Sequence`: two playlists with the same contents are unequal until you write it."],
+      c: ["key","`Sequence`: 2 gaps. `MutableMapping`: 5 gaps. The rest comes for free and uses your methods."], on: ["cabc"], o: {"mem":{"l":"Containers","c":["__getitem__ and __len__ written","Sequence adds the rest","in, for, reversed, index, count"],"hl":[2]}},
+      f: [["cabc","mem","good","Sequence adds the rest"]], note: "class Playlist(Sequence): def __getitem__(self, i): …  def __len__(self): …", m: ["__getitem__ and __len__ written","Sequence adds the rest","in, for, reversed, index, count"] },
+    { tag: "THEORY", n: "Without inheriting", h: "Why is my class an Iterable?", 
+      p: ["`isinstance(x, Iterable)` is True for every object whose class has `__iter__`, although it does not inherit. An ABC may take part in the decision, with the class method `__subclasshook__`; the one of `Iterable` simply looks for the name. This works for the small ones with one or two methods: `Sized`, `Hashable`, `Callable`, `Iterator`. For `Sequence` and `Mapping` the names would say too little, since a dict has `__getitem__` and `__len__` too. There you have to inherit or **register**.",
+          "`Sequence.register(Playlist)` is a promise: from then on `isinstance` says yes. Nothing is checked, nothing inherited, and the class does not appear in the MRO. `list`, `tuple` and `range` are registered in this way. One old exception: an object with only `__getitem__` can be walked through with `for`, but `isinstance(x, Iterable)` says no. The only reliable question is `iter(x)`, and a `TypeError` means no."],
+      c: ["key","Small ABCs look for the method, large ones want inheritance or `register`. Registering checks nothing."], on: ["cabc"], o: {"mem":{"l":"Without inheriting","c":["class Old has only __getitem__","for works, isinstance(x, Iterable) is False","iter(x) gives the right answer"],"hl":[2]}},
+      f: [["cabc","mem","good","for works, isinstance(x, Iterable) is False"]], note: "Sequence.register(Playlist)        # a promise, not a check", m: ["class Old has only __getitem__","for works, isinstance(x, Iterable) is False","iter(x) gives the right answer"] },
+    { tag: "CONCEPT", n: "Wide and narrow", h: "list, Sequence or Iterable in the signature?", 
+      p: ["For **arguments** ask for as little as you need. If you only go through it once: `Iterable[str]`. If you need `len` or a second pass: `Collection` or `Sequence`. If you look things up: `Mapping[str, int]`. Then a tuple, a set or your playlist is allowed to come, and the signature promises that you change nothing, since `Sequence` has no `append`. For **results** be exact and say `list[str]`, because then the caller knows what he can do with it.",
+          "Two traps. With `Iterable` a **generator** may come, and that is empty after the first pass: `total = sum(x); n = len(list(x))` then counts 0. If you need it twice, make a `list(x)` at the top. And a `str` is an `Iterable[str]` and even a `Sequence[str]`: `add_tags(\"rock\")` adds four tags, r, o, c and k, and no type checker complains. Where that is a danger, check for `isinstance(tags, str)` and raise."],
+      c: ["key","Arguments wide, results exact. An `Iterable` can be gone through only once."], on: ["cabc"], o: {"mem":{"l":"Wide and narrow","c":["add_tags(\"rock\") with Iterable[str]","a text is a sequence of texts","four tags: r, o, c, k"],"hl":[2]}},
+      f: [["cabc","mem","good","a text is a sequence of texts"]], note: "def add(songs: Iterable[str]) -> list[str]: …", m: ["add_tags(\"rock\") with Iterable[str]","a text is a sequence of texts","four tags: r, o, c, k"] },
+    { tag: "TRADE-OFF", n: "Which one?", h: "ABC, Protocol, or nothing?", 
+      p: ["Ask who knows whom. Do you use objects that **others** have written, or is it about a test object? Then a **Protocol** at the place where it is used. Do you want to make it **easy** for others to write a source, with ready-made methods and an early error? Then an **ABC**. Both together are common as well: the player asks for a protocol, and beside it lies an ABC that fulfils it, as a help for those who want it. Nobody is forced to.",
+          "And often you need neither. If only **one** function is needed, take a function: `Callable[[int], bytes]`. If there is one implementation and no second in sight, an interface is a second file which has to be changed each time. In interviews the comparison with Java comes up: a protocol is an interface that nobody has to declare, like in Go, and an ABC is an abstract class. Add when each of them notices a mistake, and the answer is complete."],
+      c: ["key","For users a Protocol, for implementers an ABC, for one method a function."], on: ["player"], o: {"mem":{"l":"Which one?","c":["source from a library, or a fake in the test","nobody can inherit there","Protocol"],"hl":[2]}},
+      f: [["player","mem","good","nobody can inherit there"]], note: "def play(read: Callable[[int], bytes]): …        # the smallest interface", m: ["source from a library, or a fake in the test","nobody can inherit there","Protocol"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["Duck typing simply calls and notices a mistake at the call. An ABC notices it at the creation, compares only names, and may give code away. It does nothing when the class also derives from `dict` or `Exception`. A protocol describes the shape that the user needs, the type checker compares it, and the others need not know anything about it. At run time it only looks for names, and only if you allow it.",
+          "The player now accepts files, radio stations, the test tone and `io.BytesIO`, and the sources that inherit from the ABC get `skip` and `with` for nothing. For containers take the finished ABCs from `collections.abc`, and ask for as little as possible in the arguments. In an interview tell it by the time of the error: at the call, at the creation, before the start. The next lesson is about the methods with two underscores that make your objects work with `+`, `==` and `[ ]`."],
+      c: ["key","Call, creation, before the start: three times at which the same mistake is noticed."], on: ["proto"], o: {"mem":{"l":"Recap","c":["Radio without close","duck: when switching off, ABC: at Radio(), Protocol: in the editor","the earlier, the cheaper"],"hl":[2]}},
+      f: [["proto","mem","good","duck: when switching off, ABC: at Radio(), Protocol: in the editor"]], note: "users: Protocol · implementers: ABC · one method: a function", m: ["Radio without close","duck: when switching off, ABC: at Radio(), Protocol: in the editor","the earlier, the cheaper"],
+      table: [["| ABC","Protocol"],["Fits if","it inherits (or is registered)","it has the shape"],["Noticed","when the object is created","by the type checker"],["Gives code","yes","only if one inherits"],["Belongs to","the one who offers","the one who uses"],["isinstance","yes","with runtime_checkable: names only"]] },
+  ],
+  code: { title: 'PYTHON', name: "player.py", src: `from abc import ABC, abstractmethod
+from typing import Protocol
+import io
+
+class Source(ABC):
+    rate = 8                                            # samples per second, small for reading
+    @property
+    @abstractmethod
+    def title(self) -> str: ...
+    @abstractmethod
+    def read(self, n): ...
+    @abstractmethod
+    def close(self): print("closed:", self.title)       # may have a body
+    def seconds(self, s): return self.read(int(s * self.rate))      # for free
+    def skip(self, s): self.seconds(s); return self
+    def __enter__(self): return self
+    def __exit__(self, *exc): self.close()
+
+class Tone(Source):
+    title = "test tone"                                 # a class attribute fills the gap
+    def __init__(self): self.at = 0
+    def read(self, n):
+        self.at += n
+        return bytes((self.at - n + i) % 4 for i in range(n))
+    def close(self): super().close()
+with Tone() as t: print(t.seconds(1), t.skip(0.25).at)
+
+class Radio(Source):
+    def __init__(self): self.title = "FM4"
+    def read(self, n): return b""
+print("class exists, still missing:", sorted(Radio.__abstractmethods__))
+for cls in Source, Radio:
+    try: cls()
+    except TypeError as e: print(e)
+
+class Readable(Protocol):                               # what the meter needs, no more
+    def read(self, n: int) -> bytes: ...
+def peak(source: Readable) -> int: return max(source.read(4))
+print("peak:", peak(Tone()), peak(io.BytesIO(b"\\x05\\x09\\x01\\x02")))      # BytesIO knows nothing of it`, out: `b'\\x00\\x01\\x02\\x03\\x00\\x01\\x02\\x03' 10
+closed: test tone
+class exists, still missing: ['close', 'title']
+Can't instantiate abstract class Source without an implementation for abstract methods 'close', 'read', 'title'
+Can't instantiate abstract class Radio without an implementation for abstract methods 'close', 'title'
+peak: 3 9
+` },
+  codes: [{ title: 'PYTHON', name: "gaps.py", src: `from abc import ABC, abstractmethod, update_abstractmethods
+from typing import Protocol, runtime_checkable
+
+def create(cls):
+    try: cls(); return "created"
+    except TypeError: return "refused"
+
+class Source(ABC):
+    @abstractmethod
+    def read(self, n): ...
+class WrongArgs(Source):
+    def read(self): ...
+class NoAbc:
+    @abstractmethod
+    def read(self, n): ...
+class Problem(Exception, ABC):
+    @abstractmethod
+    def code(self): ...
+class Table(dict, ABC):
+    @abstractmethod
+    def code(self): ...
+class Late(Source): pass
+print("gap left open:", create(Late))
+Late.read = lambda self, n: b""
+print("attached later:", create(Late), "| after update:", create(update_abstractmethods(Late)))
+for cls in WrongArgs, NoAbc, Problem, Table: print(f"{cls.__name__:9}", create(cls))
+
+@runtime_checkable
+class Closes(Protocol):
+    def close(self) -> None: ...
+@runtime_checkable
+class Titled(Protocol):
+    title: str
+class Fake: close = 1
+class Song:
+    def __init__(self): self.title = "Waltz"
+print("close = 1 passes:", isinstance(Fake(), Closes), "| title:", isinstance(Song(), Titled))
+class Plain(Protocol):
+    def close(self) -> None: ...
+for check in (lambda: issubclass(Song, Titled)), (lambda: isinstance(Fake(), Plain)), Plain:
+    try: check()
+    except TypeError as e: print("TypeError:", str(e).split(". ")[0])`, out: `gap left open: refused
+attached later: refused | after update: created
+WrongArgs created
+NoAbc     created
+Problem   created
+Table     created
+close = 1 passes: True | title: True
+TypeError: Protocols with non-method members don't support issubclass()
+TypeError: Instance and class checks can only be used with @runtime_checkable protocols
+TypeError: Protocols cannot be instantiated
+` }, { title: 'PYTHON', name: "playlist.py", src: `from collections.abc import Sequence, Iterable, Sized, MutableMapping
+
+class Playlist(Sequence):
+    def __init__(self, *songs): self._songs = songs
+    def __getitem__(self, i): return self._songs[i]
+    def __len__(self): return len(self._songs)
+p = Playlist("Waltz", "Tango", "Waltz")
+print("Tango" in p, p.count("Waltz"), p.index("Tango"), list(reversed(p)), p[1:])
+print("equal contents, equal?", p == Playlist("Waltz", "Tango", "Waltz"))
+
+class Old:
+    def __getitem__(self, i):
+        if i == 3: raise IndexError
+        return i * i
+class Box:
+    def __len__(self): return 3
+    def __iter__(self): return iter("abc")
+print("only __getitem__:", list(Old()), isinstance(Old(), Iterable))
+print("Box:", isinstance(Box(), Iterable), isinstance(Box(), Sized), isinstance(Box(), Sequence))
+Sequence.register(Box)
+print("registered:", isinstance(Box(), Sequence), "| has index:", hasattr(Box(), "index"), "| in the MRO:", Sequence in Box.__mro__)
+
+def average(values: Iterable[int]) -> float: return sum(values) / max(1, len(list(values)))
+def average_ok(values: Iterable[int]) -> float:
+    values = list(values)
+    return sum(values) / len(values)
+print("list:", average([2, 4]), "generator:", average(x for x in (2, 4)), "right:", average_ok(x for x in (2, 4)))
+def add_tags(tags: Iterable[str]) -> list[str]: return sorted(tags)
+print(add_tags(["rock"]), add_tags("rock"))`, out: `True 2 1 ['Waltz', 'Tango', 'Waltz'] ('Tango', 'Waltz')
+equal contents, equal? False
+only __getitem__: [0, 1, 4] False
+Box: True True False
+registered: True | has index: False | in the MRO: False
+list: 3.0 generator: 6.0 right: 3.0
+['rock'] ['c', 'k', 'o', 'r']
+` }],
+  quiz: [["class Problem(Exception, ABC) has an abstract method that is not filled in. What does Problem() do?",["Raises a TypeError","Creates the object","Fails at the class statement"],1,"The check sits in object.__new__, and Exception has a __new__ of its own."],["io.BytesIO is to be used as a source and cannot be changed. Which interface fits?",["An ABC","A Protocol","Neither"],1,"The shape is enough. Nobody has to inherit."],["isinstance(Fake(), Closes) with @runtime_checkable and close = 1 in Fake?",["True","False","TypeError"],0,"Only the name is looked for, not whether it can be called."]],
+  cheat: ["Duck typing notices a mistake at the call, an ABC at the creation, a Protocol in the type checker.","ABC: `@abstractmethod`, `__abstractmethods__`; only names are checked. May contain finished methods.","No effect without `ABC` as the parent, nor with `dict` or `Exception` as the other parent.","`@property` on top, `@abstractmethod` below. A class attribute fills the gap, `self.x` in `__init__` does not.","Protocol: belongs to the user, nobody inherits. `title: str` means writable, `@property` means read only.","`@runtime_checkable`: looks for names, nothing else.","`Sequence` (2 gaps), `MutableMapping` (5 gaps). `register` is a promise without a check.","Arguments wide (`Iterable`, `Mapping`), results exact (`list`). Generator: once only. `str` is a `Sequence[str]`."],
+}),
+/* == end abc-protocols == */
 };

@@ -492,219 +492,6 @@ except AttributeError:
         obj.__dict__[self.key] = value`],
 ],
 /* == end descriptors == */
-/* == abc-protocols == */
-'abc-protocols': [
-  ["m", "What does `abc.ABC` with `@abstractmethod` enforce?", ["Type hints","Method signatures","Nothing","Classes with unimplemented abstract methods cannot be instantiated"], 3, "TypeError at instantiation."],
-  ["m", "When is a missing abstract method detected?", ["At import","At first call","At instantiation of the subclass","Never"], 2, "Not at class definition."],
-  ["m", "What is a `typing.Protocol`?", ["A runtime base class","A network protocol","An ABC alias","A structural type: any class with matching methods satisfies it, no inheritance needed"], 3, "Static duck typing (PEP 544)."],
-  ["m", "What does `@runtime_checkable` allow?", ["Static checks","Signature checks at runtime","isinstance() checks against the Protocol (method presence only)","Nothing"], 2, "Does not check signatures or types."],
-  ["m", "A source without `close()` is handed to a player. When is the mistake noticed with duck typing, ABC and Protocol?", ["All three at the call","When the object is created / at the import / at the call","At the import / at the call / never","At the call / when the object is created / by the type checker"], 3, "The time at which a mistake is noticed is the most important difference."],
-  ["m", "What does `ABC.register(SomeClass)` do?", ["Copies methods","Instantiates","Makes SomeClass a virtual subclass for isinstance/issubclass without inheritance or checks","Validates methods"], 2, "No enforcement of abstract methods."],
-  ["m", "Which ABC lets you implement `__getitem__` and `__len__` and get many methods free?", ["abc.ABC","typing.Protocol","object","collections.abc.Sequence"], 3, "Mixin methods: __contains__, __iter__, index, count…"],
-  ["m", "What does `__subclasshook__` enable?", ["Metaclasses","Pickling","Custom isinstance/issubclass logic, e.g. structural checks in ABCs like Iterable","Ordering"], 2, "`Iterable` looks for `__iter__` in this way, without inheritance."],
-  ["m", "Can abstract methods have an implementation?", ["No","Only static","Only in Protocols","Yes; subclasses can call it via super()"], 3, "Useful as a default building block."],
-  ["m", "Abstract property syntax?", ["@abstractproperty only","@property above @abstractmethod","@abstractmethod above @property","Not possible"], 1, "@property must be outermost."],
-  ["m", "When is a Protocol preferable to an ABC?", ["When you want runtime enforcement","When implementers should not need to import or inherit your base (structural typing)","Never","For performance"], 1, "Great for third-party types and fakes."],
-  ["m", "When is an ABC preferable?", ["For structural typing","When you want enforced implementation at instantiation, shared default methods, and explicit registration","Never","For dataclasses"], 1, "Nominal typing with behaviour."],
-  ["m", "What does `isinstance([], collections.abc.Iterable)` return and why?", ["False","True: Iterable’s __subclasshook__ checks for __iter__","Error","True only because list inherits Iterable"], 1, "list is registered/structurally checked."],
-  ["m", "An object has only `__getitem__`. What is true?", ["`for` fails, `isinstance(x, Iterable)` is True","`for` works, `isinstance(x, Iterable)` is False","Both work","Both fail"], 1, "`for` still knows the old way by index. Only `iter(x)` gives a reliable answer."],
-  ["m", "Which is a downside of runtime_checkable protocols?", ["Slow at import","isinstance checks only attribute presence, not signatures; can be slow and give false positives","They cannot be used statically","None"], 1, "`read = 1` passes the check as well. Use it for friendly messages only."],
-  ["m", "`class Problem(Exception, ABC)` has an abstract method that nobody fills in. What does `Problem()` do?", ["TypeError, as with every ABC","The class statement fails","It creates the object: `Exception` has its own `__new__`, which does not check","It returns None"], 2, "The check sits in `object.__new__`. The same holds for children of `dict` and `list`."],
-  ["m", "What does `typing.Protocol` with attributes (e.g. `name: str`) require from implementers?", ["Nothing","An attribute named name of compatible type","A method name()","Inheritance"], 1, "Protocols can declare attributes."],
-  ["m", "What error appears for `Base()` when Base(ABC) has an abstract method?", ["NotImplementedError","TypeError: Can’t instantiate abstract class","AttributeError","ValueError"], 1, "Abstract methods listed in the message."],
-  ["m", "`def add_tags(tags: Iterable[str])` is called as `add_tags(\"rock\")`. What happens?", ["The type checker reports an error","TypeError at run time","One tag \"rock\" is added","Four tags: r, o, c, k"], 3, "A `str` is itself an iterable of texts. Check for `str` where that is a danger."],
-  ["m", "An ABC demands the abstract property `title`. The subclass only sets `self.title = \"FM4\"` in `__init__`. What happens?", ["It works","Warning only","TypeError at the creation: the class itself has no `title`","The title is None"], 2, "The check takes place before `__init__`. A class attribute or an own property fills the gap."],
-  ["o", `from abc import ABC, abstractmethod
-class Shape(ABC):
-    @abstractmethod
-    def area(self): ...
-class Sq(Shape):
-    def __init__(self, s): self.s = s
-    def area(self): return self.s ** 2
-try:
-    Shape()
-except TypeError:
-    print("abstract", end=" ")
-print(Sq(3).area(), end=" ")`, ["9","abstract","abstract 9","None 9"], 2, "Cannot instantiate the ABC."],
-  ["o", `from abc import ABC, abstractmethod
-class Base(ABC):
-    @abstractmethod
-    def run(self): ...
-class Half(Base):
-    pass
-print("defined", end=" ")
-try:
-    Half()
-except TypeError:
-    print("instantiation fails", end=" ")`, ["TypeError","instantiation fails","defined","defined instantiation fails"], 3, "Definition succeeds; instantiation fails."],
-  ["o", `from typing import Protocol, runtime_checkable
-@runtime_checkable
-class Closeable(Protocol):
-    def close(self) -> None: ...
-class File:
-    def close(self): pass
-class Nope: pass
-print(isinstance(File(), Closeable), isinstance(Nope(), Closeable))`, ["False False","True True","True False","TypeError"], 2, "It looks for the name `close`, without any inheritance."],
-  ["o", `from collections.abc import Iterable, Sized
-class Box:
-    def __iter__(self): return iter([1])
-    def __len__(self): return 1
-print(isinstance(Box(), Iterable), isinstance(Box(), Sized), issubclass(Box, Iterable))`, ["False False False","True False True","TypeError","True True True"], 3, "Structural subclass hooks."],
-  ["o", `from abc import ABC
-class Plugin(ABC): pass
-class Thirdparty: pass
-Plugin.register(Thirdparty)
-print(isinstance(Thirdparty(), Plugin), Plugin in Thirdparty.__mro__)`, ["True False","True True","False False","TypeError"], 0, "Virtual subclass: not in the MRO."],
-  ["o", `from collections.abc import Sequence
-class Line(Sequence):
-    def __init__(self, *pts): self.pts = pts
-    def __getitem__(self, i): return self.pts[i]
-    def __len__(self): return len(self.pts)
-l = Line(3, 1, 3)
-print(list(l), 1 in l, l.index(1), l.count(3), list(reversed(l)))`, ["[3, 1, 3] True 1 2 [3, 1, 3]","TypeError","[3, 1, 3] False 1 2 [3, 1, 3]","[3, 1, 3] True 0 2 [3, 1, 3]"], 0, "Mixin methods for free."],
-  ["o", `from abc import ABC, abstractmethod
-class Job(ABC):
-    @abstractmethod
-    def run(self, n): ...
-class A(Job):
-    def run(self): return "no n"
-class B:
-    @abstractmethod
-    def run(self, n): ...
-print(A().run(), type(B()).__name__)`, ["no n B","TypeError","None B","no n None"], 0, "Only the name is checked, and without ABC as the parent nothing at all."],
-  ["o", `from abc import ABC, abstractmethod
-class Repo(ABC):
-    @abstractmethod
-    def get(self, id):
-        return "default for " + str(id)
-class Cached(Repo):
-    def get(self, id):
-        return "cached " + super().get(id)
-print(Cached().get(7))`, ["cached default for 7","TypeError","cached None","default for 7"], 0, "Abstract methods may have reusable bodies."],
-  ["o", `from abc import ABC, abstractmethod
-class Named(ABC):
-    @property
-    @abstractmethod
-    def name(self): ...
-class User(Named):
-    @property
-    def name(self): return "ada"
-print(User().name, Named.__abstractmethods__)`, ["ada frozenset({'name'})","ada set()","TypeError","ada {'name'}"], 0, "The property of the subclass fills the abstract one; the base keeps its list of names."],
-  ["o", `from collections.abc import Iterable
-def spread(values: Iterable[int]):
-    return max(values), len(list(values))
-print(spread([3, 1, 2]), spread(x for x in (3, 1, 2)))`, ["(3, 3) (3, 0)","(3, 3) (3, 3)","(3, 2) (3, 2)","TypeError"], 0, "A generator is used up by `max`. Make a list first if you need two passes."],
-  ["o", `from typing import Protocol
-class P(Protocol):
-    def f(self) -> int: ...
-try:
-    isinstance(1, P)
-except TypeError:
-    print("needs @runtime_checkable")`, ["needs @runtime_checkable","False","True","AttributeError"], 0, "Plain protocols reject isinstance."],
-  ["o", `from collections.abc import MutableMapping
-class LowerKeys(MutableMapping):
-    def __init__(self): self._d = {}
-    def __getitem__(self, k): return self._d[k.lower()]
-    def __setitem__(self, k, v): self._d[k.lower()] = v
-    def __delitem__(self, k): del self._d[k.lower()]
-    def __iter__(self): return iter(self._d)
-    def __len__(self): return len(self._d)
-m = LowerKeys()
-m.update({"A": 1}); m.setdefault("B", 2)
-print(dict(m), m.get("a"), "b" in m, m.pop("A"))`, ["{'a': 1, 'b': 2} 1 True 1","{'A': 1, 'B': 2} None False 1","TypeError","{'a': 1, 'b': 2} None True 1"], 0, "update/setdefault/get/pop via mixins."],
-  ["t", "Compare ABCs and Protocols: nominal vs structural typing.", "ABCs are nominal: a class is a subtype if it inherits from the ABC (or is registered). They can enforce implementation at instantiation (`@abstractmethod`), provide shared default methods (mixins), and support runtime isinstance checks. Protocols are structural: any class with matching methods and attributes is compatible, checked by static type checkers; implementers need not know the protocol exists. With `@runtime_checkable` they support isinstance, but only checking attribute presence. Use ABCs for frameworks where implementers subclass you and you want enforcement and shared behaviour; use Protocols to describe what your code needs from collaborators (especially third-party types and test fakes)."],
-  ["t", "What does @abstractmethod actually check, and when?", "ABCMeta computes `__abstractmethods__` at class creation: the names decorated with @abstractmethod in the class and inherited ones not overridden by concrete implementations. `object.__new__` refuses to instantiate a class whose `__abstractmethods__` is non-empty, raising TypeError listing them. It only checks that a name is overridden by something non-abstract, not its signature or behaviour. Errors appear at instantiation, not at class definition, so tests should instantiate each implementation."],
-  ["t", "How do collections.abc classes help you build custom containers?", "They define the container protocols (Iterable, Sized, Container, Sequence, MutableSequence, Mapping, MutableMapping, Set…) and provide mixin methods: implement the few abstract methods (e.g. for MutableMapping: getitem, setitem, delitem, iter, len) and you get the rest (get, pop, update, setdefault, keys/items/values views, equality) consistently implemented on top. They also make isinstance checks work (`isinstance(x, Mapping)`) and document the contract. This is safer than subclassing dict, whose C methods bypass your overrides."],
-  ["t", "What is duck typing and what are its risks?", "Duck typing means using an object according to the operations it supports rather than its declared type: any object with `read()` can be used as a file-like source. It makes Python code flexible and easy to test with fakes. Risks: errors appear late (AttributeError deep in execution), similar method names with different semantics can be confused, and readers cannot see the expected interface. Protocols plus a type checker restore documentation and early error detection while keeping structural flexibility."],
-  ["t", "What does ABC.register do, and why is it risky?", "`MyABC.register(Cls)` declares Cls a “virtual subclass”: isinstance and issubclass return True, but Cls does not inherit any methods, does not appear in the MRO, and abstract methods are not checked. It is used to make built-in or third-party types participate in an ABC (tuple is registered as a Sequence). Risk: it is a promise without verification; if Cls lacks required methods, code trusting isinstance fails later. Prefer structural `__subclasshook__` checks or Protocols where possible."],
-  ["t", "How would you design a storage interface for an application with multiple backends?", "Define the operations the application needs (get, put, delete, list) as a Protocol (for structural typing of fakes and third-party adapters) or an ABC (if you want shared helpers and enforced implementation). Keep it small and focused (ISP), use domain types in signatures, specify error behaviour (raise NotFound, not backend-specific errors) and async-ness consistently. Implement backends (S3Storage, LocalStorage, InMemoryStorage) and a shared contract test suite run against each implementation to guarantee substitutability (LSP)."],
-  ["t", "Why can runtime_checkable isinstance checks be misleading?", "They only verify that the required attribute names exist on the object; they do not check method signatures, return types or semantics. An object with an unrelated `close` attribute (even a non-callable in some versions) passes `isinstance(x, Closeable)`. The checks can also be slow because they inspect attributes each time. Use them for coarse dispatch at boundaries, not as a validation of correctness; rely on static type checking for real guarantees."],
-  ["t", "How do you write abstract properties and abstract classmethods?", "Stack decorators with @abstractmethod innermost: `@property` then `@abstractmethod` for abstract properties; `@classmethod` then `@abstractmethod` for abstract classmethods; `@staticmethod` then `@abstractmethod` similarly. Subclasses provide concrete versions with the same decorator type. The old `abstractproperty` and `abstractclassmethod` helpers are deprecated aliases. Abstract properties are useful for requiring subclasses to declare metadata (`name`, `content_type`)."],
-  ["t", "How do Protocols make testing easier?", "Production code declares dependencies by protocol (`def __init__(self, clock: Clock, repo: OrderRepo)`), so tests can pass lightweight fakes (classes with the same methods) without inheriting from production base classes or using mocks. The type checker verifies that the fake matches the protocol, catching drift when the protocol changes. This encourages small interfaces (only what the consumer uses) and avoids patching imports."],
-  ["t", "When should you not introduce an interface (ABC or Protocol)?", "When there is only one implementation and no realistic second one (including test fakes), when the code is a small script, or when a plain function parameter (a callable) expresses the dependency more simply. Premature interfaces add indirection and maintenance cost. Introduce one when you need substitutability: multiple backends, test fakes for slow dependencies, plugin points for third parties, or decoupling layers that change independently."],
-  ["c", "An abstract notifier hierarchy", "Write ABC `Notifier` with abstract method `send(to, msg)` and a concrete template method `notify_all(users, msg)` that calls `send` for each user and returns the number sent. Implement `EmailNotifier` (records `(to, msg)` in `self.outbox`). `Notifier()` must not be instantiable; a subclass missing `send` must fail at instantiation.", `class Notifier:
-    def notify_all(self, users, msg):
-        for u in users:
-            self.send(u, msg)
-
-class EmailNotifier(Notifier):
-    def __init__(self):
-        self.outbox = []`, `e = EmailNotifier()
-assert e.notify_all(["a", "b"], "hi") == 2 and e.outbox == [("a", "hi"), ("b", "hi")]
-for cls in (Notifier, type("Half", (Notifier,), {})):
-    try:
-        cls(); raise AssertionError("must be abstract")
-    except TypeError:
-        pass`, `from abc import ABC, abstractmethod
-
-class Notifier(ABC):
-    @abstractmethod
-    def send(self, to, msg): ...
-    def notify_all(self, users, msg):
-        count = 0
-        for u in users:
-            self.send(u, msg)
-            count += 1
-        return count
-
-class EmailNotifier(Notifier):
-    def __init__(self):
-        self.outbox = []
-    def send(self, to, msg):
-        self.outbox.append((to, msg))`],
-  ["c", "A MutableMapping with TTL-free counts", "Implement `CountingDict(MutableMapping)` that stores items in an internal dict and counts how many times each key was **read** (`reads` dict). All Mapping/MutableMapping methods (get, update, pop, items, in) must work via the ABC mixins.", `class CountingDict(dict):
-    def __init__(self):
-        super().__init__()
-        self.reads = {}`, `from collections.abc import MutableMapping
-d = CountingDict()
-d.update(a=1, b=2)
-assert d["a"] == 1 and d.get("a") == 1 and d.get("zz") is None
-assert d.reads["a"] == 2 and "b" in d and sorted(d.items()) == [("a", 1), ("b", 2)]
-assert d.pop("b") == 2 and len(d) == 1
-assert isinstance(d, MutableMapping) and not isinstance(d, dict)`, `from collections.abc import MutableMapping
-
-class CountingDict(MutableMapping):
-    def __init__(self):
-        self._d = {}
-        self.reads = {}
-    def __getitem__(self, k):
-        value = self._d[k]
-        self.reads[k] = self.reads.get(k, 0) + 1
-        return value
-    def __setitem__(self, k, v):
-        self._d[k] = v
-    def __delitem__(self, k):
-        del self._d[k]
-    def __iter__(self):
-        return iter(self._d)
-    def __len__(self):
-        return len(self._d)`],
-  ["c", "Protocol-based dependency", "Define a `@runtime_checkable` Protocol `Clock` with method `now() -> float`, and write `make_token(user, clock, ttl=60)` returning `{\"user\", \"expires\"}` (expires = now + ttl). It must raise `TypeError` if `clock` does not satisfy the protocol. Provide `FixedClock(t)` for tests.", `def make_token(user, clock, ttl=60):
-    import time
-    return {"user": user, "expires": time.time() + ttl}`, `assert make_token("ada", FixedClock(100.0)) == {"user": "ada", "expires": 160.0}
-assert make_token("bo", FixedClock(0), ttl=5)["expires"] == 5
-assert isinstance(FixedClock(1), Clock)
-try:
-    make_token("x", object()); raise AssertionError
-except TypeError:
-    pass`, `from typing import Protocol, runtime_checkable
-
-@runtime_checkable
-class Clock(Protocol):
-    def now(self) -> float: ...
-
-class FixedClock:
-    def __init__(self, t):
-        self.t = t
-    def now(self):
-        return self.t
-
-def make_token(user, clock, ttl=60):
-    if not isinstance(clock, Clock):
-        raise TypeError("clock must provide now()")
-    return {"user": user, "expires": clock.now() + ttl}`],
-],
-/* == end abc-protocols == */
 /* == slots-dataclasses == */
 'slots-dataclasses': [
   ["m", "What does `__slots__ = (\"x\", \"y\")` do?", ["Makes the class immutable","Creates properties","Speeds up methods only","Stores attributes in fixed slots instead of a per-instance __dict__"], 3, "Saves memory, prevents new attributes."],
@@ -945,4 +732,217 @@ class RetryConfig:
         return replace(self, attempts=n, tags=list(self.tags))`],
 ],
 /* == end slots-dataclasses == */
+/* == abc-protocols == */
+'abc-protocols': [
+  ["m", "What does `abc.ABC` with `@abstractmethod` enforce?", ["Type hints","Method signatures","Nothing","Classes with unimplemented abstract methods cannot be instantiated"], 3, "TypeError at instantiation."],
+  ["m", "When is a missing abstract method detected?", ["At import","At first call","At instantiation of the subclass","Never"], 2, "Not at class definition."],
+  ["m", "What is a `typing.Protocol`?", ["A runtime base class","A network protocol","An ABC alias","A structural type: any class with matching methods satisfies it, no inheritance needed"], 3, "Static duck typing (PEP 544)."],
+  ["m", "What does `@runtime_checkable` allow?", ["Static checks","Signature checks at runtime","isinstance() checks against the Protocol (method presence only)","Nothing"], 2, "Does not check signatures or types."],
+  ["m", "A source without `close()` is handed to a player. When is the mistake noticed with duck typing, ABC and Protocol?", ["All three at the call","When the object is created / at the import / at the call","At the import / at the call / never","At the call / when the object is created / by the type checker"], 3, "The time at which a mistake is noticed is the most important difference."],
+  ["m", "What does `ABC.register(SomeClass)` do?", ["Copies methods","Instantiates","Makes SomeClass a virtual subclass for isinstance/issubclass without inheritance or checks","Validates methods"], 2, "No enforcement of abstract methods."],
+  ["m", "Which ABC lets you implement `__getitem__` and `__len__` and get many methods free?", ["abc.ABC","typing.Protocol","object","collections.abc.Sequence"], 3, "Mixin methods: __contains__, __iter__, index, count…"],
+  ["m", "What does `__subclasshook__` enable?", ["Metaclasses","Pickling","Custom isinstance/issubclass logic, e.g. structural checks in ABCs like Iterable","Ordering"], 2, "`Iterable` looks for `__iter__` in this way, without inheritance."],
+  ["m", "Can abstract methods have an implementation?", ["No","Only static","Only in Protocols","Yes; subclasses can call it via super()"], 3, "Useful as a default building block."],
+  ["m", "Abstract property syntax?", ["@abstractproperty only","@property above @abstractmethod","@abstractmethod above @property","Not possible"], 1, "@property must be outermost."],
+  ["m", "When is a Protocol preferable to an ABC?", ["When you want runtime enforcement","When implementers should not need to import or inherit your base (structural typing)","Never","For performance"], 1, "Great for third-party types and fakes."],
+  ["m", "When is an ABC preferable?", ["For structural typing","When you want enforced implementation at instantiation, shared default methods, and explicit registration","Never","For dataclasses"], 1, "Nominal typing with behaviour."],
+  ["m", "What does `isinstance([], collections.abc.Iterable)` return and why?", ["False","True: Iterable’s __subclasshook__ checks for __iter__","Error","True only because list inherits Iterable"], 1, "list is registered/structurally checked."],
+  ["m", "An object has only `__getitem__`. What is true?", ["`for` fails, `isinstance(x, Iterable)` is True","`for` works, `isinstance(x, Iterable)` is False","Both work","Both fail"], 1, "`for` still knows the old way by index. Only `iter(x)` gives a reliable answer."],
+  ["m", "Which is a downside of runtime_checkable protocols?", ["Slow at import","isinstance checks only attribute presence, not signatures; can be slow and give false positives","They cannot be used statically","None"], 1, "`read = 1` passes the check as well. Use it for friendly messages only."],
+  ["m", "`class Problem(Exception, ABC)` has an abstract method that nobody fills in. What does `Problem()` do?", ["TypeError, as with every ABC","The class statement fails","It creates the object: `Exception` has its own `__new__`, which does not check","It returns None"], 2, "The check sits in `object.__new__`. The same holds for children of `dict` and `list`."],
+  ["m", "What does `typing.Protocol` with attributes (e.g. `name: str`) require from implementers?", ["Nothing","An attribute named name of compatible type","A method name()","Inheritance"], 1, "Protocols can declare attributes."],
+  ["m", "What error appears for `Base()` when Base(ABC) has an abstract method?", ["NotImplementedError","TypeError: Can’t instantiate abstract class","AttributeError","ValueError"], 1, "Abstract methods listed in the message."],
+  ["m", "`def add_tags(tags: Iterable[str])` is called as `add_tags(\"rock\")`. What happens?", ["The type checker reports an error","TypeError at run time","One tag \"rock\" is added","Four tags: r, o, c, k"], 3, "A `str` is itself an iterable of texts. Check for `str` where that is a danger."],
+  ["m", "An ABC demands the abstract property `title`. The subclass only sets `self.title = \"FM4\"` in `__init__`. What happens?", ["It works","Warning only","TypeError at the creation: the class itself has no `title`","The title is None"], 2, "The check takes place before `__init__`. A class attribute or an own property fills the gap."],
+  ["o", `from abc import ABC, abstractmethod
+class Shape(ABC):
+    @abstractmethod
+    def area(self): ...
+class Sq(Shape):
+    def __init__(self, s): self.s = s
+    def area(self): return self.s ** 2
+try:
+    Shape()
+except TypeError:
+    print("abstract", end=" ")
+print(Sq(3).area(), end=" ")`, ["9","abstract","abstract 9","None 9"], 2, "Cannot instantiate the ABC."],
+  ["o", `from abc import ABC, abstractmethod
+class Base(ABC):
+    @abstractmethod
+    def run(self): ...
+class Half(Base):
+    pass
+print("defined", end=" ")
+try:
+    Half()
+except TypeError:
+    print("instantiation fails", end=" ")`, ["TypeError","instantiation fails","defined","defined instantiation fails"], 3, "Definition succeeds; instantiation fails."],
+  ["o", `from typing import Protocol, runtime_checkable
+@runtime_checkable
+class Closeable(Protocol):
+    def close(self) -> None: ...
+class File:
+    def close(self): pass
+class Nope: pass
+print(isinstance(File(), Closeable), isinstance(Nope(), Closeable))`, ["False False","True True","True False","TypeError"], 2, "It looks for the name `close`, without any inheritance."],
+  ["o", `from collections.abc import Iterable, Sized
+class Box:
+    def __iter__(self): return iter([1])
+    def __len__(self): return 1
+print(isinstance(Box(), Iterable), isinstance(Box(), Sized), issubclass(Box, Iterable))`, ["False False False","True False True","TypeError","True True True"], 3, "Structural subclass hooks."],
+  ["o", `from abc import ABC
+class Plugin(ABC): pass
+class Thirdparty: pass
+Plugin.register(Thirdparty)
+print(isinstance(Thirdparty(), Plugin), Plugin in Thirdparty.__mro__)`, ["True False","True True","False False","TypeError"], 0, "Virtual subclass: not in the MRO."],
+  ["o", `from collections.abc import Sequence
+class Line(Sequence):
+    def __init__(self, *pts): self.pts = pts
+    def __getitem__(self, i): return self.pts[i]
+    def __len__(self): return len(self.pts)
+l = Line(3, 1, 3)
+print(list(l), 1 in l, l.index(1), l.count(3), list(reversed(l)))`, ["[3, 1, 3] True 1 2 [3, 1, 3]","TypeError","[3, 1, 3] False 1 2 [3, 1, 3]","[3, 1, 3] True 0 2 [3, 1, 3]"], 0, "Mixin methods for free."],
+  ["o", `from abc import ABC, abstractmethod
+class Job(ABC):
+    @abstractmethod
+    def run(self, n): ...
+class A(Job):
+    def run(self): return "no n"
+class B:
+    @abstractmethod
+    def run(self, n): ...
+print(A().run(), type(B()).__name__)`, ["no n B","TypeError","None B","no n None"], 0, "Only the name is checked, and without ABC as the parent nothing at all."],
+  ["o", `from abc import ABC, abstractmethod
+class Repo(ABC):
+    @abstractmethod
+    def get(self, id):
+        return "default for " + str(id)
+class Cached(Repo):
+    def get(self, id):
+        return "cached " + super().get(id)
+print(Cached().get(7))`, ["cached default for 7","TypeError","cached None","default for 7"], 0, "Abstract methods may have reusable bodies."],
+  ["o", `from abc import ABC, abstractmethod
+class Named(ABC):
+    @property
+    @abstractmethod
+    def name(self): ...
+class User(Named):
+    @property
+    def name(self): return "ada"
+print(User().name, Named.__abstractmethods__)`, ["ada frozenset({'name'})","ada set()","TypeError","ada {'name'}"], 0, "The property of the subclass fills the abstract one; the base keeps its list of names."],
+  ["o", `from collections.abc import Iterable
+def spread(values: Iterable[int]):
+    return max(values), len(list(values))
+print(spread([3, 1, 2]), spread(x for x in (3, 1, 2)))`, ["(3, 3) (3, 0)","(3, 3) (3, 3)","(3, 2) (3, 2)","TypeError"], 0, "A generator is used up by `max`. Make a list first if you need two passes."],
+  ["o", `from typing import Protocol
+class P(Protocol):
+    def f(self) -> int: ...
+try:
+    isinstance(1, P)
+except TypeError:
+    print("needs @runtime_checkable")`, ["needs @runtime_checkable","False","True","AttributeError"], 0, "Plain protocols reject isinstance."],
+  ["o", `from collections.abc import MutableMapping
+class LowerKeys(MutableMapping):
+    def __init__(self): self._d = {}
+    def __getitem__(self, k): return self._d[k.lower()]
+    def __setitem__(self, k, v): self._d[k.lower()] = v
+    def __delitem__(self, k): del self._d[k.lower()]
+    def __iter__(self): return iter(self._d)
+    def __len__(self): return len(self._d)
+m = LowerKeys()
+m.update({"A": 1}); m.setdefault("B", 2)
+print(dict(m), m.get("a"), "b" in m, m.pop("A"))`, ["{'a': 1, 'b': 2} 1 True 1","{'A': 1, 'B': 2} None False 1","TypeError","{'a': 1, 'b': 2} None True 1"], 0, "update/setdefault/get/pop via mixins."],
+  ["t", "Compare ABCs and Protocols: nominal vs structural typing.", "ABCs are nominal: a class is a subtype if it inherits from the ABC (or is registered). They can enforce implementation at instantiation (`@abstractmethod`), provide shared default methods (mixins), and support runtime isinstance checks. Protocols are structural: any class with matching methods and attributes is compatible, checked by static type checkers; implementers need not know the protocol exists. With `@runtime_checkable` they support isinstance, but only checking attribute presence. Use ABCs for frameworks where implementers subclass you and you want enforcement and shared behaviour; use Protocols to describe what your code needs from collaborators (especially third-party types and test fakes)."],
+  ["t", "What does @abstractmethod actually check, and when?", "ABCMeta computes `__abstractmethods__` at class creation: the names decorated with @abstractmethod in the class and inherited ones not overridden by concrete implementations. `object.__new__` refuses to instantiate a class whose `__abstractmethods__` is non-empty, raising TypeError listing them. It only checks that a name is overridden by something non-abstract, not its signature or behaviour. Errors appear at instantiation, not at class definition, so tests should instantiate each implementation."],
+  ["t", "How do collections.abc classes help you build custom containers?", "They define the container protocols (Iterable, Sized, Container, Sequence, MutableSequence, Mapping, MutableMapping, Set…) and provide mixin methods: implement the few abstract methods (e.g. for MutableMapping: getitem, setitem, delitem, iter, len) and you get the rest (get, pop, update, setdefault, keys/items/values views, equality) consistently implemented on top. They also make isinstance checks work (`isinstance(x, Mapping)`) and document the contract. This is safer than subclassing dict, whose C methods bypass your overrides."],
+  ["t", "What is duck typing and what are its risks?", "Duck typing means using an object according to the operations it supports rather than its declared type: any object with `read()` can be used as a file-like source. It makes Python code flexible and easy to test with fakes. Risks: errors appear late (AttributeError deep in execution), similar method names with different semantics can be confused, and readers cannot see the expected interface. Protocols plus a type checker restore documentation and early error detection while keeping structural flexibility."],
+  ["t", "What does ABC.register do, and why is it risky?", "`MyABC.register(Cls)` declares Cls a “virtual subclass”: isinstance and issubclass return True, but Cls does not inherit any methods, does not appear in the MRO, and abstract methods are not checked. It is used to make built-in or third-party types participate in an ABC (tuple is registered as a Sequence). Risk: it is a promise without verification; if Cls lacks required methods, code trusting isinstance fails later. Prefer structural `__subclasshook__` checks or Protocols where possible."],
+  ["t", "How would you design a storage interface for an application with multiple backends?", "Define the operations the application needs (get, put, delete, list) as a Protocol (for structural typing of fakes and third-party adapters) or an ABC (if you want shared helpers and enforced implementation). Keep it small and focused (ISP), use domain types in signatures, specify error behaviour (raise NotFound, not backend-specific errors) and async-ness consistently. Implement backends (S3Storage, LocalStorage, InMemoryStorage) and a shared contract test suite run against each implementation to guarantee substitutability (LSP)."],
+  ["t", "Why can runtime_checkable isinstance checks be misleading?", "They only verify that the required attribute names exist on the object; they do not check method signatures, return types or semantics. An object with an unrelated `close` attribute (even a non-callable in some versions) passes `isinstance(x, Closeable)`. The checks can also be slow because they inspect attributes each time. Use them for coarse dispatch at boundaries, not as a validation of correctness; rely on static type checking for real guarantees."],
+  ["t", "How do you write abstract properties and abstract classmethods?", "Stack decorators with @abstractmethod innermost: `@property` then `@abstractmethod` for abstract properties; `@classmethod` then `@abstractmethod` for abstract classmethods; `@staticmethod` then `@abstractmethod` similarly. Subclasses provide concrete versions with the same decorator type. The old `abstractproperty` and `abstractclassmethod` helpers are deprecated aliases. Abstract properties are useful for requiring subclasses to declare metadata (`name`, `content_type`)."],
+  ["t", "How do Protocols make testing easier?", "Production code declares dependencies by protocol (`def __init__(self, clock: Clock, repo: OrderRepo)`), so tests can pass lightweight fakes (classes with the same methods) without inheriting from production base classes or using mocks. The type checker verifies that the fake matches the protocol, catching drift when the protocol changes. This encourages small interfaces (only what the consumer uses) and avoids patching imports."],
+  ["t", "When should you not introduce an interface (ABC or Protocol)?", "When there is only one implementation and no realistic second one (including test fakes), when the code is a small script, or when a plain function parameter (a callable) expresses the dependency more simply. Premature interfaces add indirection and maintenance cost. Introduce one when you need substitutability: multiple backends, test fakes for slow dependencies, plugin points for third parties, or decoupling layers that change independently."],
+  ["c", "An abstract notifier hierarchy", "Write ABC `Notifier` with abstract method `send(to, msg)` and a concrete template method `notify_all(users, msg)` that calls `send` for each user and returns the number sent. Implement `EmailNotifier` (records `(to, msg)` in `self.outbox`). `Notifier()` must not be instantiable; a subclass missing `send` must fail at instantiation.", `class Notifier:
+    def notify_all(self, users, msg):
+        for u in users:
+            self.send(u, msg)
+
+class EmailNotifier(Notifier):
+    def __init__(self):
+        self.outbox = []`, `e = EmailNotifier()
+assert e.notify_all(["a", "b"], "hi") == 2 and e.outbox == [("a", "hi"), ("b", "hi")]
+for cls in (Notifier, type("Half", (Notifier,), {})):
+    try:
+        cls(); raise AssertionError("must be abstract")
+    except TypeError:
+        pass`, `from abc import ABC, abstractmethod
+
+class Notifier(ABC):
+    @abstractmethod
+    def send(self, to, msg): ...
+    def notify_all(self, users, msg):
+        count = 0
+        for u in users:
+            self.send(u, msg)
+            count += 1
+        return count
+
+class EmailNotifier(Notifier):
+    def __init__(self):
+        self.outbox = []
+    def send(self, to, msg):
+        self.outbox.append((to, msg))`],
+  ["c", "A MutableMapping with TTL-free counts", "Implement `CountingDict(MutableMapping)` that stores items in an internal dict and counts how many times each key was **read** (`reads` dict). All Mapping/MutableMapping methods (get, update, pop, items, in) must work via the ABC mixins.", `class CountingDict(dict):
+    def __init__(self):
+        super().__init__()
+        self.reads = {}`, `from collections.abc import MutableMapping
+d = CountingDict()
+d.update(a=1, b=2)
+assert d["a"] == 1 and d.get("a") == 1 and d.get("zz") is None
+assert d.reads["a"] == 2 and "b" in d and sorted(d.items()) == [("a", 1), ("b", 2)]
+assert d.pop("b") == 2 and len(d) == 1
+assert isinstance(d, MutableMapping) and not isinstance(d, dict)`, `from collections.abc import MutableMapping
+
+class CountingDict(MutableMapping):
+    def __init__(self):
+        self._d = {}
+        self.reads = {}
+    def __getitem__(self, k):
+        value = self._d[k]
+        self.reads[k] = self.reads.get(k, 0) + 1
+        return value
+    def __setitem__(self, k, v):
+        self._d[k] = v
+    def __delitem__(self, k):
+        del self._d[k]
+    def __iter__(self):
+        return iter(self._d)
+    def __len__(self):
+        return len(self._d)`],
+  ["c", "Protocol-based dependency", "Define a `@runtime_checkable` Protocol `Clock` with method `now() -> float`, and write `make_token(user, clock, ttl=60)` returning `{\"user\", \"expires\"}` (expires = now + ttl). It must raise `TypeError` if `clock` does not satisfy the protocol. Provide `FixedClock(t)` for tests.", `def make_token(user, clock, ttl=60):
+    import time
+    return {"user": user, "expires": time.time() + ttl}`, `assert make_token("ada", FixedClock(100.0)) == {"user": "ada", "expires": 160.0}
+assert make_token("bo", FixedClock(0), ttl=5)["expires"] == 5
+assert isinstance(FixedClock(1), Clock)
+try:
+    make_token("x", object()); raise AssertionError
+except TypeError:
+    pass`, `from typing import Protocol, runtime_checkable
+
+@runtime_checkable
+class Clock(Protocol):
+    def now(self) -> float: ...
+
+class FixedClock:
+    def __init__(self, t):
+        self.t = t
+    def now(self):
+        return self.t
+
+def make_token(user, clock, ttl=60):
+    if not isinstance(clock, Clock):
+        raise TypeError("clock must provide now()")
+    return {"user": user, "expires": clock.now() + ttl}`],
+],
+/* == end abc-protocols == */
 };
