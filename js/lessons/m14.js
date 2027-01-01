@@ -216,6 +216,285 @@ in the object: {} → {'n': 1} | in the class: 0
   cheat: ["Defaults are made once at `def`. Outer variables are looked up at the call: `lambda i=i: i`.","`[[0] * 2] * 3` and `dict.fromkeys(keys, [])`: one list, several references. Cure: a comprehension.","`is` only for None and sentinels. Small ints are shared: up to 256, from 3.15 up to 1024.","`nan != nan`, but `nan in [nan]`. `1`, `1.0` and `True` are the same key.","An assignment makes a name local everywhere in the function. A class body is no outer scope.","`return` in `finally` wins. Behind `except … as e` the name e is gone.","`t[0] += [2]`: changed and TypeError. `a == b in c` means `a == b and b in c`.","Reading goes from the object to the class, writing into the object. `super()`: next in the MRO."],
 }),
 /* == end tricky-outputs == */
+/* == build-plugin-system == */
+'build-plugin-system': lesson({
+  min: 36,
+  learn: ["Design an event-driven plugin architecture with clear contracts","Define plugin interfaces with Protocol and typed events","Register plugins via decorators, __init_subclass__ and entry points","Dispatch events with priorities, filtering and error isolation","Support sync and async handlers, and plugin lifecycle hooks","Test plugins in isolation and reason about versioning and security"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["host","Host app","server","publishes events"],["bus","Event bus","route","typed dispatch"],["reg","Registry","folder","discovered plugins"],["plug","Plugins","grid","handlers"],["ep","Entry points","globe","installed packages"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "The brief", h: "How can strangers extend your program without changing it?", 
+      p: ["“Design a system where third parties can add behaviour (exporters, notifications, validators) without modifying the core application.” This is how pytest, Sphinx, Flask extensions, Airflow providers and editor extensions work. The core **publishes events** (“order placed”, “file saved”) and **exposes extension points**; plugins **register handlers** and are discovered at start-up. The core never imports a specific plugin.",
+          "Requirements to clarify: how are plugins discovered (same repo, installed packages, a folder), are handlers synchronous or async, does order matter, can a handler veto or modify an event, what happens when a plugin raises, can plugins be enabled per tenant, and how are versions of the plugin API managed. This capstone uses everything from the course: protocols, decorators, class hooks, entry points, typing and async."],
+      c: ["key","The core publishes events and knows no plugin. The plugins register themselves, and something in between finds them."], on: ["host"], o: {"mem":{"l":"The brief","c":["an order comes in","bus.publish(OrderPlaced(42))","e-mail, statistics, fraud check, and the core knows none of them"],"hl":[2]}},
+      f: [["host","mem","good","bus.publish(OrderPlaced(42))"]], note: "core → bus.publish(OrderPlaced(...)) → [email, analytics, fraud]", m: ["an order comes in","bus.publish(OrderPlaced(42))","e-mail, statistics, fraud check, and the core knows none of them"] },
+    { tag: "CONCEPT", n: "Contracts", h: "What do both sides have to agree on?", 
+      p: ["Events are **immutable data**: `@dataclass(frozen=True, slots=True) class OrderPlaced(Event): order_id: int; total: Decimal`. Freezing prevents one handler from mutating what the next handler sees (if modification is a feature, make it explicit: handlers return a new event, as in a pipeline). The plugin contract is a `Protocol`: `class Plugin(Protocol): name: str; api_version: int; def setup(self, ctx: Context) -> None: ...; def teardown(self) -> None: ...`.",
+          "A Protocol (structural typing) means plugin authors do not have to inherit from your classes, only match the shape; `@runtime_checkable` allows an `isinstance` check at load time to fail fast with a clear error. Version the contract explicitly (`api_version = 2`) so the host can refuse or adapt incompatible plugins rather than crashing on a missing method."],
+      c: ["key","Events are frozen dataclasses. The plugin is a Protocol with a name, a version and two methods. This is the whole contract."], on: ["bus"], o: {"mem":{"l":"Contracts","c":["isinstance(p, Plugin)","p.api_version == 2","loaded, or refused with a clear reason"],"hl":[2]}},
+      f: [["bus","mem","good","p.api_version == 2"]], note: "class Plugin(Protocol): name: str; api_version: int; def setup(self, ctx): ...; def teardown(self): ...", m: ["isinstance(p, Plugin)","p.api_version == 2","loaded, or refused with a clear reason"] },
+    { tag: "CONCEPT", n: "Registration", h: "How does a function get onto the list?", 
+      p: ["Inside a plugin, handlers subscribe with a decorator: `@bus.on(OrderPlaced, priority=10) def send_receipt(e: OrderPlaced) -> None: ...`. The decorator records `(event_type, priority, handler)` and **returns the function unchanged** (registration decorator, module “Decorators Inside Out”), so handlers stay plain, testable functions. Typed with generics: `def on[E: Event](self, kind: type[E], priority: int = 0) -> Callable[[Handler[E]], Handler[E]]` so the checker verifies the handler accepts that event type.",
+          "Alternatively plugins subclass a base that registers them via `__init_subclass__` (with class keywords for metadata: `class Csv(Exporter, format=\"csv\")`), which suits “one class per plugin” designs. Both are explicit at the definition site, which beats magic name conventions. And a new reader sees at the function itself what it is there for, without having to search."],
+      c: ["key","The decorator notes the function and gives it back unchanged. With `type[E]` and `Callable[[E], None]` the types fit as well."], on: ["reg"], o: {"mem":{"l":"Registration","c":["@bus.on(OrderPlaced, priority=10)","noted: (10, send_receipt)","send_receipt is still an ordinary function"],"hl":[2]}},
+      f: [["reg","mem","good","noted: (10, send_receipt)"]], note: "def on(self, kind, priority=0): def deco(fn): self.add(kind, priority, fn); return fn", m: ["@bus.on(OrderPlaced, priority=10)","noted: (10, send_receipt)","send_receipt is still an ordinary function"] },
+    { tag: "CONCEPT", n: "Discovery", h: "How does the host find what is installed?", 
+      p: ["Installed plugins advertise themselves with an entry point group in their `pyproject.toml`: `[project.entry-points.\"shop.plugins\"] email = \"shop_email:EmailPlugin\"`. At start-up the host runs `for ep in importlib.metadata.entry_points(group=\"shop.plugins\"): cls = ep.load()`, checks the Protocol and `api_version`, instantiates and calls `setup(ctx)`. For plugins inside the same repository, an explicit list in configuration (`PLUGINS = [\"shop.plugins.analytics\"]` imported with `importlib.import_module`) is clearer than scanning folders.",
+          "Make discovery **deterministic and observable**: sort plugins by name or configured order, log what was loaded with versions, allow disabling by configuration (`disabled = [\"fraud\"]`), and fail fast (or quarantine the plugin) if one cannot load, with a clear message naming the plugin and the error. Then a report such as “it does not work for me” can be settled in a minute."],
+      c: ["key","Installed packages through an entry point group, your own ones through a list in the configuration. Sorted, logged, and each can be switched off."], on: ["ep"], o: {"mem":{"l":"Discovery","c":["pip install shop-email","entry_points(group=\"shop.plugins\")","the host loads it at the next start"],"hl":[2]}},
+      f: [["ep","mem","good","entry_points(group=\"shop.plugins\")"]], note: "for ep in sorted(entry_points(group=\"shop.plugins\"), key=lambda e: e.name): plugin = ep.load()()", m: ["pip install shop-email","entry_points(group=\"shop.plugins\")","the host loads it at the next start"] },
+    { tag: "CONCEPT", n: "Dispatch", h: "Who hears the event, and in which order?", 
+      p: ["`publish(event)` finds handlers for the event’s class **and its base classes** (walk `type(event).__mro__`), so a handler on `Event` sees everything (logging, auditing) and a handler on `OrderPlaced` sees only orders. Sort by priority (higher first) with a stable tie-break by registration order. Optional filters (`@bus.on(OrderPlaced, when=lambda e: e.total > 10_000)`) keep handlers focused. So one single line gives you a log of everything.",
+          "Decide the semantics deliberately: **fire-and-forget** notifications (all handlers run, return values ignored), a **pipeline** (each handler transforms the event, order matters), or a **veto** chain (`BeforeDelete` handlers can cancel, chain of responsibility from module “Design Patterns in Python”). Many systems have both kinds of extension points, named clearly (`before_save` can veto, `after_save` cannot). The name then tells the author of a plugin what they may do."],
+      c: ["key","Go through the MRO of the event, sort by priority. And fix for each event: only tell, change, or be able to forbid."], on: ["bus"], o: {"mem":{"l":"Dispatch","c":["Paid is an OrderEvent is an Event","handlers of all three classes","the highest priority first"],"hl":[2]}},
+      f: [["bus","mem","good","handlers of all three classes"]], note: "for cls in type(event).__mro__: handlers += self.subs.get(cls, [])", m: ["Paid is an OrderEvent is an Event","handlers of all three classes","the highest priority first"] },
+    { tag: "CONCEPT", n: "Veto & change", h: "What if a plugin may have a say?", 
+      p: ["For some events it is not enough to tell. Before deleting, a plugin should be able to say **no**, and before saving another one wants to **change** the text. For this a second kind of event is needed, and you should keep it apart strictly. With a veto the first no ends the round, and it must give a reason: `raise Veto(\"customer has open invoices\")`. This exception is no mistake of the plugin but its answer, so the bus must not swallow it along with the real errors.",
+          "With changing, the event goes from hand to hand: each handler gets what the one before returned, and gives back a new event, made by `dataclasses.replace`. So the order counts, and you must be able to see it. What happens if a handler breaks down in the middle? With a mere message you go on. With a veto it is a question of safety: if the fraud check crashes, should the order go through? Decide this for each event **beforehand**, and write it in its description."],
+      c: ["key","Three kinds: tell, change (each returns a new event), forbid (an exception with a reason). Decide beforehand what holds if a handler crashes."], on: ["bus"], o: {"mem":{"l":"Veto & change","c":["before_delete(customer)","billing: raise Veto(\"open invoices\")","nothing is deleted, and the reason reaches the user"],"hl":[2]}},
+      f: [["bus","mem","good","billing: raise Veto(\"open invoices\")"]], note: "event = replace(event, text=event.text.strip())", m: ["before_delete(customer)","billing: raise Veto(\"open invoices\")","nothing is deleted, and the reason reaches the user"] },
+    { tag: "PROBLEM", n: "Failures", h: "One plugin crashes. What about the others?", 
+      p: ["If handlers run in a loop and one raises, naive code stops dispatch: later plugins never run, and the core operation (placing an order) fails because an analytics plugin had a bug. Similarly, a slow plugin blocks everything, and a plugin that mutates shared state can corrupt the host. Plugins are code you do not control, so the host must **isolate** them.",
+          "Isolation policy: catch exceptions **per handler**, log them with the plugin name and event, count failures in metrics, continue with the next handler, and optionally **circuit-break** a plugin after repeated failures (disable it until restart). Aggregate failures into an `ExceptionGroup` if the caller needs to know. Apply timeouts to handlers (easier with async), and never let a plugin swallow `KeyboardInterrupt`/`CancelledError` (catch `Exception`, not `BaseException`)."],
+      c: ["warn","Catch per handler, log with the name, go on, switch off after several failures. `Exception`, never `BaseException`."], bad: ["plug"], o: {"mem":{"l":"Failures","c":["analytics raises KeyError","logged: “analytics failed on OrderPlaced”","the receipt still goes out, and so does the order"],"hl":[2]}},
+      f: [["plug","mem","bad","logged: “analytics failed on OrderPlaced”"]], note: "try: h(event)  except Exception: log.exception(\"plugin %s failed on %s\", h.plugin, type(event).__name__)", m: ["analytics raises KeyError","logged: “analytics failed on OrderPlaced”","the receipt still goes out, and so does the order"] },
+    { tag: "SOLUTION", n: "Async handlers", h: "And if the handlers are coroutines?", 
+      p: ["Detect coroutine functions at registration (`inspect.iscoroutinefunction(fn)`) and provide `async def publish_async(event)`: sync handlers are called directly (or offloaded with `asyncio.to_thread` if they may block), async handlers are run **concurrently** in a `TaskGroup`, each wrapped in `asyncio.timeout(handler_timeout)` and its own try/except so one failure does not cancel the others (a TaskGroup cancels siblings on error, so catch inside each task).",
+          "Keep one public API per mode: a sync host calls `publish`, an async host calls `publish_async`; mixing them (`asyncio.run` inside a sync publish) creates nested-loop problems. Document whether handlers may run concurrently, since plugins sharing state then need locks. Say so in the description of the event, where the author of a plugin will read it."],
+      c: ["key","Every handler in a task of its own, with its own time limit and its own `except`. So none can bring down another."], on: ["bus"], o: {"mem":{"l":"Async handlers","c":["ok, error, far too slow","three tasks, each with timeout(1)","\"ok\", ValueError, TimeoutError: and the host goes on"],"hl":[2]}},
+      f: [["bus","mem","good","three tasks, each with timeout(1)"]], note: "async with asyncio.timeout(limit): await handler(event)      # inside the task, inside the try", m: ["ok, error, far too slow","three tasks, each with timeout(1)","\"ok\", ValueError, TimeoutError: and the host goes on"] },
+    { tag: "CONCEPT", n: "Lifecycle & context", h: "What does a plugin get, and who tidies up?", 
+      p: ["Plugins need resources from the host (config, a logger, an HTTP client, a database) but must not reach into globals. Pass a **Context** object to `setup(ctx)` exposing a deliberately small API (`ctx.config_for(plugin_name)`, `ctx.logger`, `ctx.bus`, `ctx.http`): the host controls what plugins can touch, and tests pass a fake context. Lifecycle hooks: `setup` at load, `teardown` at shutdown (close connections), maybe `on_config_change`.",
+          "Load order and dependencies between plugins (“analytics requires storage”) can be declared (`requires = [\"storage\"]`) and resolved with a topological sort, failing clearly on cycles. Teardown runs in **reverse** order of setup, like `ExitStack` (module “Context Managers & Exceptions”), which is a neat way to implement it: `stack.callback(plugin.teardown)` after each successful setup. If the third setup fails, the first two are still torn down."],
+      c: ["key","`setup(ctx)` gets a small context and nothing else. Start in the order of dependencies, stop in reverse: `ExitStack`."], on: ["host"], o: {"mem":{"l":"Lifecycle & context","c":["analytics needs storage","setup: storage, analytics","teardown: analytics, storage"],"hl":[2]}},
+      f: [["host","mem","good","setup: storage, analytics"]], note: "list(TopologicalSorter({p.name: p.requires for p in plugins}).static_order())", m: ["analytics needs storage","setup: storage, analytics","teardown: analytics, storage"] },
+    { tag: "CASE", n: "Testing & security", h: "Would you let this code into your house?", 
+      p: ["Test plugins in isolation: construct the plugin, call `setup(FakeContext())`, publish events to a **fresh bus** and assert outcomes (an email recorded by a fake mailer). Test the host with fake plugins: one that raises, one that is slow, one with the wrong `api_version`, one that registers for a base event. A **contract test suite** that every plugin must pass (shipped by the host as a pytest plugin) keeps third parties honest.",
+          "Security: a plugin is arbitrary code running with the host’s permissions. Only load plugins from trusted sources (pinned dependencies, allow-lists of entry point names), never from user uploads; if untrusted extensions are a requirement, run them out of process (subprocess with limited permissions, WebAssembly, or a separate service called over an API) rather than trying to sandbox Python in-process (module “Metaprogramming”)."],
+      c: ["warn","A plugin in the same process may do everything that you may. Foreign and unchecked ones belong in a process of their own."], bad: ["plug"], o: {"mem":{"l":"Testing & security","c":["a plugin from somewhere","import alone is enough: its code runs","os.environ with all the passwords"],"hl":[2]}},
+      f: [["plug","mem","bad","import alone is enough: its code runs"]], note: "ctx = FakeContext(); EmailPlugin().setup(ctx); ctx.bus.publish(OrderPlaced(1)); assert ctx.mailer.sent", m: ["a plugin from somewhere","import alone is enough: its code runs","os.environ with all the passwords"] },
+    { tag: "VERSION", n: "Changing the API", h: "You want to rename a field. What now?", 
+      p: ["As soon as strangers write plugins, every name in your events is a promise. But you will want to change something. **Adding** is harmless, as long as the new field has a default: old plugins do not know it and do not miss it. **Renaming and removing** breaks them. So it goes in three steps: the new name comes in and the old one still works, as a property with a `DeprecationWarning`; the changelog names a date; and only the next big version takes the old one away.",
+          "Python helps with this. Since 3.13 there is `@warnings.deprecated(\"use total_cents\")`: it warns at run time, and type checkers strike the name through in the editor of the plugin’s author. The `api_version` is the emergency brake. If the host knows 2 and 3, it may take plugins with 2 and translate for them, and refuses 1 with a sentence that says what to do. Keep a small plugin for each version that you still support, and let it run in your own tests. Then you notice a break before others do."],
+      c: ["key","Adding with a default is allowed. Renaming takes three steps: new beside old, warning, next big version. `api_version` is the brake."], on: ["reg"], o: {"mem":{"l":"Changing the API","c":["event.total → event.total_cents","both work, the old one warns","removed in API version 3"],"hl":[2]}},
+      f: [["reg","mem","good","both work, the old one warns"]], note: "@property  @warnings.deprecated(\"use total_cents\")  def total(self): return self.total_cents / 100", m: ["event.total → event.total_cents","both work, the old one warns","removed in API version 3"] },
+    { tag: "TRADE-OFF", n: "Design choices", h: "Do you need all this?", 
+      p: ["A plugin system is a **public API**: once third parties depend on event names and fields, changing them is a breaking change requiring deprecation cycles. Start with few, well-named extension points and immutable events; add more when real needs appear. In-repo extensibility (strategy objects, a registry dict) is often enough; full entry-point discovery is worth it only when others really ship plugins separately.",
+          "Alternatives to compare in an interview: **pluggy** (pytest’s plugin manager: hook specifications, implementations, call ordering with `tryfirst`/`trylast`, hookwrappers), **blinker** signals (Flask), simple **Observer** objects, or message brokers (Kafka, RabbitMQ) when extensions run as separate services. Choosing the lightest tool that meets the requirement is the senior move. And you can still go one step further later on."],
+      c: ["key","A dict first. A bus when several want to listen. Entry points when strangers deliver. And before building your own, look at pluggy."], on: ["host"], o: {"mem":{"l":"Design choices","c":["two exporters in your own repository","EXPORTERS = {\"csv\": ..., \"pdf\": ...}","finished, no plugin system"],"hl":[2]}},
+      f: [["host","mem","good","EXPORTERS = {\"csv\": ..., \"pdf\": ...}"]], note: "dict < observer < bus + entry points < pluggy < message broker", m: ["two exporters in your own repository","EXPORTERS = {\"csv\": ..., \"pdf\": ...}","finished, no plugin system"] },
+    { tag: "INTERVIEW", n: "In the interview", h: "“Design an extensible system.” How do you begin?", 
+      p: ["With a question that decides everything: **who writes the extensions**? If it is your own team, a dict with functions is enough, and it takes courage to say so. If it is other teams, they need a contract, versions and entry points. If it is strangers whom nobody checks, their code must not run in your process, and the whole design becomes another one. Then ask: may an extension only listen, or also change and forbid? What should happen if it crashes? Is there a latency that must not be exceeded?",
+          "Then draw three boxes: the core, the bus and the plugins, and go through one event from left to right. Say at each station what can go wrong: cannot be loaded, wrong version, crashes, hangs, needs too much memory. That is where the difference lies between a beginner’s answer and a good one, for the happy path everyone can draw. End with what you would **not** build, and why. And if you have used pytest plugins, tell them about it, for that is exactly the same design."],
+      c: ["key","First “who writes the extensions?”. Then core, bus, plugins, one event from left to right, and at each station: what if it fails?"], on: ["host"], o: {"mem":{"l":"In the interview","c":["own team / other teams / strangers","dict / entry points with versions / a process of their own","the same question, three designs"],"hl":[2]}},
+      f: [["host","mem","good","dict / entry points with versions / a process of their own"]], note: "“pytest works exactly like this: hooks, entry points, conftest as a local plugin.”", m: ["own team / other teams / strangers","dict / entry points with versions / a process of their own","the same question, three designs"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["A plugin system turns a dependency around. Otherwise the core calls its extensions by name, here it only says what has happened, and whoever is interested listens. For this you need little: events that nobody can change, a list of who wants to hear what, and a way to find the extensions. What makes it good is the other half: it keeps running when one of them crashes, it tidies up in reverse order, and it says clearly why it refuses somebody.",
+          "With this you have needed nearly everything from this part of the course: frozen dataclasses and protocols, decorators that only take note, generic types, entry points, `ExitStack`, `TaskGroup`, and tests with small fakes. Build it once yourself, without looking. Then take a plugin for a tool that you use every day, such as pytest, and read its source code. You will recognise each part. From here the later modules go on with databases, web services and all that you can build with it."],
+      c: ["key","The core says what has happened and knows nobody. Contract, list, discovery, and a shield against the errors of others."], on: ["host"], o: {"mem":{"l":"Recap","c":["a new wish","a new plugin, the core unchanged","and if it crashes, the rest goes on"],"hl":[2]}},
+      f: [["host","mem","good","a new plugin, the core unchanged"]], note: "Everything in the course, working together.", m: ["a new wish","a new plugin, the core unchanged","and if it crashes, the rest goes on"],
+      table: [["Concern","Design"],["Contract","frozen dataclass events, runtime-checkable Protocol, api_version"],["Registration","@bus.on(Event, priority) returning the function"],["Discovery","entry points / config list, sorted, logged"],["Dispatch","MRO-aware, priorities, filters, veto vs notify"],["Isolation","per-handler try/except, timeouts, circuit breaker"],["Async","TaskGroup with per-handler safety"],["Lifecycle","Context injection, ExitStack teardown, dependency order"],["Kinds of events","tell, change (replace), forbid (Veto)"],["API changes","add with default; rename in three steps"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `import functools
+from collections.abc import Callable
+from contextlib import ExitStack
+from dataclasses import dataclass, field, replace
+from graphlib import TopologicalSorter
+from typing import Protocol, runtime_checkable
+
+@dataclass(frozen=True)
+class Event: ...
+@dataclass(frozen=True)
+class OrderPlaced(Event): number: int; cents: int
+@dataclass(frozen=True)
+class BeforeDelete(Event): customer: str
+@dataclass(frozen=True)
+class RenderText(Event): text: str
+class Veto(Exception): "The answer no, and not a mistake"
+
+class Bus:
+    def __init__(self, limit=3): self.subs, self.failed, self.limit, self.n = {}, {}, limit, 0
+    def on[E: Event](self, kind: type[E], priority=0, plugin="core") -> Callable:
+        def deco(fn):
+            self.n += 1
+            self.subs.setdefault(kind, []).append((-priority, self.n, plugin, fn))
+            return fn                                      # unchanged, and so easy to test
+        return deco
+    def _handlers(self, event):
+        found = [h for cls in type(event).__mro__ for h in self.subs.get(cls, [])]
+        for _, _, plugin, fn in sorted(found, key=lambda h: h[:2]):
+            if self.failed.get(plugin, 0) < self.limit: yield plugin, fn
+    def _error(self, plugin, event, e):
+        self.failed[plugin] = self.failed.get(plugin, 0) + 1
+        print(f"  ! {plugin} failed on {type(event).__name__}: {e!r}")
+    def publish(self, event):                              # tell: nobody can stop it
+        for plugin, fn in self._handlers(event):
+            try: fn(event)
+            except Exception as e: self._error(plugin, event, e)
+    def change(self, event):                               # from hand to hand
+        for plugin, fn in self._handlers(event):
+            try: event = fn(event) or event
+            except Exception as e: self._error(plugin, event, e)
+        return event
+    def allowed(self, event):                              # the first no counts, and so does a crash
+        for plugin, fn in self._handlers(event):
+            try: fn(event)
+            except Veto as no: return f"no, says {plugin}: {no}"
+            except Exception as e: self._error(plugin, event, e); return f"no, {plugin} could not check"
+        return "yes"
+
+@dataclass
+class Context: bus: Bus; config: dict; outbox: list = field(default_factory=list)
+@runtime_checkable
+class Plugin(Protocol):
+    name: str
+    api_version: int
+    requires: tuple
+    def setup(self, ctx: Context) -> None: ...
+    def teardown(self) -> None: ...
+
+class Base:
+    api_version, requires = 2, ()
+    def __init_subclass__(cls, **kw): super().__init_subclass__(**kw); cls.name = cls.__name__.lower()
+    def setup(self, ctx): self.on = functools.partial(ctx.bus.on, plugin=self.name)
+    def teardown(self): print("  stop", self.name)
+class Storage(Base): ...
+class Email(Base):
+    requires = ("storage",)
+    def setup(self, ctx):
+        super().setup(ctx)
+        @self.on(OrderPlaced, priority=10)
+        def receipt(e): ctx.outbox.append(f"receipt {e.number}")
+class Billing(Base):
+    def setup(self, ctx):
+        super().setup(ctx)
+        @self.on(BeforeDelete)
+        def check(e):
+            if e.customer in ctx.config["open_invoices"]: raise Veto("open invoices")
+        @self.on(RenderText)
+        def footer(e): return replace(e, text=e.text + " | VAT 123")
+class Flaky(Base):
+    def setup(self, ctx): super().setup(ctx); self.on(OrderPlaced, priority=99)(lambda e: 1 / 0)
+class Old(Base): api_version = 1
+
+def start(plugins, ctx, stack):
+    good = {}
+    for p in plugins:
+        if not isinstance(p, Plugin): print("  refused: does not look like a plugin:", type(p).__name__)
+        elif p.api_version != 2: print(f"  refused: {p.name} wants API {p.api_version}, here it is 2")
+        else: good[p.name] = p
+    for name in TopologicalSorter({n: p.requires for n, p in sorted(good.items())}).static_order():
+        good[name].setup(ctx); stack.callback(good[name].teardown); print("  start", name)
+
+ctx = Context(Bus(limit=2), {"open_invoices": {"ada"}})
+with ExitStack() as stack:
+    start([Flaky(), Email(), Billing(), Storage(), Old(), object()], ctx, stack)
+    ctx.bus.on(Event, priority=-1)(lambda e: seen.append(type(e).__name__)); seen = []
+    for n in range(1, 5): ctx.bus.publish(OrderPlaced(n, 999))
+    print(ctx.outbox, "| flaky failed", ctx.bus.failed["flaky"], "times, then it was switched off")
+    print("delete ada?", ctx.bus.allowed(BeforeDelete("ada")), "| bob?", ctx.bus.allowed(BeforeDelete("bob")))
+    print(ctx.bus.change(RenderText("Thank you")).text, "| seen by the log:", len(seen))`, out: `  refused: old wants API 1, here it is 2
+  refused: does not look like a plugin: object
+  start billing
+  start storage
+  start flaky
+  start email
+  ! flaky failed on OrderPlaced: ZeroDivisionError('division by zero')
+  ! flaky failed on OrderPlaced: ZeroDivisionError('division by zero')
+['receipt 1', 'receipt 2', 'receipt 3', 'receipt 4'] | flaky failed 2 times, then it was switched off
+delete ada? no, says billing: open invoices | bob? yes
+Thank you | VAT 123 | seen by the log: 6
+  stop email
+  stop flaky
+  stop storage
+  stop billing
+` },
+  codes: [{ title: 'PYTHON', name: "async_bus.py", src: `import asyncio, inspect
+
+async def safe(plugin, handler, event, limit):
+    try:
+        async with asyncio.timeout(limit):                 # its own time limit …
+            result = handler(event)
+            if inspect.isawaitable(result): result = await result
+            return plugin, "ok", result
+    except Exception as e:                                 # … and its own except
+        return plugin, type(e).__name__, None
+
+async def publish(handlers, event, limit=0.3):
+    async with asyncio.TaskGroup() as group:               # all at the same time
+        tasks = [group.create_task(safe(name, h, event, limit)) for name, h in handlers.items()]
+    return [t.result() for t in tasks]
+
+async def email(e): await asyncio.sleep(0.01); return f"receipt {e}"
+async def broken(e): raise ValueError("bad data")
+async def hangs(e):
+    try: await asyncio.sleep(60)
+    finally: log.append("hangs: tidied up")                # the time limit cancels it properly
+def plain(e): return f"counted {e}"                        # no coroutine: that is allowed as well
+
+async def main():
+    for line in await publish({"email": email, "broken": broken, "hangs": hangs, "plain": plain}, 42): print(line)
+    print(log)
+    async def naive(h): return await h(42)
+    try:
+        async with asyncio.TaskGroup() as group:           # without the shield: one pulls all the others down
+            t = group.create_task(naive(hangs)); group.create_task(naive(broken))
+    except* ValueError as g: print("naive:", type(g.exceptions[0]).__name__, "| the neighbour was cancelled:", t.cancelled())
+log = []
+await main()`, out: `('email', 'ok', 'receipt 42')
+('broken', 'ValueError', None)
+('hangs', 'TimeoutError', None)
+('plain', 'ok', 'counted 42')
+['hangs: tidied up']
+naive: ValueError | the neighbour was cancelled: True
+` }, { title: 'PYTHON', name: "versions.py", src: `import warnings
+from dataclasses import dataclass
+
+@dataclass(frozen=True)
+class OrderPlaced:
+    number: int
+    total_cents: int
+    currency: str = "EUR"                                  # added later: with a default nothing breaks
+    @property
+    @warnings.deprecated("use total_cents, total goes away in API 3")      # 3.13
+    def total(self): return self.total_cents / 100
+
+def old_plugin(e): return f"{e.total:.2f}"                 # written for API 1
+def new_plugin(e): return f"{e.total_cents} {e.currency}"
+with warnings.catch_warnings(record=True) as heard:
+    warnings.simplefilter("always")
+    print(new_plugin(OrderPlaced(1, 1999)), "|", old_plugin(OrderPlaced(1, 1999)))
+print(len(heard), heard[0].category.__name__, "-", heard[0].message)
+
+SUPPORTED = {2, 3}
+def translate(version, event): return {"number": event.number, "total": event.total_cents / 100} if version == 2 else event
+def load(name, version):
+    if version in SUPPORTED: return "loaded" + (", through a translation" if version < max(SUPPORTED) else "")
+    return f"refused: {name} wants API {version}, possible are {sorted(SUPPORTED)}. Please update {name}."
+for name, version in [("email", 3), ("stats", 2), ("fax", 1)]: print(load(name, version))
+print(translate(2, OrderPlaced(7, 500)))
+
+from graphlib import CycleError, TopologicalSorter        # who needs whom?
+def order(requires):
+    unknown = {d for ds in requires.values() for d in ds} - requires.keys()
+    if unknown: return f"missing: {sorted(unknown)}"
+    try: return list(TopologicalSorter(requires).static_order())
+    except CycleError as e: return "circle: " + " → ".join(e.args[1])
+print(order({"analytics": ["storage"], "storage": [], "report": ["analytics"]}))
+print(order({"email": ["templates"]}), "|", order({"a": ["b"], "b": ["a"]}).split(":")[0])`, out: `1999 EUR | 19.99
+1 DeprecationWarning - use total_cents, total goes away in API 3
+loaded
+loaded, through a translation
+refused: fax wants API 1, possible are [2, 3]. Please update fax.
+{'number': 7, 'total': 5.0}
+['storage', 'analytics', 'report']
+missing: ['templates'] | circle
+` }],
+  quiz: [["Why make events frozen dataclasses?",["Speed only","So one handler cannot mutate what the next sees","Pickling"],1,"Make modification explicit if needed."],["A plugin handler raises. The host should…",["Stop dispatching and fail the operation","Log with the plugin name, continue, maybe circuit-break","Retry forever"],1,"Isolate third-party code."],["Standard way for installed packages to register plugins?",["Monkeypatching the host","Entry points in pyproject.toml","Environment variables"],1,"Discovered via importlib.metadata.entry_points."]],
+  cheat: ["The core publishes events and knows no plugin. Events: `@dataclass(frozen=True)`. Contract: a `Protocol` with `api_version`.","`@bus.on(OrderPlaced, priority=10)` notes the function and returns it unchanged.","Found by `entry_points(group=\"shop.plugins\")`, sorted, logged, each can be switched off.","Dispatch: handlers for every class in `type(event).__mro__`, the highest priority first.","Three kinds: tell, change (`replace(event, …)`), forbid (`raise Veto(\"reason\")`).","Catch `Exception` per handler, log with its name, go on, switch off after several failures. Async: its own timeout.","`setup(ctx)` with a small context. Order: `TopologicalSorter`. Stop in reverse: `ExitStack.callback`.","Same process = full trust. Add fields with a default, rename in three steps with `@warnings.deprecated`."],
+}),
+/* == end build-plugin-system == */
 /* == build-lru-cache == */
 'build-lru-cache': lesson({
   min: 36,
@@ -530,283 +809,4 @@ an error reaches everybody: (1, {'database away'}) | left over: {}
   cheat: ["LRU = dict (key → node) + doubly linked list with two sentinels. `get` and `put` in O(1).","`get`: take out, put in front. `put`: the same, and if too many: `tail.prev` goes, also from the dict.","At work: `OrderedDict`, `move_to_end(key)`, `popitem(last=False)`. For functions `functools.lru_cache`.","Lock around `get` **and** `put`, the slow calculation outside. Ten at once: one fetches, nine wait for its Future.","Expiry: note the time, check when reading, hand in the clock. `MISSING = object()` because of None.","`lru_cache`: not on methods, not for changeable results, no expiry. Check `cache_info()`.","Token bucket: `tokens = min(cap, tokens + (now - last) * rate)`. `retry_after = (cost - tokens) / rate`.","Test: thousands of random steps against a simple model. LRU is weak against “read everything once”."],
 }),
 /* == end build-lru-cache == */
-/* == build-plugin-system == */
-'build-plugin-system': lesson({
-  min: 36,
-  learn: ["Design an event-driven plugin architecture with clear contracts","Define plugin interfaces with Protocol and typed events","Register plugins via decorators, __init_subclass__ and entry points","Dispatch events with priorities, filtering and error isolation","Support sync and async handlers, and plugin lifecycle hooks","Test plugins in isolation and reason about versioning and security"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["host","Host app","server","publishes events"],["bus","Event bus","route","typed dispatch"],["reg","Registry","folder","discovered plugins"],["plug","Plugins","grid","handlers"],["ep","Entry points","globe","installed packages"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "The brief", h: "How can strangers extend your program without changing it?", 
-      p: ["“Design a system where third parties can add behaviour (exporters, notifications, validators) without modifying the core application.” This is how pytest, Sphinx, Flask extensions, Airflow providers and editor extensions work. The core **publishes events** (“order placed”, “file saved”) and **exposes extension points**; plugins **register handlers** and are discovered at start-up. The core never imports a specific plugin.",
-          "Requirements to clarify: how are plugins discovered (same repo, installed packages, a folder), are handlers synchronous or async, does order matter, can a handler veto or modify an event, what happens when a plugin raises, can plugins be enabled per tenant, and how are versions of the plugin API managed. This capstone uses everything from the course: protocols, decorators, class hooks, entry points, typing and async."],
-      c: ["key","The core publishes events and knows no plugin. The plugins register themselves, and something in between finds them."], on: ["host"], o: {"mem":{"l":"The brief","c":["an order comes in","bus.publish(OrderPlaced(42))","e-mail, statistics, fraud check, and the core knows none of them"],"hl":[2]}},
-      f: [["host","mem","good","bus.publish(OrderPlaced(42))"]], note: "core → bus.publish(OrderPlaced(...)) → [email, analytics, fraud]", m: ["an order comes in","bus.publish(OrderPlaced(42))","e-mail, statistics, fraud check, and the core knows none of them"] },
-    { tag: "CONCEPT", n: "Contracts", h: "What do both sides have to agree on?", 
-      p: ["Events are **immutable data**: `@dataclass(frozen=True, slots=True) class OrderPlaced(Event): order_id: int; total: Decimal`. Freezing prevents one handler from mutating what the next handler sees (if modification is a feature, make it explicit: handlers return a new event, as in a pipeline). The plugin contract is a `Protocol`: `class Plugin(Protocol): name: str; api_version: int; def setup(self, ctx: Context) -> None: ...; def teardown(self) -> None: ...`.",
-          "A Protocol (structural typing) means plugin authors do not have to inherit from your classes, only match the shape; `@runtime_checkable` allows an `isinstance` check at load time to fail fast with a clear error. Version the contract explicitly (`api_version = 2`) so the host can refuse or adapt incompatible plugins rather than crashing on a missing method."],
-      c: ["key","Events are frozen dataclasses. The plugin is a Protocol with a name, a version and two methods. This is the whole contract."], on: ["bus"], o: {"mem":{"l":"Contracts","c":["isinstance(p, Plugin)","p.api_version == 2","loaded, or refused with a clear reason"],"hl":[2]}},
-      f: [["bus","mem","good","p.api_version == 2"]], note: "class Plugin(Protocol): name: str; api_version: int; def setup(self, ctx): ...; def teardown(self): ...", m: ["isinstance(p, Plugin)","p.api_version == 2","loaded, or refused with a clear reason"] },
-    { tag: "CONCEPT", n: "Registration", h: "How does a function get onto the list?", 
-      p: ["Inside a plugin, handlers subscribe with a decorator: `@bus.on(OrderPlaced, priority=10) def send_receipt(e: OrderPlaced) -> None: ...`. The decorator records `(event_type, priority, handler)` and **returns the function unchanged** (registration decorator, module “Decorators Inside Out”), so handlers stay plain, testable functions. Typed with generics: `def on[E: Event](self, kind: type[E], priority: int = 0) -> Callable[[Handler[E]], Handler[E]]` so the checker verifies the handler accepts that event type.",
-          "Alternatively plugins subclass a base that registers them via `__init_subclass__` (with class keywords for metadata: `class Csv(Exporter, format=\"csv\")`), which suits “one class per plugin” designs. Both are explicit at the definition site, which beats magic name conventions. And a new reader sees at the function itself what it is there for, without having to search."],
-      c: ["key","The decorator notes the function and gives it back unchanged. With `type[E]` and `Callable[[E], None]` the types fit as well."], on: ["reg"], o: {"mem":{"l":"Registration","c":["@bus.on(OrderPlaced, priority=10)","noted: (10, send_receipt)","send_receipt is still an ordinary function"],"hl":[2]}},
-      f: [["reg","mem","good","noted: (10, send_receipt)"]], note: "def on(self, kind, priority=0): def deco(fn): self.add(kind, priority, fn); return fn", m: ["@bus.on(OrderPlaced, priority=10)","noted: (10, send_receipt)","send_receipt is still an ordinary function"] },
-    { tag: "CONCEPT", n: "Discovery", h: "How does the host find what is installed?", 
-      p: ["Installed plugins advertise themselves with an entry point group in their `pyproject.toml`: `[project.entry-points.\"shop.plugins\"] email = \"shop_email:EmailPlugin\"`. At start-up the host runs `for ep in importlib.metadata.entry_points(group=\"shop.plugins\"): cls = ep.load()`, checks the Protocol and `api_version`, instantiates and calls `setup(ctx)`. For plugins inside the same repository, an explicit list in configuration (`PLUGINS = [\"shop.plugins.analytics\"]` imported with `importlib.import_module`) is clearer than scanning folders.",
-          "Make discovery **deterministic and observable**: sort plugins by name or configured order, log what was loaded with versions, allow disabling by configuration (`disabled = [\"fraud\"]`), and fail fast (or quarantine the plugin) if one cannot load, with a clear message naming the plugin and the error. Then a report such as “it does not work for me” can be settled in a minute."],
-      c: ["key","Installed packages through an entry point group, your own ones through a list in the configuration. Sorted, logged, and each can be switched off."], on: ["ep"], o: {"mem":{"l":"Discovery","c":["pip install shop-email","entry_points(group=\"shop.plugins\")","the host loads it at the next start"],"hl":[2]}},
-      f: [["ep","mem","good","entry_points(group=\"shop.plugins\")"]], note: "for ep in sorted(entry_points(group=\"shop.plugins\"), key=lambda e: e.name): plugin = ep.load()()", m: ["pip install shop-email","entry_points(group=\"shop.plugins\")","the host loads it at the next start"] },
-    { tag: "CONCEPT", n: "Dispatch", h: "Who hears the event, and in which order?", 
-      p: ["`publish(event)` finds handlers for the event’s class **and its base classes** (walk `type(event).__mro__`), so a handler on `Event` sees everything (logging, auditing) and a handler on `OrderPlaced` sees only orders. Sort by priority (higher first) with a stable tie-break by registration order. Optional filters (`@bus.on(OrderPlaced, when=lambda e: e.total > 10_000)`) keep handlers focused. So one single line gives you a log of everything.",
-          "Decide the semantics deliberately: **fire-and-forget** notifications (all handlers run, return values ignored), a **pipeline** (each handler transforms the event, order matters), or a **veto** chain (`BeforeDelete` handlers can cancel, chain of responsibility from module “Design Patterns in Python”). Many systems have both kinds of extension points, named clearly (`before_save` can veto, `after_save` cannot). The name then tells the author of a plugin what they may do."],
-      c: ["key","Go through the MRO of the event, sort by priority. And fix for each event: only tell, change, or be able to forbid."], on: ["bus"], o: {"mem":{"l":"Dispatch","c":["Paid is an OrderEvent is an Event","handlers of all three classes","the highest priority first"],"hl":[2]}},
-      f: [["bus","mem","good","handlers of all three classes"]], note: "for cls in type(event).__mro__: handlers += self.subs.get(cls, [])", m: ["Paid is an OrderEvent is an Event","handlers of all three classes","the highest priority first"] },
-    { tag: "CONCEPT", n: "Veto & change", h: "What if a plugin may have a say?", 
-      p: ["For some events it is not enough to tell. Before deleting, a plugin should be able to say **no**, and before saving another one wants to **change** the text. For this a second kind of event is needed, and you should keep it apart strictly. With a veto the first no ends the round, and it must give a reason: `raise Veto(\"customer has open invoices\")`. This exception is no mistake of the plugin but its answer, so the bus must not swallow it along with the real errors.",
-          "With changing, the event goes from hand to hand: each handler gets what the one before returned, and gives back a new event, made by `dataclasses.replace`. So the order counts, and you must be able to see it. What happens if a handler breaks down in the middle? With a mere message you go on. With a veto it is a question of safety: if the fraud check crashes, should the order go through? Decide this for each event **beforehand**, and write it in its description."],
-      c: ["key","Three kinds: tell, change (each returns a new event), forbid (an exception with a reason). Decide beforehand what holds if a handler crashes."], on: ["bus"], o: {"mem":{"l":"Veto & change","c":["before_delete(customer)","billing: raise Veto(\"open invoices\")","nothing is deleted, and the reason reaches the user"],"hl":[2]}},
-      f: [["bus","mem","good","billing: raise Veto(\"open invoices\")"]], note: "event = replace(event, text=event.text.strip())", m: ["before_delete(customer)","billing: raise Veto(\"open invoices\")","nothing is deleted, and the reason reaches the user"] },
-    { tag: "PROBLEM", n: "Failures", h: "One plugin crashes. What about the others?", 
-      p: ["If handlers run in a loop and one raises, naive code stops dispatch: later plugins never run, and the core operation (placing an order) fails because an analytics plugin had a bug. Similarly, a slow plugin blocks everything, and a plugin that mutates shared state can corrupt the host. Plugins are code you do not control, so the host must **isolate** them.",
-          "Isolation policy: catch exceptions **per handler**, log them with the plugin name and event, count failures in metrics, continue with the next handler, and optionally **circuit-break** a plugin after repeated failures (disable it until restart). Aggregate failures into an `ExceptionGroup` if the caller needs to know. Apply timeouts to handlers (easier with async), and never let a plugin swallow `KeyboardInterrupt`/`CancelledError` (catch `Exception`, not `BaseException`)."],
-      c: ["warn","Catch per handler, log with the name, go on, switch off after several failures. `Exception`, never `BaseException`."], bad: ["plug"], o: {"mem":{"l":"Failures","c":["analytics raises KeyError","logged: “analytics failed on OrderPlaced”","the receipt still goes out, and so does the order"],"hl":[2]}},
-      f: [["plug","mem","bad","logged: “analytics failed on OrderPlaced”"]], note: "try: h(event)  except Exception: log.exception(\"plugin %s failed on %s\", h.plugin, type(event).__name__)", m: ["analytics raises KeyError","logged: “analytics failed on OrderPlaced”","the receipt still goes out, and so does the order"] },
-    { tag: "SOLUTION", n: "Async handlers", h: "And if the handlers are coroutines?", 
-      p: ["Detect coroutine functions at registration (`inspect.iscoroutinefunction(fn)`) and provide `async def publish_async(event)`: sync handlers are called directly (or offloaded with `asyncio.to_thread` if they may block), async handlers are run **concurrently** in a `TaskGroup`, each wrapped in `asyncio.timeout(handler_timeout)` and its own try/except so one failure does not cancel the others (a TaskGroup cancels siblings on error, so catch inside each task).",
-          "Keep one public API per mode: a sync host calls `publish`, an async host calls `publish_async`; mixing them (`asyncio.run` inside a sync publish) creates nested-loop problems. Document whether handlers may run concurrently, since plugins sharing state then need locks. Say so in the description of the event, where the author of a plugin will read it."],
-      c: ["key","Every handler in a task of its own, with its own time limit and its own `except`. So none can bring down another."], on: ["bus"], o: {"mem":{"l":"Async handlers","c":["ok, error, far too slow","three tasks, each with timeout(1)","\"ok\", ValueError, TimeoutError: and the host goes on"],"hl":[2]}},
-      f: [["bus","mem","good","three tasks, each with timeout(1)"]], note: "async with asyncio.timeout(limit): await handler(event)      # inside the task, inside the try", m: ["ok, error, far too slow","three tasks, each with timeout(1)","\"ok\", ValueError, TimeoutError: and the host goes on"] },
-    { tag: "CONCEPT", n: "Lifecycle & context", h: "What does a plugin get, and who tidies up?", 
-      p: ["Plugins need resources from the host (config, a logger, an HTTP client, a database) but must not reach into globals. Pass a **Context** object to `setup(ctx)` exposing a deliberately small API (`ctx.config_for(plugin_name)`, `ctx.logger`, `ctx.bus`, `ctx.http`): the host controls what plugins can touch, and tests pass a fake context. Lifecycle hooks: `setup` at load, `teardown` at shutdown (close connections), maybe `on_config_change`.",
-          "Load order and dependencies between plugins (“analytics requires storage”) can be declared (`requires = [\"storage\"]`) and resolved with a topological sort, failing clearly on cycles. Teardown runs in **reverse** order of setup, like `ExitStack` (module “Context Managers & Exceptions”), which is a neat way to implement it: `stack.callback(plugin.teardown)` after each successful setup. If the third setup fails, the first two are still torn down."],
-      c: ["key","`setup(ctx)` gets a small context and nothing else. Start in the order of dependencies, stop in reverse: `ExitStack`."], on: ["host"], o: {"mem":{"l":"Lifecycle & context","c":["analytics needs storage","setup: storage, analytics","teardown: analytics, storage"],"hl":[2]}},
-      f: [["host","mem","good","setup: storage, analytics"]], note: "list(TopologicalSorter({p.name: p.requires for p in plugins}).static_order())", m: ["analytics needs storage","setup: storage, analytics","teardown: analytics, storage"] },
-    { tag: "CASE", n: "Testing & security", h: "Would you let this code into your house?", 
-      p: ["Test plugins in isolation: construct the plugin, call `setup(FakeContext())`, publish events to a **fresh bus** and assert outcomes (an email recorded by a fake mailer). Test the host with fake plugins: one that raises, one that is slow, one with the wrong `api_version`, one that registers for a base event. A **contract test suite** that every plugin must pass (shipped by the host as a pytest plugin) keeps third parties honest.",
-          "Security: a plugin is arbitrary code running with the host’s permissions. Only load plugins from trusted sources (pinned dependencies, allow-lists of entry point names), never from user uploads; if untrusted extensions are a requirement, run them out of process (subprocess with limited permissions, WebAssembly, or a separate service called over an API) rather than trying to sandbox Python in-process (module “Metaprogramming”)."],
-      c: ["warn","A plugin in the same process may do everything that you may. Foreign and unchecked ones belong in a process of their own."], bad: ["plug"], o: {"mem":{"l":"Testing & security","c":["a plugin from somewhere","import alone is enough: its code runs","os.environ with all the passwords"],"hl":[2]}},
-      f: [["plug","mem","bad","import alone is enough: its code runs"]], note: "ctx = FakeContext(); EmailPlugin().setup(ctx); ctx.bus.publish(OrderPlaced(1)); assert ctx.mailer.sent", m: ["a plugin from somewhere","import alone is enough: its code runs","os.environ with all the passwords"] },
-    { tag: "VERSION", n: "Changing the API", h: "You want to rename a field. What now?", 
-      p: ["As soon as strangers write plugins, every name in your events is a promise. But you will want to change something. **Adding** is harmless, as long as the new field has a default: old plugins do not know it and do not miss it. **Renaming and removing** breaks them. So it goes in three steps: the new name comes in and the old one still works, as a property with a `DeprecationWarning`; the changelog names a date; and only the next big version takes the old one away.",
-          "Python helps with this. Since 3.13 there is `@warnings.deprecated(\"use total_cents\")`: it warns at run time, and type checkers strike the name through in the editor of the plugin’s author. The `api_version` is the emergency brake. If the host knows 2 and 3, it may take plugins with 2 and translate for them, and refuses 1 with a sentence that says what to do. Keep a small plugin for each version that you still support, and let it run in your own tests. Then you notice a break before others do."],
-      c: ["key","Adding with a default is allowed. Renaming takes three steps: new beside old, warning, next big version. `api_version` is the brake."], on: ["reg"], o: {"mem":{"l":"Changing the API","c":["event.total → event.total_cents","both work, the old one warns","removed in API version 3"],"hl":[2]}},
-      f: [["reg","mem","good","both work, the old one warns"]], note: "@property  @warnings.deprecated(\"use total_cents\")  def total(self): return self.total_cents / 100", m: ["event.total → event.total_cents","both work, the old one warns","removed in API version 3"] },
-    { tag: "TRADE-OFF", n: "Design choices", h: "Do you need all this?", 
-      p: ["A plugin system is a **public API**: once third parties depend on event names and fields, changing them is a breaking change requiring deprecation cycles. Start with few, well-named extension points and immutable events; add more when real needs appear. In-repo extensibility (strategy objects, a registry dict) is often enough; full entry-point discovery is worth it only when others really ship plugins separately.",
-          "Alternatives to compare in an interview: **pluggy** (pytest’s plugin manager: hook specifications, implementations, call ordering with `tryfirst`/`trylast`, hookwrappers), **blinker** signals (Flask), simple **Observer** objects, or message brokers (Kafka, RabbitMQ) when extensions run as separate services. Choosing the lightest tool that meets the requirement is the senior move. And you can still go one step further later on."],
-      c: ["key","A dict first. A bus when several want to listen. Entry points when strangers deliver. And before building your own, look at pluggy."], on: ["host"], o: {"mem":{"l":"Design choices","c":["two exporters in your own repository","EXPORTERS = {\"csv\": ..., \"pdf\": ...}","finished, no plugin system"],"hl":[2]}},
-      f: [["host","mem","good","EXPORTERS = {\"csv\": ..., \"pdf\": ...}"]], note: "dict < observer < bus + entry points < pluggy < message broker", m: ["two exporters in your own repository","EXPORTERS = {\"csv\": ..., \"pdf\": ...}","finished, no plugin system"] },
-    { tag: "INTERVIEW", n: "In the interview", h: "“Design an extensible system.” How do you begin?", 
-      p: ["With a question that decides everything: **who writes the extensions**? If it is your own team, a dict with functions is enough, and it takes courage to say so. If it is other teams, they need a contract, versions and entry points. If it is strangers whom nobody checks, their code must not run in your process, and the whole design becomes another one. Then ask: may an extension only listen, or also change and forbid? What should happen if it crashes? Is there a latency that must not be exceeded?",
-          "Then draw three boxes: the core, the bus and the plugins, and go through one event from left to right. Say at each station what can go wrong: cannot be loaded, wrong version, crashes, hangs, needs too much memory. That is where the difference lies between a beginner’s answer and a good one, for the happy path everyone can draw. End with what you would **not** build, and why. And if you have used pytest plugins, tell them about it, for that is exactly the same design."],
-      c: ["key","First “who writes the extensions?”. Then core, bus, plugins, one event from left to right, and at each station: what if it fails?"], on: ["host"], o: {"mem":{"l":"In the interview","c":["own team / other teams / strangers","dict / entry points with versions / a process of their own","the same question, three designs"],"hl":[2]}},
-      f: [["host","mem","good","dict / entry points with versions / a process of their own"]], note: "“pytest works exactly like this: hooks, entry points, conftest as a local plugin.”", m: ["own team / other teams / strangers","dict / entry points with versions / a process of their own","the same question, three designs"] },
-    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
-      p: ["A plugin system turns a dependency around. Otherwise the core calls its extensions by name, here it only says what has happened, and whoever is interested listens. For this you need little: events that nobody can change, a list of who wants to hear what, and a way to find the extensions. What makes it good is the other half: it keeps running when one of them crashes, it tidies up in reverse order, and it says clearly why it refuses somebody.",
-          "With this you have needed nearly everything from this part of the course: frozen dataclasses and protocols, decorators that only take note, generic types, entry points, `ExitStack`, `TaskGroup`, and tests with small fakes. Build it once yourself, without looking. Then take a plugin for a tool that you use every day, such as pytest, and read its source code. You will recognise each part. From here the later modules go on with databases, web services and all that you can build with it."],
-      c: ["key","The core says what has happened and knows nobody. Contract, list, discovery, and a shield against the errors of others."], on: ["host"], o: {"mem":{"l":"Recap","c":["a new wish","a new plugin, the core unchanged","and if it crashes, the rest goes on"],"hl":[2]}},
-      f: [["host","mem","good","a new plugin, the core unchanged"]], note: "Everything in the course, working together.", m: ["a new wish","a new plugin, the core unchanged","and if it crashes, the rest goes on"],
-      table: [["Concern","Design"],["Contract","frozen dataclass events, runtime-checkable Protocol, api_version"],["Registration","@bus.on(Event, priority) returning the function"],["Discovery","entry points / config list, sorted, logged"],["Dispatch","MRO-aware, priorities, filters, veto vs notify"],["Isolation","per-handler try/except, timeouts, circuit breaker"],["Async","TaskGroup with per-handler safety"],["Lifecycle","Context injection, ExitStack teardown, dependency order"],["Kinds of events","tell, change (replace), forbid (Veto)"],["API changes","add with default; rename in three steps"]] },
-  ],
-  code: { title: 'PYTHON', name: "main.py", src: `import functools
-from collections.abc import Callable
-from contextlib import ExitStack
-from dataclasses import dataclass, field, replace
-from graphlib import TopologicalSorter
-from typing import Protocol, runtime_checkable
-
-@dataclass(frozen=True)
-class Event: ...
-@dataclass(frozen=True)
-class OrderPlaced(Event): number: int; cents: int
-@dataclass(frozen=True)
-class BeforeDelete(Event): customer: str
-@dataclass(frozen=True)
-class RenderText(Event): text: str
-class Veto(Exception): "The answer no, and not a mistake"
-
-class Bus:
-    def __init__(self, limit=3): self.subs, self.failed, self.limit, self.n = {}, {}, limit, 0
-    def on[E: Event](self, kind: type[E], priority=0, plugin="core") -> Callable:
-        def deco(fn):
-            self.n += 1
-            self.subs.setdefault(kind, []).append((-priority, self.n, plugin, fn))
-            return fn                                      # unchanged, and so easy to test
-        return deco
-    def _handlers(self, event):
-        found = [h for cls in type(event).__mro__ for h in self.subs.get(cls, [])]
-        for _, _, plugin, fn in sorted(found, key=lambda h: h[:2]):
-            if self.failed.get(plugin, 0) < self.limit: yield plugin, fn
-    def _error(self, plugin, event, e):
-        self.failed[plugin] = self.failed.get(plugin, 0) + 1
-        print(f"  ! {plugin} failed on {type(event).__name__}: {e!r}")
-    def publish(self, event):                              # tell: nobody can stop it
-        for plugin, fn in self._handlers(event):
-            try: fn(event)
-            except Exception as e: self._error(plugin, event, e)
-    def change(self, event):                               # from hand to hand
-        for plugin, fn in self._handlers(event):
-            try: event = fn(event) or event
-            except Exception as e: self._error(plugin, event, e)
-        return event
-    def allowed(self, event):                              # the first no counts, and so does a crash
-        for plugin, fn in self._handlers(event):
-            try: fn(event)
-            except Veto as no: return f"no, says {plugin}: {no}"
-            except Exception as e: self._error(plugin, event, e); return f"no, {plugin} could not check"
-        return "yes"
-
-@dataclass
-class Context: bus: Bus; config: dict; outbox: list = field(default_factory=list)
-@runtime_checkable
-class Plugin(Protocol):
-    name: str
-    api_version: int
-    requires: tuple
-    def setup(self, ctx: Context) -> None: ...
-    def teardown(self) -> None: ...
-
-class Base:
-    api_version, requires = 2, ()
-    def __init_subclass__(cls, **kw): super().__init_subclass__(**kw); cls.name = cls.__name__.lower()
-    def setup(self, ctx): self.on = functools.partial(ctx.bus.on, plugin=self.name)
-    def teardown(self): print("  stop", self.name)
-class Storage(Base): ...
-class Email(Base):
-    requires = ("storage",)
-    def setup(self, ctx):
-        super().setup(ctx)
-        @self.on(OrderPlaced, priority=10)
-        def receipt(e): ctx.outbox.append(f"receipt {e.number}")
-class Billing(Base):
-    def setup(self, ctx):
-        super().setup(ctx)
-        @self.on(BeforeDelete)
-        def check(e):
-            if e.customer in ctx.config["open_invoices"]: raise Veto("open invoices")
-        @self.on(RenderText)
-        def footer(e): return replace(e, text=e.text + " | VAT 123")
-class Flaky(Base):
-    def setup(self, ctx): super().setup(ctx); self.on(OrderPlaced, priority=99)(lambda e: 1 / 0)
-class Old(Base): api_version = 1
-
-def start(plugins, ctx, stack):
-    good = {}
-    for p in plugins:
-        if not isinstance(p, Plugin): print("  refused: does not look like a plugin:", type(p).__name__)
-        elif p.api_version != 2: print(f"  refused: {p.name} wants API {p.api_version}, here it is 2")
-        else: good[p.name] = p
-    for name in TopologicalSorter({n: p.requires for n, p in sorted(good.items())}).static_order():
-        good[name].setup(ctx); stack.callback(good[name].teardown); print("  start", name)
-
-ctx = Context(Bus(limit=2), {"open_invoices": {"ada"}})
-with ExitStack() as stack:
-    start([Flaky(), Email(), Billing(), Storage(), Old(), object()], ctx, stack)
-    ctx.bus.on(Event, priority=-1)(lambda e: seen.append(type(e).__name__)); seen = []
-    for n in range(1, 5): ctx.bus.publish(OrderPlaced(n, 999))
-    print(ctx.outbox, "| flaky failed", ctx.bus.failed["flaky"], "times, then it was switched off")
-    print("delete ada?", ctx.bus.allowed(BeforeDelete("ada")), "| bob?", ctx.bus.allowed(BeforeDelete("bob")))
-    print(ctx.bus.change(RenderText("Thank you")).text, "| seen by the log:", len(seen))`, out: `  refused: old wants API 1, here it is 2
-  refused: does not look like a plugin: object
-  start billing
-  start storage
-  start flaky
-  start email
-  ! flaky failed on OrderPlaced: ZeroDivisionError('division by zero')
-  ! flaky failed on OrderPlaced: ZeroDivisionError('division by zero')
-['receipt 1', 'receipt 2', 'receipt 3', 'receipt 4'] | flaky failed 2 times, then it was switched off
-delete ada? no, says billing: open invoices | bob? yes
-Thank you | VAT 123 | seen by the log: 6
-  stop email
-  stop flaky
-  stop storage
-  stop billing
-` },
-  codes: [{ title: 'PYTHON', name: "async_bus.py", src: `import asyncio, inspect
-
-async def safe(plugin, handler, event, limit):
-    try:
-        async with asyncio.timeout(limit):                 # its own time limit …
-            result = handler(event)
-            if inspect.isawaitable(result): result = await result
-            return plugin, "ok", result
-    except Exception as e:                                 # … and its own except
-        return plugin, type(e).__name__, None
-
-async def publish(handlers, event, limit=0.3):
-    async with asyncio.TaskGroup() as group:               # all at the same time
-        tasks = [group.create_task(safe(name, h, event, limit)) for name, h in handlers.items()]
-    return [t.result() for t in tasks]
-
-async def email(e): await asyncio.sleep(0.01); return f"receipt {e}"
-async def broken(e): raise ValueError("bad data")
-async def hangs(e):
-    try: await asyncio.sleep(60)
-    finally: log.append("hangs: tidied up")                # the time limit cancels it properly
-def plain(e): return f"counted {e}"                        # no coroutine: that is allowed as well
-
-async def main():
-    for line in await publish({"email": email, "broken": broken, "hangs": hangs, "plain": plain}, 42): print(line)
-    print(log)
-    async def naive(h): return await h(42)
-    try:
-        async with asyncio.TaskGroup() as group:           # without the shield: one pulls all the others down
-            t = group.create_task(naive(hangs)); group.create_task(naive(broken))
-    except* ValueError as g: print("naive:", type(g.exceptions[0]).__name__, "| the neighbour was cancelled:", t.cancelled())
-log = []
-await main()`, out: `('email', 'ok', 'receipt 42')
-('broken', 'ValueError', None)
-('hangs', 'TimeoutError', None)
-('plain', 'ok', 'counted 42')
-['hangs: tidied up']
-naive: ValueError | the neighbour was cancelled: True
-` }, { title: 'PYTHON', name: "versions.py", src: `import warnings
-from dataclasses import dataclass
-
-@dataclass(frozen=True)
-class OrderPlaced:
-    number: int
-    total_cents: int
-    currency: str = "EUR"                                  # added later: with a default nothing breaks
-    @property
-    @warnings.deprecated("use total_cents, total goes away in API 3")      # 3.13
-    def total(self): return self.total_cents / 100
-
-def old_plugin(e): return f"{e.total:.2f}"                 # written for API 1
-def new_plugin(e): return f"{e.total_cents} {e.currency}"
-with warnings.catch_warnings(record=True) as heard:
-    warnings.simplefilter("always")
-    print(new_plugin(OrderPlaced(1, 1999)), "|", old_plugin(OrderPlaced(1, 1999)))
-print(len(heard), heard[0].category.__name__, "-", heard[0].message)
-
-SUPPORTED = {2, 3}
-def translate(version, event): return {"number": event.number, "total": event.total_cents / 100} if version == 2 else event
-def load(name, version):
-    if version in SUPPORTED: return "loaded" + (", through a translation" if version < max(SUPPORTED) else "")
-    return f"refused: {name} wants API {version}, possible are {sorted(SUPPORTED)}. Please update {name}."
-for name, version in [("email", 3), ("stats", 2), ("fax", 1)]: print(load(name, version))
-print(translate(2, OrderPlaced(7, 500)))
-
-from graphlib import CycleError, TopologicalSorter        # who needs whom?
-def order(requires):
-    unknown = {d for ds in requires.values() for d in ds} - requires.keys()
-    if unknown: return f"missing: {sorted(unknown)}"
-    try: return list(TopologicalSorter(requires).static_order())
-    except CycleError as e: return "circle: " + " → ".join(e.args[1])
-print(order({"analytics": ["storage"], "storage": [], "report": ["analytics"]}))
-print(order({"email": ["templates"]}), "|", order({"a": ["b"], "b": ["a"]}).split(":")[0])`, out: `1999 EUR | 19.99
-1 DeprecationWarning - use total_cents, total goes away in API 3
-loaded
-loaded, through a translation
-refused: fax wants API 1, possible are [2, 3]. Please update fax.
-{'number': 7, 'total': 5.0}
-['storage', 'analytics', 'report']
-missing: ['templates'] | circle
-` }],
-  quiz: [["Why make events frozen dataclasses?",["Speed only","So one handler cannot mutate what the next sees","Pickling"],1,"Make modification explicit if needed."],["A plugin handler raises. The host should…",["Stop dispatching and fail the operation","Log with the plugin name, continue, maybe circuit-break","Retry forever"],1,"Isolate third-party code."],["Standard way for installed packages to register plugins?",["Monkeypatching the host","Entry points in pyproject.toml","Environment variables"],1,"Discovered via importlib.metadata.entry_points."]],
-  cheat: ["The core publishes events and knows no plugin. Events: `@dataclass(frozen=True)`. Contract: a `Protocol` with `api_version`.","`@bus.on(OrderPlaced, priority=10)` notes the function and returns it unchanged.","Found by `entry_points(group=\"shop.plugins\")`, sorted, logged, each can be switched off.","Dispatch: handlers for every class in `type(event).__mro__`, the highest priority first.","Three kinds: tell, change (`replace(event, …)`), forbid (`raise Veto(\"reason\")`).","Catch `Exception` per handler, log with its name, go on, switch off after several failures. Async: its own timeout.","`setup(ctx)` with a small context. Order: `TopologicalSorter`. Stop in reverse: `ExitStack.callback`.","Same process = full trust. Add fields with a default, rename in three steps with `@warnings.deprecated`."],
-}),
-/* == end build-plugin-system == */
 };
