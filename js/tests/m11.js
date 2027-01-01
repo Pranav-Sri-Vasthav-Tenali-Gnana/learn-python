@@ -1,150 +1,4 @@
 export default {
-/* == bytecode == */
-'bytecode': [
-  ['m', 'What does CPython execute?', ['Source text directly', 'Bytecode instructions in code objects, run by the evaluation loop', 'Machine code always', 'AST nodes'], 1, 'Compile then interpret.'],
-  ['m', 'Correct pipeline order?', ['AST → tokens → bytecode', 'tokens → AST → code object → eval loop', 'bytecode → AST → tokens', 'source → machine code'], 1, 'PEG parser since 3.9.'],
-  ['m', 'Where is a function’s bytecode?', ['fn.__dict__', 'fn.__code__.co_code', 'fn.__bytes__', 'sys.modules'], 1, 'Plus co_consts, co_names, co_varnames.'],
-  ['m', 'Why are local variables fast?', ['They are cached on disk', 'They are array slots accessed by index (LOAD_FAST)', 'They are in registers', 'They are global'], 1, 'Decided at compile time.'],
-  ['m', 'What causes UnboundLocalError?', ['A typo', 'A name assigned anywhere in the function is local everywhere; reading it before assignment', 'Global keyword', 'Closures'], 1, 'co_varnames shows it.'],
-  ['m', 'Which instruction reads a closure variable?', ['LOAD_FAST', 'LOAD_DEREF', 'LOAD_GLOBAL', 'LOAD_ATTR'], 1, 'Through a cell.'],
-  ['m', 'What did PEP 659 (3.11) add?', ['A JIT', 'The specialising adaptive interpreter', 'No-GIL', 'Pattern matching'], 1, 'About 25% faster.'],
-  ['m', 'What is a specialised instruction?', ['A JIT-compiled function', 'A variant like BINARY_OP_ADD_INT used when observed types are stable', 'A C extension', 'A decorator'], 1, 'With cheap guards.'],
-  ['m', 'What happens if a specialised instruction’s guard keeps failing?', ['Crash', 'It de-optimises back to the generic instruction', 'It raises TypeError', 'It recompiles the module'], 1, 'Adaptive.'],
-  ['m', 'What is constant folding?', ['Removing constants', 'Computing constant expressions like 60 * 60 at compile time', 'Caching globals', 'Inlining functions'], 1, 'Peephole/AST optimiser.'],
-  ['m', 'What does `python -O` remove?', ['Comments', 'assert statements and if __debug__ blocks', 'Docstrings', 'Type hints'], 1, '-OO also removes docstrings.'],
-  ['m', 'What does a .pyc file contain?', ['Machine code', 'A marshalled code object with a header (magic number, mtime/size or hash)', 'Source code', 'Encrypted code'], 1, 'Version specific.'],
-  ['m', 'Is a 3.11 .pyc usable by 3.12?', ['Yes', 'No: bytecode is version-specific (magic number)', 'Only for pure Python', 'Only with -O'], 1, 'Recompiled automatically.'],
-  ['m', 'Are .pyc files a protection mechanism?', ['Yes', 'No: they are easily disassembled/decompiled', 'Only with -O', 'Only for C'], 1, 'Not obfuscation.'],
-  ['m', 'What is a frame?', ['A GUI element', 'The runtime state of one call: locals, value stack, instruction pointer, caller link', 'A module', 'A thread'], 1, 'Generators keep theirs.'],
-  ['m', 'What did PEP 709 (3.12) change?', ['Inlined comprehensions (no hidden function)', 'Removed the GIL', 'Added match', 'Added f-strings'], 0, 'Faster comprehensions; same scoping semantics.'],
-  ['m', 'Which tool shows bytecode?', ['inspect.getsource', 'dis.dis', 'ast.dump', 'tokenize'], 1, 'dis.Bytecode for objects.'],
-  ['m', 'Why is reasoning only from instruction counts misleading?', ['It is always right', 'Instructions differ hugely in cost (a CALL or CONTAINS_OP on a list vs LOAD_FAST)', 'dis is wrong', 'Bytecode is cached'], 1, 'Measure with timeit.'],
-  ['m', 'Is Python compiled or interpreted?', ['Interpreted only', 'Compiled to bytecode, then interpreted (with runtime specialisation, optional JIT in 3.13+)', 'Compiled to machine code', 'Neither'], 1, 'Both.'],
-  ['m', 'What does `sys.getrecursionlimit()` protect?', ['Memory leaks', 'The C stack from overflowing on deep recursion', 'The GIL', 'Imports'], 1, 'Default 1000.'],
-  ['o', `def f(a, b):
-    c = a + b
-    return c
-print(f.__code__.co_varnames, f.__code__.co_argcount)`, ["('a', 'b', 'c') 2", "('a', 'b') 2", "('c',) 0", "('a', 'b', 'c') 3"], 0, 'Parameters first, then locals.'],
-  ['o', `import dis
-print([i.opname for i in dis.get_instructions(compile("x = 60 * 60 * 24", "<s>", "exec"))][1:3])`, ["['LOAD_CONST', 'STORE_NAME']", "['LOAD_CONST', 'LOAD_CONST']", "['BINARY_OP', 'STORE_NAME']", "['RESUME', 'LOAD_CONST']"], 0, 'Folded into one constant.'],
-  ['o', `import dis
-print(dis.get_instructions(compile("x = 60 * 60", "<s>", "exec")).__next__().opname, tuple(i.argval for i in dis.get_instructions(compile("60 * 60", "<s>", "eval")) if i.opname == "LOAD_CONST"))`, ["RESUME (3600,)", "LOAD_CONST (60, 60)", "RESUME (60,)", "BINARY_OP (3600,)"], 0, 'Folded constant.'],
-  ['o', `x = 1
-def f():
-    try:
-        print(x)
-    except UnboundLocalError:
-        print("unbound")
-    x = 2
-f()
-print("x" in f.__code__.co_varnames)`, ["unbound\nTrue", "1\nFalse", "unbound\nFalse", "1\nTrue"], 0, 'Compile-time local decision.'],
-  ['o', `def outer():
-    n = 0
-    def inner():
-        return n
-    return inner
-print(outer.__code__.co_cellvars, outer().__code__.co_freevars)`, ["('n',) ('n',)", "() ('n',)", "('n',) ()", "() ()"], 0, 'Cell in outer, free in inner.'],
-  ['o', `import dis
-def g(): return len([1, 2])
-print([i.opname for i in dis.get_instructions(g)][1])`, ["LOAD_GLOBAL", "LOAD_FAST", "CALL", "BUILD_LIST"], 0, 'Builtins are loaded via LOAD_GLOBAL.'],
-  ['o', `import dis
-def add(a, b): return a + b
-for _ in range(60): add(1, 2)
-names = [i.opname for i in dis.get_instructions(add, adaptive=True)]
-print(any(n.startswith("BINARY_OP_ADD") for n in names))`, ["True", "False", "TypeError", "None"], 0, 'Specialised after warm-up.'],
-  ['o', `import sys
-def depth(n):
-    return depth(n + 1) if n < 50 else sys._getframe().f_back.f_code.co_name
-print(depth(0))`, ["depth", "<module>", "None", "RecursionError"], 0, 'The caller frame is also depth.'],
-  ['o', `def gen():
-    x = yield 1
-    yield x * 2
-g = gen()
-next(g)
-print(dict(g.gi_frame.f_locals), g.send(5))`, ["{} 10", "{'x': 5} 10", "{'x': None} 10", "TypeError"], 0, 'Frame locals before send: x not yet assigned.'],
-  ['o', `import ast
-tree = ast.parse("a = b + 1")
-print(type(tree.body[0]).__name__, type(tree.body[0].value).__name__, tree.body[0].targets[0].id)`, ["Assign BinOp a", "Expr BinOp a", "Assign Add b", "Module BinOp a"], 0, 'AST node types.'],
-  ['o', `code = compile("print(sum(range(4)))", "<demo>", "exec")
-print(type(code).__name__, code.co_filename)
-exec(code)`, ["code <demo>\n6", "function <demo>\n6", "code <string>\n6", "code <demo>\n10"], 0, 'compile → code object.'],
-  ['o', `import dis
-def comp(xs): return [x * 2 for x in xs]
-ops = {i.opname for i in dis.get_instructions(comp)}
-print("LIST_APPEND" in ops, "MAKE_FUNCTION" in ops)`, ["True False", "True True", "False True", "False False"], 0, 'Inlined comprehension in 3.12 (no hidden function).'],
-  ['t', 'Describe the path from source code to execution in CPython.', 'The tokenizer turns source text into tokens; the PEG parser (3.9+) builds an AST; the compiler performs some optimisations (constant folding, dead-code removal) on the AST and generates code objects (bytecode plus constants, names and line tables) for the module and each function/class body; imported modules cache code objects in .pyc files. At runtime the evaluation loop executes bytecode in frames, one per call, with the specialising adaptive interpreter rewriting hot instructions to type-specialised variants (3.11+), and optionally a JIT in 3.13+ builds.\nYou can inspect each stage with tokenize, ast, compile, dis and sys._getframe.'],
-  ['t', 'What does a code object contain and how does it relate to a function object?', 'A code object is immutable and static: bytecode (`co_code`), constants (`co_consts`, including nested code objects), names used for globals/attributes (`co_names`), local variable names (`co_varnames`), closure variables (`co_cellvars`, `co_freevars`), argument counts, flags (generator, coroutine), filename, first line and line tables.\nA function object wraps a code object with runtime context: the globals dict, default values, keyword defaults, closure cells, annotations, name and qualname. Many function objects can share one code object (e.g. closures created in a loop).'],
-  ['t', 'Explain the 3.11+ specialising adaptive interpreter and what it means for writing fast code.', 'Each bytecode instruction has inline cache space. After an instruction executes enough times (warm-up), the interpreter replaces it in place with a specialised version based on observed operand types: integer addition, attribute access on instances of a known class layout, calls to Python functions with exact argument counts, global loads from unchanged dicts. Specialised instructions check cheap guards and de-optimise if the assumptions stop holding.\nPractical implication: code where each site sees consistent types (monomorphic) runs faster than highly polymorphic code; avoid mutating classes and globals in hot paths. Most code benefits without changes.'],
-  ['t', 'Why does UnboundLocalError happen, using compiler terms?', 'At compile time the compiler scans each function body: any name that is assigned (including augmented assignment, for targets, imports, except-as, with-as, def/class statements) becomes a local variable stored in a fast slot, unless declared global or nonlocal. All references to that name inside the function use LOAD_FAST. If a read executes before any assignment, the slot is empty and Python raises UnboundLocalError (a subclass of NameError), even when a global with the same name exists.\nThe fix is declaring the scope, renaming, or passing the value in.'],
-  ['t', 'What are .pyc files, when are they regenerated, and what operational settings matter?', 'Importing a module writes `__pycache__/name.cpython-XY.pyc` containing a header (magic number identifying the bytecode version, flags, and either source mtime+size or a source hash) followed by the marshalled code object. On import, if the header matches the source, the cached code is used; otherwise the module is recompiled and the cache rewritten. The main script is not cached.\nOperationally: precompile in images with `python -m compileall` for faster cold starts, use `PYTHONDONTWRITEBYTECODE=1` in read-only environments, hash-based pycs (PEP 552) for reproducible builds, and never ship .pyc-only as protection.'],
-  ['t', 'What optimisations does the CPython compiler do, and which does it deliberately not do?', 'It folds constant expressions (arithmetic on literals, short string/tuple multiplications), converts membership tests against literal lists/sets to tuple/frozenset constants, removes unreachable code after return/raise, simplifies jumps, strips asserts and __debug__ blocks under -O, and (3.12) inlines comprehensions.\nIt does not inline function calls, hoist loop-invariant expressions, eliminate repeated attribute lookups, or specialise by types at compile time, because Python semantics allow almost everything to change at runtime (globals rebinding, __getattr__, monkeypatching). Optimisation happens at runtime instead (specialisation, JIT).'],
-  ['t', 'How do frames relate to generators and coroutines?', 'Normally a frame is created on call and discarded on return. A generator or coroutine owns its frame: calling the function creates the object with an unstarted frame; each resume (next, send, await step) continues executing that frame from its saved instruction pointer with its locals intact; yield/await suspends it again. The frame is released when the generator finishes or is closed.\nThis is why generators can keep state cheaply, why `gi_frame.f_locals` shows their variables, and why tracebacks through coroutines show suspended frames.'],
-  ['t', 'How would you use dis to explain a behaviour to a colleague?', 'Pick a small function that shows the behaviour (e.g. why `x += 1` is not atomic, why a closure sees late values, why a comprehension does not leak its variable), run `dis.dis(fn)`, and walk through the instructions: loads push values, operations pop and push, stores write locals/globals/cells. Point out the specific instructions (LOAD_GLOBAL/BINARY_OP/STORE_GLOBAL as three steps; LOAD_DEREF reading a cell at call time).\nUse it for understanding semantics, not for performance claims (instruction costs vary and opcodes change between versions).'],
-  ['t', 'What is the role of sys.getrecursionlimit and why did 3.11/3.12 change recursion behaviour?', 'The recursion limit (default 1000) bounds the depth of Python-level recursion to avoid overflowing the C stack, raising RecursionError instead of crashing. In 3.11 Python-to-Python calls stopped consuming C stack frames (the eval loop handles them inline), making calls cheaper and deep Python recursion less risky; 3.12 separated the Python recursion limit from C recursion protection.\nStill, Python lacks tail-call optimisation: convert deep recursion to iteration or explicit stacks for large inputs instead of raising the limit.'],
-  ['t', 'Why is Python slower than C, and how do modern CPython versions narrow the gap?', 'Dynamic typing means each operation inspects types at runtime and dispatches; all values are heap-allocated objects with reference counts; attribute access involves dictionary lookups and descriptor protocols; the interpreter loop adds overhead per bytecode instruction; and function calls are relatively expensive.\nCPython 3.11+ attacks these with adaptive specialisation (type-specific fast paths), cheaper frames and inlined Python calls, zero-cost exception handling, inlined comprehensions, immortal objects, and an experimental JIT. For heavy numeric work, native libraries remain the main tool.'],
-  ['c', 'Find globals used by a function', 'Write `globals_used(fn)` returning a sorted list of global (or builtin) names the function reads, using `dis.get_instructions` and the `LOAD_GLOBAL` opname (argval holds the name). Ignore attribute names.', `def globals_used(fn):
-    return sorted(fn.__code__.co_names)`, `import math
-LIMIT = 3
-def f(xs):
-    total = sum(x for x in xs if x < LIMIT)
-    return math.sqrt(total) + len(xs)
-assert globals_used(f) == ["LIMIT", "len", "math", "sum"], globals_used(f)
-def g(): return 1
-assert globals_used(g) == []`, `import dis
-
-def globals_used(fn):
-    names = set()
-    def walk(code):
-        for ins in dis.get_instructions(code):
-            if ins.opname == "LOAD_GLOBAL":
-                names.add(ins.argval)
-        for const in code.co_consts:
-            if hasattr(const, "co_code"):
-                walk(const)
-    walk(fn.__code__)
-    return sorted(names)`],
-  ['c', 'Count instructions by name', 'Write `opcode_histogram(fn)` returning a dict opname → count for the function’s bytecode (excluding `CACHE` and `RESUME`), and `has_loop(fn)` returning True if the function contains a backward jump (`JUMP_BACKWARD`).', `def opcode_histogram(fn):
-    return {}
-def has_loop(fn):
-    return False`, `def looped(n):
-    t = 0
-    for i in range(n):
-        t += i
-    return t
-def straight(a): return a + 1
-h = opcode_histogram(looped)
-assert h.get("FOR_ITER") == 1 and "RESUME" not in h and sum(h.values()) > 5
-assert has_loop(looped) and not has_loop(straight)
-assert opcode_histogram(straight).get("BINARY_OP") == 1`, `import dis
-from collections import Counter
-
-def opcode_histogram(fn):
-    return dict(Counter(i.opname for i in dis.get_instructions(fn) if i.opname not in ("CACHE", "RESUME")))
-
-def has_loop(fn):
-    return any(i.opname.startswith("JUMP_BACKWARD") for i in dis.get_instructions(fn))`],
-  ['c', 'AST-based linter rule', 'Write `find_mutable_defaults(source)` that parses Python source with `ast` and returns a sorted list of function names whose parameter defaults include a list, dict or set literal (or `list()`, `dict()`, `set()` calls).', `def find_mutable_defaults(source):
-    return [line.split("(")[0][4:] for line in source.splitlines() if "=[]" in line]`, `src = '''
-def ok(a, b=None): pass
-def bad1(a, items=[]): pass
-def bad2(*, opts={}): pass
-async def bad3(x=set()): pass
-def ok2(t=(1, 2)): pass
-'''
-assert find_mutable_defaults(src) == ["bad1", "bad2", "bad3"], find_mutable_defaults(src)`, `import ast
-
-def find_mutable_defaults(source):
-    bad = set()
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            defaults = node.args.defaults + [d for d in node.args.kw_defaults if d is not None]
-            for d in defaults:
-                if isinstance(d, (ast.List, ast.Dict, ast.Set)) or (
-                    isinstance(d, ast.Call) and isinstance(d.func, ast.Name) and d.func.id in ("list", "dict", "set")):
-                    bad.add(node.name)
-    return sorted(bad)`],
-],
-/* == end bytecode == */
 /* == memory-gc == */
 'memory-gc': [
   ['m', 'When is an object without cycles freed in CPython?', ['At exit', 'Immediately when its reference count drops to zero', 'At the next GC run', 'Never'], 1, 'Deterministic.'],
@@ -488,4 +342,156 @@ def paths(rows, cols, blocked):
     return go(0, 0)`],
 ],
 /* == end performance == */
+/* == bytecode == */
+'bytecode': [
+  ["m", "What does CPython execute?", ["Source text directly","Bytecode instructions in code objects, run by the evaluation loop","Machine code always","AST nodes"], 1, "The source is translated first, then the evaluation loop runs the instructions."],
+  ["m", "Correct pipeline order?", ["AST → tokens → bytecode","bytecode → AST → tokens","source → machine code","tokens → AST → code object → eval loop"], 3, "The tree comes from the PEG parser (3.9), the code object from the tree."],
+  ["m", "Where is a function’s bytecode?", ["fn.__code__.co_code","fn.__dict__","fn.__bytes__","sys.modules"], 0, "Plus co_consts, co_names, co_varnames."],
+  ["m", "Why are local variables fast?", ["They are cached on disk","They are in registers","They are array slots accessed by index (LOAD_FAST)","They are global"], 2, "The compiler gives each local a number, so no dictionary is searched."],
+  ["m", "What causes UnboundLocalError?", ["A typo","Global keyword","Closures","A name assigned anywhere in the function is local everywhere; reading it before assignment"], 3, "co_varnames shows it."],
+  ["m", "Which instruction reads a closure variable?", ["LOAD_FAST","LOAD_DEREF","LOAD_GLOBAL","LOAD_ATTR"], 1, "Outer and inner function share a cell, and the inner one reads from it."],
+  ["m", "What did PEP 659 (3.11) add?", ["A JIT","No-GIL","The specialising adaptive interpreter","Pattern matching"], 2, "It made 3.11 about 25 % faster on average than 3.10."],
+  ["m", "What is a specialised instruction?", ["A variant like BINARY_OP_ADD_INT used when observed types are stable","A JIT-compiled function","A C extension","A decorator"], 0, "It checks cheaply whether the types still fit, and takes the short way."],
+  ["m", "What happens if a specialised instruction’s guard keeps failing?", ["Crash","It de-optimises back to the generic instruction","It raises TypeError","It recompiles the module"], 1, "This is why it is called adaptive: it may later adapt to other types."],
+  ["m", "What is constant folding?", ["Removing constants","Caching globals","Inlining functions","Computing constant expressions like 60 * 60 at compile time"], 3, "`60 * 60` stands in the bytecode as 3600 already."],
+  ["m", "What does `python -O` remove?", ["assert statements and if __debug__ blocks","Comments","Docstrings","Type hints"], 0, "With `-OO` the docstrings go as well. So never check input with assert."],
+  ["m", "What does a .pyc file contain?", ["Machine code","Source code","A marshalled code object with a header (magic number, mtime/size or hash)","Encrypted code"], 2, "The header tells whether the file fits this version and this source."],
+  ["m", "Is a 3.11 .pyc usable by 3.12?", ["Yes","Only for pure Python","Only with -O","No: bytecode is version-specific (magic number)"], 3, "The magic number differs, so the source is simply translated again."],
+  ["m", "Are .pyc files a protection mechanism?", ["Yes","No: they are easily disassembled/decompiled","Only with -O","Only for C"], 1, "`dis` shows the instructions, and decompilers give the logic back."],
+  ["m", "What is a frame?", ["A GUI element","A module","The runtime state of one call: locals, value stack, instruction pointer, caller link","A thread"], 2, "Generators keep theirs."],
+  ["m", "What does a `try` block cost since Python 3.11 if no exception is raised?", ["Practically nothing: a table says where to go on after an error","One instruction for entering and one for leaving","As much as an if","As much as a function call"], 0, "The table is only looked at when something has failed. The exception itself is the expensive part."],
+  ["m", "Which tool shows bytecode?", ["inspect.getsource","dis.dis","ast.dump","tokenize"], 1, "dis.Bytecode(fn) gives the same information as objects."],
+  ["m", "Why is reasoning only from instruction counts misleading?", ["It is always right","dis is wrong","Bytecode is cached","Instructions differ hugely in cost (a CALL or CONTAINS_OP on a list vs LOAD_FAST)"], 3, "One CONTAINS_OP may be one lookup or a million comparisons. Use timeit."],
+  ["m", "What is true of the JIT compiler in CPython 3.14 and 3.15?", ["It is experimental and off by default; PYTHON_JIT=1 switches it on","It is always on","It makes Python as fast as C","It replaces the bytecode"], 0, "On average it brings some per cent, so measure with your own program."],
+  ["m", "What does `sys.getrecursionlimit()` protect?", ["Memory leaks","The GIL","The C stack from overflowing on deep recursion","Imports"], 2, "The default is 1000. Beyond it you get a RecursionError instead of a crash."],
+  ["o", `def f(a, b):
+    c = a + b
+    return c
+print(f.__code__.co_varnames, f.__code__.co_argcount)`, ["('a', 'b') 2","('c',) 0","('a', 'b', 'c') 3","('a', 'b', 'c') 2"], 3, "The parameters come first, then the other local variables."],
+  ["o", `import dis
+print([i.opname for i in dis.get_instructions(compile("x = 60 * 60 * 24", "<s>", "exec"))][1:3])`, ["['LOAD_CONST', 'LOAD_CONST']","['LOAD_CONST', 'STORE_NAME']","['BINARY_OP', 'STORE_NAME']","['RESUME', 'LOAD_CONST']"], 1, "Folded into one constant."],
+  ["o", `import dis
+def f():
+    return total
+def g(total):
+    return total
+def kind(fn):
+    return [i.opname.split("_")[1] for i in dis.get_instructions(fn) if i.argval == "total"]
+print(kind(f), kind(g))`, ["['FAST'] ['FAST']","['GLOBAL'] ['GLOBAL']","['GLOBAL'] ['FAST']","['NAME'] ['FAST']"], 2, "Without an assignment or parameter the name is global. A parameter has a numbered place."],
+  ["o", `x = 1
+def f():
+    try:
+        print(x)
+    except UnboundLocalError:
+        print("unbound")
+    x = 2
+f()
+print("x" in f.__code__.co_varnames)`, ["unbound\nTrue","1\nFalse","unbound\nFalse","1\nTrue"], 0, "The assignment further down makes x local for the whole function."],
+  ["o", `def outer():
+    n = 0
+    def inner():
+        return n
+    return inner
+print(outer.__code__.co_cellvars, outer().__code__.co_freevars)`, ["() ('n',)","('n',) ('n',)","('n',) ()","() ()"], 1, "The outer function owns the cell, the inner one has the name as a free variable."],
+  ["o", `import dis
+def g(): return len([1, 2])
+print([i.opname for i in dis.get_instructions(g)][1])`, ["LOAD_FAST","CALL","BUILD_LIST","LOAD_GLOBAL"], 3, "Built-in names are looked up after the globals, by the same instruction."],
+  ["o", `import dis
+def add(a, b): return a + b
+for _ in range(60): add(1, 2)
+names = [i.opname for i in dis.get_instructions(add, adaptive=True)]
+print(any(n.startswith("BINARY_OP_ADD") for n in names))`, ["True","False","TypeError","None"], 0, "After the warm-up the instruction has adapted to int."],
+  ["o", `import sys
+def depth(n):
+    return depth(n + 1) if n < 50 else sys._getframe().f_back.f_code.co_name
+print(depth(0))`, ["<module>","None","depth","RecursionError"], 2, "The caller of the innermost depth() is depth() itself."],
+  ["o", `def gen():
+    x = yield 1
+    yield x * 2
+g = gen()
+next(g)
+print(dict(g.gi_frame.f_locals), g.send(5))`, ["{'x': 5} 10","{'x': None} 10","TypeError","{} 10"], 3, "Frame locals before send: x not yet assigned."],
+  ["o", `import ast
+tree = ast.parse("a = b + 1")
+print(type(tree.body[0]).__name__, type(tree.body[0].value).__name__, tree.body[0].targets[0].id)`, ["Expr BinOp a","Assign BinOp a","Assign Add b","Module BinOp a"], 1, "The tree has a node for the assignment, and its value is a binary operation."],
+  ["o", `code = compile("print(sum(range(4)))", "<demo>", "exec")
+print(type(code).__name__, code.co_filename)
+exec(code)`, ["function <demo>\n6","code <string>\n6","code <demo>\n6","code <demo>\n10"], 2, "compile() returns a code object, and exec() runs it."],
+  ["o", `import dis
+def comp(xs): return [x * 2 for x in xs]
+ops = {i.opname for i in dis.get_instructions(comp)}
+print("LIST_APPEND" in ops, "MAKE_FUNCTION" in ops)`, ["True False","True True","False True","False False"], 0, "Since 3.12 there is no hidden function for a list comprehension."],
+  ["t", "Describe the path from source code to execution in CPython.", "The tokenizer turns source text into tokens; the PEG parser (3.9+) builds an AST; the compiler performs some optimisations (constant folding, dead-code removal) on the AST and generates code objects (bytecode plus constants, names and line tables) for the module and each function/class body; imported modules cache code objects in .pyc files. At runtime the evaluation loop executes bytecode in frames, one per call, with the specialising adaptive interpreter rewriting hot instructions to type-specialised variants (3.11+), and optionally a JIT in 3.13+ builds. You can inspect each stage with tokenize, ast, compile, dis and sys._getframe."],
+  ["t", "What does a code object contain and how does it relate to a function object?", "A code object is immutable and static: bytecode (`co_code`), constants (`co_consts`, including nested code objects), names used for globals/attributes (`co_names`), local variable names (`co_varnames`), closure variables (`co_cellvars`, `co_freevars`), argument counts, flags (generator, coroutine), filename, first line and line tables. A function object wraps a code object with runtime context: the globals dict, default values, keyword defaults, closure cells, annotations, name and qualname. Many function objects can share one code object (e.g. closures created in a loop)."],
+  ["t", "Explain the 3.11+ specialising adaptive interpreter and what it means for writing fast code.", "Each bytecode instruction has inline cache space. After an instruction executes enough times (warm-up), the interpreter replaces it in place with a specialised version based on observed operand types: integer addition, attribute access on instances of a known class layout, calls to Python functions with exact argument counts, global loads from unchanged dicts. Specialised instructions check cheap guards and de-optimise if the assumptions stop holding. Practical implication: code where each site sees consistent types (monomorphic) runs faster than highly polymorphic code; avoid mutating classes and globals in hot paths. Most code benefits without changes."],
+  ["t", "Why does UnboundLocalError happen, using compiler terms?", "At compile time the compiler scans each function body: any name that is assigned (including augmented assignment, for targets, imports, except-as, with-as, def/class statements) becomes a local variable stored in a fast slot, unless declared global or nonlocal. All references to that name inside the function use LOAD_FAST. If a read executes before any assignment, the slot is empty and Python raises UnboundLocalError (a subclass of NameError), even when a global with the same name exists. The fix is declaring the scope, renaming, or passing the value in."],
+  ["t", "What are .pyc files, when are they regenerated, and what operational settings matter?", "Importing a module writes `__pycache__/name.cpython-XY.pyc` containing a header (magic number identifying the bytecode version, flags, and either source mtime+size or a source hash) followed by the marshalled code object. On import, if the header matches the source, the cached code is used; otherwise the module is recompiled and the cache rewritten. The main script is not cached. Operationally: precompile in images with `python -m compileall` for faster cold starts, use `PYTHONDONTWRITEBYTECODE=1` in read-only environments, hash-based pycs (PEP 552) for reproducible builds, and never ship .pyc-only as protection."],
+  ["t", "What optimisations does the CPython compiler do, and which does it deliberately not do?", "It folds constant expressions (arithmetic on literals, short string/tuple multiplications), converts membership tests against literal lists/sets to tuple/frozenset constants, removes unreachable code after return/raise, simplifies jumps, strips asserts and __debug__ blocks under -O, and (3.12) inlines comprehensions. It does not inline function calls, hoist loop-invariant expressions, eliminate repeated attribute lookups, or specialise by types at compile time, because Python semantics allow almost everything to change at runtime (globals rebinding, __getattr__, monkeypatching). Optimisation happens at runtime instead (specialisation, JIT)."],
+  ["t", "How do frames relate to generators and coroutines?", "Normally a frame is created on call and discarded on return. A generator or coroutine owns its frame: calling the function creates the object with an unstarted frame; each resume (next, send, await step) continues executing that frame from its saved instruction pointer with its locals intact; yield/await suspends it again. The frame is released when the generator finishes or is closed. This is why generators can keep state cheaply, why `gi_frame.f_locals` shows their variables, and why tracebacks through coroutines show suspended frames."],
+  ["t", "How would you use dis to explain a behaviour to a colleague?", "Pick a small function that shows the behaviour (e.g. why `x += 1` is not atomic, why a closure sees late values, why a comprehension does not leak its variable), run `dis.dis(fn)`, and walk through the instructions: loads push values, operations pop and push, stores write locals/globals/cells. Point out the specific instructions (LOAD_GLOBAL/BINARY_OP/STORE_GLOBAL as three steps; LOAD_DEREF reading a cell at call time). Use it for understanding semantics, not for performance claims (instruction costs vary and opcodes change between versions)."],
+  ["t", "What is the role of sys.getrecursionlimit and why did 3.11/3.12 change recursion behaviour?", "The recursion limit (default 1000) bounds the depth of Python-level recursion to avoid overflowing the C stack, raising RecursionError instead of crashing. In 3.11 Python-to-Python calls stopped consuming C stack frames (the eval loop handles them inline), making calls cheaper and deep Python recursion less risky; 3.12 separated the Python recursion limit from C recursion protection. Still, Python lacks tail-call optimisation: convert deep recursion to iteration or explicit stacks for large inputs instead of raising the limit."],
+  ["t", "Why is Python slower than C, and how do modern CPython versions narrow the gap?", "Dynamic typing means each operation inspects types at runtime and dispatches; all values are heap-allocated objects with reference counts; attribute access involves dictionary lookups and descriptor protocols; the interpreter loop adds overhead per bytecode instruction; and function calls are relatively expensive. CPython 3.11+ attacks these with adaptive specialisation (type-specific fast paths), cheaper frames and inlined Python calls, zero-cost exception handling, inlined comprehensions, immortal objects, and an experimental JIT. For heavy numeric work, native libraries remain the main tool."],
+  ["c", "Find globals used by a function", "Write `globals_used(fn)` returning a sorted list of global (or builtin) names the function reads, using `dis.get_instructions` and the `LOAD_GLOBAL` opname (argval holds the name). Ignore attribute names.", `def globals_used(fn):
+    return sorted(fn.__code__.co_names)`, `import math
+LIMIT = 3
+def f(xs):
+    total = sum(x for x in xs if x < LIMIT)
+    return math.sqrt(total) + len(xs)
+assert globals_used(f) == ["LIMIT", "len", "math", "sum"], globals_used(f)
+def g(): return 1
+assert globals_used(g) == []`, `import dis
+
+def globals_used(fn):
+    names = set()
+    def walk(code):
+        for ins in dis.get_instructions(code):
+            if ins.opname == "LOAD_GLOBAL":
+                names.add(ins.argval)
+        for const in code.co_consts:
+            if hasattr(const, "co_code"):
+                walk(const)
+    walk(fn.__code__)
+    return sorted(names)`],
+  ["c", "Count instructions by name", "Write `opcode_histogram(fn)` returning a dict opname → count for the function’s bytecode (excluding `CACHE` and `RESUME`), and `has_loop(fn)` returning True if the function contains a backward jump (`JUMP_BACKWARD`).", `def opcode_histogram(fn):
+    return {}
+def has_loop(fn):
+    return False`, `def looped(n):
+    t = 0
+    for i in range(n):
+        t += i
+    return t
+def straight(a): return a + 1
+h = opcode_histogram(looped)
+assert h.get("FOR_ITER") == 1 and "RESUME" not in h and sum(h.values()) > 5
+assert has_loop(looped) and not has_loop(straight)
+assert opcode_histogram(straight).get("BINARY_OP") == 1`, `import dis
+from collections import Counter
+
+def opcode_histogram(fn):
+    return dict(Counter(i.opname for i in dis.get_instructions(fn) if i.opname not in ("CACHE", "RESUME")))
+
+def has_loop(fn):
+    return any(i.opname.startswith("JUMP_BACKWARD") for i in dis.get_instructions(fn))`],
+  ["c", "AST-based linter rule", "Write `find_mutable_defaults(source)` that parses Python source with `ast` and returns a sorted list of function names whose parameter defaults include a list, dict or set literal (or `list()`, `dict()`, `set()` calls).", `def find_mutable_defaults(source):
+    return [line.split("(")[0][4:] for line in source.splitlines() if "=[]" in line]`, `src = '''
+def ok(a, b=None): pass
+def bad1(a, items=[]): pass
+def bad2(*, opts={}): pass
+async def bad3(x=set()): pass
+def ok2(t=(1, 2)): pass
+'''
+assert find_mutable_defaults(src) == ["bad1", "bad2", "bad3"], find_mutable_defaults(src)`, `import ast
+
+def find_mutable_defaults(source):
+    bad = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            defaults = node.args.defaults + [d for d in node.args.kw_defaults if d is not None]
+            for d in defaults:
+                if isinstance(d, (ast.List, ast.Dict, ast.Set)) or (
+                    isinstance(d, ast.Call) and isinstance(d.func, ast.Name) and d.func.id in ("list", "dict", "set")):
+                    bad.add(node.name)
+    return sorted(bad)`],
+],
+/* == end bytecode == */
 };

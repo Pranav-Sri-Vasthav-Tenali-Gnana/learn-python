@@ -1,99 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == bytecode == */
-'bytecode': lesson({
-  learn: ['Trace source → tokens → AST → bytecode → evaluation', 'Read dis output: offsets, opcodes, arguments and line numbers', 'Explain code objects, frames and the value stack', 'Describe the 3.11+ specialising adaptive interpreter', 'Use bytecode knowledge to explain real performance differences', 'Know what .pyc files are and when they are rebuilt'],
-  met: ['Stage', 'Artifact', 'Speed'],
-  boxes: [['src', 'Source', 'doc', '.py text'], ['ast', 'AST', 'graph', 'ast.parse'], ['code', 'Code object', 'code', 'co_code, consts'], ['eval', 'Eval loop', 'gear', 'ceval.c'], ['frame', 'Frame', 'layers', 'locals + stack']],
-  extra: { ops: { k: 'chips', x: 500, y: 330, w: 860, l: 'return a + b  COMPILES TO', c: ['RESUME 0', 'LOAD_FAST a', 'LOAD_FAST b', 'BINARY_OP + (→ BINARY_OP_ADD_INT once specialised)', 'RETURN_VALUE'] } },
-  steps: [
-    { tag: 'SETUP', n: 'Pipeline', h: 'From source text to running code',
-      p: ['CPython does not interpret your source text directly. When a module is imported or a script runs, the source is **tokenized**, **parsed** into an **AST** (abstract syntax tree; since 3.9 by a PEG parser), the AST is **compiled** into **code objects** containing bytecode, constants and names, and then the **evaluation loop** (`_PyEval_EvalFrameDefault` in `Python/ceval.c`) executes the bytecode instruction by instruction, one **frame** per function call.',
-        'You can observe each stage from Python: `tokenize` for tokens, `ast.parse` and `ast.dump` for the tree, `compile()` for code objects, `dis.dis` for bytecode, and `sys._getframe()` for frames. Knowing the pipeline explains error types (a `SyntaxError` happens before any code runs, so a syntax error anywhere in a module prevents the whole module from importing), why some optimisations happen at compile time (constant folding), and where time is spent at runtime.'],
-      c: ['key', 'source → tokens → AST → code object (bytecode) → evaluation loop running frames.'], on: ['src', 'ast', 'code', 'eval'], f: [['src', 'ast', 'good', 'parse'], ['ast', 'code', 'good', 'compile'], ['code', 'eval', 'good', 'run']], note: 'ast.dump(ast.parse("x = 1 + 2"))   ·   compile(src, "<s>", "exec")   ·   dis.dis(fn)', m: ['pipeline', '.py', '—'] },
-    { tag: 'THEORY', n: 'Code objects', h: 'Theory: code objects hold everything static',
-      p: ['A function object wraps a **code object** (`fn.__code__`) plus runtime context (globals, defaults, closure cells). The code object is immutable and holds: `co_code` (the raw bytecode bytes), `co_consts` (constants used: numbers, strings, nested code objects for inner functions and comprehensions), `co_names` (global and attribute names), `co_varnames` (local variable names, parameters first), `co_freevars`/`co_cellvars` (closure variables), `co_argcount` and friends, `co_firstlineno` and a line table for tracebacks.',
-        'This is why locals are fast: the compiler assigns each local a **slot index**, and `LOAD_FAST 0` reads slot 0 of the frame’s array, no dictionary lookup. Globals and builtins use `LOAD_GLOBAL` with a name lookup (cached since 3.11). Seeing `co_varnames` also explains `UnboundLocalError`: an assignment anywhere in the function makes the name local for the whole function.'],
-      c: ['key', 'fn.__code__ holds bytecode, constants, names and local slots. Locals are array slots (LOAD_FAST), globals are name lookups.'], on: ['code'], note: 'f.__code__.co_varnames → ("a", "b")   ·   co_consts → (None,)   ·   co_names → ()', m: ['code obj', '__code__', '—'] },
-    { tag: 'CONCEPT', n: 'Reading dis', h: 'Reading dis output',
-      p: ['`dis.dis(fn)` prints one instruction per line: the **source line number** (when it changes), the **byte offset**, the **opcode name**, its **argument** (an index) and, in parentheses, the resolved meaning (the local name, constant value or operator). `>>` marks jump targets. CPython uses a **stack machine**: `LOAD_FAST a` and `LOAD_FAST b` push values, `BINARY_OP +` pops two and pushes the sum, `RETURN_VALUE` pops and returns.',
-        'Patterns worth recognising: `LOAD_ATTR` for `obj.attr` (method calls use `LOAD_ATTR` with a method flag in 3.12, then `CALL`), `COMPARE_OP`, `POP_JUMP_IF_FALSE` for `if`, `FOR_ITER`/`JUMP_BACKWARD` for loops, `BUILD_LIST`, `LIST_APPEND` inside comprehensions, `STORE_FAST` for assignment. Since 3.12 comprehensions are **inlined** (PEP 709) instead of creating a hidden nested function, making them faster. `dis.Bytecode(fn)` gives the same data as objects for programmatic analysis.'],
-      c: ['tip', 'dis columns: line, offset, opcode, arg, (meaning). It is a stack machine: loads push, operations pop and push.'], on: ['code', 'eval'], o: { ops: { hl: [0, 1, 2, 3, 4] } }, note: '  2   RESUME        0\n  3   LOAD_FAST     0 (a)\n      LOAD_FAST     1 (b)\n      BINARY_OP     0 (+)\n      RETURN_VALUE', m: ['dis', 'opcodes', '—'] },
-    { tag: 'CONCEPT', n: 'Frames', h: 'Frames: the runtime state of a call',
-      p: ['Each call creates a **frame**: a pointer to the code object, the **local variable slots**, the **value stack**, the instruction pointer, a reference to globals and builtins, and a link to the caller (`f_back`). In 3.11+ frames live in a contiguous per-thread "data stack" and are only materialised as full Python `frame` objects when something asks for them (tracebacks, `sys._getframe`, debuggers), which made calls much cheaper.',
-        'Recursion depth is bounded by `sys.getrecursionlimit()` (default 1000) to protect the C stack; deep recursion raises `RecursionError`. In 3.11 pure-Python-to-Python calls no longer consume C stack ("inlined" calls in the eval loop), which is part of why recursion got faster. Generators and coroutines keep their frame alive between `next()` calls: that suspended frame is exactly what `yield` and `await` preserve.'],
-      c: ['key', 'A frame = code + locals + value stack + instruction pointer + caller link. Generators keep their frame suspended.'], on: ['frame', 'eval'], f: [['eval', 'frame', 'good', 'executes']], note: 'sys._getframe().f_code.co_name   ·   f.f_back.f_lineno   ·   gen.gi_frame.f_lasti', m: ['frames', 'per call', '—'] },
-    { tag: 'THEORY', n: 'Specialising interpreter', h: 'Theory: the 3.11+ specialising adaptive interpreter',
-      p: ['PEP 659 made CPython 3.11 about 25% faster on average. Instructions that run often are **quickened**: after a warm-up count, a generic instruction like `BINARY_OP` is replaced in place by a **specialised** variant based on the types it actually saw: `BINARY_OP_ADD_INT`, `BINARY_OP_ADD_FLOAT`, `LOAD_ATTR_INSTANCE_VALUE`, `LOAD_GLOBAL_MODULE`, `CALL_PY_EXACT_ARGS`. Each specialised instruction checks its assumption cheaply (a "guard"); if it fails repeatedly, it **de-optimises** back to the generic form.',
-        'See it with `dis.dis(fn, adaptive=True)` after calling the function a few dozen times. The practical lesson: code with **stable types** at each site (always ints here, always the same class there) runs faster than code that mixes types at the same instruction. 3.13 added an experimental JIT (copy-and-patch, `--enable-experimental-jit` build) on top of this tier-2 trace optimiser.'],
-      c: ['key', 'Hot instructions specialise to the types they see (BINARY_OP → BINARY_OP_ADD_INT) and fall back if types change. Type-stable code is faster.'], on: ['eval'], o: { ops: { hl: [3] } }, note: 'for _ in range(100): add(1, 2)\ndis.dis(add, adaptive=True)   # BINARY_OP_ADD_INT', m: ['adaptive', 'specialised ops', '+25%'] },
-    { tag: 'CASE', n: 'Explaining speed', h: 'Case: bytecode explains everyday performance facts',
-      p: ['Why is a **local** variable faster than a global? `LOAD_FAST` (array index) vs `LOAD_GLOBAL` (dict lookup, even if cached). Why do people write `append = result.append` before a hot loop? It replaces `LOAD_ATTR` + method call setup per iteration with one `LOAD_FAST` (less important since 3.11, still measurable). Why is a **comprehension** faster than a for-loop with `.append`? It uses `LIST_APPEND`, a dedicated opcode, and (3.12) is inlined.',
-        'Why is `x in some_set` fast but `x in some_list` slow? Both are one `CONTAINS_OP` instruction; the cost hides in the C implementation (hash lookup vs linear scan), which bytecode does not show. That is the limit of bytecode reasoning: it counts **instructions**, not the work inside each. Always confirm with `timeit`.'],
-      c: ['tip', 'Fewer and cheaper instructions in hot loops help, but the work inside C calls (set vs list) dominates: measure with timeit.'], on: ['code', 'eval'], note: 'LOAD_FAST (local) < LOAD_GLOBAL (cached dict) < LOAD_ATTR chains in a hot loop', m: ['explain', 'opcode counts', 'measured'] },
-    { tag: 'CONCEPT', n: 'Compile-time work', h: 'What the compiler optimises (and what it does not)',
-      p: ['The compiler does a few safe optimisations: **constant folding** (`60 * 60 * 24` becomes `86400`; `"a" * 3` becomes `"aaa"` for short results), converting `x in [1, 2, 3]` with a literal list into a tuple constant, dead-code elimination after `return`, and peephole jump optimisations. `if __debug__:` blocks and `assert` statements are removed under `python -O`, which is why you must never use `assert` for real validation.',
-        'It does **not** inline functions, hoist loop invariants, or eliminate repeated attribute lookups, because Python semantics allow almost anything to change at runtime (a global can be rebound, `__getattr__` can have side effects). That dynamism is why CPython optimises at **runtime** (specialisation) rather than compile time, and why PyPy’s tracing JIT can be much faster on long-running loops.'],
-      c: ['warn', 'python -O strips assert statements: never use assert for input validation or security checks.'], on: ['ast', 'code'], note: 'dis.dis("x = 60 * 60 * 24")  → LOAD_CONST 86400\npython -O app.py               → assert removed', m: ['folding', 'constants', '—'] },
-    { tag: 'CONCEPT', n: '.pyc files', h: '.pyc files and __pycache__',
-      p: ['Compiling is cheap but not free, so CPython caches code objects on disk: importing `utils.py` writes `__pycache__/utils.cpython-312.pyc`, a marshalled code object with a header containing a magic number (bytecode version) and either the source **mtime and size** or a **hash** (PEP 552). On the next import, if the header matches, CPython loads the .pyc and skips parsing and compiling. The main script is never cached, only imported modules.',
-        'Practical consequences: bytecode is **version-specific** (a 3.11 .pyc is useless to 3.12); deleting `__pycache__` is always safe; Docker images can precompile with `python -m compileall` for faster cold starts; `PYTHONDONTWRITEBYTECODE=1` disables writing (useful in read-only containers); and .pyc files are not obfuscation: `dis` or decompilers recover the logic easily.'],
-      c: ['tip', '.pyc = cached code object keyed by Python version and source mtime/hash; safe to delete; not a protection mechanism.'], on: ['code'], note: '__pycache__/utils.cpython-312.pyc   ·   python -m compileall src/   ·   PYTHONDONTWRITEBYTECODE=1', m: ['cache', '.pyc', 'faster imports'] },
-    { tag: 'PROBLEM', n: 'Misreading dis', h: 'Problem: drawing wrong conclusions from bytecode',
-      p: ['Three common mistakes: (1) counting instructions as if each costs the same: `CALL` into a Python function or `CONTAINS_OP` on a list can be thousands of times more expensive than `LOAD_FAST`. (2) Assuming `dis` output is stable: opcodes change in every minor version (3.11 replaced `BINARY_ADD` etc. with `BINARY_OP`, 3.12 changed `LOAD_ATTR`/`LOAD_METHOD`, 3.13 changed more), so code that inspects bytecode breaks between versions. (3) Thinking a single bytecode is thread-safe "so my operation is atomic": your operation is usually many bytecodes.',
-        'Use bytecode for **understanding** (why `UnboundLocalError`, why closures use `LOAD_DEREF`, why a comprehension has its own scope) and for **teaching**; use profilers and `timeit` for performance decisions.'],
-      c: ['warn', 'Opcodes differ in cost and change between versions; use dis to understand semantics, timeit/profilers to judge speed.'], bad: ['eval'], note: 'BINARY_ADD (≤3.10)  →  BINARY_OP 0 (+) (3.11+)  →  specialised at runtime', m: ['caveats', 'version-specific', '—'] },
-    { tag: 'CASE', n: 'Interview angle', h: 'Case: questions about the interpreter',
-      p: ['"Is Python compiled or interpreted?" Both: CPython compiles to bytecode, then interprets bytecode (with runtime specialisation, and an optional JIT in 3.13+). "What is in a .pyc?" A marshalled code object plus a validation header. "Why is my `x += 1` racy?" Several bytecodes. "Why does `def f(): print(x); x = 1` fail?" The compiler marks `x` local for the whole function (`co_varnames`), so `LOAD_FAST` finds an empty slot.',
-        '"How does a closure find its variable?" Cells: the outer function stores into a cell (`STORE_DEREF`), the inner one reads with `LOAD_DEREF` from `__closure__`. "Why is Python slower than C?" Dynamic typing means each operation dispatches on types at runtime, objects are heap-allocated with refcounts, and the eval loop has overhead per instruction; specialisation and JITs attack exactly those costs.'],
-      c: ['tip', 'Compiled to bytecode then interpreted; locals by slot, closures by cell, globals by name.'], on: ['code', 'frame'], note: 'def f(): print(x); x = 1   → UnboundLocalError (x is in co_varnames)', m: ['interview', '—', '—'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: bytecode and the interpreter',
-      table: [['Concept', 'Detail'], ['Pipeline', 'tokens → AST → code object → eval loop'], ['Code object', 'bytecode, consts, names, local slots'], ['Frame', 'locals, value stack, instruction pointer'], ['dis', 'stack-machine instructions per line'], ['3.11+', 'specialising adaptive interpreter (PEP 659)'], ['Compiler', 'constant folding; no inlining'], ['.pyc', 'cached code object per Python version']],
-      c: ['tip', 'Next: memory, reference counting and garbage collection.'], on: ['src', 'ast', 'code', 'eval', 'frame'], note: 'Read bytecode to understand; measure to optimise.', m: ['done', 'bytecode', '3.11+ fast'] },
-  ],
-  code: { title: 'PYTHON', src: `import ast, dis, sys
-
-src = "total = price * qty + 60 * 60"
-print(ast.dump(ast.parse(src).body[0].value, indent=1)[:200])
-
-def add(a, b):
-    return a + b
-
-c = add.__code__
-print("varnames", c.co_varnames, "consts", c.co_consts, "argcount", c.co_argcount)
-dis.dis(add)
-
-for _ in range(60):          # warm up so the interpreter specialises
-    add(1, 2)
-try:
-    print([i.opname for i in dis.get_instructions(add, adaptive=True)])
-except TypeError:
-    print("adaptive view needs 3.12+")
-
-dis.dis(compile("x = 60 * 60 * 24", "<s>", "exec"))   # constant folding
-
-def broken():
-    print(y)
-    y = 1
-print("y" in broken.__code__.co_varnames)
-try:
-    broken()
-except UnboundLocalError as e:
-    print("UnboundLocalError:", e)
-
-def outer():
-    n = 0
-    def inner():
-        return n + 1
-    return inner
-print(outer().__code__.co_freevars, outer.__code__.co_cellvars)
-print("frame:", sys._getframe().f_code.co_name)` },
-  quiz: [
-    ['Why is LOAD_FAST faster than LOAD_GLOBAL?', ['It is cached on disk', 'Locals are array slots, globals need a name lookup', 'It skips type checks'], 1, 'The compiler assigns locals fixed slot indexes.'],
-    ['What did 3.11’s PEP 659 add?', ['A JIT for all code', 'A specialising adaptive interpreter', 'Removal of the GIL'], 1, 'Instructions specialise to observed types.'],
-    ['What does python -O remove?', ['Comments', 'assert statements and __debug__ blocks', 'Type hints'], 1, 'Never validate input with assert.'],
-  ] }),
-/* == end bytecode == */
 /* == memory-gc == */
 'memory-gc': lesson({
   learn: ['Explain reference counting and when objects are freed', 'Explain why cycles need the generational garbage collector', 'Use weakref for caches and back-references without leaks', 'Explain small-int caching, string interning and why is on literals is wrong', 'Measure memory with sys.getsizeof, tracemalloc and gc tools', 'Diagnose common memory leaks in long-running services'],
@@ -293,4 +199,195 @@ print(heapq.nlargest(3, Counter(o["amount"] for o in orders).items(), key=lambda
     ['Which timeit statistic is best for micro-benchmarks?', ['Mean', 'Minimum of repeats', 'Maximum'], 1, 'The least-disturbed run.'],
   ] }),
 /* == end performance == */
+/* == bytecode == */
+'bytecode': lesson({
+  min: 35,
+  learn: ["Trace source → tokens → AST → bytecode → evaluation","Read dis output: offsets, opcodes, arguments and line numbers","Explain code objects, frames and the value stack","Describe the 3.11+ specialising adaptive interpreter","Use bytecode knowledge to explain real performance differences","Know what .pyc files are and when they are rebuilt"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["src","Source","doc",".py text"],["ast","AST","graph","ast.parse"],["code","Code object","code","co_code, consts"],["eval","Eval loop","gear","ceval.c"],["frame","Frame","layers","locals + stack"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Pipeline", h: "What happens between your text and its result?", 
+      p: ["CPython does not interpret your source text directly. When a module is imported or a script runs, the source is **tokenized**, **parsed** into an **AST** (abstract syntax tree; since 3.9 by a PEG parser), the AST is **compiled** into **code objects** containing bytecode, constants and names, and then the **evaluation loop** (`_PyEval_EvalFrameDefault` in `Python/ceval.c`) executes the bytecode instruction by instruction, one **frame** per function call.",
+          "You can observe each stage from Python: `tokenize` for tokens, `ast.parse` and `ast.dump` for the tree, `compile()` for code objects, `dis.dis` for bytecode, and `sys._getframe()` for frames. Knowing the pipeline explains error types (a `SyntaxError` happens before any code runs, so a syntax error anywhere in a module prevents the whole module from importing), why some optimisations happen at compile time (constant folding), and where time is spent at runtime."],
+      c: ["key","Text → tokens → tree → code object → loop. The whole file is translated before its first line runs."], on: ["src"], o: {"mem":{"l":"Pipeline","c":["x = 1 + 2","Assign(BinOp) → LOAD_CONST, STORE_NAME","x is 3"],"hl":[2]}},
+      f: [["src","mem","good","Assign(BinOp) → LOAD_CONST, STORE_NAME"]], note: "ast.dump(ast.parse(\"x = 1 + 2\"))   ·   compile(src, \"<s>\", \"exec\")   ·   dis.dis(fn)", m: ["x = 1 + 2","Assign(BinOp) → LOAD_CONST, STORE_NAME","x is 3"] },
+    { tag: "THEORY", n: "Code objects", h: "What does a function consist of?", 
+      p: ["A function object wraps a **code object** (`fn.__code__`) plus runtime context (globals, defaults, closure cells). The code object is immutable and holds: `co_code` (the raw bytecode bytes), `co_consts` (constants used: numbers, strings, nested code objects for inner functions and comprehensions), `co_names` (global and attribute names), `co_varnames` (local variable names, parameters first), `co_freevars`/`co_cellvars` (closure variables), `co_argcount` and friends, `co_firstlineno` and a line table for tracebacks.",
+          "This is why locals are fast: the compiler assigns each local a **slot index**, and `LOAD_FAST 0` reads slot 0 of the frame’s array, no dictionary lookup. Globals and builtins use `LOAD_GLOBAL` with a name lookup (cached since 3.11). Seeing `co_varnames` also explains `UnboundLocalError`: an assignment anywhere in the function makes the name local for the whole function."],
+      c: ["key","`fn.__code__` holds everything that never changes: bytecode, constants, names, and the numbered places for the locals."], on: ["code"], o: {"mem":{"l":"Code objects","c":["def add(a, b): c = a + b","co_varnames = ('a', 'b', 'c')","c is place number 2"],"hl":[2]}},
+      f: [["code","mem","good","co_varnames = ('a', 'b', 'c')"]], note: "f.__code__.co_varnames   ·   f.__code__.co_consts   ·   f.__code__.co_names", m: ["def add(a, b): c = a + b","co_varnames = ('a', 'b', 'c')","c is place number 2"] },
+    { tag: "CONCEPT", n: "Reading dis", h: "How do you read bytecode?", 
+      p: ["`dis.dis(fn)` prints one instruction per line: the **source line number** (when it changes), the **byte offset**, the **opcode name**, its **argument** (an index) and, in parentheses, the resolved meaning (the local name, constant value or operator). `>>` marks jump targets. CPython uses a **stack machine**: `LOAD_FAST a` and `LOAD_FAST b` push values (newer versions do both in one instruction), `BINARY_OP +` pops two and pushes the sum, `RETURN_VALUE` pops and returns.",
+          "Patterns worth recognising: `LOAD_ATTR` for `obj.attr` (method calls use `LOAD_ATTR` with a method flag in 3.12, then `CALL`), `COMPARE_OP`, `POP_JUMP_IF_FALSE` for `if`, `FOR_ITER`/`JUMP_BACKWARD` for loops, `BUILD_LIST`, `LIST_APPEND` inside comprehensions, `STORE_FAST` for assignment. Since 3.12 comprehensions are **inlined** (PEP 709) instead of creating a hidden nested function, making them faster. `dis.Bytecode(fn)` gives the same data as objects for programmatic analysis."],
+      c: ["key","Line, offset, instruction, argument, meaning. Loading puts something on the stack, an operation takes it off and puts the result back."], on: ["code"], o: {"mem":{"l":"Reading dis","c":["a + b","push a, push b, BINARY_OP +","the sum lies on top of the stack"],"hl":[2]}},
+      f: [["code","mem","good","push a, push b, BINARY_OP +"]], note: "dis.dis(add)     # RESUME, LOAD_FAST a, LOAD_FAST b, BINARY_OP +, RETURN_VALUE", m: ["a + b","push a, push b, BINARY_OP +","the sum lies on top of the stack"] },
+    { tag: "CONCEPT", n: "Frames", h: "Where do the local variables live?", 
+      p: ["Each call creates a **frame**: a pointer to the code object, the **local variable slots**, the **value stack**, the instruction pointer, a reference to globals and builtins, and a link to the caller (`f_back`). In 3.11+ frames live in a contiguous per-thread “data stack” and are only materialised as full Python `frame` objects when something asks for them (tracebacks, `sys._getframe`, debuggers), which made calls much cheaper.",
+          "Recursion depth is bounded by `sys.getrecursionlimit()` (default 1000) to protect the C stack; deep recursion raises `RecursionError`. In 3.11 pure-Python-to-Python calls no longer consume C stack (“inlined” calls in the eval loop), which is part of why recursion got faster. Generators and coroutines keep their frame alive between `next()` calls: that suspended frame is exactly what `yield` and `await` preserve."],
+      c: ["key","One frame per call: places for the locals, a small stack, where we are, and who called. A generator keeps its frame."], on: ["frame"], o: {"mem":{"l":"Frames","c":["f calls g calls h","three frames, linked by f_back","the traceback shows just this chain"],"hl":[2]}},
+      f: [["frame","mem","good","three frames, linked by f_back"]], note: "sys._getframe().f_code.co_name   ·   f.f_back.f_lineno   ·   gen.gi_frame.f_locals", m: ["f calls g calls h","three frames, linked by f_back","the traceback shows just this chain"] },
+    { tag: "CONCEPT", n: "Names", h: "How does Python know whose x it is?", 
+      p: ["Python decides **while compiling** where each name lives, and you can see the decision in the instruction. `LOAD_FAST`: a local variable, a numbered place. `LOAD_DEREF`: a variable of an outer function, kept in a **cell** that both functions share. `LOAD_GLOBAL`: first the dictionary of the module, then the built-ins. In a class body and at the top of a module there are no numbered places; there it is `LOAD_NAME`, and that looks in dictionaries.",
+          "Two well-known riddles are solved by this. Whoever assigns a name anywhere in a function makes it local for the **whole** function, so reading it earlier gives an `UnboundLocalError`, even if there is a global of the same name. And closures in a loop all show the last value, because they share one cell and only look into it when they are called. In both cases the bytecode shows the reason in a single line, where a long discussion about “scope” would leave you guessing."],
+      c: ["key","FAST: a numbered place. DEREF: a shared cell. GLOBAL: two dictionaries. It is decided before the first line runs."], on: ["code"], o: {"mem":{"l":"Names","c":["def f(): print(x); x = 1","LOAD_FAST x, and the place is still empty","UnboundLocalError"],"hl":[2]}},
+      f: [["code","mem","good","LOAD_FAST x, and the place is still empty"]], note: "{i.opname for i in dis.get_instructions(f) if i.argval == \"x\"}", m: ["def f(): print(x); x = 1","LOAD_FAST x, and the place is still empty","UnboundLocalError"] },
+    { tag: "THEORY", n: "Specialising interpreter", h: "Why does code get faster while it runs?", 
+      p: ["PEP 659 made CPython 3.11 about 25% faster on average. Instructions that run often are **quickened**: after a warm-up count, a generic instruction like `BINARY_OP` is replaced in place by a **specialised** variant based on the types it actually saw: `BINARY_OP_ADD_INT`, `BINARY_OP_ADD_FLOAT`, `LOAD_ATTR_INSTANCE_VALUE`, `LOAD_GLOBAL_MODULE`, `CALL_PY_EXACT_ARGS`. Each specialised instruction checks its assumption cheaply (a “guard”); if it fails repeatedly, it **de-optimises** back to the generic form.",
+          "See it with `dis.dis(fn, adaptive=True)` after calling the function a few dozen times. The practical lesson: code with **stable types** at each site (always ints here, always the same class there) runs faster than code that mixes types at the same instruction. That is also why the first hundred runs say little about the speed: measure only when the code is warm."],
+      c: ["key","Instructions adapt to the types they see. If the types at one place stay the same, the code there gets faster."], on: ["eval"], o: {"mem":{"l":"Specialising interpreter","c":["add(1, 2) a hundred times","BINARY_OP → BINARY_OP_ADD_INT","add(\"a\", \"b\") a thousand times: BINARY_OP_ADD_UNICODE"],"hl":[2]}},
+      f: [["eval","mem","good","BINARY_OP → BINARY_OP_ADD_INT"]], note: "for _ in range(100): add(1, 2)   then   dis.dis(add, adaptive=True)", m: ["add(1, 2) a hundred times","BINARY_OP → BINARY_OP_ADD_INT","add(\"a\", \"b\") a thousand times: BINARY_OP_ADD_UNICODE"] },
+    { tag: "VERSION", n: "The JIT", h: "Does Python have a real compiler now?", v: "Python 3.15", 
+      p: ["A JIT turns hot code into **machine code** while the program runs. CPython has had one since 3.13, as an experiment for which you had to build Python yourself. Since 3.14 it is contained in the official installers for Windows and macOS, but switched off: `PYTHON_JIT=1` in the environment switches it on. It follows a hot loop, writes down the small steps it takes, removes checks that are not needed twice, and copies prepared pieces of machine code one after the other. Hence the name **copy-and-patch**.",
+          "Do not expect miracles. For 3.15 the documentation gives 7 to 8 % on average on Linux with x86-64, and 11 to 12 % on macOS with Apple’s chips; single programs range from somewhat slower to twice as fast. This is a different league from PyPy or from a loop in C, because the values remain Python objects. So for you: try it with your own program, measure, and decide then. And `sys._jit.is_enabled()` tells you what you are actually running; the underscore says that this may change."],
+      c: ["key","Since 3.13 there is an experimental JIT, off by default. It brings some per cent, not a multiple. Measure with your own program."], on: ["eval"], o: {"mem":{"l":"The JIT","c":["a hot loop","trace, simplify, machine code","about 7 to 12 % on average in 3.15"],"hl":[2]}},
+      f: [["eval","mem","good","trace, simplify, machine code"]], note: "PYTHON_JIT=1 python app.py   ·   sys._jit.is_available(), sys._jit.is_enabled()", m: ["a hot loop","trace, simplify, machine code","about 7 to 12 % on average in 3.15"] },
+    { tag: "CONCEPT", n: "Zero-cost try", h: "What does a try block cost?", 
+      p: ["Many people avoid `try` in hot code because it is said to be expensive. Look at the bytecode: since 3.11 there is **no instruction** for entering a `try`. The function carries a small table instead: “if something fails between here and there, go on over there”. As long as nothing happens, nobody looks at the table. So a `try` whose block succeeds costs practically nothing, and the code of the `except` lies out of the way at the end.",
+          "It is different when the exception **is** raised. Then an object must be created, the traceback written, the table searched and the frames unwound, and that takes many times as long as a simple `if`. From this follows a useful rule of thumb. If the error is rare, take `try`: it costs nothing in the normal case and cannot be overtaken by another process. If every second value is bad, ask first: `d.get(key)` or `if key in d`."],
+      c: ["key","A try that succeeds is free since 3.11. An exception that is raised is not. So: rare → try, frequent → ask first."], on: ["code"], o: {"mem":{"l":"Zero-cost try","c":["int(\"42\") in a try","no extra instruction","int(\"x\"): an object, a traceback, a search"],"hl":[2]}},
+      f: [["code","mem","good","no extra instruction"]], note: "dis.Bytecode(f).exception_entries     # the table; empty without try", m: ["int(\"42\") in a try","no extra instruction","int(\"x\"): an object, a traceback, a search"] },
+    { tag: "CASE", n: "Explaining speed", h: "Why is this line faster than that one?", 
+      p: ["Why is a **local** variable faster than a global? `LOAD_FAST` (array index) vs `LOAD_GLOBAL` (dict lookup, even if cached). Why do people write `append = result.append` before a hot loop? It replaces `LOAD_ATTR` + method call setup per iteration with one `LOAD_FAST` (less important since 3.11, still measurable). Why is a **comprehension** faster than a for-loop with `.append`? It uses `LIST_APPEND`, a dedicated opcode, and (3.12) is inlined.",
+          "Why is `x in some_set` fast but `x in some_list` slow? Both are one `CONTAINS_OP` instruction; the cost hides in the C implementation (hash lookup vs linear scan), which bytecode does not show. That is the limit of bytecode reasoning: it counts **instructions**, not the work inside each. Always confirm with `timeit`. Bytecode gives you the idea, the clock decides."],
+      c: ["key","Few and cheap instructions in the hot loop are good. But what happens inside one instruction often counts far more."], on: ["code"], o: {"mem":{"l":"Explaining speed","c":["x in a list, x in a set","the same instruction: CONTAINS_OP","a million comparisons or one"],"hl":[2]}},
+      f: [["code","mem","good","the same instruction: CONTAINS_OP"]], note: "LOAD_FAST (local) < LOAD_GLOBAL (cached) < LOAD_ATTR chains", m: ["x in a list, x in a set","the same instruction: CONTAINS_OP","a million comparisons or one"] },
+    { tag: "CONCEPT", n: "Compile-time work", h: "What does the compiler do for you, and what not?", 
+      p: ["The compiler does a few safe optimisations: **constant folding** (`60 * 60 * 24` becomes `86400`; `\"a\" * 3` becomes `\"aaa\"` for short results), converting `x in [1, 2, 3]` with a literal list into a tuple constant, dead-code elimination after `return`, and peephole jump optimisations. `if __debug__:` blocks and `assert` statements are removed under `python -O`, which is why you must never use `assert` for real validation.",
+          "It does **not** inline functions, hoist loop invariants, or eliminate repeated attribute lookups, because Python semantics allow almost anything to change at runtime (a global can be rebound, `__getattr__` can have side effects). That dynamism is why CPython optimises at **runtime** (specialisation) rather than compile time, and why PyPy’s tracing JIT can be much faster on long-running loops."],
+      c: ["warn","`python -O` removes every `assert`. So never check a password, a right or an input with assert."], on: ["ast"], o: {"mem":{"l":"Compile-time work","c":["60 * 60 * 24","LOAD_CONST 86400","calculated once, before the start"],"hl":[2]}},
+      f: [["ast","mem","good","LOAD_CONST 86400"]], note: "python -O app.py     # assert user.is_admin is simply gone", m: ["60 * 60 * 24","LOAD_CONST 86400","calculated once, before the start"] },
+    { tag: "CONCEPT", n: ".pyc files", h: "What is in the folder __pycache__?", 
+      p: ["Compiling is cheap but not free, so CPython caches code objects on disk: importing `utils.py` writes `__pycache__/utils.cpython-314.pyc`, a marshalled code object with a header containing a magic number (bytecode version) and either the source **mtime and size** or a **hash** (PEP 552). On the next import, if the header matches, CPython loads the .pyc and skips parsing and compiling. The main script is never cached, only imported modules.",
+          "Practical consequences: bytecode is **version-specific** (a 3.13 .pyc is useless to 3.14); deleting `__pycache__` is always safe; Docker images can precompile with `python -m compileall` for faster cold starts; `PYTHONDONTWRITEBYTECODE=1` disables writing (useful in read-only containers); and .pyc files are not obfuscation: `dis` or decompilers recover the logic easily. Whoever gets the file can read your program."],
+      c: ["key","The translated code object, stored for one Python version and checked against the source. You may delete it at any time."], on: ["code"], o: {"mem":{"l":".pyc files","c":["import utils","header fits: load, otherwise translate","the next start is quicker"],"hl":[2]}},
+      f: [["code","mem","good","header fits: load, otherwise translate"]], note: "__pycache__/utils.cpython-314.pyc   ·   python -m compileall src/", m: ["import utils","header fits: load, otherwise translate","the next start is quicker"] },
+    { tag: "PROBLEM", n: "Misreading dis", h: "Which conclusions are wrong?", 
+      p: ["Three common mistakes: (1) counting instructions as if each costs the same: `CALL` into a Python function or `CONTAINS_OP` on a list can be thousands of times more expensive than `LOAD_FAST`. (2) Assuming `dis` output is stable: opcodes change in every minor version (3.11 replaced `BINARY_ADD` etc. with `BINARY_OP`, 3.12 changed `LOAD_ATTR`/`LOAD_METHOD`, 3.13 changed more), so code that inspects bytecode breaks between versions. (3) Thinking a single bytecode is thread-safe “so my operation is atomic”: your operation is usually many bytecodes.",
+          "Use bytecode for **understanding** (why `UnboundLocalError`, why closures use `LOAD_DEREF`, why a comprehension has its own scope) and for **teaching**; use profilers and `timeit` for performance decisions. The same holds for tools: coverage and debuggers no longer count instructions themselves, they register with `sys.monitoring` (3.12), and the interpreter tells them about lines, calls and returns. That is quicker and survives a new version."],
+      c: ["warn","Instructions are not equally expensive, they change with each version, and one line is several of them."], bad: ["eval"], o: {"mem":{"l":"Misreading dis","c":["n = n + f()","load, call, add, store","four chances for another thread in between"],"hl":[2]}},
+      f: [["eval","mem","bad","load, call, add, store"]], note: "BINARY_ADD (up to 3.10)  →  BINARY_OP + (3.11)  →  BINARY_OP_ADD_INT while running", m: ["n = n + f()","load, call, add, store","four chances for another thread in between"] },
+    { tag: "INTERVIEW", n: "Interview angle", h: "Is Python compiled or interpreted?", 
+      p: ["“Is Python compiled or interpreted?” Both: CPython compiles to bytecode, then interprets bytecode (with runtime specialisation, and an optional JIT in 3.13+). “What is in a .pyc?” A marshalled code object plus a validation header. “Why is my `x += 1` racy?” Several bytecodes. “Why does `def f(): print(x); x = 1` fail?” The compiler marks `x` local for the whole function (`co_varnames`), so `LOAD_FAST` finds an empty slot.",
+          "“How does a closure find its variable?” Cells: the outer function stores into a cell (`STORE_DEREF`), the inner one reads with `LOAD_DEREF` from `__closure__`. “Why is Python slower than C?” Dynamic typing means each operation dispatches on types at runtime, objects are heap-allocated with refcounts, and the eval loop has overhead per instruction; specialisation and JITs attack exactly those costs."],
+      c: ["key","Both: compiled to bytecode, then interpreted. Locals by number, closures by cell, globals by name."], on: ["code"], o: {"mem":{"l":"Interview angle","c":["“compiled or interpreted?”","bytecode, loop, adapting, optional JIT","four sentences, and you have shown the whole path"],"hl":[2]}},
+      f: [["code","mem","good","bytecode, loop, adapting, optional JIT"]], note: "def f(): print(x); x = 1     # UnboundLocalError: x is in co_varnames", m: ["“compiled or interpreted?”","bytecode, loop, adapting, optional JIT","four sentences, and you have shown the whole path"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["Your file becomes a tree, the tree becomes code objects, and a loop runs their instructions, one frame for each call. The compiler decides early where a name lives, folds constants, and does little else, because in Python almost anything may still change later. What makes code fast therefore happens **while it runs**: instructions adapt to the types they see, and with the JIT they may even become machine code.",
+          "Use `dis` to **understand**: why a name is unbound, why a closure sees the last value, why an update can get lost. Do not use it to judge speed, for a single instruction may hide a million comparisons; there you need a clock. And never build on the exact instructions, because each version changes them. If you want to see all of this from the side of C, read on in the module CPython from the Inside."],
+      c: ["key","Read bytecode to understand, measure to optimise."], on: ["src"], o: {"mem":{"l":"Recap","c":["a strange behaviour","dis.dis(fn) on three lines","the reason, in one instruction"],"hl":[2]}},
+      f: [["src","mem","good","dis.dis(fn) on three lines"]], note: "python -m dis app.py", m: ["a strange behaviour","dis.dis(fn) on three lines","the reason, in one instruction"],
+      table: [["Concept","Detail"],["Pipeline","tokens → AST → code object → eval loop"],["Code object","bytecode, consts, names, local slots"],["Frame","locals, value stack, instruction pointer"],["dis","stack-machine instructions per line"],["3.11+","specialising adaptive interpreter (PEP 659)"],["Compiler","constant folding; no inlining"],[".pyc","cached code object per Python version"],["try","a table, no cost without an error (3.11)"],["JIT","experimental, off by default: PYTHON_JIT=1"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `import ast, dis, sys
+
+print(ast.unparse(ast.parse("total=price*qty+60*60")), "|", type(ast.parse("a+b").body[0].value).__name__)
+
+def names(f, **kw): return [i.opname for i in dis.get_instructions(f, **kw)]
+def add(a, b):
+    c = a + b
+    return c
+code = add.__code__
+print(code.co_varnames, code.co_argcount, "BINARY_OP" in names(add))
+
+for _ in range(100): add(1, 2)                        # one place, always int
+print("ints   :", [n for n in names(add, adaptive=True) if n.startswith("BINARY_OP")])
+for _ in range(5000): add("a", "b")                   # now always str
+print("strings:", [n for n in names(add, adaptive=True) if n.startswith("BINARY_OP")])
+
+day = compile("x = 60 * 60 * 24", "<s>", "exec")      # calculated before the start
+print("folded:", 86400 in day.co_consts, " multiplies:", "BINARY_OP" in names(day))
+
+x = "global"
+def reads(): return x
+def assigns():
+    print(x)
+    x = 1
+def outer():
+    n = 0
+    def inner(): return n
+    return inner
+def how(f, name): return [i.opname.split("_")[1] for i in dis.get_instructions(f) if i.argval == name and i.opname.startswith("LOAD")]
+print(how(reads, "x"), how(assigns, "x"), how(outer(), "n"))
+try: assigns()
+except UnboundLocalError as e: print("UnboundLocalError:", e)`, out: `total = price * qty + 60 * 60 | BinOp
+('a', 'b', 'c') 2 True
+ints   : ['BINARY_OP_ADD_INT']
+strings: ['BINARY_OP_ADD_UNICODE']
+folded: True  multiplies: False
+['GLOBAL'] ['FAST'] ['DEREF']
+UnboundLocalError: cannot access local variable 'x' where it is not associated with a value
+` },
+  codes: [{ title: 'PYTHON', name: "mini_vm.py", src: `import operator
+
+def compile_expr(node):
+    """('+', 2, ('*', 'x', 3)) becomes instructions for a stack machine, as CPython does it."""
+    if isinstance(node, tuple):
+        op, left, right = node
+        if isinstance(left, int) and isinstance(right, int):          # constant folding
+            return [("LOAD_CONST", OPS[op](left, right))]
+        return compile_expr(left) + compile_expr(right) + [("BINARY_OP", op)]
+    return [("LOAD_CONST", node)] if isinstance(node, int) else [("LOAD_FAST", node)]
+
+OPS = {"+": operator.add, "*": operator.mul}
+
+def run(code, local, show=False):
+    stack = []
+    for name, arg in code:
+        if name == "LOAD_CONST": stack.append(arg)
+        elif name == "LOAD_FAST": stack.append(local[arg])
+        else:
+            right, left = stack.pop(), stack.pop()
+            stack.append(OPS[arg](left, right))
+        if show: print(f"{name:10} {arg!s:3} {stack}")
+    return stack.pop()
+
+code = compile_expr(("+", ("*", 60, 60), ("*", "x", 3)))
+print(run(code, {"x": 5}, show=True))
+
+import dis, sys                                                        # and the real one, step by step
+def real(x): return 60 * 60 + x * 3
+print([(i.opname.split("_")[0], i.argrepr) for i in dis.get_instructions(real) if i.opname == "BINARY_OP"], real(5))`, out: `LOAD_CONST 3600 [3600]
+LOAD_FAST  x   [3600, 5]
+LOAD_CONST 3   [3600, 5, 3]
+BINARY_OP  *   [3600, 15]
+BINARY_OP  +   [3615]
+3615
+[('BINARY', '*'), ('BINARY', '+')] 3615
+` }, { title: 'PYTHON', name: "table.py", src: `import dis, marshal, sys, timeit
+
+def plain(x): return int(x)
+def guarded(x):
+    try: return int(x)
+    except ValueError: return 0
+def names(f): return [i.opname for i in dis.get_instructions(f)]
+
+n = names(guarded)
+print("the same until return:", names(plain) == n[:n.index("RETURN_VALUE") + 1])
+print("tables:", len(dis.Bytecode(plain).exception_entries), len(dis.Bytecode(guarded).exception_entries) > 0)
+
+good = min(timeit.repeat(lambda: guarded("42"), number=20_000, repeat=5))
+bad = min(timeit.repeat(lambda: guarded("x"), number=20_000, repeat=5))
+print("an exception costs clearly more:", bad > good * 1.5)
+
+data = marshal.dumps(compile("print(6 * 7)", "<cached>", "exec"))      # what lies in a .pyc after the header
+exec(marshal.loads(data))
+
+events = []
+mon = sys.monitoring                                                   # 3.12: how coverage and debuggers listen
+mon.use_tool_id(3, "demo")
+mon.register_callback(3, mon.events.PY_START, lambda code, offset: events.append(code.co_name))
+mon.set_local_events(3, guarded.__code__, mon.events.PY_START)
+guarded("1"); plain("1"); guarded("2")
+mon.set_local_events(3, guarded.__code__, 0); mon.free_tool_id(3)
+print("heard:", events)`, out: `the same until return: True
+tables: 0 True
+an exception costs clearly more: True
+42
+heard: ['guarded', 'guarded']
+` }],
+  quiz: [["Why is LOAD_FAST faster than LOAD_GLOBAL?",["It is cached on disk","Locals are array slots, globals need a name lookup","It skips type checks"],1,"The compiler assigns locals fixed slot indexes."],["What did 3.11’s PEP 659 add?",["A JIT for all code","A specialising adaptive interpreter","Removal of the GIL"],1,"Instructions specialise to observed types."],["What does python -O remove?",["Comments","assert statements and __debug__ blocks","Type hints"],1,"Never validate input with assert."]],
+  cheat: ["Text → tokens → AST → code object → loop: one frame per call, with places for locals and a stack.","`dis.dis(f)`: line, offset, instruction, argument, (meaning). `dis.dis(f, adaptive=True)`: what it has become.","Names: `LOAD_FAST` local, `LOAD_DEREF` closure, `LOAD_GLOBAL` module or built-in. Decided when compiling.","`UnboundLocalError`: an assignment anywhere in the function makes the name local everywhere in it.","3.11+: instructions adapt to the types they see. Always the same types at one place = faster.","JIT: since 3.13, off by default, `PYTHON_JIT=1`; some per cent on average.","`try` without an error costs nothing (3.11), a raised exception does. `python -O` removes every `assert`.","`.pyc`: stored code object per version, may be deleted, protects nothing."],
+}),
+/* == end bytecode == */
 };
