@@ -1,101 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == packaging == */
-'packaging': lesson({
-  learn: ['Create and use virtual environments and explain what they isolate', 'Write a pyproject.toml with metadata, dependencies and optional extras', 'Pick a build backend and understand sdists vs wheels', 'Pin dependencies with lock files (uv, Poetry, pip-tools) and know why', 'Expose console scripts and plugin entry points', 'Publish to PyPI safely and version with SemVer'],
-  met: ['Stage', 'Artifact', 'Reproducible'],
-  boxes: [['venv', 'Virtual env', 'folder', 'isolated site-packages'], ['proj', 'pyproject.toml', 'doc', 'metadata + deps'], ['lock', 'Lock file', 'lock', 'exact versions'], ['build', 'Build backend', 'gear', 'wheel + sdist'], ['pypi', 'PyPI / index', 'globe', 'pip / uv install']],
-  extra: { flow: { k: 'chips', x: 500, y: 330, w: 860, l: 'PROJECT LIFECYCLE', c: ['uv venv / python -m venv', 'pyproject.toml', 'uv lock / poetry lock', 'python -m build', 'twine / uv publish', 'pip install name'] } },
-  steps: [
-    { tag: 'SETUP', n: 'Environments', h: 'Virtual environments: one project, one environment',
-      p: ['Installing packages globally mixes every project’s dependencies and eventually breaks something (project A needs Django 4, project B Django 5; the OS uses Python for its own tools). A **virtual environment** (`python -m venv .venv`, or `uv venv`) is a directory with its own `site-packages` and a `python` that uses it, linked to a base interpreter. Activating it just puts its `bin/` (Scripts on Windows) first on PATH; running `.venv/bin/python` directly works without activation.',
-        'Inside a venv, `sys.prefix` points to the venv while `sys.base_prefix` points to the base installation (that comparison is how tools detect a venv). Venvs are **disposable**: never commit them; recreate from the lock file. Modern distributions mark the system Python as "externally managed" (PEP 668), so `pip install` outside a venv is refused: use venvs, `pipx` for CLI tools, or `uv tool`.'],
-      c: ['key', 'One venv per project; never install into the system Python; venvs are disposable and rebuilt from lock files.'], on: ['venv'], o: { flow: { hl: [0] } }, note: 'python -m venv .venv && .venv/bin/pip install -e ".[dev]"\nsys.prefix != sys.base_prefix  → inside a venv', m: ['isolate', '.venv', 'per project'] },
-    { tag: 'CONCEPT', n: 'pyproject.toml', h: 'pyproject.toml: one file for metadata and tools',
-      p: ['PEP 518/621 made `pyproject.toml` the standard project file. `[build-system]` names the **build backend** (`hatchling`, `setuptools`, `flit-core`, `poetry-core`, `uv_build`, `maturin` for Rust). `[project]` holds metadata: `name`, `version` (or `dynamic = ["version"]`), `requires-python = ">=3.11"`, `dependencies = ["httpx>=0.27", "pydantic>=2,<3"]`, `[project.optional-dependencies]` extras (`dev = ["pytest", "mypy"]`), `[project.scripts]` and `[project.entry-points]`. Tools configure themselves in `[tool.*]` tables (ruff, mypy, pytest).',
-        'Dependency specifiers in `[project]` should be **ranges** that express compatibility (`>=2,<3`), not exact pins: a library pinned to exact versions cannot be installed alongside anything else. Exact pins belong in the **lock file** of an application. Use the `src/` layout (`src/mypkg/`) so tests run against the installed package rather than accidentally importing from the working directory.'],
-      c: ['key', 'pyproject: build-system + [project] metadata with compatible ranges + [tool.*] config. Use the src/ layout.'], on: ['proj'], o: { flow: { hl: [1] } }, note: '[project]\nname = "shopkit"\nrequires-python = ">=3.11"\ndependencies = ["httpx>=0.27", "pydantic>=2,<3"]\n[project.optional-dependencies]\ndev = ["pytest>=8", "mypy"]', m: ['describe', 'pyproject.toml', 'ranges'] },
-    { tag: 'CONCEPT', n: 'Lock files', h: 'Lock files: reproducible installs for applications',
-      p: ['Ranges in pyproject allow new versions to appear between today’s install and next week’s deploy: a transitive dependency releases a breaking change and production differs from CI. A **lock file** records the **exact** version (and hash) of every package in the resolved dependency tree, for every platform: `uv.lock` (uv), `poetry.lock` (Poetry), `pdm.lock`, or `requirements.txt` compiled by `pip-tools` (`pip-compile --generate-hashes`). Installs from the lock are reproducible and verifiable.',
-        'Rule of thumb: **applications** commit a lock file and deploy from it; **libraries** publish ranges and test against a range of versions (including the latest) in CI. Update locks deliberately (`uv lock --upgrade-package httpx`), with automated PRs from Dependabot or Renovate, and run the test suite on every update.'],
-      c: ['key', 'Apps: commit a lock file (exact versions + hashes) and deploy from it. Libraries: publish ranges. Update locks deliberately.'], on: ['lock', 'proj'], o: { flow: { hl: [2] } }, f: [['proj', 'lock', 'good', 'resolve']], note: 'uv lock            # resolve ranges → exact pins (uv.lock)\nuv sync --frozen   # install exactly the lock, fail if out of date', m: ['pin', 'uv.lock', 'yes'] },
-    { tag: 'CONCEPT', n: 'Tools', h: 'pip, uv, Poetry, pipx: what each is for',
-      p: ['**pip** installs packages into the current environment (`pip install -e .` for an editable dev install). **uv** (Astral, written in Rust) is a fast all-in-one tool: Python version management (`uv python install 3.12`), venvs, dependency resolution and lock files (`uv add httpx`, `uv lock`, `uv sync`), running scripts with inline dependencies (`uv run script.py`), and tools (`uvx ruff`). **Poetry** offers a similar project workflow with its own lock format; **pip-tools** adds compile-to-requirements locking on top of pip; **pipx** installs CLI apps in isolated venvs.',
-        'In 2025-26 uv has become the default choice for new projects because of speed (10-100x faster resolves and installs) and a single binary covering everything. Whatever you choose, the underlying standards (pyproject.toml, wheels, PEP 440 versions, PEP 508 specifiers) are the same, so switching tools is cheap.'],
-      c: ['tip', 'uv: fast all-in-one (Python versions, venvs, lock, run). Poetry/pip-tools: alternatives. pipx/uv tool: CLI apps.'], on: ['venv', 'lock'], note: 'uv init shopkit && cd shopkit\nuv add httpx pydantic && uv add --dev pytest\nuv run pytest', m: ['tooling', 'uv', 'yes'] },
-    { tag: 'CONCEPT', n: 'Wheels & sdists', h: 'Building: wheels and sdists',
-      p: ['`python -m build` (or `uv build`) asks the backend to produce two artifacts. An **sdist** (`.tar.gz`) is the source plus metadata; installing it requires running the build backend (and a compiler for C extensions). A **wheel** (`.whl`) is a pre-built zip that installers just unpack: fast and no build step. Its filename encodes compatibility tags: `shopkit-1.2.0-py3-none-any.whl` is pure Python for any platform; `orjson-3.10-cp312-cp312-manylinux_2_17_x86_64.whl` is compiled for CPython 3.12 on Linux x86-64.',
-        'Packages with native code ship many wheels (one per Python version, OS and CPU), usually built in CI with `cibuildwheel`; `abi3` wheels (stable ABI) can cover several Python versions with one build. When pip cannot find a matching wheel it falls back to the sdist and tries to compile, which is the source of many "error: Microsoft Visual C++ 14.0 is required" failures.'],
-      c: ['tip', 'Wheel = prebuilt, fast install, tags encode compatibility; sdist = source, needs building. Ship wheels.'], on: ['build'], o: { flow: { hl: [3] } }, f: [['proj', 'build', 'good', 'build']], note: 'shopkit-1.2.0-py3-none-any.whl\norjson-3.10.7-cp312-cp312-manylinux_2_17_x86_64.whl', m: ['build', '.whl + .tar.gz', 'yes'] },
-    { tag: 'CONCEPT', n: 'Entry points', h: 'Entry points: console scripts and plugins',
-      p: ['`[project.scripts] shop = "shopkit.cli:main"` makes the installer create a `shop` executable that imports `shopkit.cli` and calls `main()`. More generally, `[project.entry-points."shopkit.plugins"] csv = "shopkit_csv:CsvExporter"` registers a named object in a **group**; any installed distribution can add to the group. At runtime `importlib.metadata.entry_points(group="shopkit.plugins")` lists them and `ep.load()` imports the object.',
-        'This is the standard, decoupled plugin mechanism: pytest plugins (`pytest11` group), Flask CLI commands, Sphinx extensions, setuptools commands, and `console_scripts` all use it. A third party extends your tool just by `pip install`ing their package, without editing your configuration, which is exactly what the capstone plugin-system lesson builds on.'],
-      c: ['key', '[project.scripts] creates CLI commands; entry-point groups let installed packages register plugins discovered via importlib.metadata.'], on: ['proj', 'pypi'], note: '[project.entry-points."shopkit.plugins"]\ncsv = "shopkit_csv:CsvExporter"\n# runtime: for ep in entry_points(group="shopkit.plugins"): ep.load()', m: ['entry points', 'metadata', 'discoverable'] },
-    { tag: 'CONCEPT', n: 'Versioning', h: 'Versions: PEP 440 and semantic versioning',
-      p: ['Python versions follow **PEP 440**: `1.4.2`, pre-releases `2.0.0rc1`/`b2`/`a1`, post-releases `1.0.post1`, dev releases `1.1.dev3`, local versions `1.0+cuda12`. Comparison is semantic (`1.10 > 1.9`), and pre-releases are skipped by installers unless requested. Most libraries use **SemVer** meaning: MAJOR for breaking changes, MINOR for features, PATCH for fixes; some (pip, many apps) use **CalVer** (`2025.3`).',
-        'Specifiers: `~=1.4` means `>=1.4,<2.0` (compatible release), `==1.4.*`, `!=1.4.1` to skip a broken release, and markers like `tomli>=2; python_version < "3.11"` for conditional dependencies. Single-source the version (`dynamic = ["version"]` from a VCS tag via `hatch-vcs`/`setuptools-scm`, or `__version__` read by the backend) and expose it at runtime with `importlib.metadata.version("shopkit")`.'],
-      c: ['tip', 'PEP 440 versions, SemVer meaning, ~= compatible releases, environment markers; read the version via importlib.metadata.'], on: ['proj'], note: 'dependencies = ["tomli>=2; python_version < \'3.11\'", "httpx~=0.27"]\nimportlib.metadata.version("httpx") → "0.27.2"', m: ['versions', 'PEP 440', 'semantic'] },
-    { tag: 'CONCEPT', n: 'Publishing', h: 'Publishing to PyPI safely',
-      p: ['Build, check (`twine check dist/*`), then upload (`twine upload` or `uv publish`). Publish to **TestPyPI** first. Prefer **Trusted Publishing**: PyPI trusts your GitHub Actions workflow via OpenID Connect, so no long-lived API token exists to leak; otherwise use project-scoped tokens stored as CI secrets. Enable 2FA on the account. Releases are immutable: you cannot re-upload the same version, only yank it and publish a new one.',
-        'Supply-chain hygiene matters on both sides: **typosquatting** packages (`reqeusts`) steal credentials, so double-check names; pin with hashes in deploys; review new dependencies (maintenance, popularity, install scripts); use `pip-audit` or `uv`’s audit integrations to flag known vulnerabilities. Internal packages go to a private index (Artifactory, CodeArtifact, GitLab) with care to avoid dependency confusion (a public package with the same name as your internal one).'],
-      c: ['warn', 'Use Trusted Publishing or scoped tokens, TestPyPI first; watch typosquatting and dependency confusion; audit dependencies.'], on: ['pypi', 'build'], o: { flow: { hl: [4, 5] } }, f: [['build', 'pypi', 'good', 'upload']], note: 'python -m build && twine check dist/* && twine upload --repository testpypi dist/*', m: ['publish', 'PyPI', 'yes'] },
-    { tag: 'CASE', n: 'Docker & deploy', h: 'Case: deploying a Python application',
-      p: ['A solid Docker build: a slim base image with the exact Python version; copy **only** `pyproject.toml` and the lock file first, install dependencies (cached layer that only rebuilds when dependencies change), then copy the source; run as a non-root user; set `PYTHONDONTWRITEBYTECODE=1` and `PYTHONUNBUFFERED=1` (logs appear immediately); optionally precompile with `python -m compileall`. Multi-stage builds keep compilers out of the final image.',
-        'Without containers, the same principles apply: install from the lock file into a fresh venv on deploy, never `pip install --upgrade` on a server, and keep the interpreter version pinned (`.python-version`, `requires-python`). Reproducibility is the goal: what CI tested is exactly what runs in production.'],
-      c: ['tip', 'Copy lock file before source for layer caching, install --frozen, non-root, unbuffered logs, pinned Python.'], on: ['venv', 'lock', 'build'], note: 'COPY pyproject.toml uv.lock ./\nRUN uv sync --frozen --no-dev\nCOPY src/ ./src/', m: ['deploy', 'image', 'yes'] },
-    { tag: 'TRADE-OFF', n: 'Choices', h: 'Trade-off: monorepo, src layout and tool choice',
-      p: ['**src layout** prevents accidentally testing the working directory instead of the installed package and catches missing files in the build; the flat layout is simpler for small scripts. **Monorepos** with several packages benefit from uv workspaces or Poetry/pdm workspace features (one lock, many packages). **Single-file scripts** can declare dependencies inline (PEP 723 `# /// script` block) and run with `uv run`, no project needed.',
-        'Do not over-engineer: a small internal service needs a pyproject, a lock file, a venv and a Dockerfile. A published library additionally needs wheels for supported platforms, a CHANGELOG, CI testing a matrix of Python versions, and a deprecation policy. Pick the minimum that keeps installs reproducible.'],
-      c: ['key', 'src layout for packages, workspaces for monorepos, PEP 723 for scripts; reproducibility is the non-negotiable part.'], on: ['proj', 'lock'], note: '# /// script\n# dependencies = ["httpx"]\n# ///\nimport httpx   # uv run fetch.py installs it on the fly', m: ['choose', 'minimum', 'yes'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: packaging and environments',
-      table: [['Concept', 'Detail'], ['venv', 'per-project site-packages; disposable'], ['pyproject.toml', 'build-system, [project], [tool.*]'], ['Ranges vs pins', 'libraries ranges; apps lock files'], ['Wheel vs sdist', 'prebuilt (tags) vs source'], ['Entry points', 'console scripts and plugin groups'], ['Versions', 'PEP 440, SemVer, ~=, markers'], ['Publishing', 'TestPyPI, Trusted Publishing, audit deps']],
-      c: ['tip', 'Next: testing with pytest.'], on: ['venv', 'proj', 'lock', 'build', 'pypi'], note: 'Reproducible from a clean machine, every time.', m: ['done', 'all', 'yes'] },
-  ],
-  code: { title: 'PYTHON', src: `import sys, tomllib, importlib.metadata as md, re
-
-print("in a venv:", sys.prefix != sys.base_prefix, "| python", sys.version.split()[0])
-
-pyproject = """
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
-
-[project]
-name = "shopkit"
-version = "1.2.0"
-requires-python = ">=3.11"
-dependencies = ["httpx>=0.27", "pydantic>=2,<3", "tomli>=2; python_version < '3.11'"]
-
-[project.optional-dependencies]
-dev = ["pytest>=8", "mypy"]
-
-[project.scripts]
-shop = "shopkit.cli:main"
-
-[project.entry-points."shopkit.plugins"]
-csv = "csv:DictWriter"
-"""
-cfg = tomllib.loads(pyproject)
-proj = cfg["project"]
-print(proj["name"], proj["version"], "needs Python", proj["requires-python"])
-for dep in proj["dependencies"]:
-    name = re.match(r"[A-Za-z0-9_.-]+", dep).group()
-    print("  dep", name.ljust(9), "spec", dep[len(name):])
-
-# Entry points are just "module:attr" strings that importlib.metadata loads
-ep = md.EntryPoint(name="csv", value=proj["entry-points"]["shopkit.plugins"]["csv"], group="shopkit.plugins")
-print("plugin loads to:", ep.load())
-
-def parse(v):
-    return tuple(int(x) for x in v.split("."))
-print("1.10 > 1.9 semantically:", parse("1.10") > parse("1.9"), "| as strings:", "1.10" > "1.9")
-print("installed sample:", sorted(d.metadata["Name"] for d in md.distributions())[:5])` },
-  quiz: [
-    ['Where should exact version pins for an application live?', ['In [project] dependencies', 'In a committed lock file', 'Nowhere'], 1, 'Libraries publish ranges; apps lock.'],
-    ['What does a py3-none-any wheel mean?', ['Needs compiling', 'Pure Python, any platform', 'Windows only'], 1, 'Tags encode Python, ABI and platform.'],
-    ['How do installed packages register plugins for your tool?', ['Editing your config', 'Entry points in their pyproject', 'Copying files into site-packages'], 1, 'Discover with importlib.metadata.entry_points(group=...).'],
-  ] }),
-/* == end packaging == */
 /* == testing-deep == */
 'testing-deep': lesson({
   learn: ['Write clear pytest tests with plain asserts and good structure', 'Use fixtures with scopes, yield-teardown and composition', 'Parametrize tests and generate edge cases', 'Mock where the name is looked up, with autospec, and prefer fakes', 'Test exceptions, logs, time and async code', 'Design a test suite: pyramid, coverage, speed and flakiness'],
@@ -395,4 +299,219 @@ fr not available
   cheat: ["Order: `sys.modules` → parent package → finders → register → run the code → bind the name. Once per process.","`python app/main.py`: `sys.path[0]` = app. `python -m app.main`: the current folder, and relative imports work.","`import a` always sees the current value of `a.x`. `from a import x` keeps the one from the moment of the import.","Circle: move the common part to a third module. Else `import a`, an import in the function, or `if TYPE_CHECKING:`.","Name as text: `importlib.import_module(n)`. Is it there? `importlib.util.find_spec(n)` or None.","Slow start: `python -X importtime`. Cure: import in the function, module `__getattr__`, 3.15: `lazy import x`.","Not found? `sys.executable`, `sys.path`, `module.__file__`, and `python -m pip install …`.","Only define things at module level. The work begins under `if __name__ == \"__main__\":`."],
 }),
 /* == end import-system == */
+/* == packaging == */
+'packaging': lesson({
+  min: 36,
+  learn: ["Create and use virtual environments and explain what they isolate","Write a pyproject.toml with metadata, dependencies and optional extras","Pick a build backend and understand sdists vs wheels","Pin dependencies with lock files (uv, Poetry, pip-tools) and know why","Expose console scripts and plugin entry points","Publish to PyPI safely and version with SemVer"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["venv","Virtual env","folder","isolated site-packages"],["proj","pyproject.toml","doc","metadata + deps"],["lock","Lock file","lock","exact versions"],["build","Build backend","gear","wheel + sdist"],["pypi","PyPI / index","globe","pip / uv install"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Environments", h: "Why does every project need its own environment?", 
+      p: ["Installing packages globally mixes every project’s dependencies and eventually breaks something (project A needs Django 4, project B Django 5; the OS uses Python for its own tools). A **virtual environment** (`python -m venv .venv`, or `uv venv`) is a directory with its own `site-packages` and a `python` that uses it, linked to a base interpreter. Activating it just puts its `bin/` (Scripts on Windows) first on PATH; running `.venv/bin/python` directly works without activation.",
+          "Inside a venv, `sys.prefix` points to the venv while `sys.base_prefix` points to the base installation (that comparison is how tools detect a venv). Venvs are **disposable**: never commit them; recreate from the lock file. Modern distributions mark the system Python as “externally managed” (PEP 668), so `pip install` outside a venv is refused: use venvs, `pipx` for CLI tools, or `uv tool`."],
+      c: ["key","One environment per project, never the Python of the system. It may be thrown away at any time, for the lock file can rebuild it."], on: ["venv"], o: {"mem":{"l":"Environments","c":["shop needs Django 5, blog Django 4","one folder .venv each","both run on the same computer"],"hl":[2]}},
+      f: [["venv","mem","good","one folder .venv each"]], note: "python -m venv .venv      .venv/bin/python -m pip install -e \".[dev]\"", m: ["shop needs Django 5, blog Django 4","one folder .venv each","both run on the same computer"] },
+    { tag: "CONCEPT", n: "pyproject.toml", h: "One file for everything?", 
+      p: ["PEP 518/621 made `pyproject.toml` the standard project file. `[build-system]` names the **build backend** (`hatchling`, `setuptools`, `flit-core`, `poetry-core`, `uv_build`, `maturin` for Rust). `[project]` holds metadata: `name`, `version` (or `dynamic = [\"version\"]`), `requires-python = \">=3.11\"`, `dependencies = [\"httpx>=0.27\", \"pydantic>=2,<3\"]`, `[project.optional-dependencies]` extras (`dev = [\"pytest\", \"mypy\"]`), `[project.scripts]` and `[project.entry-points]`. Tools configure themselves in `[tool.*]` tables (ruff, mypy, pytest).",
+          "Dependency specifiers in `[project]` should be **ranges** that express compatibility (`>=2,<3`), not exact pins: a library pinned to exact versions cannot be installed alongside anything else. Exact pins belong in the **lock file** of an application. Use the `src/` layout (`src/mypkg/`) so tests run against the installed package rather than accidentally importing from the working directory."],
+      c: ["key","`[project]` says what it is and what it needs, in ranges. `[build-system]` says who builds it, and `[tool.*]` belongs to the tools."], on: ["proj"], o: {"mem":{"l":"pyproject.toml","c":["dependencies = [\"httpx>=0.27\"]","pip install .","httpx is fetched as well"],"hl":[2]}},
+      f: [["proj","mem","good","pip install ."]], note: "[project] name = \"shopkit\"  requires-python = \">=3.11\"  dependencies = [\"httpx>=0.27\", \"pydantic>=2,<3\"]", m: ["dependencies = [\"httpx>=0.27\"]","pip install .","httpx is fetched as well"] },
+    { tag: "THEORY", n: "Resolving", h: "Who decides which versions you get?", 
+      p: ["You ask for two packages, and sixty are installed. In between, the **resolver** has been at work. It takes your ranges, reads the metadata of the candidates, finds **their** ranges, and so on. What it looks for is one version per package that suits everybody, because an environment holds only one version of each. It starts with the newest, and if that leads to a contradiction, it goes back and tries an older one. This is called backtracking, and in bad cases it means a lot of trying.",
+          "If there is no solution, you read: `a requires x<2, but b requires x>=2`. This is no error in the tool but a true statement. What helps is a newer version of a or b, seldom a looser range of your own. This also explains why a library should not write `x==1.4.2`: it takes away all the resolver’s freedom, and two such libraries can never be installed together. The program `resolver.py` shows the whole procedure in thirty lines."],
+      c: ["key","The resolver looks for one version per package that suits everybody. It takes the newest first and goes back when there is a conflict."], on: ["pypi"], o: {"mem":{"l":"Resolving","c":["a needs x<2, b needs x>=2","go back: an older b?","b 1.0 is content with x 1.9"],"hl":[2]}},
+      f: [["pypi","mem","good","go back: an older b?"]], note: "shop → [a, b>=1]      a 2.0 → x<2      b 2.0 → x>=2      b 1.0 → x>=1      solution: a 2.0, b 1.0, x 1.9", m: ["a needs x<2, b needs x>=2","go back: an older b?","b 1.0 is content with x 1.9"] },
+    { tag: "CONCEPT", n: "Lock files", h: "It worked yesterday. What has changed?", 
+      p: ["Ranges in pyproject allow new versions to appear between today’s install and next week’s deploy: a transitive dependency releases a breaking change and production differs from CI. A **lock file** records the **exact** version (and hash) of every package in the resolved dependency tree, for every platform: `uv.lock` (uv), `poetry.lock` (Poetry), `pdm.lock`, or `requirements.txt` compiled by `pip-tools` (`pip-compile --generate-hashes`). Installs from the lock are reproducible and verifiable.",
+          "Rule of thumb: **applications** commit a lock file and deploy from it; **libraries** publish ranges and test against a range of versions (including the latest) in CI. Update locks deliberately (`uv lock --upgrade-package httpx`), with automated PRs from Dependabot or Renovate, and run the test suite on every update. So an update is a change like any other, with a diff that you can look at and undo."],
+      c: ["key","Applications put exact versions and hashes into a lock file and install only from it. Libraries give ranges."], on: ["lock"], o: {"mem":{"l":"Lock files","c":["httpx>=0.27 today and next week","uv.lock: httpx 0.27.2 + hash","the same versions in CI and production"],"hl":[2]}},
+      f: [["lock","mem","good","uv.lock: httpx 0.27.2 + hash"]], note: "uv lock      # ranges → exact versions          uv sync --frozen      # exactly these, nothing else", m: ["httpx>=0.27 today and next week","uv.lock: httpx 0.27.2 + hash","the same versions in CI and production"] },
+    { tag: "CONCEPT", n: "Tools", h: "pip, uv, Poetry, pipx: which one is for what?", 
+      p: ["**pip** installs packages into the current environment (`pip install -e .` for an editable dev install). **uv** (Astral, written in Rust) is a fast all-in-one tool: Python version management (`uv python install 3.12`), venvs, dependency resolution and lock files (`uv add httpx`, `uv lock`, `uv sync`), running scripts with inline dependencies (`uv run script.py`), and tools (`uvx ruff`). **Poetry** offers a similar project workflow with its own lock format; **pip-tools** adds compile-to-requirements locking on top of pip; **pipx** installs CLI apps in isolated venvs.",
+          "For new projects many teams now take uv, because it is fast and one single program covers everything. But an old project that runs well with pip or Poetry does not have to move. Whatever you choose, the underlying standards (pyproject.toml, wheels, PEP 440 versions, PEP 508 specifiers) are the same, so switching tools is cheap."],
+      c: ["key","uv does everything in one. pip installs, Poetry manages projects, pipx gives command-line tools a place of their own."], on: ["venv"], o: {"mem":{"l":"Tools","c":["new project","uv init, uv add httpx, uv run pytest",".venv and uv.lock arise by themselves"],"hl":[2]}},
+      f: [["venv","mem","good","uv init, uv add httpx, uv run pytest"]], note: "uv add httpx      uv add --dev pytest      uv run pytest      uvx ruff check", m: ["new project","uv init, uv add httpx, uv run pytest",".venv and uv.lock arise by themselves"] },
+    { tag: "CONCEPT", n: "Wheels & sdists", h: "What exactly does pip download?", 
+      p: ["`python -m build` (or `uv build`) asks the backend to produce two artifacts. An **sdist** (`.tar.gz`) is the source plus metadata; installing it requires running the build backend (and a compiler for C extensions). A **wheel** (`.whl`) is a pre-built zip that installers just unpack: fast and no build step. Its filename encodes compatibility tags: `shopkit-1.2.0-py3-none-any.whl` is pure Python for any platform; `orjson-3.10-cp312-cp312-manylinux_2_17_x86_64.whl` is compiled for CPython 3.12 on Linux x86-64.",
+          "Packages with native code ship many wheels (one per Python version, OS and CPU), usually built in CI with `cibuildwheel`; `abi3` wheels (stable ABI) can cover several Python versions with one build. When pip cannot find a matching wheel it falls back to the sdist and tries to compile, which is the source of many “error: Microsoft Visual C++ 14.0 is required” failures."],
+      c: ["key","A wheel is a ready zip: unpack it, done. An sdist is source code and must be built first. The name of the wheel says where it fits."], on: ["build"], o: {"mem":{"l":"Wheels & sdists","c":["pip install orjson","no wheel for this Python and this system","the sdist is compiled, and the compiler is missing"],"hl":[2]}},
+      f: [["build","mem","good","no wheel for this Python and this system"]], note: "shopkit-1.2.0-py3-none-any.whl  =  name - version - Python - ABI - platform", m: ["pip install orjson","no wheel for this Python and this system","the sdist is compiled, and the compiler is missing"] },
+    { tag: "CONCEPT", n: "Entry points", h: "How does a command called shop come into being?", 
+      p: ["`[project.scripts] shop = \"shopkit.cli:main\"` makes the installer create a `shop` executable that imports `shopkit.cli` and calls `main()`. More generally, `[project.entry-points.\"shopkit.plugins\"] csv = \"shopkit_csv:CsvExporter\"` registers a named object in a **group**; any installed distribution can add to the group. At runtime `importlib.metadata.entry_points(group=\"shopkit.plugins\")` lists them and `ep.load()` imports the object. In the installed package this is a small text file, `entry_points.txt`.",
+          "This is the standard, decoupled plugin mechanism: pytest plugins (`pytest11` group), Flask CLI commands, Sphinx extensions, setuptools commands, and `console_scripts` all use it. A third party extends your tool just by `pip install`ing their package, without editing your configuration, which is exactly what the capstone plugin-system lesson builds on. That lesson is called “Build a Plugin System”."],
+      c: ["key","`[project.scripts]` makes a command. An entry point group lets other packages register themselves with yours."], on: ["proj"], o: {"mem":{"l":"Entry points","c":["pip install shopkit-csv","entry_points(group=\"shopkit.plugins\")","your program knows csv, without one changed line"],"hl":[2]}},
+      f: [["proj","mem","good","entry_points(group=\"shopkit.plugins\")"]], note: "[project.entry-points.\"shopkit.plugins\"]  csv = \"shopkit_csv:CsvExporter\"", m: ["pip install shopkit-csv","entry_points(group=\"shopkit.plugins\")","your program knows csv, without one changed line"] },
+    { tag: "CONCEPT", n: "Versioning", h: "What does a version number promise?", 
+      p: ["Python versions follow **PEP 440**: `1.4.2`, pre-releases `2.0.0rc1`/`b2`/`a1`, post-releases `1.0.post1`, dev releases `1.1.dev3`, local versions `1.0+cuda12`. Comparison is semantic (`1.10 > 1.9`), and pre-releases are skipped by installers unless requested. Most libraries use **SemVer** meaning: MAJOR for breaking changes, MINOR for features, PATCH for fixes; some (pip, many apps) use **CalVer** (`2025.3`). A promise it is, not a guarantee.",
+          "Specifiers: `~=1.4` means `>=1.4,<2.0` (compatible release), `==1.4.*`, `!=1.4.1` to skip a broken release, and markers like `tomli>=2; python_version < \"3.11\"` for conditional dependencies. Single-source the version (`dynamic = [\"version\"]` from a VCS tag via `hatch-vcs`/`setuptools-scm`, or `__version__` read by the backend) and expose it at runtime with `importlib.metadata.version(\"shopkit\")`. So the number stands in a single place."],
+      c: ["key","Breaking → MAJOR, new → MINOR, repaired → PATCH. `~=1.4` means at least 1.4 but below 2.0. Never compare versions as text."], on: ["proj"], o: {"mem":{"l":"Versioning","c":["\"1.10\" > \"1.9\" as text: False","compare (1, 10) and (1, 9)","1.10 is the newer one"],"hl":[2]}},
+      f: [["proj","mem","good","compare (1, 10) and (1, 9)"]], note: "dependencies = [\"httpx~=0.27\", \"tomli>=2; python_version < '3.11'\"]", m: ["\"1.10\" > \"1.9\" as text: False","compare (1, 10) and (1, 9)","1.10 is the newer one"] },
+    { tag: "VERSION", n: "Groups & pylock", h: "Where do pytest and mypy belong?", v: "PEP 735, PEP 751", 
+      p: ["For a long time the tools for development were put into an **extra**: `[project.optional-dependencies] dev = [...]`. That works, but it is published together with the package, and every user sees an extra that does not concern them. PEP 735 has given this a place of its own: `[dependency-groups]`, also in `pyproject.toml`. Such a group never ends up in the wheel. uv uses it for `uv add --dev`, and pip since 25.1 understands `pip install --group dev`.",
+          "So the rule is: extras are for your **users** (`pip install \"shopkit[excel]\"`), groups for your **team**. The second novelty concerns lock files. Each tool had a format of its own, so a deployment had to use the same tool. PEP 751 describes a common one, `pylock.toml`. uv can export it with `uv export --format pylock.toml`, and pip has an experimental `pip lock`. Within a uv project `uv.lock` goes on being the file that counts, the common format is for passing on."],
+      c: ["key","Extras for users, `[dependency-groups]` for the team. `pylock.toml` is the common format for lock files."], on: ["lock"], o: {"mem":{"l":"Groups & pylock","c":["dev = [\"pytest\"] as an extra","[dependency-groups] dev = [\"pytest\"]","not in the wheel any more"],"hl":[2]}},
+      f: [["lock","mem","good","[dependency-groups] dev = [\"pytest\"]"]], note: "[dependency-groups]  dev = [\"pytest>=8\", \"mypy\"]      pip install --group dev", m: ["dev = [\"pytest\"] as an extra","[dependency-groups] dev = [\"pytest\"]","not in the wheel any more"] },
+    { tag: "CONCEPT", n: "Publishing", h: "How does a package get to others, and safely?", 
+      p: ["Build, check (`twine check dist/*`), then upload (`twine upload` or `uv publish`). Publish to **TestPyPI** first. Prefer **Trusted Publishing**: PyPI trusts your GitHub Actions workflow via OpenID Connect, so no long-lived API token exists to leak; otherwise use project-scoped tokens stored as CI secrets. Enable 2FA on the account. Releases are immutable: you cannot re-upload the same version, only yank it and publish a new one.",
+          "Supply-chain hygiene matters on both sides: **typosquatting** packages (`reqeusts`) steal credentials, so double-check names; pin with hashes in deploys; review new dependencies (maintenance, popularity, install scripts); use `pip-audit` or `uv`’s audit integrations to flag known vulnerabilities. Internal packages go to a private index (Artifactory, CodeArtifact, GitLab) with care to avoid dependency confusion (a public package with the same name as your internal one)."],
+      c: ["warn","No long-lived token in the CI: Trusted Publishing. Look twice at the names of packages, and keep internal names off the public index."], bad: ["pypi"], o: {"mem":{"l":"Publishing","c":["pip install reqeusts","a package with this name exists, from a stranger","its code runs on your computer"],"hl":[2]}},
+      f: [["pypi","mem","bad","a package with this name exists, from a stranger"]], note: "uv build && uv publish      # in GitHub Actions, without a token", m: ["pip install reqeusts","a package with this name exists, from a stranger","its code runs on your computer"] },
+    { tag: "CASE", n: "Docker & deploy", h: "What belongs in the image, and in which order?", 
+      p: ["A solid Docker build: a slim base image with the exact Python version; copy **only** `pyproject.toml` and the lock file first, install dependencies (cached layer that only rebuilds when dependencies change), then copy the source; run as a non-root user; set `PYTHONDONTWRITEBYTECODE=1` and `PYTHONUNBUFFERED=1` (logs appear immediately); optionally precompile with `python -m compileall`. Multi-stage builds keep compilers out of the final image.",
+          "Without containers, the same principles apply: install from the lock file into a fresh venv on deploy, never `pip install --upgrade` on a server, and keep the interpreter version pinned (`.python-version`, `requires-python`). Reproducibility is the goal: what CI tested is exactly what runs in production. If both differ, a green test run tells you nothing about what the customer gets."],
+      c: ["key","First the lock file, then install, then the code. So an ordinary change of code does not install anything again."], on: ["venv"], o: {"mem":{"l":"Docker & deploy","c":["one line of code changed","the layer with the packages is unchanged","the build takes seconds instead of minutes"],"hl":[2]}},
+      f: [["venv","mem","good","the layer with the packages is unchanged"]], note: "COPY pyproject.toml uv.lock ./      RUN uv sync --frozen --no-dev --no-install-project      COPY src/ ./src/", m: ["one line of code changed","the layer with the packages is unchanged","the build takes seconds instead of minutes"] },
+    { tag: "TRADE-OFF", n: "Choices", h: "How much of this do you need?", 
+      p: ["**src layout** prevents accidentally testing the working directory instead of the installed package and catches missing files in the build; the flat layout is simpler for small scripts. **Monorepos** with several packages benefit from uv workspaces or Poetry/pdm workspace features (one lock, many packages). **Single-file scripts** can declare dependencies inline (PEP 723 `# /// script` block) and run with `uv run`, no project needed.",
+          "Do not over-engineer: a small internal service needs a pyproject, a lock file, a venv and a Dockerfile. A published library additionally needs wheels for supported platforms, a CHANGELOG, CI testing a matrix of Python versions, and a deprecation policy. Pick the minimum that keeps installs reproducible. Everything beyond that should answer a question which somebody has really asked."],
+      c: ["key","Script: PEP 723. Service: pyproject, lock file, image. Library: in addition wheels, changelog and several Python versions."], on: ["proj"], o: {"mem":{"l":"Choices","c":["a script of 40 lines","# /// script with dependencies","uv run fetch.py, and no project at all"],"hl":[2]}},
+      f: [["proj","mem","good","# /// script with dependencies"]], note: "# /// script  # dependencies = [\"httpx\"]  # ///", m: ["a script of 40 lines","# /// script with dependencies","uv run fetch.py, and no project at all"] },
+    { tag: "INTERVIEW", n: "In the interview", h: "“pip install works for me, but not in production.”", 
+      p: ["This question is popular because there is no single right answer, only a good order. First: is it **the same version**? Without a lock file both sides may have got different ones, since the ranges allow it. Second: is it **the same Python and the same platform**? For another version or for ARM there may be no wheel, and then pip tries to compile. Third: is something **installed on your side that is declared nowhere**, because you once typed `pip install x` by hand? A fresh environment from the lock file shows this at once.",
+          "Then say how it cannot happen again: one lock file in the repository, CI and production install only from it with `--frozen`, and the version of Python is fixed as well. Two more sentences you should have ready. “A library gives ranges, an application exact versions”, and why that is no contradiction: the library must get along with others, the application must be the same everywhere. And “a wheel is unpacked, an sdist is built”, which explains most of the error messages during installation."],
+      c: ["key","Same version? Same Python and platform? Something never declared? Afterwards: lock file, `--frozen`, fixed Python."], on: ["lock"], o: {"mem":{"l":"In the interview","c":["runs for you, not in production","a fresh .venv from the lock file","the missing package shows itself on your side"],"hl":[2]}},
+      f: [["lock","mem","good","a fresh .venv from the lock file"]], note: "rm -rf .venv && uv sync --frozen && uv run pytest", m: ["runs for you, not in production","a fresh .venv from the lock file","the missing package shows itself on your side"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["The chain is always the same. In `pyproject.toml` you say what you need, in ranges. The resolver finds versions that suit each other, and the lock file records them with their hashes. From there every environment is built, yours, the one in CI and the one in production. If you want to pass your work on, the build backend makes a wheel out of it, and that is nothing but a zip with a speaking name.",
+          "Three sentences are worth remembering. An environment may be thrown away, a lock file may not. Libraries give ranges, applications exact versions. And every package that you install is foreign code with your rights, so look at the name before you press Enter. If you want to go deeper, the module “Packaging, Dependencies & Release” treats each of these steps in a lesson of its own. Next comes testing with pytest."],
+      c: ["key","Say what you need, resolve, lock, install. So every computer gets the same."], on: ["venv"], o: {"mem":{"l":"Recap","c":["pyproject.toml","uv.lock","the same .venv everywhere"],"hl":[2]}},
+      f: [["venv","mem","good","uv.lock"]], note: "Reproducible from a clean machine, every time.", m: ["pyproject.toml","uv.lock","the same .venv everywhere"],
+      table: [["Concept","Detail"],["venv","per-project site-packages; disposable"],["pyproject.toml","build-system, [project], [tool.*]"],["Ranges vs pins","libraries ranges; apps lock files"],["Wheel vs sdist","prebuilt (tags) vs source"],["Entry points","console scripts and plugin groups"],["Versions","PEP 440, SemVer, ~=, markers"],["Publishing","TestPyPI, Trusted Publishing, audit deps"],["Extras vs groups","extras for users, [dependency-groups] for the team"],["Resolver","one version per package that suits everybody"]] },
+  ],
+  code: { title: 'PYTHON', name: "main.py", src: `import importlib, importlib.metadata as md, os, sys, tempfile, zipfile
+
+home = tempfile.mkdtemp()
+def build(name, version, files, entry_points="", requires=()):
+    """A wheel is a zip: the code, and next to it a folder with the metadata."""
+    path = os.path.join(home, f"{name}-{version}-py3-none-any.whl")
+    info = f"{name}-{version}.dist-info"
+    with zipfile.ZipFile(path, "w") as z:
+        for file, text in files.items(): z.writestr(f"{name}/{file}", text)
+        z.writestr(f"{info}/METADATA", f"Metadata-Version: 2.1\\nName: {name}\\nVersion: {version}\\n"
+                   + "".join(f"Requires-Dist: {r}\\n" for r in requires))
+        z.writestr(f"{info}/entry_points.txt", entry_points)
+    return path
+
+def install(wheel, site):
+    with zipfile.ZipFile(wheel) as z: z.extractall(site)  # that is the heart of it
+
+site = os.path.join(home, "site-packages"); os.mkdir(site)
+sys.path.insert(0, site)                                   # what an environment does
+shop = build("shopkit", "1.10.0", {"__init__.py": "", "cli.py": "def main(): return 'shop is running'\\n"},
+             "[console_scripts]\\nshop = shopkit.cli:main\\n", ["httpx>=0.27"])
+csv = build("shopkit_csv", "0.3.0", {"__init__.py": "class CsvExporter:\\n    def run(self, rows): return ';'.join(rows)\\n"},
+            "[shopkit.plugins]\\ncsv = shopkit_csv:CsvExporter\\n", ["shopkit>=1.2"])
+
+def plugins():
+    importlib.invalidate_caches()
+    return {ep.name: ep for ep in md.entry_points(group="shopkit.plugins")}
+install(shop, site)
+print(os.path.basename(shop), "→", sorted(os.listdir(site)))
+print(md.version("shopkit"), md.requires("shopkit"), "| plugins:", sorted(plugins()))
+command = next(ep for ep in md.entry_points(group="console_scripts") if ep.name == "shop")
+print(command.value, "→", command.load()())
+install(csv, site)                                         # somebody installs a second package …
+print("plugins:", sorted(plugins()), "→", plugins()["csv"].load()().run(["a", "b"]))
+try: md.version("reqeusts")
+except md.PackageNotFoundError as e: print("not installed:", e)`, out: `shopkit-1.10.0-py3-none-any.whl → ['shopkit', 'shopkit-1.10.0.dist-info']
+1.10.0 ['httpx>=0.27'] | plugins: []
+shopkit.cli:main → shop is running
+plugins: ['csv'] → a;b
+not installed: No package metadata was found for reqeusts
+` },
+  codes: [{ title: 'PYTHON', name: "resolver.py", src: `INDEX = {                                                  # what the package index knows
+    "a": {(2, 0): {"x": "<2"}, (1, 0): {"x": "<1"}},
+    "b": {(2, 0): {"x": ">=2"}, (1, 0): {"x": ">=1"}},
+    "x": {(2, 1): {}, (1, 10): {}, (1, 9): {}, (0, 9): {}},
+}
+def version(text): return tuple(int(p) for p in text.split("."))
+def fits(v, spec):
+    for part in filter(None, spec.split(",")):
+        sign = part.rstrip("0123456789."); limit = version(part[len(sign):])
+        ok = {">=": v >= limit, "<": v < limit, "==": v == limit, "!=": v != limit}[sign]
+        if not ok: return False
+    return True
+
+def resolve(wanted, chosen=None, depth=0):
+    chosen = chosen or {}
+    for name, v in chosen.items():
+        if not all(fits(v, s) for n, s in wanted if n == name): return None
+    todo = [n for n, _ in wanted if n not in chosen]
+    if not todo: return chosen
+    name = todo[0]
+    for v in sorted(INDEX[name], reverse=True):            # the newest first
+        if not all(fits(v, s) for n, s in wanted if n == name): continue
+        log.append(f"{'  ' * depth}{name} {'.'.join(map(str, v))}?")
+        found = resolve(wanted + list(INDEX[name][v].items()), chosen | {name: v}, depth + 1)
+        if found: return found
+    return None                                            # nothing fits: one step back
+
+def show(*wanted):
+    log.clear(); r = resolve(list(wanted))
+    print(r and {n: ".".join(map(str, v)) for n, v in r.items()})
+log = []
+show(("a", ">=1"), ("b", ">=1")); print("\\n".join(log))
+show(("a", "==2.0"), ("b", "==2.0"))                       # two exact pins that contradict each other
+show(("x", ">=1,<2"))
+print("as text:", max(["1.9", "1.10"]), "| as version:", max(["1.9", "1.10"], key=version))`, out: `{'a': '2.0', 'b': '1.0', 'x': '1.10'}
+a 2.0?
+  b 2.0?
+  b 1.0?
+    x 1.10?
+None
+{'x': '1.10'}
+as text: 1.9 | as version: 1.10
+` }, { title: 'PYTHON', name: "project.py", src: `import re, sys, tomllib
+
+TEXT = '''
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+[project]
+name = "shopkit"
+version = "1.2.0"
+requires-python = ">=3.11"
+dependencies = ["httpx>=0.27", "pydantic>=2,<3", "tomli>=2; python_version < '3.11'"]
+[project.optional-dependencies]
+excel = ["openpyxl>=3"]
+[project.scripts]
+shop = "shopkit.cli:main"
+[dependency-groups]
+test = ["pytest>=8"]
+dev = ["mypy", {include-group = "test"}]
+'''
+data = tomllib.loads(TEXT)
+project = data["project"]
+def group(name):
+    out = []
+    for x in data["dependency-groups"][name]:
+        out += group(x["include-group"]) if isinstance(x, dict) else [x]
+    return out
+def needed(line):                                          # does the marker apply here?
+    marker = line.partition(";")[2]
+    m = re.search(r"python_version < '(\\d+)\\.(\\d+)'", marker)
+    return not m or sys.version_info[:2] < (int(m[1]), int(m[2]))
+
+print("for everybody:   ", [d for d in project["dependencies"] if needed(d)])
+print("shopkit[excel]:  ", project["optional-dependencies"]["excel"])
+print("only for the team:", group("dev"))
+published = {"project"}                                    # what ends up in the metadata of the wheel
+print("not published:", sorted(data.keys() - published))
+
+wheel = "orjson-3.10.7-cp312-cp312-manylinux_2_17_x86_64.whl"
+name, version, python, abi, platform = wheel.removesuffix(".whl").split("-")
+def fits_here(python, abi, platform): return python == "py3" and abi == "none" and platform == "any"
+print(name, version, "|", python, abi, platform, "| fits everywhere:", fits_here(python, abi, platform))
+print("py3-none-any fits everywhere:", fits_here("py3", "none", "any"))`, out: `for everybody:    ['httpx>=0.27', 'pydantic>=2,<3']
+shopkit[excel]:   ['openpyxl>=3']
+only for the team: ['mypy', 'pytest>=8']
+not published: ['build-system', 'dependency-groups']
+orjson 3.10.7 | cp312 cp312 manylinux_2_17_x86_64 | fits everywhere: False
+py3-none-any fits everywhere: True
+` }],
+  quiz: [["Where should exact version pins for an application live?",["In [project] dependencies","In a committed lock file","Nowhere"],1,"Libraries publish ranges; apps lock."],["What does a py3-none-any wheel mean?",["Needs compiling","Pure Python, any platform","Windows only"],1,"Tags encode Python, ABI and platform."],["How do installed packages register plugins for your tool?",["Editing your config","Entry points in their pyproject","Copying files into site-packages"],1,"Discover with importlib.metadata.entry_points(group=...)."]],
+  cheat: ["One environment per project: `python -m venv .venv` or `uv venv`. Inside it `sys.prefix != sys.base_prefix`.","`pyproject.toml`: `[project]` with ranges, `[build-system]`, `[tool.*]`, `[dependency-groups]` for the team.","Application: lock file + `uv sync --frozen`. Library: ranges such as `>=2,<3`, never `==`.","Resolver: one version per package for everybody, the newest first, back on a conflict.","Wheel: ready zip, `name-version-python-abi-platform.whl`. Sdist: must be built first.","`[project.scripts] shop = \"pkg.cli:main\"`. Plugins: `entry_points(group=\"…\")` and `ep.load()`.","`~=1.4`: at least 1.4, below 2.0. MAJOR breaks, MINOR adds, PATCH repairs. Never compare as text.","Publish with Trusted Publishing, TestPyPI first. Check names twice, and run `pip-audit`."],
+}),
+/* == end packaging == */
 };

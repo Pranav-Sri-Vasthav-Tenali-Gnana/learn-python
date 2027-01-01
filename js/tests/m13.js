@@ -1,165 +1,4 @@
 export default {
-/* == packaging == */
-'packaging': [
-  ['m', 'What does a virtual environment isolate?', ['The OS', 'Installed packages (site-packages) per project', 'Source code', 'Python syntax'], 1, 'Linked to a base interpreter.'],
-  ['m', 'How do you detect a venv at runtime?', ['os.environ["VENV"] only', 'sys.prefix != sys.base_prefix', 'sys.version', 'platform'], 1, 'Standard check.'],
-  ['m', 'Which file is the modern standard for project metadata?', ['setup.cfg only', 'pyproject.toml', 'requirements.txt', 'Pipfile'], 1, 'PEP 518/621.'],
-  ['m', 'Where should exact pins for an application live?', ['[project] dependencies', 'A committed lock file (uv.lock, poetry.lock, compiled requirements)', 'README', 'Nowhere'], 1, 'Libraries publish ranges.'],
-  ['m', 'Why should libraries avoid exact pins in dependencies?', ['Speed', 'They would conflict with other packages’ requirements in users’ environments', 'Security', 'Size'], 1, 'Use compatible ranges.'],
-  ['m', 'What is a wheel?', ['Source archive', 'A pre-built distribution installed by unpacking', 'A venv', 'A lock file'], 1, '.whl with compatibility tags.'],
-  ['m', 'What does `py3-none-any` in a wheel name mean?', ['Python 3 only on Linux', 'Pure Python, any ABI, any platform', 'Needs compiling', 'Deprecated'], 1, 'Universal pure wheel.'],
-  ['m', 'What happens when no compatible wheel exists?', ['Install fails always', 'pip builds from the sdist (may need a compiler)', 'Uses a random wheel', 'Downloads Python'], 1, 'Source of build errors.'],
-  ['m', '`[project.scripts] mycli = "pkg.cli:main"` creates…', ['A module', 'A console command calling pkg.cli.main', 'A test', 'A dependency'], 1, 'Entry point.'],
-  ['m', 'How do installed packages register plugins for your app?', ['Copy files', 'Entry point groups in their pyproject.toml', 'Env vars', 'Monkeypatching'], 1, 'importlib.metadata.entry_points.'],
-  ['m', '`~=1.4` means…', ['==1.4', '>=1.4, <2.0', '>=1.4.0, <1.5', 'any'], 1, 'Compatible release.'],
-  ['m', 'Is `"1.10" > "1.9"` correct as a version comparison?', ['Yes', 'No: string comparison gives False; use packaging.version or tuple parsing', 'Only in 3.12', 'Always True'], 1, 'Versions are not strings.'],
-  ['m', 'What is PEP 668 (“externally managed environment”)?', ['A lock format', 'Distros mark system Python so pip refuses to install outside a venv', 'Wheel tags', 'Entry points'], 1, 'Use venvs, pipx, uv tool.'],
-  ['m', 'What is Trusted Publishing on PyPI?', ['A paid plan', 'CI publishes via OIDC without long-lived API tokens', 'Code signing', 'Private index'], 1, 'Safer releases.'],
-  ['m', 'What is dependency confusion?', ['Version conflicts', 'A public package with the same name as an internal one gets installed instead', 'Circular imports', 'Lock drift'], 1, 'Configure indexes carefully.'],
-  ['m', 'What does `pip install -e .` do?', ['Installs from PyPI', 'Editable install: the environment points at your source tree', 'Encrypts', 'Exports'], 1, 'Development installs.'],
-  ['m', 'Why use the src/ layout?', ['Style only', 'Tests import the installed package, catching packaging mistakes', 'Speed', 'Required'], 1, 'Avoids importing from cwd accidentally.'],
-  ['m', 'Environment markers like `; python_version < "3.11"` do what?', ['Comments', 'Make a dependency conditional on the environment', 'Pin Python', 'Nothing'], 1, 'PEP 508.'],
-  ['m', 'Which tool is an all-in-one fast Python package and project manager written in Rust?', ['pipenv', 'uv', 'tox', 'twine'], 1, 'Python versions, venvs, locks, tools.'],
-  ['m', 'PEP 723 inline script metadata lets you…', ['type-check scripts', 'declare dependencies in a comment block of a single-file script', 'sign scripts', 'compile scripts'], 1, 'uv run script.py.'],
-  ['o', `import sys
-print(isinstance(sys.prefix, str), sys.base_prefix == sys.base_prefix)`, ["True True", "False True", "True False", "TypeError"], 0, 'Both exist on every interpreter.'],
-  ['o', `import tomllib
-cfg = tomllib.loads('''
-[project]
-name = "shopkit"
-version = "1.2.0"
-dependencies = ["httpx>=0.27", "pydantic>=2,<3"]
-[project.optional-dependencies]
-dev = ["pytest"]
-''')
-print(cfg["project"]["name"], len(cfg["project"]["dependencies"]), cfg["project"]["optional-dependencies"]["dev"])`, ["shopkit 2 ['pytest']", "shopkit 1 ['pytest']", "1.2.0 2 []", "TOMLDecodeError"], 0, 'tomllib (3.11+) reads pyproject files.'],
-  ['o', `print("1.10" > "1.9", tuple(map(int, "1.10".split("."))) > tuple(map(int, "1.9".split("."))))`, ["False True", "True True", "True False", "False False"], 0, 'Compare versions numerically.'],
-  ['o', `import re
-spec = "pydantic>=2,<3; python_version >= '3.9'"
-name = re.match(r"[A-Za-z0-9_.-]+", spec).group()
-req, _, marker = spec.partition(";")
-print(name, req[len(name):].strip(), marker.strip())`, ["pydantic >=2,<3 python_version >= '3.9'", "pydantic>=2,<3 '' ''", "pydantic 2 3", "TypeError"], 0, 'Requirement parts (use packaging.requirements in real code).'],
-  ['o', `import importlib.metadata as md
-ep = md.EntryPoint(name="cli", value="json.tool:main", group="console_scripts")
-print(ep.module, ep.attr, ep.group)`, ["json.tool main console_scripts", "json tool.main console_scripts", "cli main console_scripts", "ImportError"], 0, 'Console scripts are entry points.'],
-  ['o', `def compatible(v, spec):
-    base = tuple(map(int, spec.split(".")))
-    ver = tuple(map(int, v.split(".")))
-    upper = base[:-1][:-1] + (base[-2] + 1,) if len(base) > 1 else (base[0] + 1,)
-    return base <= ver[:len(base)] and ver[:len(upper)] < upper
-print([compatible(v, "1.4") for v in ["1.4.0", "1.9.2", "2.0.0", "1.3.9"]])`, ["[True, True, False, False]", "[True, False, False, False]", "[True, True, True, False]", "TypeError"], 0, '~=1.4 means >=1.4,<2.'],
-  ['o', `wheel = "orjson-3.10.7-cp312-cp312-manylinux_2_17_x86_64.whl"
-name, version, py, abi, plat = wheel[:-4].split("-")
-print(name, version, py, plat.split("_")[-2] + "_" + plat.split("_")[-1])`, ["orjson 3.10.7 cp312 x86_64", "orjson 3.10.7 py3 any", "orjson cp312 3.10.7 x86_64", "ValueError"], 0, 'Wheel filename tags.'],
-  ['o', `deps = {"httpx": ">=0.27", "pydantic": ">=2,<3"}
-lock = {"httpx": "0.27.2", "pydantic": "2.9.1", "anyio": "4.6.0"}
-print(sorted(set(lock) - set(deps)), all(k in lock for k in deps))`, ["['anyio'] True", "[] True", "['anyio'] False", "['httpx'] True"], 0, 'Locks include transitive dependencies.'],
-  ['o', `import importlib.metadata as md
-try:
-    md.version("definitely-not-installed-pkg")
-except md.PackageNotFoundError:
-    print("not installed")`, ["not installed", "0.0.0", "None", "ImportError"], 0, 'Runtime version lookup.'],
-  ['o', `script = '''# /// script
-# requires-python = ">=3.11"
-# dependencies = ["httpx"]
-# ///
-import httpx'''
-block = [l[2:] for l in script.splitlines() if l.startswith("# ") and "///" not in l]
-print(block)`, ["['requires-python = \">=3.11\"', 'dependencies = [\"httpx\"]']", "['script']", "[]", "['httpx']"], 0, 'PEP 723 metadata block contents.'],
-  ['o', `import sysconfig
-print("purelib" in sysconfig.get_paths(), "scripts" in sysconfig.get_paths())`, ["True True", "False True", "True False", "KeyError"], 0, 'Install locations.'],
-  ['o', `import json
-lock = {"package": [{"name": "a", "version": "1.0", "hash": "sha256:abc"}]}
-pinned = [f"{p['name']}=={p['version']} --hash={p['hash']}" for p in lock["package"]]
-print(pinned)`, ["['a==1.0 --hash=sha256:abc']", "['a>=1.0']", "['a']", "KeyError"], 0, 'Hash-pinned requirement lines.'],
-  ['t', 'Explain virtual environments and why system-wide installs are discouraged.', 'A virtual environment is a directory containing its own site-packages and a python executable linked to a base interpreter; activating it just puts its bin/Scripts first on PATH. Each project gets isolated dependencies, so conflicting versions between projects (Django 4 vs 5) do not clash, and the OS’s own Python tools are not broken by upgrades.\nSystem-wide installs mix dependencies across projects, require admin rights, and are now refused on many distros (PEP 668). Use venvs per project (python -m venv, uv venv), pipx/uv tool for global CLI apps, and treat venvs as disposable, recreated from lock files.'],
-  ['t', 'What goes into pyproject.toml, and how do ranges differ from lock files?', 'pyproject.toml declares the build system ([build-system] requires/build-backend), project metadata ([project]: name, version or dynamic version, requires-python, dependencies with compatible ranges, optional extras, scripts, entry points, readme, license, classifiers) and tool configuration ([tool.ruff], [tool.mypy], [tool.pytest.ini_options]).\nRanges express what versions are compatible (`pydantic>=2,<3`) so the package can coexist with others; lock files record the exact resolved versions (and hashes) of every transitive dependency for reproducible application deployments. Libraries publish ranges; applications commit locks.'],
-  ['t', 'Compare wheels and sdists and explain platform tags.', 'An sdist is a source archive with metadata; installing it requires running the build backend (and a C compiler for extensions). A wheel is a built archive that installers just unpack, fast and without build tools. Wheel filenames encode compatibility: `{name}-{version}-{python tag}-{abi tag}-{platform tag}.whl`, e.g. `py3-none-any` (pure Python), `cp312-cp312-manylinux_2_17_x86_64` (CPython 3.12, Linux glibc 2.17+, x86-64), or `cp39-abi3-…` (stable ABI for 3.9+).\nPackages with native code publish many wheels built in CI (cibuildwheel); missing wheels force source builds, a common installation failure.'],
-  ['t', 'How do entry points work and what are they used for?', 'Entry points are named references (`module:attr`) registered in a distribution’s metadata under groups. `[project.scripts]` (group console_scripts) makes installers generate executable wrappers that import and call the target; custom groups like `[project.entry-points."myapp.plugins"]` let any installed distribution advertise plugins. At runtime `importlib.metadata.entry_points(group="myapp.plugins")` lists them and `ep.load()` imports the object.\nThey decouple a host application from its plugins (pytest plugins, Flask commands, Sphinx extensions): installing a package is enough to extend the host.'],
-  ['t', 'What tools exist for dependency management, and how do you choose?', 'pip installs packages; pip-tools compiles requirement files into hashed locks; Poetry and PDM manage projects with their own lock formats and build backends; uv (Rust) covers Python installation, venvs, dependency resolution, locking (`uv lock`), syncing (`uv sync`), script running and tools at high speed; pipx/uv tool install CLI applications in isolated environments; hatch provides environments and builds.\nChoose based on team needs and ecosystem; today uv is a strong default for new projects due to speed and scope. The underlying standards (pyproject.toml, PEP 440, PEP 508, wheels) keep projects portable between tools.'],
-  ['t', 'How do you publish a Python package safely?', 'Set up metadata and a build backend in pyproject.toml, build with `python -m build` or `uv build`, validate with `twine check`, test installation from TestPyPI, then publish to PyPI using Trusted Publishing from CI (OIDC; no long-lived token) or a project-scoped API token stored as a CI secret. Enable 2FA, sign tags, keep a changelog, follow SemVer, and never re-use version numbers (releases are immutable; yank broken ones).\nFor internal packages use a private index and protect against dependency confusion (namespaced names, index configuration).'],
-  ['t', 'What does a reproducible Python deployment look like?', 'Pin the interpreter version (`.python-version`, requires-python, base image tag). Resolve dependencies into a committed lock file with hashes. In CI and deployment, create a fresh environment and install exactly from the lock (`uv sync --frozen`, `pip install --require-hashes -r requirements.txt`). Build artefacts (wheels, Docker images) once and promote the same artefact through environments.\nIn Docker, copy lock files before source to cache dependency layers, run as non-root, and avoid `pip install --upgrade` at runtime. Update dependencies deliberately via automated PRs with tests.'],
-  ['t', 'Explain PEP 440 versions and version specifiers.', 'PEP 440 defines version syntax: release segments (1.4.2), pre-releases (2.0a1, 2.0b2, 2.0rc1), post-releases (1.0.post1), dev releases (1.1.dev3), epochs (1!2.0) and local versions (1.0+cuda12). Comparisons are semantic (1.10 > 1.9; pre-releases sort before the release and are excluded by default).\nSpecifiers: ==, !=, <, <=, >, >=, ~= (compatible release: ~=1.4 means >=1.4,<2.0; ~=1.4.2 means >=1.4.2,<1.5), and === (arbitrary equality). Combine with commas. Environment markers (PEP 508) make requirements conditional (`; python_version < "3.11"`, `; sys_platform == "win32"`).'],
-  ['t', 'What supply-chain risks affect Python projects and how do you mitigate them?', 'Typosquatting (malicious packages with names close to popular ones), dependency confusion (public package shadows an internal name), compromised maintainer accounts publishing malicious releases, malicious install-time code in sdists (setup.py runs on install), and known vulnerabilities in dependencies.\nMitigations: lock with hashes and review lock diffs; prefer wheels; use private indexes correctly (no public fallback for internal names); scan with pip-audit/OSV; limit and review new dependencies (popularity, maintenance, permissions); enable 2FA and Trusted Publishing for your own packages; pin CI actions; and run builds in isolated environments.'],
-  ['t', 'How should a monorepo with several Python packages be organised?', 'Each package gets its own pyproject.toml (and src/ layout) with explicit dependencies on sibling packages; a workspace tool (uv workspaces, Poetry/PDM workspaces, pants/bazel at larger scale) manages a shared lock file and editable installs of local packages. CI runs tests only for affected packages and their dependents. Shared tooling configuration (ruff, mypy) lives at the root.\nDefine dependency direction between packages (shared libraries never import applications), enforce it with import-linter, and version/publish packages independently when they are consumed outside the repo.'],
-  ['c', 'Parse requirement strings', 'Write `parse_requirement(s)` returning a dict with `name` (normalised: lower-case, runs of `_`/`.`/`-` replaced by `-`), `extras` (sorted list), `specifier` (string, may be empty) and `marker` (string or None) for inputs like `"Pydantic[email,dotenv]>=2,<3; python_version >= \'3.9\'"`. Raise ValueError for empty names.', `def parse_requirement(s):
-    return {"name": s, "extras": [], "specifier": "", "marker": None}`, `r = parse_requirement("Pydantic[email,dotenv]>=2,<3; python_version >= '3.9'")
-assert r == {"name": "pydantic", "extras": ["dotenv", "email"], "specifier": ">=2,<3", "marker": "python_version >= '3.9'"}, r
-assert parse_requirement("typing_extensions") == {"name": "typing-extensions", "extras": [], "specifier": "", "marker": None}
-assert parse_requirement("zope.interface ~= 6.0")["specifier"] == "~=6.0"
-try:
-    parse_requirement(">=1.0"); raise AssertionError
-except ValueError:
-    pass`, `import re
-
-def parse_requirement(s):
-    req, _, marker = s.partition(";")
-    m = re.match(r"\\s*([A-Za-z0-9][A-Za-z0-9._-]*)\\s*(\\[([^\\]]*)\\])?\\s*(.*)$", req)
-    if not m:
-        raise ValueError("missing project name: " + s)
-    name = re.sub(r"[-_.]+", "-", m.group(1)).lower()
-    extras = sorted(e.strip() for e in (m.group(3) or "").split(",") if e.strip())
-    spec = m.group(4).replace(" ", "")
-    return {"name": name, "extras": extras, "specifier": spec, "marker": marker.strip() or None}`],
-  ['c', 'Version comparison', 'Write `Version(s)` supporting releases like `1.10.2`, pre-releases `2.0a1`/`2.0b2`/`2.0rc1` and comparisons (`<`, `==`, sorting) following PEP 440 ordering (pre-releases before the final release, a < b < rc; missing trailing zeros are equal: `1.0 == 1.0.0`).', `class Version:
-    def __init__(self, s):
-        self.s = s
-    def __lt__(self, other):
-        return self.s < other.s
-    def __eq__(self, other):
-        return self.s == other.s`, `vs = ["1.10.0", "1.9", "2.0rc1", "2.0", "2.0a1", "2.0b2", "1.0.0"]
-assert [str(v.s) for v in sorted(Version(x) for x in vs)] == ["1.0.0", "1.9", "1.10.0", "2.0a1", "2.0b2", "2.0rc1", "2.0"]
-assert Version("1.0") == Version("1.0.0") and Version("2.0rc1") < Version("2.0")`, `import re
-from functools import total_ordering
-
-@total_ordering
-class Version:
-    _pre_rank = {"a": 0, "b": 1, "rc": 2}
-    def __init__(self, s):
-        self.s = s
-        m = re.fullmatch(r"(\\d+(?:\\.\\d+)*)(?:(a|b|rc)(\\d+))?", s)
-        if not m:
-            raise ValueError("invalid version " + s)
-        release = [int(x) for x in m.group(1).split(".")]
-        while len(release) > 1 and release[-1] == 0:
-            release.pop()
-        pre = (self._pre_rank[m.group(2)], int(m.group(3))) if m.group(2) else (3, 0)
-        self.key = (tuple(release), pre)
-    def __eq__(self, other):
-        return self.key == other.key
-    def __lt__(self, other):
-        return self.key < other.key
-    def __hash__(self):
-        return hash(self.key)`],
-  ['c', 'Lock file drift checker', 'Write `check_lock(declared, lock)` where declared maps package → simple specifier (`">=1.2"`, `"<3"`, `"==2.0"`, or comma-separated combinations) and lock maps package → exact version. Return a sorted list of problems: `"missing: X"` for declared packages absent from the lock, `"violates: X 1.0 not >=1.2"` for locked versions that do not satisfy the specifier. Compare versions numerically.', `def check_lock(declared, lock):
-    return []`, `declared = {"httpx": ">=0.27,<1", "pydantic": ">=2,<3", "rich": ">=13"}
-lock = {"httpx": "0.26.0", "pydantic": "2.9.1", "anyio": "4.0"}
-assert check_lock(declared, lock) == ["missing: rich", "violates: httpx 0.26.0 not >=0.27"], check_lock(declared, lock)
-assert check_lock({"a": "==1.0"}, {"a": "1.0.0"}) == []`, `import operator, re
-
-OPS = {">=": operator.ge, "<=": operator.le, ">": operator.gt, "<": operator.lt, "==": operator.eq, "!=": operator.ne}
-
-def _v(s):
-    parts = [int(x) for x in s.split(".")]
-    while len(parts) > 1 and parts[-1] == 0:
-        parts.pop()
-    return tuple(parts)
-
-def check_lock(declared, lock):
-    problems = []
-    for name, spec in declared.items():
-        if name not in lock:
-            problems.append("missing: " + name)
-            continue
-        for clause in spec.split(","):
-            m = re.match(r"\\s*(>=|<=|==|!=|>|<)\\s*(\\S+)", clause)
-            op, ver = m.group(1), m.group(2)
-            if not OPS[op](_v(lock[name]), _v(ver)):
-                problems.append(f"violates: {name} {lock[name]} not {op}{ver}")
-                break
-    return sorted(problems)`],
-],
-/* == end packaging == */
 /* == testing-deep == */
 'testing-deep': [
   ['m', 'How does pytest discover tests by default?', ['Decorators', 'Files test_*.py / *_test.py, functions test_*, classes Test*', 'All functions', 'A config list'], 1, 'Configurable.'],
@@ -579,4 +418,180 @@ assert find_cycle({"m": ["m"]}) == ["m", "m"]`, `def find_cycle(graph):
     return None`],
 ],
 /* == end import-system == */
+/* == packaging == */
+'packaging': [
+  ["m", "What does a virtual environment isolate?", ["The OS","Installed packages (site-packages) per project","Source code","Python syntax"], 1, "It is a folder with its own site-packages, linked to a base interpreter."],
+  ["m", "How do you detect a venv at runtime?", ["os.environ[\"VENV\"] only","sys.version","platform","sys.prefix != sys.base_prefix"], 3, "In the environment prefix is the folder .venv, outside both are equal."],
+  ["m", "Where do pytest and mypy belong in `pyproject.toml` if only your team needs them (PEP 735)?", ["In `[dependency-groups]`","In `[project] dependencies`","In `[build-system] requires`","In `[project.scripts]`"], 0, "A group is never published with the package. Extras are meant for your users."],
+  ["m", "Where should exact pins for an application live?", ["[project] dependencies","README","A committed lock file (uv.lock, poetry.lock, compiled requirements)","Nowhere"], 2, "So CI and production get the same versions. Libraries give ranges."],
+  ["m", "Why should libraries avoid exact pins in dependencies?", ["Speed","Security","Size","They would conflict with other packages’ requirements in users’ environments"], 3, "Two libraries with different exact versions could never be installed together."],
+  ["m", "What is a wheel?", ["Source archive","A pre-built distribution installed by unpacking","A venv","A lock file"], 1, "Its name says for which Python, ABI and platform it is made."],
+  ["m", "What does `py3-none-any` in a wheel name mean?", ["Python 3 only on Linux","Needs compiling","Pure Python, any ABI, any platform","Deprecated"], 2, "No compiled code in it, so a single file is enough for everybody."],
+  ["m", "What happens when no compatible wheel exists?", ["pip builds from the sdist (may need a compiler)","Install fails always","Uses a random wheel","Downloads Python"], 0, "From here come most of the messages about a missing compiler."],
+  ["m", "`[project.scripts] mycli = \"pkg.cli:main\"` creates…", ["A module","A console command calling pkg.cli.main","A test","A dependency"], 1, "The installer writes a small program that imports pkg.cli and calls main()."],
+  ["m", "How do installed packages register plugins for your app?", ["Copy files","Env vars","Monkeypatching","Entry point groups in their pyproject.toml"], 3, "Your program finds them with `entry_points(group=...)` and loads them."],
+  ["m", "`~=1.4` means…", [">=1.4, <2.0","==1.4",">=1.4.0, <1.5","any"], 0, "The last number may rise, the one before it stays. With `~=1.4.2` it is below 1.5."],
+  ["m", "Is `\"1.10\" > \"1.9\"` correct as a version comparison?", ["Yes","Only in 3.12","No: string comparison gives False; use packaging.version or tuple parsing","Always True"], 2, "As text the 1 comes before the 9. Compare tuples of numbers."],
+  ["m", "What is PEP 668 (“externally managed environment”)?", ["A lock format","Wheel tags","Entry points","Distros mark system Python so pip refuses to install outside a venv"], 3, "So pip cannot damage the tools of the operating system."],
+  ["m", "What is Trusted Publishing on PyPI?", ["A paid plan","CI publishes via OIDC without long-lived API tokens","Code signing","Private index"], 1, "There is no token that could be stolen, for each run gets a short-lived one."],
+  ["m", "What is dependency confusion?", ["Version conflicts","Circular imports","A public package with the same name as an internal one gets installed instead","Lock drift"], 2, "Fix for each internal package from which index it may come."],
+  ["m", "What does `pip install -e .` do?", ["Editable install: the environment points at your source tree","Installs from PyPI","Encrypts","Exports"], 0, "Changes in the source take effect at once, without installing again."],
+  ["m", "Why use the src/ layout?", ["Style only","Tests import the installed package, catching packaging mistakes","Speed","Required"], 1, "So a file that is missing in the package is noticed in the tests."],
+  ["m", "Environment markers like `; python_version < \"3.11\"` do what?", ["Comments","Pin Python","Nothing","Make a dependency conditional on the environment"], 3, "Here the package is needed only on versions before 3.11."],
+  ["m", "Which tool is an all-in-one fast Python package and project manager written in Rust?", ["uv","pipenv","tox","twine"], 0, "It manages Python versions, environments, lock files and tools."],
+  ["m", "PEP 723 inline script metadata lets you…", ["type-check scripts","sign scripts","declare dependencies in a comment block of a single-file script","compile scripts"], 2, "`uv run script.py` reads the block and installs what is needed."],
+  ["o", `index = {"b": {"2.0": {"x": 2}, "1.0": {"x": 1}}}
+have_x = 1
+rejected = []
+def newest(name):
+    for v in sorted(index[name], reverse=True):
+        if index[name][v]["x"] <= have_x:
+            return v
+        rejected.append(v)
+print(newest("b"), rejected)`, ["2.0 []","1.0 []","None ['2.0', '1.0']","1.0 ['2.0']"], 3, "The resolver tries the newest first, and goes back when it does not fit."],
+  ["o", `import tomllib
+cfg = tomllib.loads('''
+[project]
+name = "shopkit"
+version = "1.2.0"
+dependencies = ["httpx>=0.27", "pydantic>=2,<3"]
+[project.optional-dependencies]
+dev = ["pytest"]
+''')
+print(cfg["project"]["name"], len(cfg["project"]["dependencies"]), cfg["project"]["optional-dependencies"]["dev"])`, ["shopkit 1 ['pytest']","shopkit 2 ['pytest']","1.2.0 2 []","TOMLDecodeError"], 1, "tomllib is part of the standard library since 3.11 and only reads."],
+  ["o", `print("1.10" > "1.9", tuple(map(int, "1.10".split("."))) > tuple(map(int, "1.9".split("."))))`, ["True True","True False","False True","False False"], 2, "Text goes letter by letter, and “1” comes before “9”."],
+  ["o", `import re
+spec = "pydantic>=2,<3; python_version >= '3.9'"
+name = re.match(r"[A-Za-z0-9_.-]+", spec).group()
+req, _, marker = spec.partition(";")
+print(name, req[len(name):].strip(), marker.strip())`, ["pydantic >=2,<3 python_version >= '3.9'","pydantic>=2,<3 '' ''","pydantic 2 3","TypeError"], 0, "Name, range, condition. In real code take packaging.requirements."],
+  ["o", `import importlib.metadata as md
+ep = md.EntryPoint(name="cli", value="json.tool:main", group="console_scripts")
+print(ep.module, ep.attr, ep.group)`, ["json tool.main console_scripts","json.tool main console_scripts","cli main console_scripts","ImportError"], 1, "A console command is an entry point in the group console_scripts."],
+  ["o", `def compatible(v, spec):
+    base = tuple(map(int, spec.split(".")))
+    ver = tuple(map(int, v.split(".")))
+    upper = base[:-1][:-1] + (base[-2] + 1,) if len(base) > 1 else (base[0] + 1,)
+    return base <= ver[:len(base)] and ver[:len(upper)] < upper
+print([compatible(v, "1.4") for v in ["1.4.0", "1.9.2", "2.0.0", "1.3.9"]])`, ["[True, False, False, False]","[True, True, True, False]","TypeError","[True, True, False, False]"], 3, "1.9.2 still belongs to 1, but 2.0.0 does not."],
+  ["o", `wheel = "orjson-3.10.7-cp312-cp312-manylinux_2_17_x86_64.whl"
+name, version, py, abi, plat = wheel[:-4].split("-")
+print(name, version, py, plat.split("_")[-2] + "_" + plat.split("_")[-1])`, ["orjson 3.10.7 cp312 x86_64","orjson 3.10.7 py3 any","orjson cp312 3.10.7 x86_64","ValueError"], 0, "Name, version, Python, ABI and platform, separated by hyphens."],
+  ["o", `deps = {"httpx": ">=0.27", "pydantic": ">=2,<3"}
+lock = {"httpx": "0.27.2", "pydantic": "2.9.1", "anyio": "4.6.0"}
+print(sorted(set(lock) - set(deps)), all(k in lock for k in deps))`, ["[] True","['anyio'] False","['anyio'] True","['httpx'] True"], 2, "anyio is not named by you, but httpx needs it. The lock file holds this too."],
+  ["o", `import importlib.metadata as md
+try:
+    md.version("definitely-not-installed-pkg")
+except md.PackageNotFoundError:
+    print("not installed")`, ["0.0.0","None","ImportError","not installed"], 3, "With this you can also ask for a package that may be missing."],
+  ["o", `script = '''# /// script
+# requires-python = ">=3.11"
+# dependencies = ["httpx"]
+# ///
+import httpx'''
+block = [l[2:] for l in script.splitlines() if l.startswith("# ") and "///" not in l]
+print(block)`, ["['script']","['requires-python = \">=3.11\"', 'dependencies = [\"httpx\"]']","[]","['httpx']"], 1, "The block is a comment for Python, and a tool reads it as TOML."],
+  ["o", `groups = {"test": ["pytest"], "dev": ["mypy", {"include-group": "test"}]}
+def expand(name):
+    out = []
+    for item in groups[name]:
+        if isinstance(item, dict):
+            out += expand(item["include-group"])
+        else:
+            out.append(item)
+    return out
+print(expand("dev"), len(groups["dev"]))`, ["['mypy', 'test'] 2","['mypy'] 1","['mypy', 'pytest'] 2","RecursionError"], 2, "A group may include another one. So you need not write anything twice."],
+  ["o", `import json
+lock = {"package": [{"name": "a", "version": "1.0", "hash": "sha256:abc"}]}
+pinned = [f"{p['name']}=={p['version']} --hash={p['hash']}" for p in lock["package"]]
+print(pinned)`, ["['a==1.0 --hash=sha256:abc']","['a>=1.0']","['a']","KeyError"], 0, "pip then refuses every file whose hash does not match."],
+  ["t", "Explain virtual environments and why system-wide installs are discouraged.", "A virtual environment is a directory containing its own site-packages and a python executable linked to a base interpreter; activating it just puts its bin/Scripts first on PATH. Each project gets isolated dependencies, so conflicting versions between projects (Django 4 vs 5) do not clash, and the OS’s own Python tools are not broken by upgrades. System-wide installs mix dependencies across projects, require admin rights, and are now refused on many distros (PEP 668). Use venvs per project (python -m venv, uv venv), pipx/uv tool for global CLI apps, and treat venvs as disposable, recreated from lock files."],
+  ["t", "What goes into pyproject.toml, and how do ranges differ from lock files?", "pyproject.toml declares the build system ([build-system] requires/build-backend), project metadata ([project]: name, version or dynamic version, requires-python, dependencies with compatible ranges, optional extras, scripts, entry points, readme, license, classifiers) and tool configuration ([tool.ruff], [tool.mypy], [tool.pytest.ini_options]). Ranges express what versions are compatible (`pydantic>=2,<3`) so the package can coexist with others; lock files record the exact resolved versions (and hashes) of every transitive dependency for reproducible application deployments. Libraries publish ranges; applications commit locks."],
+  ["t", "Compare wheels and sdists and explain platform tags.", "An sdist is a source archive with metadata; installing it requires running the build backend (and a C compiler for extensions). A wheel is a built archive that installers just unpack, fast and without build tools. Wheel filenames encode compatibility: `{name}-{version}-{python tag}-{abi tag}-{platform tag}.whl`, e.g. `py3-none-any` (pure Python), `cp312-cp312-manylinux_2_17_x86_64` (CPython 3.12, Linux glibc 2.17+, x86-64), or `cp39-abi3-…` (stable ABI for 3.9+). Packages with native code publish many wheels built in CI (cibuildwheel); missing wheels force source builds, a common installation failure."],
+  ["t", "How do entry points work and what are they used for?", "Entry points are named references (`module:attr`) registered in a distribution’s metadata under groups. `[project.scripts]` (group console_scripts) makes installers generate executable wrappers that import and call the target; custom groups like `[project.entry-points.\"myapp.plugins\"]` let any installed distribution advertise plugins. At runtime `importlib.metadata.entry_points(group=\"myapp.plugins\")` lists them and `ep.load()` imports the object. They decouple a host application from its plugins (pytest plugins, Flask commands, Sphinx extensions): installing a package is enough to extend the host."],
+  ["t", "What tools exist for dependency management, and how do you choose?", "pip installs packages; pip-tools compiles requirement files into hashed locks; Poetry and PDM manage projects with their own lock formats and build backends; uv (Rust) covers Python installation, venvs, dependency resolution, locking (`uv lock`), syncing (`uv sync`), script running and tools at high speed; pipx/uv tool install CLI applications in isolated environments; hatch provides environments and builds. Choose based on team needs and ecosystem; today uv is a strong default for new projects due to speed and scope. The underlying standards (pyproject.toml, PEP 440, PEP 508, wheels) keep projects portable between tools."],
+  ["t", "How do you publish a Python package safely?", "Set up metadata and a build backend in pyproject.toml, build with `python -m build` or `uv build`, validate with `twine check`, test installation from TestPyPI, then publish to PyPI using Trusted Publishing from CI (OIDC; no long-lived token) or a project-scoped API token stored as a CI secret. Enable 2FA, sign tags, keep a changelog, follow SemVer, and never re-use version numbers (releases are immutable; yank broken ones). For internal packages use a private index and protect against dependency confusion (namespaced names, index configuration)."],
+  ["t", "What does a reproducible Python deployment look like?", "Pin the interpreter version (`.python-version`, requires-python, base image tag). Resolve dependencies into a committed lock file with hashes. In CI and deployment, create a fresh environment and install exactly from the lock (`uv sync --frozen`, `pip install --require-hashes -r requirements.txt`). Build artefacts (wheels, Docker images) once and promote the same artefact through environments. In Docker, copy lock files before source to cache dependency layers, run as non-root, and avoid `pip install --upgrade` at runtime. Update dependencies deliberately via automated PRs with tests."],
+  ["t", "Explain PEP 440 versions and version specifiers.", "PEP 440 defines version syntax: release segments (1.4.2), pre-releases (2.0a1, 2.0b2, 2.0rc1), post-releases (1.0.post1), dev releases (1.1.dev3), epochs (1!2.0) and local versions (1.0+cuda12). Comparisons are semantic (1.10 > 1.9; pre-releases sort before the release and are excluded by default). Specifiers: ==, !=, <, <=, >, >=, ~= (compatible release: ~=1.4 means >=1.4,<2.0; ~=1.4.2 means >=1.4.2,<1.5), and === (arbitrary equality). Combine with commas. Environment markers (PEP 508) make requirements conditional (`; python_version < \"3.11\"`, `; sys_platform == \"win32\"`)."],
+  ["t", "What supply-chain risks affect Python projects and how do you mitigate them?", "Typosquatting (malicious packages with names close to popular ones), dependency confusion (public package shadows an internal name), compromised maintainer accounts publishing malicious releases, malicious install-time code in sdists (setup.py runs on install), and known vulnerabilities in dependencies. Mitigations: lock with hashes and review lock diffs; prefer wheels; use private indexes correctly (no public fallback for internal names); scan with pip-audit/OSV; limit and review new dependencies (popularity, maintenance, permissions); enable 2FA and Trusted Publishing for your own packages; pin CI actions; and run builds in isolated environments."],
+  ["t", "How should a monorepo with several Python packages be organised?", "Each package gets its own pyproject.toml (and src/ layout) with explicit dependencies on sibling packages; a workspace tool (uv workspaces, Poetry/PDM workspaces, pants/bazel at larger scale) manages a shared lock file and editable installs of local packages. CI runs tests only for affected packages and their dependents. Shared tooling configuration (ruff, mypy) lives at the root. Define dependency direction between packages (shared libraries never import applications), enforce it with import-linter, and version/publish packages independently when they are consumed outside the repo."],
+  ["c", "Parse requirement strings", "Write `parse_requirement(s)` returning a dict with `name` (normalised: lower-case, runs of `_`/`.`/`-` replaced by `-`), `extras` (sorted list), `specifier` (string, may be empty) and `marker` (string or None) for inputs like `\"Pydantic[email,dotenv]>=2,<3; python_version >= '3.9'\"`. Raise ValueError for empty names.", `def parse_requirement(s):
+    return {"name": s, "extras": [], "specifier": "", "marker": None}`, `r = parse_requirement("Pydantic[email,dotenv]>=2,<3; python_version >= '3.9'")
+assert r == {"name": "pydantic", "extras": ["dotenv", "email"], "specifier": ">=2,<3", "marker": "python_version >= '3.9'"}, r
+assert parse_requirement("typing_extensions") == {"name": "typing-extensions", "extras": [], "specifier": "", "marker": None}
+assert parse_requirement("zope.interface ~= 6.0")["specifier"] == "~=6.0"
+try:
+    parse_requirement(">=1.0"); raise AssertionError
+except ValueError:
+    pass`, `import re
+
+def parse_requirement(s):
+    req, _, marker = s.partition(";")
+    m = re.match(r"\\s*([A-Za-z0-9][A-Za-z0-9._-]*)\\s*(\\[([^\\]]*)\\])?\\s*(.*)$", req)
+    if not m:
+        raise ValueError("missing project name: " + s)
+    name = re.sub(r"[-_.]+", "-", m.group(1)).lower()
+    extras = sorted(e.strip() for e in (m.group(3) or "").split(",") if e.strip())
+    spec = m.group(4).replace(" ", "")
+    return {"name": name, "extras": extras, "specifier": spec, "marker": marker.strip() or None}`],
+  ["c", "Version comparison", "Write `Version(s)` supporting releases like `1.10.2`, pre-releases `2.0a1`/`2.0b2`/`2.0rc1` and comparisons (`<`, `==`, sorting) following PEP 440 ordering (pre-releases before the final release, a < b < rc; missing trailing zeros are equal: `1.0 == 1.0.0`).", `class Version:
+    def __init__(self, s):
+        self.s = s
+    def __lt__(self, other):
+        return self.s < other.s
+    def __eq__(self, other):
+        return self.s == other.s`, `vs = ["1.10.0", "1.9", "2.0rc1", "2.0", "2.0a1", "2.0b2", "1.0.0"]
+assert [str(v.s) for v in sorted(Version(x) for x in vs)] == ["1.0.0", "1.9", "1.10.0", "2.0a1", "2.0b2", "2.0rc1", "2.0"]
+assert Version("1.0") == Version("1.0.0") and Version("2.0rc1") < Version("2.0")`, `import re
+from functools import total_ordering
+
+@total_ordering
+class Version:
+    _pre_rank = {"a": 0, "b": 1, "rc": 2}
+    def __init__(self, s):
+        self.s = s
+        m = re.fullmatch(r"(\\d+(?:\\.\\d+)*)(?:(a|b|rc)(\\d+))?", s)
+        if not m:
+            raise ValueError("invalid version " + s)
+        release = [int(x) for x in m.group(1).split(".")]
+        while len(release) > 1 and release[-1] == 0:
+            release.pop()
+        pre = (self._pre_rank[m.group(2)], int(m.group(3))) if m.group(2) else (3, 0)
+        self.key = (tuple(release), pre)
+    def __eq__(self, other):
+        return self.key == other.key
+    def __lt__(self, other):
+        return self.key < other.key
+    def __hash__(self):
+        return hash(self.key)`],
+  ["c", "Lock file drift checker", "Write `check_lock(declared, lock)` where declared maps package → simple specifier (`\">=1.2\"`, `\"<3\"`, `\"==2.0\"`, or comma-separated combinations) and lock maps package → exact version. Return a sorted list of problems: `\"missing: X\"` for declared packages absent from the lock, `\"violates: X 1.0 not >=1.2\"` for locked versions that do not satisfy the specifier. Compare versions numerically.", `def check_lock(declared, lock):
+    return []`, `declared = {"httpx": ">=0.27,<1", "pydantic": ">=2,<3", "rich": ">=13"}
+lock = {"httpx": "0.26.0", "pydantic": "2.9.1", "anyio": "4.0"}
+assert check_lock(declared, lock) == ["missing: rich", "violates: httpx 0.26.0 not >=0.27"], check_lock(declared, lock)
+assert check_lock({"a": "==1.0"}, {"a": "1.0.0"}) == []`, `import operator, re
+
+OPS = {">=": operator.ge, "<=": operator.le, ">": operator.gt, "<": operator.lt, "==": operator.eq, "!=": operator.ne}
+
+def _v(s):
+    parts = [int(x) for x in s.split(".")]
+    while len(parts) > 1 and parts[-1] == 0:
+        parts.pop()
+    return tuple(parts)
+
+def check_lock(declared, lock):
+    problems = []
+    for name, spec in declared.items():
+        if name not in lock:
+            problems.append("missing: " + name)
+            continue
+        for clause in spec.split(","):
+            m = re.match(r"\\s*(>=|<=|==|!=|>|<)\\s*(\\S+)", clause)
+            op, ver = m.group(1), m.group(2)
+            if not OPS[op](_v(lock[name]), _v(ver)):
+                problems.append(f"violates: {name} {lock[name]} not {op}{ver}")
+                break
+    return sorted(problems)`],
+],
+/* == end packaging == */
 };
