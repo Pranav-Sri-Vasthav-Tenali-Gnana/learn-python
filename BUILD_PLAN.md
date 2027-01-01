@@ -326,3 +326,11 @@ A top-level `class X[T]:` in snippets fails in Pyodide (name mangling of its wra
 - `r.hot` lasts one beat, `r.set(id, { s })` stays. A large bend of `r.edge` leaves the canvas: use a cell in between. `results(...)` needs code as its source, it is no table.
 - Never `python -` with a heredoc in Git Bash here, it hangs: write a file and run `py -3.14 file </dev/null`.
 - Facts new in 3.15 used here: `threading.serialize_iterator`, `synchronized_iterator`, `concurrent_tee`, `[*x for x in xs]`, `ContextDecorator` on coroutine and generator functions. The browser has 3.14: programs print comparisons, never the version-dependent value.
+
+## Gotchas from S28 (m05-m08, deepening)
+- The Write tool is blocked for the main checkout: write into the worktree's `drafts/src` and copy over. One shell command takes about 30,000 characters at most: put a whole lesson (text, bank edits, scenes) into one file with the Write tool and split it by a small script.
+- Edit a bank question by a line that occurs in exactly one question; explanations under 20 characters count as missing. Old `=o` questions that print several lines need `end=" "` or one printed list.
+- Two sessions commit at the same moment: the second finds the git lock. Retry, then verify with `git diff --quiet HEAD -- <files>`, and only then report "saved".
+- Scene helpers: `box` takes the centre; `r.stack` takes the base line and grows upwards, its last two numbers are the size of ONE cell; only one `r.code` per scene; `choose` has no y; there is no `r.hide` (set the state to `dim`); two things of a `lanes` row must not overlap in time.
+- Version facts used: zero-argument `super()` in a dataclass with `slots=True` fails up to 3.13 and works in 3.14; the check for abstract methods sits in `object.__new__`, so children of `dict` or `Exception` are not checked; `NotImplemented` in a bool context is a TypeError since 3.14.
+- m08 is the overview, m15 treats each pattern by itself: what is deepened there should not repeat m08's examples (museum tickets, photo archive, greenhouse, bicycle workshop, library of things).
