@@ -932,498 +932,6 @@ TypeError: use & and brackets, not 'and'
   cheat: ["Never `eval` foreign text; empty builtins do not help. Allow single things, refuse the rest.","Token = kind, value, column; long signs (`>=`) before short ones (`>`).","Grammar in floors: weak operators on top, brackets lead back to the top.","Recursive descent: one method per rule, `while` for repetition, at the end nothing may be left.","Nodes: frozen dataclasses; `interpret(ctx)` in each, or one `match` function per question.","Python syntax is enough? `ast.parse(text, mode=\"eval\")` and walk it yourself.","Parse once, calculate often; then closures or SQL.","Limit length, depth and growth; plain data in the context."],
 }),
 /* == end dp-interpreter == */
-/* == dp-iterator == */
-'dp-iterator': lesson({
-  min: 38,
-  learn: ["Separate a collection from the position within it","Write the classic iterator class and the same with yield","Avoid the empty second round of single-use iterators","Offer several orders and hide pages of a server","Know what happens when a collection changes during the walk","Close what was only half read"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["user","The listener","user","wants the next song"],["it","The iterator","play","knows the position"],["coll","The playlist","db","knows the songs"],["next","next()","trend","one at a time"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "Two listeners", h: "Who remembers where you stopped?", 
-      p: ["A playlist with five songs, and two people are listening to it. Noor is at the fourth song, Ben has just begun. Where is the position kept? If the *playlist* knew it, each click by Ben would throw Noor back. So each of the two needs something of their own, a kind of bookmark: it knows the playlist, knows where it is, and can do one thing, “give me the next one”. The playlist itself stays as it was, and knows neither Noor nor Ben.",
-          "This bookmark is the pattern **Iterator**. Python has it built so deeply into the language that one hardly sees it: each `for` loop makes such a bookmark, uses it, and throws it away. How the protocol works in detail is shown in the module on iteration. Here we look at it as a *design*: what it separates, when you write your own, how a server with thousands of pages can hide behind it, and what goes wrong when two people use the same bookmark."],
-      c: ["key","The collection knows the things, the iterator knows the position. So many can walk at once."], on: ["coll"], o: {"mem":{"l":"Two listeners","c":["one playlist, two listeners","two bookmarks","Noor at 4, Ben at 1"],"hl":[2]}},
-      f: [["coll","mem","good","two bookmarks"]], note: "noor, ben = iter(playlist), iter(playlist)", m: ["one playlist, two listeners","two bookmarks","Noor at 4, Ben at 1"] },
-    { tag: "PROBLEM", n: "Hands inside", h: "What is wrong with playlist.songs[i]?", 
-      p: ["The first version of the player says `for i in range(len(playlist.songs)): play(playlist.songs[i])`. It reaches into the playlist and relies on three things: that there is a list, that it is called `songs`, and that everything lies in memory. Then folders arrive, so songs lie within folders within folders. Then the long playlists of other people, which the server hands out in pages of 50. Each time the player has to be changed, and with it the search, the export and the statistics, for all of them have copied the same loop.",
-          "What these callers really want is always the same and very little: one song after the other, until there are no more. They do not want to know how it is stored. So the collection should offer just that, and keep the rest to itself. You recognise the problem by loops with an index, by names such as `.nodes`, `.next_page` or `._items` in foreign code, and by the fact that changing the storage breaks ten files."],
-      c: ["warn","Whoever loops over the insides must be rewritten as soon as the insides change."], bad: ["user"], o: {"mem":{"l":"Hands inside","c":["list → folders → pages","four loops over .songs[i]","four places break each time"],"hl":[2]}},
-      f: [["user","mem","bad","four loops over .songs[i]"]], note: "for i in range(len(playlist.songs)): play(playlist.songs[i])", m: ["list → folders → pages","four loops over .songs[i]","four places break each time"] },
-    { tag: "CONCEPT", n: "The bookmark", h: "Which roles are there?", 
-      p: ["Two roles carry the pattern. The **iterable** is the collection. It has one duty: when asked, it makes a fresh iterator, `__iter__()`. The **iterator** is the bookmark. It has `__next__()`, which returns the next element and moves on, and which says with the exception `StopIteration` that nothing is left. The book has two more methods, `first()` and `isDone()`. Python leaves them out: whoever wants to start again takes a new bookmark.",
-          "A `for` loop is nothing but these two calls. It asks `iter(playlist)` once, then `next(…)` again and again, and catches `StopIteration` at the end. So everything that keeps to the protocol fits everywhere: in `list()`, `sum()`, `max()`, `zip()`, in unpacking, in a `for`. An iterator also has an `__iter__`, which returns **itself**, so that you can put a half-read bookmark into a loop and go on from there."],
-      c: ["key","Iterable: “I make you a bookmark.” Iterator: “Here is the next one”, or StopIteration."], on: ["it"], o: {"mem":{"l":"The bookmark","c":["for song in playlist","iter() once, next() again and again","StopIteration ends the loop"],"hl":[2]}},
-      f: [["it","mem","good","iter() once, next() again and again"]], note: "it = iter(playlist); next(it); next(it); …", m: ["for song in playlist","iter() once, next() again and again","StopIteration ends the loop"], hub: [["java","dp-iterator"]] },
-    { tag: "SOLUTION", n: "By hand", h: "What does the classic class look like?", 
-      p: ["Songs in folders form a tree. An iterator for it must remember, after each song, where it has to go on. With a list one number is enough. Here it needs a **stack** of what is still to come. `__next__` takes the topmost thing: if it is a song, return it; if it is a folder, put its contents onto the stack, in reverse order so that the first lies on top, and take again. If the stack is empty, `raise StopIteration`.",
-          "It is 15 lines, and the work is hard to follow, because the method must return after each song and find its way back at the next call. All that a normal function keeps in its local variables has to be written into `self`. Do you need such a class today? Seldom: when the bookmark should be able to do more than `next`, for example look ahead without moving on, go back, or be saved to disk and continued tomorrow. For everything else there is a shorter way."],
-      c: ["key","The iterator carries everything it needs to continue: a number for a list, a stack for a tree."], on: ["it"], o: {"mem":{"l":"By hand","c":["stack [folder B, song 1]","pop song 1, return it","next time: open folder B"],"hl":[2]}},
-      f: [["it","mem","good","pop song 1, return it"]], note: "def __next__(self): while self.todo: x = self.todo.pop() …; raise StopIteration", m: ["stack [folder B, song 1]","pop song 1, return it","next time: open folder B"] },
-    { tag: "SOLUTION", n: "The same with yield", h: "How do four lines do it?", 
-      p: ["A function with `yield` is an iterator factory. At `yield song` it hands out a value and **freezes**, with all its variables and the line it was in. At the next `next()` it goes on from there. So Python does by itself what we wrote into `self` with so much trouble. The `__iter__` of the playlist simply becomes a generator method: go through the contents, `yield` a song, and for a folder `yield from` it. When the function ends, `StopIteration` comes on its own.",
-          "It solves the other problem as well. Each call of `__iter__` starts the function **anew**, so every loop has its own bookmark without your doing anything. Take care with very deep trees: each `yield from` is one more sleeping generator, and each song travels up through all of them. From a few hundred levels on, take a loop with your own stack inside the generator. That is the classic solution again, only without the class around it."],
-      c: ["key","Write `__iter__` as a generator. The frozen function is the bookmark."], on: ["coll"], o: {"mem":{"l":"The same with yield","c":["for x in self.items","a song: yield x · a folder: yield from x","4 lines instead of 15"],"hl":[2]}},
-      f: [["coll","mem","good","a song: yield x · a folder: yield from x"]], note: "def __iter__(self): for x in self.items: yield from x if isinstance(x, Folder) else [x]", m: ["for x in self.items","a song: yield x · a folder: yield from x","4 lines instead of 15"] },
-    { tag: "PROBLEM", n: "The empty second round", h: "Why is the average suddenly wrong?", 
-      p: ["`average(songs)` calculates `sum(s.length for s in songs) / sum(1 for s in songs)`. With a list it works. With a generator it stops with `ZeroDivisionError`, for the first round has used the bookmark up, and the second finds it at the end. Often it is worse, because there is *no* error: a report is simply empty, or the check “are there any?” has eaten the first element. A generator, a file, `map`, `zip`, `filter`: all of them are bookmarks and can be used once.",
-          "The cure depends on the side you are on. As the **author of a collection**, never return `self` from `__iter__`, unless it really is an iterator. Otherwise two loops share one bookmark, and a loop within a loop ends after the first round. As the **author of a function** that needs two rounds, begin with `songs = list(songs)`, or refuse: `if iter(songs) is songs` tells you that somebody has handed you a bookmark and not a collection."],
-      c: ["warn","Bookmarks can be used once. Need two rounds? Make a list first, or demand a real collection."], bad: ["it"], o: {"mem":{"l":"The empty second round","c":["songs = (s for s in all_songs)","sum() reads it to the end","the second sum() gets nothing: 0"],"hl":[2]}},
-      f: [["it","mem","bad","sum() reads it to the end"]], note: "if iter(x) is x:  # a single-use iterator, not a collection", m: ["songs = (s for s in all_songs)","sum() reads it to the end","the second sum() gets nothing: 0"] },
-    { tag: "SOLUTION", n: "Several orders", h: "How do you offer more than one way through?", 
-      p: ["One collection can be walked in many ways: in order, by artist, backwards, at random, folder by folder. Do not give `__iter__` a parameter, and above all do not build a switch `playlist.mode = \"shuffle\"`, for that would change the way of all the others too. Instead give each order a **method with a name**, which is a generator: `playlist.by_artist()`, `playlist.shuffled(seed)`. `__iter__` itself keeps the most natural order. That is what `dict` does with `items()` and `values()`.",
-          "For backwards there is a fixed place: `__reversed__`, which is called by `reversed(playlist)`. Without it, Python tries `__len__` together with `__getitem__`, and if those are missing too, it raises a `TypeError`. A neighbour worth knowing is `in`: if your class has no `__contains__`, then `song in playlist` walks through the whole iterator and compares. With a generator this even *uses it up* as far as the song, which is a mean little trap."],
-      c: ["key","The natural order in `__iter__`, every other one as a generator method with a name."], on: ["coll"], o: {"mem":{"l":"Several orders","c":["playlist.by_artist() and a for loop at the same time","two separate bookmarks","nobody disturbs the other"],"hl":[2]}},
-      f: [["coll","mem","good","two separate bookmarks"]], note: "def by_artist(self): yield from sorted(self, key=lambda s: s.artist)", m: ["playlist.by_artist() and a for loop at the same time","two separate bookmarks","nobody disturbs the other"] },
-    { tag: "SOLUTION", n: "A server behind it", h: "How do you hide 200 pages?", 
-      p: ["Now the songs are on a server, which hands out 50 at a time, together with a sign for the next page. Without the pattern every caller has its own loop with `cursor`, `has_more` and a mistake at the last page. With it there is *one* generator: fetch a page, `yield from` its songs, take the sign, and stop if there is none. The caller writes `for song in client.songs():` and never learns that there are pages. This is the most useful iterator you will write at work.",
-          "It is **lazy**: the second page is fetched only when somebody wants the 51st song. Who breaks off after ten has paid for one request. `itertools.islice(songs, 10)` takes ten and then asks no more. The other side of it: an error of the network now appears in the *middle* of the caller’s loop, where nobody expects it, and a slow loop keeps the sign of the page so long that it may expire. So do the retries inside the generator, and say in its description that it makes requests."],
-      c: ["key","One generator hides pages, signs and retries. It fetches only what somebody asks for."], on: ["next"], o: {"mem":{"l":"A server behind it","c":["islice(client.songs(), 60)","page 1, page 2","2 requests instead of 200"],"hl":[2]}},
-      f: [["next","mem","good","page 1, page 2"]], note: "while True: page = fetch(cursor); yield from page.items; cursor = page.next; if not cursor: return", m: ["islice(client.songs(), 60)","page 1, page 2","2 requests instead of 200"], hub: [["rest","pagination"]] },
-    { tag: "THEORY", n: "Who is driving?", h: "Who decides about the pace?", 
-      p: ["There are two ways of walking. With an **external** iterator the caller drives: it says `next()` when it is ready. With an **internal** one the collection drives: you hand it a function, and it calls that for each element, as `playlist.each(play)` or `os.walk` once did with a callback. The internal form is often easier to write for trees, and that is why many older libraries have it. It is also weaker. You cannot just stop in the middle, and above all you cannot walk through **two collections at once**.",
-          "Try to merge two sorted playlists with `each`: impossible, since the first one does not let go until it is finished. With two bookmarks it is easy: look at both, take the smaller one, move that one on. This is what `heapq.merge` does, and `zip` works by the same principle. Generators finally remove the old argument for the internal form, because inside they are written like one, as a simple loop, and outside they behave like a bookmark."],
-      c: ["key","External: the caller says “next”. Internal: the collection calls you. Only the external one can be merged and stopped."], on: ["next"], o: {"mem":{"l":"Who is driving?","c":["two sorted playlists","next(a), next(b), take the smaller one","heapq.merge(a, b)"],"hl":[2]}},
-      f: [["next","mem","good","next(a), next(b), take the smaller one"]], note: "playlist.each(play)   versus   for song in playlist: play(song)", m: ["two sorted playlists","next(a), next(b), take the smaller one","heapq.merge(a, b)"] },
-    { tag: "PROBLEM", n: "The floor moves", h: "What if somebody deletes during the walk?", 
-      p: ["Noor listens, and Ben removes the song before hers. Her bookmark says “position 3”, but all songs have moved up by one, and so she skips one. That is exactly what a Python list does: **no error, one element is missing**. A dictionary or a set notices it and stops with `RuntimeError: dictionary changed size during iteration`. That looks less friendly, but is the better answer, for a loud error is found on the first day and a skipped song never.",
-          "For your own collection you have to *decide*, and write it down. Either walk over a **copy**, `for x in list(self._items)`: always right, costs memory, and Noor hears the old state. Or count the changes: each change raises `self._version`, the iterator remembers its number and raises an exception if it no longer fits. As a caller, never delete from what you are walking over; build a new list instead: `songs = [s for s in songs if not s.skip]`. Since Python 3.15 `threading.serialize_iterator` lets several threads share one iterator safely."],
-      c: ["warn","Lists skip in silence, dicts and sets raise. Walk over a copy or build something new."], bad: ["coll"], o: {"mem":{"l":"The floor moves","c":["[1, 2, 2, 3], remove each 2 during the loop","the second 2 moves into the gap","[1, 2, 3]"],"hl":[2]}},
-      f: [["coll","mem","bad","the second 2 moves into the gap"]], note: "for song in list(playlist): …   # a copy: may be changed", m: ["[1, 2, 2, 3], remove each 2 during the loop","the second 2 moves into the gap","[1, 2, 3]"] },
-    { tag: "PROBLEM", n: "Half read", h: "Who closes the file if you stop early?", 
-      p: ["A generator opens a file and yields its lines. The caller finds what it wants in line 3 and leaves with `break`. The generator does not notice. It sleeps at its `yield`, with the file open. In CPython it is mostly collected right after, and then its `finally` runs; but if anybody still holds it, or on PyPy, the file stays open for an unknown time. With a database connection from a pool this is how a server is standing still at noon.",
-          "The tool is called `close()`. It raises `GeneratorExit` at the place where the generator sleeps, so that `with` and `finally` inside do their work. You rarely call it yourself: `with contextlib.closing(lines(path)) as rows:` does it at the end of the block, whatever happens. Inside the generator the rule is: clean up in `finally` or `with`, and never catch `GeneratorExit` and go on with another `yield`, or Python raises a `RuntimeError`. A cleaner design opens the file *outside* and hands the open file in."],
-      c: ["warn","`break` does not end a generator. If it holds something, close it with `contextlib.closing`."], bad: ["next"], o: {"mem":{"l":"Half read","c":["break at line 3","the generator sleeps with the file open","closing(…) ends it at once"],"hl":[2]}},
-      f: [["next","mem","bad","the generator sleeps with the file open"]], note: "with contextlib.closing(read_lines(path)) as lines: …", m: ["break at line 3","the generator sleeps with the file open","closing(…) ends it at once"] },
-    { tag: "CASE", n: "In the wild", h: "Which iterators do you use every day?", 
-      p: ["`open(path)` gives you lines one at a time, and so a file of 50 GB fits into 50 MB. `os.scandir` and `Path.rglob` walk through folders. `csv.reader`, `re.finditer`, a cursor from `sqlite3`: all of them bookmarks. Django has `queryset.iterator()`, which does not keep the rows, boto3 has paginators, which hide the pages of AWS. With `__aiter__` and `__anext__` there is the same pattern for waiting: `async for token in stream` is how the answer of a language model arrives, piece by piece.",
-          "And bookmarks can be put behind each other. `lines → parsed → only the long ones → the first ten` is a chain of generators, in which one element at a time goes through all stations, and nothing in between is stored. `itertools` has the parts for it, such as `chain`, `groupby` and, since Python 3.12, `batched`. Python 3.15 makes one more thing short: `[*album for album in albums]` unpacks the inner ones, where you needed a double loop or `chain.from_iterable` before."],
-      c: ["key","Files, cursors, paginators, streams: one element at a time, and they can be chained."], on: ["user"], o: {"mem":{"l":"In the wild","c":["50 GB of log lines","filter → parse → islice(10)","ten results, one line in memory"],"hl":[2]}},
-      f: [["user","mem","good","filter → parse → islice(10)"]], note: "async for token in stream: print(token, end=\"\")", m: ["50 GB of log lines","filter → parse → islice(10)","ten results, one line in memory"] },
-    { tag: "INTERVIEW", n: "When not", h: "When is a list the better answer?", 
-      p: ["Lazy is not better in itself. A bookmark has no length, no index, no second round, and its errors come later than you think. If 200 songs fit into memory easily and the caller wants to sort, count and show them, **return a list**. A function that returns a generator although nobody needs it only produces the empty second round. And do not write a class with `__iter__` around a single list if it adds nothing else; the list can already do that.",
-          "In an interview two questions are likely. “Iterable or iterator?”: the first makes bookmarks as often as you like, the second is one. “How does it differ from Visitor?”: an iterator **delivers** the elements and knows nothing of what is done with them; a visitor **is** what is done, and gets by the type of each element to the right method. They go well together. Name `__iter__` as a factory method as well: the collection decides which class of iterator you get."],
-      c: ["key","Small and read more than once: a list. Large, endless or from far away: an iterator."], on: ["coll"], o: {"mem":{"l":"When not","c":["200 songs: show, count, sort","three rounds","return a list"],"hl":[2]}},
-      f: [["coll","mem","good","three rounds"]], note: "iterable → many iterators · iterator → one walk", m: ["200 songs: show, count, sort","three rounds","return a list"],
-      table: [["Question","List","Iterator"],["second round?","yes","no, used up"],["len(), [3]","yes","no"],["memory","everything","one element"],["first result","after everything","at once"]] },
-    { tag: "RECAP", n: "One after the other", h: "What do you take along?", 
-      p: ["Keep the position out of the collection. Write `__iter__` as a generator, so each loop gets a fresh bookmark, and give other orders methods of their own. Hide pages, signs and retries in one generator. Remember that a bookmark works once, that lists skip in silence when they are changed, and that a half-read generator has to be closed if it holds anything.",
-          "Noor and Ben hear the same playlist, and it is now a tree of folders on a server with pages. The player did not have to change a single line. But the two want more: when Noor presses pause, the button, the display, the lamp and Ben’s telephone should react, and each of them has begun to call the others directly. Six parts and 30 connections, and nobody knows any more who calls whom. That calls for somebody in the middle, and this is the next pattern: Mediator."],
-      c: ["key","Things here, position there. One at a time, as many walks as you like."], on: ["next"], o: {"mem":{"l":"One after the other","c":["list → tree → server","the same for loop","the player stays as it was"],"hl":[2]}},
-      f: [["next","mem","good","the same for loop"]], note: "for song in playlist: play(song)", m: ["list → tree → server","the same for loop","the player stays as it was"],
-      table: [["You want","Take"],["a collection for loops","`__iter__` with yield"],["another order","a generator method with a name"],["two rounds","list(x) first"],["safe cleaning up","contextlib.closing"]] },
-  ],
-  code: { title: 'PYTHON', name: "playlist.py", src: `class Song:
-    def __init__(self, title, artist): self.title, self.artist = title, artist
-    def __repr__(self): return self.title
-
-class Folder:
-    """The Pythonic form: __iter__ is a generator, so every loop gets its own bookmark."""
-    def __init__(self, *items): self.items = items
-    def __iter__(self):
-        for x in self.items:
-            if isinstance(x, Folder): yield from x
-            else: yield x
-    def by_artist(self):                     # another order: a method with a name
-        yield from sorted(self, key=lambda s: s.artist)
-    def __reversed__(self):
-        for x in reversed(self.items):
-            if isinstance(x, Folder): yield from reversed(x)
-            else: yield x
-
-class Bookmark:
-    """The classic form: everything needed to go on stands in self. It can also peek."""
-    def __init__(self, folder): self.todo = list(reversed(folder.items))
-    def __iter__(self): return self          # an iterator returns itself
-    def __next__(self):
-        while self.todo:
-            x = self.todo.pop()
-            if not isinstance(x, Folder): return x
-            self.todo += reversed(x.items)   # the first one must lie on top
-        raise StopIteration
-    def peek(self, default=None):
-        for x in self:
-            self.todo.append(x)
-            return x
-        return default
-
-music = Folder(Song("So What", "Miles"), Folder(Song("Naima", "John"), Folder(Song("Gloria", "Patti")),
-               Song("Blue Train", "John")), Song("Ruby", "Thelonious"))
-print("for       :", list(music))
-print("classic   :", list(Bookmark(music)))
-print("by artist :", list(music.by_artist()))
-print("backwards :", list(reversed(music)))
-
-noor, ben = iter(music), iter(music)
-next(noor), next(noor)
-print("Noor hears", next(noor), "- Ben hears", next(ben))
-
-b = Bookmark(music)
-print("peek:", b.peek(), "| next:", next(b), "| next:", next(b))
-
-it = iter(music)                             # what a for loop really does
-while True:
-    try: song = next(it)
-    except StopIteration: break
-print("the last one was", song)
-walk = iter(music)
-print("any() stops early:", any(s.title == "Naima" for s in walk), "| what is left:", list(walk))`, out: `for       : [So What, Naima, Gloria, Blue Train, Ruby]
-classic   : [So What, Naima, Gloria, Blue Train, Ruby]
-by artist : [Naima, Blue Train, So What, Gloria, Ruby]
-backwards : [Ruby, Blue Train, Gloria, Naima, So What]
-Noor hears Gloria - Ben hears So What
-peek: So What | next: So What | next: Naima
-the last one was Ruby
-any() stops early: True | what is left: [Gloria, Blue Train, Ruby]
-` },
-  codes: [{ title: 'PYTHON', name: "pages.py", src: `import itertools
-
-SERVER = [[f"song {n}" for n in range(p * 50 + 1, p * 50 + 51)] for p in range(200)]
-requests = []
-
-def fetch(cursor):                           # one request: 50 songs and the sign of the next page
-    requests.append(cursor)
-    if len(requests) == 2: raise ConnectionError("network trouble")
-    return SERVER[cursor], (cursor + 1 if cursor + 1 < len(SERVER) else None)
-
-def songs(retries=2):
-    """All songs, page by page. Makes requests while you loop."""
-    cursor = 0
-    while cursor is not None:
-        for attempt in range(retries + 1):
-            try:
-                page, following = fetch(cursor)
-                break
-            except ConnectionError:
-                if attempt == retries: raise
-        yield from page
-        cursor = following
-
-print("first ten:", list(itertools.islice(songs(), 10))[-1], "| requests:", requests)
-requests.clear()
-print("first 60 :", list(itertools.islice(songs(), 60))[-1], "| requests:", requests)
-requests.clear(); requests += ["-", "-"]
-print("all      :", sum(1 for _ in songs()), "songs | requests:", len(requests) - 2)`, out: `first ten: song 10 | requests: [0]
-first 60 : song 60 | requests: [0, 1, 1]
-all      : 10000 songs | requests: 200
-` }, { title: 'PYTHON', name: "traps.py", src: `import contextlib, heapq
-
-# 1. used up after one round
-songs = [3, 5, 4]
-def average(lengths): return sum(lengths) / sum(1 for _ in lengths)
-print("list     :", average(songs))
-try: average(s for s in songs)
-except ZeroDivisionError: print("generator: ZeroDivisionError, the second round was empty")
-def safe(lengths):
-    if iter(lengths) is lengths: lengths = list(lengths)    # a bookmark, not a collection
-    return average(lengths)
-print("safe     :", safe(s for s in songs))
-
-class Shared:                                # wrong: one bookmark for all loops
-    def __init__(self, n): self.n, self.i = n, 0
-    def __iter__(self): return self
-    def __next__(self):
-        if self.i >= self.n: raise StopIteration
-        self.i += 1
-        return self.i
-s = Shared(3)
-print("loop in a loop:", [(a, b) for a in s for b in s])
-
-# 2. the floor moves
-numbers = [1, 2, 2, 3]
-for n in numbers:
-    if n == 2: numbers.remove(n)
-print("list while removing:", numbers)
-stock = {"a": 0, "b": 1}
-try:
-    for k in stock:
-        if not stock[k]: del stock[k]
-except RuntimeError as e: print("dict:", e)
-
-# 3. half read
-def lines():
-    print("  open")
-    try:
-        yield from ("one", "two", "three")
-    finally:
-        print("  closed")
-with contextlib.closing(lines()) as rows:
-    for row in rows:
-        if row == "two": break
-    print("  after break: still open")
-print("after the with block")
-
-# 4. two walks at once: only possible if the caller drives
-print(list(heapq.merge([1, 4, 9], [2, 3, 10])))`, out: `list     : 4.0
-generator: ZeroDivisionError, the second round was empty
-safe     : 4.0
-loop in a loop: [(1, 2), (1, 3)]
-list while removing: [1, 2, 3]
-dict: dictionary changed size during iteration
-  open
-  after break: still open
-  closed
-after the with block
-[1, 2, 3, 4, 9, 10]
-` }, { title: 'PYTHON', name: "new315.py", py: "3.15", src: `import threading
-from concurrent.futures import ThreadPoolExecutor
-
-albums = [["So What", "Blue in Green"], ["Naima"], []]
-print([*album for album in albums])          # since 3.15: unpacking in a comprehension
-
-def numbers():
-    for n in range(1, 2001): yield n
-
-shared = threading.serialize_iterator(numbers())    # since 3.15: one walk, many threads
-with ThreadPoolExecutor(4) as pool:
-    parts = list(pool.map(lambda _: list(shared), range(4)))
-together = sorted(n for part in parts for n in part)
-print("every number exactly once:", together == list(range(1, 2001)))`, out: `['So What', 'Blue in Green', 'Naima']
-every number exactly once: True
-` }],
-  quiz: [["Two loops over your collection disturb each other. What is the likely reason?",["`__iter__` returns self","`__len__` is missing","It is a generator method"],0,"Then both share one position. `__iter__` of a collection must make a new iterator."],["`for n in [1, 2, 2, 3]` removes each 2 from the list. What happens?",["RuntimeError","One 2 stays, without any error","Both are removed"],1,"The rest moves up by one, and the loop skips an element."],["The caller leaves a generator over a file with `break`. What closes the file reliably?",["The break","`contextlib.closing` around the generator","StopIteration"],1,"close() raises GeneratorExit at the yield, and then finally runs."]],
-  cheat: ["Collection: `__iter__` makes a new iterator. Iterator: `__next__`, and `__iter__` returns itself.","Shortest form: write `__iter__` as a generator; other orders are methods with a name.","Iterators work once: `iter(x) is x` finds them; for two rounds `list(x)`.","Pages: one generator with `yield from page`; requests only when somebody asks.","Lists skip in silence when changed during the loop; dicts and sets raise RuntimeError.","Half read: `with contextlib.closing(gen)`; clean up in `finally`.","External (next) can be stopped and merged, internal (callback) cannot.","Small and read several times: return a list."],
-}),
-/* == end dp-iterator == */
-/* == dp-mediator == */
-'dp-mediator': lesson({
-  min: 37,
-  learn: ["See when parts that call each other become a web","Put the rules between the parts into one object","Keep parts ignorant with plain callbacks","Stop echoes and endless loops of notifications","Run a mediator as one asyncio task with a queue","Split a mediator before it knows everything"],
-  met: ["Input", "Operation", "Result"],
-  boxes: [["btn","The button","zap","says: pressed"],["hub","The room","gear","knows the rules"],["lamp","The lamp","star","gets told"],["disp","The display","chart","gets told"]],
-  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
-  steps: [
-    { tag: "SETUP", n: "Film evening", h: "Who tells the lamp?", 
-      p: ["Noor presses “film” on the remote. The screen comes down, the lamp dims, the music stops, the telephone goes quiet. Somebody has programmed that, and in the first version the button did it: `lamp.dim(); music.stop(); screen.down(); phone.mute()`. Then the doorbell rings, and the film should pause, the lamp should come on a little. So the bell got its own calls. Then the telephone wanted to pause the film as well, and the lamp wanted to know whether the screen is down, because then it must not go to full brightness.",
-          "After a few weeks each thing in this room calls each other. Nobody can say any more what happens when the bell rings *during* a film while the telephone is muted, since the answer is spread over six files. What is missing is no device. It is someone who knows the **room**: a place where it is written what goes together. This someone is called Mediator."],
-      c: ["key","The parts can do something. What belongs together should be known by somebody else."], on: ["btn"], o: {"mem":{"l":"Film evening","c":["the bell rings during the film","six parts call each other","the rule stands in six files"],"hl":[2]}},
-      f: [["btn","mem","good","six parts call each other"]], note: "button → lamp, music, screen, phone · bell → screen, lamp · phone → …", m: ["the bell rings during the film","six parts call each other","the rule stands in six files"] },
-    { tag: "PROBLEM", n: "The web", h: "What does it cost when all know all?", 
-      p: ["Count the lines. With six parts of which each may call each other there are 6 · 5 = 30 connections; with ten parts there are 90. Not every one exists, but every one *could*, and so you have to look everywhere when you search for an effect. To test the lamp you need a screen, and the screen needs the music. And if you want to sell the button for the kitchen as well, it drags the whole living room along, because its code says `self.screen.down()`.",
-          "The second evil is the order. The button dims the lamp, the lamp asks the screen, the screen reports to the music, and the music calls the lamp. Which one comes first? It depends on who was written first. Such code is not complicated anywhere; each class is short and tidy. The complication sits **between** the classes, where no file stands for it. You see it by constructors with five other parts as parameters, and by imports that run in circles."],
-      c: ["warn","n parts know each other: up to n · (n − 1) connections, and the rules belong to nobody."], bad: ["btn"], o: {"mem":{"l":"The web","c":["6 parts","6 · 5 = 30 possible connections","with someone in the middle: 6"],"hl":[2]}},
-      f: [["btn","mem","bad","6 · 5 = 30 possible connections"]], note: "class Button: def __init__(self, lamp, music, screen, phone, bell): …", m: ["6 parts","6 · 5 = 30 possible connections","with someone in the middle: 6"] },
-    { tag: "CONCEPT", n: "The tower", h: "How do planes avoid each other?", 
-      p: ["Planes over an airport do not talk to each other about who lands first. Each talks to the **tower**, and the tower tells each one what to do. The pattern does exactly this. The **Mediator** holds the rules of how the parts work together. The parts, in the book *colleagues*, know only the mediator. They report “I was pressed”, “somebody rang”, and they can do something when they are told. A star has come out of the web: n connections, not n².",
-          "Watch the direction of the knowledge. A part reports *what happened to it*, never what should follow from that. “Pressed” is a report; “dim the lamp” would be a decision, and that belongs in the middle. If you keep to this, the button fits into any room, and you read the room’s behaviour from top to bottom in one class. The complication has not disappeared. It has got an address."],
-      c: ["key","Parts report what happened. Only the one in the middle decides what follows from it."], on: ["hub"], o: {"mem":{"l":"The tower","c":["button: “pressed”","the room: film mode","lamp.dim(), music.stop(), screen.down()"],"hl":[2]}},
-      f: [["hub","mem","good","the room: film mode"]], note: "colleague → mediator.notify(self, \"pressed\") → other colleagues", m: ["button: “pressed”","the room: film mode","lamp.dim(), music.stop(), screen.down()"], hub: [["java","dp-mediator"]] },
-    { tag: "SOLUTION", n: "The room decides", h: "What does the classic form look like?", 
-      p: ["Each part gets the mediator in its constructor and calls `self.room.notify(self, \"pressed\")`. The room creates the parts, holds them as attributes and has one method `notify(sender, event)`. In it the rules stand, best as a `match (sender, event)` or as one small method per rule: `on_bell`, `on_film`. Who wants to know what a ring at the door does opens this file and reads four lines.",
-          "In the book there is an abstract class `Mediator` as well, so that the same button can work in different rooms. In Python this is not needed as a base class, because any object with a `notify` is good enough; for the type checker you may write a small `Protocol`. What matters more: a part must never fetch its neighbour *through* the room. `self.room.lamp.dim()` in the button is the old web with a detour, only harder to see."],
-      c: ["key","One class holds the parts and the rules. `self.room.lamp.dim()` in a part is the old web again."], on: ["hub"], o: {"mem":{"l":"The room decides","c":["room.notify(bell, \"rang\")","film is running","screen.pause(), lamp.set(30)"],"hl":[2]}},
-      f: [["hub","mem","good","film is running"]], note: "def notify(self, sender, event): match sender, event: …", m: ["room.notify(bell, \"rang\")","film is running","screen.pause(), lamp.set(30)"] },
-    { tag: "SOLUTION", n: "Parts without a boss", h: "Must the button know the mediator at all?", 
-      p: ["In Python you can go a step further. The button takes a function: `Button(on_press=…)`. When it is pressed, it calls this function, and that is all it knows. The room plugs its methods in: `self.film = Button(on_press=self.start_film)`. No `notify`, no sender to be told apart, no event names as texts with typing errors. The rule “film button starts the film” is visible in the line where the button is built. This is how tkinter does it, `command=self.save`, and so do most modern interfaces.",
-          "In a test the button gets `calls.append`, and the lamp needs nothing at all. Compare the two forms: with `notify` all events run through one place, which is good for a log and for “ignore everything while the film is loading”. With callbacks each event has its own way, which is shorter and safer to rename. The pattern is in both of them, for what counts is that the **rules** stand in the middle, not what the method is called."],
-      c: ["key","Give a part a function, not a boss. The room plugs in its own methods."], on: ["btn"], o: {"mem":{"l":"Parts without a boss","c":["Button(on_press=self.start_film)","a press calls one method","the button knows no room"],"hl":[2]}},
-      f: [["btn","mem","good","a press calls one method"]], note: "self.film = Button(on_press=self.start_film)", m: ["Button(on_press=self.start_film)","a press calls one method","the button knows no room"] },
-    { tag: "THEORY", n: "One state, one rule", h: "Why do rules per event go wrong?", 
-      p: ["Rules such as “when the film starts, dim the lamp” and “when the bell rings, lamp to 30” seem harmless. But what should the lamp do if the film ends *while* somebody is at the door? Each event changes a bit, and the result depends on which order they came in. With four switches there are 16 situations, and nobody has thought of all of them. This is the reason why forms have a button that stays grey although everything has been filled in.",
-          "It is better to turn it round. The room keeps the **facts**, `film_on`, `at_door`, `night`, and has *one* method that calculates from them how everything must be: `lamp = 30 if at_door else 5 if film_on else 80`. Each event changes a fact and then calls `self.sync()`. Now the order does not matter; the same facts always give the same room. You may call `sync()` twice without harm, and a test is a table of facts and results. The web frameworks React and Vue live on this idea."],
-      c: ["key","An event changes a fact, and `sync()` calculates everything anew from the facts."], on: ["hub"], o: {"mem":{"l":"One state, one rule","c":["film_on and at_door, in any order","sync()","lamp = 30, every time"],"hl":[2]}},
-      f: [["hub","mem","good","sync()"]], note: "def sync(self): self.lamp.set(30 if self.at_door else 5 if self.film_on else 80)", m: ["film_on and at_door, in any order","sync()","lamp = 30, every time"],
-      table: [["film_on","at_door","lamp"],["no","no","80"],["yes","no","5"],["no","yes","30"],["yes","yes","30"]] },
-    { tag: "PROBLEM", n: "The echo", h: "Why does the program hang after one click?", 
-      p: ["The lamp reports every change, “I am at 30 now”. The room hears it, calls `sync()`, and that sets the lamp, and the lamp reports again. The two talk to each other until Python raises `RecursionError`. With two fields that convert into each other, euros and dollars, it is the same: one changes the other, which changes the first. Such echoes belong to this pattern like rust to iron, because the parts report *and* are told.",
-          "Three remedies, from the best to the most makeshift. **Report only real changes**: `if value == self.value: return` at the top of the setter, and most echoes die after one round. **Separate the two ways**: a click by a person reports, an order from the room does not; so there are two methods, `turned_by_hand()` and `set()`. And the flag: `if self.busy: return`, set at the beginning and taken back in `finally`. It works, but it also swallows real events that arrive in between. For those a queue is the clean answer."],
-      c: ["warn","The room sets, the part reports, the room sets … Report only when something has really changed."], bad: ["hub"], o: {"mem":{"l":"The echo","c":["lamp.set(30) twice","the second time nothing changes","no report, the echo dies"],"hl":[2]}},
-      f: [["hub","mem","bad","the second time nothing changes"]], note: "def set(self, value): if value == self.value: return", m: ["lamp.set(30) twice","the second time nothing changes","no report, the echo dies"] },
-    { tag: "SOLUTION", n: "The chat room", h: "What if the parts are all the same?", 
-      p: ["In a chat nobody has the addresses of the others. Alice sends her line to the room, and the room hands it to all except Alice. It is the same pattern, with one difference: here the one in the middle does not decide on rules between *different* parts, it **passes on** between equal ones. Yet it can do a lot that no single user could: refuse strangers, keep a history for latecomers, send a private line to one only, slow down somebody who writes too fast.",
-          "Two details come up in any real chat. Who leaves must be taken out of the list, or the room holds on to a dead user and sends into the void. Forgetting this is a slow memory leak; a `WeakSet` helps if nobody says goodbye reliably. And walk over a **copy** of the members while sending, for one of them may react to a message by leaving, and then the set would change under the loop. Both we have met before: the floor moves."],
-      c: ["key","Equal parts, and a room that passes on: it also holds the door, the history and the limits."], on: ["hub"], o: {"mem":{"l":"The chat room","c":["alice: “hi”","the room: everybody except alice","bob and carol get it"],"hl":[2]}},
-      f: [["hub","mem","good","the room: everybody except alice"]], note: "for m in list(self.members): if m is not sender: m.receive(text)", m: ["alice: “hi”","the room: everybody except alice","bob and carol get it"] },
-    { tag: "CONCEPT", n: "A hub by name", h: "Is an event bus a mediator?", 
-      p: ["Many projects have a central object with `bus.publish(\"film.started\")` and `bus.subscribe(\"film.started\", fn)`. Everybody knows only the bus, so the web is gone. Is that a Mediator? Only half. The bus stands in the middle, but it **decides nothing**; it is a telephone exchange. What follows from a film start is again spread over those who have subscribed. In its spirit this is the pattern Observer, with a common letterbox.",
-          "Both are useful, for different things. If the reactions are independent of each other, the statistics count, the mail goes out, a bus is ideal; new ones come without anybody noticing. If the reactions belong *together*, first this, then that, and if it fails the other back, you need somebody who knows the whole. In the .NET world there is a well-known library called MediatR: you send a request object, and exactly one handler gets it. This is closer to a command bus. So in a discussion ask not for the name but: **where does the rule stand?**"],
-      c: ["key","A bus passes on, a mediator decides. Ask where the rule stands."], on: ["hub"], o: {"mem":{"l":"A hub by name","c":["“film.started” on the bus","three subscribers react, independently","nobody knows the whole"],"hl":[2]}},
-      f: [["hub","mem","good","three subscribers react, independently"]], note: "bus.publish(\"film.started\")   versus   room.start_film()", m: ["“film.started” on the bus","three subscribers react, independently","nobody knows the whole"] },
-    { tag: "SOLUTION", n: "One task, one queue", h: "What if many report at the same time?", 
-      p: ["In an async program bell, telephone and timer report while the room is still busy with an `await`. If each report calls a method of the room directly, two of them run interleaved: the one has read `film_on`, waits, and meanwhile the other changes it. Instead of distributing locks, let everybody put their reports into an `asyncio.Queue`, and let **one task** take them out, one after the other. Each is finished before the next one begins. The state belongs to this task alone.",
-          "This also cures the echo: a report that arises during the work simply goes to the back of the queue and is not a call within a call. The price is that the sender gets no answer straight away. If it needs one, it puts a `Future` into the message and waits for it. In Erlang and in the library Akka this form is called an *actor*. Pay attention to the end: a special message `STOP`, or a `TaskGroup` which ends the task, and since Python 3.13 also `queue.shutdown()`."],
-      c: ["key","Reports into a queue, one task takes them out: a fixed order and no locks."], on: ["hub"], o: {"mem":{"l":"One task, one queue","c":["bell, phone and timer at once","queue: bell, phone, timer","each is finished before the next begins"],"hl":[2]}},
-      f: [["hub","mem","good","queue: bell, phone, timer"]], note: "async for … : event = await queue.get(); await self.handle(event)", m: ["bell, phone and timer at once","queue: bell, phone, timer","each is finished before the next begins"] },
-    { tag: "PROBLEM", n: "It knows too much", h: "When does the one in the middle become a problem?", 
-      p: ["All the rules land in the middle, and so it grows. After a year `Room` has 2,000 lines, knows 30 parts, calculates the price of the film rental and stores the settings. We have exchanged a web for a **god object**, in which each change by each team collides. So look at what stands there. Rules *between* parts belong in it. What a part can know by itself does not: that a lamp cannot be brighter than 100 is the lamp’s business, and prices belong to the billing.",
-          "And cut by **conversations**, not by devices: a `FilmEvening` with screen, lamp and sound, an `Entrance` with bell, camera and lock. If the two must talk, each of them is a colleague of something bigger, or they exchange one event. A good test for the size: can you describe its task in one sentence without “and”? A second one: can you test it with five simple fake parts? If you need thirty, it is not one mediator."],
-      c: ["warn","Rules between parts belong here, rules within a part do not. Cut by conversation."], bad: ["hub"], o: {"mem":{"l":"It knows too much","c":["Room, 2,000 lines","FilmEvening, Entrance, Heating","each in one sentence without “and”"],"hl":[2]}},
-      f: [["hub","mem","bad","FilmEvening, Entrance, Heating"]], note: "class FilmEvening: def __init__(self, screen, lamp, sound): …", m: ["Room, 2,000 lines","FilmEvening, Entrance, Heating","each in one sentence without “and”"] },
-    { tag: "CASE", n: "Between servers", h: "What is it called in the large?", 
-      p: ["An order needs four services: stock, payment, shipping, mail. Either each reacts to the events of the others, “payment received”, “parcel packed”, and nobody has the whole in view. This is called **choreography**, a dance without a director. Or a service *order process* calls one after the other, remembers how far it has got, and if the payment fails, it has the goods put back. This is called **orchestration**, and it is a mediator between servers.",
-          "The choice is the same as in the living room. Two or three independent reactions: events, for they are loose and survive when one of them is down. A process with an order, time limits and compensations: one who leads it, for otherwise you look for the reason of a lost order in five logs. Tools for this, such as Temporal, Airflow or AWS Step Functions, store the state after each step, so that the leader can be restarted in the middle. That is the one thing our small class cannot do."],
-      c: ["key","Orchestration is a mediator between services, choreography is observers between services."], on: ["disp"], o: {"mem":{"l":"Between servers","c":["payment refused at step 2","the order process knows step 1 was done","stock is released again"],"hl":[2]}},
-      f: [["disp","mem","good","the order process knows step 1 was done"]], note: "reserve → charge ✗ → release · state stored after each step", m: ["payment refused at step 2","the order process knows step 1 was done","stock is released again"], hub: [["kafka","sagas"]] },
-    { tag: "CASE", n: "In Python", h: "Where does Python have someone in the middle?", 
-      p: ["A `TaskGroup` is one. Its tasks do not know each other, and yet all the others are cancelled when one of them fails; the group decides that. A `concurrent.futures` executor stands between those who have work and the threads that do it. In tkinter or Qt the dialog class is the classic case from the book: the fields report, the dialog decides which button is grey. In Django’s admin the `ModelAdmin` connects form, list and database, without one of them knowing the others.",
-          "With AI agents the pattern has come back under a new name: a **supervisor** receives the task, asks the researcher, hands the result to the writer, lets the critic look at it, and decides when it is enough. The agents never speak to each other directly. So you have one place for the log, for the limit of costs and for the emergency stop. All the warnings of this lesson hold there as well, the echo above all: two agents that politely answer each other are an endless loop that costs money."],
-      c: ["key","TaskGroup, executors, dialogs, supervisors: parts that do not know each other, and one that decides."], on: ["hub"], o: {"mem":{"l":"In Python","c":["one task in the group fails","the group cancels the others","no task knew of another"],"hl":[2]}},
-      f: [["hub","mem","good","the group cancels the others"]], note: "async with asyncio.TaskGroup() as tg: tg.create_task(a()); tg.create_task(b())", m: ["one task in the group fails","the group cancels the others","no task knew of another"], hub: [["ai","planning-patterns"]] },
-    { tag: "INTERVIEW", n: "Three in the middle", h: "How do Facade and Observer differ from it?", 
-      p: ["All three make a web smaller, so you get asked about it. A **Facade** is a simple front door to a complicated house: the client calls it, and the rooms inside know nothing of the door. It works in one direction. With a **Mediator** the parts know that they have to report, and it works in both directions: they report, it directs them. An **Observer** has nobody in the middle who decides; one says what happened, and each listener thinks for itself.",
-          "When not to use it? With two or three parts that plainly belong together, let one call the other; a middle with one rule is only a detour. And not in order to avoid a clean direction: if A needs B, but B never needs A, then an ordinary dependency is right. The pattern pays off when the connections run in **both** directions and a rule concerns more than two. A good closing sentence: “It does not make the complexity smaller, it gives it an address.”"],
-      c: ["key","Facade: in front, one way. Mediator: in between, both ways. Observer: no one decides."], on: ["btn"], o: {"mem":{"l":"Three in the middle","c":["A needs B, B never needs A","no middle needed","A simply gets B as a parameter"],"hl":[2]}},
-      f: [["btn","mem","good","no middle needed"]], note: "three or more parts + rules in both directions → Mediator", m: ["A needs B, B never needs A","no middle needed","A simply gets B as a parameter"],
-      table: [["Pattern","Who knows whom","Who decides"],["Facade","client knows the facade","the facade, one way"],["Mediator","the parts know it or its callback","the mediator"],["Observer","the source knows only “listeners”","each listener"],["Chain","each knows the next","each link"]] },
-    { tag: "RECAP", n: "The room knows", h: "What do you take along?", 
-      p: ["If parts call each other in all directions, put the rules between them into an object of its own. The parts report what happened, best through a plain callback, and do what they are told. Keep facts in the middle and calculate everything from them in one method. Report only real changes, or the echo comes. With many senders at once: a queue and one task. And cut it by conversations before it knows everything.",
-          "The bell rings during the film: the film stops, the lamp goes to 30, and the rule for it stands in one line. Noor likes the room as it is now: lamp at 5, sound at 40, the screen down. Tomorrow others will play with it, and then she would like to have *exactly this* back at the press of a button. So the room has to be able to hand out its state without opening its inside to everybody. That is the Memento."],
-      c: ["key","Parts report, the middle decides, facts give the result."], on: ["lamp"], o: {"mem":{"l":"The room knows","c":["30 connections","one room","6 connections and one file with the rules"],"hl":[2]}},
-      f: [["lamp","mem","good","one room"]], note: "event → fact → sync() → parts", m: ["30 connections","one room","6 connections and one file with the rules"],
-      table: [["Trouble","Remedy"],["web of calls","rules into one object"],["order of events matters","facts + sync()"],["echo","report only real changes"],["too big","one mediator per conversation"]] },
-  ],
-  code: { title: 'PYTHON', name: "room.py", src: `class Lamp:
-    def __init__(self, on_change=lambda value: None): self.value, self.on_change = 80, on_change
-    def set(self, value):
-        if value == self.value: return       # nothing changed: no report, no echo
-        self.value = value
-        self.on_change(value)
-
-class Screen:
-    def __init__(self): self.state = "up"
-    def show(self, state): self.state = state
-
-class Button:                                # knows a function and nothing else
-    def __init__(self, on_press): self.press = on_press
-
-class Room:
-    """All rules between the parts stand here."""
-    def __init__(self):
-        self.film_on = self.at_door = False          # the facts
-        self.syncs = 0
-        self.lamp = Lamp(on_change=lambda value: self.sync())
-        self.screen = Screen()
-        self.film = Button(self.toggle_film)
-        self.bell = Button(self.someone_rings)
-        self.door = Button(self.door_closed)
-    def toggle_film(self): self.film_on = not self.film_on; self.sync()
-    def someone_rings(self): self.at_door = True; self.sync()
-    def door_closed(self): self.at_door = False; self.sync()
-    def sync(self):                                  # everything follows from the facts
-        self.syncs += 1
-        self.lamp.set(30 if self.at_door else 5 if self.film_on else 80)
-        self.screen.show("up" if not self.film_on else "paused" if self.at_door else "playing")
-
-room = Room()
-def show(label): print(f"{label:22} lamp {room.lamp.value:2}  screen {room.screen.state}")
-show("start")
-room.film.press(); show("film")
-room.bell.press(); show("bell during the film")
-room.door.press(); show("door closed")
-room.film.press(); show("film over")
-print("syncs for 4 events:", room.syncs, "(each real change of the lamp echoes once)")
-
-def result(*buttons):                                # the order must not matter
-    r = Room()
-    for name in buttons: getattr(r, name).press()
-    return r.lamp.value, r.screen.state
-print("film, bell:", result("film", "bell"), "| bell, film:", result("bell", "film"))
-
-calls = []                                           # a part is tested without any room
-Button(lambda: calls.append("pressed")).press()
-print("button alone:", calls)`, out: `start                  lamp 80  screen up
-film                   lamp  5  screen playing
-bell during the film   lamp 30  screen paused
-door closed            lamp  5  screen playing
-film over              lamp 80  screen up
-syncs for 4 events: 8 (each real change of the lamp echoes once)
-film, bell: (30, 'paused') | bell, film: (30, 'paused')
-button alone: ['pressed']
-` },
-  codes: [{ title: 'PYTHON', name: "chat.py", src: `class Room:
-    def __init__(self, keep=2): self.members, self.history, self.keep = {}, [], keep
-    def join(self, user):
-        self.members[user.name] = user
-        user.room = self
-        for line in self.history: user.receive("(earlier) " + line)
-    def leave(self, user): self.members.pop(user.name, None)
-    def send(self, sender, text, to=None):
-        if self.members.get(sender.name) is not sender:
-            raise PermissionError(f"{sender.name} is not in the room")
-        if to is not None:
-            if to not in self.members: raise LookupError(f"no {to} here")
-            return self.members[to].receive(f"(private) {sender.name}: {text}")
-        line = f"{sender.name}: {text}"
-        self.history = (self.history + [line])[-self.keep:]
-        for m in list(self.members.values()):        # a copy: somebody may leave now
-            if m is not sender: m.receive(line)
-
-class User:
-    def __init__(self, name): self.name, self.inbox, self.room = name, [], None
-    def say(self, text, to=None): self.room.send(self, text, to)
-    def receive(self, line):
-        self.inbox.append(line)
-        if "bye all" in line: self.room.leave(self)  # leaves in the middle of a message
-
-room = Room()
-alice, bob, carol = User("alice"), User("bob"), User("carol")
-room.join(alice); room.join(bob)
-alice.say("hi"); bob.say("hello"); alice.say("film at eight?")
-room.join(carol)
-bob.say("only for you", to="carol")
-print("carol:", carol.inbox)
-alice.say("bye all")
-print("still here:", list(room.members))
-try: bob.say("anybody?")
-except PermissionError as e: print("PermissionError:", e)`, out: `carol: ['(earlier) bob: hello', '(earlier) alice: film at eight?', '(private) bob: only for you']
-still here: ['alice']
-PermissionError: bob is not in the room
-` }, { title: 'PYTHON', name: "queue_room.py", src: `import asyncio
-
-class Direct:
-    """Every report runs at once: they interleave at each await."""
-    def __init__(self): self.log = []
-    async def handle(self, event):
-        self.log.append(f"begin {event}")
-        await asyncio.sleep(0)                       # talks to a device
-        self.log.append(f"end {event}")
-
-class Queued(Direct):
-    """Reports go into a queue, and one task owns the state."""
-    def __init__(self):
-        super().__init__()
-        self.queue = asyncio.Queue()
-    def report(self, event): self.queue.put_nowait(event)
-    async def run(self):
-        while (event := await self.queue.get()) != "STOP":
-            await self.handle(event)
-            if event == "bell": self.report("lamp 30")      # an echo: goes to the back
-
-async def main():
-    direct = Direct()
-    await asyncio.gather(*(direct.handle(e) for e in ("bell", "phone")))
-    print("direct:", direct.log)
-    room = Queued()
-    for e in ("bell", "phone"): room.report(e)
-    task = asyncio.create_task(room.run())
-    await asyncio.sleep(0.05)
-    room.report("STOP")
-    await task
-    print("queued:", room.log)
-
-    async def sensor(name, fails):
-        try:
-            if fails: raise OSError(f"{name} broken")
-            await asyncio.sleep(60)
-        except asyncio.CancelledError:
-            print(f"  {name} was cancelled by the group")
-            raise
-    try:
-        async with asyncio.TaskGroup() as group:     # a mediator in the standard library
-            group.create_task(sensor("camera", False))
-            group.create_task(sensor("bell", True))
-    except* OSError as e:
-        print("group reports:", e.exceptions[0])
-
-await main()`, out: `direct: ['begin bell', 'begin phone', 'end bell', 'end phone']
-queued: ['begin bell', 'end bell', 'begin phone', 'end phone', 'begin lamp 30', 'end lamp 30']
-  camera was cancelled by the group
-group reports: bell broken
-` }],
-  quiz: [["Where should “the lamp goes to 30 when the bell rings” stand?",["In the bell","In the lamp","In the mediator"],2,"It is a rule between two parts, so neither of them should know it."],["The room sets the lamp, the lamp reports, the room sets it again … What stops this best?",["A longer pause","The lamp reports only real changes","A second room"],1,"The second time nothing changes, so there is no report."],["What is the difference between an event bus and a mediator?",["A bus passes on, a mediator decides","A bus is faster","None"],0,"With a bus the rules stand in the subscribers."]],
-  cheat: ["Parts report what happened; the mediator decides what follows.","n · (n − 1) connections become n.","Python: give a part a callback, `Button(on_press=self.start_film)`.","Keep facts and calculate everything in one `sync()`: the order of events no longer matters.","Echo: report only real changes, `if value == self.value: return`.","Many senders: `asyncio.Queue` and one task that owns the state.","Too big? Cut by conversation; rules within a part stay in the part.","Facade: one way. Observer or bus: nobody decides. Orchestration: a mediator between services."],
-}),
-/* == end dp-mediator == */
 /* == dp-memento == */
 'dp-memento': lesson({
   min: 38,
@@ -1682,4 +1190,496 @@ pickle.loads:
   cheat: ["Originator: `save()` and `restore()`. Memento: frozen. Caretaker: keeps, never opens.","Best form: the whole state is one frozen object, changed with `replace()`.","Frozen is not deep: tuples, or copy on saving *and* on restoring.","Undo: save before each change; `deque(maxlen=…)`; no opposite needed.","Immutable pieces are shared, so a snapshot costs only what has changed.","Leave out what can be calculated, and files, locks, sockets.","Disk: JSON + version + temporary file + `os.replace`; never unpickle foreign data.","Checkpoint: work first, then save; repeated steps must be harmless."],
 }),
 /* == end dp-memento == */
+/* == dp-iterator == */
+'dp-iterator': lesson({
+  min: 38,
+  learn: ["Separate a collection from the position within it","Write the classic iterator class and the same with yield","Avoid the empty second round of single-use iterators","Offer several orders and hide pages of a server","Know what happens when a collection changes during the walk","Close what was only half read"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["user","The listener","user","wants the next song"],["it","The iterator","play","knows the position"],["coll","The playlist","db","knows the songs"],["next","next()","route","one at a time"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Two listeners", h: "Who remembers where you stopped?", 
+      p: ["A playlist with five songs, and two people are listening to it. Noor is at the fourth song, Ben has just begun. Where is the position kept? If the *playlist* knew it, each click by Ben would throw Noor back. So each of the two needs something of their own, a kind of bookmark: it knows the playlist, knows where it is, and can do one thing, “give me the next one”. The playlist itself stays as it was, and knows neither Noor nor Ben.",
+          "This bookmark is the pattern **Iterator**. Python has it built so deeply into the language that one hardly sees it: each `for` loop makes such a bookmark, uses it, and throws it away. How the protocol works in detail is shown in the module on iteration. Here we look at it as a *design*: what it separates, when you write your own, how a server with thousands of pages can hide behind it, and what goes wrong when two people use the same bookmark."],
+      c: ["key","The collection knows the things, the iterator knows the position. So many can walk at once."], on: ["coll"], o: {"mem":{"l":"Two listeners","c":["one playlist, two listeners","two bookmarks","Noor at 4, Ben at 1"],"hl":[2]}},
+      f: [["coll","mem","good","two bookmarks"]], note: "noor, ben = iter(playlist), iter(playlist)", m: ["one playlist, two listeners","two bookmarks","Noor at 4, Ben at 1"] },
+    { tag: "PROBLEM", n: "Hands inside", h: "What is wrong with playlist.songs[i]?", 
+      p: ["The first version of the player says `for i in range(len(playlist.songs)): play(playlist.songs[i])`. It reaches into the playlist and relies on three things: that there is a list, that it is called `songs`, and that everything lies in memory. Then folders arrive, so songs lie within folders within folders. Then the long playlists of other people, which the server hands out in pages of 50. Each time the player has to be changed, and with it the search, the export and the statistics, for all of them have copied the same loop.",
+          "What these callers really want is always the same and very little: one song after the other, until there are no more. They do not want to know how it is stored. So the collection should offer just that, and keep the rest to itself. You recognise the problem by loops with an index, by names such as `.nodes`, `.next_page` or `._items` in foreign code, and by the fact that changing the storage breaks ten files."],
+      c: ["warn","Whoever loops over the insides must be rewritten as soon as the insides change."], bad: ["user"], o: {"mem":{"l":"Hands inside","c":["list → folders → pages","four loops over .songs[i]","four places break each time"],"hl":[2]}},
+      f: [["user","mem","bad","four loops over .songs[i]"]], note: "for i in range(len(playlist.songs)): play(playlist.songs[i])", m: ["list → folders → pages","four loops over .songs[i]","four places break each time"] },
+    { tag: "CONCEPT", n: "The bookmark", h: "Which roles are there?", 
+      p: ["Two roles carry the pattern. The **iterable** is the collection. It has one duty: when asked, it makes a fresh iterator, `__iter__()`. The **iterator** is the bookmark. It has `__next__()`, which returns the next element and moves on, and which says with the exception `StopIteration` that nothing is left. The book has two more methods, `first()` and `isDone()`. Python leaves them out: whoever wants to start again takes a new bookmark.",
+          "A `for` loop is nothing but these two calls. It asks `iter(playlist)` once, then `next(…)` again and again, and catches `StopIteration` at the end. So everything that keeps to the protocol fits everywhere: in `list()`, `sum()`, `max()`, `zip()`, in unpacking, in a `for`. An iterator also has an `__iter__`, which returns **itself**, so that you can put a half-read bookmark into a loop and go on from there."],
+      c: ["key","Iterable: “I make you a bookmark.” Iterator: “Here is the next one”, or StopIteration."], on: ["it"], o: {"mem":{"l":"The bookmark","c":["for song in playlist","iter() once, next() again and again","StopIteration ends the loop"],"hl":[2]}},
+      f: [["it","mem","good","iter() once, next() again and again"]], note: "it = iter(playlist); next(it); next(it); …", m: ["for song in playlist","iter() once, next() again and again","StopIteration ends the loop"], hub: [["java","dp-iterator"]] },
+    { tag: "SOLUTION", n: "By hand", h: "What does the classic class look like?", 
+      p: ["Songs in folders form a tree. An iterator for it must remember, after each song, where it has to go on. With a list one number is enough. Here it needs a **stack** of what is still to come. `__next__` takes the topmost thing: if it is a song, return it; if it is a folder, put its contents onto the stack, in reverse order so that the first lies on top, and take again. If the stack is empty, `raise StopIteration`.",
+          "It is 15 lines, and the work is hard to follow, because the method must return after each song and find its way back at the next call. All that a normal function keeps in its local variables has to be written into `self`. Do you need such a class today? Seldom: when the bookmark should be able to do more than `next`, for example look ahead without moving on, go back, or be saved to disk and continued tomorrow. For everything else there is a shorter way."],
+      c: ["key","The iterator carries everything it needs to continue: a number for a list, a stack for a tree."], on: ["it"], o: {"mem":{"l":"By hand","c":["stack [folder B, song 1]","pop song 1, return it","next time: open folder B"],"hl":[2]}},
+      f: [["it","mem","good","pop song 1, return it"]], note: "def __next__(self): while self.todo: x = self.todo.pop() …; raise StopIteration", m: ["stack [folder B, song 1]","pop song 1, return it","next time: open folder B"] },
+    { tag: "SOLUTION", n: "The same with yield", h: "How do four lines do it?", 
+      p: ["A function with `yield` is an iterator factory. At `yield song` it hands out a value and **freezes**, with all its variables and the line it was in. At the next `next()` it goes on from there. So Python does by itself what we wrote into `self` with so much trouble. The `__iter__` of the playlist simply becomes a generator method: go through the contents, `yield` a song, and for a folder `yield from` it. When the function ends, `StopIteration` comes on its own.",
+          "It solves the other problem as well. Each call of `__iter__` starts the function **anew**, so every loop has its own bookmark without your doing anything. Take care with very deep trees: each `yield from` is one more sleeping generator, and each song travels up through all of them. From a few hundred levels on, take a loop with your own stack inside the generator. That is the classic solution again, only without the class around it."],
+      c: ["key","Write `__iter__` as a generator. The frozen function is the bookmark."], on: ["coll"], o: {"mem":{"l":"The same with yield","c":["for x in self.items","a song: yield x · a folder: yield from x","4 lines instead of 15"],"hl":[2]}},
+      f: [["coll","mem","good","a song: yield x · a folder: yield from x"]], note: "def __iter__(self): for x in self.items: yield from x if isinstance(x, Folder) else [x]", m: ["for x in self.items","a song: yield x · a folder: yield from x","4 lines instead of 15"] },
+    { tag: "PROBLEM", n: "The empty second round", h: "Why is the average suddenly wrong?", 
+      p: ["`average(songs)` calculates `sum(s.length for s in songs) / sum(1 for s in songs)`. With a list it works. With a generator it stops with `ZeroDivisionError`, for the first round has used the bookmark up, and the second finds it at the end. Often it is worse, because there is *no* error: a report is simply empty, or the check “are there any?” has eaten the first element. A generator, a file, `map`, `zip`, `filter`: all of them are bookmarks and can be used once.",
+          "The cure depends on the side you are on. As the **author of a collection**, never return `self` from `__iter__`, unless it really is an iterator. Otherwise two loops share one bookmark, and a loop within a loop ends after the first round. As the **author of a function** that needs two rounds, begin with `songs = list(songs)`, or refuse: `if iter(songs) is songs` tells you that somebody has handed you a bookmark and not a collection."],
+      c: ["warn","Bookmarks can be used once. Need two rounds? Make a list first, or demand a real collection."], bad: ["it"], o: {"mem":{"l":"The empty second round","c":["songs = (s for s in all_songs)","sum() reads it to the end","the second sum() gets nothing: 0"],"hl":[2]}},
+      f: [["it","mem","bad","sum() reads it to the end"]], note: "if iter(x) is x:  # a single-use iterator, not a collection", m: ["songs = (s for s in all_songs)","sum() reads it to the end","the second sum() gets nothing: 0"] },
+    { tag: "SOLUTION", n: "Several orders", h: "How do you offer more than one way through?", 
+      p: ["One collection can be walked in many ways: in order, by artist, backwards, at random, folder by folder. Do not give `__iter__` a parameter, and above all do not build a switch `playlist.mode = \"shuffle\"`, for that would change the way of all the others too. Instead give each order a **method with a name**, which is a generator: `playlist.by_artist()`, `playlist.shuffled(seed)`. `__iter__` itself keeps the most natural order. That is what `dict` does with `items()` and `values()`.",
+          "For backwards there is a fixed place: `__reversed__`, which is called by `reversed(playlist)`. Without it, Python tries `__len__` together with `__getitem__`, and if those are missing too, it raises a `TypeError`. A neighbour worth knowing is `in`: if your class has no `__contains__`, then `song in playlist` walks through the whole iterator and compares. With a generator this even *uses it up* as far as the song, which is a mean little trap."],
+      c: ["key","The natural order in `__iter__`, every other one as a generator method with a name."], on: ["coll"], o: {"mem":{"l":"Several orders","c":["playlist.by_artist() and a for loop at the same time","two separate bookmarks","nobody disturbs the other"],"hl":[2]}},
+      f: [["coll","mem","good","two separate bookmarks"]], note: "def by_artist(self): yield from sorted(self, key=lambda s: s.artist)", m: ["playlist.by_artist() and a for loop at the same time","two separate bookmarks","nobody disturbs the other"] },
+    { tag: "SOLUTION", n: "A server behind it", h: "How do you hide 200 pages?", 
+      p: ["Now the songs are on a server, which hands out 50 at a time, together with a sign for the next page. Without the pattern every caller has its own loop with `cursor`, `has_more` and a mistake at the last page. With it there is *one* generator: fetch a page, `yield from` its songs, take the sign, and stop if there is none. The caller writes `for song in client.songs():` and never learns that there are pages. This is the most useful iterator you will write at work.",
+          "It is **lazy**: the second page is fetched only when somebody wants the 51st song. Who breaks off after ten has paid for one request. `itertools.islice(songs, 10)` takes ten and then asks no more. The other side of it: an error of the network now appears in the *middle* of the caller’s loop, where nobody expects it, and a slow loop keeps the sign of the page so long that it may expire. So do the retries inside the generator, and say in its description that it makes requests."],
+      c: ["key","One generator hides pages, signs and retries. It fetches only what somebody asks for."], on: ["next"], o: {"mem":{"l":"A server behind it","c":["islice(client.songs(), 60)","page 1, page 2","2 requests instead of 200"],"hl":[2]}},
+      f: [["next","mem","good","page 1, page 2"]], note: "while True: page = fetch(cursor); yield from page.items; cursor = page.next; if not cursor: return", m: ["islice(client.songs(), 60)","page 1, page 2","2 requests instead of 200"], hub: [["rest","pagination"]] },
+    { tag: "THEORY", n: "Who is driving?", h: "Who decides about the pace?", 
+      p: ["There are two ways of walking. With an **external** iterator the caller drives: it says `next()` when it is ready. With an **internal** one the collection drives: you hand it a function, and it calls that for each element, as `playlist.each(play)` or `os.walk` once did with a callback. The internal form is often easier to write for trees, and that is why many older libraries have it. It is also weaker. You cannot just stop in the middle, and above all you cannot walk through **two collections at once**.",
+          "Try to merge two sorted playlists with `each`: impossible, since the first one does not let go until it is finished. With two bookmarks it is easy: look at both, take the smaller one, move that one on. This is what `heapq.merge` does, and `zip` works by the same principle. Generators finally remove the old argument for the internal form, because inside they are written like one, as a simple loop, and outside they behave like a bookmark."],
+      c: ["key","External: the caller says “next”. Internal: the collection calls you. Only the external one can be merged and stopped."], on: ["next"], o: {"mem":{"l":"Who is driving?","c":["two sorted playlists","next(a), next(b), take the smaller one","heapq.merge(a, b)"],"hl":[2]}},
+      f: [["next","mem","good","next(a), next(b), take the smaller one"]], note: "playlist.each(play)   versus   for song in playlist: play(song)", m: ["two sorted playlists","next(a), next(b), take the smaller one","heapq.merge(a, b)"] },
+    { tag: "PROBLEM", n: "The floor moves", h: "What if somebody deletes during the walk?", 
+      p: ["Noor listens, and Ben removes the song before hers. Her bookmark says “position 3”, but all songs have moved up by one, and so she skips one. That is exactly what a Python list does: **no error, one element is missing**. A dictionary or a set notices it and stops with `RuntimeError: dictionary changed size during iteration`. That looks less friendly, but is the better answer, for a loud error is found on the first day and a skipped song never.",
+          "For your own collection you have to *decide*, and write it down. Either walk over a **copy**, `for x in list(self._items)`: always right, costs memory, and Noor hears the old state. Or count the changes: each change raises `self._version`, the iterator remembers its number and raises an exception if it no longer fits. As a caller, never delete from what you are walking over; build a new list instead: `songs = [s for s in songs if not s.skip]`. Since Python 3.15 `threading.serialize_iterator` lets several threads share one iterator safely."],
+      c: ["warn","Lists skip in silence, dicts and sets raise. Walk over a copy or build something new."], bad: ["coll"], o: {"mem":{"l":"The floor moves","c":["[1, 2, 2, 3], remove each 2 during the loop","the second 2 moves into the gap","[1, 2, 3]"],"hl":[2]}},
+      f: [["coll","mem","bad","the second 2 moves into the gap"]], note: "for song in list(playlist): …   # a copy: may be changed", m: ["[1, 2, 2, 3], remove each 2 during the loop","the second 2 moves into the gap","[1, 2, 3]"] },
+    { tag: "PROBLEM", n: "Half read", h: "Who closes the file if you stop early?", 
+      p: ["A generator opens a file and yields its lines. The caller finds what it wants in line 3 and leaves with `break`. The generator does not notice. It sleeps at its `yield`, with the file open. In CPython it is mostly collected right after, and then its `finally` runs; but if anybody still holds it, or on PyPy, the file stays open for an unknown time. With a database connection from a pool this is how a server is standing still at noon.",
+          "The tool is called `close()`. It raises `GeneratorExit` at the place where the generator sleeps, so that `with` and `finally` inside do their work. You rarely call it yourself: `with contextlib.closing(lines(path)) as rows:` does it at the end of the block, whatever happens. Inside the generator the rule is: clean up in `finally` or `with`, and never catch `GeneratorExit` and go on with another `yield`, or Python raises a `RuntimeError`. A cleaner design opens the file *outside* and hands the open file in."],
+      c: ["warn","`break` does not end a generator. If it holds something, close it with `contextlib.closing`."], bad: ["next"], o: {"mem":{"l":"Half read","c":["break at line 3","the generator sleeps with the file open","closing(…) ends it at once"],"hl":[2]}},
+      f: [["next","mem","bad","the generator sleeps with the file open"]], note: "with contextlib.closing(read_lines(path)) as lines: …", m: ["break at line 3","the generator sleeps with the file open","closing(…) ends it at once"] },
+    { tag: "CASE", n: "In the wild", h: "Which iterators do you use every day?", 
+      p: ["`open(path)` gives you lines one at a time, and so a file of 50 GB fits into 50 MB. `os.scandir` and `Path.rglob` walk through folders. `csv.reader`, `re.finditer`, a cursor from `sqlite3`: all of them bookmarks. Django has `queryset.iterator()`, which does not keep the rows, boto3 has paginators, which hide the pages of AWS. With `__aiter__` and `__anext__` there is the same pattern for waiting: `async for token in stream` is how the answer of a language model arrives, piece by piece.",
+          "And bookmarks can be put behind each other. `lines → parsed → only the long ones → the first ten` is a chain of generators, in which one element at a time goes through all stations, and nothing in between is stored. `itertools` has the parts for it, such as `chain`, `groupby` and, since Python 3.12, `batched`. Python 3.15 makes one more thing short: `[*album for album in albums]` unpacks the inner ones, where you needed a double loop or `chain.from_iterable` before."],
+      c: ["key","Files, cursors, paginators, streams: one element at a time, and they can be chained."], on: ["user"], o: {"mem":{"l":"In the wild","c":["50 GB of log lines","filter → parse → islice(10)","ten results, one line in memory"],"hl":[2]}},
+      f: [["user","mem","good","filter → parse → islice(10)"]], note: "async for token in stream: print(token, end=\"\")", m: ["50 GB of log lines","filter → parse → islice(10)","ten results, one line in memory"] },
+    { tag: "INTERVIEW", n: "When not", h: "When is a list the better answer?", 
+      p: ["Lazy is not better in itself. A bookmark has no length, no index, no second round, and its errors come later than you think. If 200 songs fit into memory easily and the caller wants to sort, count and show them, **return a list**. A function that returns a generator although nobody needs it only produces the empty second round. And do not write a class with `__iter__` around a single list if it adds nothing else; the list can already do that.",
+          "In an interview two questions are likely. “Iterable or iterator?”: the first makes bookmarks as often as you like, the second is one. “How does it differ from Visitor?”: an iterator **delivers** the elements and knows nothing of what is done with them; a visitor **is** what is done, and gets by the type of each element to the right method. They go well together. Name `__iter__` as a factory method as well: the collection decides which class of iterator you get."],
+      c: ["key","Small and read more than once: a list. Large, endless or from far away: an iterator."], on: ["coll"], o: {"mem":{"l":"When not","c":["200 songs: show, count, sort","three rounds","return a list"],"hl":[2]}},
+      f: [["coll","mem","good","three rounds"]], note: "iterable → many iterators · iterator → one walk", m: ["200 songs: show, count, sort","three rounds","return a list"],
+      table: [["Question","List","Iterator"],["second round?","yes","no, used up"],["len(), [3]","yes","no"],["memory","everything","one element"],["first result","after everything","at once"]] },
+    { tag: "RECAP", n: "One after the other", h: "What do you take along?", 
+      p: ["Keep the position out of the collection. Write `__iter__` as a generator, so each loop gets a fresh bookmark, and give other orders methods of their own. Hide pages, signs and retries in one generator. Remember that a bookmark works once, that lists skip in silence when they are changed, and that a half-read generator has to be closed if it holds anything.",
+          "Noor and Ben hear the same playlist, and it is now a tree of folders on a server with pages. The player did not have to change a single line. But the two want more: when Noor presses pause, the button, the display, the lamp and Ben’s telephone should react, and each of them has begun to call the others directly. Six parts and 30 connections, and nobody knows any more who calls whom. That calls for somebody in the middle, and this is the next pattern: Mediator."],
+      c: ["key","Things here, position there. One at a time, as many walks as you like."], on: ["next"], o: {"mem":{"l":"One after the other","c":["list → tree → server","the same for loop","the player stays as it was"],"hl":[2]}},
+      f: [["next","mem","good","the same for loop"]], note: "for song in playlist: play(song)", m: ["list → tree → server","the same for loop","the player stays as it was"],
+      table: [["You want","Take"],["a collection for loops","`__iter__` with yield"],["another order","a generator method with a name"],["two rounds","list(x) first"],["safe cleaning up","contextlib.closing"]] },
+  ],
+  code: { title: 'PYTHON', name: "playlist.py", src: `class Song:
+    def __init__(self, title, artist): self.title, self.artist = title, artist
+    def __repr__(self): return self.title
+
+class Folder:
+    """The Pythonic form: __iter__ is a generator, so every loop gets its own bookmark."""
+    def __init__(self, *items): self.items = items
+    def __iter__(self):
+        for x in self.items:
+            if isinstance(x, Folder): yield from x
+            else: yield x
+    def by_artist(self):                     # another order: a method with a name
+        yield from sorted(self, key=lambda s: s.artist)
+    def __reversed__(self):
+        for x in reversed(self.items):
+            if isinstance(x, Folder): yield from reversed(x)
+            else: yield x
+
+class Bookmark:
+    """The classic form: everything needed to go on stands in self. It can also peek."""
+    def __init__(self, folder): self.todo = list(reversed(folder.items))
+    def __iter__(self): return self          # an iterator returns itself
+    def __next__(self):
+        while self.todo:
+            x = self.todo.pop()
+            if not isinstance(x, Folder): return x
+            self.todo += reversed(x.items)   # the first one must lie on top
+        raise StopIteration
+    def peek(self, default=None):
+        for x in self:
+            self.todo.append(x)
+            return x
+        return default
+
+music = Folder(Song("So What", "Miles"), Folder(Song("Naima", "John"), Folder(Song("Gloria", "Patti")),
+               Song("Blue Train", "John")), Song("Ruby", "Thelonious"))
+print("for       :", list(music))
+print("classic   :", list(Bookmark(music)))
+print("by artist :", list(music.by_artist()))
+print("backwards :", list(reversed(music)))
+
+noor, ben = iter(music), iter(music)
+next(noor), next(noor)
+print("Noor hears", next(noor), "- Ben hears", next(ben))
+
+b = Bookmark(music)
+print("peek:", b.peek(), "| next:", next(b), "| next:", next(b))
+
+it = iter(music)                             # what a for loop really does
+while True:
+    try: song = next(it)
+    except StopIteration: break
+print("the last one was", song)
+walk = iter(music)
+print("any() stops early:", any(s.title == "Naima" for s in walk), "| what is left:", list(walk))`, out: `for       : [So What, Naima, Gloria, Blue Train, Ruby]
+classic   : [So What, Naima, Gloria, Blue Train, Ruby]
+by artist : [Naima, Blue Train, So What, Gloria, Ruby]
+backwards : [Ruby, Blue Train, Gloria, Naima, So What]
+Noor hears Gloria - Ben hears So What
+peek: So What | next: So What | next: Naima
+the last one was Ruby
+any() stops early: True | what is left: [Gloria, Blue Train, Ruby]
+` },
+  codes: [{ title: 'PYTHON', name: "pages.py", src: `import itertools
+
+SERVER = [[f"song {n}" for n in range(p * 50 + 1, p * 50 + 51)] for p in range(200)]
+requests = []
+
+def fetch(cursor):                           # one request: 50 songs and the sign of the next page
+    requests.append(cursor)
+    if len(requests) == 2: raise ConnectionError("network trouble")
+    return SERVER[cursor], (cursor + 1 if cursor + 1 < len(SERVER) else None)
+
+def songs(retries=2):
+    """All songs, page by page. Makes requests while you loop."""
+    cursor = 0
+    while cursor is not None:
+        for attempt in range(retries + 1):
+            try:
+                page, following = fetch(cursor)
+                break
+            except ConnectionError:
+                if attempt == retries: raise
+        yield from page
+        cursor = following
+
+print("first ten:", list(itertools.islice(songs(), 10))[-1], "| requests:", requests)
+requests.clear()
+print("first 60 :", list(itertools.islice(songs(), 60))[-1], "| requests:", requests)
+requests.clear(); requests += ["-", "-"]
+print("all      :", sum(1 for _ in songs()), "songs | requests:", len(requests) - 2)`, out: `first ten: song 10 | requests: [0]
+first 60 : song 60 | requests: [0, 1, 1]
+all      : 10000 songs | requests: 200
+` }, { title: 'PYTHON', name: "traps.py", src: `import contextlib, heapq
+
+# 1. used up after one round
+songs = [3, 5, 4]
+def average(lengths): return sum(lengths) / sum(1 for _ in lengths)
+print("list     :", average(songs))
+try: average(s for s in songs)
+except ZeroDivisionError: print("generator: ZeroDivisionError, the second round was empty")
+def safe(lengths):
+    if iter(lengths) is lengths: lengths = list(lengths)    # a bookmark, not a collection
+    return average(lengths)
+print("safe     :", safe(s for s in songs))
+
+class Shared:                                # wrong: one bookmark for all loops
+    def __init__(self, n): self.n, self.i = n, 0
+    def __iter__(self): return self
+    def __next__(self):
+        if self.i >= self.n: raise StopIteration
+        self.i += 1
+        return self.i
+s = Shared(3)
+print("loop in a loop:", [(a, b) for a in s for b in s])
+
+# 2. the floor moves
+numbers = [1, 2, 2, 3]
+for n in numbers:
+    if n == 2: numbers.remove(n)
+print("list while removing:", numbers)
+stock = {"a": 0, "b": 1}
+try:
+    for k in stock:
+        if not stock[k]: del stock[k]
+except RuntimeError as e: print("dict:", e)
+
+# 3. half read
+def lines():
+    print("  open")
+    try:
+        yield from ("one", "two", "three")
+    finally:
+        print("  closed")
+with contextlib.closing(lines()) as rows:
+    for row in rows:
+        if row == "two": break
+    print("  after break: still open")
+print("after the with block")
+
+# 4. two walks at once: only possible if the caller drives
+print(list(heapq.merge([1, 4, 9], [2, 3, 10])))`, out: `list     : 4.0
+generator: ZeroDivisionError, the second round was empty
+safe     : 4.0
+loop in a loop: [(1, 2), (1, 3)]
+list while removing: [1, 2, 3]
+dict: dictionary changed size during iteration
+  open
+  after break: still open
+  closed
+after the with block
+[1, 2, 3, 4, 9, 10]
+` }, { title: 'PYTHON', name: "new315.py", py: "3.15", src: `import threading
+from concurrent.futures import ThreadPoolExecutor
+
+albums = [["So What", "Blue in Green"], ["Naima"], []]
+print([*album for album in albums])          # since 3.15: unpacking in a comprehension
+
+def numbers():
+    for n in range(1, 2001): yield n
+
+shared = threading.serialize_iterator(numbers())    # since 3.15: one walk, many threads
+with ThreadPoolExecutor(4) as pool:
+    parts = list(pool.map(lambda _: list(shared), range(4)))
+together = sorted(n for part in parts for n in part)
+print("every number exactly once:", together == list(range(1, 2001)))`, out: `['So What', 'Blue in Green', 'Naima']
+every number exactly once: True
+` }],
+  quiz: [["Two loops over your collection disturb each other. What is the likely reason?",["`__iter__` returns self","`__len__` is missing","It is a generator method"],0,"Then both share one position. `__iter__` of a collection must make a new iterator."],["`for n in [1, 2, 2, 3]` removes each 2 from the list. What happens?",["RuntimeError","One 2 stays, without any error","Both are removed"],1,"The rest moves up by one, and the loop skips an element."],["The caller leaves a generator over a file with `break`. What closes the file reliably?",["The break","`contextlib.closing` around the generator","StopIteration"],1,"close() raises GeneratorExit at the yield, and then finally runs."]],
+  cheat: ["Collection: `__iter__` makes a new iterator. Iterator: `__next__`, and `__iter__` returns itself.","Shortest form: write `__iter__` as a generator; other orders are methods with a name.","Iterators work once: `iter(x) is x` finds them; for two rounds `list(x)`.","Pages: one generator with `yield from page`; requests only when somebody asks.","Lists skip in silence when changed during the loop; dicts and sets raise RuntimeError.","Half read: `with contextlib.closing(gen)`; clean up in `finally`.","External (next) can be stopped and merged, internal (callback) cannot.","Small and read several times: return a list."],
+}),
+/* == end dp-iterator == */
+/* == dp-mediator == */
+'dp-mediator': lesson({
+  min: 37,
+  learn: ["See when parts that call each other become a web","Put the rules between the parts into one object","Keep parts ignorant with plain callbacks","Stop echoes and endless loops of notifications","Run a mediator as one asyncio task with a queue","Split a mediator before it knows everything"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["btn","The button","bolt","says: pressed"],["hub","The room","gear","knows the rules"],["lamp","The lamp","sparkle","gets told"],["disp","The display","chart","gets told"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Film evening", h: "Who tells the lamp?", 
+      p: ["Noor presses “film” on the remote. The screen comes down, the lamp dims, the music stops, the telephone goes quiet. Somebody has programmed that, and in the first version the button did it: `lamp.dim(); music.stop(); screen.down(); phone.mute()`. Then the doorbell rings, and the film should pause, the lamp should come on a little. So the bell got its own calls. Then the telephone wanted to pause the film as well, and the lamp wanted to know whether the screen is down, because then it must not go to full brightness.",
+          "After a few weeks each thing in this room calls each other. Nobody can say any more what happens when the bell rings *during* a film while the telephone is muted, since the answer is spread over six files. What is missing is no device. It is someone who knows the **room**: a place where it is written what goes together. This someone is called Mediator."],
+      c: ["key","The parts can do something. What belongs together should be known by somebody else."], on: ["btn"], o: {"mem":{"l":"Film evening","c":["the bell rings during the film","six parts call each other","the rule stands in six files"],"hl":[2]}},
+      f: [["btn","mem","good","six parts call each other"]], note: "button → lamp, music, screen, phone · bell → screen, lamp · phone → …", m: ["the bell rings during the film","six parts call each other","the rule stands in six files"] },
+    { tag: "PROBLEM", n: "The web", h: "What does it cost when all know all?", 
+      p: ["Count the lines. With six parts of which each may call each other there are 6 · 5 = 30 connections; with ten parts there are 90. Not every one exists, but every one *could*, and so you have to look everywhere when you search for an effect. To test the lamp you need a screen, and the screen needs the music. And if you want to sell the button for the kitchen as well, it drags the whole living room along, because its code says `self.screen.down()`.",
+          "The second evil is the order. The button dims the lamp, the lamp asks the screen, the screen reports to the music, and the music calls the lamp. Which one comes first? It depends on who was written first. Such code is not complicated anywhere; each class is short and tidy. The complication sits **between** the classes, where no file stands for it. You see it by constructors with five other parts as parameters, and by imports that run in circles."],
+      c: ["warn","n parts know each other: up to n · (n − 1) connections, and the rules belong to nobody."], bad: ["btn"], o: {"mem":{"l":"The web","c":["6 parts","6 · 5 = 30 possible connections","with someone in the middle: 6"],"hl":[2]}},
+      f: [["btn","mem","bad","6 · 5 = 30 possible connections"]], note: "class Button: def __init__(self, lamp, music, screen, phone, bell): …", m: ["6 parts","6 · 5 = 30 possible connections","with someone in the middle: 6"] },
+    { tag: "CONCEPT", n: "The tower", h: "How do planes avoid each other?", 
+      p: ["Planes over an airport do not talk to each other about who lands first. Each talks to the **tower**, and the tower tells each one what to do. The pattern does exactly this. The **Mediator** holds the rules of how the parts work together. The parts, in the book *colleagues*, know only the mediator. They report “I was pressed”, “somebody rang”, and they can do something when they are told. A star has come out of the web: n connections, not n².",
+          "Watch the direction of the knowledge. A part reports *what happened to it*, never what should follow from that. “Pressed” is a report; “dim the lamp” would be a decision, and that belongs in the middle. If you keep to this, the button fits into any room, and you read the room’s behaviour from top to bottom in one class. The complication has not disappeared. It has got an address."],
+      c: ["key","Parts report what happened. Only the one in the middle decides what follows from it."], on: ["hub"], o: {"mem":{"l":"The tower","c":["button: “pressed”","the room: film mode","lamp.dim(), music.stop(), screen.down()"],"hl":[2]}},
+      f: [["hub","mem","good","the room: film mode"]], note: "colleague → mediator.notify(self, \"pressed\") → other colleagues", m: ["button: “pressed”","the room: film mode","lamp.dim(), music.stop(), screen.down()"], hub: [["java","dp-mediator"]] },
+    { tag: "SOLUTION", n: "The room decides", h: "What does the classic form look like?", 
+      p: ["Each part gets the mediator in its constructor and calls `self.room.notify(self, \"pressed\")`. The room creates the parts, holds them as attributes and has one method `notify(sender, event)`. In it the rules stand, best as a `match (sender, event)` or as one small method per rule: `on_bell`, `on_film`. Who wants to know what a ring at the door does opens this file and reads four lines.",
+          "In the book there is an abstract class `Mediator` as well, so that the same button can work in different rooms. In Python this is not needed as a base class, because any object with a `notify` is good enough; for the type checker you may write a small `Protocol`. What matters more: a part must never fetch its neighbour *through* the room. `self.room.lamp.dim()` in the button is the old web with a detour, only harder to see."],
+      c: ["key","One class holds the parts and the rules. `self.room.lamp.dim()` in a part is the old web again."], on: ["hub"], o: {"mem":{"l":"The room decides","c":["room.notify(bell, \"rang\")","film is running","screen.pause(), lamp.set(30)"],"hl":[2]}},
+      f: [["hub","mem","good","film is running"]], note: "def notify(self, sender, event): match sender, event: …", m: ["room.notify(bell, \"rang\")","film is running","screen.pause(), lamp.set(30)"] },
+    { tag: "SOLUTION", n: "Parts without a boss", h: "Must the button know the mediator at all?", 
+      p: ["In Python you can go a step further. The button takes a function: `Button(on_press=…)`. When it is pressed, it calls this function, and that is all it knows. The room plugs its methods in: `self.film = Button(on_press=self.start_film)`. No `notify`, no sender to be told apart, no event names as texts with typing errors. The rule “film button starts the film” is visible in the line where the button is built. This is how tkinter does it, `command=self.save`, and so do most modern interfaces.",
+          "In a test the button gets `calls.append`, and the lamp needs nothing at all. Compare the two forms: with `notify` all events run through one place, which is good for a log and for “ignore everything while the film is loading”. With callbacks each event has its own way, which is shorter and safer to rename. The pattern is in both of them, for what counts is that the **rules** stand in the middle, not what the method is called."],
+      c: ["key","Give a part a function, not a boss. The room plugs in its own methods."], on: ["btn"], o: {"mem":{"l":"Parts without a boss","c":["Button(on_press=self.start_film)","a press calls one method","the button knows no room"],"hl":[2]}},
+      f: [["btn","mem","good","a press calls one method"]], note: "self.film = Button(on_press=self.start_film)", m: ["Button(on_press=self.start_film)","a press calls one method","the button knows no room"] },
+    { tag: "THEORY", n: "One state, one rule", h: "Why do rules per event go wrong?", 
+      p: ["Rules such as “when the film starts, dim the lamp” and “when the bell rings, lamp to 30” seem harmless. But what should the lamp do if the film ends *while* somebody is at the door? Each event changes a bit, and the result depends on which order they came in. With four switches there are 16 situations, and nobody has thought of all of them. This is the reason why forms have a button that stays grey although everything has been filled in.",
+          "It is better to turn it round. The room keeps the **facts**, `film_on`, `at_door`, `night`, and has *one* method that calculates from them how everything must be: `lamp = 30 if at_door else 5 if film_on else 80`. Each event changes a fact and then calls `self.sync()`. Now the order does not matter; the same facts always give the same room. You may call `sync()` twice without harm, and a test is a table of facts and results. The web frameworks React and Vue live on this idea."],
+      c: ["key","An event changes a fact, and `sync()` calculates everything anew from the facts."], on: ["hub"], o: {"mem":{"l":"One state, one rule","c":["film_on and at_door, in any order","sync()","lamp = 30, every time"],"hl":[2]}},
+      f: [["hub","mem","good","sync()"]], note: "def sync(self): self.lamp.set(30 if self.at_door else 5 if self.film_on else 80)", m: ["film_on and at_door, in any order","sync()","lamp = 30, every time"],
+      table: [["film_on","at_door","lamp"],["no","no","80"],["yes","no","5"],["no","yes","30"],["yes","yes","30"]] },
+    { tag: "PROBLEM", n: "The echo", h: "Why does the program hang after one click?", 
+      p: ["The lamp reports every change, “I am at 30 now”. The room hears it, calls `sync()`, and that sets the lamp, and the lamp reports again. The two talk to each other until Python raises `RecursionError`. With two fields that convert into each other, euros and dollars, it is the same: one changes the other, which changes the first. Such echoes belong to this pattern like rust to iron, because the parts report *and* are told.",
+          "Three remedies, from the best to the most makeshift. **Report only real changes**: `if value == self.value: return` at the top of the setter, and most echoes die after one round. **Separate the two ways**: a click by a person reports, an order from the room does not; so there are two methods, `turned_by_hand()` and `set()`. And the flag: `if self.busy: return`, set at the beginning and taken back in `finally`. It works, but it also swallows real events that arrive in between. For those a queue is the clean answer."],
+      c: ["warn","The room sets, the part reports, the room sets … Report only when something has really changed."], bad: ["hub"], o: {"mem":{"l":"The echo","c":["lamp.set(30) twice","the second time nothing changes","no report, the echo dies"],"hl":[2]}},
+      f: [["hub","mem","bad","the second time nothing changes"]], note: "def set(self, value): if value == self.value: return", m: ["lamp.set(30) twice","the second time nothing changes","no report, the echo dies"] },
+    { tag: "SOLUTION", n: "The chat room", h: "What if the parts are all the same?", 
+      p: ["In a chat nobody has the addresses of the others. Alice sends her line to the room, and the room hands it to all except Alice. It is the same pattern, with one difference: here the one in the middle does not decide on rules between *different* parts, it **passes on** between equal ones. Yet it can do a lot that no single user could: refuse strangers, keep a history for latecomers, send a private line to one only, slow down somebody who writes too fast.",
+          "Two details come up in any real chat. Who leaves must be taken out of the list, or the room holds on to a dead user and sends into the void. Forgetting this is a slow memory leak; a `WeakSet` helps if nobody says goodbye reliably. And walk over a **copy** of the members while sending, for one of them may react to a message by leaving, and then the set would change under the loop. Both we have met before: the floor moves."],
+      c: ["key","Equal parts, and a room that passes on: it also holds the door, the history and the limits."], on: ["hub"], o: {"mem":{"l":"The chat room","c":["alice: “hi”","the room: everybody except alice","bob and carol get it"],"hl":[2]}},
+      f: [["hub","mem","good","the room: everybody except alice"]], note: "for m in list(self.members): if m is not sender: m.receive(text)", m: ["alice: “hi”","the room: everybody except alice","bob and carol get it"] },
+    { tag: "CONCEPT", n: "A hub by name", h: "Is an event bus a mediator?", 
+      p: ["Many projects have a central object with `bus.publish(\"film.started\")` and `bus.subscribe(\"film.started\", fn)`. Everybody knows only the bus, so the web is gone. Is that a Mediator? Only half. The bus stands in the middle, but it **decides nothing**; it is a telephone exchange. What follows from a film start is again spread over those who have subscribed. In its spirit this is the pattern Observer, with a common letterbox.",
+          "Both are useful, for different things. If the reactions are independent of each other, the statistics count, the mail goes out, a bus is ideal; new ones come without anybody noticing. If the reactions belong *together*, first this, then that, and if it fails the other back, you need somebody who knows the whole. In the .NET world there is a well-known library called MediatR: you send a request object, and exactly one handler gets it. This is closer to a command bus. So in a discussion ask not for the name but: **where does the rule stand?**"],
+      c: ["key","A bus passes on, a mediator decides. Ask where the rule stands."], on: ["hub"], o: {"mem":{"l":"A hub by name","c":["“film.started” on the bus","three subscribers react, independently","nobody knows the whole"],"hl":[2]}},
+      f: [["hub","mem","good","three subscribers react, independently"]], note: "bus.publish(\"film.started\")   versus   room.start_film()", m: ["“film.started” on the bus","three subscribers react, independently","nobody knows the whole"] },
+    { tag: "SOLUTION", n: "One task, one queue", h: "What if many report at the same time?", 
+      p: ["In an async program bell, telephone and timer report while the room is still busy with an `await`. If each report calls a method of the room directly, two of them run interleaved: the one has read `film_on`, waits, and meanwhile the other changes it. Instead of distributing locks, let everybody put their reports into an `asyncio.Queue`, and let **one task** take them out, one after the other. Each is finished before the next one begins. The state belongs to this task alone.",
+          "This also cures the echo: a report that arises during the work simply goes to the back of the queue and is not a call within a call. The price is that the sender gets no answer straight away. If it needs one, it puts a `Future` into the message and waits for it. In Erlang and in the library Akka this form is called an *actor*. Pay attention to the end: a special message `STOP`, or a `TaskGroup` which ends the task, and since Python 3.13 also `queue.shutdown()`."],
+      c: ["key","Reports into a queue, one task takes them out: a fixed order and no locks."], on: ["hub"], o: {"mem":{"l":"One task, one queue","c":["bell, phone and timer at once","queue: bell, phone, timer","each is finished before the next begins"],"hl":[2]}},
+      f: [["hub","mem","good","queue: bell, phone, timer"]], note: "async for … : event = await queue.get(); await self.handle(event)", m: ["bell, phone and timer at once","queue: bell, phone, timer","each is finished before the next begins"] },
+    { tag: "PROBLEM", n: "It knows too much", h: "When does the one in the middle become a problem?", 
+      p: ["All the rules land in the middle, and so it grows. After a year `Room` has 2,000 lines, knows 30 parts, calculates the price of the film rental and stores the settings. We have exchanged a web for a **god object**, in which each change by each team collides. So look at what stands there. Rules *between* parts belong in it. What a part can know by itself does not: that a lamp cannot be brighter than 100 is the lamp’s business, and prices belong to the billing.",
+          "And cut by **conversations**, not by devices: a `FilmEvening` with screen, lamp and sound, an `Entrance` with bell, camera and lock. If the two must talk, each of them is a colleague of something bigger, or they exchange one event. A good test for the size: can you describe its task in one sentence without “and”? A second one: can you test it with five simple fake parts? If you need thirty, it is not one mediator."],
+      c: ["warn","Rules between parts belong here, rules within a part do not. Cut by conversation."], bad: ["hub"], o: {"mem":{"l":"It knows too much","c":["Room, 2,000 lines","FilmEvening, Entrance, Heating","each in one sentence without “and”"],"hl":[2]}},
+      f: [["hub","mem","bad","FilmEvening, Entrance, Heating"]], note: "class FilmEvening: def __init__(self, screen, lamp, sound): …", m: ["Room, 2,000 lines","FilmEvening, Entrance, Heating","each in one sentence without “and”"] },
+    { tag: "CASE", n: "Between servers", h: "What is it called in the large?", 
+      p: ["An order needs four services: stock, payment, shipping, mail. Either each reacts to the events of the others, “payment received”, “parcel packed”, and nobody has the whole in view. This is called **choreography**, a dance without a director. Or a service *order process* calls one after the other, remembers how far it has got, and if the payment fails, it has the goods put back. This is called **orchestration**, and it is a mediator between servers.",
+          "The choice is the same as in the living room. Two or three independent reactions: events, for they are loose and survive when one of them is down. A process with an order, time limits and compensations: one who leads it, for otherwise you look for the reason of a lost order in five logs. Tools for this, such as Temporal, Airflow or AWS Step Functions, store the state after each step, so that the leader can be restarted in the middle. That is the one thing our small class cannot do."],
+      c: ["key","Orchestration is a mediator between services, choreography is observers between services."], on: ["disp"], o: {"mem":{"l":"Between servers","c":["payment refused at step 2","the order process knows step 1 was done","stock is released again"],"hl":[2]}},
+      f: [["disp","mem","good","the order process knows step 1 was done"]], note: "reserve → charge ✗ → release · state stored after each step", m: ["payment refused at step 2","the order process knows step 1 was done","stock is released again"], hub: [["kafka","sagas"]] },
+    { tag: "CASE", n: "In Python", h: "Where does Python have someone in the middle?", 
+      p: ["A `TaskGroup` is one. Its tasks do not know each other, and yet all the others are cancelled when one of them fails; the group decides that. A `concurrent.futures` executor stands between those who have work and the threads that do it. In tkinter or Qt the dialog class is the classic case from the book: the fields report, the dialog decides which button is grey. In Django’s admin the `ModelAdmin` connects form, list and database, without one of them knowing the others.",
+          "With AI agents the pattern has come back under a new name: a **supervisor** receives the task, asks the researcher, hands the result to the writer, lets the critic look at it, and decides when it is enough. The agents never speak to each other directly. So you have one place for the log, for the limit of costs and for the emergency stop. All the warnings of this lesson hold there as well, the echo above all: two agents that politely answer each other are an endless loop that costs money."],
+      c: ["key","TaskGroup, executors, dialogs, supervisors: parts that do not know each other, and one that decides."], on: ["hub"], o: {"mem":{"l":"In Python","c":["one task in the group fails","the group cancels the others","no task knew of another"],"hl":[2]}},
+      f: [["hub","mem","good","the group cancels the others"]], note: "async with asyncio.TaskGroup() as tg: tg.create_task(a()); tg.create_task(b())", m: ["one task in the group fails","the group cancels the others","no task knew of another"], hub: [["ai","planning-patterns"]] },
+    { tag: "INTERVIEW", n: "Three in the middle", h: "How do Facade and Observer differ from it?", 
+      p: ["All three make a web smaller, so you get asked about it. A **Facade** is a simple front door to a complicated house: the client calls it, and the rooms inside know nothing of the door. It works in one direction. With a **Mediator** the parts know that they have to report, and it works in both directions: they report, it directs them. An **Observer** has nobody in the middle who decides; one says what happened, and each listener thinks for itself.",
+          "When not to use it? With two or three parts that plainly belong together, let one call the other; a middle with one rule is only a detour. And not in order to avoid a clean direction: if A needs B, but B never needs A, then an ordinary dependency is right. The pattern pays off when the connections run in **both** directions and a rule concerns more than two. A good closing sentence: “It does not make the complexity smaller, it gives it an address.”"],
+      c: ["key","Facade: in front, one way. Mediator: in between, both ways. Observer: no one decides."], on: ["btn"], o: {"mem":{"l":"Three in the middle","c":["A needs B, B never needs A","no middle needed","A simply gets B as a parameter"],"hl":[2]}},
+      f: [["btn","mem","good","no middle needed"]], note: "three or more parts + rules in both directions → Mediator", m: ["A needs B, B never needs A","no middle needed","A simply gets B as a parameter"],
+      table: [["Pattern","Who knows whom","Who decides"],["Facade","client knows the facade","the facade, one way"],["Mediator","the parts know it or its callback","the mediator"],["Observer","the source knows only “listeners”","each listener"],["Chain","each knows the next","each link"]] },
+    { tag: "RECAP", n: "The room knows", h: "What do you take along?", 
+      p: ["If parts call each other in all directions, put the rules between them into an object of its own. The parts report what happened, best through a plain callback, and do what they are told. Keep facts in the middle and calculate everything from them in one method. Report only real changes, or the echo comes. With many senders at once: a queue and one task. And cut it by conversations before it knows everything.",
+          "The bell rings during the film: the film stops, the lamp goes to 30, and the rule for it stands in one line. Noor likes the room as it is now: lamp at 5, sound at 40, the screen down. Tomorrow others will play with it, and then she would like to have *exactly this* back at the press of a button. So the room has to be able to hand out its state without opening its inside to everybody. That is the Memento."],
+      c: ["key","Parts report, the middle decides, facts give the result."], on: ["lamp"], o: {"mem":{"l":"The room knows","c":["30 connections","one room","6 connections and one file with the rules"],"hl":[2]}},
+      f: [["lamp","mem","good","one room"]], note: "event → fact → sync() → parts", m: ["30 connections","one room","6 connections and one file with the rules"],
+      table: [["Trouble","Remedy"],["web of calls","rules into one object"],["order of events matters","facts + sync()"],["echo","report only real changes"],["too big","one mediator per conversation"]] },
+  ],
+  code: { title: 'PYTHON', name: "room.py", src: `class Lamp:
+    def __init__(self, on_change=lambda value: None): self.value, self.on_change = 80, on_change
+    def set(self, value):
+        if value == self.value: return       # nothing changed: no report, no echo
+        self.value = value
+        self.on_change(value)
+
+class Screen:
+    def __init__(self): self.state = "up"
+    def show(self, state): self.state = state
+
+class Button:                                # knows a function and nothing else
+    def __init__(self, on_press): self.press = on_press
+
+class Room:
+    """All rules between the parts stand here."""
+    def __init__(self):
+        self.film_on = self.at_door = False          # the facts
+        self.syncs = 0
+        self.lamp = Lamp(on_change=lambda value: self.sync())
+        self.screen = Screen()
+        self.film = Button(self.toggle_film)
+        self.bell = Button(self.someone_rings)
+        self.door = Button(self.door_closed)
+    def toggle_film(self): self.film_on = not self.film_on; self.sync()
+    def someone_rings(self): self.at_door = True; self.sync()
+    def door_closed(self): self.at_door = False; self.sync()
+    def sync(self):                                  # everything follows from the facts
+        self.syncs += 1
+        self.lamp.set(30 if self.at_door else 5 if self.film_on else 80)
+        self.screen.show("up" if not self.film_on else "paused" if self.at_door else "playing")
+
+room = Room()
+def show(label): print(f"{label:22} lamp {room.lamp.value:2}  screen {room.screen.state}")
+show("start")
+room.film.press(); show("film")
+room.bell.press(); show("bell during the film")
+room.door.press(); show("door closed")
+room.film.press(); show("film over")
+print("syncs for 4 events:", room.syncs, "(each real change of the lamp echoes once)")
+
+def result(*buttons):                                # the order must not matter
+    r = Room()
+    for name in buttons: getattr(r, name).press()
+    return r.lamp.value, r.screen.state
+print("film, bell:", result("film", "bell"), "| bell, film:", result("bell", "film"))
+
+calls = []                                           # a part is tested without any room
+Button(lambda: calls.append("pressed")).press()
+print("button alone:", calls)`, out: `start                  lamp 80  screen up
+film                   lamp  5  screen playing
+bell during the film   lamp 30  screen paused
+door closed            lamp  5  screen playing
+film over              lamp 80  screen up
+syncs for 4 events: 8 (each real change of the lamp echoes once)
+film, bell: (30, 'paused') | bell, film: (30, 'paused')
+button alone: ['pressed']
+` },
+  codes: [{ title: 'PYTHON', name: "chat.py", src: `class Room:
+    def __init__(self, keep=2): self.members, self.history, self.keep = {}, [], keep
+    def join(self, user):
+        self.members[user.name] = user
+        user.room = self
+        for line in self.history: user.receive("(earlier) " + line)
+    def leave(self, user): self.members.pop(user.name, None)
+    def send(self, sender, text, to=None):
+        if self.members.get(sender.name) is not sender:
+            raise PermissionError(f"{sender.name} is not in the room")
+        if to is not None:
+            if to not in self.members: raise LookupError(f"no {to} here")
+            return self.members[to].receive(f"(private) {sender.name}: {text}")
+        line = f"{sender.name}: {text}"
+        self.history = (self.history + [line])[-self.keep:]
+        for m in list(self.members.values()):        # a copy: somebody may leave now
+            if m is not sender: m.receive(line)
+
+class User:
+    def __init__(self, name): self.name, self.inbox, self.room = name, [], None
+    def say(self, text, to=None): self.room.send(self, text, to)
+    def receive(self, line):
+        self.inbox.append(line)
+        if "bye all" in line: self.room.leave(self)  # leaves in the middle of a message
+
+room = Room()
+alice, bob, carol = User("alice"), User("bob"), User("carol")
+room.join(alice); room.join(bob)
+alice.say("hi"); bob.say("hello"); alice.say("film at eight?")
+room.join(carol)
+bob.say("only for you", to="carol")
+print("carol:", carol.inbox)
+alice.say("bye all")
+print("still here:", list(room.members))
+try: bob.say("anybody?")
+except PermissionError as e: print("PermissionError:", e)`, out: `carol: ['(earlier) bob: hello', '(earlier) alice: film at eight?', '(private) bob: only for you']
+still here: ['alice']
+PermissionError: bob is not in the room
+` }, { title: 'PYTHON', name: "queue_room.py", src: `import asyncio
+
+class Direct:
+    """Every report runs at once: they interleave at each await."""
+    def __init__(self): self.log = []
+    async def handle(self, event):
+        self.log.append(f"begin {event}")
+        await asyncio.sleep(0)                       # talks to a device
+        self.log.append(f"end {event}")
+
+class Queued(Direct):
+    """Reports go into a queue, and one task owns the state."""
+    def __init__(self):
+        super().__init__()
+        self.queue = asyncio.Queue()
+    def report(self, event): self.queue.put_nowait(event)
+    async def run(self):
+        while (event := await self.queue.get()) != "STOP":
+            await self.handle(event)
+            if event == "bell": self.report("lamp 30")      # an echo: goes to the back
+
+async def main():
+    direct = Direct()
+    await asyncio.gather(*(direct.handle(e) for e in ("bell", "phone")))
+    print("direct:", direct.log)
+    room = Queued()
+    for e in ("bell", "phone"): room.report(e)
+    task = asyncio.create_task(room.run())
+    await asyncio.sleep(0.05)
+    room.report("STOP")
+    await task
+    print("queued:", room.log)
+
+    async def sensor(name, fails):
+        try:
+            if fails: raise OSError(f"{name} broken")
+            await asyncio.sleep(60)
+        except asyncio.CancelledError:
+            print(f"  {name} was cancelled by the group")
+            raise
+    try:
+        async with asyncio.TaskGroup() as group:     # a mediator in the standard library
+            group.create_task(sensor("camera", False))
+            group.create_task(sensor("bell", True))
+    except* OSError as e:
+        print("group reports:", e.exceptions[0])
+
+await main()`, out: `direct: ['begin bell', 'begin phone', 'end bell', 'end phone']
+queued: ['begin bell', 'end bell', 'begin phone', 'end phone', 'begin lamp 30', 'end lamp 30']
+  camera was cancelled by the group
+group reports: bell broken
+` }],
+  quiz: [["Where should “the lamp goes to 30 when the bell rings” stand?",["In the bell","In the lamp","In the mediator"],2,"It is a rule between two parts, so neither of them should know it."],["The room sets the lamp, the lamp reports, the room sets it again … What stops this best?",["A longer pause","The lamp reports only real changes","A second room"],1,"The second time nothing changes, so there is no report."],["What is the difference between an event bus and a mediator?",["A bus passes on, a mediator decides","A bus is faster","None"],0,"With a bus the rules stand in the subscribers."]],
+  cheat: ["Parts report what happened; the mediator decides what follows.","n · (n − 1) connections become n.","Python: give a part a callback, `Button(on_press=self.start_film)`.","Keep facts and calculate everything in one `sync()`: the order of events no longer matters.","Echo: report only real changes, `if value == self.value: return`.","Many senders: `asyncio.Queue` and one task that owns the state.","Too big? Cut by conversation; rules within a part stay in the part.","Facade: one way. Observer or bus: nobody decides. Orchestration: a mediator between services."],
+}),
+/* == end dp-mediator == */
 };
