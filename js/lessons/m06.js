@@ -1,109 +1,5 @@
 import { lesson } from '../mk.js';
 export default {
-/* == encapsulation-properties == */
-'encapsulation-properties': lesson({
-  learn: ['Apply Python’s encapsulation conventions (_ and __)', 'Explain name mangling and when it helps', 'Use @property for computed and validated attributes', 'Write setters and deleters', 'Know when NOT to use properties', 'Protect invariants of an object'],
-  met: ['Privacy', 'Properties', 'Invariants'],
-  boxes: [['pub', 'Public', 'globe', 'name'], ['prot', 'Internal', 'shield', '_name'], ['mangle', 'Mangled', 'lock', '__name → _Cls__name'], ['prop', '@property', 'key', 'getter/setter'], ['inv', 'Invariants', 'check', 'always true']],
-  steps: [
-    { tag: 'SETUP', n: 'Consenting adults', h: 'Encapsulation, the Python way',
-      p: ['Python has no `private` keyword. Encapsulation is by **convention** and design: a single leading underscore (`_balance`) marks an attribute or method as **internal**: not part of the public API, may change without notice, do not touch from outside. Tools respect it (`from module import *` skips `_names`, IDEs hide them, linters warn on external use).',
-        'The philosophy is “we are all consenting adults”: Python trusts developers rather than locking them out, which keeps debugging and testing easy. Your job is to make the **public** surface small and clear, and to protect the object’s **invariants** through it.'],
-      c: ['key', '_name = internal by convention. Keep the public API small and protect invariants through it.'], on: ['pub', 'prot'], note: 'self._balance  # internal   ·   def deposit(self, x): ...  # public API', m: ['convention', '—', '—'] },
-    { tag: 'THEORY', n: 'Name mangling', h: 'Theory: double underscores and name mangling',
-      p: ['Inside a class body, any name with **two leading underscores** and at most one trailing underscore (`__secret`) is rewritten by the compiler to `_ClassName__secret`. So `self.__cache` in class `Base` becomes `self._Base__cache`. The purpose is **not privacy** (you can still access `obj._Base__cache`) but avoiding **accidental clashes in subclasses**: a subclass defining its own `__cache` gets `_Sub__cache`, a different attribute.',
-        'Use `__name` only in classes designed for inheritance by others (frameworks, mixins) where a subclass might innocently reuse a helper name. Elsewhere, single underscore is the norm. Dunder names (`__init__`, with trailing double underscores) are **not** mangled.'],
-      c: ['tip', '__name is mangled to _Class__name to avoid subclass clashes, not for privacy. Default to _name.'], on: ['mangle'], note: 'class Base:\n    def __init__(self): self.__cache = {}\nvars(Base()) → {"_Base__cache": {}}', m: ['convention', 'mangling', '—'] },
-    { tag: 'CONCEPT', n: '@property', h: '@property: attributes with logic behind them',
-      p: ['`@property` turns a method into a **read-only attribute**: `@property\ndef total(self): return sum(l.amount for l in self.lines)` lets callers write `order.total` (no parentheses), computed on each access. Add a setter with `@total.setter` and a deleter with `@total.deleter` when assignment or deletion should be allowed, typically with validation.',
-        'The big win is **API stability**: you can start with a plain attribute (`self.price = price`) and later replace it with a property that validates or computes, **without changing any caller**. That is why Python does not need Java-style `getPrice()`/`setPrice()` boilerplate.'],
-      c: ['key', 'Start with plain attributes; switch to @property later without breaking callers. No getX/setX methods.'], on: ['prop'], note: '@property\ndef total(self): return sum(l.amount for l in self.lines)\norder.total   # no parentheses', m: ['convention', 'mangling', 'property'] },
-    { tag: 'SOLUTION', n: 'Validation', h: 'Validating with a setter',
-      p: ['`@property\ndef price(self): return self._price\n@price.setter\ndef price(self, value):\n    if value <= 0: raise ValueError("price must be positive")\n    self._price = value`. In `__init__`, assign through the property (`self.price = price`) so construction is validated by the same code. The stored value lives in `_price`; the property is the gatekeeper.',
-        'Remember from module “Objects & the Data Model”: `property` is a **data descriptor**, so it takes priority over the instance dict; that is what makes the gate reliable (assigning `obj.price` always goes through the setter).'],
-      c: ['tip', 'Assign through the property in __init__ so construction uses the same validation.'], on: ['prop', 'inv'], note: 'def __init__(self, price): self.price = price      # goes through the setter', m: ['convention', 'mangling', 'validated'] },
-    { tag: 'THEORY', n: 'Invariants', h: 'Theory: invariants and encapsulation',
-      p: ['An **invariant** is a condition that must always hold for an object to be valid: an account balance is never negative, an order’s total equals the sum of its lines, a date range has `start <= end`. Encapsulation exists to protect invariants: if every change goes through methods that check them, no outside code can create an invalid object.',
-        'Design accordingly: expose **operations** (`withdraw(amount)`, `add_line(...)`), not raw mutable state; return copies or tuples of internal collections; validate in `__init__`, setters and every mutating method. The playground exercise “Encapsulation with @property” tests an account that can never go negative.'],
-      c: ['key', 'Expose operations that preserve invariants, not raw mutable internals.'], on: ['inv'], note: 'account.withdraw(50)  ✓      account._balance -= 50  ✗ (bypasses the rule)', m: ['convention', 'invariants', 'validated'] },
-    { tag: 'PROBLEM', n: 'Leaking internals', h: 'Leaking internal state through references',
-      p: ['`@property def lines(self): return self._lines` looks read-only, but returns the internal **list**: callers can `order.lines.append(...)` and bypass every rule (module “Objects & the Data Model” aliasing). Return `tuple(self._lines)` or a read-only view (`types.MappingProxyType(self._dict)` for dicts). Similarly, copy mutable arguments in `__init__` (`self._lines = list(lines)`), or the caller can mutate your state later through their own reference.',
-        'This “defensive copying” is cheap for small collections and prevents the hardest kind of bug: state changing from somewhere you never look.'],
-      c: ['warn', 'A property returning an internal list is not read-only. Return tuples or read-only views; copy inputs.'], bad: ['prop'], note: 'return tuple(self._lines)   ·   MappingProxyType(self._config)   ·   self._lines = list(lines)', m: ['convention', 'leak!', 'validated'] },
-    { tag: 'TRADE-OFF', n: 'When not', h: 'When not to use a property',
-      p: ['Properties should feel like attribute access: **cheap, side-effect-free and deterministic**. If the computation is slow (a database query, an HTTP call, a large aggregation), make it a **method** (`order.fetch_invoice()`) so the cost is visible at the call site, or cache it with `functools.cached_property` if it is pure and per-instance.',
-        'Also avoid properties that raise for normal states (they make `hasattr` lie, module “Objects & the Data Model”) and setters with surprising side effects (sending emails on assignment). If assignment triggers work, use an explicit method.'],
-      c: ['tip', 'Properties must be cheap and side-effect-free. Expensive or effectful → method; pure and expensive → cached_property.'], on: ['prop'], note: 'order.total (cheap) ✓   ·   order.invoice (HTTP call) ✗ → order.fetch_invoice()', m: ['convention', 'invariants', 'judged'] },
-    { tag: 'CONCEPT', n: 'Read-only objects', h: 'Making whole objects read-only',
-      p: ['Options, from lightest: properties without setters for selected fields; `@dataclass(frozen=True)` for value objects (all fields read-only, hashable); `__slots__` to prevent adding new attributes; overriding `__setattr__` to forbid changes after `__init__` (what frozen dataclasses do); `typing.NamedTuple` for small immutable records.',
-        'Immutable objects are easier to reason about (they cannot change under you), safe to share between threads and usable as dict keys. Prefer them for values (money, coordinates, IDs, configuration) and keep mutability for entities with a lifecycle (orders, accounts).'],
-      c: ['key', 'Values → immutable (frozen dataclass, NamedTuple). Entities with a lifecycle → mutable with guarded operations.'], on: ['inv', 'prop'], note: '@dataclass(frozen=True)\nclass Money: amount: Decimal; currency: str', m: ['convention', 'invariants', 'immutable'] },
-    { tag: 'CASE', n: 'Account', h: 'Case: a bank account that cannot break its rules',
-      p: ['`Account` stores `_balance` and `_history` (internal), exposes `balance` as a read-only property, `history` as a tuple, and operations `deposit(amount)` / `withdraw(amount)` that validate amounts and the no-overdraft invariant and append to history. No setter exists for balance, so `acct.balance = 10**6` raises AttributeError.',
-        'Every rule lives in one place, so tests are simple and complete, and a code reviewer can verify the invariant by reading four short methods. That is encapsulation doing its job.'],
-      c: ['tip', 'Internal state + read-only properties + validating operations = invariants enforced in one place.'], on: ['prot', 'prop', 'inv'], note: 'acct.deposit(100); acct.withdraw(30); acct.balance → 70; acct.balance = 9  → AttributeError', m: ['convention', 'invariants', 'enforced'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: encapsulation and properties',
-      table: [['Tool', 'Meaning'], ['_name', 'internal by convention'], ['__name', 'mangled to _Cls__name; avoids subclass clashes'], ['@property', 'computed/validated attribute; stable API'], ['setter', 'validate; use it in __init__ too'], ['Defensive copies', 'copy inputs, return tuples/views'], ['Immutability', 'frozen dataclass / NamedTuple for values']],
-      c: ['tip', 'Next: inheritance, MRO and super().'], on: ['pub', 'prot', 'mangle', 'prop', 'inv'], note: 'Protect invariants with a small, honest public API.', m: ['convention', 'invariants', 'enforced'] },
-  ],
-  code: { title: 'PYTHON', src: `from types import MappingProxyType
-
-class Account:
-    def __init__(self, owner, balance=0):
-        self.owner = owner
-        self._balance = 0
-        self._history = []
-        if balance:
-            self.deposit(balance)
-
-    @property
-    def balance(self):
-        return self._balance
-
-    @property
-    def history(self):
-        return tuple(self._history)       # read-only copy
-
-    def deposit(self, amount):
-        if amount <= 0:
-            raise ValueError("deposit must be positive")
-        self._balance += amount
-        self._history.append(("deposit", amount))
-
-    def withdraw(self, amount):
-        if amount <= 0 or amount > self._balance:
-            raise ValueError("invalid withdrawal")
-        self._balance -= amount
-        self._history.append(("withdraw", amount))
-
-a = Account("Ada", 100)
-a.withdraw(30)
-print(a.balance, a.history)
-try:
-    a.balance = 10**6
-except AttributeError as e:
-    print("AttributeError:", e)
-
-class Base:
-    def __init__(self):
-        self.__cache = {"base": True}
-class Sub(Base):
-    def __init__(self):
-        super().__init__()
-        self.__cache = {"sub": True}       # does NOT clash: different mangled name
-print(sorted(vars(Sub())))
-
-cfg = MappingProxyType({"timeout": 5})
-try:
-    cfg["timeout"] = 9
-except TypeError as e:
-    print("read-only view:", e)` },
-  quiz: [
-    ['What is __secret inside class Base renamed to?', ['secret', '_Base__secret', '__Base_secret'], 1, 'Name mangling.'],
-    ['Main reason for @property over getX()/setX()?', ['Speed', 'You can add logic later without changing callers', 'It is required'], 1, 'API stability.'],
-    ['A property returns self._items (a list). Is it read-only?', ['Yes', 'No: callers can mutate the list', 'Only in 3.12'], 1, 'Return a tuple or view.'],
-  ] }),
-/* == end encapsulation-properties == */
 /* == inheritance-mro == */
 'inheritance-mro': lesson({
   learn: ['Use inheritance and method overriding correctly', 'Explain the MRO and C3 linearisation', 'Use super() cooperatively (and know what it really calls)', 'Design and use mixins', 'Avoid the diamond problem pitfalls', 'Know when inheritance is the wrong tool'],
@@ -498,4 +394,234 @@ True False True
   cheat: ["Class: methods and common values, once. Instance: own values. `type(ida) is Boat`, `type(Boat) is type`.","`Boat(…)`: `__new__` creates → `__init__` fills in (returns None). Raise there: no invalid object.","`ida.rent(2)` is `Boat.rent(ida, 2)`. Inside always `self.name`.","Read: instance → class → parents. Write: always the instance. Common: `Boat.count += 1`.","Lists and dicts into `__init__`, default `None` or `()`, copy those of the caller.","`self` one object · `cls` constructors · static: mostly better a function.","`__repr__`: `f\"{type(self).__name__}({self.name!r})\"`. Never expensive, never secrets.","`isinstance`, not `type() ==`. Only fields: `@dataclass`. Only calculation: function."],
 }),
 /* == end classes-instances == */
+/* == encapsulation-properties == */
+'encapsulation-properties': lesson({
+  min: 34,
+  learn: ["Say what one and two underscores mean, and what they do not do","Name the invariants of a class and guard them in one place","Turn an attribute into a property without changing its callers","Validate by a setter, also during construction","Avoid leaking inner lists and hiding errors in properties","Decide between attribute, property, cached_property and method"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["pub","Public","globe","seats"],["prot","Internal","shield","_seats"],["mangle","Mangled","lock","__x → _Boat__x"],["prop","@property","key","getter, setter"],["inv","Invariants","check","always true"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "No locks", h: "Who prevents ida.seats = -2?", 
+      p: ["The boat refuses a negative number of seats in `__init__`. A week later somebody writes `ida.seats = -2` in another file, and nobody objects. In Java you would now make the field `private` and write `getSeats()` and `setSeats()`. Python has no `private`. Every attribute can be reached from outside, and that is on purpose: “we are all consenting adults”. A debugger, a test or an emergency repair gets everywhere without tricks.",
+          "So how do you protect an object? Not with locks but with a **clear surface**. You say by the name what is meant for others and what is not. You put the rules in one place through which every change has to go. And you can do this *later*, when the need arises, because Python lets you put a method behind an attribute without the callers noticing. Hence the custom: begin with plain attributes, no getters and setters in stock."],
+      c: ["key","No locks, but a clear surface and one place for the rules. Plain attributes first."], on: ["pub"], o: {"mem":{"l":"No locks","c":["ida.seats = -2 somewhere else","__init__ is long over","accepted, unless a property stands there"],"hl":[2]}},
+      f: [["pub","mem","good","__init__ is long over"]], note: "ida.seats        # today an attribute, tomorrow a property, the caller stays the same", m: ["ida.seats = -2 somewhere else","__init__ is long over","accepted, unless a property stands there"] },
+    { tag: "CONCEPT", n: "One underscore", h: "What does _seats say?", 
+      p: ["It says: this is internal, do not rely on it, it may be different tomorrow. It is a **convention**, and the interpreter does nothing about it: `ida._seats = -2` works. But the tools know the custom. `from boats import *` leaves names with an underscore out, editors do not offer them, linters such as Ruff and type checkers report access from outside. In a code review `other._something` is always worth a question.",
+          "So decide for each name: does it belong to the promise you make to others? Everything without an underscore does, and can only be changed with a deprecation period. Therefore keep the public part small: it is easy to publish a name later and hard to take it back. The same rule holds for modules, where `__all__` lists the public names, and for methods: `_check` is a helper, `rent` is the offer."],
+      c: ["key","`_name` means internal. Nobody forbids access, but nobody promises anything either."], on: ["prot"], o: {"mem":{"l":"One underscore","c":["ida._seats = -2","allowed by Python, reported by the linter","your own fault if it breaks tomorrow"],"hl":[2]}},
+      f: [["prot","mem","good","allowed by Python, reported by the linter"]], note: "__all__ = [\"Boat\", \"Booking\"]      # the public names of a module", m: ["ida._seats = -2","allowed by Python, reported by the linter","your own fault if it breaks tomorrow"] },
+    { tag: "THEORY", n: "Two underscores", h: "Is __secret private?", 
+      p: ["No, only renamed. If a name in a class body begins with two underscores and does not end with two, the **compiler** writes the class name in front: `self.__log` in the class `Boat` becomes `self._Boat__log`. That happens with the text of the program, before it runs. From outside you get there with the long name. Methods are renamed as well; `__init__` is not, since it ends with two. And `getattr(ida, \"__log\")` finds nothing, because a string is not rewritten.",
+          "The purpose is another: to avoid **collisions by accident**. Your class `Boat` is meant to be inherited from, and a subclass written by a stranger happens to have a `self._log` too. Then the two overwrite each other. With `__log` there are two attributes, `_Boat__log` and `_Canoe__log`. That is useful for mixins and frameworks. In ordinary code it only makes debugging and testing harder, so one underscore is the normal case."],
+      c: ["key","`__x` becomes `_Class__x`. That helps against collisions in subclasses, not against curiosity."], on: ["mangle"], o: {"mem":{"l":"Two underscores","c":["self.__log in Boat and in Canoe","two different real names","nobody overwrites the other"],"hl":[2]}},
+      f: [["mangle","mem","good","two different real names"]], note: "vars(canoe) → {'_Boat__log': […], '_Canoe__log': […]}", m: ["self.__log in Boat and in Canoe","two different real names","nobody overwrites the other"] },
+    { tag: "THEORY", n: "Invariants", h: "What is to be protected at all?", 
+      p: ["Not the fields but the **rules**: sentences that must always be true. A boat has at least one seat. A booking ends after it begins. The sum of the cash box is the sum of its entries. Such a sentence is called an *invariant*. As long as it holds, all the other methods may rely on it and need not check anything. If it is broken once, the error shows up somewhere else, days later. Encapsulation means that no way leads past these rules.",
+          "Write the rules down before you write the class, two or three sentences are enough. Then offer **operations** and not the raw state: `box.take(20)` instead of `box.sum -= 20`. The operation knows the rule, writes the entry and changes the sum, all three together. A class that only consists of fields with a getter and a setter each has all the effort and none of the protection: outside still stands `box.set_sum(box.get_sum() - 20)`."],
+      c: ["key","First the rules in words, then operations that keep them. The fields follow from that."], on: ["inv"], o: {"mem":{"l":"Invariants","c":["“never below 0” and box.take(50) with 30 inside","the operation checks first","ValueError, and the state is unchanged"],"hl":[2]}},
+      f: [["inv","mem","good","the operation checks first"]], note: "box.take(20)   ✓        box._sum -= 20   ✗ past the rule", m: ["“never below 0” and box.take(50) with 30 inside","the operation checks first","ValueError, and the state is unchanged"] },
+    { tag: "CONCEPT", n: "@property", h: "How does a method become an attribute?", 
+      p: ["`@property` above `def free(self): return self.seats - self.taken` lets the caller write `ida.free`, without parentheses. At each access the function runs, and the value is always right: nobody has to remember to update a second field. Assigning fails: `AttributeError: property 'free' of 'Boat' object has no setter`. So a property without a setter is the usual way to show something without letting it be changed.",
+          "The real gain is in **time**. Suppose `seats` has been a plain attribute for a year and is used in 80 places. Now a rule is needed. You write a property with the same name, and all 80 places stay as they are. In Java it would have been too late, which is why getters are written there in stock. Here that would be noise. Technically a property is a *data descriptor* in the class; it comes before the dictionary of the instance. The module “Advanced OOP” takes it apart."],
+      c: ["key","The caller writes an attribute, a function runs. That can be added later without touching a caller."], on: ["prop"], o: {"mem":{"l":"@property","c":["ida.seats in 80 places, now a check is needed","a property with the same name","80 places unchanged"],"hl":[2]}},
+      f: [["prop","mem","good","a property with the same name"]], note: "@property · def free(self): return self.seats - self.taken          # ida.free", m: ["ida.seats in 80 places, now a check is needed","a property with the same name","80 places unchanged"] },
+    { tag: "CONCEPT", n: "The setter", h: "How is every assignment checked?", 
+      p: ["`@seats.setter` above a second function with the **same name** is called at `ida.seats = 5`. It checks the value, perhaps converts it, and stores it under another name, by custom `self._seats`, where the getter finds it again. Both functions together are one property. With `@seats.deleter` you could also control what `del ida.seats` does, which is rarely needed.",
+          "Use the property in `__init__` as well: `self.seats = seats`, without underscore. Then construction goes through the same check, and the rule is written down **once**. `self._seats = seats` at this place is the classic gap: `Boat(\"Tub\", -2)` works, only changing it later is refused. Let the setter raise a `ValueError` or `TypeError` with a text that names field and value. And let it do nothing else. Whoever writes an assignment expects that a value is set, and not that a mail is sent."],
+      c: ["key","Assign through the property in `__init__` too. One rule, one place, for both ways."], on: ["prop"], o: {"mem":{"l":"The setter","c":["Boat(\"Tub\", -2)","__init__ → self.seats = -2 → setter","ValueError: seats must be at least 1, not -2"],"hl":[2]}},
+      f: [["prop","mem","good","__init__ → self.seats = -2 → setter"]], note: "@seats.setter · def seats(self, n): if n < 1: raise ValueError(…); self._seats = n", m: ["Boat(\"Tub\", -2)","__init__ → self.seats = -2 → setter","ValueError: seats must be at least 1, not -2"] },
+    { tag: "PROBLEM", n: "Traps with setters", h: "Why does it recurse, and where is my setter?", 
+      p: ["If the setter says `self.seats = n`, it assigns to the property, which calls the setter, which assigns … `RecursionError`. The value has to be stored under **another** name. The same happens in the getter with `return self.seats`. A second classic: the setter function is called `set_seats`. Then there are two properties, `seats` without and `set_seats` with a setter, and `ida.seats = 5` fails. Both functions must have the same name.",
+          "The third trap waits in subclasses. `class Canoe(Boat)` overrides the getter with a new `@property def seats`. That is a **new** property with a getter only; the setter of `Boat` is gone, and the assignment in the inherited `__init__` raises an `AttributeError`. Use `@Boat.seats.getter` to copy the property with a different getter, or, much simpler, let the property call an ordinary method, `self._check_seats(n)`, and override that."],
+      c: ["warn","In the setter store under `_name`. Same function name for both. A new `@property` in the subclass drops the setter."], bad: ["prop"], o: {"mem":{"l":"Traps with setters","c":["def seats(self, n): self.seats = n","the setter calls itself","RecursionError"],"hl":[2]}},
+      f: [["prop","mem","bad","the setter calls itself"]], note: "@Boat.seats.getter · def seats(self): return min(self._seats, 2)      # keeps the setter", m: ["def seats(self, n): self.seats = n","the setter calls itself","RecursionError"] },
+    { tag: "PROBLEM", n: "The open back door", h: "Why can they still change my list?", 
+      p: ["`@property def trips(self): return self._trips` looks read-only. The **name** is: `ida.trips = []` fails. But what the caller gets is your inner list itself, and `ida.trips.append(\"moon\")` changes it, past every rule. Return a `tuple(self._trips)` instead, for dictionaries a `MappingProxyType(self._prices)`, a view that follows the changes but refuses to be written to. Or offer what is really wanted: `len(ida)`, `ida.has_been(\"lake\")`, iteration.",
+          "The same door stands open in the other direction. `self._trips = trips` in `__init__` stores the list of the **caller**, and he goes on changing it, perhaps because he uses the same list for the next boat. So copy on the way in, `list(trips)`, and on the way out, `tuple(…)`. That costs something for a million entries and next to nothing for ten. A copy is flat: if the elements themselves can be changed, they remain the same ones."],
+      c: ["warn","A property protects the name, not the object behind it. Copy on the way in and on the way out."], bad: ["inv"], o: {"mem":{"l":"The open back door","c":["ida.trips.append(\"moon\")","the getter returned the inner list","“moon” is in the boat, no method was asked"],"hl":[2]}},
+      f: [["inv","mem","bad","the getter returned the inner list"]], note: "return tuple(self._trips)   ·   MappingProxyType(self._prices)   ·   self._trips = list(trips)", m: ["ida.trips.append(\"moon\")","the getter returned the inner list","“moon” is in the boat, no method was asked"] },
+    { tag: "CONCEPT", n: "Calculate once", h: "What if the calculation is expensive?", v: "Python 3.12", 
+      p: ["A property calculates at **each** access. For `seats - taken` that is fine, for a statistic over 100,000 trips it is not. `functools.cached_property` calculates at the first access and stores the result under the same name in the dictionary of the instance; from then on it is an ordinary attribute, and the function is not even asked. `del ida.statistics` throws it away, the next access calculates anew.",
+          "That has consequences. The value does **not** follow when the data changes, so it fits objects that do not change any more; otherwise every changing method must delete it. It can be overwritten by assignment, for unlike a property it is not guarded. It needs a `__dict__`, so it does not work with plain `__slots__`. And since Python 3.12 it has no lock any more: if two threads ask for the first time at once, both may calculate. Mostly that is harmless, and the old lock was worse, because it held up all instances."],
+      c: ["key","`cached_property` for expensive and unchanging things. If the data changes, `del` is your duty."], on: ["prop"], o: {"mem":{"l":"Calculate once","c":["three times report.total","the function runs once","the result lies in the __dict__ of the instance"],"hl":[2]}},
+      f: [["prop","mem","good","the function runs once"]], note: "@cached_property · def statistics(self): …        del ida.statistics   # calculate anew", m: ["three times report.total","the function runs once","the result lies in the __dict__ of the instance"] },
+    { tag: "PROBLEM", n: "Hidden errors", h: "Why does it say there is no seats?", 
+      p: ["Inside a property you wrote `self.takn`, a typing error. That raises an `AttributeError`. But `hasattr(ida, \"free\")` means “does reading raise an AttributeError?”, and answers **False**: the attribute seems not to exist. It gets worse if the class has a `__getattr__`. Python calls this whenever the normal way ends with an AttributeError, also one from the inside of a property, and then a message about `free` appears that no longer mentions `takn`.",
+          "So keep properties so simple that little can go wrong. If one may fail for good reasons, raise something else than `AttributeError`, for example a `RuntimeError` or an error of your own. And do not ask with `hasattr` for things that may be properties: the question executes the code, with all its costs. Since 3.10 the attribute error names the missing name and its object, `e.name` and `e.obj`, so that you can find the real place."],
+      c: ["warn","An AttributeError from the inside of a property looks as if the property did not exist."], bad: ["prop"], o: {"mem":{"l":"Hidden errors","c":["self.takn inside free","AttributeError, caught by hasattr","hasattr(ida, \"free\") is False"],"hl":[2]}},
+      f: [["prop","mem","bad","AttributeError, caught by hasattr"]], note: "except AttributeError as e: print(e.name, e.obj)      # takn, and not free", m: ["self.takn inside free","AttributeError, caught by hasattr","hasattr(ida, \"free\") is False"] },
+    { tag: "TRADE-OFF", n: "Or a method?", h: "When does a property lie?", 
+      p: ["An attribute makes a promise: it is there **at once**, it changes nothing, and asking twice gives the same. If a property makes a database query, somebody writes it into a loop, and 1,000 queries are sent, without a single pair of parentheses in the code as a warning. Then take a method with a verb: `ida.load_invoice()`. Likewise if it needs arguments, if it can easily fail, or if it changes something. Async properties are possible, `await ida.owner`, but hardly anybody expects them.",
+          "In the other direction a method without need is noise: `ida.get_name()` tells nothing that `ida.name` does not. And a property that only reads `_name` and only writes `_name`, without a rule, is a plain attribute with six more lines. Ask in this order: is it stored, and is there no rule? Attribute. Calculated cheaply, or with a rule? Property. Expensive and unchanging? `cached_property`. Everything else is a method."],
+      c: ["key","Cheap, harmless, repeatable: property. Otherwise a method, so that the parentheses warn the reader."], on: ["prop"], o: {"mem":{"l":"Or a method?","c":["for b in boats: b.owner.name","each access is a query","1,000 queries: b.load_owner() would have warned"],"hl":[2]}},
+      f: [["prop","mem","good","each access is a query"]], note: "ida.free   ✓      ida.invoice → HTTP   ✗ → ida.fetch_invoice()", m: ["for b in boats: b.owner.name","each access is a query","1,000 queries: b.load_owner() would have warned"] },
+    { tag: "SOLUTION", n: "Fixed for good", h: "What if nothing may change at all?", 
+      p: ["Then there is nothing to guard after the construction. For **values**, an amount, a position, a period, that is the best solution: `@dataclass(frozen=True)` forbids every assignment, compares by content and can be a key in a dictionary. The rule is checked once, in `__post_init__`, and holds for ever. `NamedTuple` is the small sister that is a tuple as well. To change something you make a new object: `dataclasses.replace(p, end=5)`, and this runs through the check again.",
+          "Things with a **life** of their own, a boat, a cash box, an order, remain changeable, with operations that keep the rules. A good mixture is an entity whose parts are values: the boat changes, its `Period` is exchanged as a whole. “Frozen” is only as deep as its fields: a list in a frozen class can still be changed, so take tuples. And whoever really wants to can get past it with `object.__setattr__`. Here too it is a clear sign and no safe."],
+      c: ["key","Values are frozen and checked once. Things with a life get operations."], on: ["inv"], o: {"mem":{"l":"Fixed for good","c":["replace(period, end=5)","a new object, checked again","the old one is still valid for whoever holds it"],"hl":[2]}},
+      f: [["inv","mem","good","a new object, checked again"]], note: "@dataclass(frozen=True) · class Period: start: int; end: int; def __post_init__(self): …", m: ["replace(period, end=5)","a new object, checked again","the old one is still valid for whoever holds it"] },
+    { tag: "CASE", n: "Two fields, one rule", h: "What if the rule concerns both?", 
+      p: ["A booking from 10 to 12 o’clock is to be moved to 14 to 16. The rule is `start < end`. With one setter per field it gets stuck: `b.start = 14` is refused, because for a moment 14 to 12 would stand there. Whoever then sets `end` first has to know the order, and for moving forward it is the other way round. A rule about **several** fields cannot be guarded by setters for single ones.",
+          "So offer the change as **one** operation: `b.move(14, 16)`. It checks the new pair first and only then sets both, so the object never has a forbidden state, not even in between, and if it raises, nothing has changed. Or both stand in a frozen `Period`, which is exchanged as a whole: `b.period = Period(14, 16)`. This solution also reads best. With threads, by the way, one needs a lock for “check, then set”; a property is no help there."],
+      c: ["key","A rule over several fields needs one operation that checks everything first and then sets everything."], on: ["inv"], o: {"mem":{"l":"Two fields, one rule","c":["10–12 becomes 14–16","b.start = 14 is refused, b.move(14, 16)","never an invalid state, not even for a moment"],"hl":[2]}},
+      f: [["inv","mem","good","b.start = 14 is refused, b.move(14, 16)"]], note: "def move(self, start, end): · if not start < end: raise ValueError · self._start, self._end = start, end", m: ["10–12 becomes 14–16","b.start = 14 is refused, b.move(14, 16)","never an invalid state, not even for a moment"] },
+    { tag: "RECAP", n: "Recap", h: "What do you take along?", 
+      p: ["Python does not lock anything. One underscore says “internal”, two prevent collisions in subclasses. What is to be protected are rules, and they are kept where every change goes through: in a setter for one field, in an operation for several, and in `__post_init__` for values that never change. You begin with plain attributes, because a property can be put in their place at any time without touching a caller.",
+          "The boat is complete now: `seats` checks itself, also in the constructor, `free` is calculated, `trips` comes out as a tuple, and a booking is moved in one step. Nobody writes `get_`. In an interview the question mostly is “how do you make something private in Python?”. The good answer begins with “not at all”, and then explains what one does instead. The next lesson derives one class from another, and there the two underscores get their use."],
+      c: ["key","Name what is internal, keep the rules in one place, give no inner objects away."], on: ["inv"], o: {"mem":{"l":"Recap","c":["ida.seats = -2","property → setter → rule","ValueError, and the boat is unchanged"],"hl":[2]}},
+      f: [["inv","mem","good","property → setter → rule"]], note: "attribute → property → cached_property → method: the cheapest that fits", m: ["ida.seats = -2","property → setter → rule","ValueError, and the boat is unchanged"],
+      table: [["Tool","Meaning"],["_name","internal, by convention"],["__name","renamed to _Class__name; against collisions, no secret"],["@property","calculated or guarded; can be added later"],["Setter","check, store under _name; use it in __init__ too"],["Inner lists","copy on the way in, tuple or view on the way out"],["cached_property","once per instance; del after a change"],["Several fields","one operation or a frozen value"]] },
+  ],
+  code: { title: 'PYTHON', name: "boat.py", src: `from types import MappingProxyType
+
+class Boat:
+    def __init__(self, name, seats, trips=()):
+        self.name = name                                # no rule: a plain attribute
+        self.seats = seats                              # through the setter: checked here too
+        self._taken = 0
+        self._trips = list(trips)                       # a copy on the way in
+        self._prices = {"hour": 12, "day": 60}
+
+    @property
+    def seats(self): return self._seats
+    @seats.setter
+    def seats(self, n):
+        if n < 1: raise ValueError(f"seats must be at least 1, not {n}")
+        self._seats = n
+
+    @property
+    def free(self): return self.seats - self._taken     # calculated, always right
+    @property
+    def trips(self): return tuple(self._trips)          # a copy on the way out
+    @property
+    def prices(self): return MappingProxyType(self._prices)     # a view, cannot be written to
+
+    def board(self, people):                            # an operation that knows the rule
+        if people > self.free: raise ValueError(f"only {self.free} seats free")
+        self._taken += people
+
+def attempt(what, f):
+    try: f(); print(f"{what}: done")
+    except (AttributeError, TypeError, ValueError) as e: print(f"{what}: {type(e).__name__}: {e}")
+
+ida = Boat("Ida", 4)
+attempt("Boat with -2", lambda: Boat("Tub", -2))
+attempt("seats = -2", lambda: setattr(ida, "seats", -2))
+attempt("board 3", lambda: ida.board(3))
+attempt("board 2", lambda: ida.board(2))
+attempt("free = 9", lambda: setattr(ida, "free", 9))
+attempt("trips.append", lambda: ida.trips.append("moon"))
+def cheaper(): ida.prices["hour"] = 1
+attempt("prices[...] =", cheaper)
+print(ida.seats, ida.free, ida.trips, dict(ida.prices))
+ida._seats = -2                                         # nobody prevents it: a convention, not a lock
+print("with force:", ida.seats)`, out: `Boat with -2: ValueError: seats must be at least 1, not -2
+seats = -2: ValueError: seats must be at least 1, not -2
+board 3: done
+board 2: ValueError: only 1 seats free
+free = 9: AttributeError: property 'free' of 'Boat' object has no setter
+trips.append: AttributeError: 'tuple' object has no attribute 'append'
+prices[...] =: TypeError: 'mappingproxy' object does not support item assignment
+4 1 () {'hour': 12, 'day': 60}
+with force: -2
+` },
+  codes: [{ title: 'PYTHON', name: "underscores.py", src: `from functools import cached_property
+
+class Boat:
+    def __init__(self): self.__log = ["boat"]
+    def boat_log(self): return self.__log
+class Canoe(Boat):
+    def __init__(self):
+        super().__init__()
+        self.__log = ["canoe"]                          # a different real name
+c = Canoe()
+print(c.boat_log(), vars(c))
+print(hasattr(c, "__log"), c._Boat__log)                # a string is not rewritten
+
+class Report:
+    runs = 0
+    def __init__(self, data): self.data = data
+    @cached_property
+    def total(self):
+        Report.runs += 1
+        return sum(self.data)
+r = Report([1, 2, 3])
+print(r.total, r.total, "calculated:", Report.runs, "| in the dict:", "total" in vars(r))
+r.data.append(4); print("after a change still", r.total)
+del r.total; print("after del", r.total, "calculated:", Report.runs)
+
+class Hidden:
+    @property
+    def free(self): return self.takn                    # a typing error inside
+h = Hidden()
+print("hasattr says", hasattr(h, "free"))
+try: h.free
+except AttributeError as e: print("the real name:", e.name)
+
+class Loud:
+    def __init__(self): self.seats = 4
+    @property
+    def seats(self): return self._seats
+    @seats.setter
+    def seats(self, n): self._seats = n
+class Small(Loud):
+    @property
+    def seats(self): return 2                           # a new property, without the setter
+try: Small()
+except AttributeError as e: print(e)
+class Right(Loud):
+    @Loud.seats.getter
+    def seats(self): return min(self._seats, 2)         # a copy with another getter, the setter stays
+print(Right().seats)`, out: `['boat'] {'_Boat__log': ['boat'], '_Canoe__log': ['canoe']}
+False ['boat']
+6 6 calculated: 1 | in the dict: True
+after a change still 6
+after del 10 calculated: 2
+hasattr says False
+the real name: takn
+property 'seats' of 'Small' object has no setter
+2
+` }, { title: 'PYTHON', name: "booking.py", src: `from dataclasses import FrozenInstanceError, dataclass, replace
+
+class Stuck:
+    """One setter per field: the rule concerns both."""
+    def __init__(self, start, end): self._start, self._end = start, end
+    @property
+    def start(self): return self._start
+    @start.setter
+    def start(self, v):
+        if not v < self._end: raise ValueError(f"{v} to {self._end}")
+        self._start = v
+try: Stuck(10, 12).start = 14
+except ValueError as e: print("refused in between:", e)
+
+@dataclass(frozen=True)
+class Period:
+    start: int
+    end: int
+    def __post_init__(self):
+        if not self.start < self.end: raise ValueError(f"{self.start} to {self.end}")
+
+class Booking:
+    def __init__(self, boat, period): self.boat, self.period = boat, period
+b = Booking("Ida", Period(10, 12))
+old = b.period
+b.period = Period(14, 16)                               # exchanged as a whole
+print(b.period, "| the old one is unchanged:", old)
+for what in (lambda: Period(12, 10), lambda: replace(old, end=5), lambda: setattr(old, "end", 20)):
+    try: what()
+    except (ValueError, FrozenInstanceError) as e: print(type(e).__name__, e)
+print({old: "morning"}[Period(10, 12)])                 # equal content, equal key`, out: `refused in between: 14 to 12
+Period(start=14, end=16) | the old one is unchanged: Period(start=10, end=12)
+ValueError 12 to 10
+ValueError 10 to 5
+FrozenInstanceError cannot assign to field 'end'
+morning
+` }],
+  quiz: [["What does `self.__log` in the class Boat do?",["It makes the attribute private","The compiler renames it to _Boat__log","It makes it read-only"],1,"Against collisions in subclasses. Whoever knows the long name gets there."],["Why does `__init__` say self.seats = seats and not self._seats = seats?",["It is faster","So that construction goes through the same check","Otherwise a recursion arises"],1,"Otherwise Boat(\"Tub\", -2) would work, and only a later assignment would be refused."],["A property makes an HTTP call. What do you do?",["Turn it into a method with a verb","Add a setter","Nothing, that is what properties are for"],0,"An attribute promises to be cheap and harmless. Parentheses warn the reader."]],
+  cheat: ["`_x`: internal by convention. `__x`: renamed to `_Class__x`, against collisions in subclasses.","Plain attributes first; a property can replace them later without changing a caller. No `get_x()`.","`@property` / `@x.setter`, same function name, stored under `_x`, also assigned through in `__init__`.","No setter: `AttributeError … has no setter`. A new `@property` in a subclass drops the setter.","Inner lists: `list(x)` on the way in, `tuple(…)` or `MappingProxyType` on the way out.","`cached_property`: once, in the `__dict__`; `del` to renew; no lock since 3.12; not with plain slots.","AttributeError inside a property: `hasattr` says False. Look at `e.name`.","Rule over several fields: one operation, or a frozen dataclass exchanged as a whole."],
+}),
+/* == end encapsulation-properties == */
 };

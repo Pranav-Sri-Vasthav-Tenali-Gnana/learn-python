@@ -1,265 +1,4 @@
 export default {
-/* == encapsulation-properties == */
-'encapsulation-properties': [
-  ['m', 'What does a single leading underscore `_x` mean?', ['Private, enforced', 'Protected by the interpreter', 'Internal by convention; not part of the public API', 'Constant'], 2, 'Also excluded from `from m import *`.'],
-  ['m', 'What does `__x` (two leading underscores) do inside a class?', ['Makes it truly private', 'Makes it a dunder', 'Nothing', 'Triggers name mangling to _ClassName__x to avoid subclass clashes'], 3, 'Not a security feature.'],
-  ['m', 'Can you still access a mangled attribute from outside?', ['No', 'Only with reflection', 'Yes, as obj._ClassName__x', 'Only in debug mode'], 2, 'Mangling is about name clashes.'],
-  ['m', 'What does `@property` give you?', ['A static field', 'A cache', 'A classmethod', 'Attribute-style access backed by a method (getter), with optional setter/deleter'], 3, 'Keeps the public API simple.'],
-  ['m', 'How do you add a setter to a property `x`?', ['@setter(x)', 'def set_x', '@x.setter on a method named x', '@property.setter'], 2, 'Same name, decorated with @x.setter.'],
-  ['m', 'Assigning to a property without a setter raises…', ['Nothing', 'TypeError', 'ValueError', 'AttributeError'], 3, 'Read-only property.'],
-  ['m', 'Why should properties stay cheap?', ['Python rule', 'They cannot call functions', 'Callers assume attribute access is fast and side-effect free', 'They are cached'], 2, 'Use methods for expensive work.'],
-  ['m', 'Where is the value behind a property usually stored?', ['In the property', 'In the class', 'Globally', 'In a “private” instance attribute like self._x'], 3, 'Storing to self.x inside the setter would recurse.'],
-  ['m', 'Inside the setter, writing `self.x = value` (same name as the property) causes…', ['Normal storage', 'AttributeError', 'Infinite recursion', 'Nothing'], 2, 'It calls the setter again.'],
-  ['m', 'What is a computed attribute?', ['A cached value', 'A class attribute', 'A constant', 'A property derived from other state (e.g. area from width and height)'], 3, 'Always consistent with its inputs.'],
-  ['m', 'Validation in a property setter ensures…', ['Faster code', 'Thread safety', 'Invariants hold on every assignment, including after construction', 'Immutability'], 2, 'Call the setter in __init__ too.'],
-  ['m', 'What is the Pythonic stance on encapsulation?', ['Everything private', 'No encapsulation', 'Use getters/setters', '“We are all consenting adults”: conventions plus properties when needed'], 3, 'Public by default, protect invariants.'],
-  ['m', 'How do you make an attribute read-only after creation?', ['Name it _x', 'Expose it via a property without a setter (or a frozen dataclass)', 'Use __x', 'Use a constant'], 1, 'Underscores alone do not prevent writes.'],
-  ['m', 'Which is true about `@functools.cached_property` vs `@property`?', ['Same', 'cached_property computes once per instance and stores the result; property runs every access', 'property caches', 'cached_property has setters'], 1, 'cached_property can be invalidated with del.'],
-  ['m', 'What does `__all__` in a module control?', ['Private names', 'What `from module import *` exports (documents the public API)', 'Imports', 'Name mangling'], 1, 'Underscore names are excluded by default.'],
-  ['m', 'Where does name mangling NOT apply?', ['Inside class bodies', 'Names with two leading AND two trailing underscores (dunders)', 'Methods', 'Attributes'], 1, '__init__ is not mangled.'],
-  ['m', 'A property with a deleter is triggered by…', ['obj.x = None', 'del obj.x', 'obj.x()', 'gc'], 1, '@x.deleter.'],
-  ['m', 'Can properties be defined on the class level for class attributes?', ['Yes, @property works on classes directly', 'Not with @property; it works on instances (use a metaclass property for classes)', 'Only static', 'Only with slots'], 1, 'Class-level properties need a metaclass (classmethod chaining was removed).'],
-  ['m', 'What is the risk of exposing a mutable internal list via a property getter?', ['None', 'Callers can mutate the internal state, bypassing invariants', 'Slower access', 'Recursion'], 1, 'Return a copy or tuple.'],
-  ['m', 'What is a good reason to use name mangling (__x)?', ['Security', 'Avoiding accidental attribute clashes in classes designed for subclassing (mixins)', 'Speed', 'Always'], 1, 'Rarely needed otherwise.'],
-  ['o', `class C:
-    def __init__(self):
-        self.__secret = 1
-        self._internal = 2
-c = C()
-print(c._internal, c._C__secret, hasattr(c, "__secret"))`, ["2 1 False", "2 1 True", "AttributeError", "2 AttributeError False"], 0, 'Name mangling renames __secret.'],
-  ['o', `class Temp:
-    def __init__(self, c): self.celsius = c
-    @property
-    def celsius(self): return self._c
-    @celsius.setter
-    def celsius(self, v):
-        if v < -273.15: raise ValueError("too cold")
-        self._c = v
-t = Temp(20)
-t.celsius = 25
-try:
-    Temp(-300)
-except ValueError as e:
-    print(t.celsius, e)`, ["25 too cold", "20 too cold", "25", "ValueError"], 0, '__init__ uses the setter, so validation applies.'],
-  ['o', `class Rect:
-    def __init__(self, w, h): self.w, self.h = w, h
-    @property
-    def area(self): return self.w * self.h
-r = Rect(2, 3)
-r.w = 10
-print(r.area)
-try:
-    r.area = 5
-except AttributeError:
-    print("read-only")`, ["30\nread-only", "6\nread-only", "30", "5"], 0, 'Computed and read-only.'],
-  ['o', `class A:
-    def __init__(self): self.__x = "A"
-    def a_x(self): return self.__x
-class B(A):
-    def __init__(self):
-        super().__init__()
-        self.__x = "B"
-    def b_x(self): return self.__x
-b = B()
-print(b.a_x(), b.b_x(), sorted(k for k in vars(b)))`, ["A B ['_A__x', '_B__x']", "B B ['__x']", "A A ['_A__x']", "B B ['_B__x']"], 0, 'Mangling keeps both attributes separate.'],
-  ['o', `from functools import cached_property
-class Report:
-    runs = 0
-    @cached_property
-    def data(self):
-        Report.runs += 1
-        return [1, 2]
-r = Report()
-r.data; r.data
-del r.data
-r.data
-print(Report.runs)`, ["2", "1", "3", "AttributeError"], 0, 'del invalidates the cache.'],
-  ['o', `class Team:
-    def __init__(self): self._members = ["a"]
-    @property
-    def members(self): return tuple(self._members)
-t = Team()
-m = t.members
-try:
-    m.append("x")
-except AttributeError:
-    print("immutable view", t.members)`, ["immutable view ('a',)", "['a', 'x']", "immutable view ['a']", "AttributeError"], 0, 'Returning a tuple protects internal state.'],
-  ['o', `class Loop:
-    @property
-    def x(self): return self._x
-    @x.setter
-    def x(self, v):
-        self.calls += 1
-        if self.calls == 3:
-            raise RuntimeError("setter loop")
-        self.x = v
-    calls = 0
-try:
-    Loop().x = 1
-except RuntimeError as exc:
-    print(exc)`, ["setter loop", "1", "AttributeError", "None"], 0, 'The setter calls itself.'],
-  ['o', `class P:
-    def __init__(self): self._n = 0
-    n = property(lambda self: self._n)
-p = P()
-print(p.n, type(P.__dict__["n"]).__name__)`, ["0 property", "0 function", "None property", "TypeError"], 0, 'property() can be built without decorators.'],
-  ['o', `class Account:
-    def __init__(self): self._balance = 0
-    @property
-    def balance(self): return self._balance
-    def deposit(self, amt):
-        if amt <= 0: raise ValueError
-        self._balance += amt
-a = Account()
-a.deposit(50)
-a._balance = -999
-print(a.balance)`, ["-999", "50", "ValueError", "0"], 0, 'Conventions do not prevent determined access.'],
-  ['o', `class C:
-    @property
-    def v(self):
-        print("computing")
-        return 1
-c = C()
-print(hasattr(c, "v"))`, ["computing\nTrue", "True", "False", "computing\nFalse"], 0, 'hasattr executes the property.'],
-  ['o', `class C:
-    def __init__(self): self._x = 1
-    @property
-    def x(self): return self._x
-    @x.deleter
-    def x(self):
-        print("deleting")
-        del self._x
-c = C()
-del c.x
-print(hasattr(c, "_x"))`, ["deleting\nFalse", "False", "deleting\nTrue", "AttributeError"], 0, 'Deleter.'],
-  ['o', `class Celsius:
-    def __init__(self, c): self.c = c
-    @property
-    def f(self): return self.c * 9 / 5 + 32
-    @f.setter
-    def f(self, value): self.c = (value - 32) * 5 / 9
-t = Celsius(100)
-t.f = 32
-print(t.c, t.f)`, ["0.0 32.0", "100 212.0", "32 32", "TypeError"], 0, 'A property setter updating the underlying field.'],
-  ['t', 'Explain Python’s approach to encapsulation compared with Java’s private/protected.', 'Python has no enforced access control. Conventions communicate intent: a single underscore marks internal API (users may touch it at their own risk), double underscores trigger name mangling to avoid accidental clashes in subclasses, and `__all__` documents a module’s public names. The philosophy is “we are all consenting adults”.\nInvariants are protected by design rather than by keywords: properties with validation, read-only properties, immutable value objects, returning copies of internal collections, and clear public methods for state changes. Linters and code review enforce the conventions.'],
-  ['t', 'When should a plain attribute become a property?', 'Start with a plain public attribute. Convert it to a property when you need validation on assignment (non-negative balance), derived values that must stay consistent (area from width and height), lazy computation, backward compatibility after renaming or changing storage, or read-only exposure. Because the access syntax is unchanged, callers do not need to change.\nKeep properties fast and side-effect free; if the operation is expensive, performs I/O or can fail in surprising ways, use an explicit method.'],
-  ['t', 'What is name mangling, how does it work, and when is it useful?', 'Inside a class body, any identifier of the form `__name` (at least two leading underscores, at most one trailing) is rewritten by the compiler to `_ClassName__name`. This happens for attribute access via self and for names defined in the class.\nIts purpose is avoiding accidental name collisions between a base class and its subclasses (especially mixins designed to be combined with unknown classes), not security: the mangled attribute is still accessible. It also complicates debugging, pickling expectations and testing, so use it sparingly.'],
-  ['t', 'How do you protect invariants of a class that exposes collections?', 'Never hand out the internal mutable collection directly. Expose read-only views (`tuple(self._items)`, `types.MappingProxyType(self._data)`, frozensets), or iteration methods, and provide explicit mutating methods that validate changes (`add_member` checks capacity and duplicates). Copy collections passed into the constructor so callers cannot mutate them afterwards.\nAlternatively design the object to be immutable (frozen dataclass with tuple fields) and create new instances for changes.'],
-  ['t', 'Compare property, cached_property and a regular method for derived data.', '`property` recomputes on every access: always fresh, best for cheap derivations from mutable state. `cached_property` computes once per instance and stores the value in the instance dict: best for expensive derivations of effectively immutable objects; invalidate with `del obj.attr`; not compatible with `__slots__` without a dict, and it no longer locks in 3.12 (concurrent first access may compute twice).\nA regular method signals cost or parameters (`report.render(format="pdf")`) and is clearer when computation is expensive or may fail.'],
-  ['t', 'Why should validation run in __init__ through the property setter?', 'If `__init__` assigns to the private attribute directly (`self._age = age`), invalid values can enter at construction time and the invariant enforced by the setter only holds for later assignments. Assigning via the property (`self.age = age`) reuses the same validation for both paths, keeping one source of truth.\nAlternatively use a dataclass with `__post_init__` validation or a validated descriptor shared by many classes.'],
-  ['t', 'How do frozen dataclasses provide encapsulation?', '`@dataclass(frozen=True)` generates `__setattr__` and `__delattr__` that raise FrozenInstanceError, so fields cannot be reassigned after construction, and it provides value-based equality and hashing. Validation in `__post_init__` (using `object.__setattr__` for normalisation) guarantees invariants hold for the object’s entire life.\nCombined with tuple/frozenset fields, the object is deeply immutable, safe to share between threads and use as dict keys, and modifications produce new objects via `dataclasses.replace`.'],
-  ['t', 'What is the “uniform access principle” and how does Python support it?', 'The principle says clients should not be able to tell whether a value is stored or computed: both are accessed with the same syntax. Python supports it with properties (and descriptors in general): `obj.total` can be a stored attribute today and a computed property tomorrow, with no change for callers.\nThis is why Python discourages getter/setter methods: attribute syntax plus properties gives flexibility without boilerplate.'],
-  ['t', 'What pitfalls exist with hasattr, getattr and properties?', 'hasattr and getattr execute properties, so checking existence can trigger expensive computation, I/O or side effects. Since Python 3.2 hasattr only swallows AttributeError; other exceptions inside the property propagate. And if a property raises AttributeError internally (a bug accessing a missing inner attribute), hasattr returns False and `__getattr__` fallbacks may run, hiding the real error.\nAvoid raising AttributeError accidentally inside properties and do not use hasattr for control flow around expensive properties.'],
-  ['t', 'Design a class for a bank account with proper encapsulation.', 'Keep the balance in a “private” attribute (`_balance`, using Decimal), expose it via a read-only `balance` property, and change it only through methods that enforce business rules: `deposit(amount)` requires amount > 0; `withdraw(amount)` requires amount > 0 and sufficient funds (raising a domain exception like InsufficientFunds); `transfer_to(other, amount)` composes them atomically. Record transactions in an internal list exposed as a tuple.\nAdd a clear `__repr__` without sensitive data, and consider thread safety (a lock around balance changes) if shared.'],
-  ['c', 'Validated temperature', 'Write class `Thermostat(target)` with a `target` property validated to be a number between 5 and 30 (inclusive), raising `ValueError` otherwise (also in `__init__`), a read-only computed property `target_f` (Fahrenheit), and a `history` property returning a tuple of all accepted targets.', `class Thermostat:
-    def __init__(self, target):
-        self.target = target`, `t = Thermostat(20)
-t.target = 22.5
-assert t.target == 22.5 and t.history == (20, 22.5)
-assert t.target_f == 72.5
-for bad in (4, 31, "20"):
-    try:
-        t.target = bad; raise AssertionError("must reject " + repr(bad))
-    except ValueError:
-        pass
-try:
-    Thermostat(100); raise AssertionError
-except ValueError:
-    pass
-try:
-    t.target_f = 1; raise AssertionError
-except AttributeError:
-    pass
-assert t.history == (20, 22.5)`, `class Thermostat:
-    def __init__(self, target):
-        self._history = []
-        self.target = target
-    @property
-    def target(self):
-        return self._target
-    @target.setter
-    def target(self, value):
-        if not isinstance(value, (int, float)) or isinstance(value, bool) or not 5 <= value <= 30:
-            raise ValueError("target must be a number between 5 and 30")
-        self._target = value
-        self._history.append(value)
-    @property
-    def target_f(self):
-        return self._target * 9 / 5 + 32
-    @property
-    def history(self):
-        return tuple(self._history)`],
-  ['c', 'Protect a collection', 'Write `Team(name, capacity)` with `add(member)` (raise ValueError on duplicates or when full), `remove(member)`, a `members` property returning a tuple, and `len(team)`. Callers must not be able to bypass `add` through `members`.', `class Team:
-    def __init__(self, name, capacity):
-        self.name, self.capacity = name, capacity
-        self.members = []
-    def add(self, m):
-        self.members.append(m)`, `t = Team("x", 2)
-t.add("a"); t.add("b")
-assert t.members == ("a", "b") and len(t) == 2
-for call in (lambda: t.add("c"), lambda: Team("y", 3).add("a") or Team("y", 3)):
-    pass
-try:
-    t.add("c"); raise AssertionError("full")
-except ValueError:
-    pass
-t.remove("a")
-try:
-    t.add("b"); raise AssertionError("duplicate")
-except ValueError:
-    pass
-try:
-    t.members.append("z"); raise AssertionError("members must be immutable")
-except AttributeError:
-    pass`, `class Team:
-    def __init__(self, name, capacity):
-        self.name, self.capacity = name, capacity
-        self._members = []
-    @property
-    def members(self):
-        return tuple(self._members)
-    def add(self, m):
-        if m in self._members:
-            raise ValueError("duplicate member " + repr(m))
-        if len(self._members) >= self.capacity:
-            raise ValueError("team is full")
-        self._members.append(m)
-    def remove(self, m):
-        self._members.remove(m)
-    def __len__(self):
-        return len(self._members)`],
-  ['c', 'Lazy, invalidatable statistics', 'Write `Series(values)` with methods `append(x)` and a `stats` property returning `{"mean", "max"}` computed lazily and cached until the next `append`. Track how many times stats were computed in `Series.computations`.', `class Series:
-    computations = 0
-    def __init__(self, values):
-        self.values = list(values)
-    def append(self, x):
-        self.values.append(x)
-    @property
-    def stats(self):
-        Series.computations += 1
-        return {"mean": sum(self.values) / len(self.values), "max": max(self.values)}`, `Series.computations = 0
-s = Series([1, 2, 3])
-assert s.stats == {"mean": 2.0, "max": 3}
-s.stats; s.stats
-assert Series.computations == 1, Series.computations
-s.append(10)
-assert s.stats == {"mean": 4.0, "max": 10} and Series.computations == 2`, `class Series:
-    computations = 0
-    def __init__(self, values):
-        self._values = list(values)
-        self._stats = None
-    def append(self, x):
-        self._values.append(x)
-        self._stats = None
-    @property
-    def stats(self):
-        if self._stats is None:
-            Series.computations += 1
-            v = self._values
-            self._stats = {"mean": sum(v) / len(v), "max": max(v)}
-        return dict(self._stats)`],
-],
-/* == end encapsulation-properties == */
 /* == inheritance-mro == */
 'inheritance-mro': [
   ['m', 'What does inheritance model?', ['has-a', 'uses-a', 'creates-a', 'is-a (a subtype usable wherever the base is expected)'], 3, 'Liskov substitution.'],
@@ -861,4 +600,273 @@ assert Color("RED").extra == 1`, `class Color:
         return obj`],
 ],
 /* == end classes-instances == */
+/* == encapsulation-properties == */
+'encapsulation-properties': [
+  ["m", "`ida._seats = -2` from another module. What happens?", ["AttributeError: protected","The interpreter warns","It creates a second attribute","It works; the underscore is a convention that only linters and readers enforce"], 3, "`_x` means internal: no promise, no lock."],
+  ["m", "What does `__x` (two leading underscores) do inside a class?", ["Makes it truly private","Makes it a dunder","Nothing","Triggers name mangling to _ClassName__x to avoid subclass clashes"], 3, "Not a security feature."],
+  ["m", "`getattr(boat, \"__log\")` raises AttributeError although the class sets `self.__log`. Why?", ["getattr cannot read attributes that begin with an underscore","`__log` is deleted after `__init__`","The compiler renamed the attribute to `_Boat__log`, but it does not rewrite strings","It has to be called on the class"], 2, "Mangling happens with names in the source text of the class body only."],
+  ["m", "What does `@property` give you?", ["A static field","A cache","A classmethod","Attribute-style access backed by a method (getter), with optional setter/deleter"], 3, "Keeps the public API simple."],
+  ["m", "The getter is called `seats`, the function below `@seats.setter` is called `set_seats`. What follows?", ["Nothing special","SyntaxError","`boat.seats = 5` fails: the property with the setter is now called `set_seats`","Both names have a setter"], 2, "`@seats.setter` returns a new property, and it is bound to the name of the function."],
+  ["m", "Assigning to a property without a setter raises…", ["Nothing","TypeError","AttributeError","ValueError"], 2, "The message says it: property 'x' of 'C' object has no setter."],
+  ["m", "Why should properties stay cheap?", ["Python rule","They cannot call functions","They are cached","Callers assume attribute access is fast and side-effect free"], 3, "Use methods for expensive work."],
+  ["m", "Where is the value behind a property usually stored?", ["In the property","In the class","In a “private” instance attribute like self._x","Globally"], 2, "Storing to self.x inside the setter would recurse."],
+  ["m", "Inside the setter, writing `self.x = value` (same name as the property) causes…", ["Normal storage","AttributeError","Nothing","Infinite recursion"], 3, "It calls the setter again."],
+  ["m", "A subclass overrides only the getter with a new `@property def seats`. What about the setter of the base class?", ["It is inherited","It is called first","It is gone: the new property has only a getter","Python refuses the class"], 2, "Use `@Base.seats.getter`, or let the property call a method that the subclass overrides."],
+  ["m", "Validation in a property setter ensures…", ["Faster code","Thread safety","Immutability","Invariants hold on every assignment, including after construction"], 3, "Call the setter in __init__ too."],
+  ["m", "A booking has the rule `start < end`. Moving 10–12 to 14–16 fails at `b.start = 14`. What is the clean solution?", ["Remove the check","Always set `end` first","One operation `move(14, 16)` or a frozen `Period` that is exchanged as a whole","Two underscores"], 2, "A rule over several fields cannot be guarded by single setters."],
+  ["m", "How do you make an attribute read-only after creation?", ["Name it _x","Expose it via a property without a setter (or a frozen dataclass)","Use __x","Use a constant"], 1, "Underscores alone do not prevent writes."],
+  ["m", "Which is true about `@functools.cached_property` vs `@property`?", ["Same","cached_property computes once per instance and stores the result; property runs every access","property caches","cached_property has setters"], 1, "cached_property can be invalidated with del."],
+  ["m", "What does `__all__` in a module control?", ["Private names","What `from module import *` exports (documents the public API)","Imports","Name mangling"], 1, "Underscore names are excluded by default."],
+  ["m", "Where does name mangling NOT apply?", ["Inside class bodies","Names with two leading AND two trailing underscores (dunders)","Methods","Attributes"], 1, "__init__ is not mangled."],
+  ["m", "Inside the property `free` stands a typing error, `self.takn`. What does `hasattr(boat, \"free\")` answer?", ["True","False, because reading raises an AttributeError","It raises a NameError","None"], 1, "The question executes the property. `e.name` shows the name that is really missing."],
+  ["m", "Can properties be defined on the class level for class attributes?", ["Yes, @property works on classes directly","Not with @property; it works on instances (use a metaclass property for classes)","Only static","Only with slots"], 1, "Class-level properties need a metaclass (classmethod chaining was removed)."],
+  ["m", "What is the risk of exposing a mutable internal list via a property getter?", ["None","Callers can mutate the internal state, bypassing invariants","Slower access","Recursion"], 1, "Return a copy or tuple."],
+  ["m", "What is a good reason to use name mangling (__x)?", ["Security","Avoiding accidental attribute clashes in classes designed for subclassing (mixins)","Speed","Always"], 1, "Rarely needed otherwise."],
+  ["o", `class C:
+    def __init__(self):
+        self.__secret = 1
+        self._internal = 2
+c = C()
+print(c._internal, c._C__secret, hasattr(c, "__secret"))`, ["2 1 True","AttributeError","2 1 False","2 AttributeError False"], 2, "Name mangling renames __secret."],
+  ["o", `class Temp:
+    def __init__(self, c): self.celsius = c
+    @property
+    def celsius(self): return self._c
+    @celsius.setter
+    def celsius(self, v):
+        if v < -273.15: raise ValueError("too cold")
+        self._c = v
+t = Temp(20)
+t.celsius = 25
+try:
+    Temp(-300)
+except ValueError as e:
+    print(t.celsius, e)`, ["20 too cold","25","ValueError","25 too cold"], 3, "__init__ uses the setter, so validation applies."],
+  ["o", `class Rect:
+    def __init__(self, w, h): self.w, self.h = w, h
+    @property
+    def area(self): return self.w * self.h
+r = Rect(2, 3)
+r.w = 10
+print(r.area, end=" ")
+try:
+    r.area = 5
+except AttributeError:
+    print("read-only", end=" ")`, ["6 read-only","30","30 read-only","5"], 2, "Computed and read-only."],
+  ["o", `class A:
+    def __init__(self): self.__x = "A"
+    def a_x(self): return self.__x
+class B(A):
+    def __init__(self):
+        super().__init__()
+        self.__x = "B"
+    def b_x(self): return self.__x
+b = B()
+print(b.a_x(), b.b_x(), sorted(k for k in vars(b)))`, ["B B ['__x']","A A ['_A__x']","B B ['_B__x']","A B ['_A__x', '_B__x']"], 3, "Mangling keeps both attributes separate."],
+  ["o", `from functools import cached_property
+class Report:
+    runs = 0
+    @cached_property
+    def data(self):
+        Report.runs += 1
+        return [1, 2]
+r = Report()
+r.data; r.data
+del r.data
+r.data
+print(Report.runs)`, ["2","1","3","AttributeError"], 0, "del invalidates the cache."],
+  ["o", `class Team:
+    def __init__(self): self._members = ["a"]
+    @property
+    def members(self): return tuple(self._members)
+t = Team()
+m = t.members
+try:
+    m.append("x")
+except AttributeError:
+    print("immutable view", t.members)`, ["immutable view ('a',)","['a', 'x']","immutable view ['a']","AttributeError"], 0, "Returning a tuple protects internal state."],
+  ["o", `class Loop:
+    @property
+    def x(self): return self._x
+    @x.setter
+    def x(self, v):
+        self.calls += 1
+        if self.calls == 3:
+            raise RuntimeError("setter loop")
+        self.x = v
+    calls = 0
+try:
+    Loop().x = 1
+except RuntimeError as exc:
+    print(exc)`, ["setter loop","1","AttributeError","None"], 0, "The setter calls itself."],
+  ["o", `class A:
+    def __init__(self): self.x = 1
+    @property
+    def x(self): return self._x
+    @x.setter
+    def x(self, v): self._x = v
+class B(A):
+    @property
+    def x(self): return 99
+try:
+    print(B().x)
+except AttributeError:
+    print("no setter")`, ["no setter","99","1","RecursionError"], 0, "The new property in B has no setter, so the assignment in the inherited `__init__` fails."],
+  ["o", `class Account:
+    def __init__(self): self._balance = 0
+    @property
+    def balance(self): return self._balance
+    def deposit(self, amt):
+        if amt <= 0: raise ValueError
+        self._balance += amt
+a = Account()
+a.deposit(50)
+a._balance = -999
+print(a.balance)`, ["-999","50","ValueError","0"], 0, "Conventions do not prevent determined access."],
+  ["o", `class C:
+    @property
+    def v(self):
+        print("computing", end=" ")
+        return 1
+c = C()
+print(hasattr(c, "v"), end=" ")`, ["computing True","True","False","computing False"], 0, "hasattr executes the property."],
+  ["o", `class C:
+    def __init__(self): self._x = 1
+    @property
+    def x(self): return self._x
+    @x.deleter
+    def x(self):
+        print("deleting", end=" ")
+        del self._x
+c = C()
+del c.x
+print(hasattr(c, "_x"), end=" ")`, ["deleting False","False","deleting True","AttributeError"], 0, "`del c.x` calls the function under `@x.deleter`."],
+  ["o", `class Celsius:
+    def __init__(self, c): self.c = c
+    @property
+    def f(self): return self.c * 9 / 5 + 32
+    @f.setter
+    def f(self, value): self.c = (value - 32) * 5 / 9
+t = Celsius(100)
+t.f = 32
+print(t.c, t.f)`, ["0.0 32.0","100 212.0","32 32","TypeError"], 0, "The setter for Fahrenheit changes the one stored field, Celsius."],
+  ["t", "Explain Python’s approach to encapsulation compared with Java’s private/protected.", "Python has no enforced access control. Conventions communicate intent: a single underscore marks internal API (users may touch it at their own risk), double underscores trigger name mangling to avoid accidental clashes in subclasses, and `__all__` documents a module’s public names. The philosophy is “we are all consenting adults”. Invariants are protected by design rather than by keywords: properties with validation, read-only properties, immutable value objects, returning copies of internal collections, and clear public methods for state changes. Linters and code review enforce the conventions."],
+  ["t", "When should a plain attribute become a property?", "Start with a plain public attribute. Convert it to a property when you need validation on assignment (non-negative balance), derived values that must stay consistent (area from width and height), lazy computation, backward compatibility after renaming or changing storage, or read-only exposure. Because the access syntax is unchanged, callers do not need to change. Keep properties fast and side-effect free; if the operation is expensive, performs I/O or can fail in surprising ways, use an explicit method."],
+  ["t", "What is name mangling, how does it work, and when is it useful?", "Inside a class body, any identifier of the form `__name` (at least two leading underscores, at most one trailing) is rewritten by the compiler to `_ClassName__name`. This happens for attribute access via self and for names defined in the class. Its purpose is avoiding accidental name collisions between a base class and its subclasses (especially mixins designed to be combined with unknown classes), not security: the mangled attribute is still accessible. It also complicates debugging, pickling expectations and testing, so use it sparingly."],
+  ["t", "How do you protect invariants of a class that exposes collections?", "Never hand out the internal mutable collection directly. Expose read-only views (`tuple(self._items)`, `types.MappingProxyType(self._data)`, frozensets), or iteration methods, and provide explicit mutating methods that validate changes (`add_member` checks capacity and duplicates). Copy collections passed into the constructor so callers cannot mutate them afterwards. Alternatively design the object to be immutable (frozen dataclass with tuple fields) and create new instances for changes."],
+  ["t", "Compare property, cached_property and a regular method for derived data.", "`property` recomputes on every access: always fresh, best for cheap derivations from mutable state. `cached_property` computes once per instance and stores the value in the instance dict: best for expensive derivations of effectively immutable objects; invalidate with `del obj.attr`; not compatible with `__slots__` without a dict, and it no longer locks in 3.12 (concurrent first access may compute twice). A regular method signals cost or parameters (`report.render(format=\"pdf\")`) and is clearer when computation is expensive or may fail."],
+  ["t", "Why should validation run in __init__ through the property setter?", "If `__init__` assigns to the private attribute directly (`self._age = age`), invalid values can enter at construction time and the invariant enforced by the setter only holds for later assignments. Assigning via the property (`self.age = age`) reuses the same validation for both paths, keeping one source of truth. Alternatively use a dataclass with `__post_init__` validation or a validated descriptor shared by many classes."],
+  ["t", "How do frozen dataclasses provide encapsulation?", "`@dataclass(frozen=True)` generates `__setattr__` and `__delattr__` that raise FrozenInstanceError, so fields cannot be reassigned after construction, and it provides value-based equality and hashing. Validation in `__post_init__` (using `object.__setattr__` for normalisation) guarantees invariants hold for the object’s entire life. Combined with tuple/frozenset fields, the object is deeply immutable, safe to share between threads and use as dict keys, and modifications produce new objects via `dataclasses.replace`."],
+  ["t", "What is the “uniform access principle” and how does Python support it?", "The principle says clients should not be able to tell whether a value is stored or computed: both are accessed with the same syntax. Python supports it with properties (and descriptors in general): `obj.total` can be a stored attribute today and a computed property tomorrow, with no change for callers. This is why Python discourages getter/setter methods: attribute syntax plus properties gives flexibility without boilerplate."],
+  ["t", "What pitfalls exist with hasattr, getattr and properties?", "hasattr and getattr execute properties, so checking existence can trigger expensive computation, I/O or side effects. Since Python 3.2 hasattr only swallows AttributeError; other exceptions inside the property propagate. And if a property raises AttributeError internally (a bug accessing a missing inner attribute), hasattr returns False and `__getattr__` fallbacks may run, hiding the real error. Avoid raising AttributeError accidentally inside properties and do not use hasattr for control flow around expensive properties."],
+  ["t", "Design a class for a bank account with proper encapsulation.", "Keep the balance in a “private” attribute (`_balance`, using Decimal), expose it via a read-only `balance` property, and change it only through methods that enforce business rules: `deposit(amount)` requires amount > 0; `withdraw(amount)` requires amount > 0 and sufficient funds (raising a domain exception like InsufficientFunds); `transfer_to(other, amount)` composes them atomically. Record transactions in an internal list exposed as a tuple. Add a clear `__repr__` without sensitive data, and consider thread safety (a lock around balance changes) if shared."],
+  ["c", "Validated temperature", "Write class `Thermostat(target)` with a `target` property validated to be a number between 5 and 30 (inclusive), raising `ValueError` otherwise (also in `__init__`), a read-only computed property `target_f` (Fahrenheit), and a `history` property returning a tuple of all accepted targets.", `class Thermostat:
+    def __init__(self, target):
+        self.target = target`, `t = Thermostat(20)
+t.target = 22.5
+assert t.target == 22.5 and t.history == (20, 22.5)
+assert t.target_f == 72.5
+for bad in (4, 31, "20"):
+    try:
+        t.target = bad; raise AssertionError("must reject " + repr(bad))
+    except ValueError:
+        pass
+try:
+    Thermostat(100); raise AssertionError
+except ValueError:
+    pass
+try:
+    t.target_f = 1; raise AssertionError
+except AttributeError:
+    pass
+assert t.history == (20, 22.5)`, `class Thermostat:
+    def __init__(self, target):
+        self._history = []
+        self.target = target
+    @property
+    def target(self):
+        return self._target
+    @target.setter
+    def target(self, value):
+        if not isinstance(value, (int, float)) or isinstance(value, bool) or not 5 <= value <= 30:
+            raise ValueError("target must be a number between 5 and 30")
+        self._target = value
+        self._history.append(value)
+    @property
+    def target_f(self):
+        return self._target * 9 / 5 + 32
+    @property
+    def history(self):
+        return tuple(self._history)`],
+  ["c", "Protect a collection", "Write `Team(name, capacity)` with `add(member)` (raise ValueError on duplicates or when full), `remove(member)`, a `members` property returning a tuple, and `len(team)`. Callers must not be able to bypass `add` through `members`.", `class Team:
+    def __init__(self, name, capacity):
+        self.name, self.capacity = name, capacity
+        self.members = []
+    def add(self, m):
+        self.members.append(m)`, `t = Team("x", 2)
+t.add("a"); t.add("b")
+assert t.members == ("a", "b") and len(t) == 2
+for call in (lambda: t.add("c"), lambda: Team("y", 3).add("a") or Team("y", 3)):
+    pass
+try:
+    t.add("c"); raise AssertionError("full")
+except ValueError:
+    pass
+t.remove("a")
+try:
+    t.add("b"); raise AssertionError("duplicate")
+except ValueError:
+    pass
+try:
+    t.members.append("z"); raise AssertionError("members must be immutable")
+except AttributeError:
+    pass`, `class Team:
+    def __init__(self, name, capacity):
+        self.name, self.capacity = name, capacity
+        self._members = []
+    @property
+    def members(self):
+        return tuple(self._members)
+    def add(self, m):
+        if m in self._members:
+            raise ValueError("duplicate member " + repr(m))
+        if len(self._members) >= self.capacity:
+            raise ValueError("team is full")
+        self._members.append(m)
+    def remove(self, m):
+        self._members.remove(m)
+    def __len__(self):
+        return len(self._members)`],
+  ["c", "Lazy, invalidatable statistics", "Write `Series(values)` with methods `append(x)` and a `stats` property returning `{\"mean\", \"max\"}` computed lazily and cached until the next `append`. Track how many times stats were computed in `Series.computations`.", `class Series:
+    computations = 0
+    def __init__(self, values):
+        self.values = list(values)
+    def append(self, x):
+        self.values.append(x)
+    @property
+    def stats(self):
+        Series.computations += 1
+        return {"mean": sum(self.values) / len(self.values), "max": max(self.values)}`, `Series.computations = 0
+s = Series([1, 2, 3])
+assert s.stats == {"mean": 2.0, "max": 3}
+s.stats; s.stats
+assert Series.computations == 1, Series.computations
+s.append(10)
+assert s.stats == {"mean": 4.0, "max": 10} and Series.computations == 2`, `class Series:
+    computations = 0
+    def __init__(self, values):
+        self._values = list(values)
+        self._stats = None
+    def append(self, x):
+        self._values.append(x)
+        self._stats = None
+    @property
+    def stats(self):
+        if self._stats is None:
+            Series.computations += 1
+            v = self._values
+            self._stats = {"mean": sum(v) / len(v), "max": max(v)}
+        return dict(self._stats)`],
+],
+/* == end encapsulation-properties == */
 };
