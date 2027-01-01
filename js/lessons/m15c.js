@@ -1,146 +1,6 @@
 import { lesson } from '../mk.js';
 // Module “Complete Design Patterns” "Complete Design Patterns", part C: behavioural patterns 1-6.
 export default {
-/* == dp-iterator == */
-'dp-iterator': lesson({
-  learn: ['State the intent: traverse without exposing representation', 'Implement the Python iterator protocol (__iter__, __next__, StopIteration)', 'Distinguish iterables from iterators and avoid single-use traps', 'Write traversals as generators, including several traversal orders', 'Build lazy pipelines and paginated iterators over APIs and databases', 'Avoid modification-during-iteration and resource-cleanup bugs'],
-  met: ['Encapsulation', 'Memory', 'Reuse'],
-  boxes: [['client', 'Client', 'user', 'for x in coll'], ['aggregate', 'Iterable', 'grid', '__iter__()'], ['iterator', 'Iterator', 'route', '__next__()'], ['cursor', 'Cursor state', 'chip', 'position / stack'], ['gen', 'Generator', 'bolt', 'yield']],
-  steps: [
-    { tag: 'PROBLEM', n: 'Leaky traversal', h: 'Problem: traversal code that knows the collection’s insides',
-      p: ['A `Tree` stores nodes with `left` and `right`; a `Playlist` stores songs in a ring buffer; a paginated API returns 100 orders per page with a `next_cursor`. If client code walks `node.left.right...`, indexes into the ring buffer, or loops over pages manually, every client depends on the internal representation, and changing it (a balanced tree, a deque, offset-based pagination) breaks them all.',
-        'Clients also need different **orders** (in-order, breadth-first) and **simultaneous** traversals (two loops over the same tree at once).'],
-      c: ['warn', 'Clients that traverse by poking at internals break when the representation changes.'], bad: ['client'], f: [['client', 'cursor', 'bad', 'node.left.right…']], note: 'page = api.get("/orders"); while page["next"]: page = api.get(page["next"]) ...   # in every caller', m: ['leaky', '—', 'duplicated'] },
-    { tag: 'CONCEPT', n: 'Intent', h: 'Intent: sequential access without exposing representation',
-      p: ['Iterator provides a way to access the elements of an aggregate object **sequentially** without exposing its underlying representation. Traversal state (the current position, a stack of pending nodes, the next page cursor) moves into a separate **iterator** object, so the collection stays encapsulated and several iterators can traverse it independently.',
-        'Python built the pattern into the language: every `for` loop, comprehension, `sum()`, `list()`, unpacking and `in` test speaks the iterator protocol.'],
-      c: ['key', 'Traversal state lives in an iterator object; the collection stays encapsulated; Python’s for loop is this pattern.'], on: ['aggregate', 'iterator'], f: [['client', 'aggregate', 'good', 'iter()'], ['aggregate', 'iterator', 'good', 'new iterator']], note: 'for order in orders_api.iter_orders(status="open"): ...', m: ['encapsulated', 'lazy', 'universal'] },
-    { tag: 'CONCEPT', n: 'Protocol', h: 'The Python iterator protocol',
-      p: ['An **iterable** has `__iter__()` returning an **iterator**. An iterator has `__next__()` returning the next item or raising `StopIteration`, and its own `__iter__()` returning `self`. A `for` loop is: `it = iter(obj)`, then repeatedly `x = next(it)` until `StopIteration`.',
-        'GoF participants map directly: **Aggregate** = iterable (`__iter__` creates iterators), **ConcreteAggregate** = your collection, **Iterator** = object with `__next__`, **ConcreteIterator** = the class holding the cursor. `iter(callable, sentinel)` and `__getitem__`-based iteration are legacy fallbacks.'],
-      c: ['tip', 'Iterable: __iter__ returns a NEW iterator. Iterator: __next__ + __iter__ returning self.'], on: ['aggregate', 'iterator', 'cursor'], f: [['iterator', 'cursor', 'good', 'advance']], note: 'it = iter(coll)\nwhile True:\n    try: x = next(it)\n    except StopIteration: break', m: ['encapsulated', 'lazy', 'universal'] },
-    { tag: 'SOLUTION', n: 'Classic', h: 'Classic iterator class',
-      p: ['For a binary tree, `InOrderIterator.__init__(root)` pushes the left spine onto a stack; `__next__` pops a node, pushes the left spine of its right child, and returns the value; an empty stack raises `StopIteration`. `Tree.__iter__` returns `InOrderIterator(self.root)`, so each `for` loop gets a **fresh, independent** cursor.',
-        'This explicit class is worth knowing for interviews and for iterators that need extra methods (`peek()`, `reset()`, `remaining`), but most Python iterators are written as generators.'],
-      c: ['tip', 'An explicit iterator class holds the cursor (here a stack) and is useful when you need peek/reset.'], on: ['iterator', 'cursor'], note: 'def __next__(self):\n    if not self.stack: raise StopIteration\n    node = self.stack.pop(); self._push_left(node.right); return node.value', m: ['encapsulated', 'O(height)', 'universal'] },
-    { tag: 'SOLUTION', n: 'Generators', h: 'Generators: the Pythonic iterator',
-      p: ['A function containing `yield` returns a **generator**, which is an iterator whose cursor is the function’s paused frame (module “Iteration & Generators”). The in-order traversal becomes four lines: `def inorder(n): if n: yield from inorder(n.left); yield n.value; yield from inorder(n.right)`. Make `__iter__` itself a generator method and the collection is iterable with no iterator class at all.',
-        'Several traversal orders are just several generator methods: `tree.inorder()`, `tree.preorder()`, `tree.bfs()`. Each call returns a new independent iterator.'],
-      c: ['key', 'Write __iter__ (and extra traversal orders) as generator methods; no iterator class needed.'], on: ['gen', 'aggregate'], f: [['aggregate', 'gen', 'good', 'yield']], note: 'def __iter__(self):\n    yield from self._inorder(self.root)\ndef bfs(self):\n    q = deque([self.root]) ...', m: ['encapsulated', 'lazy', 'universal'] },
-    { tag: 'THEORY', n: 'Iterable vs iterator', h: 'Theory: iterables are reusable, iterators are single-use',
-      p: ['Iterating an **iterable** twice works (each `iter()` makes a new iterator). Iterating an **iterator** twice silently yields nothing the second time: it is exhausted. Generators, file objects, `map`, `filter`, `zip` and `csv.reader` are iterators. A classic bug: a function that loops over its argument twice (`total = sum(xs); avg = total / len(list(xs))`) works for lists and silently breaks for generators.',
-        'Rules: if your class is a **collection**, `__iter__` must return a **new** iterator (never `self`). If you must traverse twice, materialise with `list()` or use `itertools.tee` for bounded look-ahead.'],
-      c: ['warn', 'Iterators are exhausted after one pass; collections must return a NEW iterator from __iter__.'], on: ['iterator'], bad: ['gen'], note: 'squares = (x * x for x in range(3))\nlist(squares) → [0, 1, 4]   ·   list(squares) → []', m: ['encapsulated', 'lazy', 'one pass'] },
-    { tag: 'SOLUTION', n: 'Lazy pipelines', h: 'Lazy pipelines and paginated sources',
-      p: ['Iterators compose into **lazy pipelines**: `rows = read_lines(f) → parse(rows) → filter(valid) → islice(..., 100)`. Each stage pulls one item at a time from the previous one, so memory stays constant even for gigabyte files and infinite sources (`itertools.count`, a message stream).',
-        'Hide pagination behind an iterator: `def iter_orders(client): cursor = None; while True: page = client.get(cursor); yield from page.items; cursor = page.next; if not cursor: return`. Callers write `for order in iter_orders(c)` and never see pages; database cursors (`fetchmany`), Django `QuerySet.iterator()` and pandas `read_csv(chunksize=...)` do the same.'],
-      c: ['key', 'Chain generators for constant-memory pipelines; hide pagination and batching behind one iterator.'], on: ['gen', 'client'], note: 'for order in itertools.islice(iter_orders(api), 250):\n    process(order)      # fetches only the pages it needs', m: ['encapsulated', 'constant', 'composable'] },
-    { tag: 'THEORY', n: 'Consequences', h: 'Consequences',
-      p: ['Gains: **encapsulation** (clients never see the representation), **multiple traversal orders** and **simultaneous traversals**, a **uniform interface** that works with every tool that consumes iterables, and **laziness** (compute on demand, constant memory, infinite sequences).',
-        'Costs: single pass for iterators; no random access or `len()` in general; errors surface late (at consumption time, not creation); and **invalidation**: changing a collection while iterating it is undefined or raises.'],
-      c: ['tip', 'Uniform and lazy; but single-pass, no len(), and invalidated by concurrent modification.'], on: ['aggregate', 'iterator'], note: 'gain: encapsulation, orders, laziness, universal tooling   ·   cost: single pass, no len, invalidation', m: ['encapsulated', 'lazy', 'universal'] },
-    { tag: 'TRADE-OFF', n: 'Pitfalls', h: 'Pitfalls',
-      p: ['**Modifying during iteration**: `for k in d: del d[k]` raises `RuntimeError: dictionary changed size during iteration`; removing from a list while iterating skips items. Iterate over a copy (`list(d)`) or build a new collection. **Reusing exhausted iterators**. **`__iter__` returning `self` on a collection** (single-use collections).',
-        '**Resource leaks**: a generator that opens a file or database cursor and is abandoned half-way keeps it open until garbage collection; use `with` inside the generator plus `contextlib.closing(gen)` or explicit `gen.close()` (which raises `GeneratorExit` so `finally` blocks run).'],
-      c: ['warn', 'Never mutate what you iterate; close half-consumed generators that hold resources.'], bad: ['cursor'], note: 'for k in list(d):        # iterate over a snapshot\n    if stale(k): del d[k]', m: ['encapsulated', 'careful', 'one pass'] },
-    { tag: 'CASE', n: 'Real uses', h: 'Iterator in real code',
-      p: ['Everywhere: files iterate lines, `dict` views, `os.scandir`, `csv.reader`, `re.finditer`, `zip`, `enumerate`, `itertools`, DB-API cursors, Django `QuerySet` (lazy) and `.iterator()`, SQLAlchemy `yield_per`, pandas `chunksize`, `pathlib.Path.rglob`, boto3 paginators, and streaming HTTP responses (`iter_lines`).',
-        'LLM SDKs stream tokens as iterators (sync) or async iterators (`async for chunk in stream`), which is the same pattern with `__aiter__`/`__anext__`.'],
-      c: ['tip', 'Files, dict views, cursors, querysets, boto3 paginators and LLM token streams are iterators.'], on: ['iterator', 'gen'], note: 'paginator = s3.get_paginator("list_objects_v2")\nfor page in paginator.paginate(Bucket="b"): ...', m: ['encapsulated', 'lazy', 'common'] },
-    { tag: 'CASE', n: 'Compare', h: 'Iterator versus Composite, Visitor and generators',
-      p: ['**Composite** structures are typical things to iterate; an iterator flattens the tree into a sequence. **Visitor** also walks a structure but performs a type-specific operation at each element; an iterator only delivers elements and lets the client decide. **Memento** can capture an iterator’s position for resuming later. **Factory Method**: `__iter__` is literally a factory method creating the right iterator for each collection.',
-        'External iterators (the client pulls with `next`) are Python’s default; **internal** iterators (the collection pushes to a callback, like `map` with side effects or `tree.for_each(fn)`) are rarer in Python because generators make external iteration so easy.'],
-      c: ['key', '__iter__ is a factory method for iterators; Visitor does work per element, Iterator just delivers elements.'], on: ['aggregate'], table: [['Pattern', 'Relation'], ['Composite', 'structure being traversed'], ['Visitor', 'type-specific work per element'], ['Factory Method', '__iter__ creates the iterator'], ['Memento', 'save/resume a position']], note: 'deliver elements → Iterator · act on each kind → Visitor', m: ['encapsulated', 'lazy', 'compare'] },
-    { tag: 'RECAP', n: 'Recap', h: 'Recap: Iterator',
-      table: [['Aspect', 'Summary'], ['Intent', 'sequential access without exposing representation'], ['Protocol', '__iter__ → iterator; __next__ → item or StopIteration'], ['Pythonic', 'generator methods; yield from; several traversal orders'], ['Rules', 'collections return NEW iterators; iterators are single-use'], ['Watch', 'mutation during iteration, unclosed resource generators'], ['Seen in', 'files, cursors, querysets, paginators, token streams']],
-      c: ['tip', 'Next: Mediator.'], on: ['client', 'aggregate', 'iterator', 'cursor', 'gen'], note: 'for x in anything', m: ['encapsulated', 'lazy', 'universal'] },
-  ],
-  code: { title: 'PYTHON', src: `import itertools
-from collections import deque
-
-class Node:
-    def __init__(self, value, left=None, right=None):
-        self.value, self.left, self.right = value, left, right
-
-class InOrderIterator:                    # classic explicit iterator
-    def __init__(self, root):
-        self.stack = []
-        self._push_left(root)
-    def _push_left(self, node):
-        while node:
-            self.stack.append(node)
-            node = node.left
-    def __iter__(self): return self
-    def __next__(self):
-        if not self.stack:
-            raise StopIteration
-        node = self.stack.pop()
-        self._push_left(node.right)
-        return node.value
-
-class Tree:
-    def __init__(self, root): self.root = root
-    def __iter__(self):                   # a NEW iterator each time
-        return InOrderIterator(self.root)
-    def preorder(self):                   # extra orders as generators
-        stack = [self.root]
-        while stack:
-            n = stack.pop()
-            if n:
-                yield n.value
-                stack += [n.right, n.left]
-    def bfs(self):
-        q = deque([self.root])
-        while q:
-            n = q.popleft()
-            if n:
-                yield n.value
-                q += [n.left, n.right]
-
-t = Tree(Node(4, Node(2, Node(1), Node(3)), Node(6, Node(5), Node(7))))
-print("in-order :", list(t))
-print("pre-order:", list(t.preorder()))
-print("bfs      :", list(t.bfs()))
-a, b = iter(t), iter(t)                   # independent cursors
-print("two cursors:", next(a), next(a), next(b))
-
-# iterators are single-use
-squares = (x * x for x in range(4))
-print(list(squares), list(squares))
-
-# hide pagination behind an iterator
-PAGES = {None: ([1, 2, 3], "p2"), "p2": ([4, 5, 6], "p3"), "p3": ([7], None)}
-fetched = []
-def iter_orders():
-    cursor = None
-    while True:
-        items, cursor_next = PAGES[cursor]
-        fetched.append(cursor)
-        yield from items
-        if cursor_next is None:
-            return
-        cursor = cursor_next
-
-print("first 4 orders:", list(itertools.islice(iter_orders(), 4)), "| pages fetched:", fetched)
-
-# lazy pipeline: constant memory
-lines = ("id=%d,total=%d" % (i, i * 7 % 50) for i in itertools.count(1))
-parsed = (dict(kv.split("=") for kv in line.split(",")) for line in lines)
-big = (r for r in parsed if int(r["total"]) > 40)
-print("first big orders:", list(itertools.islice(big, 2)))
-
-# modifying while iterating
-stock = {"a": 0, "b": 3, "c": 0}
-for k in list(stock):                     # iterate over a snapshot
-    if stock[k] == 0:
-        del stock[k]
-print(stock)` },
-  quiz: [
-    ['What must a collection’s __iter__ return?', ['self', 'a NEW iterator', 'a list copy'], 1, 'So every loop is independent.'],
-    ['Iterating the same generator twice gives…', ['the items twice', 'the items, then nothing', 'an error'], 1, 'Iterators are exhausted.'],
-    ['How do you hide API pagination from callers?', ['Return pages', 'A generator that yields items and fetches pages as needed', 'A global cursor'], 1, 'yield from each page.'],
-  ] }),
-/* == end dp-iterator == */
 /* == dp-mediator == */
 'dp-mediator': lesson({
   learn: ['Recognise many-to-many dependencies between peer objects', 'Name the participants: Mediator, ConcreteMediator, Colleagues', 'Implement a dialog/workflow mediator that colleagues notify', 'Use event-based mediators and avoid notification loops', 'Contrast Mediator with Facade and Observer, orchestration with choreography', 'Recognise mediators in UI controllers, brokers and agent supervisors'],
@@ -1333,4 +1193,257 @@ TypeError: use & and brackets, not 'and'
   cheat: ["Never `eval` foreign text; empty builtins do not help. Allow single things, refuse the rest.","Token = kind, value, column; long signs (`>=`) before short ones (`>`).","Grammar in floors: weak operators on top, brackets lead back to the top.","Recursive descent: one method per rule, `while` for repetition, at the end nothing may be left.","Nodes: frozen dataclasses; `interpret(ctx)` in each, or one `match` function per question.","Python syntax is enough? `ast.parse(text, mode=\"eval\")` and walk it yourself.","Parse once, calculate often; then closures or SQL.","Limit length, depth and growth; plain data in the context."],
 }),
 /* == end dp-interpreter == */
+/* == dp-iterator == */
+'dp-iterator': lesson({
+  min: 38,
+  learn: ["Separate a collection from the position within it","Write the classic iterator class and the same with yield","Avoid the empty second round of single-use iterators","Offer several orders and hide pages of a server","Know what happens when a collection changes during the walk","Close what was only half read"],
+  met: ["Input", "Operation", "Result"],
+  boxes: [["user","The listener","user","wants the next song"],["it","The iterator","play","knows the position"],["coll","The playlist","db","knows the songs"],["next","next()","trend","one at a time"]],
+  extra: {"mem":{"k":"chips","x":500,"y":300,"w":800,"l":"TRACE","c":[]}},
+  steps: [
+    { tag: "SETUP", n: "Two listeners", h: "Who remembers where you stopped?", 
+      p: ["A playlist with five songs, and two people are listening to it. Noor is at the fourth song, Ben has just begun. Where is the position kept? If the *playlist* knew it, each click by Ben would throw Noor back. So each of the two needs something of their own, a kind of bookmark: it knows the playlist, knows where it is, and can do one thing, “give me the next one”. The playlist itself stays as it was, and knows neither Noor nor Ben.",
+          "This bookmark is the pattern **Iterator**. Python has it built so deeply into the language that one hardly sees it: each `for` loop makes such a bookmark, uses it, and throws it away. How the protocol works in detail is shown in the module on iteration. Here we look at it as a *design*: what it separates, when you write your own, how a server with thousands of pages can hide behind it, and what goes wrong when two people use the same bookmark."],
+      c: ["key","The collection knows the things, the iterator knows the position. So many can walk at once."], on: ["coll"], o: {"mem":{"l":"Two listeners","c":["one playlist, two listeners","two bookmarks","Noor at 4, Ben at 1"],"hl":[2]}},
+      f: [["coll","mem","good","two bookmarks"]], note: "noor, ben = iter(playlist), iter(playlist)", m: ["one playlist, two listeners","two bookmarks","Noor at 4, Ben at 1"] },
+    { tag: "PROBLEM", n: "Hands inside", h: "What is wrong with playlist.songs[i]?", 
+      p: ["The first version of the player says `for i in range(len(playlist.songs)): play(playlist.songs[i])`. It reaches into the playlist and relies on three things: that there is a list, that it is called `songs`, and that everything lies in memory. Then folders arrive, so songs lie within folders within folders. Then the long playlists of other people, which the server hands out in pages of 50. Each time the player has to be changed, and with it the search, the export and the statistics, for all of them have copied the same loop.",
+          "What these callers really want is always the same and very little: one song after the other, until there are no more. They do not want to know how it is stored. So the collection should offer just that, and keep the rest to itself. You recognise the problem by loops with an index, by names such as `.nodes`, `.next_page` or `._items` in foreign code, and by the fact that changing the storage breaks ten files."],
+      c: ["warn","Whoever loops over the insides must be rewritten as soon as the insides change."], bad: ["user"], o: {"mem":{"l":"Hands inside","c":["list → folders → pages","four loops over .songs[i]","four places break each time"],"hl":[2]}},
+      f: [["user","mem","bad","four loops over .songs[i]"]], note: "for i in range(len(playlist.songs)): play(playlist.songs[i])", m: ["list → folders → pages","four loops over .songs[i]","four places break each time"] },
+    { tag: "CONCEPT", n: "The bookmark", h: "Which roles are there?", 
+      p: ["Two roles carry the pattern. The **iterable** is the collection. It has one duty: when asked, it makes a fresh iterator, `__iter__()`. The **iterator** is the bookmark. It has `__next__()`, which returns the next element and moves on, and which says with the exception `StopIteration` that nothing is left. The book has two more methods, `first()` and `isDone()`. Python leaves them out: whoever wants to start again takes a new bookmark.",
+          "A `for` loop is nothing but these two calls. It asks `iter(playlist)` once, then `next(…)` again and again, and catches `StopIteration` at the end. So everything that keeps to the protocol fits everywhere: in `list()`, `sum()`, `max()`, `zip()`, in unpacking, in a `for`. An iterator also has an `__iter__`, which returns **itself**, so that you can put a half-read bookmark into a loop and go on from there."],
+      c: ["key","Iterable: “I make you a bookmark.” Iterator: “Here is the next one”, or StopIteration."], on: ["it"], o: {"mem":{"l":"The bookmark","c":["for song in playlist","iter() once, next() again and again","StopIteration ends the loop"],"hl":[2]}},
+      f: [["it","mem","good","iter() once, next() again and again"]], note: "it = iter(playlist); next(it); next(it); …", m: ["for song in playlist","iter() once, next() again and again","StopIteration ends the loop"], hub: [["java","dp-iterator"]] },
+    { tag: "SOLUTION", n: "By hand", h: "What does the classic class look like?", 
+      p: ["Songs in folders form a tree. An iterator for it must remember, after each song, where it has to go on. With a list one number is enough. Here it needs a **stack** of what is still to come. `__next__` takes the topmost thing: if it is a song, return it; if it is a folder, put its contents onto the stack, in reverse order so that the first lies on top, and take again. If the stack is empty, `raise StopIteration`.",
+          "It is 15 lines, and the work is hard to follow, because the method must return after each song and find its way back at the next call. All that a normal function keeps in its local variables has to be written into `self`. Do you need such a class today? Seldom: when the bookmark should be able to do more than `next`, for example look ahead without moving on, go back, or be saved to disk and continued tomorrow. For everything else there is a shorter way."],
+      c: ["key","The iterator carries everything it needs to continue: a number for a list, a stack for a tree."], on: ["it"], o: {"mem":{"l":"By hand","c":["stack [folder B, song 1]","pop song 1, return it","next time: open folder B"],"hl":[2]}},
+      f: [["it","mem","good","pop song 1, return it"]], note: "def __next__(self): while self.todo: x = self.todo.pop() …; raise StopIteration", m: ["stack [folder B, song 1]","pop song 1, return it","next time: open folder B"] },
+    { tag: "SOLUTION", n: "The same with yield", h: "How do four lines do it?", 
+      p: ["A function with `yield` is an iterator factory. At `yield song` it hands out a value and **freezes**, with all its variables and the line it was in. At the next `next()` it goes on from there. So Python does by itself what we wrote into `self` with so much trouble. The `__iter__` of the playlist simply becomes a generator method: go through the contents, `yield` a song, and for a folder `yield from` it. When the function ends, `StopIteration` comes on its own.",
+          "It solves the other problem as well. Each call of `__iter__` starts the function **anew**, so every loop has its own bookmark without your doing anything. Take care with very deep trees: each `yield from` is one more sleeping generator, and each song travels up through all of them. From a few hundred levels on, take a loop with your own stack inside the generator. That is the classic solution again, only without the class around it."],
+      c: ["key","Write `__iter__` as a generator. The frozen function is the bookmark."], on: ["coll"], o: {"mem":{"l":"The same with yield","c":["for x in self.items","a song: yield x · a folder: yield from x","4 lines instead of 15"],"hl":[2]}},
+      f: [["coll","mem","good","a song: yield x · a folder: yield from x"]], note: "def __iter__(self): for x in self.items: yield from x if isinstance(x, Folder) else [x]", m: ["for x in self.items","a song: yield x · a folder: yield from x","4 lines instead of 15"] },
+    { tag: "PROBLEM", n: "The empty second round", h: "Why is the average suddenly wrong?", 
+      p: ["`average(songs)` calculates `sum(s.length for s in songs) / sum(1 for s in songs)`. With a list it works. With a generator it stops with `ZeroDivisionError`, for the first round has used the bookmark up, and the second finds it at the end. Often it is worse, because there is *no* error: a report is simply empty, or the check “are there any?” has eaten the first element. A generator, a file, `map`, `zip`, `filter`: all of them are bookmarks and can be used once.",
+          "The cure depends on the side you are on. As the **author of a collection**, never return `self` from `__iter__`, unless it really is an iterator. Otherwise two loops share one bookmark, and a loop within a loop ends after the first round. As the **author of a function** that needs two rounds, begin with `songs = list(songs)`, or refuse: `if iter(songs) is songs` tells you that somebody has handed you a bookmark and not a collection."],
+      c: ["warn","Bookmarks can be used once. Need two rounds? Make a list first, or demand a real collection."], bad: ["it"], o: {"mem":{"l":"The empty second round","c":["songs = (s for s in all_songs)","sum() reads it to the end","the second sum() gets nothing: 0"],"hl":[2]}},
+      f: [["it","mem","bad","sum() reads it to the end"]], note: "if iter(x) is x:  # a single-use iterator, not a collection", m: ["songs = (s for s in all_songs)","sum() reads it to the end","the second sum() gets nothing: 0"] },
+    { tag: "SOLUTION", n: "Several orders", h: "How do you offer more than one way through?", 
+      p: ["One collection can be walked in many ways: in order, by artist, backwards, at random, folder by folder. Do not give `__iter__` a parameter, and above all do not build a switch `playlist.mode = \"shuffle\"`, for that would change the way of all the others too. Instead give each order a **method with a name**, which is a generator: `playlist.by_artist()`, `playlist.shuffled(seed)`. `__iter__` itself keeps the most natural order. That is what `dict` does with `items()` and `values()`.",
+          "For backwards there is a fixed place: `__reversed__`, which is called by `reversed(playlist)`. Without it, Python tries `__len__` together with `__getitem__`, and if those are missing too, it raises a `TypeError`. A neighbour worth knowing is `in`: if your class has no `__contains__`, then `song in playlist` walks through the whole iterator and compares. With a generator this even *uses it up* as far as the song, which is a mean little trap."],
+      c: ["key","The natural order in `__iter__`, every other one as a generator method with a name."], on: ["coll"], o: {"mem":{"l":"Several orders","c":["playlist.by_artist() and a for loop at the same time","two separate bookmarks","nobody disturbs the other"],"hl":[2]}},
+      f: [["coll","mem","good","two separate bookmarks"]], note: "def by_artist(self): yield from sorted(self, key=lambda s: s.artist)", m: ["playlist.by_artist() and a for loop at the same time","two separate bookmarks","nobody disturbs the other"] },
+    { tag: "SOLUTION", n: "A server behind it", h: "How do you hide 200 pages?", 
+      p: ["Now the songs are on a server, which hands out 50 at a time, together with a sign for the next page. Without the pattern every caller has its own loop with `cursor`, `has_more` and a mistake at the last page. With it there is *one* generator: fetch a page, `yield from` its songs, take the sign, and stop if there is none. The caller writes `for song in client.songs():` and never learns that there are pages. This is the most useful iterator you will write at work.",
+          "It is **lazy**: the second page is fetched only when somebody wants the 51st song. Who breaks off after ten has paid for one request. `itertools.islice(songs, 10)` takes ten and then asks no more. The other side of it: an error of the network now appears in the *middle* of the caller’s loop, where nobody expects it, and a slow loop keeps the sign of the page so long that it may expire. So do the retries inside the generator, and say in its description that it makes requests."],
+      c: ["key","One generator hides pages, signs and retries. It fetches only what somebody asks for."], on: ["next"], o: {"mem":{"l":"A server behind it","c":["islice(client.songs(), 60)","page 1, page 2","2 requests instead of 200"],"hl":[2]}},
+      f: [["next","mem","good","page 1, page 2"]], note: "while True: page = fetch(cursor); yield from page.items; cursor = page.next; if not cursor: return", m: ["islice(client.songs(), 60)","page 1, page 2","2 requests instead of 200"], hub: [["rest","pagination"]] },
+    { tag: "THEORY", n: "Who is driving?", h: "Who decides about the pace?", 
+      p: ["There are two ways of walking. With an **external** iterator the caller drives: it says `next()` when it is ready. With an **internal** one the collection drives: you hand it a function, and it calls that for each element, as `playlist.each(play)` or `os.walk` once did with a callback. The internal form is often easier to write for trees, and that is why many older libraries have it. It is also weaker. You cannot just stop in the middle, and above all you cannot walk through **two collections at once**.",
+          "Try to merge two sorted playlists with `each`: impossible, since the first one does not let go until it is finished. With two bookmarks it is easy: look at both, take the smaller one, move that one on. This is what `heapq.merge` does, and `zip` works by the same principle. Generators finally remove the old argument for the internal form, because inside they are written like one, as a simple loop, and outside they behave like a bookmark."],
+      c: ["key","External: the caller says “next”. Internal: the collection calls you. Only the external one can be merged and stopped."], on: ["next"], o: {"mem":{"l":"Who is driving?","c":["two sorted playlists","next(a), next(b), take the smaller one","heapq.merge(a, b)"],"hl":[2]}},
+      f: [["next","mem","good","next(a), next(b), take the smaller one"]], note: "playlist.each(play)   versus   for song in playlist: play(song)", m: ["two sorted playlists","next(a), next(b), take the smaller one","heapq.merge(a, b)"] },
+    { tag: "PROBLEM", n: "The floor moves", h: "What if somebody deletes during the walk?", 
+      p: ["Noor listens, and Ben removes the song before hers. Her bookmark says “position 3”, but all songs have moved up by one, and so she skips one. That is exactly what a Python list does: **no error, one element is missing**. A dictionary or a set notices it and stops with `RuntimeError: dictionary changed size during iteration`. That looks less friendly, but is the better answer, for a loud error is found on the first day and a skipped song never.",
+          "For your own collection you have to *decide*, and write it down. Either walk over a **copy**, `for x in list(self._items)`: always right, costs memory, and Noor hears the old state. Or count the changes: each change raises `self._version`, the iterator remembers its number and raises an exception if it no longer fits. As a caller, never delete from what you are walking over; build a new list instead: `songs = [s for s in songs if not s.skip]`. Since Python 3.15 `threading.serialize_iterator` lets several threads share one iterator safely."],
+      c: ["warn","Lists skip in silence, dicts and sets raise. Walk over a copy or build something new."], bad: ["coll"], o: {"mem":{"l":"The floor moves","c":["[1, 2, 2, 3], remove each 2 during the loop","the second 2 moves into the gap","[1, 2, 3]"],"hl":[2]}},
+      f: [["coll","mem","bad","the second 2 moves into the gap"]], note: "for song in list(playlist): …   # a copy: may be changed", m: ["[1, 2, 2, 3], remove each 2 during the loop","the second 2 moves into the gap","[1, 2, 3]"] },
+    { tag: "PROBLEM", n: "Half read", h: "Who closes the file if you stop early?", 
+      p: ["A generator opens a file and yields its lines. The caller finds what it wants in line 3 and leaves with `break`. The generator does not notice. It sleeps at its `yield`, with the file open. In CPython it is mostly collected right after, and then its `finally` runs; but if anybody still holds it, or on PyPy, the file stays open for an unknown time. With a database connection from a pool this is how a server is standing still at noon.",
+          "The tool is called `close()`. It raises `GeneratorExit` at the place where the generator sleeps, so that `with` and `finally` inside do their work. You rarely call it yourself: `with contextlib.closing(lines(path)) as rows:` does it at the end of the block, whatever happens. Inside the generator the rule is: clean up in `finally` or `with`, and never catch `GeneratorExit` and go on with another `yield`, or Python raises a `RuntimeError`. A cleaner design opens the file *outside* and hands the open file in."],
+      c: ["warn","`break` does not end a generator. If it holds something, close it with `contextlib.closing`."], bad: ["next"], o: {"mem":{"l":"Half read","c":["break at line 3","the generator sleeps with the file open","closing(…) ends it at once"],"hl":[2]}},
+      f: [["next","mem","bad","the generator sleeps with the file open"]], note: "with contextlib.closing(read_lines(path)) as lines: …", m: ["break at line 3","the generator sleeps with the file open","closing(…) ends it at once"] },
+    { tag: "CASE", n: "In the wild", h: "Which iterators do you use every day?", 
+      p: ["`open(path)` gives you lines one at a time, and so a file of 50 GB fits into 50 MB. `os.scandir` and `Path.rglob` walk through folders. `csv.reader`, `re.finditer`, a cursor from `sqlite3`: all of them bookmarks. Django has `queryset.iterator()`, which does not keep the rows, boto3 has paginators, which hide the pages of AWS. With `__aiter__` and `__anext__` there is the same pattern for waiting: `async for token in stream` is how the answer of a language model arrives, piece by piece.",
+          "And bookmarks can be put behind each other. `lines → parsed → only the long ones → the first ten` is a chain of generators, in which one element at a time goes through all stations, and nothing in between is stored. `itertools` has the parts for it, such as `chain`, `groupby` and, since Python 3.12, `batched`. Python 3.15 makes one more thing short: `[*album for album in albums]` unpacks the inner ones, where you needed a double loop or `chain.from_iterable` before."],
+      c: ["key","Files, cursors, paginators, streams: one element at a time, and they can be chained."], on: ["user"], o: {"mem":{"l":"In the wild","c":["50 GB of log lines","filter → parse → islice(10)","ten results, one line in memory"],"hl":[2]}},
+      f: [["user","mem","good","filter → parse → islice(10)"]], note: "async for token in stream: print(token, end=\"\")", m: ["50 GB of log lines","filter → parse → islice(10)","ten results, one line in memory"] },
+    { tag: "INTERVIEW", n: "When not", h: "When is a list the better answer?", 
+      p: ["Lazy is not better in itself. A bookmark has no length, no index, no second round, and its errors come later than you think. If 200 songs fit into memory easily and the caller wants to sort, count and show them, **return a list**. A function that returns a generator although nobody needs it only produces the empty second round. And do not write a class with `__iter__` around a single list if it adds nothing else; the list can already do that.",
+          "In an interview two questions are likely. “Iterable or iterator?”: the first makes bookmarks as often as you like, the second is one. “How does it differ from Visitor?”: an iterator **delivers** the elements and knows nothing of what is done with them; a visitor **is** what is done, and gets by the type of each element to the right method. They go well together. Name `__iter__` as a factory method as well: the collection decides which class of iterator you get."],
+      c: ["key","Small and read more than once: a list. Large, endless or from far away: an iterator."], on: ["coll"], o: {"mem":{"l":"When not","c":["200 songs: show, count, sort","three rounds","return a list"],"hl":[2]}},
+      f: [["coll","mem","good","three rounds"]], note: "iterable → many iterators · iterator → one walk", m: ["200 songs: show, count, sort","three rounds","return a list"],
+      table: [["Question","List","Iterator"],["second round?","yes","no, used up"],["len(), [3]","yes","no"],["memory","everything","one element"],["first result","after everything","at once"]] },
+    { tag: "RECAP", n: "One after the other", h: "What do you take along?", 
+      p: ["Keep the position out of the collection. Write `__iter__` as a generator, so each loop gets a fresh bookmark, and give other orders methods of their own. Hide pages, signs and retries in one generator. Remember that a bookmark works once, that lists skip in silence when they are changed, and that a half-read generator has to be closed if it holds anything.",
+          "Noor and Ben hear the same playlist, and it is now a tree of folders on a server with pages. The player did not have to change a single line. But the two want more: when Noor presses pause, the button, the display, the lamp and Ben’s telephone should react, and each of them has begun to call the others directly. Six parts and 30 connections, and nobody knows any more who calls whom. That calls for somebody in the middle, and this is the next pattern: Mediator."],
+      c: ["key","Things here, position there. One at a time, as many walks as you like."], on: ["next"], o: {"mem":{"l":"One after the other","c":["list → tree → server","the same for loop","the player stays as it was"],"hl":[2]}},
+      f: [["next","mem","good","the same for loop"]], note: "for song in playlist: play(song)", m: ["list → tree → server","the same for loop","the player stays as it was"],
+      table: [["You want","Take"],["a collection for loops","`__iter__` with yield"],["another order","a generator method with a name"],["two rounds","list(x) first"],["safe cleaning up","contextlib.closing"]] },
+  ],
+  code: { title: 'PYTHON', name: "playlist.py", src: `class Song:
+    def __init__(self, title, artist): self.title, self.artist = title, artist
+    def __repr__(self): return self.title
+
+class Folder:
+    """The Pythonic form: __iter__ is a generator, so every loop gets its own bookmark."""
+    def __init__(self, *items): self.items = items
+    def __iter__(self):
+        for x in self.items:
+            if isinstance(x, Folder): yield from x
+            else: yield x
+    def by_artist(self):                     # another order: a method with a name
+        yield from sorted(self, key=lambda s: s.artist)
+    def __reversed__(self):
+        for x in reversed(self.items):
+            if isinstance(x, Folder): yield from reversed(x)
+            else: yield x
+
+class Bookmark:
+    """The classic form: everything needed to go on stands in self. It can also peek."""
+    def __init__(self, folder): self.todo = list(reversed(folder.items))
+    def __iter__(self): return self          # an iterator returns itself
+    def __next__(self):
+        while self.todo:
+            x = self.todo.pop()
+            if not isinstance(x, Folder): return x
+            self.todo += reversed(x.items)   # the first one must lie on top
+        raise StopIteration
+    def peek(self, default=None):
+        for x in self:
+            self.todo.append(x)
+            return x
+        return default
+
+music = Folder(Song("So What", "Miles"), Folder(Song("Naima", "John"), Folder(Song("Gloria", "Patti")),
+               Song("Blue Train", "John")), Song("Ruby", "Thelonious"))
+print("for       :", list(music))
+print("classic   :", list(Bookmark(music)))
+print("by artist :", list(music.by_artist()))
+print("backwards :", list(reversed(music)))
+
+noor, ben = iter(music), iter(music)
+next(noor), next(noor)
+print("Noor hears", next(noor), "- Ben hears", next(ben))
+
+b = Bookmark(music)
+print("peek:", b.peek(), "| next:", next(b), "| next:", next(b))
+
+it = iter(music)                             # what a for loop really does
+while True:
+    try: song = next(it)
+    except StopIteration: break
+print("the last one was", song)
+walk = iter(music)
+print("any() stops early:", any(s.title == "Naima" for s in walk), "| what is left:", list(walk))`, out: `for       : [So What, Naima, Gloria, Blue Train, Ruby]
+classic   : [So What, Naima, Gloria, Blue Train, Ruby]
+by artist : [Naima, Blue Train, So What, Gloria, Ruby]
+backwards : [Ruby, Blue Train, Gloria, Naima, So What]
+Noor hears Gloria - Ben hears So What
+peek: So What | next: So What | next: Naima
+the last one was Ruby
+any() stops early: True | what is left: [Gloria, Blue Train, Ruby]
+` },
+  codes: [{ title: 'PYTHON', name: "pages.py", src: `import itertools
+
+SERVER = [[f"song {n}" for n in range(p * 50 + 1, p * 50 + 51)] for p in range(200)]
+requests = []
+
+def fetch(cursor):                           # one request: 50 songs and the sign of the next page
+    requests.append(cursor)
+    if len(requests) == 2: raise ConnectionError("network trouble")
+    return SERVER[cursor], (cursor + 1 if cursor + 1 < len(SERVER) else None)
+
+def songs(retries=2):
+    """All songs, page by page. Makes requests while you loop."""
+    cursor = 0
+    while cursor is not None:
+        for attempt in range(retries + 1):
+            try:
+                page, following = fetch(cursor)
+                break
+            except ConnectionError:
+                if attempt == retries: raise
+        yield from page
+        cursor = following
+
+print("first ten:", list(itertools.islice(songs(), 10))[-1], "| requests:", requests)
+requests.clear()
+print("first 60 :", list(itertools.islice(songs(), 60))[-1], "| requests:", requests)
+requests.clear(); requests += ["-", "-"]
+print("all      :", sum(1 for _ in songs()), "songs | requests:", len(requests) - 2)`, out: `first ten: song 10 | requests: [0]
+first 60 : song 60 | requests: [0, 1, 1]
+all      : 10000 songs | requests: 200
+` }, { title: 'PYTHON', name: "traps.py", src: `import contextlib, heapq
+
+# 1. used up after one round
+songs = [3, 5, 4]
+def average(lengths): return sum(lengths) / sum(1 for _ in lengths)
+print("list     :", average(songs))
+try: average(s for s in songs)
+except ZeroDivisionError: print("generator: ZeroDivisionError, the second round was empty")
+def safe(lengths):
+    if iter(lengths) is lengths: lengths = list(lengths)    # a bookmark, not a collection
+    return average(lengths)
+print("safe     :", safe(s for s in songs))
+
+class Shared:                                # wrong: one bookmark for all loops
+    def __init__(self, n): self.n, self.i = n, 0
+    def __iter__(self): return self
+    def __next__(self):
+        if self.i >= self.n: raise StopIteration
+        self.i += 1
+        return self.i
+s = Shared(3)
+print("loop in a loop:", [(a, b) for a in s for b in s])
+
+# 2. the floor moves
+numbers = [1, 2, 2, 3]
+for n in numbers:
+    if n == 2: numbers.remove(n)
+print("list while removing:", numbers)
+stock = {"a": 0, "b": 1}
+try:
+    for k in stock:
+        if not stock[k]: del stock[k]
+except RuntimeError as e: print("dict:", e)
+
+# 3. half read
+def lines():
+    print("  open")
+    try:
+        yield from ("one", "two", "three")
+    finally:
+        print("  closed")
+with contextlib.closing(lines()) as rows:
+    for row in rows:
+        if row == "two": break
+    print("  after break: still open")
+print("after the with block")
+
+# 4. two walks at once: only possible if the caller drives
+print(list(heapq.merge([1, 4, 9], [2, 3, 10])))`, out: `list     : 4.0
+generator: ZeroDivisionError, the second round was empty
+safe     : 4.0
+loop in a loop: [(1, 2), (1, 3)]
+list while removing: [1, 2, 3]
+dict: dictionary changed size during iteration
+  open
+  after break: still open
+  closed
+after the with block
+[1, 2, 3, 4, 9, 10]
+` }, { title: 'PYTHON', name: "new315.py", py: "3.15", src: `import threading
+from concurrent.futures import ThreadPoolExecutor
+
+albums = [["So What", "Blue in Green"], ["Naima"], []]
+print([*album for album in albums])          # since 3.15: unpacking in a comprehension
+
+def numbers():
+    for n in range(1, 2001): yield n
+
+shared = threading.serialize_iterator(numbers())    # since 3.15: one walk, many threads
+with ThreadPoolExecutor(4) as pool:
+    parts = list(pool.map(lambda _: list(shared), range(4)))
+together = sorted(n for part in parts for n in part)
+print("every number exactly once:", together == list(range(1, 2001)))`, out: `['So What', 'Blue in Green', 'Naima']
+every number exactly once: True
+` }],
+  quiz: [["Two loops over your collection disturb each other. What is the likely reason?",["`__iter__` returns self","`__len__` is missing","It is a generator method"],0,"Then both share one position. `__iter__` of a collection must make a new iterator."],["`for n in [1, 2, 2, 3]` removes each 2 from the list. What happens?",["RuntimeError","One 2 stays, without any error","Both are removed"],1,"The rest moves up by one, and the loop skips an element."],["The caller leaves a generator over a file with `break`. What closes the file reliably?",["The break","`contextlib.closing` around the generator","StopIteration"],1,"close() raises GeneratorExit at the yield, and then finally runs."]],
+  cheat: ["Collection: `__iter__` makes a new iterator. Iterator: `__next__`, and `__iter__` returns itself.","Shortest form: write `__iter__` as a generator; other orders are methods with a name.","Iterators work once: `iter(x) is x` finds them; for two rounds `list(x)`.","Pages: one generator with `yield from page`; requests only when somebody asks.","Lists skip in silence when changed during the loop; dicts and sets raise RuntimeError.","Half read: `with contextlib.closing(gen)`; clean up in `finally`.","External (next) can be stopped and merged, internal (callback) cannot.","Small and read several times: return a list."],
+}),
+/* == end dp-iterator == */
 };

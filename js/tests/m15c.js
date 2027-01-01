@@ -1,228 +1,5 @@
 // Test Yourself bank: Module “Complete Design Patterns” Complete Design Patterns, part C (behavioural 1-6).
 export default {
-/* == dp-iterator == */
-'dp-iterator': [
-  ['m', 'What is the intent of Iterator?', ['Copy collections', 'Sort elements', 'Access elements sequentially without exposing the representation', 'Share state'], 2, 'Traversal state moves into an iterator.'],
-  ['m', 'What must a collection’s __iter__ return?', ['self', 'a list copy', 'None', 'a NEW iterator'], 3, 'So every loop is independent.'],
-  ['m', 'An iterator must implement…', ['__len__', '__getitem__', '__next__ (and __iter__ returning self)', '__contains__'], 2, 'The iterator protocol.'],
-  ['m', 'How does __next__ signal the end?', ['return None', 'return False', 'raise IndexError', 'raise StopIteration'], 3, 'for loops catch it.'],
-  ['m', 'Iterating the same generator twice gives…', ['the items twice', 'an error', 'the items, then nothing', 'items in reverse'], 2, 'Iterators are exhausted.'],
-  ['m', 'Which are iterators (single-use)?', ['list and dict', 'tuple and str', 'range', 'generators, file objects, map, zip'], 3, 'Containers are iterables.'],
-  ['m', 'Simplest Pythonic way to make a collection iterable?', ['Write an iterator class', 'Subclass list', 'Make __iter__ a generator method (yield)', 'Use a metaclass'], 2, 'Generators are iterators.'],
-  ['m', 'How do you offer several traversal orders?', ['One __iter__ with flags', 'Subclasses per order', 'Global functions only', 'Several generator methods (inorder(), bfs())'], 3, 'Each returns a fresh iterator.'],
-  ['m', 'Deleting dict keys while iterating the dict raises…', ['KeyError', 'nothing', 'RuntimeError: dictionary changed size during iteration', 'StopIteration'], 2, 'Iterate over list(d).'],
-  ['m', 'Removing list items while iterating over the list…', ['works', 'raises', 'doubles items', 'skips items'], 3, 'Build a new list instead.'],
-  ['m', 'What happens to a generator holding an open file if abandoned half-way?', ['It closes immediately', 'It raises', 'The file stays open until the generator is closed or collected', 'Nothing is opened'], 2, 'Use with + close().'],
-  ['m', 'gen.close() raises which exception inside the generator?', ['StopIteration', 'GeneratorExit', 'KeyboardInterrupt', 'ValueError'], 1, 'finally blocks run.'],
-  ['m', 'How should a paginated API be exposed to callers?', ['Return raw pages', 'A generator that yields items and fetches pages as needed', 'A global cursor', 'A list of all items'], 1, 'Callers never see pages.'],
-  ['m', 'itertools.islice(gen, 100) is useful because…', ['it sorts', 'it takes the first 100 lazily, stopping further fetching', 'it copies', 'it parallelises'], 1, 'Pull only what you need.'],
-  ['m', 'Which is an external iterator?', ['tree.for_each(callback)', 'map with side effects only', 'sorted', 'for x in it (client pulls with next)'], 3, 'Python’s default style.'],
-  ['m', '__iter__ is effectively which creational pattern?', ['Singleton', 'Factory Method (creates the right iterator)', 'Builder', 'Prototype'], 1, 'Each collection makes its iterator.'],
-  ['m', 'itertools.tee is used to…', ['merge iterators', 'traverse one iterator twice with bounded look-ahead buffering', 'sort iterators', 'close iterators'], 1, 'Or materialise with list().'],
-  ['m', 'Async iteration uses…', ['__iter__/__next__', '__aiter__/__anext__ with async for', '__await__ only', 'threads'], 1, 'LLM token streams.'],
-  ['m', 'A function that loops over its argument twice silently breaks for…', ['lists', 'generators and other iterators', 'tuples', 'strings'], 1, 'Second loop sees nothing.'],
-  ['m', 'Which is a benefit of lazy pipelines?', ['Random access', 'Constant memory even for huge or infinite sources', 'Automatic sorting', 'Thread safety'], 1, 'One item at a time.'],
-  ['o', `class Count:
-    def __init__(self, n): self.n = n
-    def __iter__(self):
-        i = 0
-        while i < self.n:
-            yield i
-            i += 1
-c = Count(3)
-print(list(c), list(c))`, ["[0, 1, 2] [0, 1, 2]", "[0, 1, 2] []", "[] []", "TypeError"], 0, 'A generator __iter__ makes a new iterator each time.'],
-  ['o', `class Once:
-    def __init__(self, n): self.i, self.n = 0, n
-    def __iter__(self): return self
-    def __next__(self):
-        if self.i >= self.n: raise StopIteration
-        self.i += 1
-        return self.i
-o = Once(2)
-print(list(o), list(o))`, ["[1, 2] []", "[1, 2] [1, 2]", "[0, 1] []", "TypeError"], 0, '__iter__ returning self makes a single-use collection.'],
-  ['o', `squares = (x * x for x in range(4))
-print(sum(squares), sum(squares))`, ["14 0", "14 14", "0 0", "TypeError"], 0, 'Generators are exhausted after one pass.'],
-  ['o', `it = iter([1, 2, 3])
-print(next(it), next(it), list(it), next(it, "done"))`, ["1 2 [3] done", "1 2 [1, 2, 3] done", "1 2 [3] StopIteration", "1 1 [2, 3] done"], 0, 'next with a default avoids StopIteration.'],
-  ['o', `from collections import deque
-class N:
-    def __init__(self, v, *k): self.v, self.k = v, k
-def bfs(root):
-    q = deque([root])
-    while q:
-        n = q.popleft(); yield n.v; q.extend(n.k)
-def dfs(n):
-    yield n.v
-    for c in n.k: yield from dfs(c)
-t = N(1, N(2, N(4)), N(3))
-print(list(bfs(t)), list(dfs(t)))`, ["[1, 2, 3, 4] [1, 2, 4, 3]", "[1, 2, 4, 3] [1, 2, 3, 4]", "[1, 2, 3, 4] [1, 2, 3, 4]", "[4, 2, 3, 1] [1, 2, 4, 3]"], 0, 'Two traversal orders.'],
-  ['o', `import itertools
-fetched = []
-def pages():
-    for p in range(1, 100):
-        fetched.append(p)
-        yield from range((p - 1) * 3, p * 3)
-print(list(itertools.islice(pages(), 5)), fetched)`, ["[0, 1, 2, 3, 4] [1, 2]", "[0, 1, 2, 3, 4] [1, 2, 3, 4, 5]", "[0, 1, 2] [1]", "[0, 1, 2, 3, 4] []"], 0, 'Only the pages needed are fetched.'],
-  ['o', `d = {"a": 0, "b": 1, "c": 0}
-try:
-    for k in d:
-        if d[k] == 0:
-            del d[k]
-except RuntimeError as e:
-    print("RuntimeError")
-for k in list(d):
-    if d[k] == 0:
-        del d[k]
-print(d)`, ["RuntimeError\n{'b': 1}", "{'b': 1}", "RuntimeError\n{'a': 0, 'b': 1, 'c': 0}", "{}"], 0, 'Iterate over a snapshot to mutate.'],
-  ['o', `nums = [1, 2, 2, 3]
-for n in nums:
-    if n == 2:
-        nums.remove(n)
-print(nums)`, ["[1, 2, 3]", "[1, 3]", "[1, 2, 2, 3]", "ValueError"], 0, 'Removing while iterating skips the second 2.'],
-  ['o', `def gen():
-    try:
-        yield 1
-        yield 2
-    finally:
-        print("cleanup")
-g = gen()
-print(next(g))
-g.close()
-print("closed")`, ["1\ncleanup\nclosed", "1\nclosed", "cleanup\n1\nclosed", "1\n2\ncleanup\nclosed"], 0, 'close() raises GeneratorExit, so finally runs.'],
-  ['o', `import itertools
-a, b = itertools.tee(iter([1, 2, 3]))
-print(list(a), list(b))`, ["[1, 2, 3] [1, 2, 3]", "[1, 2, 3] []", "[] []", "TypeError"], 0, 'tee gives independent iterators over one source.'],
-  ['o', `class Rev:
-    def __init__(self, data): self.data = data
-    def __iter__(self): return (self.data[i] for i in range(len(self.data) - 1, -1, -1))
-print(list(Rev("abc")), "".join(Rev("xyz")))`, ["['c', 'b', 'a'] zyx", "['a', 'b', 'c'] xyz", "['c', 'b', 'a'] xyz", "TypeError"], 0, 'Custom traversal order hidden behind __iter__.'],
-  ['o', `import itertools
-evens = (n for n in itertools.count() if n % 2 == 0)
-print(list(itertools.islice(evens, 4)), next(evens))`, ["[0, 2, 4, 6] 8", "[0, 2, 4, 6] 0", "[0, 1, 2, 3] 4", "infinite loop"], 0, 'Lazy infinite sequences; the iterator continues where it stopped.'],
-  ['t', 'Explain the Iterator pattern and how Python implements it.', 'Iterator provides sequential access to the elements of an aggregate without exposing its representation, moving traversal state into a separate iterator object so several traversals can run independently. In Python, an iterable implements __iter__ returning an iterator; an iterator implements __next__ (returning the next item or raising StopIteration) and __iter__ returning itself. for loops, comprehensions, unpacking, sum and list all use this protocol.'],
-  ['t', 'What is the difference between an iterable and an iterator, and why does it matter?', 'An iterable (list, dict, your collection) can produce fresh iterators via iter() each time, so it can be traversed many times. An iterator (generator, file, map, zip) holds a position and is exhausted after one pass; iterating it again yields nothing. Functions that traverse their input twice silently break when given an iterator, and collections whose __iter__ returns self become single-use. Materialise with list() or use itertools.tee when you need multiple passes.'],
-  ['t', 'Why are generators the Pythonic way to implement iterators?', 'A generator function returns an iterator whose cursor is the paused function frame, so traversal logic is written as straight-line code with yield instead of manual state in a class. yield from delegates to sub-iterators (recursive tree traversal in a few lines). Making __iter__ a generator method gives a fresh independent iterator per loop, and extra traversal orders are just more generator methods.'],
-  ['t', 'How do you hide pagination from API clients?', 'Write a generator that requests the first page, yields each item, follows the next cursor or page number, and returns when there are no more pages. Callers simply write for order in iter_orders(client), can stop early with break or islice (no further pages are fetched), and are unaffected if pagination changes from offsets to cursors. Handle rate limits and retries inside the generator.'],
-  ['t', 'What pitfalls are common with iterators?', 'Reusing exhausted iterators; collections whose __iter__ returns self; modifying a collection while iterating it (dict size-change RuntimeError, skipped list items); generators holding resources (files, cursors) that are abandoned half-way and never closed; and errors that surface late, at consumption time rather than creation time. Iterate over snapshots when mutating, close generators (contextlib.closing), and use with inside generators.'],
-  ['t', 'Give real-world examples of the Iterator pattern.', 'File objects iterating lines, dict views, os.scandir, csv.reader, re.finditer, zip/map/enumerate and itertools, DB-API cursors and fetchmany, Django QuerySets (lazy) and .iterator(), SQLAlchemy yield_per, pandas read_csv(chunksize=...), pathlib rglob, boto3 paginators, streaming HTTP responses (iter_lines), and LLM SDK token streams as sync or async iterators.'],
-  ['t', 'Explain lazy pipelines with iterators.', 'Generators and iterator tools can be chained so each stage pulls one item at a time from the previous stage: read lines → parse → filter → transform → islice. Nothing is computed until the consumer asks for items, memory use stays constant regardless of input size, infinite sources are possible, and early termination stops upstream work. The trade-off is single-pass consumption and errors appearing during consumption.'],
-  ['t', 'How do Iterator and Visitor differ when processing a composite?', 'An iterator flattens the structure into a sequence and leaves the work to the client: for node in tree.walk(): ... . A visitor walks the structure and performs an operation specific to each element type (visit_File, visit_Folder), possibly accumulating state. Use an iterator for uniform processing, search and filtering; use a visitor when behaviour differs per node type and operations keep growing.'],
-  ['t', 'Why is __iter__ described as a factory method?', 'Each collection class decides which concrete iterator to create for itself: a list returns a list_iterator, a dict a dict_keyiterator, your tree an InOrderIterator or a generator. Client code calls iter(obj) without knowing the concrete iterator class, which is exactly the Factory Method intent: a method that lets the class decide which product to instantiate.'],
-  ['t', 'How do you safely remove items from a collection while iterating?', 'Do not mutate the collection you are iterating. Iterate over a snapshot (for k in list(d): del d[k] if ...), build a new collection with a comprehension ({k: v for k, v in d.items() if keep(v)} or [x for x in xs if keep(x)]), or collect items to remove and remove them after the loop. For lists, iterating backwards by index is another option when in-place removal is required.'],
-  ['c', 'Iterable tree with multiple traversal orders', 'Write `Node(value, left=None, right=None)` and `Tree(root)` where iterating a Tree gives in-order values (each `for` gets an independent iterator), and methods `preorder()` and `bfs()` return generators. Implement in-order WITHOUT recursion (explicit stack) so deep trees work.', `class Node:
-    def __init__(self, value, left=None, right=None):
-        self.value, self.left, self.right = value, left, right
-
-class Tree:
-    def __init__(self, root): self.root = root
-    def __iter__(self): return self
-    def __next__(self): raise StopIteration`, `t = Tree(Node(4, Node(2, Node(1), Node(3)), Node(6, Node(5), Node(7))))
-assert list(t) == [1, 2, 3, 4, 5, 6, 7]
-assert list(t) == [1, 2, 3, 4, 5, 6, 7]
-a, b = iter(t), iter(t)
-assert (next(a), next(a), next(b)) == (1, 2, 1)
-assert list(t.preorder()) == [4, 2, 1, 3, 6, 5, 7]
-assert list(t.bfs()) == [4, 2, 6, 1, 3, 5, 7]
-root = cur = Node(0)
-for i in range(1, 3000):
-    cur.right = Node(i); cur = cur.right
-assert sum(1 for _ in Tree(root)) == 3000`, `from collections import deque
-
-class Node:
-    def __init__(self, value, left=None, right=None):
-        self.value, self.left, self.right = value, left, right
-
-class Tree:
-    def __init__(self, root): self.root = root
-    def __iter__(self):
-        stack, node = [], self.root
-        while stack or node:
-            while node:
-                stack.append(node); node = node.left
-            node = stack.pop()
-            yield node.value
-            node = node.right
-    def preorder(self):
-        stack = [self.root] if self.root else []
-        while stack:
-            n = stack.pop()
-            yield n.value
-            if n.right: stack.append(n.right)
-            if n.left: stack.append(n.left)
-    def bfs(self):
-        q = deque([self.root] if self.root else [])
-        while q:
-            n = q.popleft()
-            yield n.value
-            if n.left: q.append(n.left)
-            if n.right: q.append(n.right)`],
-  ['c', 'Paginated iterator', 'Write `iter_items(fetch)` where `fetch(cursor)` returns `(items, next_cursor)` (first call with cursor None; next_cursor None means last page). It must yield items lazily, calling fetch only when needed. Also write `first_n(fetch, n)` returning a list of the first n items using itertools.islice.', `def iter_items(fetch):
-    items, cursor = fetch(None)
-    return items
-
-def first_n(fetch, n):
-    return list(iter_items(fetch))[:n]`, `PAGES = {None: ([1, 2, 3], "p2"), "p2": ([4, 5], "p3"), "p3": ([6], None)}
-calls = []
-def fetch(c):
-    calls.append(c)
-    return PAGES[c]
-assert list(iter_items(fetch)) == [1, 2, 3, 4, 5, 6] and calls == [None, "p2", "p3"]
-calls.clear()
-assert first_n(fetch, 4) == [1, 2, 3, 4] and calls == [None, "p2"]
-calls.clear()
-g = iter_items(fetch)
-assert calls == []
-next(g)
-assert calls == [None]`, `import itertools
-
-def iter_items(fetch):
-    cursor = None
-    while True:
-        items, cursor = fetch(cursor)
-        yield from items
-        if cursor is None:
-            return
-
-def first_n(fetch, n):
-    return list(itertools.islice(iter_items(fetch), n))`],
-  ['c', 'Chunked and windowed iterators', 'Write generators `chunked(iterable, size)` yielding lists of up to `size` items (last may be shorter; size < 1 raises ValueError when iteration starts or earlier) and `windows(iterable, n)` yielding tuples of n consecutive items (sliding window). Both must work on infinite iterators (be lazy).', `def chunked(iterable, size):
-    items = list(iterable)
-    return [items[i:i + size] for i in range(0, len(items), size)]
-
-def windows(iterable, n):
-    items = list(iterable)
-    return [tuple(items[i:i + n]) for i in range(len(items) - n + 1)]`, `import itertools
-assert list(chunked(range(7), 3)) == [[0, 1, 2], [3, 4, 5], [6]]
-assert list(windows([1, 2, 3, 4], 2)) == [(1, 2), (2, 3), (3, 4)]
-assert list(windows([1], 2)) == []
-assert next(chunked(itertools.count(), 2)) == [0, 1]
-assert list(itertools.islice(windows(itertools.count(), 3), 2)) == [(0, 1, 2), (1, 2, 3)]
-try:
-    list(chunked([1], 0)); raise AssertionError
-except ValueError:
-    pass`, `import itertools
-from collections import deque
-
-def chunked(iterable, size):
-    if size < 1:
-        raise ValueError("size must be >= 1")
-    it = iter(iterable)
-    while True:
-        chunk = list(itertools.islice(it, size))
-        if not chunk:
-            return
-        yield chunk
-
-def windows(iterable, n):
-    it = iter(iterable)
-    window = deque(itertools.islice(it, n), maxlen=n)
-    if len(window) == n:
-        yield tuple(window)
-    for x in it:
-        window.append(x)
-        yield tuple(window)`],
-],
-/* == end dp-iterator == */
 /* == dp-mediator == */
 'dp-mediator': [
   ['m', 'What is the intent of Mediator?', ['Simplify a subsystem one-way', 'Notify observers', 'Encapsulate how a set of objects interact so they do not refer to each other', 'Convert interfaces'], 2, 'n² links become n.'],
@@ -1593,4 +1370,235 @@ def check(rule, ctx):
     return ev(tree)`],
 ],
 /* == end dp-interpreter == */
+/* == dp-iterator == */
+'dp-iterator': [
+  ["m", "What is the intent of Iterator?", ["Copy collections","Sort elements","Access elements sequentially without exposing the representation","Share state"], 2, "The position moves out of the collection into an object of its own."],
+  ["m", "What must a collection’s __iter__ return?", ["self","a list copy","a NEW iterator","None"], 2, "Then each loop has its own position and none disturbs the other."],
+  ["m", "An iterator must implement…", ["__len__","__next__ (and __iter__ returning self)","__getitem__","__contains__"], 1, "An iterator delivers the next element and returns itself from __iter__."],
+  ["m", "How does __next__ signal the end?", ["return None","return False","raise IndexError","raise StopIteration"], 3, "The for loop catches this exception and ends quietly."],
+  ["m", "Iterating the same generator twice gives…", ["the items twice","an error","the items, then nothing","items in reverse"], 2, "The first round has used the iterator up, and there is no error."],
+  ["m", "Which are iterators (single-use)?", ["list and dict","tuple and str","range","generators, file objects, map, zip"], 3, "They are bookmarks that work once; lists and dicts make new ones."],
+  ["m", "Simplest Pythonic way to make a collection iterable?", ["Write an iterator class","Make __iter__ a generator method (yield)","Subclass list","Use a metaclass"], 1, "The frozen function is the iterator, and each call starts a new one."],
+  ["m", "How do you offer several traversal orders?", ["One __iter__ with flags","Subclasses per order","Several generator methods (inorder(), bfs())","Global functions only"], 2, "Each order has a name, and several can run at the same time."],
+  ["m", "Deleting dict keys while iterating the dict raises…", ["KeyError","RuntimeError: dictionary changed size during iteration","nothing","StopIteration"], 1, "Walk over list(d) if you want to delete."],
+  ["m", "Removing list items while iterating over the list…", ["works","skips items","raises","doubles items"], 1, "The rest moves up by one, and the loop jumps over an element."],
+  ["m", "What happens to a generator holding an open file if abandoned half-way?", ["It closes immediately","It raises","Nothing is opened","The file stays open until the generator is closed or collected"], 3, "It sleeps at its yield. contextlib.closing ends it at the end of the block."],
+  ["m", "gen.close() raises which exception inside the generator?", ["StopIteration","KeyboardInterrupt","GeneratorExit","ValueError"], 2, "It is raised at the sleeping yield, so with and finally do their work."],
+  ["m", "How should a paginated API be exposed to callers?", ["Return raw pages","A generator that yields items and fetches pages as needed","A global cursor","A list of all items"], 1, "The caller writes an ordinary for loop and never sees a cursor."],
+  ["m", "itertools.islice(gen, 100) is useful because…", ["it sorts","it copies","it parallelises","it takes the first 100 lazily, stopping further fetching"], 3, "It asks only for what it needs, so no further page is fetched."],
+  ["m", "Which is an external iterator?", ["tree.for_each(callback)","map with side effects only","sorted","for x in it (client pulls with next)"], 3, "The caller decides when it goes on, and may stop or merge two walks."],
+  ["m", "__iter__ is effectively which creational pattern?", ["Singleton","Factory Method (creates the right iterator)","Builder","Prototype"], 1, "The collection decides which class of iterator the caller gets."],
+  ["m", "itertools.tee is used to…", ["merge iterators","traverse one iterator twice with bounded look-ahead buffering","sort iterators","close iterators"], 1, "It keeps in memory whatever one of the two has not read yet."],
+  ["m", "Async iteration uses…", ["__iter__/__next__","__await__ only","threads","__aiter__/__anext__ with async for"], 3, "It is the same pattern with waiting, for streams of tokens or messages."],
+  ["m", "A function that loops over its argument twice silently breaks for…", ["lists","tuples","strings","generators and other iterators"], 3, "The second round finds the iterator at its end."],
+  ["m", "Which is a benefit of lazy pipelines?", ["Random access","Constant memory even for huge or infinite sources","Automatic sorting","Thread safety"], 1, "Only the element that is on its way has to be in memory."],
+  ["o", `class Count:
+    def __init__(self, n): self.n = n
+    def __iter__(self):
+        i = 0
+        while i < self.n:
+            yield i
+            i += 1
+c = Count(3)
+print(list(c), list(c))`, ["[0, 1, 2] []","[] []","[0, 1, 2] [0, 1, 2]","TypeError"], 2, "__iter__ is a generator method, so each list() starts anew."],
+  ["o", `class Once:
+    def __init__(self, n): self.i, self.n = 0, n
+    def __iter__(self): return self
+    def __next__(self):
+        if self.i >= self.n: raise StopIteration
+        self.i += 1
+        return self.i
+o = Once(2)
+print(list(o), list(o))`, ["[1, 2] [1, 2]","[0, 1] []","[1, 2] []","TypeError"], 2, "The object is its own bookmark and stays at the end."],
+  ["o", `squares = (x * x for x in range(4))
+print(sum(squares), sum(squares))`, ["14 0","14 14","0 0","TypeError"], 0, "The second sum() finds nothing any more and returns 0."],
+  ["o", `class Box:
+    def __init__(self, *v): self.v = v
+    def __iter__(self): yield from self.v
+g = iter(Box(1, 2, 3, 4))
+print(2 in g, list(g), 2 in Box(1, 2))`, ["True [1, 2, 3, 4] True","True [2, 3, 4] True","True [3, 4] True","TypeError"], 2, "Without __contains__ the word in walks. On an iterator it uses up everything as far as the match."],
+  ["o", `from collections import deque
+class N:
+    def __init__(self, v, *k): self.v, self.k = v, k
+def bfs(root):
+    q = deque([root])
+    while q:
+        n = q.popleft(); yield n.v; q.extend(n.k)
+def dfs(n):
+    yield n.v
+    for c in n.k: yield from dfs(c)
+t = N(1, N(2, N(4)), N(3))
+print(list(bfs(t)), list(dfs(t)))`, ["[1, 2, 3, 4] [1, 2, 4, 3]","[1, 2, 4, 3] [1, 2, 3, 4]","[1, 2, 3, 4] [1, 2, 3, 4]","[4, 2, 3, 1] [1, 2, 4, 3]"], 0, "The queue goes level by level, the recursion goes down first."],
+  ["o", `import itertools
+fetched = []
+def pages():
+    for p in range(1, 100):
+        fetched.append(p)
+        yield from range((p - 1) * 3, p * 3)
+print(list(itertools.islice(pages(), 5)), fetched)`, ["[0, 1, 2, 3, 4] [1, 2, 3, 4, 5]","[0, 1, 2] [1]","[0, 1, 2, 3, 4] []","[0, 1, 2, 3, 4] [1, 2]"], 3, "Only the pages needed are fetched."],
+  ["o", `class Range:
+    def __init__(self, n): self.n, self.i = n, 0
+    def __iter__(self): return self
+    def __next__(self):
+        if self.i == self.n: raise StopIteration
+        self.i += 1
+        return self.i
+r = Range(3)
+print([(a, b) for a in r for b in r])`, ["[(1, 2), (1, 3)]","[(1, 1), (1, 2), (1, 3)]","[(1, 1), (2, 2), (3, 3)]","[]"], 0, "Both loops share one position: the inner one eats 2 and 3, and then the outer one is at the end too."],
+  ["o", `nums = [1, 2, 2, 3]
+for n in nums:
+    if n == 2:
+        nums.remove(n)
+print(nums)`, ["[1, 2, 3]","[1, 3]","[1, 2, 2, 3]","ValueError"], 0, "Removing while iterating skips the second 2."],
+  ["o", `log = []
+def gen():
+    try:
+        yield 1
+        yield 2
+    finally:
+        log.append("cleanup")
+g = gen()
+log.append(next(g))
+g.close()
+log.append(next(g, "over"))
+print(log)`, ["[1, 'cleanup', 'over']","[1, 'cleanup', 2]","[1, 'over', 'cleanup']","[1, 2, 'cleanup']"], 0, "close() raises GeneratorExit at the sleeping yield, so finally runs; afterwards the generator is finished."],
+  ["o", `from heapq import merge
+def log(name, xs):
+    for x in xs:
+        seen.append(name + str(x))
+        yield x
+seen = []
+m = merge(log("a", [1, 5]), log("b", [2, 9]))
+print(next(m), next(m), seen)`, ["1 2 ['a1', 'b2', 'a5']","1 2 ['a1', 'b2']","1 2 ['a1', 'a5', 'b2', 'b9']","1 5 ['a1', 'a5']"], 0, "It needs the head of both walks, and takes a new one only from the side that was used."],
+  ["o", `class Rev:
+    def __init__(self, data): self.data = data
+    def __iter__(self): return (self.data[i] for i in range(len(self.data) - 1, -1, -1))
+print(list(Rev("abc")), "".join(Rev("xyz")))`, ["['c', 'b', 'a'] zyx","['a', 'b', 'c'] xyz","['c', 'b', 'a'] xyz","TypeError"], 0, "The order is hidden behind __iter__; join uses the same protocol."],
+  ["o", `import itertools
+evens = (n for n in itertools.count() if n % 2 == 0)
+print(list(itertools.islice(evens, 4)), next(evens))`, ["[0, 2, 4, 6] 8","[0, 2, 4, 6] 0","[0, 1, 2, 3] 4","infinite loop"], 0, "islice took four, and the generator goes on from there."],
+  ["t", "Explain the Iterator pattern and how Python implements it.", "Iterator provides sequential access to the elements of an aggregate without exposing its representation, moving traversal state into a separate iterator object so several traversals can run independently. In Python, an iterable implements __iter__ returning an iterator; an iterator implements __next__ (returning the next item or raising StopIteration) and __iter__ returning itself. for loops, comprehensions, unpacking, sum and list all use this protocol."],
+  ["t", "What is the difference between an iterable and an iterator, and why does it matter?", "An iterable (list, dict, your collection) can produce fresh iterators via iter() each time, so it can be traversed many times. An iterator (generator, file, map, zip) holds a position and is exhausted after one pass; iterating it again yields nothing. Functions that traverse their input twice silently break when given an iterator, and collections whose __iter__ returns self become single-use. Materialise with list() or use itertools.tee when you need multiple passes."],
+  ["t", "Why are generators the Pythonic way to implement iterators?", "A generator function returns an iterator whose cursor is the paused function frame, so traversal logic is written as straight-line code with yield instead of manual state in a class. yield from delegates to sub-iterators (recursive tree traversal in a few lines). Making __iter__ a generator method gives a fresh independent iterator per loop, and extra traversal orders are just more generator methods."],
+  ["t", "How do you hide pagination from API clients?", "Write a generator that requests the first page, yields each item, follows the next cursor or page number, and returns when there are no more pages. Callers simply write for order in iter_orders(client), can stop early with break or islice (no further pages are fetched), and are unaffected if pagination changes from offsets to cursors. Handle rate limits and retries inside the generator."],
+  ["t", "What pitfalls are common with iterators?", "Reusing exhausted iterators; collections whose __iter__ returns self; modifying a collection while iterating it (dict size-change RuntimeError, skipped list items); generators holding resources (files, cursors) that are abandoned half-way and never closed; and errors that surface late, at consumption time rather than creation time. Iterate over snapshots when mutating, close generators (contextlib.closing), and use with inside generators."],
+  ["t", "What is the difference between an external and an internal iterator, and why does Python prefer the external one?", "With an external iterator the caller drives: it calls next() when it is ready, can stop at any time and can move two walks side by side, as zip and heapq.merge do. With an internal one the collection drives and calls a function for each element; that is easy to write for trees, but you cannot stop it simply or combine two of them. Generators take away the old advantage of the internal form, because the code inside is a plain loop or recursion while the outside behaves like an external iterator."],
+  ["t", "Explain lazy pipelines with iterators.", "Generators and iterator tools can be chained so each stage pulls one item at a time from the previous stage: read lines → parse → filter → transform → islice. Nothing is computed until the consumer asks for items, memory use stays constant regardless of input size, infinite sources are possible, and early termination stops upstream work. The trade-off is single-pass consumption and errors appearing during consumption."],
+  ["t", "How do Iterator and Visitor differ when processing a composite?", "An iterator flattens the structure into a sequence and leaves the work to the client: for node in tree.walk(): ... . A visitor walks the structure and performs an operation specific to each element type (visit_File, visit_Folder), possibly accumulating state. Use an iterator for uniform processing, search and filtering; use a visitor when behaviour differs per node type and operations keep growing."],
+  ["t", "Why is __iter__ described as a factory method?", "Each collection class decides which concrete iterator to create for itself: a list returns a list_iterator, a dict a dict_keyiterator, your tree an InOrderIterator or a generator. Client code calls iter(obj) without knowing the concrete iterator class, which is exactly the Factory Method intent: a method that lets the class decide which product to instantiate."],
+  ["t", "Your own collection may be changed while somebody walks over it. Which policies are there?", "Three. Walk over a copy, which is always right but costs memory and shows the old state. Detect the change: count a version up at each modification, let the iterator remember its number and raise an exception if it no longer fits, as dict and set do by comparing the size. Or document that the result is undefined, as with a list, which silently skips or repeats elements. A loud error is better than a skipped element. Callers should build a new collection or walk over list(x) instead of deleting during the loop."],
+  ["c", "Iterable tree with multiple traversal orders", "Write `Node(value, left=None, right=None)` and `Tree(root)` where iterating a Tree gives in-order values (each `for` gets an independent iterator), and methods `preorder()` and `bfs()` return generators. Implement in-order WITHOUT recursion (explicit stack) so deep trees work.", `class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+class Tree:
+    def __init__(self, root): self.root = root
+    def __iter__(self): return self
+    def __next__(self): raise StopIteration`, `t = Tree(Node(4, Node(2, Node(1), Node(3)), Node(6, Node(5), Node(7))))
+assert list(t) == [1, 2, 3, 4, 5, 6, 7]
+assert list(t) == [1, 2, 3, 4, 5, 6, 7]
+a, b = iter(t), iter(t)
+assert (next(a), next(a), next(b)) == (1, 2, 1)
+assert list(t.preorder()) == [4, 2, 1, 3, 6, 5, 7]
+assert list(t.bfs()) == [4, 2, 6, 1, 3, 5, 7]
+root = cur = Node(0)
+for i in range(1, 3000):
+    cur.right = Node(i); cur = cur.right
+assert sum(1 for _ in Tree(root)) == 3000`, `from collections import deque
+
+class Node:
+    def __init__(self, value, left=None, right=None):
+        self.value, self.left, self.right = value, left, right
+
+class Tree:
+    def __init__(self, root): self.root = root
+    def __iter__(self):
+        stack, node = [], self.root
+        while stack or node:
+            while node:
+                stack.append(node); node = node.left
+            node = stack.pop()
+            yield node.value
+            node = node.right
+    def preorder(self):
+        stack = [self.root] if self.root else []
+        while stack:
+            n = stack.pop()
+            yield n.value
+            if n.right: stack.append(n.right)
+            if n.left: stack.append(n.left)
+    def bfs(self):
+        q = deque([self.root] if self.root else [])
+        while q:
+            n = q.popleft()
+            yield n.value
+            if n.left: q.append(n.left)
+            if n.right: q.append(n.right)`],
+  ["c", "Paginated iterator", "Write `iter_items(fetch)` where `fetch(cursor)` returns `(items, next_cursor)` (first call with cursor None; next_cursor None means last page). It must yield items lazily, calling fetch only when needed. Also write `first_n(fetch, n)` returning a list of the first n items using itertools.islice.", `def iter_items(fetch):
+    items, cursor = fetch(None)
+    return items
+
+def first_n(fetch, n):
+    return list(iter_items(fetch))[:n]`, `PAGES = {None: ([1, 2, 3], "p2"), "p2": ([4, 5], "p3"), "p3": ([6], None)}
+calls = []
+def fetch(c):
+    calls.append(c)
+    return PAGES[c]
+assert list(iter_items(fetch)) == [1, 2, 3, 4, 5, 6] and calls == [None, "p2", "p3"]
+calls.clear()
+assert first_n(fetch, 4) == [1, 2, 3, 4] and calls == [None, "p2"]
+calls.clear()
+g = iter_items(fetch)
+assert calls == []
+next(g)
+assert calls == [None]`, `import itertools
+
+def iter_items(fetch):
+    cursor = None
+    while True:
+        items, cursor = fetch(cursor)
+        yield from items
+        if cursor is None:
+            return
+
+def first_n(fetch, n):
+    return list(itertools.islice(iter_items(fetch), n))`],
+  ["c", "Chunked and windowed iterators", "Write generators `chunked(iterable, size)` yielding lists of up to `size` items (last may be shorter; size < 1 raises ValueError when iteration starts or earlier) and `windows(iterable, n)` yielding tuples of n consecutive items (sliding window). Both must work on infinite iterators (be lazy).", `def chunked(iterable, size):
+    items = list(iterable)
+    return [items[i:i + size] for i in range(0, len(items), size)]
+
+def windows(iterable, n):
+    items = list(iterable)
+    return [tuple(items[i:i + n]) for i in range(len(items) - n + 1)]`, `import itertools
+assert list(chunked(range(7), 3)) == [[0, 1, 2], [3, 4, 5], [6]]
+assert list(windows([1, 2, 3, 4], 2)) == [(1, 2), (2, 3), (3, 4)]
+assert list(windows([1], 2)) == []
+assert next(chunked(itertools.count(), 2)) == [0, 1]
+assert list(itertools.islice(windows(itertools.count(), 3), 2)) == [(0, 1, 2), (1, 2, 3)]
+try:
+    list(chunked([1], 0)); raise AssertionError
+except ValueError:
+    pass`, `import itertools
+from collections import deque
+
+def chunked(iterable, size):
+    if size < 1:
+        raise ValueError("size must be >= 1")
+    it = iter(iterable)
+    while True:
+        chunk = list(itertools.islice(it, size))
+        if not chunk:
+            return
+        yield chunk
+
+def windows(iterable, n):
+    it = iter(iterable)
+    window = deque(itertools.islice(it, n), maxlen=n)
+    if len(window) == n:
+        yield tuple(window)
+    for x in it:
+        window.append(x)
+        yield tuple(window)`],
+],
+/* == end dp-iterator == */
 };
